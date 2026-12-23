@@ -7,14 +7,17 @@ use programs_contract::renames::Renames;
 use crate::let_go::{Holder, OWN, Waiter, named};
 
 fn asking() -> Vec<u8> {
-    let ask = rank::Ask {
+    let ask = rank::Search {
         question: "which job touched halo".into(),
         limit: 5,
         ranker: None,
-        skip_status: None,
         items: Vec::new(),
     };
-    abi::encode(&rank::Op::Rank { ask, wait: None })
+    abi::encode(&rank::Op::Find {
+        ask: ask.into(),
+        name: None,
+        wait: None,
+    })
 }
 
 fn name() -> Vec<u8> {
@@ -29,7 +32,7 @@ fn a_rank_ask_is_awaited_by_either_name_rank_has_had() {
         let (holder, payload) = named(&renamed, None, target, &asking(), name()).expect(target);
         assert_eq!(holder, Holder::Rank);
         let sent = abi::decode::<rank::Op>(&payload).unwrap();
-        assert!(matches!(sent, rank::Op::RankNamed { name: said, .. } if said == name()));
+        assert!(matches!(sent, rank::Op::Find { name: Some(said), .. } if said == name()));
     }
     let unrenamed = Renames::default();
     assert!(named(&unrenamed, None, rank::PROGRAM, &asking(), name()).is_some());

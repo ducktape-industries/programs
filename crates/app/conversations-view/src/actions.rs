@@ -130,11 +130,11 @@ impl Conversation {
             };
             let choices = self.mention_choices();
             let kept = self.kept_files(pane, seq);
-            let filed = self.filed_for(pane, seq);
+            let edited = self.message_id_at(pane, seq);
             let draft = self.drafts.entry(target.key()).or_default();
             draft.seed(&body, &choices);
             draft.kept = kept;
-            draft.filed_for_the_edited_message = filed;
+            draft.edited = edited;
         }
         if mode == Mode::Reactions {
             self.picker = Default::default();
@@ -321,8 +321,7 @@ impl Conversation {
             let delivery = message
                 .pending
                 .then(|| self.delivery_for(&message.id, message.thread));
-            message.failed = (delivery.flatten())
-                .is_some_and(|post| matches!(post.stage, crate::delivery::Stage::Failed(_)));
+            message.failed = (delivery.flatten()).is_some_and(crate::composer::Waiting::stopped);
         }
         mark_message_groups(&mut messages, boundary);
         rows.drain(..context);
@@ -433,14 +432,10 @@ impl Conversation {
             resource: crate::place::resource(&self.room_id()),
             seq: menu.seq,
         };
-        let filed: Vec<(String, [u8; 32])> = self
-            .filed_for(menu.pane, menu.seq)
-            .into_iter()
-            .map(|file| (file.path, file.snapshot))
-            .collect();
+        let deleted = self.message_id_at(menu.pane, menu.seq);
         self.submit_then(
             delete,
-            move |chat, cx| chat.remove_filed(filed, cx),
+            move |chat, cx| chat.read_refused(deleted, cx),
             |_, _| {},
             cx,
         );

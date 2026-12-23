@@ -153,26 +153,28 @@ fn pending(view: &Nodes, cx: &mut Context<Nodes>, theme: &Theme, ladder: &Ladder
     let voting = &view.voting;
     let lines: Vec<AnyElement> = match &*voting.motions {
         Loadable::Ready(motions) | Loadable::Reloading(motions, _)
-            if motions.pending.is_empty() =>
+            if motions.waiting.is_empty() =>
         {
             vec![quiet("nodes-motions-none", words::NO_MOTION, theme)]
         }
         Loadable::Ready(motions) | Loadable::Reloading(motions, _) => motions
-            .pending
+            .waiting
             .iter()
             .enumerate()
-            .map(|(index, pending)| {
-                let caption = words::pending_caption(voting, pending, motions.needed);
-                let title = voting.words(&pending.motion);
+            .map(|(index, waiting)| {
+                let caption = words::waiting_caption(voting, waiting, motions.needed);
+                let title = match &waiting.motion {
+                    Some(motion) => voting.words(motion),
+                    None => words::UNREAD_MOTION.to_owned(),
+                };
                 let row = line(
                     ElementId::Name(format!("nodes-motion-{index}").into()),
                     title,
                     caption,
                     theme,
                 );
-                let open = voting.uncast(&pending.motion) > 0;
-                let press = open.then(|| {
-                    let motion = pending.motion.clone();
+                let open = (waiting.motion.as_ref()).filter(|motion| voting.uncast(motion) > 0);
+                let press = open.cloned().map(|motion| {
                     let vote = cx.listener(move |view: &mut Nodes, _: &ClickEvent, _, cx| {
                         view.press(vec![motion.clone()], cx)
                     });
@@ -291,6 +293,7 @@ fn web_access(
                 State::NeedsNode => (words::NEEDS_NODE, words::WEB_NEEDS_NODE, words::TURN_OFF),
                 State::Off => (words::OFF, words::WEB_IS_OFF, words::TURN_ON),
                 State::NeedsUpdate => (words::OFF, words::WEB_NEEDS_UPDATE, words::TURN_ON),
+                State::PageTooOld => (words::OFF, words::WEB_PAGE_TOO_OLD, words::TURN_ON),
             };
             let turn = now.turn.clone();
             let turns = !turn.is_empty();

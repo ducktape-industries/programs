@@ -2,6 +2,7 @@
 //! menu; a right press or a long press on one picture opens the menu that copies that one.
 use conversations_contract::message::Attachment;
 use view::prelude::*;
+use view::wire::NodeKind;
 use view::{Div, Stateful};
 
 use crate::attach::FileKey;
@@ -33,10 +34,12 @@ impl Conversation {
                     .offered(has(<view::methods::WatchReadParts as Method>::KIND));
                 chat.host_copies_pictures = has(<ClipboardImage as Method>::KIND);
                 chat.host_reads_links = has(<view::methods::LinkRead as Method>::KIND);
-                chat.host_plays_videos =
-                    hosted.as_ref().is_some_and(|hosted| hosted.draws_videos());
-                chat.host_draws_embeds =
-                    hosted.as_ref().is_some_and(|hosted| hosted.draws_embeds());
+                chat.host_plays_videos = hosted
+                    .as_ref()
+                    .is_some_and(|hosted| hosted.draws(NodeKind::Video));
+                chat.host_draws_embeds = hosted
+                    .as_ref()
+                    .is_some_and(|hosted| hosted.draws(NodeKind::Embed));
                 chat.shows = Some(view::file_preview::Shows::of(hosted.as_ref()));
                 cx.notify();
             });

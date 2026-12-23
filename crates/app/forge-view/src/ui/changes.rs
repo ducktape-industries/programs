@@ -390,6 +390,9 @@ pub(crate) fn form(
         .child(quiet(words::endpoints(&form.from, &form.into), theme))
         .child(form_fields(form, forge, cx, theme))
         .child(reviewers(form, forge, cx, theme, ladder));
+    if forge.has_change_moved(form) {
+        card = card.child(quiet(words::CHANGE_MOVED, theme));
+    }
     if !form.error.is_empty() {
         card = card.child(
             div()

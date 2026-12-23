@@ -8,8 +8,9 @@ use view::methods::Submitted;
 use view::prelude::*;
 
 use crate::api::SubmitForge;
+use crate::drafts::Thing;
 use crate::select::Writer;
-use crate::state::{Answer, ChangeForm, Forge, Pending, Progress, change_key};
+use crate::state::{Answer, ChangeForm, Forge, Pending, Progress, Said, change_key};
 use crate::words;
 use forge_contract::{Mergeability, Op, Principal, Revision, Settings, valid_repo_name};
 use identity_contract::{Ownership, Party};
@@ -86,7 +87,7 @@ impl MergeBlock {
 
 impl Forge {
     pub(crate) fn submit(&mut self, op: Op, scope: String, label: &str, cx: &mut Context<Self>) {
-        self.submit_draft(op, scope, label, |_, _| {}, cx);
+        self.submit_draft(op, scope, None, label, |_, _| {}, cx);
     }
 
     /// Submits what a draft holds and answers the id it went out as; `applied` drops the draft.
@@ -94,11 +95,12 @@ impl Forge {
         &mut self,
         op: Op,
         scope: String,
+        of: Option<Thing>,
         label: &str,
         applied: impl FnOnce(&mut Self, u64) + 'static,
         cx: &mut Context<Self>,
     ) -> u64 {
-        let id = self.issue(scope, label, cx);
+        let id = self.issue(scope, of, label, cx);
         let submit = cx.host().ask::<SubmitForge>(op);
         cx.land(submit, move |forge, answer, cx| {
             cx.notify();
@@ -110,7 +112,16 @@ impl Forge {
         id
     }
 
-    fn issue(&mut self, scope: String, label: &str, cx: &mut Context<Self>) -> u64 {
+    fn issue(
+        &mut self,
+        scope: String,
+        of: Option<Thing>,
+        label: &str,
+        cx: &mut Context<Self>,
+    ) -> u64 {
+        if let Some(thing) = &of {
+            self.forget_unanswered(thing);
+        }
         self.next_pending += 1;
         let id = self.next_pending;
         self.pending.push(Pending {
@@ -118,6 +129,7 @@ impl Forge {
             scope,
             label: label.to_owned(),
             progress: Progress::Submitting,
+            of,
         });
         cx.notify();
         id
@@ -142,7 +154,7 @@ impl Forge {
 
     pub(crate) fn dismiss(&mut self, id: u64, cx: &mut Context<Self>) {
         self.pending
-            .retain(|op| op.id != id || !matches!(op.progress, Progress::Refused(_)));
+            .retain(|op| op.id != id || op.progress == Progress::Submitting);
         cx.notify();
     }
 
@@ -169,6 +181,7 @@ impl Forge {
                 hash,
             },
             "repos".into(),
+            None,
             &format!("Creating {name}"),
             move |forge, id| {
                 (forge.new_repos).retain(|of, form| (*of != by) | (form.sent != Some(id)));
@@ -230,6 +243,7 @@ impl Forge {
             title: TextField::new(change.title.clone()),
             body: TextField::new(change.body.clone()),
             reviewers: change.reviewers.clone(),
+            began: Some(Said::of(change)),
             ..ChangeForm::default()
         };
         let Some(key) = self.draft_key() else { return };
@@ -259,35 +273,28 @@ impl Forge {
         }
         let form = form.clone();
         let repo = form.repo.clone();
-        let (op, label, scope) = match form.edit {
-            Some(n) => (
-                Op::ChangeEdit {
-                    repo: repo.clone(),
-                    n,
-                    title: Some(form.title.text()),
-                    body: Some(form.body.text()),
-                    reviewers: Some(form.reviewers),
-                },
-                "Saving the change".to_owned(),
-                change_key(&repo, n),
-            ),
-            None => (
-                Op::ChangeOpen {
-                    repo,
-                    from: Revision::Ref(form.from.clone()),
-                    into: form.into.clone(),
-                    title: form.title.text(),
-                    body: form.body.text(),
-                    reviewers: form.reviewers.clone(),
-                },
-                format!("Opening “{}”", form.title.text().trim()),
-                "changes".to_owned(),
-            ),
+        let (of, label) = (Thing::Form(key.clone()), form.sending_as());
+        let op = match form.edit {
+            Some(n) => Op::ChangeEdit {
+                repo,
+                n,
+                title: Some(form.title.text()),
+                body: Some(form.body.text()),
+                reviewers: Some(form.reviewers),
+            },
+            None => Op::ChangeOpen {
+                repo,
+                from: Revision::Ref(form.from.clone()),
+                into: form.into.clone(),
+                title: form.title.text(),
+                body: form.body.text(),
+                reviewers: form.reviewers.clone(),
+            },
         };
         let applied = move |forge: &mut Self, id| {
             (forge.forms).retain(|of, form| (*of != key) | (form.sent != Some(id)));
         };
-        let sent = self.submit_draft(op, scope, &label, applied, cx);
+        let sent = self.submit_draft(op, of.scope(), Some(of), &label, applied, cx);
         if let Some(form) = self.change_form_mut() {
             form.sent = Some(sent);
         }
@@ -457,7 +464,7 @@ impl Forge {
         };
         let owner = self.repo_owner_on_record();
         let write = link::writers(&list);
-        let id = self.issue("settings".into(), label, cx);
+        let id = self.issue("settings".into(), None, label, cx);
         let host = cx.host();
         let work = async move {
             let key = forge_contract::repo_key(&repo);
@@ -490,9 +497,11 @@ impl Forge {
     // ------------------------------------------------------ conversation
 
     pub(crate) fn post_reply(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
-        let (Some(scope), Some(key)) = (self.reply_scope(), self.review_key()) else {
+        let Some(key) = self.review_key() else {
             return;
         };
+        let of = Thing::Reply(key.clone());
+        let scope = of.scope();
         let text = (self.reply()).map(|reply| reply.text().trim().to_owned());
         let text = text.unwrap_or_default();
         if text.is_empty() || self.busy(&scope) {
@@ -501,7 +510,7 @@ impl Forge {
         let Some(at) = self.conversation_at().cloned() else {
             return;
         };
-        let id = self.issue(scope, words::REPLYING, cx);
+        let id = self.issue(scope, Some(of), words::REPLYING, cx);
         let host = cx.host();
         let sent = text.clone();
         let post = async move {

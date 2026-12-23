@@ -4,7 +4,8 @@ use super::*;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use attribution::{Actor, Attribution, Cause, Filed, Object, Reason, Source, Worded};
+use abi::open::Open;
+use attribution::{Actor, Attribution, Cause, Filed, Object, Reason, Source, Told};
 use view::methods::{HostSession, Hosted, Query as Ask, Session, StoreGet, StoreSet};
 use view::testing::TestNotifier;
 
@@ -179,7 +180,7 @@ impl World {
                 let standing = seqs.into_iter().filter(stands);
                 Ok(attribution::Reply::Standing(standing.collect()))
             }
-            attribution::Query::Worded { seq } => {
+            attribution::Query::Told { seq } => {
                 let changes = world.changes.borrow();
                 let live = world.live.borrow();
                 let live = || live.iter().find(|change| change.seq == seq);
@@ -188,11 +189,11 @@ impl World {
                 if let Some(code) = world.refused.borrow().get(change.source.object.id()) {
                     return Err(view::host::Error::new(*code, "kept to its readers"));
                 }
-                Ok(attribution::Reply::Worded(Some(Box::new(Worded {
-                    words: Some(words(&change)),
+                Ok(attribution::Reply::Told(Some(Open::from(Told {
+                    words: Some(Open::from(words(&change))),
                     stands: true,
                     ends: None,
-                    notice: world.told(change),
+                    notice: Open::from(world.told(change)),
                 }))))
             }
             other => panic!("the notifier asked attribution {other:?}"),

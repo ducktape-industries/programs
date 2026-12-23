@@ -1,10 +1,11 @@
-//! The call id and delivery survive handoff. Each assignment owns one registration and its start
-//! revision. Evidence is final even if delivery waits for earlier events.
-//! A call its node lost before delivering anything, or whose login's refusal is past, is assigned again.
-//! A complete end may wait for its events; its node's break or loss takes that end's place.
+//! The call id and delivery survive handoff; each assignment owns one registration and its evidence. A
+//! call its node lost before delivering anything, or whose login's refusal is past, is assigned again, and
+//! one its account sent nothing for goes to one that has not said so of it. An end waits for its events.
 use super::*;
 
 pub const ASSIGNMENTS: Map<u64, AttemptState> = Map::new("assignment/");
+pub(crate) const UNREACHED: Map<Key, (u64, String)> = Map::new("unreached/");
+pub(super) const UNSENT: Map<u64, Vec<String>> = Map::new("unsent/");
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub enum AttemptState {
@@ -85,6 +86,25 @@ pub(super) fn interrupted(ctx: &ExecCtx, call: u64) -> Result<(), Error> {
 
 pub(super) fn numbered(ctx: &QueryCtx, id: u64) -> Result<bool, Error> {
     Ok(ASSIGNMENTS.get(ctx, &id)?.is_some())
+}
+
+pub(super) fn forgotten(ctx: &ExecCtx, call: u64) {
+    ASSIGNMENTS.remove(ctx, &call);
+    REQUIREMENTS.remove(ctx, &call);
+    UNSENT.remove(ctx, &call);
+}
+
+pub(super) fn passed(ctx: &QueryCtx, call: u64, returner: &str) -> Result<Vec<String>, Error> {
+    let mut passed = UNSENT.get(ctx, &call)?.unwrap_or_default();
+    passed.push(returner.to_owned());
+    Ok(passed)
+}
+
+fn unreached(ctx: &ExecCtx, account: &Registered, why: String) -> Result<(), Error> {
+    if lapses::current(ctx, account)?.is_some() {
+        UNREACHED.put(ctx, &account.key(), &(ctx.env().time, why));
+    }
+    Ok(())
 }
 
 fn outcome(ctx: &ExecCtx, assignment: &Assignment, mut evidence: Evidence) -> Result<(), Error> {
@@ -178,10 +198,16 @@ pub(super) async fn report(ctx: &Ctx, attempt: Attempt, report: Report) -> Resul
                 lapses::Refusal::IsPast => returned_undelivered(ctx, id).await,
             };
         }
+        Report::Unsent { why, gone } => {
+            match gone {
+                true => lapses::account_gone(ctx, &attempt.account, &why)?,
+                false => unreached(ctx, &attempt.account, why.clone())?,
+            }
+            return unsent(ctx, id, ask, why).await;
+        }
     }
     if halo_queue::call_of(ctx, id)?.is_none() {
-        ASSIGNMENTS.remove(ctx, &id);
-        REQUIREMENTS.remove(ctx, &id);
+        forgotten(ctx, id);
     }
     Ok(())
 }

@@ -378,7 +378,9 @@ on is asked again, and a failed idle compaction compacts again, its listing clea
 summary lands. A conversation still waiting on its model call has that call withdrawn from
 model (by the delivery harness asked it for), and the turn or summary asks again at once. A
 conversation neither failed nor waiting on the model is refused. Anyone may, as with `Resume`. A `Resume` someone sends asks the input a step gave
-up on again too, but never replenishes a spent allowance.
+up on again too, but never replenishes a spent allowance, and asks nothing of a conversation whose
+last turn stands, one that ended on its own post included (`last_stop` on its row, none once a step
+gave its input up).
 A turn the model refuses (stop reason `refusal`) is not kept: what it said leaves the
 conversation, as the provider asks, and harness asks the model once more at once, with a notice
 in the conversation. Each notice carries what the provider said of the refusal: the stop
@@ -441,7 +443,13 @@ the agent through attribution: a `Mention` (a mention in a page's notes) as a me
 `Result` (the outcome of a request it asked, such as an approval's answer) as a notice; a
 relation a program makes as itself, or another reason, wakes no one. `@channel`, `@all` and `@here` tag no one. An
 agent's `post` has no `ends`: a post that tags no agent hands the turn back to the agent that
-handed it by a tag, if one did, and to no one else. A wake
+handed it by a tag, if one did, and to no one else. A tag hands the turn to the first agent tagged
+that acts: a suspended or revoked one (identity `Being`) takes none, and the agent that tagged it
+is told in the conversation its answer would have come back to. A handoff lasts until the agent it
+was made to answers there: its post hands the turn back, and `Answered`, or an answer closed by
+another op's `owed`, only ends it, after which the conversation that made it comes to rest again
+and is asked for what it still owes; one whose own turn gave up stays as it is until `Retry` or new
+input. A wake
 continues the agent's one current thread,
 whoever wrote it (a user of a linked network too, named `name@link (account N)`) and wherever
 (any channel, direct message or chat thread; the input names its author and its place and
@@ -486,7 +494,9 @@ run's answer or refusal (`Ran`), a work conversation closed (`WorkClosed`), a ro
 (`Rules`), the network's context whole or what changed (`Context`, `ContextChanged`), the system
 prompt changed or read as sent again (`SystemChanged`, `SystemRestored`), a renewal (`Renewed`),
 a model change asked (`ModelChange`), what a streamed tool call said or how its end was lost
-(`Call`), text another conversation of the same agent handed it (`Handed`), the messages a turn ended without answering (`Unanswered`), and that a conversation given work rests with nothing left to wake it (`Resting`). `wire::notice` alone renders it: `harness <kind>` and the keys that have a value on one
+(`Call`), text another conversation of the same agent handed it (`Handed`), the messages a turn ended without answering (`Unanswered`), that a conversation given work rests with nothing left to wake it (`Resting`), that an agent it
+tagged is suspended or revoked and never heard it (`NotTaken`), and that work it was given is no
+longer its agent's (`TakenBack`). `wire::notice` alone renders it: `harness <kind>` and the keys that have a value on one
 line, then what it carries; a notice too large for the model reads as `LeftOut` with its kind.
 It counts as heard input, as the posts it replaced did, and `Record` refuses it too. An agent opens a work conversation of its own with its `open_work` tool
 (`OpenWork { thread, place, handoff }`, sent as the agent from one of its conversations): it is
@@ -502,7 +512,7 @@ that is asking holds it until its turn settles. It is refused for another agent'
 `from` itself, for empty text, for a closed one with no heir, and for one kept outside harness
 (`OpenExternal`). A place still admits only the conversation bound there: `Hand` addresses a
 conversation by its number, not through a place.
-A workspace `bash` call is routed with `RouteCarrying`, whose carry is `carried_as(thread, call)`:
+A workspace `bash` call is routed (`RouteTo`) with a carry, `carried_as(thread, call)`:
 while workspace holds the call open (its command still running on the node it went to, whole
 or streamed), an op its command sends or a query it asks (`ducktape call`, `ducktape query`,
 `ducktape blob put` on the node) reaches harness from workspace as `Carried { thread, call,
@@ -626,8 +636,11 @@ the account whose act gave it (an agent always answers its own act, as when it o
 itself); from anyone else it is refused. The conversation hearing the place a `Give` names, the one
 it opens or one already there, carries that place as given work (`given/`, `given-at/`) until the
 program's `CloseBound` for the resource or the conversation's close; a conversation that takes a
-closed one's place takes it over (`given.rs`). `Tell { resource, agent, by, text }`, from the same
-program only, tells `agent` what happened at the resource (task, as an activity of something
+closed one's place takes it over (`given.rs`). `TakeBack { resource, agent, by }`, sent by the same
+program as itself when the work is no longer the agent's (task, as a task's owner changes), ends
+that sooner: the conversation carries it no longer and hears so once (`harness taken-back`), unless
+the agent itself gave it up, and it stays bound there. `Tell { resource, agent, by, text }`, from the
+same program only, tells `agent` what happened at the resource (task, as an activity of something
 linked to a task ends what its owner waits on or asks its owner to look): `text`, heard from `by`
 as a notice at the resource, in `agent`'s conversation hearing that place, or in one opened there
 by `Give`'s rule, which then carries the place as given work; it wakes through a `Resume` harness
@@ -790,7 +803,11 @@ whole starts when the reply is recorded); no egress request and no member node i
 involved, so egress carries only real external I/O (model calls and HTTP services). The
 run performs the call only while the call is still the one booked (in flight or voided,
 with the same `made` height), so a run a recovery's rerun left behind does nothing; a
-booking the scheduler refuses runs the call in the block that started it. When
+booking the scheduler refuses runs the call in the block that started it. A booked run
+refused whole (it trapped, or ran out of fuel) keeps nothing, so every run a conversation
+waits on is booked through `own_runs.rs`, and the scheduler tells harness (`Unran`) when it
+is refused: the call fails with the reason, a stream breaks off, a turn gives up, a report
+can be booked again. When
 it runs, harness runs the call: a read of `files`, `chat`, `forge`, the identity role or
 `activity` as a query, a search or read of the thread's own transcript, a write to
 `files` or `chat` as a call made as the agent, or any program's own op or query through
@@ -992,7 +1009,7 @@ turn; when it ends that way again, harness posts an `ended-unanswered` notice as
 the message was said, tells the manager once in the manager report, and lets the record go. A conversation that carries
 given work and whose turn ends the same way with nothing to wake it again (no wake but a wait on a
 files path, which nothing has to write, and no message wait; a tag that handed the turn to an agent
-whose answer comes back here is a wake, `Wake::Handed`, read from `handed-by/`) is told once (`harness resting`, each
+that still acts, whose answer comes back here, is a wake, `Wake::Handed`, read from `handed-by/`) is told once (`harness resting`, each
 place it was given by `given=`), which starts a turn: it takes the work's next step, waits on the
 event of whoever owns it, or finishes it. It is told again only after it hears something new (a
 post, a heard input, or a notice of harness's other than this one); a record still owed is asked

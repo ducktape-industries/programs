@@ -2,9 +2,9 @@
 //! Queued != executed. A Tick may arrive before its send callback; record only
 //! observations that could belong to an outstanding unknown receipt. No body
 //! matching heuristic, account-wide FIFO, sequence allocation or transport here.
-use crate::Executed;
+use crate::{Executed, Outcome};
 use std::collections::BTreeMap;
-use town_contract::{Intent, replay, wire};
+use town_contract::{Intent, wire};
 use view_wire::methods::{Queued, SessionEvent, SessionInput};
 
 pub const MAX_PENDING: usize = 128;
@@ -37,13 +37,13 @@ pub struct Pending {
 pub struct Resolved {
     pub request: Pending,
     pub tick: u64,
-    pub result: Result<(), replay::Error>,
+    pub outcome: Outcome,
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Observation {
     body: Vec<u8>,
     tick: u64,
-    result: Result<(), replay::Error>,
+    outcome: Outcome,
     through: u64,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -136,7 +136,7 @@ impl Receipts {
         Ok(Resolved {
             request,
             tick: observation.tick,
-            result: observation.result,
+            outcome: observation.outcome,
         })
     }
     /// Atomic on Err. None means queued but still awaiting Tick, or an old
@@ -202,13 +202,14 @@ impl Receipts {
             let observation = Observation {
                 body: body.clone(),
                 tick,
-                result: outcome.result,
+                outcome: outcome.outcome,
                 through: next.last_token,
             };
             // First SUCCESS wins. A refused pre-join call can be retried after
             // Joined in the same tick; a duplicate after success is only STALE.
             match observed.get(&receipt) {
-                Some(old) if old.result.is_ok() || observation.result.is_err() => {}
+                Some(old) if old.outcome == Outcome::Landed => {}
+                Some(_) if observation.outcome != Outcome::Landed => {}
                 _ => {
                     observed.insert(receipt, observation);
                 }
@@ -225,7 +226,7 @@ impl Receipts {
                 next.early.remove(&receipt);
             } else if next.pending.values().any(|p| p.receipt.is_none()) {
                 if let Some(old) = next.early.get(&receipt) {
-                    if old.result.is_err() && observation.result.is_ok() {
+                    if old.outcome != Outcome::Landed {
                         next.early.insert(receipt, observation);
                     }
                 } else {

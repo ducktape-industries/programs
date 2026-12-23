@@ -1,5 +1,5 @@
 //! An egress service called as the agent: the write that asks it and waits for its whole answer,
-//! the code a refusal is read as from its status, and one event of a text/event-stream answer.
+//! and the code a refusal is read as from its status.
 use ::program::{Error, ExecCtx, code};
 use egress_contract as egress;
 
@@ -28,18 +28,4 @@ pub(crate) fn refused_as(status: u16) -> &'static str {
         503 => code::UNSUPPORTED,
         _ => code::WRONG_STATE,
     }
-}
-
-pub(crate) fn event(data: &[u8]) -> (String, String) {
-    let text = String::from_utf8_lossy(data);
-    let mut name = "message".to_owned();
-    let mut lines = Vec::new();
-    for line in text.lines() {
-        if let Some(value) = line.strip_prefix("event:") {
-            name = value.trim().to_owned();
-        } else if let Some(value) = line.strip_prefix("data:") {
-            lines.push(value.strip_prefix(' ').unwrap_or(value));
-        }
-    }
-    (name, lines.join("\n"))
 }

@@ -1,5 +1,6 @@
 use super::*;
 use crate::{CallSaid, ContextPiece, HarnessNotice, MissingEntry, Place, PromptHunk, RoomRules};
+use identity_contract::Standing;
 
 fn piece(section: &str, key: &str, text: &str) -> ContextPiece {
     ContextPiece {
@@ -185,6 +186,31 @@ fn a_notice_left_out_keeps_its_kind_and_carries_the_note() {
     assert_eq!(
         notice_words(&left_out),
         "harness left-out of=wait-over\nframe 9 is too large"
+    );
+}
+
+#[test]
+fn a_tag_no_one_took_names_the_agent_and_its_standing_and_work_taken_back_its_place() {
+    let place = Some(Place::Channel {
+        channel: "j-w".into(),
+    });
+    let not_taken = HarnessNotice::NotTaken {
+        agent: 66,
+        name: "Theo".into(),
+        standing: Standing::Suspended,
+        place: place.clone(),
+        seq: 90,
+    };
+    assert_eq!(
+        notice_words(&not_taken).lines().next(),
+        Some(
+            "harness not-taken agent=66 name=\"Theo\" standing=suspended post=ducktape-industries/chat:room:j-w seq=90"
+        )
+    );
+    let taken_back = HarnessNotice::TakenBack { place, by: 15 };
+    assert_eq!(
+        notice_words(&taken_back).lines().next(),
+        Some("harness taken-back post=ducktape-industries/chat:room:j-w by=15")
     );
 }
 

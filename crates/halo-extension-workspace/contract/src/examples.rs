@@ -1,8 +1,8 @@
 //! A working value of each workspace op and query, as `#[tool_op]` and `#[tool_query]` name them:
 //! what an agent edits rather than build one from the schema.
 use crate::{
-    Answer, CarriedRequest, Delivery, End, Event, Op, Opened, PageRequest, Query, Reach, Tool,
-    ToolCall, Want,
+    Answer, CarriedRequest, Delivery, End, Event, Op, Opened, PageRequest, Query, Reach, Told,
+    Tool, ToolCall, Want, stream,
 };
 
 const NODE: [u8; 32] = [0xab; 32];
@@ -78,7 +78,7 @@ pub(crate) fn events() -> Op {
     Op::Events(vec![Event {
         id: CALL,
         seq: 0,
-        data: b"event: alive\ndata: {}\n".to_vec(),
+        data: Told::Ended("hi".into()).event(),
     }])
 }
 
@@ -86,7 +86,7 @@ pub(crate) fn end() -> Op {
     Op::End {
         id: CALL,
         events: 1,
-        end: End::Complete(Vec::new()),
+        end: End::Complete(stream::end()),
     }
 }
 
@@ -125,6 +125,31 @@ pub(crate) fn reached() -> Query {
     Query::Reach {
         node: NODE.to_vec(),
         agent: 66,
+    }
+}
+
+pub(crate) fn route_to() -> Op {
+    Op::RouteTo {
+        node: Some(NODE.to_vec()),
+        want: Want::default(),
+        call: read_readme(),
+        delivery: Delivery::Whole,
+        wait: None,
+        carry: None,
+    }
+}
+
+pub(crate) fn migrate() -> Op {
+    Op::Migrate { limit: 100 }
+}
+
+pub(crate) fn reaches() -> Query {
+    Query::Reaches {
+        node: NODE.to_vec(),
+        page: PageRequest {
+            after: None,
+            limit: Some(20),
+        },
     }
 }
 

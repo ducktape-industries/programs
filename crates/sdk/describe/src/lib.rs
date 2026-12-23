@@ -1,6 +1,7 @@
 //! What an op means to a person, as the program that runs it says: a standalone wasm module in
 //! the code blob's [`SECTION`] reads op bytes and answers a [`Description`]. README.md has the
-//! module's exports and the version rule [`variants`] holds.
+//! module's exports, how [`Value`] gains a kind, and the version rule [`variants`] holds.
+use abi::open::Open;
 use borsh::schema::{BorshSchemaContainer, Definition};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
@@ -26,13 +27,64 @@ pub struct Description {
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(from = "Crossed", into = "Crossed"))]
 #[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
 pub struct Field {
     pub label: String,
+    #[borsh(serialize_with = "in_first_kinds")]
     pub value: Value,
 }
 
-/// What a value is, so a reader shows it as that.
+/// A [`Field`] to a view or a host built apart: its value in the first kinds, which every reader
+/// knows, and as it is where it holds one added since.
+#[cfg(feature = "serde")]
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(rename = "Field")]
+struct Crossed {
+    label: String,
+    value: Value,
+    #[serde(default)]
+    later: Option<Value>,
+}
+
+#[cfg(feature = "serde")]
+impl From<Field> for Crossed {
+    fn from(field: Field) -> Self {
+        let (value, later) = field.value.told();
+        Self {
+            label: field.label,
+            value,
+            later,
+        }
+    }
+}
+
+#[cfg(feature = "serde")]
+impl From<Crossed> for Field {
+    fn from(crossed: Crossed) -> Self {
+        Self {
+            label: crossed.label,
+            value: crossed.later.unwrap_or(crossed.value),
+        }
+    }
+}
+
+/// A [`Description`] as the module's `tell` answers it.
+#[derive(BorshSerialize, BorshDeserialize)]
+struct Told {
+    title: String,
+    fields: Vec<Open<ToldField>>,
+}
+
+#[derive(BorshSerialize, BorshDeserialize)]
+struct ToldField {
+    label: String,
+    value: Value,
+    later: Option<Open<Value>>,
+}
+
+/// What a value is, so a reader shows it as that. It may gain kinds at its end, each saying in
+/// `in_first_kinds` how a reader that does not know it shows it.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
@@ -65,6 +117,26 @@ impl Value {
     /// How many bytes a description carries whole: a key's or a digest's.
     pub const WHOLE_BYTES: usize = 32;
 
+    fn told(self) -> (Value, Option<Value>) {
+        let first = self.in_first_kinds();
+        let later = (first != self).then_some(self);
+        (first, later)
+    }
+
+    fn in_first_kinds(&self) -> Value {
+        match self {
+            Value::Text(_)
+            | Value::Account(_)
+            | Value::Key(_)
+            | Value::Program(_)
+            | Value::Hash(_)
+            | Value::Amount { .. }
+            | Value::Time(_)
+            | Value::Bytes { .. } => self.clone(),
+            Value::List(items) => Value::List(items.iter().map(Value::in_first_kinds).collect()),
+        }
+    }
+
     // Bytes as their length and a preview: all of them up to `WHOLE_BYTES`,
     // else the first 8 and the last 2 (what `design::preview` shows).
     pub fn bytes(bytes: &[u8]) -> Value {
@@ -90,6 +162,10 @@ impl Value {
             decimals: 0,
         }
     }
+}
+
+fn in_first_kinds<W: std::io::Write>(value: &Value, writer: &mut W) -> std::io::Result<()> {
+    value.in_first_kinds().serialize(writer)
 }
 
 impl From<&str> for Value {
@@ -178,16 +254,54 @@ impl Description {
     pub fn decode(bytes: &[u8]) -> Option<Description> {
         borsh::from_slice(bytes).ok()
     }
+
+    pub fn told(bytes: &[u8]) -> Option<Description> {
+        let told: Told = abi::open::read(bytes)?;
+        let fields = told.fields.iter().map(|field| {
+            let field = field.read()?;
+            let later = field.later.and_then(|value| value.read());
+            Some(Field {
+                label: field.label,
+                value: later.unwrap_or(field.value),
+            })
+        });
+        Some(Description {
+            title: told.title,
+            fields: fields.collect::<Option<_>>()?,
+        })
+    }
+
+    pub fn tell(self) -> Vec<u8> {
+        let fields = self.fields.into_iter().map(|field| {
+            let (value, later) = field.value.told();
+            Open::from(ToldField {
+                label: field.label,
+                value,
+                later: later.map(Open::from),
+            })
+        });
+        abi::encode(&Told {
+            title: self.title,
+            fields: fields.collect(),
+        })
+    }
 }
 
-/// The module's work, over plain bytes: the op decoded as `T` and described,
-/// borsh; `None` when the bytes are no `T`.
-pub fn describe_bytes<T: BorshDeserialize>(
+/// Reads what an export of the module answered.
+pub type Read = fn(&[u8]) -> Option<Description>;
+
+pub const ANSWERS: [(&str, Read); 2] = [
+    ("tell", Description::told),
+    ("describe", Description::decode),
+];
+
+pub fn answer<T: BorshDeserialize>(
     op: &[u8],
     describe: fn(&T) -> Description,
+    written: fn(Description) -> Vec<u8>,
 ) -> Option<Vec<u8>> {
     let op = borsh::from_slice::<T>(op).ok()?;
-    Some(borsh::to_vec(&describe(&op)).expect("borsh encodes an in-memory value"))
+    Some(written(describe(&op)))
 }
 
 /// The module's exports, for [`export!`].
@@ -202,16 +316,21 @@ pub mod exports {
         ptr as usize as u32
     }
 
+    pub fn first(description: Description) -> Vec<u8> {
+        abi::encode(&description)
+    }
+
     /// # Safety
     /// `ptr..ptr + len` is a buffer [`alloc`] handed out, written by the host.
-    pub unsafe fn describe<T: BorshDeserialize>(
+    pub unsafe fn answer<T: BorshDeserialize>(
         ptr: u32,
         len: u32,
         describe: fn(&T) -> Description,
+        written: fn(Description) -> Vec<u8>,
     ) -> u64 {
         // SAFETY: the caller's contract
         let op = unsafe { std::slice::from_raw_parts(ptr as usize as *const u8, len as usize) };
-        match describe_bytes(op, describe) {
+        match super::answer(op, describe, written) {
             Some(answer) => {
                 let answer = answer.leak();
                 ((answer.as_ptr() as usize as u64) << 32) | answer.len() as u64
@@ -221,9 +340,10 @@ pub mod exports {
     }
 }
 
-/// The module's `alloc` and `describe` exports over `describe(&Op) ->
+/// The module's `alloc`, `tell` and `describe` exports over `describe(&Op) ->
 /// Description`, in a wasm build. A program's describe crate holds this one
-/// line, and its warning crate the same line over `warning(&Op)`, so no wasm that has an `alloc` of its own links them.
+/// line, and its warning crate the same line over `warning(&Op)`, so no wasm that has an `alloc`
+/// of its own links them.
 #[macro_export]
 macro_rules! export {
     ($op:ty) => {
@@ -239,7 +359,16 @@ macro_rules! export {
             #[unsafe(export_name = "describe")]
             unsafe extern "C" fn __describe_export(ptr: u32, len: u32) -> u64 {
                 // SAFETY: the host writes the op into a buffer `alloc` gave it
-                unsafe { $crate::exports::describe::<$op>(ptr, len, $describe) }
+                unsafe {
+                    $crate::exports::answer::<$op>(ptr, len, $describe, $crate::exports::first)
+                }
+            }
+            #[unsafe(export_name = "tell")]
+            unsafe extern "C" fn __describe_tell(ptr: u32, len: u32) -> u64 {
+                // SAFETY: the host writes the op into a buffer `alloc` gave it
+                unsafe {
+                    $crate::exports::answer::<$op>(ptr, len, $describe, $crate::Description::tell)
+                }
             }
         };
     };

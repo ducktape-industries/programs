@@ -473,9 +473,10 @@ impl Secrets {
             };
         };
         let busy = self.busy.is_some();
-        let (kept, tone, soft) = match detail.kept {
-            true => (words::KEPT, theme.success, theme.success_soft),
-            false => (words::NO_VALUE, theme.warning, theme.warning_soft),
+        let (kept, tone, soft) = match (detail.taking, detail.kept) {
+            (true, _) => (words::TAKING, theme.warning, theme.warning_soft),
+            (false, true) => (words::KEPT, theme.success, theme.success_soft),
+            (false, false) => (words::NO_VALUE, theme.warning, theme.warning_soft),
         };
         let heading =
             (!ladder.touch).then(|| design::heading("secret-name", detail.name.clone(), 1, theme));
@@ -488,6 +489,9 @@ impl Secrets {
             .children(heading)
             .child(design::quiet(detail.label.clone(), theme))
             .child(design::badge("secret-kept", kept, ladder, tone, soft));
+        if let Some(why) = &detail.untaken {
+            pane = pane.child(div().text_color(theme.danger).child(words::untaken(why)));
+        }
         pane = pane.child(self.value_box(&detail.name, false, busy, ladder, theme, cx));
         let waiting: Vec<Waiting> = (mine.waiting.iter())
             .filter(|waiting| waiting.name == detail.name)
@@ -646,6 +650,17 @@ impl Secrets {
         .busy(busy);
         match state {
             Here::Asked => div().child(design::quiet(words::ASKED_HERE, theme)),
+            Here::Approved => div().child(design::quiet(words::APPROVED_HERE, theme)),
+            Here::Failed(why) => div()
+                .flex()
+                .flex_col()
+                .gap(design::space::XS)
+                .child(
+                    div()
+                        .text_color(theme.danger)
+                        .child(words::failed_here(&why)),
+                )
+                .child(done),
             Here::Declined => div()
                 .flex()
                 .flex_col()

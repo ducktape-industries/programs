@@ -1,5 +1,7 @@
 use super::*;
-use view::methods::{ChainHeads, ChainTx, Head, Located, Outcome, Receipt, Tx, TxRef};
+use view::methods::{
+    Call, ChainHeads, ChainTx, Head, Located, NamedQuery, Outcome, Receipt, Tx, TxRef,
+};
 
 #[test]
 fn an_approved_vote_waits_for_its_own_change_before_answering() {
@@ -13,23 +15,12 @@ fn an_approved_vote_waits_for_its_own_change_before_answering() {
         if std::mem::take(&mut first) {
             return Ok(None);
         }
-        let reply = Receipt {
-            program: "voter".into(),
-            outcome: Outcome::Applied { output: vec![] },
-            nested: vec![],
-            events: vec![],
-        };
-        let refused = Receipt {
-            program: "chat".into(),
-            outcome: Outcome::Rejected(Error::new("denied", "cannot change the room rules")),
-            ..reply.clone()
-        };
         let vote = Receipt {
             program: "voter".into(),
             outcome: Outcome::Applied {
                 output: abi::encode(&valset::Voted::Enacted),
             },
-            nested: vec![refused, reply],
+            nested: vec![],
             events: vec![],
         };
         Ok(Some(Located {
@@ -42,6 +33,24 @@ fn an_approved_vote_waits_for_its_own_change_before_answering() {
             ..Located::default()
         }))
     });
+    let motion = valset::Motion::Role {
+        role: "chat".into(),
+        op: vec![7],
+    };
+    let cast = abi::encode(&valset::Op::Vote(motion.clone()));
+    cx.host().handle::<NamedQuery>(move |call: Call| {
+        if call.target != "voter" {
+            return Err(Error::new("unsupported", "only the vote is asked about"));
+        }
+        let motion = motion.clone();
+        assert_eq!(call.body, abi::encode(&valset::Query::Decision { motion }));
+        let outcome = valset::Outcome::Refused {
+            code: "denied".into(),
+            why: "cannot change the room rules".into(),
+        };
+        let decision = valset::Decision { height: 5, outcome };
+        Ok(abi::encode(&valset::Reply::Decision(Some(decision))))
+    });
     let answer = Rc::new(RefCell::new(None));
     let result = answer.clone();
     cx.update(&chat, |_, _, cx| {
@@ -53,7 +62,10 @@ fn an_approved_vote_waits_for_its_own_change_before_answering() {
                     until: 5,
                     output: abi::encode(&valset::Voted::Enacted),
                 };
-                Ok(crate::proposals::approval_reply(&host, Some("voter"), sent).await)
+                Ok(
+                    crate::proposals::approval_reply(&host, Some(("voter".into(), cast)), sent)
+                        .await,
+                )
             },
             move |_, said, _| *result.borrow_mut() = Some(said.unwrap()),
         )

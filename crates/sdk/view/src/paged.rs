@@ -361,7 +361,7 @@ async fn walk<T: PartialEq + 'static, V: 'static>(
 mod tests {
     use super::Paged;
     use crate::host::Page;
-    use crate::methods::{self, Capability, Program, Query};
+    use crate::methods::{self, Capability, Method, Program, Query};
     use crate::testing::TestAppContext;
     use crate::wire::Event;
     use crate::{Context, Entity, IntoElement, ParentElement, Render, Styled, View, Window};
@@ -681,8 +681,7 @@ mod tests {
             cursor.extend(offset.to_be_bytes());
             cursor
         }));
-        let mut pushed = vec![1];
-        pushed.extend(methods::encode(&page.unwrap()));
+        let pushed = methods::Watch::<Numbers>::encode_reply(&page.ok());
         cx.tick(vec![Event::Response {
             id: out,
             result: Ok(pushed),

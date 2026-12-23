@@ -185,7 +185,11 @@ rots unrun:
 | `gates`, `interfaces` | the merge line, once on each change's squash | harness's tests; every program and view built, gated and packed as a founding (`make wasm-founding`, `make view-wasm-check`); the self-improvement guide's own commands in an empty folder (`make guide-check`); every program's interface as committed |
 | `tests` | each push to main | every other crate's tests; the fuzz corpora (`tools/fuzz-corpus.sh`); the vendored openmls against the published crate (`tools/vendor-openmls.sh check`); every artifact built twice to the same bytes (`make wasm-reproducible`) |
 
-A new check goes in one of them. The merge line runs a job of its two only while the repository requires
+A new check goes in one of them, and its `runs-on` is `["check"]`: all it leaves is pass or fail, so every
+build computer takes it, one with faulty memory included. A job whose output ships or is committed asks for
+`["pods"]` instead, and that computer never takes it. A network that hosts this repository rules the label
+`check` on the terms of the compute slots that take its checks (halo `terms`), or they wait in compute's
+queue. The merge line runs a job of its two only while the repository requires
 that job's status (forge's `RequireStatus`, context `gates.toml#<job>`, reported by forge), so whoever merges
 a new one requires it as soon as the merge is on main, and not before: a change staged on a main without the
 job fails the status it is asked for and leaves the line. `make guide-check` is what holds the way in for

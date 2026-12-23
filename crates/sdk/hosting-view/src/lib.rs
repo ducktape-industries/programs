@@ -53,6 +53,13 @@ impl Row {
         kept.chain(&self.optional).any(|held| *held == grant)
     }
 
+    pub fn votes(&self) -> Vec<halo_contract::Op> {
+        match self.unnamed() {
+            Some(_) => Vec::new(),
+            None => self.lacks.clone(),
+        }
+    }
+
     pub fn completed(&self) -> Row {
         let mut whole = Row {
             lacks: Vec::new(),
@@ -154,13 +161,13 @@ async fn passes_alone(host: &Host, voices: u64) -> Result<bool, Error> {
     if voices == 0 {
         return Ok(false);
     }
-    let motions = valset_contract::ask::Motions {
+    let waiting = valset_contract::ask::Waiting {
         page: PageRequest {
             after: None,
             limit: Some(1),
         },
     };
-    let (needed, _) = host.query(motions).await?;
+    let (needed, _) = host.query(waiting).await?;
     Ok(voices >= needed)
 }
 
@@ -259,9 +266,10 @@ pub fn motion(op: &halo_contract::Op) -> Motion {
 }
 
 pub async fn vote(host: &Host, op: &halo_contract::Op) -> Result<RoleVote, String> {
-    let voted = valset_contract::Op::Vote(motion(op));
+    let motion = motion(op);
+    let voted = valset_contract::Op::Vote(motion.clone());
     let sent = host.ask::<Submit<Valset>>(voted).await;
-    vote_view::submitted(host, sent).await
+    vote_view::submitted(host, motion, sent).await
 }
 
 pub async fn allow(host: &Host, rows: &[halo_contract::Op]) -> Option<String> {

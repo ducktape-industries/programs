@@ -522,7 +522,12 @@ fn hand_sets_the_owner_and_has_harness_bind_the_conversation_for_its_sender() {
     );
 
     send(&host, ORTHORY, hand(ORTHORY, 1104)).unwrap();
-    assert_eq!(to_harness(&host), [bound_for(ORTHORY)]);
+    let taken_back = harness::Op::TakeBack {
+        resource: crate::resource(1104),
+        agent: TECH,
+        by: ORTHORY,
+    };
+    assert_eq!(to_harness(&host), [bound_for(ORTHORY), taken_back]);
     assert_eq!(task(&host, 1104).owner, Some(ORTHORY));
     assert!(steps(&host, 1104).contains(&What::Owner(Some(ORTHORY))));
 
@@ -737,15 +742,27 @@ fn listings_page_by_status_newest_first_and_as_lines() {
         after: None,
         limit: Some(2),
     };
-    match ask(&host, Query::Lines { page: two }) {
-        Reply::Lines(lines) => {
-            assert_eq!(lines.items.len(), 2);
-            assert_eq!(lines.items[0].note, "reading the spec");
-            assert_eq!(lines.items[1].status, Status::Active);
-            assert!(lines.next.is_some());
+    let candidates = |skip: Option<Vec<Status>>| {
+        let page = two.clone();
+        match ask(&host, Query::Candidates { skip, page }) {
+            Reply::Candidates(found) => found,
+            other => panic!("{other:?}"),
         }
-        other => panic!("{other:?}"),
-    }
+    };
+    let every = candidates(None);
+    let first = every.items[0].read().expect("a task this build wrote");
+    assert_eq!(
+        (first.key.as_str(), first.text.as_str()),
+        ("1104", "reading the spec")
+    );
+    assert!(first.name.ends_with(" · todo"), "{}", first.name);
+    assert_eq!(every.items.len(), 2);
+    assert!(every.next.is_some());
+    let open = candidates(Some(vec![Status::Todo]));
+    let keys: Vec<String> = (open.items.iter())
+        .filter_map(|one| one.read().map(|one| one.key))
+        .collect();
+    assert_eq!(keys, ["1105"]);
 }
 
 fn counts(host: &MockHost) -> Vec<(Status, u64)> {
@@ -1459,6 +1476,9 @@ fn given_and_told(host: &MockHost) -> Vec<String> {
                     Ok(harness::Op::BindFor {
                         account, thread, ..
                     }) => Some(format!("bind {thread} for {account}")),
+                    Ok(harness::Op::TakeBack { agent, by, .. }) => {
+                        Some(format!("take from {agent} by {by}"))
+                    }
                     _ => None,
                 };
             }
@@ -1491,7 +1511,11 @@ fn a_task_given_to_an_agent_has_harness_give_it_the_task_conversation_before_it_
 
     let assign = |owner| Op::Assign { task: 1104, owner };
     send(&host, ORTHORY, assign(Some(17))).unwrap();
-    assert_eq!(given_and_told(&host), ["give 17 by 15", "tell [17, 21]"]);
+    assert_eq!(
+        given_and_told(&host),
+        ["take from 21 by 15", "give 17 by 15", "tell [17, 21]"],
+        "the work leaves the agent that had it before it is given to the next"
+    );
 
     let note = |text: &str| Op::Note {
         task: 1104,
@@ -1509,7 +1533,7 @@ fn a_task_given_to_an_agent_has_harness_give_it_the_task_conversation_before_it_
     send(&host, TECH, assign(Some(ORTHORY))).unwrap();
     assert_eq!(
         given_and_told(&host),
-        ["tell [17]"],
+        ["take from 17 by 21", "tell [17]"],
         "a person who owns a task is given nothing"
     );
 
@@ -1521,7 +1545,12 @@ fn a_task_given_to_an_agent_has_harness_give_it_the_task_conversation_before_it_
     send(&host, 17, hand).unwrap();
     assert_eq!(
         given_and_told(&host),
-        ["bind 4666 for 17", "give 21 by 17", "tell [21]"],
+        [
+            "bind 4666 for 17",
+            "take from 15 by 17",
+            "give 21 by 17",
+            "tell [21]"
+        ],
         "the handed conversation is bound before the owner is given one"
     );
 

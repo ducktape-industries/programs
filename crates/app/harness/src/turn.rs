@@ -3,9 +3,9 @@
 //! turn there, and no further; a person's untagged word goes to the one agent answering its place.
 use ::conversations_contract::Hears;
 use ::program::Error;
-use identity_contract::AccountNumber;
+use identity_contract::{AccountNumber, Standing};
 
-/// What an account is, as the turn tells accounts apart: identity's `Being`, which for a linked
+/// What an account is, as the turn tells accounts apart: identity's `Nature`, which for a linked
 /// network's account is what that network's card says.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Who {
@@ -13,6 +13,8 @@ pub(crate) enum Who {
     Person,
     /// An agent, here or on a linked network, with what it hears in the place.
     Agent(Hears),
+    /// A suspended or revoked agent, which takes no turn.
+    Stopped(Standing),
     /// Anyone else: a program's own account, an account identity says nothing of, root.
     Other,
 }

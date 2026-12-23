@@ -21,12 +21,15 @@
 //! the entry codec to it), and an enum under it crosses as its index here.
 //!
 //! The method half is borsh's own schema of each method's request and
-//! reply. What no half holds: the encode functions (`Call` wrapping a node
-//! method's body, `op.submit`'s raw reply, `program.changes` sending the
-//! program's name) are `methods.bin`'s alone, an entry's own value grammar
-//! (a length, a colour: `styles/entry.rs`) is `frame.bin`'s, and a type the
-//! tree writes as a string (a colour in a text run) is `STR` whatever its
-//! grammar.
+//! reply: the fields and variants a body crosses in, by position as the
+//! tree's do, and whole for a view built before `BODIES_LEVEL`, whose bodies
+//! are that borsh. A field added since is `#[borsh(skip)]`, so `bodies.bin`
+//! shows it and this half stays as it is. What no half holds: the encode
+//! functions (`Call` wrapping a node method's body, `program.changes` sending
+//! the program's name) are `bodies.bin`'s and `methods.bin`'s alone, an
+//! entry's own value grammar (a length, a colour: `styles/entry.rs`) is
+//! `frame.bin`'s, and a type the tree writes as a string (a colour in a text
+//! run) is `STR` whatever its grammar.
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::sync::Arc;
@@ -316,7 +319,20 @@ pub(super) fn wire() -> Registry {
 #[test]
 fn a_style_entry_counts_its_fields_as_the_shape_lists_them() {
     let (_, style) = tree();
-    for (name, fields) in view_wire::entry_fields() {
+    let first = view_wire::entry_fields().map(|(name, first, _)| (name, first));
+    assert_eq!(
+        first,
+        [
+            ("StyleRefinement", 36),
+            ("TextStyleRefinement", 16),
+            ("EdgesRefinement", 4),
+            ("SizeRefinement", 2),
+            ("PointRefinement", 2),
+            ("CornersRefinement", 4),
+        ],
+        "an entry's bitmap never widens: a later field crosses numbered, after it"
+    );
+    for (name, _, fields) in view_wire::entry_fields() {
         let ContainerFormat::Struct(listed) = &style[name] else {
             panic!("{name} is a struct")
         };
@@ -429,6 +445,7 @@ pub(super) fn shapes() -> (BTreeMap<&'static str, Shape>, Definitions) {
         borsh::<Submit<P>>(d),
         borsh::<Changes<P>>(d),
         tree_method::<HostWidget>(),
+        borsh::<HostMethods>(d),
         borsh::<Watch<P>>(d),
         carried::<RecipientCall>(d),
     ]
@@ -446,7 +463,7 @@ pub(super) fn shapes() -> (BTreeMap<&'static str, Shape>, Definitions) {
 fn schema() -> String {
     let (shapes, definitions) = shapes();
     let (tree, style) = tree();
-    let mut text = String::from("# methods: kind, target, request -> reply; borsh unless named\n");
+    let mut text = String::from("# methods: kind, target, request -> reply\n");
     for (kind, shape) in &shapes {
         let codec = if shape.borsh { "" } else { " tree" };
         writeln!(
@@ -456,7 +473,7 @@ fn schema() -> String {
         )
         .unwrap();
     }
-    text.push_str("\n# borsh: every definition the methods reach\n");
+    text.push_str("\n# bodies: every definition the methods reach, its fields in order\n");
     for (declaration, definition) in &definitions {
         writeln!(text, "{declaration} = {definition:?}").unwrap();
     }
@@ -470,7 +487,7 @@ fn schema() -> String {
          in this order and then the ones set\n",
     );
     render(&mut text, &style);
-    text.push_str("\n# notifier: what its tick takes -> what it answers, borsh\n");
+    text.push_str("\n# notifier: what its tick takes -> what it answers\n");
     let mut notifier = Definitions::new();
     <Vec<view_wire::notifier::Answer>>::add_definitions_recursively(&mut notifier);
     view_wire::notifier::Turn::add_definitions_recursively(&mut notifier);
@@ -487,6 +504,10 @@ fn schema() -> String {
     text.push_str("\n# manifest: one line each, in order\n");
     for line in view_wire::manifest::LINES {
         writeln!(text, "{line}").unwrap();
+    }
+    text.push_str("\n# refusals: every code a host refuses a method with\n");
+    for code in methods::refusal::ALL {
+        writeln!(text, "{code}").unwrap();
     }
     text
 }

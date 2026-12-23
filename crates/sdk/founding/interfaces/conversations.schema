@@ -407,6 +407,29 @@
       }
     ],
     [
+      "Asked",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "message_id",
+                "String"
+              ],
+              [
+                "program",
+                "String"
+              ],
+              [
+                "files",
+                "Vec<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Attachment",
       {
         "struct": {
@@ -2637,6 +2660,11 @@
               54,
               "IndexThreadLinks",
               "Op__IndexThreadLinks"
+            ],
+            [
+              55,
+              "RegisterWritten",
+              "Op__RegisterWritten"
             ]
           ]
         }
@@ -3351,6 +3379,21 @@
               [
                 "place_of",
                 "Tags"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__RegisterWritten",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "written",
+                "u8"
               ]
             ]
           }
@@ -4808,6 +4851,11 @@
               4,
               "Op",
               "PreviewBody__Op"
+            ],
+            [
+              255,
+              "Other",
+              "PreviewBody__Other"
             ]
           ]
         }
@@ -4856,6 +4904,14 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "PreviewBody__Other",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -5309,6 +5365,11 @@
               85,
               "Words",
               "Query__Words"
+            ],
+            [
+              86,
+              "Refused",
+              "Query__Refused"
             ]
           ]
         }
@@ -6405,6 +6466,21 @@
       }
     ],
     [
+      "Query__Refused",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "message_id",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Renamed",
       {
         "struct": {
@@ -6941,6 +7017,29 @@
       }
     ],
     [
+      "Refused",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "files",
+                "Vec<String>"
+              ],
+              [
+                "why",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply",
       {
         "enum": {
@@ -7285,6 +7384,11 @@
               76,
               "Words",
               "Reply__Words"
+            ],
+            [
+              77,
+              "Refused",
+              "Reply__Refused"
             ]
           ]
         }
@@ -7875,6 +7979,18 @@
           "fields": {
             "unnamed_fields": [
               "Vec<ReactedBy>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Refused",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<Refused>"
             ]
           }
         }
@@ -8794,6 +8910,10 @@
                 "Tags"
               ],
               [
+                "written/",
+                "u8"
+              ],
+              [
                 "handing/",
                 "()"
               ],
@@ -8980,6 +9100,14 @@
               [
                 "thread-links-indexing",
                 "LinksIndexing"
+              ],
+              [
+                "asked/",
+                "Asked"
+              ],
+              [
+                "refused/",
+                "Vec<Refused>"
               ],
               [
                 "sealed-reader/",
@@ -9541,6 +9669,19 @@
       {
         "sequence": {
           "elements": "Reaction",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Refused>",
+      {
+        "sequence": {
+          "elements": "Refused",
           "length_range": {
             "end": 4294967295,
             "start": 0

@@ -6,6 +6,7 @@ mod input;
 mod keep;
 mod pending;
 mod read;
+mod records;
 mod scene;
 #[cfg(test)]
 mod tests;
@@ -110,6 +111,7 @@ struct Editor {
     inline_edit: bool,
     hover: Option<u64>,
     grip: Option<view::CursorStyle>,
+    is_recorded: bool,
 }
 #[derive(Default)]
 pub struct Sketches {
@@ -122,6 +124,7 @@ pub struct Sketches {
     creating: Option<String>,
     copied: Option<String>,
     quickchat: view::Running,
+    slots: view::unsent::Slots,
 }
 #[derive(Default)]
 struct Session {
@@ -161,6 +164,7 @@ impl View for Sketches {
         Capability::Op,
         Capability::Link,
         Capability::Clipboard,
+        Capability::Store,
     ];
     fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
         cx.follow::<HostRoute>((), |v, route, cx| match route {

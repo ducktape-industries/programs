@@ -2,6 +2,7 @@
 //! address, a message's blocks and notices, and the access a host answers for its resources.
 pub mod access;
 pub mod address;
+mod attached;
 pub mod attributed;
 pub mod citations;
 #[cfg(feature = "document")]
@@ -22,6 +23,7 @@ mod previews;
 mod queries;
 mod quoted;
 pub mod read;
+mod refused;
 pub mod reread;
 mod saved;
 mod state;
@@ -33,9 +35,10 @@ pub use ::program::{AccountNumber, BlobId, NetworkId, Principal};
 pub use abi::hex;
 pub use access::{
     Access, AccessChanged, Carried, Event, Hand, Hooks, Label, Linked, Posted, Posting, Readers,
-    Switch, Tags, Told,
+    Switch, Tags, Told, Writing, Written,
 };
 pub use address::{Address, Part, Resource};
+pub use attached::PUT_FOR;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use crosspond_contract::LinkId;
 pub use foreign::{foreign_handle, foreign_of, is_foreign};
@@ -56,6 +59,7 @@ pub use previews::{author_name, first_line, message_label, message_preview, nami
 pub use queries::text_search_after;
 pub use quoted::this_chain;
 pub use read::ReadPosition;
+pub use refused::Refused;
 pub use reread::{RowHeld, RowNow, Rows};
 pub use saved::SavedMessage;
 use serde::{Deserialize, Serialize};
@@ -297,6 +301,8 @@ pub enum Op {
     IndexSeats { limit: u64 } = 53,
     #[tool_op(description = "Sent by anyone: notes, for the messages kept before they were noted as they are written, the duck:// links each writes in its thread (what ThreadLinks answers), limit messages a block. Books its next page for the next block while a message is left, and does nothing once done.", example = examples::index_thread_links)]
     IndexThreadLinks { limit: u64 } = 54,
+    #[tool_op(description = "From a program, as itself: the tag of its op that hears each write at its resources as a Written. It hears that in place of the Told it registered with Register, and goes on hearing writes that hold a block or are of a kind it was not built for.", example = examples::register_written)]
+    RegisterWritten { written: u8 } = 55,
 }
 
 #[derive(
@@ -721,6 +727,9 @@ pub enum Query {
     Words {
         change: Box<notifications_contract::Reported>,
     } = 85,
+    #[ask(Reply::Refused(Vec<Refused>))]
+    #[tool_query(description = "What another program refused of what a message asked of it, the message standing all the same: a refusal with no files is the notifications program's, so the people the message concerns were not told; one naming files is the files program's, so those files the message no longer names are still there. Each says why. Empty where nothing was refused, and once the same ask is taken.", example = examples::refused)]
+    Refused { message_id: String } = 86,
 }
 
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]
@@ -810,6 +819,7 @@ pub enum Reply {
     } = 74,
     SpokenAt(Vec<(Resource, u64)>) = 75,
     Words(Option<Box<notifications_contract::Words>>) = 76,
+    Refused(Vec<Refused>) = 77,
 }
 
 #[derive(
@@ -1215,6 +1225,7 @@ fn op_variants_only_append() {
             "OpenDoor",
             "IndexSeats",
             "IndexThreadLinks",
+            "RegisterWritten",
         ]
     );
 }

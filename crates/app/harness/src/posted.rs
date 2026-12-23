@@ -1,17 +1,21 @@
 //! Every post on the network, as conversations tells harness: the facts turn.rs decides whose move
 //! it passes from, read here, with the place's last answerer and the agent that handed each agent
-//! its turn there, kept here. agents.rs delivers the move and ends the waits the post matches.
+//! its turn there until that agent's answer there is over, kept here; an agent whose tag no one can
+//! take is told. agents.rs delivers the move and ends the waits the post matches.
 use std::cell::RefCell;
 
 use ::program::{
     Ctx, Error, ExecCtx, Principal, QueryCtx, invalid, unauthorized, unexpected_reply,
 };
 use conversations_contract::{Hearer, Hears, MsgRow, Posted, Resource};
-use identity_contract::{AccountNumber, Being};
+use identity_contract::{AccountNumber, Nature, Standing};
 use store::{Map, PageRequest, Set};
 use subscriptions_contract::Announcement;
 
+use crate::state::{RETRIES, THREADS};
 use crate::turn::{Answering, Place as _, Said, Turn, Who};
+use crate::turns::say;
+use crate::{Body, HarnessNotice, Op};
 
 pub const LAST_ANSWERED: Map<(String, Option<u64>), (AccountNumber, u64)> =
     Map::new("last-answered/");
@@ -20,6 +24,7 @@ pub type Handing = (AccountNumber, String, Option<u64>, AccountNumber);
 pub const HANDED_BY: Set<Handing> = Set::new("handed-by/");
 
 type Part = (String, Option<u64>);
+type Stopped = (AccountNumber, Standing);
 pub(crate) type Handoff = (String, Option<u64>, AccountNumber);
 
 pub(crate) fn watch_posts(ctx: &ExecCtx) {
@@ -102,8 +107,9 @@ fn passed(ctx: &ExecCtx, posted: Posted) -> Result<Vec<crate::agents::Hearing>, 
     };
     let handed_the_turn_by = match by_agent {
         Some(agent) => {
+            let handed_by = took(ctx, &part, agent)?;
             answered(ctx, agent, &row, threads)?;
-            took(ctx, &part, agent)?
+            handed_by
         }
         None => None,
     };
@@ -127,7 +133,54 @@ fn passed(ctx: &ExecCtx, posted: Posted) -> Result<Vec<crate::agents::Hearing>, 
         hold(ctx, &part, row.seq, *agent)?;
     }
     handed(ctx, &part, by_agent, &turn)?;
-    crate::agents::posted(ctx, &row, &posted.author, turn.takers())
+    let mut hearings = crate::agents::posted(ctx, &row, &posted.author, turn.takers())?;
+    if let Some(tagger) = by_agent {
+        let stopped = stopped(&place, &tags)?;
+        hearings.extend(not_taken(ctx, &row, &part, tagger, stopped)?);
+    }
+    Ok(hearings)
+}
+
+fn stopped(place: &Gathered, tags: &[AccountNumber]) -> Result<Vec<Stopped>, Error> {
+    let mut stopped = Vec::new();
+    for &agent in tags {
+        if let Who::Stopped(standing) = place.who(agent)? {
+            stopped.push((agent, standing));
+        }
+    }
+    Ok(stopped)
+}
+
+fn not_taken(
+    ctx: &ExecCtx,
+    row: &MsgRow,
+    part: &Part,
+    tagger: AccountNumber,
+    stopped: Vec<Stopped>,
+) -> Result<Option<crate::agents::Hearing>, Error> {
+    if stopped.is_empty() {
+        return Ok(None);
+    }
+    let Some(mut thread) = crate::wakes::hearing(ctx, tagger, &part.0, part.1)? else {
+        return Ok(None);
+    };
+    if crate::external::is_external(ctx, thread.id) {
+        return Ok(None);
+    }
+    for (agent, standing) in stopped {
+        let notice = HarnessNotice::NotTaken {
+            agent,
+            name: crate::agents::profile(ctx, agent)?
+                .map(|who| who.name)
+                .unwrap_or_default(),
+            standing,
+            place: Some(crate::Place::at(&crate::rooms::room(row), row.thread)?),
+            seq: row.seq,
+        };
+        say(ctx, &mut thread, Body::Harness { notice })?;
+    }
+    THREADS.put(ctx, &thread.id, &thread);
+    Ok(Some(crate::agents::Hearing::waking(thread.id)))
 }
 
 fn said(ctx: &QueryCtx, reader: Principal, message_id: &str) -> Result<Option<MsgRow>, Error> {
@@ -181,6 +234,22 @@ pub(crate) fn took(
     let handing = HANDED.get(ctx, &(part.0.clone(), part.1, agent))?;
     let_go(ctx, part, agent)?;
     Ok(handing)
+}
+
+pub(crate) fn over(ctx: &ExecCtx, part: &Part, taker: AccountNumber) -> Result<(), Error> {
+    let Some(hander) = took(ctx, part, taker)? else {
+        return Ok(());
+    };
+    let Some(thread) = crate::wakes::hearing(ctx, hander, &part.0, part.1)? else {
+        return Ok(());
+    };
+    let waits_on_its_failed_ask =
+        RETRIES.has(ctx, &thread.id) || crate::failures::unresolved(ctx, &thread)?;
+    if !waits_on_its_failed_ask {
+        let resume = Op::Resume { thread: thread.id };
+        ctx.emit(&ctx.env().program, &resume, ::program::Reply::None);
+    }
+    Ok(())
 }
 
 pub(crate) fn handed(
@@ -240,7 +309,7 @@ struct Gathered<'a> {
 
 impl crate::turn::Place for Gathered<'_> {
     fn who(&self, account: AccountNumber) -> Result<Who, Error> {
-        who_is(being(self.ctx, account)?, || self.hears(account))
+        who_is(nature(self.ctx, account)?, || self.hears(account))
     }
 
     fn listening(&self) -> Result<Vec<AccountNumber>, Error> {
@@ -281,22 +350,32 @@ impl crate::turn::Place for Gathered<'_> {
 }
 
 fn who_is(
-    being: Option<Being>,
+    nature: Option<Nature>,
     hears: impl FnOnce() -> Result<Hears, Error>,
 ) -> Result<Who, Error> {
-    Ok(match being {
-        Some(Being::Person) => Who::Person,
-        Some(Being::Agent { .. }) => Who::Agent(hears()?),
-        Some(Being::Program) | None => Who::Other,
+    Ok(match nature {
+        Some(Nature::Person) => Who::Person,
+        Some(Nature::Agent {
+            standing: Standing::Active,
+        }) => Who::Agent(hears()?),
+        Some(Nature::Agent { standing }) => Who::Stopped(standing),
+        Some(Nature::Program | Nature::Node { .. }) | None => Who::Other,
     })
 }
 
-fn being(ctx: &QueryCtx, number: AccountNumber) -> Result<Option<Being>, Error> {
+pub(crate) fn takes_turns(ctx: &QueryCtx, account: AccountNumber) -> Result<bool, Error> {
+    let active = Nature::Agent {
+        standing: Standing::Active,
+    };
+    Ok(nature(ctx, account)? == Some(active))
+}
+
+fn nature(ctx: &QueryCtx, number: AccountNumber) -> Result<Option<Nature>, Error> {
     use identity_contract::{Query, Reply};
     let identity = &ctx.env().role(abi::role::IDENTITY)?.clone();
-    match ctx.query::<Query, Reply>(identity, &Query::Being { number })? {
-        Reply::Being(being) => Ok(being),
-        other => Err(unexpected_reply(identity, "Being", &other)),
+    match ctx.query::<Query, Reply>(identity, &Query::Crossing { number })? {
+        Reply::Crossing(card) => Ok(card.and_then(|card| card.read()?.nature.read())),
+        other => Err(unexpected_reply(identity, "Crossing", &other)),
     }
 }
 

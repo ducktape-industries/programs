@@ -34,13 +34,13 @@ fn query(
 }
 
 impl Described for Ops {
-    const ABOUT: &'static str = "Kernel bookkeeping that lets one program await another's answer. Agents rarely touch it; read a ticket to see why a call is still waiting. The calls parked frames wait on: the kernel opens a ticket for each call a frame awaits, the called program resolves it with its answer, which resumes the frame, and the kernel closes what is left when the frame finishes.";
+    const ABOUT: &'static str = "Kernel bookkeeping that lets one program await another's answer. Agents rarely touch it; read a ticket to see why a call is still waiting. The calls parked frames wait on: the kernel opens a ticket for each call a frame awaits, the called program resolves it with its answer, which resumes the frame, a program that stops has what it owed refused for it, and the kernel closes what is left when the frame finishes.";
 
     fn tools() -> Vec<Tool> {
         vec![
             op(
                 "Resolve",
-                "From the ticket's target only: answer a call, with the bytes it returns or a refusal; the ticket closes and its frame resumes with the answer. A ticket that is not open is let be.",
+                "From the ticket's target only: answer a call, with the bytes it returns or a refusal; the ticket closes and its frame resumes with the answer. A ticket whose frame already finished is let be; one resolved while the call is still being made, before its frame waits, fails that frame, saying so: the target returns that answer instead.",
                 Op::Resolve {
                     ticket: 7,
                     answer: Ok(Vec::new()),
@@ -53,6 +53,13 @@ impl Described for Ops {
                     height: 300_000,
                     first: None,
                     last: None,
+                },
+            ),
+            op(
+                "Stopped",
+                "Refuse every call a program that no longer runs still owes, a page of them at a time, the rest booked with the scheduler: each caller's frame resumes hearing that the program stopped while it owed the answer. programs sends it as a removal lands. Anyone: whether the program runs is read from the programs role, never from the sender, and one that runs is refused.",
+                Op::Stopped {
+                    program: "ducktape-industries/egress".into(),
                 },
             ),
         ]

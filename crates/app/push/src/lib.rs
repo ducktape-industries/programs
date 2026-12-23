@@ -7,6 +7,7 @@ mod send;
 #[cfg(test)]
 mod tests;
 
+use abi::open::Open;
 use abi::role::halo::Capability;
 use crosspond_contract as crosspond;
 pub use description::describe;
@@ -68,7 +69,10 @@ impl Program for Push {
             Query::Registration { account, key } => {
                 Reply::Registration(DEVICES.get(ctx, &(account, key))?)
             }
-            Query::Routed => Reply::Routed(ROUTED.get(ctx)?),
+            Query::Routed => Reply::Routed(ROUTED.get(ctx)?.map(Open::from)),
+            Query::Registered { account, key } => {
+                Reply::Registered(DEVICES.get(ctx, &(account, key))?.map(Open::from))
+            }
         })
     }
 }

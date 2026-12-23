@@ -1,6 +1,6 @@
-use town::{Facing, Intent, Vector, replay, wire};
+use town::{Facing, Intent, Vector, wire};
 use town_session_client::{
-    Executed,
+    Executed, Outcome,
     receipts::{Error, MAX_EARLY, MAX_PENDING, Receipts},
 };
 use view_wire::methods::{Queued, SessionEvent, SessionInput};
@@ -32,7 +32,7 @@ fn success(n: usize) -> Vec<Executed> {
     (0..n)
         .map(|index| Executed {
             index,
-            result: Ok(()),
+            outcome: Outcome::Landed,
         })
         .collect()
 }
@@ -63,7 +63,7 @@ fn queued_is_not_execution_and_tick_matches_exact_receipt() {
     assert_eq!(out[0].request.token, token);
     assert_eq!(out[0].request.at_micros, 1000);
     assert_eq!(out[0].tick, 11);
-    assert_eq!(out[0].result, Ok(()));
+    assert_eq!(out[0].outcome, Outcome::Landed);
     assert_eq!(r.pending().count(), 0);
 }
 
@@ -79,7 +79,7 @@ fn tick_before_queued_callback_resolves_identically() {
     let out = r.queued(token, q(A, 42)).unwrap().unwrap();
     assert_eq!(out.request.token, token);
     assert_eq!(out.tick, 11);
-    assert_eq!(out.result, Ok(()));
+    assert_eq!(out.outcome, Outcome::Landed);
     assert_eq!(r.pending().count(), 0);
 }
 
@@ -124,11 +124,11 @@ fn rejected_input_in_tick_resolves_as_refusal_not_success() {
             &[input(98, A, 10, right())],
             &[Executed {
                 index: 0,
-                result: Err(replay::Error::StaleSequence),
+                outcome: Outcome::Superseded,
             }],
         )
         .unwrap();
-    assert_eq!(out[0].result, Err(replay::Error::StaleSequence));
+    assert_eq!(out[0].outcome, Outcome::Superseded);
     assert_eq!(r.pending().count(), 0);
 }
 
@@ -139,7 +139,7 @@ fn duplicate_replay_does_not_downgrade_accepted_observation() {
     let i = input(98, A, 10, right());
     let bad = Executed {
         index: 1,
-        result: Err(replay::Error::StaleSequence),
+        outcome: Outcome::Superseded,
     };
     r.observed(3, &[i.clone(), i.clone()], &[success(1)[0].clone(), bad])
         .unwrap();
@@ -148,12 +148,12 @@ fn duplicate_replay_does_not_downgrade_accepted_observation() {
         &[i],
         &[Executed {
             index: 0,
-            result: Err(replay::Error::StaleSequence),
+            outcome: Outcome::Superseded,
         }],
     )
     .unwrap();
     let out = r.queued(t, q(A, 10)).unwrap().unwrap();
-    assert_eq!(out.result, Ok(()));
+    assert_eq!(out.outcome, Outcome::Landed);
     assert_eq!(out.tick, 3);
 }
 
@@ -250,7 +250,7 @@ fn invalid_outcome_mapping_never_resolves_anything() {
             &[input],
             &[Executed {
                 index: 4,
-                result: Ok(())
+                outcome: Outcome::Landed
             }]
         ),
         Err(Error::BadOutcomes)
@@ -329,13 +329,11 @@ fn refusal_then_success_same_receipt_uses_success_not_first_occurrence() {
         let outcomes = [
             Executed {
                 index: 0,
-                result: Err(replay::Error::Wire(wire::Error::Model(
-                    town::model::Error::NotJoined,
-                ))),
+                outcome: Outcome::Refused,
             },
             Executed {
                 index: 1,
-                result: Ok(()),
+                outcome: Outcome::Landed,
             },
         ];
         let out = r.observed(3, &[i.clone(), i], &outcomes).unwrap();
@@ -344,7 +342,7 @@ fn refusal_then_success_same_receipt_uses_success_not_first_occurrence() {
         } else {
             out.into_iter().next().unwrap()
         };
-        assert_eq!(result.result, Ok(()));
+        assert_eq!(result.outcome, Outcome::Landed);
     }
 }
 
@@ -358,14 +356,12 @@ fn early_refusal_then_later_success_before_callback_keeps_success() {
         std::slice::from_ref(&i),
         &[Executed {
             index: 0,
-            result: Err(replay::Error::Wire(wire::Error::Model(
-                town::model::Error::NotJoined,
-            ))),
+            outcome: Outcome::Refused,
         }],
     )
     .unwrap();
     r.observed(4, &[i], &success(1)).unwrap();
     let out = r.queued(t, q(A, 10)).unwrap().unwrap();
-    assert_eq!(out.result, Ok(()));
+    assert_eq!(out.outcome, Outcome::Landed);
     assert_eq!(out.tick, 4);
 }

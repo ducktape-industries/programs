@@ -1,7 +1,8 @@
 //! Every table the program keeps, named in its interface with the row it holds.
 
 use crate::rules::{
-    ASKED, BILLED, BILLED_TOTAL, BUDGET, CONFIG, OPENERS, RINGS, RUNG, SERVING, SESSIONS, SETUP,
+    ASKED, BILLED, BILLED_TOTAL, BUDGET, CONFIG, OPEN, OPENERS, RINGS, RUNG, SERVING, SESSIONS,
+    SETUP,
 };
 use ::program::schema::{Table, joined};
 
@@ -20,4 +21,5 @@ const OWN: &[Table] = &[
     RUNG.table(),
     OPENERS.table(),
     SERVING.table(),
+    OPEN.table(),
 ];

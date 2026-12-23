@@ -6,7 +6,7 @@ The playable slice is walking through the commons and approaching any agent to o
 
 HostMethods wire 26 or newer supplies the served presentation socket and event timestamps. Old or unknown hosts fail closed. The page cannot supply a clock, position, account, URL or physics. One scoped connection sends a ready handshake, allowlisted key/blur events, opaque Talk choices, dismiss and retry. Reset, reconnect, hide, blur and socket replacement release held movement. Touch pointers and keyboard holds remain independent. Rust revalidates current identity, target and proximity, then stops movement before opening a canonical DM or exact bound chat place. Nothing automatically posts chat.
 
-The shared town model and town-session-client controller remain authoritative. Session lifecycle and stale callback guards are independent of the renderer.
+The leader's rows are the truth: town-session-client applies them as they come and passes over a row it does not know, so town may add rows, fields and rules without stopping an open view. The shared town model only predicts one's own walker between them. Session lifecycle and stale callback guards are independent of the renderer.
 
 ## Page and metadata
 

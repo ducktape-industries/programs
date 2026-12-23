@@ -16,7 +16,7 @@ fn body() -> Vec<u8> {
         "command": ["sh", "-c", "cargo test"],
         "env": {"FEATURE_SETS": "forge:program"},
         "inputs": [{"path": "programs", "forge": {"repo": "programs", "commit": "11"}}],
-        "keep": {"to": "/home/actions-pods/checks/programs/11/gates/gates-1", "outputs": "blobs"},
+        "keep": {"outputs": "blobs"},
     });
     serde_json::to_vec(&body).unwrap()
 }
@@ -283,6 +283,14 @@ fn a_run_whose_ask_does_not_read_says_so() {
     let what = run_of(5, "harness".into(), b"\x01", Placed::Queued, 3);
     assert_eq!(what.account, None);
     assert!(what.what.unread.is_some());
-    let body = what_of(b"not json");
-    assert!(body.unread.is_some());
+    let garbled = compute::Run {
+        account: 17,
+        body: b"not json".to_vec(),
+        want: Want::default(),
+        every: 32_000,
+        keep: "/shared/jobs/9".into(),
+    };
+    let what = what_of(garbled);
+    assert!(what.unread.is_some());
+    assert_eq!(what.kept.as_deref(), Some("/shared/jobs/9"));
 }

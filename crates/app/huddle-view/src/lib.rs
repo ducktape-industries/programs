@@ -3,7 +3,9 @@ use std::collections::BTreeMap;
 
 use identity_contract::Profile;
 use serde::{Deserialize, Serialize};
+use view::methods::{Hosted, Method, VoiceLendRoom};
 use view::prelude::*;
+use view::wire::NodeKind;
 
 use crate::call::{AtTheDoor, Call};
 use crate::words::Device;
@@ -15,10 +17,6 @@ mod people;
 mod sharing;
 mod ui;
 mod words;
-
-/// The wire level whose hosts draw a screen piece: below it Share screen is not offered.
-pub const SCREEN_WIRE_LEVEL: u32 = 16;
-pub const AGENT_WIRE_LEVEL: u32 = 45;
 
 /// How long "Record and play back" records, in seconds.
 pub const RECORD_SECONDS: u8 = 5;
@@ -270,15 +268,16 @@ impl View for Huddle {
         self.watch_calls(cx);
         cx.follow_running(
             self,
-            speech_contract::PROGRAM,
+            huddle_contract::VOICE,
             |view| &mut view.speech,
             |_, _| {},
         );
         let hosted = cx.host().hosted();
         cx.land(async move { Ok(hosted.await) }, |view, hosted, cx| {
-            let level = hosted.ok().flatten().map_or(0, |hosted| hosted.level);
-            view.screen_hosted = level >= SCREEN_WIRE_LEVEL;
-            view.agent_hosted = Some(level >= AGENT_WIRE_LEVEL);
+            let hosted = hosted.ok().flatten();
+            let hosts = |has: fn(&Hosted) -> bool| hosted.as_ref().is_some_and(has);
+            view.screen_hosted = hosts(|hosted| hosted.draws(NodeKind::Screen));
+            view.agent_hosted = Some(hosts(|hosted| hosted.has(VoiceLendRoom::KIND)));
             cx.notify();
         })
         .detach();

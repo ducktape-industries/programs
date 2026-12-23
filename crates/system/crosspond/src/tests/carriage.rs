@@ -440,7 +440,7 @@ fn a_protocol_role_is_handed_the_role_a_packet_came_through() {
     let op = vec![1, 2, 3];
     let via = Some(PROTOCOL.to_owned());
     let handed = crate::rules::handed(PROTOCOL, via.clone(), op.clone());
-    let delivered: ::program::crosspond::Delivered = abi::decode(&handed).unwrap();
+    let delivered = ::program::crosspond::Delivered::read(&handed).unwrap();
     assert_eq!((delivered.via, delivered.op), (via, op.clone()));
     assert_eq!(crate::rules::handed(PORT, None, op.clone()), op);
 }

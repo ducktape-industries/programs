@@ -68,14 +68,48 @@ pub(crate) enum Found {
     Failed(String),
 }
 
-/// A file being edited: the ref and commit it began at, its first blob and its text so far.
-#[derive(Serialize, Deserialize)]
+/// A file being edited: who edits it and where, the ref and commit it began at, its first blob and
+/// its text so far.
+#[derive(Clone, Serialize, Deserialize)]
 pub(crate) struct Edit {
+    #[serde(default)]
+    pub(crate) by: Option<u64>,
+    #[serde(default)]
+    pub(crate) repo: String,
     pub(crate) path: Vec<u8>,
     pub(crate) rev: Vec<u8>,
     pub(crate) head: String,
     pub(crate) base: String,
     pub(crate) text: TextField,
+    /// taken up from its record, so written in though its field is new
+    #[serde(default)]
+    pub(crate) kept: bool,
+}
+
+impl Edit {
+    pub(crate) fn name(&self) -> String {
+        let (rev, path) = (abi::hex(&self.rev), abi::hex(&self.path));
+        format!("edit/{rev}/{path}/{}", self.repo)
+    }
+
+    pub(crate) fn is_written(&self) -> bool {
+        self.kept | self.text.is_typed()
+    }
+
+    pub(crate) fn still(&self) -> Self {
+        Self {
+            text: self.text.still(),
+            kept: true,
+            ..self.clone()
+        }
+    }
+
+    pub(crate) fn fresh(&self) -> Self {
+        Self {
+            text: self.text.fresh(),
+            ..self.clone()
+        }
+    }
 }
 
 /// Where a commit of an edit lands.
@@ -107,7 +141,11 @@ pub(crate) struct Editor {
     pub(crate) back: Vec<Spot>,
     pub(crate) forward: Vec<Spot>,
     pub(crate) find: Option<TextField>,
-    pub(crate) edit: Option<Edit>,
+    #[serde(default)]
+    pub(crate) edits: Vec<Edit>,
+    /// the one edit a snapshot held before each file had its own
+    #[serde(default, rename = "edit", skip_serializing)]
+    pub(crate) before: Option<Edit>,
     #[serde(skip)]
     pub(crate) found_at: usize,
     #[serde(skip)]
@@ -128,6 +166,22 @@ pub(crate) struct Editor {
     pub(crate) follow_when_found: bool,
     #[serde(skip)]
     pub(crate) scroll: UniformListScrollHandle,
+}
+
+impl Editor {
+    pub(crate) fn take_up(&mut self, edit: Edit) {
+        let tabs = self.tabs.entry(edit.repo.clone()).or_default();
+        if !tabs.iter().any(|tab| tab.path == edit.path) {
+            tabs.push(OpenFile {
+                path: edit.path.clone(),
+                oid: edit.base.clone(),
+                pinned: true,
+            });
+        }
+        let is_it = |held: &Edit| (held.by == edit.by) & (held.name() == edit.name());
+        self.edits.retain(|held| !is_it(held));
+        self.edits.push(edit);
+    }
 }
 
 pub(crate) fn definitions(
@@ -227,12 +281,39 @@ impl Forge {
         Some(String::from_utf8_lossy(&blob.bytes).into_owned())
     }
 
+    pub(crate) fn seat_edit(&mut self) {
+        let by = self.my_account();
+        let Some(edit) = self.editor.before.take_if(|_| by.is_some()) else {
+            return;
+        };
+        self.editor.edits.push(Edit {
+            by,
+            repo: self.repo_name(),
+            ..edit
+        });
+    }
+
+    pub(crate) fn edits_of(&self, path: &[u8]) -> impl Iterator<Item = &Edit> {
+        let (by, repo) = (self.my_account(), self.repo_name());
+        let edits = self.editor.edits.iter();
+        edits.filter(move |edit| (edit.by == by) & (edit.repo == repo) & (edit.path == path))
+    }
+
     pub(crate) fn edit_here(&self, path: &[u8]) -> Option<&Edit> {
         let browsed = self.head_name();
-        self.editor
-            .edit
-            .as_ref()
-            .filter(|edit| edit.path == path && edit.rev == browsed)
+        self.edits_of(path).find(|edit| edit.rev == browsed)
+    }
+
+    pub(crate) fn open_edit(&self) -> Option<&Edit> {
+        let (path, _) = self.nav().blob.as_ref()?;
+        self.edit_here(path)
+    }
+
+    pub(crate) fn end_edit(&mut self, name: &str) -> Option<Edit> {
+        let by = self.my_account();
+        let is_it = |edit: &Edit| (edit.by == by) & (edit.name() == name);
+        let at = self.editor.edits.iter().position(is_it)?;
+        Some(self.editor.edits.remove(at))
     }
 
     pub(crate) fn editor_tabs(&self) -> &[OpenFile] {
@@ -285,18 +366,12 @@ impl Forge {
 
     pub(crate) fn close_tab(&mut self, index: usize, cx: &mut Context<Self>) {
         let repo = self.nav().repo.clone().unwrap_or_default();
-        let tabs = self.editor.tabs.entry(repo).or_default();
-        let Some(closing) = tabs.get(index) else {
-            return;
-        };
-        let holds_the_edit = self
-            .editor
-            .edit
-            .as_ref()
-            .is_some_and(|edit| edit.path == closing.path);
-        if holds_the_edit {
+        let closing = self.editor_tabs().get(index);
+        let is_edited = closing.is_none_or(|tab| self.edits_of(&tab.path).next().is_some());
+        if is_edited {
             return;
         }
+        let tabs = self.editor.tabs.entry(repo).or_default();
         let closed = tabs.remove(index);
         let next = tabs.get(index.min(tabs.len().saturating_sub(1))).cloned();
         let showing = self
@@ -488,33 +563,40 @@ impl Forge {
     }
 
     pub(crate) fn edit_file(&mut self, cx: &mut Context<Self>) {
-        if self.editor.edit.is_some() {
-            return;
-        }
         let (Some((path, oid)), Some(head), Some(text)) =
             (self.nav().blob.clone(), self.head_oid(), self.open_text())
         else {
             return;
         };
+        if self.edits_of(&path).next().is_some() {
+            return;
+        }
         self.open_in_tab(&path, &oid, true);
-        self.editor.edit = Some(Edit {
+        self.editor.edits.push(Edit {
+            by: self.my_account(),
+            repo: self.repo_name(),
             path,
             rev: self.head_name(),
             head,
             base: oid,
             text: TextField::new(text),
+            kept: false,
         });
         cx.notify();
     }
 
     pub(crate) fn cancel_edit(&mut self, cx: &mut Context<Self>) {
-        self.editor.edit = None;
+        let path = (self.nav().blob.clone()).map_or_else(Vec::new, |(path, _)| path);
+        let edit = self.open_edit().or_else(|| self.edits_of(&path).next());
+        if let Some(name) = edit.map(Edit::name) {
+            self.end_edit(&name);
+        }
         self.editor.commit = None;
         cx.notify();
     }
 
     pub(crate) fn open_commit_form(&mut self, cx: &mut Context<Self>) {
-        let Some(edit) = &self.editor.edit else {
+        let Some(edit) = self.open_edit() else {
             return;
         };
         let name = crate::words::path_text(&edit.path);

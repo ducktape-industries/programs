@@ -181,14 +181,18 @@ fn state(chain: &MockChain) -> State {
     arrival(chain.host(PROGRAM), 1).state
 }
 
-fn scheduled() -> State {
-    State::Scheduled {
-        at: 1 + programs::NOTICE,
-    }
+const LANDS: u64 = 1 + programs::NOTICE;
+
+fn is_scheduled(chain: &MockChain) {
+    ends(
+        chain,
+        State::Scheduled { at: LANDS },
+        &format!("It lands at block {LANDS}"),
+    );
 }
 
 #[track_caller]
-fn ends(chain: &MockChain, ended: State) {
+fn ends(chain: &MockChain, ended: State, said: &str) {
     assert_eq!(state(chain), ended);
     let last = LAST_REPORT.get(&rows_of(chain, ATTRIBUTION)).unwrap();
     let told: Vec<(AccountNumber, String)> = last
@@ -197,7 +201,7 @@ fn ends(chain: &MockChain, ended: State) {
         .into_iter()
         .map(|noted| (noted.recipient, String::from_utf8(noted.detail).unwrap()))
         .collect();
-    assert_eq!(told, [(RING, format!("program:{CHAT} {ended:?}"))]);
+    assert_eq!(told, [(RING, format!("A new release of {CHAT}. {said}"))]);
 }
 
 #[test]
@@ -206,7 +210,7 @@ fn a_release_told_go_is_scheduled_once_its_bytes_arrive() {
     go(&chain);
     assert_eq!(state(&chain), State::Requesting);
     received(&chain, 1);
-    ends(&chain, scheduled());
+    is_scheduled(&chain);
 }
 
 #[test]
@@ -220,12 +224,13 @@ fn a_reviewed_release_told_go_is_scheduled_or_says_why_programs_refused_it() {
     };
     let taken = review();
     go(&taken);
-    ends(&taken, scheduled());
+    is_scheduled(&taken);
     let refused = review();
     LIVE_CODE.set(OTHER);
     go(&refused);
     let why = "another code runs".to_owned();
-    ends(&refused, State::SetRefused { why });
+    let said = format!("It could not be applied: {why}");
+    ends(&refused, State::SetRefused { why }, &said);
 }
 
 #[test]
@@ -234,7 +239,8 @@ fn a_request_crosspond_refuses_fails_the_arrival() {
     LINK_CLOSED.put(&rows_of(&chain, CROSSPOND), &true);
     go(&chain);
     let why = "crosspond refused the request: the link is closed".to_owned();
-    ends(&chain, State::Failed { why });
+    let said = format!("It could not be fetched: {why}");
+    ends(&chain, State::Failed { why }, &said);
 }
 
 #[test]
@@ -247,10 +253,11 @@ fn a_failed_fetch_fails_the_arrival_and_a_go_fetches_it_again() {
         why: why.clone(),
     };
     crosspond(&chain, failed);
-    ends(&chain, State::Failed { why });
+    let said = format!("It could not be fetched: {why}");
+    ends(&chain, State::Failed { why }, &said);
     go(&chain);
     received(&chain, 2);
-    ends(&chain, scheduled());
+    is_scheduled(&chain);
 }
 
 #[test]
@@ -267,5 +274,5 @@ fn an_arrival_that_never_heard_its_request_end_is_withdrawn_and_told_go_again() 
     assert_eq!(state(&chain), State::Withdrawn);
     go(&chain);
     received(&chain, 2);
-    ends(&chain, scheduled());
+    is_scheduled(&chain);
 }

@@ -4,6 +4,7 @@
 use files_contract::BlobId;
 use view::file_preview::Shows;
 use view::prelude::*;
+use view::wire::NodeKind;
 
 use crate::{Files, words};
 
@@ -19,8 +20,9 @@ impl Files {
         cx.spawn(async move |this, cx| {
             let hosted = hosted.await;
             let _ = this.update(cx, |view, cx| {
-                view.host_draws_videos =
-                    hosted.as_ref().is_some_and(|hosted| hosted.draws_videos());
+                view.host_draws_videos = hosted
+                    .as_ref()
+                    .is_some_and(|hosted| hosted.draws(NodeKind::Video));
                 let shows = Shows::of(hosted.as_ref());
                 if view.shows != shows {
                     view.shows = shows;

@@ -521,25 +521,30 @@ pub(crate) fn pending(
                     theme,
                 )
             };
+            let at = op.id;
+            let dismiss = cx.listener(move |forge, _: &ClickEvent, _, cx| forge.dismiss(at, cx));
+            let dismissed = |tone| {
+                notice_action(
+                    id(format!("forge-pending-{at}-dismiss")),
+                    "Dismiss",
+                    tone,
+                    (ladder, theme),
+                    dismiss,
+                )
+            };
             match &op.progress {
                 Progress::Submitting => strip(words::SUBMITTING, Tone::Quiet)
                     .child(design::spinner("waiting", words::SUBMITTING, theme)),
                 Progress::Refused(answer) => {
-                    let at = op.id;
-                    let dismiss =
-                        cx.listener(move |forge, _: &ClickEvent, _, cx| forge.dismiss(at, cx));
                     let said = design::failure(answer).unwrap_or_default();
                     strip(&said, Tone::Danger)
                         .role(Role::Alert)
                         .aria_live(view::accesskit::Live::Assertive)
-                        .child(notice_action(
-                            id(format!("forge-pending-{}-dismiss", op.id)),
-                            "Dismiss",
-                            Tone::Danger,
-                            (ladder, theme),
-                            dismiss,
-                        ))
+                        .child(dismissed(Tone::Danger))
                 }
+                Progress::Unanswered => strip(words::UNANSWERED, Tone::Quiet)
+                    .role(Role::Status)
+                    .child(dismissed(Tone::Quiet)),
             }
             .into_any_element()
         })

@@ -1,14 +1,22 @@
 //! Where each secret's value is: the vault slot that holds it, the sealed value a store leaves for
 //! the vault, and the ops that move a value in, across a handoff, or out, each moving every open
-//! ask of its secret along.
+//! ask of its secret along. Each value has a number, so a late word about one never moves another.
 use ::program::{Error, ExecCtx, QueryCtx, invalid, not_found, unauthorized};
 use halo_contract::{Placement, Query as Halo, Reply as Halos};
 
 use crate::asks::{ask_row, put_ask};
 use crate::chosen;
 use crate::rules::stored;
-use crate::state::{ASKS_OF_SECRET, HELD, HELD_BY, HOLDERS, Key, Name, STORED, STORED_FOR};
-use crate::{AskRow, AskState, PageRequest, PageResponse, SecretRef, Stored, StoredRow};
+use crate::state::{
+    ASKS_OF_SECRET, DELETING, HELD, HELD_BY, HELD_VALUE, HOLDERS, Key, NEXT_VALUE, Name, STORED,
+    STORED_FOR, STORED_VALUE, UNTAKEN,
+};
+use crate::{
+    AskRow, AskState, NodeValue, PageRequest, PageResponse, SecretRef, Stored, StoredRow,
+    UNNUMBERED, Untaken, ValueRef, ValueStanding, WaitingValue,
+};
+
+pub const VAULT_LEFT: &str = "the node it was sealed to runs the vault no more";
 
 pub(crate) fn slot_of(
     ctx: &QueryCtx,
@@ -61,6 +69,61 @@ fn the_vault(ctx: &QueryCtx) -> Result<Key, Error> {
     vault(ctx)?.ok_or_else(|| not_found("no node runs a secrets slot, so there is no vault"))
 }
 
+fn placed(ctx: &QueryCtx, node: &Key) -> Result<bool, Error> {
+    let program = ctx.env().program.to_string();
+    Ok(slot_of(ctx, program, node.clone())?.is_some())
+}
+
+fn value_of(ctx: &QueryCtx, name: &Name) -> Result<u64, Error> {
+    Ok(HELD_VALUE.get(ctx, name)?.unwrap_or(UNNUMBERED))
+}
+
+fn waiting(ctx: &QueryCtx, name: &Name) -> Result<Option<(Stored, u64)>, Error> {
+    let Some(kept) = STORED.get(ctx, name)? else {
+        return Ok(None);
+    };
+    let value = STORED_VALUE.get(ctx, name)?.unwrap_or(UNNUMBERED);
+    Ok(Some((kept, value)))
+}
+
+fn noted(ctx: &ExecCtx, node: &Key) -> Result<(), Error> {
+    let first = PageRequest {
+        after: None,
+        limit: Some(1),
+    };
+    let holds = !HELD_BY.range_of(ctx, node, &first)?.items.is_empty();
+    let awaits = !STORED_FOR.range_of(ctx, node, &first)?.items.is_empty();
+    let deletes = !DELETING.range_of(ctx, node, &first)?.items.is_empty();
+    match holds | awaits | deletes {
+        true => HOLDERS.insert(ctx, node),
+        false => HOLDERS.remove(ctx, node),
+    }
+    Ok(())
+}
+
+fn delete(ctx: &ExecCtx, name: &Name, node: &Key, value: u64) -> Result<(), Error> {
+    DELETING.insert(ctx, &(node.clone(), name.0, name.1.clone(), value));
+    noted(ctx, node)
+}
+
+fn unwait(ctx: &ExecCtx, name: &Name) -> Result<Option<(Stored, u64)>, Error> {
+    let Some((kept, value)) = waiting(ctx, name)? else {
+        return Ok(None);
+    };
+    STORED.remove(ctx, name);
+    STORED_VALUE.remove(ctx, name);
+    STORED_FOR.remove(ctx, &(kept.node.clone(), name.0, name.1.clone()));
+    noted(ctx, &kept.node)?;
+    Ok(Some((kept, value)))
+}
+
+fn forgo(ctx: &ExecCtx, name: &Name) -> Result<(), Error> {
+    match unwait(ctx, name)? {
+        Some((kept, value)) if value != UNNUMBERED => delete(ctx, name, &kept.node, value),
+        _ => Ok(()),
+    }
+}
+
 pub(crate) fn store(ctx: &ExecCtx, name: Name, node: Key, sealed: Vec<u8>) -> Result<(), Error> {
     stored(ctx, &name)?;
     if the_vault(ctx)? != node {
@@ -68,40 +131,47 @@ pub(crate) fn store(ctx: &ExecCtx, name: Name, node: Key, sealed: Vec<u8>) -> Re
             "a value is sealed to the vault's node: the one the Vault query answers",
         ));
     }
-    if let Some(old) = STORED.get(ctx, &name)? {
-        STORED_FOR.remove(ctx, &(old.node, name.0, name.1.clone()));
-    }
+    forgo(ctx, &name)?;
+    let value = NEXT_VALUE.get(ctx)?.unwrap_or(UNNUMBERED + 1);
+    NEXT_VALUE.put(ctx, &(value + 1));
+    STORED_VALUE.put(ctx, &name, &value);
     STORED_FOR.insert(ctx, &(node.clone(), name.0, name.1.clone()));
+    HOLDERS.insert(ctx, &node);
     STORED.put(ctx, &name, &Stored { node, sealed });
+    UNTAKEN.remove(ctx, &name);
     Ok(())
 }
 
-fn hold(ctx: &ExecCtx, name: &Name, node: &Key) -> Result<(), Error> {
-    if let Some(old) = HELD.get(ctx, name)? {
-        unhold(ctx, name, &old)?;
-    }
+fn holds(ctx: &QueryCtx, name: &Name, node: &Key, value: u64) -> Result<bool, Error> {
+    let there = HELD.get(ctx, name)?.as_ref() == Some(node);
+    Ok(there && value_of(ctx, name)? == value)
+}
+
+fn hold(ctx: &ExecCtx, name: &Name, node: &Key, value: u64) -> Result<(), Error> {
+    unhold(ctx, name)?;
     HELD.put(ctx, name, node);
+    HELD_VALUE.put(ctx, name, &value);
     HELD_BY.insert(ctx, &(node.clone(), name.0, name.1.clone()));
-    HOLDERS.insert(ctx, node);
-    Ok(())
+    DELETING.remove(ctx, &(node.clone(), name.0, name.1.clone(), value));
+    UNTAKEN.remove(ctx, name);
+    noted(ctx, node)?;
+    follow_value(ctx, name, true)
 }
 
-fn unhold(ctx: &ExecCtx, name: &Name, node: &Key) -> Result<(), Error> {
-    HELD.remove(ctx, name);
-    HELD_BY.remove(ctx, &(node.clone(), name.0, name.1.clone()));
-    let first = PageRequest {
-        after: None,
-        limit: Some(1),
+fn unhold(ctx: &ExecCtx, name: &Name) -> Result<(), Error> {
+    let Some(node) = HELD.get(ctx, name)? else {
+        return Ok(());
     };
-    if HELD_BY.range_of(ctx, node, &first)?.items.is_empty() {
-        HOLDERS.remove(ctx, node);
-    }
-    Ok(())
+    let value = value_of(ctx, name)?;
+    HELD.remove(ctx, name);
+    HELD_VALUE.remove(ctx, name);
+    HELD_BY.remove(ctx, &(node.clone(), name.0, name.1.clone()));
+    delete(ctx, name, &node, value)
 }
 
 fn moved(row: &AskRow, held: bool) -> Option<AskState> {
     match (&row.state, held) {
-        (AskState::Answered { .. } | AskState::Declined, _) => None,
+        (AskState::Answered { .. } | AskState::Declined | AskState::Failed { .. }, _) => None,
         (_, false) => Some(AskState::WaitingValue),
         (AskState::WaitingValue, true) => Some(AskState::WaitingOwner),
         (state, true) => Some(state.clone()),
@@ -124,78 +194,111 @@ fn follow_value(ctx: &ExecCtx, name: &Name, held: bool) -> Result<(), Error> {
     Ok(())
 }
 
-pub(crate) fn held(ctx: &ExecCtx, secrets: Vec<SecretRef>, from: Option<Key>) -> Result<(), Error> {
-    let signer = ctx.env().signer()?;
-    if the_vault(ctx)? != signer {
-        return Err(unauthorized("only the vault's node says it holds a value"));
+fn taken(ctx: &ExecCtx, node: &Key, name: &Name, value: u64) -> Result<(), Error> {
+    let sealed_here =
+        waiting(ctx, name)?.is_some_and(|(kept, waits)| (&kept.node, waits) == (node, value));
+    if sealed_here {
+        unwait(ctx, name)?;
+        return hold(ctx, name, node, value);
     }
-    for SecretRef { owner, name } in secrets {
+    match holds(ctx, name, node, value)? {
+        true => Ok(()),
+        false => delete(ctx, name, node, value),
+    }
+}
+
+fn handed(ctx: &ExecCtx, node: &Key, from: &Key, name: &Name, value: u64) -> Result<(), Error> {
+    let the_vaults = vault(ctx)?.as_ref() == Some(node);
+    if the_vaults & holds(ctx, name, from, value)? {
+        return hold(ctx, name, node, value);
+    }
+    match holds(ctx, name, node, value)? {
+        true => Ok(()),
+        false => delete(ctx, name, node, value),
+    }
+}
+
+pub(crate) fn held(ctx: &ExecCtx, values: Vec<ValueRef>, from: Option<Key>) -> Result<(), Error> {
+    let node = ctx.env().signer()?;
+    if !placed(ctx, &node)? {
+        return Err(unauthorized(
+            "only a node halo places a secrets slot on says it holds a value",
+        ));
+    }
+    for ValueRef { owner, name, value } in values {
         let name = (owner, name);
         match &from {
-            None => {
-                let kept = STORED.get(ctx, &name)?.ok_or_else(|| {
-                    not_found(format!(
-                        "no value of {}/{} waits for the vault",
-                        name.0, name.1
-                    ))
-                })?;
-                if kept.node != signer {
-                    return Err(invalid(format!(
-                        "the value of {}/{} was sealed to another node",
-                        name.0, name.1
-                    )));
-                }
-                STORED.remove(ctx, &name);
-                STORED_FOR.remove(ctx, &(signer.clone(), name.0, name.1.clone()));
-                hold(ctx, &name, &signer)?;
-            }
-            Some(from) => {
-                if HELD.get(ctx, &name)?.as_ref() != Some(from) {
-                    return Err(invalid(format!(
-                        "{}/{} is not held by the node it is handed from",
-                        name.0, name.1
-                    )));
-                }
-                hold(ctx, &name, &signer)?;
-            }
+            Some(from) => handed(ctx, &node, from, &name, value)?,
+            None => taken(ctx, &node, &name, value)?,
         }
-        follow_value(ctx, &name, true)?;
     }
     Ok(())
 }
 
-pub(crate) fn dropped(ctx: &ExecCtx, secrets: Vec<SecretRef>) -> Result<(), Error> {
-    let signer = ctx.env().signer()?;
-    for SecretRef { owner, name } in secrets {
+fn lost(ctx: &ExecCtx, name: &Name) -> Result<(), Error> {
+    unhold(ctx, name)?;
+    follow_value(ctx, name, false)
+}
+
+pub(crate) fn dropped(ctx: &ExecCtx, values: Vec<ValueRef>) -> Result<(), Error> {
+    let node = ctx.env().signer()?;
+    for ValueRef { owner, name, value } in values {
         let name = (owner, name);
-        if HELD.get(ctx, &name)?.as_ref() != Some(&signer) {
-            return Err(unauthorized(format!(
-                "only the node holding {}/{} says it lost its value",
-                name.0, name.1
-            )));
+        if holds(ctx, &name, &node, value)? {
+            lost(ctx, &name)?;
         }
-        unhold(ctx, &name, &signer)?;
-        follow_value(ctx, &name, false)?;
+    }
+    Ok(())
+}
+
+pub(crate) fn untaken(ctx: &ExecCtx, values: Vec<Untaken>) -> Result<(), Error> {
+    let node = ctx.env().signer()?;
+    for Untaken { value, why } in values {
+        let name = (value.owner, value.name);
+        let sealed_here = waiting(ctx, &name)?
+            .is_some_and(|(kept, waits)| (&kept.node, waits) == (&node, value.value));
+        if sealed_here {
+            unwait(ctx, &name)?;
+            UNTAKEN.put(ctx, &name, &why);
+        }
     }
     Ok(())
 }
 
 pub(crate) fn unplaced(ctx: &ExecCtx, node: Key, secrets: Vec<SecretRef>) -> Result<(), Error> {
-    let program = ctx.env().program.to_string();
-    if slot_of(ctx, program, node.clone())?.is_some() {
+    if placed(ctx, &node)? {
         return Err(invalid(
-            "halo still places a secrets slot on this node: only its own Dropped says a value is gone",
+            "halo still places a secrets slot on this node: only its own LostValues says a value is gone",
         ));
     }
     for SecretRef { owner, name } in secrets {
         let name = (owner, name);
-        if HELD.get(ctx, &name)?.as_ref() != Some(&node) {
-            continue;
+        if HELD.get(ctx, &name)?.as_ref() == Some(&node) {
+            lost(ctx, &name)?;
         }
-        unhold(ctx, &name, &node)?;
-        follow_value(ctx, &name, false)?;
+        let awaited = STORED
+            .get(ctx, &name)?
+            .is_some_and(|kept| kept.node == node);
+        if awaited {
+            forgo(ctx, &name)?;
+            UNTAKEN.put(ctx, &name, &VAULT_LEFT.to_owned());
+        }
     }
     Ok(())
+}
+
+pub(crate) fn deleted(ctx: &ExecCtx, node: Key, values: Vec<ValueRef>) -> Result<(), Error> {
+    let itself = ctx.env().signer()? == node;
+    let may_say = itself || !placed(ctx, &node)?;
+    if !may_say {
+        return Err(unauthorized(
+            "while halo places a secrets slot on a node, that node alone says what it deleted",
+        ));
+    }
+    for ValueRef { owner, name, value } in values {
+        DELETING.remove(ctx, &(node.clone(), owner, name, value));
+    }
+    noted(ctx, &node)
 }
 
 pub(crate) fn unplaced_holders(
@@ -215,13 +318,9 @@ pub(crate) fn unplaced_holders(
 }
 
 pub(crate) fn release(ctx: &ExecCtx, name: &Name) -> Result<(), Error> {
-    if let Some(node) = HELD.get(ctx, name)? {
-        unhold(ctx, name, &node)?;
-    }
-    if let Some(kept) = STORED.get(ctx, name)? {
-        STORED_FOR.remove(ctx, &(kept.node, name.0, name.1.clone()));
-    }
-    STORED.remove(ctx, name);
+    unhold(ctx, name)?;
+    forgo(ctx, name)?;
+    UNTAKEN.remove(ctx, name);
     Ok(())
 }
 
@@ -252,4 +351,75 @@ pub(crate) fn stored_for(
                 sealed: kept.sealed,
             })
         })
+}
+
+pub(crate) fn waiting_for(
+    ctx: &QueryCtx,
+    node: Key,
+    page: &PageRequest,
+) -> Result<PageResponse<WaitingValue>, Error> {
+    STORED_FOR
+        .range_of(ctx, &node, page)?
+        .try_map(|(_, owner, name)| {
+            let name = (owner, name);
+            let (kept, value) = waiting(ctx, &name)?.ok_or_else(|| {
+                not_found(format!(
+                    "the value of {}/{} left its index behind",
+                    name.0, name.1
+                ))
+            })?;
+            Ok(WaitingValue {
+                owner,
+                name: name.1,
+                value,
+                sealed: kept.sealed,
+            })
+        })
+}
+
+pub(crate) fn values_of(
+    ctx: &QueryCtx,
+    node: Key,
+    page: &PageRequest,
+) -> Result<PageResponse<ValueRef>, Error> {
+    HELD_BY
+        .range_of(ctx, &node, page)?
+        .try_map(|(_, owner, name)| {
+            let name = (owner, name);
+            let value = value_of(ctx, &name)?;
+            Ok(ValueRef {
+                owner,
+                name: name.1,
+                value,
+            })
+        })
+}
+
+pub(crate) fn deleting(
+    ctx: &QueryCtx,
+    node: Key,
+    page: &PageRequest,
+) -> Result<PageResponse<ValueRef>, Error> {
+    Ok(DELETING
+        .range_of(ctx, &node, page)?
+        .map(|(_, owner, name, value)| ValueRef { owner, name, value }))
+}
+
+pub(crate) fn value(ctx: &QueryCtx, name: &Name) -> Result<ValueStanding, Error> {
+    let held = match holder(ctx, name)? {
+        Some(node) => Some(NodeValue {
+            node,
+            value: value_of(ctx, name)?,
+        }),
+        None => None,
+    };
+    let waiting = waiting(ctx, name)?.map(|(kept, value)| NodeValue {
+        node: kept.node,
+        value,
+    });
+    Ok(ValueStanding {
+        held,
+        waiting,
+        untaken: UNTAKEN.get(ctx, name)?,
+    })
 }

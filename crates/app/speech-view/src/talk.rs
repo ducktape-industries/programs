@@ -1,9 +1,9 @@
 //! What a call heard and owes: its transcript fragments, each step of person → voice model → agent
 //! → voice model, each ask the voice hands the agent through a function of its setup, the agent's replies and
 //! how much of the answer the voice has spoken, and the audio the service bills.
+use huddle_contract::words::{self, Fragment, Line};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use speech_contract::words::{self, Fragment, Line};
 
 /// Which side of the session a transcript delta came from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -453,6 +453,10 @@ fn called_back(call_id: &str, output: &str) -> Vec<String> {
         output.to_string(),
         json!({ "type": "response.create" }).to_string(),
     ]
+}
+
+pub fn addressed(agent: u64, text: &str) -> String {
+    format!("<@{agent}> {text}")
 }
 
 pub fn post(delegation: &Delegation, session: &str) -> String {

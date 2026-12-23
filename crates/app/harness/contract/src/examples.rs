@@ -63,6 +63,28 @@ pub(crate) fn tell() -> Op {
     }
 }
 
+pub(crate) fn take_back() -> Op {
+    Op::TakeBack {
+        resource: ::conversations_contract::Resource::new(
+            "ducktape-industries/task",
+            "task",
+            "1104",
+        ),
+        agent: 21,
+        by: 15,
+    }
+}
+
+pub(crate) fn unran() -> Op {
+    Op::Unran {
+        run: crate::OwnRun::Watch { watch: 12 },
+        refused: scheduler_contract::RunRefused {
+            entry: 4_410,
+            refusal: abi::Refusal::new("exhausted", "the run ran out of fuel"),
+        },
+    }
+}
+
 pub(crate) fn renew() -> Op {
     Op::Renew { thread: 144 }
 }

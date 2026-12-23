@@ -7,7 +7,7 @@ use view::{Div, FontWeight, Input, Stateful};
 
 use crate::talk::{Moment, Row, Step};
 use crate::{Language, Stage, Voice, clock, dollars, other_of};
-use speech_contract::words::Line;
+use huddle_contract::words::Line;
 
 const WORKING_LINES: view::Rems = view::design::rem(36.);
 

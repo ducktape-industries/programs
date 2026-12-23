@@ -81,10 +81,8 @@ impl<'de> Deserialize<'de> for Style {
     }
 }
 
-/// Every refinement an entry holds and its fields, in the order the entry's
-/// bitmaps count them: what `schema.txt` pins of the entry encoding.
 #[doc(hidden)]
-pub fn entry_fields() -> [(&'static str, &'static [&'static str]); 6] {
+pub fn entry_fields() -> [(&'static str, usize, &'static [&'static str]); 6] {
     entry::fields()
 }
 

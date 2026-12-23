@@ -10,7 +10,7 @@ use crosspond_contract::{
 use program::{Ctx, Error, kernel::error_from, wrong_state};
 
 use crate::hosted;
-use crate::relay::{Row, Walked, walk};
+use crate::relay::{Sought, Walked, walk};
 
 pub(crate) async fn follow(ctx: &Ctx) -> Result<(), Error> {
     let ask = FollowAsk {
@@ -59,7 +59,7 @@ async fn written(ctx: &Ctx, origin: &str, key: Vec<u8>) -> Result<Option<Written
     };
     let Walked {
         header, mut found, ..
-    } = walk(vec![Row::newest(key)], page).await?;
+    } = walk(vec![Sought::newest(key)], page).await?;
     Ok(match found.pop() {
         Some(Found::Written { value, proof }) => Some(Written {
             header,

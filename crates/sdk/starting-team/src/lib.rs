@@ -30,7 +30,6 @@ const CATALOG: &str = "/shared/tools/app_catalog.toml";
 const CATALOG_TOOL: &[u8] = include_bytes!("app_catalog.toml");
 const WHERE: &str = "/shared/network/where.md";
 const STEP: &str = "[[step]]\n";
-const STEP_ON_A_NODE: &str = "[[step]]\nworkspace = {}\n";
 const APPROVALS: &str = "ducktape-industries/approvals";
 const ROOM: &str = "room";
 
@@ -186,10 +185,15 @@ fn files_of(setting: &Setting<'_>) -> Vec<(String, Vec<u8>)> {
     members.chain(tools).chain([at]).collect()
 }
 
-pub fn working_tools(home: &str) -> impl Iterator<Item = (String, Vec<u8>)> {
+fn step_on(node: &[u8]) -> String {
+    format!("{STEP}workspace = {{ node = \"{}\" }}\n", abi::hex(node))
+}
+
+pub fn working_tools(home: &str, node: &[u8]) -> impl Iterator<Item = (String, Vec<u8>)> {
+    let step = step_on(node);
     ONBOARDING.tools.iter().map(move |(tool, text)| {
         let path = format!("{home}/tools/{tool}.toml");
-        (path, text.replace(STEP, STEP_ON_A_NODE).into_bytes())
+        (path, text.replace(STEP, &step).into_bytes())
     })
 }
 
@@ -361,19 +365,35 @@ impl Plan<'_> {
         }
         if let Some(introduced) = self.introduction {
             steps.add(valset::PROGRAM, &[chief], |of| {
-                let invitation = crosspond::Invitation {
-                    network: introduced.network,
-                    origin: introduced.origin.to_owned(),
-                    asker: of[0],
-                    signer: self.founder,
-                };
-                valset::Op::Vote(valset::Motion::Role {
-                    role: abi::role::CROSSPOND.to_owned(),
-                    op: abi::encode(&crosspond::Op::Introduce { invitation }),
-                })
+                valset::Op::Vote(self.introducing(introduced, of[0]))
             })?;
         }
         Ok(steps.0)
+    }
+
+    fn introducing(&self, introduced: Introduced<'_>, chief: u64) -> valset::Motion {
+        let invitation = crosspond::Invitation {
+            network: introduced.network,
+            origin: introduced.origin.to_owned(),
+            asker: chief,
+            signer: self.founder,
+        };
+        valset::Motion::Role {
+            role: abi::role::CROSSPOND.to_owned(),
+            op: abi::encode(&crosspond::Op::Introduce { invitation }),
+        }
+    }
+
+    pub fn introduction_vote(
+        &self,
+        outputs: &[Vec<u8>],
+    ) -> Result<Option<(usize, valset::Motion)>, String> {
+        let team = made(outputs)?;
+        let (Some(introduced), Some((_, chief))) = (self.introduction, team.first()) else {
+            return Ok(None);
+        };
+        let its_step = outputs.len() - 1;
+        Ok(Some((its_step, self.introducing(introduced, *chief))))
     }
 }
 

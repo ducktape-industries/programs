@@ -5,12 +5,13 @@ mod examples;
 mod words;
 
 pub use abi::AccountNumber;
+use abi::open::Open;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use program::Error;
 pub use program::{Cause, Env, ProgramId};
 pub use store::{PageRequest, PageResponse};
 pub use words::{
-    NoticeFiled as Filed, NoticeWords as Words, Reported, Worded, WordsAsk, for_the_seat,
+    NoticeFiled as Filed, NoticeWords as Words, Reported, Told, Worded, WordsAsk, for_the_seat,
 };
 
 pub const ROLE: &str = "notifications";
@@ -376,7 +377,7 @@ pub enum Query {
         seqs: Vec<u64>,
     },
     #[ask(Reply::Worded(Option<Box<Worded>>))]
-    #[tool_query(description = "One notice finished, by its change's number: the notice, whether it still stands, for one that took a notice back the number of the one it ends, and the words the program that reported it gives it now (title, body, the duck:// path it opens without the network, what it is filed under, and for a ring the path that leaves it), null where that program words none. What a phone shows for a push. Answered as Notice is.", example = crate::examples::worded)]
+    #[tool_query(description = "Kept for readers built before Told, which answers the same and is the one to read.", example = crate::examples::worded)]
     Worded { seq: u64 },
     #[ask(Reply::Reads(PageResponse<KeptRead>))]
     #[tool_query(description = "A page of how far one account has read, each name once as Read last kept it, sealed for the account's own devices, those numbered after `after` in the order they were kept: where a device that took them in up to `after` goes on, and with 0 where a new one starts. A page's cursor resumes it. Answered as Notices is.", example = crate::examples::reads)]
@@ -385,6 +386,9 @@ pub enum Query {
         after: u64,
         page: PageRequest,
     },
+    #[ask(Reply::Told(Option<Open<Told>>))]
+    #[tool_query(description = "One notice finished, by its change's number: the notice, whether it still stands, for one that took a notice back the number of the one it ends, and the words the program that reported it gives it now (title, body, the duck:// path it opens without the network, what it is filed under, and for a ring the path that leaves it), null where that program words none. What a phone shows for a push. Answered as Notice is. The notice and its words each stand in their own bytes, so an app built before a new kind of notice still shows its words.", example = crate::examples::told)]
+    Told { seq: u64 },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -400,6 +404,7 @@ pub enum Reply {
     Standing(Vec<u64>),
     Worded(Option<Box<Worded>>),
     Reads(PageResponse<KeptRead>),
+    Told(Option<Open<Told>>),
 }
 
 #[test]

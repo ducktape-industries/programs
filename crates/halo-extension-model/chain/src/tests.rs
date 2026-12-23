@@ -1559,6 +1559,105 @@ fn a_call_given_back_fails_once_only_the_account_that_gave_it_back_is_unlimited(
     assert!(pending(&chain, NODE).is_empty());
 }
 
+fn unsent(chain: &MockChain, id: u64, gone: bool) -> Op {
+    let why = "the sign-in server did not answer".into();
+    on_attempt(chain, id, Report::Unsent { why, gone })
+}
+
+fn unreached(chain: &MockChain) -> Vec<(String, u64, String)> {
+    let asked = Query::Unreached {
+        page: PageRequest::first(10),
+    };
+    let Reply::Unreached(page) = chain.query(PROGRAM, &asked).unwrap() else {
+        panic!("Unreached answers Unreached");
+    };
+    (page.items.into_iter())
+        .map(|row| (row.name, row.at, row.why))
+        .collect()
+}
+
+#[test]
+fn a_call_nothing_was_sent_for_goes_to_another_account_and_the_first_keeps_its_place_saying_why() {
+    let chain = chain();
+    say(&chain, OWNER_KEY, NODE, "a");
+    say(&chain, OWNER_KEY, OTHER, "b");
+    ask(&chain, HARNESS, None);
+    chain.at(2, 50);
+    node_says(&chain, NODE, &unsent(&chain, 1, false)).unwrap();
+    assert!(pending(&chain, NODE).is_empty());
+    assert_eq!(pending(&chain, OTHER), [(1, "b".to_owned())]);
+    assert!(answers(&chain, HARNESS).is_empty(), "the call goes on");
+    let why = "the sign-in server did not answer".to_owned();
+    assert_eq!(unreached(&chain), [("a".to_owned(), 50, why)]);
+    assert_eq!(limits(&chain), [None, None], "nothing was limited");
+    ask(&chain, HARNESS, None);
+    assert_eq!(
+        pending(&chain, NODE),
+        [(2, "a".to_owned())],
+        "the next call finds out whether a is back"
+    );
+    chain.at(3, 60);
+    let answered = Report::Answer(Answer::Output(answered_with(200)), evidence(Use::Completed));
+    node_says(&chain, NODE, &on_attempt(&chain, 2, answered)).unwrap();
+    assert!(unreached(&chain).is_empty());
+}
+
+#[test]
+fn a_call_no_account_could_send_ends_saying_why_and_goes_round_no_more() {
+    let chain = chain();
+    say(&chain, OWNER_KEY, NODE, "a");
+    say(&chain, OWNER_KEY, OTHER, "b");
+    ask(&chain, HARNESS, None);
+    chain.at(2, 0);
+    node_says(&chain, NODE, &unsent(&chain, 1, false)).unwrap();
+    chain.at(3, 0);
+    node_says(&chain, OTHER, &unsent(&chain, 1, false)).unwrap();
+    assert!(pending(&chain, NODE).is_empty());
+    assert!(pending(&chain, OTHER).is_empty());
+    assert!(queued(&chain).is_empty());
+    let [failed] = answers(&chain, HARNESS).try_into().unwrap();
+    let why = failed.unwrap_err().message;
+    assert!(why.contains("the sign-in server did not answer"), "{why}");
+    let ctx = chain.host(PROGRAM).query(chain.env(PROGRAM));
+    assert_eq!(UNSENT.get(&ctx, &1).unwrap(), None);
+}
+
+#[test]
+fn a_call_the_ready_accounts_passed_over_waits_for_the_one_being_checked_and_never_returns() {
+    let chain = chain();
+    say(&chain, OWNER_KEY, NODE, "a");
+    say(&chain, OWNER_KEY, OTHER, "b");
+    say(&chain, OTHER_KEY, RIVAL, "c");
+    unmatched(&chain, "c");
+    ask(&chain, HARNESS, None);
+    chain.at(2, 0);
+    node_says(&chain, NODE, &unsent(&chain, 1, false)).unwrap();
+    chain.at(3, 0);
+    node_says(&chain, OTHER, &unsent(&chain, 1, false)).unwrap();
+    assert_eq!(queued(&chain), [1]);
+    took(&chain, RIVAL, "anthropic", "c", State::Ready).unwrap();
+    assert_eq!(pending(&chain, RIVAL), [(1, "c".to_owned())]);
+}
+
+#[test]
+fn an_account_its_node_holds_no_more_fails_until_it_is_added_again() {
+    let chain = chain();
+    say(&chain, OWNER_KEY, NODE, "a");
+    say(&chain, OWNER_KEY, OTHER, "b");
+    ask(&chain, HARNESS, None);
+    chain.at(2, 0);
+    node_says(&chain, NODE, &unsent(&chain, 1, true)).unwrap();
+    assert_eq!(pending(&chain, OTHER), [(1, "b".to_owned())]);
+    let why = "the sign-in server did not answer".to_owned();
+    assert_eq!(held(&chain)[0].state, State::Failed(why));
+    assert!(unreached(&chain).is_empty());
+    ask(&chain, HARNESS, None);
+    assert!(pending(&chain, NODE).is_empty());
+    say(&chain, OWNER_KEY, NODE, "a");
+    assert_eq!(held(&chain)[0].state, State::Ready);
+    assert_eq!(order(&chain), ["b", "a"], "b took over from it");
+}
+
 fn kept_before(chain: &MockChain, provider: &str, name: &str, base: &str, owner: Option<u64>) {
     let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
     let key = (provider.to_owned(), name.to_owned());
@@ -1715,6 +1814,7 @@ fn query_and_reply_variants_only_append() {
         "Ways",
         "SignIn",
         "DeliveringCalls",
+        "Unreached",
     ];
     assert_eq!(describe::variants::<Query>(), tags);
     assert_eq!(describe::variants::<Reply>(), tags);

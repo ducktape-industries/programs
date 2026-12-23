@@ -1127,7 +1127,7 @@ struct Votes {
 }
 
 async fn votes(host: &Host, web: Option<BlobId>) -> Result<Votes, Error> {
-    let (needed, motions) = motions(host, web.is_some()).await?;
+    let (needed, motions) = motions(host).await?;
     let mut votes = Votes {
         needed,
         ..Votes::default()
@@ -1138,21 +1138,15 @@ async fn votes(host: &Host, web: Option<BlobId>) -> Result<Votes, Error> {
     Ok(votes)
 }
 
-pub async fn motions(
-    host: &Host,
-    with_the_web_app: bool,
-) -> Result<(u64, Vec<valset_contract::Pending>), Error> {
+pub async fn motions(host: &Host) -> Result<(u64, Vec<valset_contract::Waiting>), Error> {
     let (mut motions, mut after) = (Vec::new(), None);
     loop {
         let page = valset_contract::PageRequest {
             after,
             ..valset_contract::PageRequest::every()
         };
-        let (needed, page) = match with_the_web_app {
-            true => host.query(valset_contract::ask::Ballots { page }).await?,
-            false => host.query(valset_contract::ask::Motions { page }).await?,
-        };
-        motions.extend(page.items);
+        let (needed, page) = host.query(valset_contract::ask::Waiting { page }).await?;
+        motions.extend(page.items.iter().filter_map(|row| row.read()));
         match page.next {
             Some(next) => after = Some(next),
             None => return Ok((needed, motions)),
@@ -1161,11 +1155,11 @@ pub async fn motions(
 }
 
 impl Votes {
-    fn add(&mut self, pending: valset_contract::Pending, web: Option<BlobId>) {
-        let (role, op) = match pending.motion {
-            Motion::Role { role, op } => (role, op),
-            Motion::Web { archive } if Some(archive) == web => {
-                self.web_voters = pending.voters;
+    fn add(&mut self, waiting: valset_contract::Waiting, web: Option<BlobId>) {
+        let (role, op) = match waiting.motion.read() {
+            Some(Motion::Role { role, op }) => (role, op),
+            Some(Motion::Web { archive }) if Some(archive) == web => {
+                self.web_voters = waiting.voters;
                 return;
             }
             _ => return,
@@ -1175,13 +1169,13 @@ impl Votes {
         }
         match abi::decode::<Op>(&op) {
             Ok(Op::ScheduleOver { scheduled, .. }) => {
-                let gathering = gathers(&scheduled, op, pending.voters);
+                let gathering = gathers(&scheduled, op, waiting.voters);
                 self.gathering.extend(gathering);
             }
             Ok(Op::Cancel { height, program }) => self.cancelling.push(Cancelling {
                 app: program,
                 at: height,
-                voters: pending.voters,
+                voters: waiting.voters,
             }),
             _ => {}
         }

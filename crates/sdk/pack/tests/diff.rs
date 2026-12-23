@@ -236,7 +236,13 @@ fn a_retired_op_takes_its_return_with_it_and_a_live_op_that_drops_its_return_bre
 fn a_reader_of_replies_meets_a_type_shared_with_ops_where_its_replies_hold_it() {
     let old = of::<before::Op, before::Query, before::Op>();
     let new = of::<appended::Op, before::Query, appended::Op>();
-    assert_eq!(diff(&old, &new), ["+ op: variant 2 React added at the end"]);
+    assert_eq!(
+        diff(&old, &new),
+        [
+            "+ op: variant 2 React added at the end",
+            "+ reply: variant 2 React added at the end",
+        ]
+    );
     let found = pack::decoded(&old, &new).unwrap();
     let found: Vec<String> = found.iter().map(Difference::to_string).collect();
     assert_eq!(found, ["+ reply: variant 2 React added at the end"]);
@@ -452,6 +458,91 @@ fn a_sender_meets_nothing_of_replies() {
     assert!(pack::sent(&sender, &receiver).unwrap().is_empty());
 }
 
+mod answers {
+    use abi::open::Open;
+    use borsh::BorshSchema;
+
+    #[derive(BorshSchema)]
+    pub enum Block {
+        Text(String),
+    }
+
+    #[derive(BorshSchema)]
+    pub enum Reply {
+        Page(Vec<Block>),
+        Hits(Vec<Open<Block>>),
+    }
+
+    pub mod grown {
+        use abi::open::Open;
+        use borsh::BorshSchema;
+
+        #[derive(BorshSchema)]
+        pub enum Block {
+            Text(String),
+            Table(Vec<String>),
+        }
+
+        #[derive(BorshSchema)]
+        pub enum Reply {
+            Page(Vec<Block>),
+            Hits(Vec<Open<Block>>),
+            Count(u64),
+        }
+    }
+
+    pub mod apart {
+        use super::grown::Block;
+        use abi::open::Open;
+        use borsh::BorshSchema;
+
+        #[derive(BorshSchema)]
+        pub enum Kept {
+            Text(String),
+        }
+
+        #[derive(BorshSchema)]
+        pub enum Reply {
+            Page(Vec<Kept>),
+            Hits(Vec<Open<Block>>),
+        }
+    }
+}
+
+#[test]
+fn a_kind_added_inside_an_answer_breaks_unless_a_reader_built_earlier_passes_over_it() {
+    let old = of::<answers::Block, before::Query, answers::Reply>();
+    let new = of::<answers::grown::Block, before::Query, answers::grown::Reply>();
+    let found = pack::differences(&old, &new).unwrap();
+    let marks: Vec<(&str, Change)> = found
+        .iter()
+        .map(|found| (found.at.as_str(), found.change))
+        .collect();
+    assert_eq!(
+        marks,
+        [
+            ("op", Change::Appended),
+            ("reply::Page.0[]", Change::Breaking),
+            ("reply::Hits.0[]", Change::Grown),
+            ("reply", Change::Appended),
+        ],
+        "{found:?}"
+    );
+}
+
+#[test]
+fn an_answer_kept_with_a_type_of_its_own_lets_the_living_one_gain_a_kind() {
+    let old = of::<answers::Block, before::Query, answers::Reply>();
+    let new = of::<answers::grown::Block, before::Query, answers::apart::Reply>();
+    assert_eq!(
+        diff(&old, &new),
+        [
+            "+ op: variant 1 Table added at the end",
+            "~ reply::Hits.0[]: variant 1 Table added, which a reader built earlier passes over",
+        ]
+    );
+}
+
 mod library {
     use super::*;
 
@@ -575,4 +666,52 @@ fn a_caller_ahead_of_its_provider_meets_what_the_provider_does_not_read_yet() {
         met(&new, &old, &ANSWERED),
         ["query Book", "query Shelf", "query Fines"]
     );
+}
+
+mod notes {
+    use super::*;
+    use abi::open::Open;
+
+    #[derive(BorshSchema)]
+    pub enum Query {
+        Note,
+    }
+
+    #[derive(BorshSchema)]
+    pub struct Note {
+        pub text: String,
+    }
+
+    #[derive(BorshSchema)]
+    pub enum Reply {
+        Note(Open<Note>),
+    }
+
+    pub mod grown {
+        use super::*;
+        use abi::open::Later;
+
+        #[derive(BorshSchema)]
+        pub struct Note {
+            pub text: String,
+            pub pinned: Later<bool>,
+        }
+
+        #[derive(BorshSchema)]
+        pub enum Reply {
+            Note(Open<Note>),
+        }
+    }
+}
+
+#[test]
+fn a_caller_on_either_side_of_a_field_added_as_a_later_meets_nothing() {
+    let old = of::<before::Op, notes::Query, notes::Reply>();
+    let new = of::<before::Op, notes::Query, notes::grown::Reply>();
+    for (caller, runs) in [(&old, &new), (&new, &old)] {
+        assert!(pack::called(caller, runs).unwrap().is_empty());
+        assert!(met(caller, runs, &[("Note", &["Note"])]).is_empty());
+    }
+    let dropped = pack::differences(&new, &old).unwrap();
+    assert_eq!(dropped[0].change, Change::Breaking, "{dropped:?}");
 }

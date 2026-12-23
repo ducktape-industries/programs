@@ -2,7 +2,9 @@
 //! it all becomes. A refusal keeps every draft.
 use view::prelude::*;
 
-use crate::state::{Forge, PendingComment, ReviewRefusal, ReviewSession, change_key};
+use crate::drafts::Thing;
+use crate::state::{Forge, PendingComment, ReviewRefusal, ReviewSession};
+use crate::words;
 use forge_contract::{Op, ReviewDraft, Verdict};
 
 impl Forge {
@@ -129,19 +131,19 @@ impl Forge {
             review.refused = None;
         }
         let sent = draft.clone();
+        let of = Thing::Review(key.clone());
         let applied = move |forge: &mut Self, _: u64| {
             let review = forge.reviews.get_mut(&key);
             if review.is_some_and(|review| review.emptied_by(&sent)) {
                 forge.reviews.remove(&key);
             }
         };
-        let scope = change_key(&repo, n);
         let op = Op::ReviewSubmit {
             repo,
             n,
             review: draft,
         };
-        self.submit_draft(op, scope, "Submitting this review", applied, cx);
+        self.submit_draft(op, of.scope(), Some(of), words::REVIEWING, applied, cx);
     }
 
     pub(crate) fn outdated(&self, commit_oid: &str) -> bool {

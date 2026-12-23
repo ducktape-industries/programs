@@ -18,7 +18,7 @@ cancels, by block, name and code, and reads programs `Scheduled` as those steps 
 
 Only some stand where programs refused a change, and also where one vote of the frame passes while
 another is still being counted. `Whole` reads what is scheduled, never the votes, so it cannot tell
-the two apart and refuses both. Whoever sends the frame reads the votes (valset `Motions`) and puts
+the two apart and refuses both. Whoever sends the frame reads the votes (valset `Waiting`) and puts
 together only changes that will all pass or all still be counted, as the Apps page does. Why
 programs refused a change is in its own step's receipt, which the refused frame keeps: the page reads
 it there (crates/sdk/vote-view).

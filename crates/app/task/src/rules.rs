@@ -3,10 +3,11 @@
 //! conversation.
 use ::program::preview::Tone;
 use ::program::{Error, ExecCtx, QueryCtx, corrupt, invalid, not_found, wrong_state};
+use abi::open::Open;
 use store::standings::{On, Stage, Standing};
 
 use crate::attributed::report;
-use crate::discussed::{bind_for, close_bound, follow, retell, tell, wake};
+use crate::discussed::{bind_for, close_bound, follow, retell, take_back, tell, wake};
 use crate::filed::register_opened;
 use crate::heard::{announce_status, hear_link, hear_links, hears, unhear_link};
 use crate::state::{
@@ -15,8 +16,8 @@ use crate::state::{
 };
 use crate::waits::{unmark, waits_on};
 use crate::{
-    AccountNumber, BriefRow, PageRequest, PageResponse, Params, Stamp, Status, Step, TaskId,
-    TaskLine, TaskRow, Wait, WaitState, What,
+    AccountNumber, BriefRow, Candidate, PageRequest, PageResponse, Params, Stamp, Status, Step,
+    TaskId, TaskRow, Wait, WaitState, What,
 };
 
 const DUCK: &str = "duck://";
@@ -316,6 +317,9 @@ pub(crate) fn assign(ctx: &ExecCtx, id: TaskId, owner: Option<AccountNumber>) ->
     let still_asked = was_owner.is_some() && was_owner == task.requester;
     if let Some(account) = was_owner.filter(|_| !still_asked) {
         INVOLVED.remove(ctx, &(account, id));
+    }
+    if let Some(account) = was_owner.filter(|_| !task.status.is_finished()) {
+        take_back(ctx, id, account, at.by);
     }
     if let Some(account) = owner {
         if !task.status.is_finished() {
@@ -728,13 +732,19 @@ pub(crate) fn involved(
         .try_map(|(_, id)| listed(ctx, id))
 }
 
-pub(crate) fn lines(ctx: &QueryCtx, page: &PageRequest) -> Result<PageResponse<TaskLine>, Error> {
-    Ok(TASKS.range(ctx, page)?.map(|(_, task)| TaskLine {
-        id: task.id,
-        title: task.title,
-        status: task.status,
-        note: task.now,
-    }))
+pub(crate) fn candidates(
+    ctx: &QueryCtx,
+    skip: &[Status],
+    page: &PageRequest,
+) -> Result<PageResponse<Open<Candidate>>, Error> {
+    let mut tasks = TASKS.range(ctx, page)?.map(|(_, task)| task);
+    tasks.items.retain(|task| !skip.contains(&task.status));
+    let candidate = |task: TaskRow| Candidate {
+        key: task.id.to_string(),
+        name: format!("{} · {}", task.title, task.status.word()),
+        text: task.now,
+    };
+    Ok(crate::kept::shown_of(ctx, tasks)?.map(|task| candidate(task).into()))
 }
 
 pub(crate) fn standing(ctx: &QueryCtx, task: TaskRow) -> Result<Standing, Error> {

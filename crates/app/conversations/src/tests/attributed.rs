@@ -1324,6 +1324,60 @@ fn a_rooms_top_level_is_not_told_to_who_wrote_there() {
     assert!(!held(&chain, chat_source("second")).contains(&(2, in_thread())));
 }
 
+struct Broken;
+
+impl ::program::Program for Broken {
+    const NAME: &'static str = attribution::PROGRAM;
+    type Op = attribution::Op;
+    type Query = attribution::Query;
+    type Reply = attribution::Reply;
+
+    fn execute(_: &::program::ExecCtx, _: attribution::Op) -> Result<(), ::program::Error> {
+        Err(::program::wrong_state("no notice is taken today"))
+    }
+
+    fn query(
+        _: &::program::QueryCtx,
+        _: attribution::Query,
+    ) -> Result<attribution::Reply, ::program::Error> {
+        Err(::program::wrong_state("no notice is read today"))
+    }
+}
+
+fn refusals(chain: &MockChain, message_id: &str) -> Vec<crate::Refused> {
+    let asked = Query::Refused {
+        message_id: message_id.into(),
+    };
+    let crate::Reply::Refused(refused) = chain.query(crate::PROGRAM, &asked).unwrap() else {
+        panic!("Refused answers Refused");
+    };
+    refused
+}
+
+#[test]
+fn a_message_the_notifications_program_refuses_stands_and_says_so_until_it_is_taken() {
+    let mut chain = chain();
+    open_general(&chain);
+    chain.seat::<Broken>(attribution::PROGRAM);
+    post(&chain, ADA, "general", "m1", "hi <@2>");
+    let kept = crate::Refused {
+        program: attribution::PROGRAM.into(),
+        files: Vec::new(),
+        why: "no notice is taken today".into(),
+    };
+    assert_eq!(refusals(&chain, "m1"), [kept]);
+    chain.seat::<Attribution>(attribution::PROGRAM);
+    let edit = Op::Edit {
+        resource: room("general"),
+        seq: 1,
+        blocks: crate::parse_message("hello <@2>"),
+        base_rev: Some(0),
+    };
+    chain.submit(signed(ADA), crate::PROGRAM, &edit).unwrap();
+    assert_eq!(held(&chain, chat_source("m1")), [(2, Reason::Mention)]);
+    assert!(refusals(&chain, "m1").is_empty());
+}
+
 fn worded(chain: &MockChain, seq: u64) -> Option<attribution::Words> {
     let asked = attribution::Query::Worded { seq };
     let attribution::Reply::Worded(worded) = chain.query(attribution::PROGRAM, &asked).unwrap()

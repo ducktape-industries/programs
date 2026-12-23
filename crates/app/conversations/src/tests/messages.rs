@@ -611,12 +611,13 @@ fn a_message_writes_its_point_keys_and_postings_and_an_edit_only_their_delta() {
     let edited = written(&mut chat, edit(1, "one four #ship #other"));
     let removed = postings(&["two", "three", "launch", "#launch"]);
     let added = postings(&["four", "other", "#other"]);
-    let mut expected = std::collections::BTreeSet::from([row, message]);
+    let asked = crate::refused::ASKED.key(&0u64);
+    let mut expected = std::collections::BTreeSet::from([row, message, asked]);
     expected.extend(removed.iter().cloned());
     expected.extend(added.iter().cloned());
     assert_eq!(
         edited, expected,
-        "an edit writes its row, its message-id key and its posting delta"
+        "an edit writes its row, its message-id key, its posting delta and what it asked"
     );
     let held = chat.store.borrow();
     assert!(

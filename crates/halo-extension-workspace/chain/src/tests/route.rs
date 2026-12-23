@@ -114,7 +114,7 @@ pub(super) fn world() -> World {
     }
 }
 
-fn agent(chain: &MockChain, name: &str) -> AccountNumber {
+pub(super) fn agent(chain: &MockChain, name: &str) -> AccountNumber {
     let manager = Origin::Signed(OTHER_KEY.to_vec());
     let create = identity::Op::CreateAgent { name: name.into() };
     let made = chain
@@ -182,7 +182,7 @@ fn wanting(labels: &[&str], tool: Tool) -> Op {
     }
 }
 
-fn through_harness(chain: &MockChain, agent: AccountNumber, op: Op) {
+pub(super) fn through_harness(chain: &MockChain, agent: AccountNumber, op: Op) {
     chain
         .submit(
             Origin::Signed(OTHER_KEY.to_vec()),
@@ -192,7 +192,7 @@ fn through_harness(chain: &MockChain, agent: AccountNumber, op: Op) {
         .unwrap();
 }
 
-fn claimed(chain: &MockChain, node: &[u8], id: u64) -> Result<Vec<u8>, Error> {
+pub(super) fn claimed(chain: &MockChain, node: &[u8], id: u64) -> Result<Vec<u8>, Error> {
     chain.submit(Origin::Signed(node.to_vec()), PROGRAM, &Op::Claim { id })
 }
 
@@ -519,7 +519,7 @@ fn a_call_routed_without_a_carry_takes_no_act() {
     );
 }
 
-fn streamed(tool: Tool, seq: u8) -> Op {
+pub(super) fn streamed(tool: Tool, seq: u8) -> Op {
     Op::Route {
         want: Want { labels: Vec::new() },
         call: ToolCall { tool, every: None },
@@ -534,20 +534,20 @@ fn delivered(seq: u8) -> Delivery {
     }
 }
 
-fn bash(background: bool) -> Tool {
+pub(super) fn bash(background: bool) -> Tool {
     Tool::Bash {
         command: "cargo test".into(),
         background,
     }
 }
 
-fn to_stop(chain: &MockChain) -> Vec<u64> {
+pub(super) fn to_stop(chain: &MockChain) -> Vec<u64> {
     let ctx = chain.host(PROGRAM).query(chain.env(PROGRAM));
     let kept = STOPPING.scan(&ctx, STOPPING.prefix_of(&())).unwrap();
     kept.into_iter().map(|((_, call, _), _)| call).collect()
 }
 
-fn codes(chain: &MockChain) -> Vec<String> {
+pub(super) fn codes(chain: &MockChain) -> Vec<String> {
     let answers: Answers = chain.query(HARNESS, &()).unwrap();
     (answers.into_iter())
         .filter_map(|answer| answer.err())
@@ -593,8 +593,8 @@ fn a_withdrawn_call_ends_for_harness_and_its_node_is_asked_to_stop_it_until_the_
     }
     assert_eq!(
         to_stop(&chain),
-        [1],
-        "a command left in the background outlives its call, and an unclaimed one never started"
+        [1, 2],
+        "a background command ends with its call, and an unclaimed one never started"
     );
     let withdrawn = halo_queue::WITHDRAWN.to_owned();
     assert_eq!(codes(&chain), vec![withdrawn; 3]);
@@ -603,9 +603,61 @@ fn a_withdrawn_call_ends_for_harness_and_its_node_is_asked_to_stop_it_until_the_
     let stopped = Op::Stopped { call: 1, assigned };
     let says = |node: [u8; 32]| chain.submit(Origin::Signed(node.to_vec()), PROGRAM, &stopped);
     says(NODE_B).unwrap();
-    assert_eq!(to_stop(&chain), [1], "another node's word is not its own");
+    assert_eq!(
+        to_stop(&chain),
+        [1, 2],
+        "another node's word is not its own"
+    );
     says(NODE_A).unwrap();
-    assert!(to_stop(&chain).is_empty());
+    assert_eq!(to_stop(&chain), [2]);
+}
+
+fn to_node(node: Option<[u8; 32]>, tool: Tool, seq: u8) -> Op {
+    Op::RouteTo {
+        node: node.map(Vec::from),
+        want: Want::default(),
+        call: ToolCall { tool, every: None },
+        delivery: delivered(seq),
+        wait: None,
+        carry: Some(vec![super::CARRIED]),
+    }
+}
+
+#[test]
+fn a_call_that_names_its_node_is_that_nodes_at_once_and_refused_when_it_takes_none() {
+    let World { chain, placed } = world();
+    let scout = agent(&chain, "scout");
+    through_harness(&chain, scout, to_node(Some(NODE_B), read(), 1));
+    assert!(pending(&chain, &NODE_A).is_empty());
+    assert_eq!(pending(&chain, &NODE_B).len(), 1);
+    let ctx = chain.host(PROGRAM).query(chain.env(PROGRAM));
+    let nothing_opened = Reach::Confined { opened: Vec::new() };
+    let runs_as = RUNS_AS.get(&ctx, &1).unwrap();
+    assert_eq!(runs_as, Some(nothing_opened), "kept as it is handed over");
+    through_harness(&chain, scout, to_node(None, read(), 2));
+    claimed(&chain, &NODE_A, 2).unwrap();
+    terms(&chain, placed[1], &[], Some(vec![scout + 1]));
+    through_harness(&chain, scout, to_node(Some(NODE_B), read(), 3));
+    assert_eq!(codes(&chain), [code::WRONG_STATE], "node A takes it, B not");
+}
+
+#[test]
+fn stop_goes_to_the_node_its_command_runs_on_and_ends_no_other_agents_or_ended_one() {
+    let World { chain, .. } = world();
+    let scout = agent(&chain, "scout");
+    let other = agent(&chain, "other");
+    through_harness(&chain, scout, to_node(None, bash(true), 1));
+    claimed(&chain, &NODE_B, 1).unwrap();
+    through_harness(&chain, other, to_node(None, Tool::Stop { id: 1 }, 2));
+    through_harness(&chain, scout, to_node(None, Tool::Stop { id: 9 }, 3));
+    assert_eq!(codes(&chain), [code::NOT_FOUND, code::NOT_FOUND]);
+    through_harness(&chain, scout, to_node(None, Tool::Stop { id: 1 }, 4));
+    assert!(pending(&chain, &NODE_A).is_empty());
+    assert_eq!(
+        pending(&chain, &NODE_B).len(),
+        2,
+        "the command and its stop"
+    );
 }
 
 #[test]
@@ -624,6 +676,8 @@ fn what_a_node_was_asked_to_stop_goes_with_the_node() {
     by_the_vote(&chain, &halo::Op::Unplace { id: placed[0] });
     chain.at(env.height + 6, env.time);
     assert!(to_stop(&chain).is_empty());
+    let ctx = chain.host(PROGRAM).query(chain.env(PROGRAM));
+    assert_eq!(RUNS_AS.get(&ctx, &1).unwrap(), None);
 }
 
 #[test]

@@ -4,6 +4,7 @@
 use std::collections::BTreeSet;
 use std::rc::Rc;
 
+use abi::open;
 use borsh::schema::{BorshSchemaContainer, Declaration, Definition, Fields};
 use view::design::{self, Ladder, TextType, space, widths};
 use view::prelude::*;
@@ -133,6 +134,9 @@ impl Record {
     }
 
     fn opens(&self, ty: &str) -> Option<Declaration> {
+        if let Some(held) = open::held(ty).or_else(|| open::later(ty)) {
+            return self.opens(held);
+        }
         match self.container.get_definition(ty)? {
             Definition::Sequence { elements, .. } => self.opens(elements),
             Definition::Enum { variants, .. } if is_option(variants) => self.opens(&variants[1].2),

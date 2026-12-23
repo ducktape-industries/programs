@@ -1,14 +1,13 @@
 //! How a call answers, in the wire harness reads from a streamed tool: an http response whole, or
-//! one `ended` or `refused` event, its `event:` and `data:` lines, ended by an empty event-stream
+//! one `ended` or `refused` event, after a background command's `note`, ended by an empty event-stream
 //! response; each goes to the chain as this node's op.
 use abi::role::halo::http::Response;
-use contract::{Answer, End, Event, Op};
+use contract::{Answer, End, Event, Fault, Note, Op, Told, stream};
 use program::{Ctx, Error};
-use serde_json::{Value, json};
+use serde::Serialize;
+use serde_json::json;
 
 use crate::hosted;
-
-const EVENT_STREAM: &str = "text/event-stream";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Refused {
@@ -57,20 +56,18 @@ impl Whole {
         }
     }
 
-    pub(crate) fn json(value: &Value) -> Whole {
-        Whole::bytes("application/json", value.to_string().into_bytes())
+    pub(crate) fn json(said: &impl Serialize) -> Whole {
+        let body = serde_json::to_vec(said).unwrap_or_default();
+        Whole::bytes("application/json", body)
     }
 
     pub(crate) fn refused(refused: &Refused) -> Whole {
+        let error = refused.error.clone();
         Whole {
             status: refused.status,
-            ..Whole::json(&json!({ "error": refused.error }))
+            ..Whole::json(&Fault { error })
         }
     }
-}
-
-pub(crate) fn event(name: &str, data: &Value) -> String {
-    format!("event: {name}\ndata: {data}\n")
 }
 
 pub(crate) fn response(status: u16, media: &str, body: Vec<u8>) -> Response {
@@ -81,20 +78,16 @@ pub(crate) fn response(status: u16, media: &str, body: Vec<u8>) -> Response {
     }
 }
 
-pub(crate) fn said(whole: &Whole) -> (&'static str, Value) {
-    let read: Option<Value> = serde_json::from_slice(&whole.body).ok();
-    match (200..300).contains(&whole.status) {
-        true => {
-            let text = || json!(String::from_utf8_lossy(&whole.body));
-            ("ended", read.unwrap_or_else(text))
-        }
-        false => {
-            let error = read
-                .and_then(|body| body.get("error").cloned())
-                .unwrap_or(Value::Null);
-            ("refused", json!({ "status": whole.status, "error": error }))
-        }
+pub(crate) fn said(whole: &Whole) -> Told {
+    if (200..300).contains(&whole.status) {
+        let text = || json!(String::from_utf8_lossy(&whole.body));
+        return Told::Ended(serde_json::from_slice(&whole.body).unwrap_or_else(|_| text()));
     }
+    let fault: Option<Fault> = serde_json::from_slice(&whole.body).ok();
+    Told::Refused(contract::Refused {
+        status: whole.status,
+        error: fault.map(|fault| fault.error),
+    })
 }
 
 pub(crate) struct Answering {
@@ -116,22 +109,30 @@ impl Answering {
         Answering { id, streamed, seq }
     }
 
-    pub(crate) async fn sent(&mut self, ctx: &Ctx, name: &str, data: &Value) -> Result<(), Error> {
+    pub(crate) async fn sent(&mut self, ctx: &Ctx, told: &Told) -> Result<(), Error> {
         let event = Event {
             id: self.id,
             seq: self.seq,
-            data: event(name, data).into_bytes(),
+            data: told.event(),
         };
         hosted::submit(ctx, &Op::Events(vec![event])).await?;
         self.seq += 1;
         Ok(())
     }
 
+    pub(crate) async fn noted_first(&mut self, ctx: &Ctx, note: Note) -> Result<(), Error> {
+        let said_already = self.seq > 0;
+        if !self.streamed | said_already {
+            return Ok(());
+        }
+        self.sent(ctx, &Told::Note(note)).await
+    }
+
     pub(crate) async fn ended(self, ctx: &Ctx) -> Result<(), Error> {
         let end = Op::End {
             id: self.id,
             events: self.seq,
-            end: End::Complete(abi::encode(&response(200, EVENT_STREAM, Vec::new()))),
+            end: End::Complete(stream::end()),
         };
         hosted::submit(ctx, &end).await
     }
@@ -145,8 +146,7 @@ impl Answering {
             };
             return hosted::submit(ctx, &op).await;
         }
-        let (name, data) = said(whole);
-        self.sent(ctx, name, &data).await?;
+        self.sent(ctx, &said(whole)).await?;
         self.ended(ctx).await
     }
 }

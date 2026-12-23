@@ -67,6 +67,76 @@ fn a_message_tagging_two_agents_wakes_the_first_and_the_second_wakes_on_the_hand
     assert!(handed.ends_with("yours"), "{handed}");
 }
 
+fn handed_to(chain: &MockChain, thread: u64, agent: AccountNumber) -> bool {
+    let Reply::Wakes(wakes) = chain.query(PROGRAM, &Query::Wakes { thread }).unwrap() else {
+        panic!("Wakes answers Wakes")
+    };
+    wakes
+        .iter()
+        .any(|wake| matches!(wake, Wake::Handed { taker, .. } if *taker == agent))
+}
+
+fn hands_to(chain: &MockChain, agent: AccountNumber) {
+    let handoff =
+        json!({ "at": room_at("general"), "text": format!("<@{agent}> yours"), "reply_to": 1 });
+    model_says(
+        chain,
+        json!([tool_use("toolu_a", "post", handoff)]),
+        "tool_use",
+    );
+    chain.at(4, 0);
+    let_call_run(chain, "toolu_a");
+}
+
+#[test]
+fn a_tag_on_a_suspended_agent_hands_nothing_on_and_the_agent_that_tagged_it_hears_why() {
+    let world = world();
+    let chain = &world.chain;
+    let scout = world.opened("m1", "who builds it?", Some(WINDOW));
+    let ranger = agent_on(&world, "Ranger", MODEL, PROVIDER);
+    identity_op(chain, ADA, identity::Op::Suspend { account: ranger }).unwrap();
+    chain.at(3, 0);
+    hands_to(chain, ranger);
+    let told: Vec<HarnessNotice> = frames(chain, scout)
+        .into_iter()
+        .chain(held(chain, scout))
+        .filter_map(|body| match body {
+            Body::Harness {
+                notice: notice @ HarnessNotice::NotTaken { .. },
+            } => Some(notice),
+            _ => None,
+        })
+        .collect();
+    let [
+        HarnessNotice::NotTaken {
+            agent,
+            name,
+            standing: Standing::Suspended,
+            ..
+        },
+    ] = &told[..]
+    else {
+        panic!("{told:?}")
+    };
+    assert_eq!((*agent, name.as_str()), (ranger, "Ranger"));
+    assert!(!handed_to(chain, scout, ranger));
+    chain.at(5, 0);
+    assert_eq!(called(chain).len(), 1, "the agent that tagged it goes on");
+}
+
+#[test]
+fn a_handoff_no_longer_counts_once_its_taker_is_suspended() {
+    let world = world();
+    let chain = &world.chain;
+    let scout = world.opened("m1", "who builds it?", Some(WINDOW));
+    let ranger = agent_on(&world, "Ranger", MODEL, PROVIDER);
+    chain.at(3, 0);
+    hands_to(chain, ranger);
+    assert!(handed_to(chain, scout, ranger));
+    identity_op(chain, ADA, identity::Op::Suspend { account: ranger }).unwrap();
+    assert!(!handed_to(chain, scout, ranger));
+}
+
 #[test]
 fn an_agents_untagged_reply_to_another_agent_wakes_no_one() {
     let world = world();

@@ -192,7 +192,10 @@ fn two_views_on_one_thread_have_independent_hosts() {
     first.tick(vec![]);
     let frame = first.last_frame();
     assert_eq!(frame.requests.len(), 1);
-    assert_eq!(frame.requests[0].payload, methods::encode(&"only first"));
+    assert_eq!(
+        frame.requests[0].payload,
+        crate::wire::encode(&"only first")
+    );
 }
 
 #[test]
@@ -819,12 +822,10 @@ const fn manifested(min_width: Rems, width: Option<Rems>) -> crate::Manifested {
         icon: "",
         tint: Tint::None,
         width,
-        hosts: &[],
         group: "",
         opens: &[],
         height: None,
         order: None,
-        stills: false,
         creates: &[],
         takes: &[],
         doorless: false,

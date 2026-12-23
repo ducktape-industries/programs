@@ -4,7 +4,7 @@ use ::program::tools::Tools;
 use ::program::{Error, ExecCtx, Program, QueryCtx};
 use abi::kernel;
 
-use crate::rules::{close, migrate, owed, park, resolve, ticket};
+use crate::rules::{close, migrate, owed, park, resolve, stopped, ticket};
 use crate::{Op, PROGRAM, Query, Reply};
 
 pub struct Awaits;
@@ -33,6 +33,7 @@ impl Program for Awaits {
                 first,
                 last,
             } => migrate(ctx, height, first, last),
+            Op::Stopped { program } => stopped(ctx, program),
         }
     }
 

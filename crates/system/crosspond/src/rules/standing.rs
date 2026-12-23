@@ -3,14 +3,13 @@
 //! end's own standing, said anew once an epoch passed over a letter the other end never spoke of.
 use ::program::{Error, ExecCtx, QueryCtx};
 
-use super::{open_link, open_or_untold, peer_of, proving_root, put_link, put_taken, since, stand};
+use super::{open_link, put_taken, since, stand};
 use crate::admit::named;
-use crate::light;
 use crate::placed::{behind, epoch_passed, told_last};
 use crate::state::{
     GENESIS, MEETS, PEER_READS, RELAYED, RELAYS, REPORTED, SPOKE, STANDS, STANDS_FROM, TAKEN, WROTE,
 };
-use crate::{Coordinators, Header, LinkId, Relay, StandingRow, Taken};
+use crate::{Coordinators, LinkId, Relay, Taken};
 
 pub(super) fn moved(ctx: &ExecCtx) {
     STANDS.put(ctx, &ctx.env().height);
@@ -54,28 +53,6 @@ pub(crate) fn raise(ctx: &ExecCtx, id: LinkId) -> Result<(), Error> {
     Ok(())
 }
 
-pub(crate) fn stands(
-    ctx: &ExecCtx,
-    id: LinkId,
-    height: u64,
-    header: Option<Header>,
-    rows: Vec<StandingRow>,
-) -> Result<(), Error> {
-    let mut row = open_or_untold(ctx, id)?;
-    peer_of(id, &row)?;
-    let root = proving_root(ctx, id, &mut row, height, header.as_ref())?;
-    put_link(ctx, id, &row)?;
-    for standing in rows {
-        light::standing(&root, &standing)?;
-        match standing {
-            StandingRow::Reads { level, .. } => reads(ctx, id, level)?,
-            StandingRow::Meeting { meeting, .. } => met(ctx, id, meeting)?,
-            StandingRow::Halos { halos, .. } => relayed(ctx, id, height, halos)?,
-        }
-    }
-    Ok(())
-}
-
 pub(super) fn reads(ctx: &ExecCtx, id: LinkId, level: u8) -> Result<(), Error> {
     let kept = PEER_READS.get(ctx, &id)?.unwrap_or(0);
     if level > kept {
@@ -93,7 +70,12 @@ pub(super) fn met(ctx: &ExecCtx, id: LinkId, meeting: Coordinators) -> Result<()
     Ok(())
 }
 
-fn relayed(ctx: &ExecCtx, id: LinkId, height: u64, halos: Vec<Relay>) -> Result<(), Error> {
+pub(super) fn relayed(
+    ctx: &ExecCtx,
+    id: LinkId,
+    height: u64,
+    halos: Vec<Relay>,
+) -> Result<(), Error> {
     let newer = RELAYED.get(ctx, &id)?.is_none_or(|kept| height > kept);
     if halos.is_empty() || !newer {
         return Ok(());

@@ -56,7 +56,8 @@ mod keyed;
 pub use keyed::keyed;
 pub use media::{
     Camera, MediaState, MediaStatus, MicHandle, Microphone, Playback, RemoteAudio, RemoteVideo,
-    Screen, TrackState, Video, camera, microphone, remote_audio, remote_video, screen, video,
+    Screen, TrackState, Video, VideoFile, camera, microphone, remote_audio, remote_video, screen,
+    video,
 };
 pub use primitives::{
     Anchored, Canvas, Deferred, ImageSource, ImageStyle, Img, StyledImage, Svg, Transformation,
@@ -95,8 +96,8 @@ pub mod prelude {
         RenderOnce, Reread, Role, ScrollEvent, ScrollHandle, ScrollStrategy, ScrollWheelEvent,
         SharedString, Size, SocketEvent, Standing, StatefulInteractiveElement, Styled, StyledImage,
         StyledText, Subscription, Task, TextField, TextInputAction, Textarea, Theme, Tint,
-        TrackState, UniformListScrollHandle, View, VirtualKeyboard, WebHandle, WebState, Window,
-        anchored, artifact, blob_img, camera, canvas, deferred, design, div, embed,
+        TrackState, UniformListScrollHandle, VideoFile, View, VirtualKeyboard, WebHandle, WebState,
+        Window, anchored, artifact, blob_img, camera, canvas, deferred, design, div, embed,
         export_notifier, export_view, fitted, hsla, img, keyed, list, memo, microphone,
         modal_overlay, px, remote_audio, remote_video, rems, resize_handle, rgb, screen, sensor,
         sheet, svg, uniform_list, video, web,
@@ -133,6 +134,7 @@ mod asks;
 pub use asks::Reading;
 mod standing;
 pub use standing::Standing;
+pub mod unsent;
 mod visits;
 pub use visits::Visits;
 pub use wire::methods;
@@ -165,12 +167,10 @@ pub struct Manifested {
     pub icon: &'static str,
     pub tint: Tint,
     pub width: Option<Rems>,
-    pub hosts: &'static [&'static str],
     pub group: &'static str,
     pub opens: &'static [&'static str],
     pub height: Option<Rems>,
     pub order: Option<u32>,
-    pub stills: bool,
     pub creates: &'static [&'static str],
     pub takes: &'static [&'static str],
     pub doorless: bool,
@@ -186,12 +186,10 @@ impl Manifested {
             icon: V::ICON,
             tint: V::TINT,
             width: V::WINDOW_WIDTH,
-            hosts: V::HOSTS,
             group: V::GROUP,
             opens: V::OPENS,
             height: V::WINDOW_HEIGHT,
             order: V::ORDER,
-            stills: V::STILLS,
             creates: V::CREATES,
             takes: V::TAKES,
             doorless: V::DOORLESS,
@@ -207,12 +205,10 @@ impl Manifested {
             icon: "",
             tint: Tint::None,
             width: None,
-            hosts: N::HOSTS,
             group: "",
             opens: &[],
             height: None,
             order: None,
-            stills: false,
             creates: &[],
             takes: &[],
             doorless: false,
@@ -240,13 +236,8 @@ impl Manifested {
         if let Some(width) = self.width {
             len += digits(px_at_root(width));
         }
-        len += 1;
-        let mut i = 0;
-        while i < self.hosts.len() {
-            len += self.hosts[i].len() + 1;
-            i += 1;
-        }
-        len += 1 + digits(crate::design::ROOT as u32) + 1 + self.group.len() + 1;
+        len += 2;
+        len += digits(crate::design::ROOT as u32) + 1 + self.group.len() + 1;
         let mut i = 0;
         while i < self.opens.len() {
             len += self.opens[i].len() + 1;
@@ -260,7 +251,7 @@ impl Manifested {
         if let Some(order) = self.order {
             len += digits(order);
         }
-        len += 1 + self.stills as usize + 1;
+        len += 2;
         let mut i = 0;
         while i < self.creates.len() {
             len += self.creates[i].len() + 1;
@@ -279,8 +270,8 @@ impl Manifested {
 
     // The manifest text (`view_wire::manifest`: header, name, description,
     // capabilities, min width, [`wire::WIRE_LEVEL`], an empty line 7, icon,
-    // tint, width, hosts, root, group, opens, height, order, stills, creates, takes, an empty line
-    // where acts were, doorless), at compile time: a window
+    // tint, width, an empty line, root, group, opens, height, order, an empty line, creates, takes,
+    // an empty line, doorless), at compile time: a window
     // width under the min width, a window height under 1 px, an icon that is not an asset path
     // ([`wire::manifest::is_icon`]) or a group on more than one line fails
     // the build.
@@ -327,18 +318,7 @@ impl Manifested {
         if let Some(width) = self.width {
             at = put_number(&mut out, at, px_at_root(width));
         }
-        at = put(&mut out, at, b"\n");
-        let mut i = 0;
-        while i < self.hosts.len() {
-            assert!(
-                wire::manifest::is_host(self.hosts[i]),
-                "HOSTS lists host names in lowercase (venus.web.telegram.org)"
-            );
-            at = put(&mut out, at, self.hosts[i].as_bytes());
-            at = put(&mut out, at, b",");
-            i += 1;
-        }
-        at = put(&mut out, at, b"\n");
+        at = put(&mut out, at, b"\n\n");
         at = put_number(&mut out, at, crate::design::ROOT as u32);
         assert!(
             wire::manifest::is_group(self.group),
@@ -366,11 +346,7 @@ impl Manifested {
             assert!(order >= 1, "ORDER is at least 1");
             at = put_number(&mut out, at, order);
         }
-        at = put(&mut out, at, b"\n");
-        if self.stills {
-            at = put(&mut out, at, b"1");
-        }
-        at = put(&mut out, at, b"\n");
+        at = put(&mut out, at, b"\n\n");
         let mut i = 0;
         while i < self.creates.len() {
             assert!(
@@ -413,8 +389,8 @@ const _: () = assert!(wire::manifest::LINES.len() == 21);
 // The manifest text of a view ([`Manifested::bytes`]), from what its
 // [`View`] impl says: [`View::NAME`], [`View::DESCRIPTION`],
 // [`View::CAPABILITIES`], [`View::MIN_WINDOW_WIDTH`],
-// [`View::ICON`], [`View::TINT`], [`View::WINDOW_WIDTH`], [`View::HOSTS`],
-// [`View::GROUP`], [`View::OPENS`], [`View::WINDOW_HEIGHT`], [`View::ORDER`], [`View::STILLS`],
+// [`View::ICON`], [`View::TINT`], [`View::WINDOW_WIDTH`],
+// [`View::GROUP`], [`View::OPENS`], [`View::WINDOW_HEIGHT`], [`View::ORDER`],
 // [`View::CREATES`], [`View::TAKES`], [`View::DOORLESS`].
 pub const fn manifest_bytes<V: View, const N: usize>() -> [u8; N] {
     Manifested::of_view::<V>().bytes()
@@ -539,7 +515,7 @@ pub mod exports {
 
     pub fn notifier_tick<N: Notifier>(ptr: u32, len: u32) -> u64 {
         let answers: Vec<wire::notifier::Answer> =
-            borsh::from_slice(&take(ptr, len)).expect("invalid host answers");
+            wire::decode(&take(ptr, len)).expect("invalid host answers");
         let turn = NOTIFIER.with_borrow_mut(|driver| {
             driver
                 .as_mut()
@@ -547,7 +523,7 @@ pub mod exports {
                 .expect("init first")
                 .tick(answers)
         });
-        answer(borsh::to_vec(&turn).expect("borsh encodes an in-memory turn"))
+        answer(wire::encode(&turn))
     }
 
     fn driver<A: View, R>(run: impl FnOnce(&mut Driver<A>) -> R) -> R {

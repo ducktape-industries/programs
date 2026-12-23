@@ -188,7 +188,9 @@ impl Group {
                 category: identity_contract::Category::Agent,
                 ..
             } => Group::Agents,
-            identity_contract::Kind::System(_) => Group::Programs,
+            identity_contract::Kind::Program { .. } | identity_contract::Kind::System(_) => {
+                Group::Programs
+            }
         }
     }
 
@@ -266,7 +268,7 @@ impl Row {
             }
             kind @ identity_contract::Kind::Program { .. } => match design::runs(kind) {
                 Some(runs) => format!("{} · {runs}", words::AGENT),
-                None => words::AGENT.into(),
+                None => self.group().word().into(),
             },
             identity_contract::Kind::System(program) if *program == self.name => {
                 words::PROGRAM.into()

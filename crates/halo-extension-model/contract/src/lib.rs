@@ -234,7 +234,7 @@ pub enum Op {
     Label { account: Registered, label: String },
     #[tool_op(description = "The holding node reports up to one halo page of registrations it opened and checked against the declared provider, name and credential kind, ready or failed. A replaced registration is ignored.", example = crate::examples::checked)]
     Checked(Vec<(Registered, State)>),
-    #[tool_op(description = "The assigned node delivers one attempt's events (up to a halo page) or outcome, including what it learned about the account. Only this attempt can finish the call, and only the same registration can receive its evidence. Refused lapses the account until it is added again. RefusedAccess names the access of a login the provider refused by when it ends: while the login is being renewed, or once its node holds a later access, the call waits or goes on and the renewal decides, else the login lapses until its node holds a later one.", example = crate::examples::report)]
+    #[tool_op(description = "The assigned node delivers one attempt's events (up to a halo page) or outcome, including what it learned about the account. Only this attempt can finish the call, and only the same registration can receive its evidence. Refused lapses the account until it is added again. RefusedAccess names the access of a login the provider refused by when it ends: while the login is being renewed, or once its node holds a later access, the call waits or goes on and the renewal decides, else the login lapses until its node holds a later one. Unsent says nothing was sent as this account, and why: the call goes to another ready account that has not said so of it, and fails with the reason when none is left; gone says the node holds the account no more, which fails it until it is added again.", example = crate::examples::report)]
     Report { attempt: Attempt, report: Report },
     #[tool_op(description = "A holding node returns up to one halo page of the readings model asked for, with each registration and revision as assigned. Earlier readings do not replace later evidence.", example = crate::examples::measured)]
     Measured(Vec<Measurement>),
@@ -286,6 +286,14 @@ pub struct LimitReason {
     pub name: String,
     pub until: Option<u64>,
     pub limit: Option<Limit>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Unreached {
+    pub provider: String,
+    pub name: String,
+    pub at: u64,
+    pub why: String,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -401,6 +409,9 @@ pub enum Query {
         delivery: Delivery,
         page: PageRequest,
     },
+    #[ask(Reply::Unreached(PageResponse<crate::Unreached>))]
+    #[tool_query(description = "The accounts whose node could not send their last call, each with when (unix milliseconds) and why: its access expired, or no connection to its provider opened. Such an account keeps its place and is asked again; it leaves the list once its provider answers it. A page at a time.", example = crate::asks::unreached)]
+    Unreached { page: PageRequest },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -428,6 +439,7 @@ pub enum Reply {
     Ways(PageResponse<crate::sign_in::Offered>),
     SignIn(Option<crate::sign_in::Opening>),
     DeliveringCalls(PageResponse<halo_queue::OpenCall>),
+    Unreached(PageResponse<Unreached>),
 }
 
 pub struct Contract;

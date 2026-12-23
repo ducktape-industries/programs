@@ -38,7 +38,7 @@ fn a_providers_listed_models_replace_the_list_asked_before() {
         let (request, head) = open_request(chain);
         chain.at(answered_at, 0);
         assert_eq!(
-            (head.method, path(&head)),
+            (head.method.clone(), path(&head)),
             (http::Method::Get, model_wire::LISTED)
         );
         let rows: Vec<Value> = offered

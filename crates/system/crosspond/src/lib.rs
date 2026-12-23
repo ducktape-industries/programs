@@ -252,6 +252,26 @@ pub fn describe(op: &Op) -> describe::Description {
             format!("Deliver {} packets with their cards", packets.len()),
             vec![link(id), field("height", Value::count(*height))],
         ),
+        Op::Rows { link: id, rows } => (
+            "Take what another network's crosspond proves".to_owned(),
+            [link(id), field("height", Value::count(rows.height))]
+                .into_iter()
+                .chain(rows.rows.iter().map(|row| {
+                    let row = Place::of(&row.key).map_or_else(
+                        || "a row of a later kind".to_owned(),
+                        |place| place.to_string(),
+                    );
+                    field("proven", Value::Text(row))
+                }))
+                .collect(),
+        ),
+        Op::ServeRows { link: id, rows, .. } => (
+            "Serve another network's blob requests, each once".to_owned(),
+            vec![
+                link(id),
+                field("requests", Value::count(rows.rows.len() as u64)),
+            ],
+        ),
         Op::DeliverPictures { link: id, pictures } => (
             format!("Bring {} pictures waiting cards name", pictures.len()),
             vec![link(id)],

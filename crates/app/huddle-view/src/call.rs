@@ -1,9 +1,10 @@
 //! Call membership, private admission and owned asynchronous starts.
 use std::collections::{BTreeMap, BTreeSet};
 
+use huddle_contract::Lent;
+use huddle_contract::words::Fragment;
 use huddle_contract::{Listed, Op, Place, Standing};
 use identity_contract::{Contract as Identity, Kind as Account, Profile};
-use speech_contract::words::Fragment;
 use view::live::{Received, subscribe};
 use view::methods::{
     ChainStatus, ClipboardWrite, LinkPane, LiveAnnounce, LiveStart, LiveSubscribe, LiveTrack,
@@ -496,6 +497,9 @@ impl Huddle {
         let Some(place) = call.place.clone() else {
             return;
         };
+        let Some(voice) = self.speech.runs_as().map(str::to_owned) else {
+            return;
+        };
         let id = call.id.clone();
         let host = cx.host();
         let (asked, channel) = (start_post(&id), place.channel.clone());
@@ -510,45 +514,44 @@ impl Huddle {
             Ok(row.filter(|row| row.root_key == room).map(|row| row.seq))
         };
         cx.land(thread, move |view, thread, cx| match thread {
-            Ok(thread) => view.lend_room(id, channel, thread, cx),
+            Ok(thread) => {
+                let lent = Lent {
+                    call: id,
+                    channel,
+                    thread,
+                };
+                view.lend_room(voice, lent, cx)
+            }
             Err(refusal) => view.agent_failed(&design::sentence(&refusal), cx),
         })
         .detach();
     }
 
-    fn lend_room(
-        &mut self,
-        id: String,
-        channel: String,
-        thread: Option<u64>,
-        cx: &mut Context<Self>,
-    ) {
+    fn lend_room(&mut self, voice: String, lent: Lent, cx: &mut Context<Self>) {
         let Some(me) = self.session.account else {
             return;
         };
-        let here = self.call.as_ref().is_some_and(|call| call.id == id);
+        let here = self.call.as_ref().is_some_and(|call| call.id == lent.call);
         if self.lend.is_some() || !here {
             return;
         }
-        let mut route = vec!["huddle".to_owned(), id.clone(), channel];
-        route.extend(thread.map(|thread| thread.to_string()));
+        let route = lent.route();
         let route: Vec<&str> = route.iter().map(String::as_str).collect();
-        let Some(link) = ducklink::mint(&self.session.chain_id, speech_contract::PROGRAM, &route)
-        else {
+        let Some(link) = ducklink::mint(&self.session.chain_id, &voice, &route) else {
             return;
         };
         let lend = VoiceLend {
-            room: id.clone(),
+            room: lent.call.clone(),
             track: huddle_contract::voice_track(me),
-            to: speech_contract::PROGRAM.to_owned(),
+            to: voice,
             hears: vec![huddle_contract::MICROPHONES.to_owned()],
             tracks: vec![huddle_contract::words_track(me)],
         };
-        let lent = id.clone();
+        let call = lent.call.clone();
         let task = cx
-            .follow::<VoiceLendRoom>(lend, move |view, item, cx| view.heard_lend(&lent, item, cx));
+            .follow::<VoiceLendRoom>(lend, move |view, item, cx| view.heard_lend(&call, item, cx));
         self.lend = Some(Lend {
-            call: id,
+            call: lent.call,
             stage: LendStage::InSpeech,
             speech: link,
             _lend: task,
@@ -997,6 +1000,7 @@ impl Huddle {
                 return self.call_failed(&refusal.message, cx);
             }
         };
+        self.leaves_as_the_view_goes(&id, cx);
         let op = match start {
             Start::Public => Op::StartPublic {
                 call: id.clone(),
@@ -1042,9 +1046,7 @@ impl Huddle {
                     self.post_start(&id, place, cx);
                 }
             }
-            None if request.same_principal(&self.session) => {
-                self.send(Op::Leave { call: id }, About::Press, cx)
-            }
+            None if request.same_principal(&self.session) => self.out_of(id, cx),
             Some(_)
                 if current
                     && taken
@@ -1111,6 +1113,13 @@ impl Huddle {
         }
     }
 
+    /// The host's to send once the view is gone: nothing of it runs as its pane closes.
+    fn leaves_as_the_view_goes(&self, id: &str, cx: &mut Context<Self>) {
+        let leave = Op::Leave { call: id.into() };
+        cx.host()
+            .farewell::<huddle_contract::Contract>(Some(&leave));
+    }
+
     /// Out of the call: the pieces leave the frame with it, and the
     /// program hears `Leave`.
     pub(crate) fn hang_up(&mut self, cx: &mut Context<Self>) {
@@ -1120,8 +1129,30 @@ impl Huddle {
         self.sharing = false;
         self.sharing_trouble = None;
         if let Some(call) = self.call.take() {
-            self.send(Op::Leave { call: call.id }, About::Press, cx);
+            self.out_of(call.id, cx);
         }
+    }
+
+    /// Leaves call `id` for the program. The farewell stands until that landed, and is another
+    /// call's by then if you went into one. A Leave the program refuses is of a call you are not in.
+    fn out_of(&mut self, id: String, cx: &mut Context<Self>) {
+        let left = cx
+            .host()
+            .ask::<Submit<huddle_contract::Contract>>(Op::Leave { call: id });
+        cx.land(left, |view, left, cx| {
+            let unsaid = match left {
+                Ok(Submitted::Applied { .. } | Submitted::Refused { .. }) => None,
+                left => refused(left),
+            };
+            if let Some(why) = unsaid {
+                return view.call_failed(&why, cx);
+            }
+            let in_none = view.call.is_none() && view.starting.is_none();
+            if in_none {
+                cx.host().farewell::<huddle_contract::Contract>(None);
+            }
+        })
+        .detach();
     }
 
     /// Into call `id`: its tracks followed, its door read; the pieces
@@ -1140,6 +1171,7 @@ impl Huddle {
             Ok(Watching::Announce(announce)) => view.announced(announce, cx),
             Err(refusal) => view.call_over(&refusal, cx),
         });
+        self.leaves_as_the_view_goes(&id, cx);
         let door = cx.watch(
             huddle_contract::ask::Knocks { call: id.clone() },
             Self::knocked,
@@ -1453,6 +1485,7 @@ impl Huddle {
         let note = match refusal.code.as_str() {
             "not_granted" => {
                 self.call = None;
+                cx.host().farewell::<huddle_contract::Contract>(None);
                 words::CALL_ENDED.into()
             }
             _ => words::call_trouble(&refusal.message),

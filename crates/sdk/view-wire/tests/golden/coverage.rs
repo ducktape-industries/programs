@@ -30,6 +30,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use borsh::schema::{Declaration, Definition, Fields};
 use serde_json::Value as Json;
 use serde_reflection::{ContainerFormat, Format, FormatHolder, Named, Registry, VariantFormat};
+use view_wire::methods::older;
 
 use super::schema::{Definitions, RAW, Shape, shapes, wire};
 
@@ -361,10 +362,13 @@ fn every_borsh_variant_is_sampled() {
     let expected = borsh_variants(&definitions, roots);
 
     let mut taken = BTreeSet::new();
-    for ((kind, request, reply), _) in super::every_method() {
+    for sampled in super::every_method() {
+        let (kind, request, reply) = sampled.exchange;
         let Some(shape) = shapes.get(kind.as_str()) else {
             continue;
         };
+        let request = older::asked(&kind, &request).unwrap();
+        let reply = older::reply(&kind, &reply).unwrap();
         for (declaration, bytes) in [(&shape.request, request), (&shape.reply, reply)] {
             if declaration == RAW {
                 continue;

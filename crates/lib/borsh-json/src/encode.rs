@@ -1,10 +1,12 @@
 //! JSON to borsh bytes by a schema: the bytes the type's own `BorshSerialize` writes; and
 //! whether a value with holes in it, each standing for a value of any type, would encode.
+use abi::open;
 use borsh::schema::{BorshSchemaContainer, Declaration, Fields};
 use serde_json::{Map, Value};
 
 use super::{
-    At, Fault, Kind, Length, Variants, kind, named, payload, spelled, spelled_all, unit_variant,
+    At, Fault, Kind, LATER, Length, UNREAD, VALUE, Variants, kind, named, nullable, payload,
+    spelled, spelled_all, unit_variant,
 };
 use crate::discover::packed;
 
@@ -83,7 +85,42 @@ impl<'s> Writer<'s> {
                 tag_width,
                 variants,
             } => self.variant(tag_width, variants, value, at),
+            Kind::Open(inner) => self.open(inner, value, at),
+            Kind::Later(inner) => self.value(inner, value, at),
         }
+    }
+
+    fn open(&mut self, inner: &'s str, value: &Value, at: &At) -> Result<(), Fault> {
+        let around = std::mem::take(&mut self.out);
+        let written = self.held(inner, value, at);
+        let bytes = std::mem::replace(&mut self.out, around);
+        written?;
+        self.out
+            .extend_from_slice(&(bytes.len() as u32).to_le_bytes());
+        self.out.extend_from_slice(&bytes);
+        Ok(())
+    }
+
+    fn held(&mut self, inner: &'s str, value: &Value, at: &At) -> Result<(), Fault> {
+        if let Some(unread) = single(value, UNREAD) {
+            return self.raw(unread, at);
+        }
+        match (value.get(VALUE), value.get(LATER)) {
+            (Some(value), Some(later)) => {
+                self.value(inner, value, at)?;
+                self.raw(later, at)
+            }
+            _ => self.value(inner, value, at),
+        }
+    }
+
+    fn raw(&mut self, value: &Value, at: &At) -> Result<(), Fault> {
+        let bytes = value
+            .as_str()
+            .and_then(design::unhex)
+            .ok_or_else(|| got(at, value, "bytes as hex"))?;
+        self.out.extend_from_slice(&bytes);
+        Ok(())
     }
 
     fn boolean(&mut self, value: &Value, at: &At) -> Result<(), Fault> {
@@ -162,7 +199,7 @@ impl<'s> Writer<'s> {
             return Ok(());
         }
         self.out.push(1);
-        let nested = kind(self.schema, inner)?.nullable();
+        let nested = nullable(self.schema, inner)?;
         let some = match nested {
             true => {
                 single(value, "some").ok_or_else(|| got(at, value, "null or {\"some\": value}"))?
@@ -230,11 +267,22 @@ impl<'s> Writer<'s> {
                 known: named.iter().map(|(name, _)| name.clone()).collect(),
             })
             .collect();
+        let mut left_out: Option<&str> = None;
         for (name, declaration) in named {
             let here = at.field(name);
-            let written = match object.get(name) {
-                Some(field) => self.value(declaration, field, &here),
-                None => self.absent(name, declaration, &here, at),
+            let given = object.get(name);
+            let later = open::later(declaration).is_some();
+            let written = match (given, left_out, later) {
+                (Some(_), Some(before), _) => Err(Fault::MissingField {
+                    at: at.render(),
+                    field: before.to_owned(),
+                }),
+                (Some(field), None, _) => self.value(declaration, field, &here),
+                (None, _, true) => {
+                    left_out.get_or_insert(name);
+                    Ok(())
+                }
+                (None, _, false) => self.absent(name, declaration, &here, at),
             };
             faults.extend(written.err());
         }
@@ -248,7 +296,7 @@ impl<'s> Writer<'s> {
         here: &At,
         at: &At,
     ) -> Result<(), Fault> {
-        let may_be_left_out = kind(self.schema, declaration)?.nullable();
+        let may_be_left_out = nullable(self.schema, declaration)?;
         if !may_be_left_out {
             return Err(Fault::MissingField {
                 at: at.render(),
@@ -279,9 +327,13 @@ impl<'s> Writer<'s> {
             variant: name.to_owned(),
             known: spelled_all(variants),
         })?;
-        self.tag(tag_width, *tag, at)?;
         let written = spelled(variant_name);
         let here = at.field(&written);
+        if open::other(*tag, variant_name) {
+            let byte = body.ok_or_else(|| got(&here, value, format!("{{\"{written}\": byte}}")))?;
+            return self.int("u8", 1, false, byte, &here);
+        }
+        self.tag(tag_width, *tag, at)?;
         let fields = payload(self.schema, declaration);
         let unit = unit_variant(fields);
         match (fields, body) {

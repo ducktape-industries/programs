@@ -1,6 +1,6 @@
 //! What a later build appends reads on this one (`codec.rs`
-//! "Appends"): trailing fields and sparse keys are stepped over, and an
-//! unknown variant blanks the node or the event it is in, nothing more.
+//! GROWING): trailing fields and sparse keys are stepped over, and an unknown variant
+//! reads as the default of the field it stands in, else blanks the node or the event it is in.
 use gpui::StyleRefinement;
 use view_wire::{
     ContainerNode, Event, Interactivity, Node, Patch, Style, StyleId, Styles, TextNode,
@@ -43,9 +43,17 @@ fn a_node_of_a_later_kind_is_unknown_and_its_siblings_read() {
 }
 
 #[test]
-fn a_later_variant_inside_a_node_blanks_that_node_alone() {
+fn a_later_variant_in_a_field_with_a_default_loses_that_field_alone() {
     let mut later = encode(&text(Some(TextTransform::Uppercase)));
     *later.last_mut().unwrap() = 0x05;
+    assert_eq!(decode::<Node>(&later), Ok(text(None)));
+}
+
+#[test]
+fn a_later_variant_a_node_cannot_be_without_blanks_that_node_alone() {
+    let mut later = encode(&text(None));
+    let id = later.iter().position(|byte| *byte == 0xc0).unwrap();
+    later.splice(id..id + 1, LATER);
     let parent = Node::Container(ContainerNode {
         id: None,
         style: StyleId(0),

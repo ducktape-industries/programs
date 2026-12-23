@@ -1,18 +1,18 @@
 //! rank's placed code without a halo: what jev is asked, how its scores, refusals and token cap
 //! read, how too long an ask is halved, and the ranking.
+use abi::open::Later;
 use abi::role::halo::http::Response;
-use contract::{Asked, Item, Ranker, State};
+use contract::{Asked, Candidate, Service, State, Wire};
 use serde_json::{Map, Value, json};
 
 use crate::jev::{Scoring, Unranked, Unscored, head, ranked, refused, scored, too_long};
 use crate::taking::{key_in, state_of};
 
-fn item(id: u64, title: &str, status: &str, note: &str) -> Item {
-    Item {
-        id,
-        title: title.into(),
-        status: status.into(),
-        note: note.into(),
+fn item(key: &str, name: &str, text: &str) -> Candidate {
+    Candidate {
+        key: key.into(),
+        name: name.into(),
+        text: text.into(),
     }
 }
 
@@ -21,12 +21,13 @@ fn three(limit: u32) -> Asked {
         question: "which job ranks the board with jev?".into(),
         limit,
         items: vec![
-            item(5, "Counter example program + view", "done", "live: counter"),
-            item(448, "board_find: jev picks the jobs", "doing", ""),
-            item(9, "A job with no status", "", " "),
+            item("task/5", "Counter example · done", "live: counter"),
+            item("task/448", "board_find: jev picks the jobs", ""),
+            item("room \"9\"", "A job with no status", " "),
         ],
-        ranker: Ranker {
-            name: "jev".into(),
+        ranker: "jev".into(),
+        service: Service {
+            wire: Wire::Jev,
             url: "https://jev.example/v1/systemone".into(),
             model: "jev-latest".into(),
             sealed: Vec::new(),
@@ -51,17 +52,14 @@ fn scores(pairs: &[(u64, f64)]) -> Response {
     answered(200, &body.to_string())
 }
 
-fn ids(asked: &Asked, response: &Response) -> Vec<u64> {
-    let found = scored(&asked.items, response).unwrap();
-    ranked(asked, found)
-        .ranked
-        .iter()
-        .map(|one| one.id)
-        .collect()
+fn keys(asked: &Asked, response: &Response) -> Vec<String> {
+    let scores = scored(&asked.items, response).unwrap();
+    let found = ranked(asked, scores).found;
+    found.iter().map(|one| one.read().unwrap().key).collect()
 }
 
 #[test]
-fn jev_gets_one_noul_per_item_keyed_by_its_id_with_each_card_in_the_state() {
+fn jev_gets_one_noul_per_item_keyed_by_its_place_with_its_name_and_text_in_the_state() {
     let asked = three(2);
     let sent = super::jev::asked(&asked.question, &asked.items, "jev-latest");
     assert_eq!(sent["model"], "jev-latest");
@@ -72,16 +70,16 @@ fn jev_gets_one_noul_per_item_keyed_by_its_id_with_each_card_in_the_state() {
     assert_eq!(
         sent["state"]["items"],
         json!({
-            "5": "Counter example program + view · done · live: counter",
-            "448": "board_find: jev picks the jobs · doing",
-            "9": "A job with no status",
+            "0": "Counter example · done · live: counter",
+            "1": "board_find: jev picks the jobs",
+            "2": "A job with no status",
         })
     );
     assert_eq!(
-        sent["questions"]["448"],
-        json!({"type": "noul", "instructions": "Is item 448 (state.items[\"448\"]) relevant to state.question?"})
+        sent["questions"]["1"],
+        json!({"type": "noul", "instructions": "Is item 1 (state.items[\"1\"]) relevant to state.question?"})
     );
-    let sent = head(&asked.ranker.url, "t0ken");
+    let sent = head(&asked.service.url, "t0ken");
     assert_eq!(sent.target, "https://jev.example/v1/systemone");
     assert!(
         sent.headers
@@ -92,20 +90,21 @@ fn jev_gets_one_noul_per_item_keyed_by_its_id_with_each_card_in_the_state() {
 #[test]
 fn the_highest_scores_come_first_only_limit_of_them_and_equal_scores_keep_their_order() {
     let asked = three(2);
-    let found = scored(&asked.items, &scores(&[(5, 0.2), (448, 0.97), (9, 0.5)])).unwrap();
+    let found = scored(&asked.items, &scores(&[(0, 0.2), (1, 0.97), (2, 0.5)])).unwrap();
     let answer = ranked(&asked, found);
     assert_eq!(answer.of, 3);
+    let first = answer.found[0].read().unwrap();
     assert_eq!(
-        answer.text,
-        "the 2 of 3 items jev finds most relevant:\n448 · board_find: jev picks the jobs · doing · 0.97\n9 · A job with no status · 0.50"
+        (first.key.as_str(), first.name.as_str(), first.score),
+        ("task/448", "board_find: jev picks the jobs", 0.97)
     );
     assert_eq!(
-        ids(&asked, &scores(&[(5, 0.4), (448, 0.4), (9, 0.4)])),
-        [5, 448]
+        keys(&asked, &scores(&[(0, 0.4), (1, 0.4), (2, 0.4)])),
+        ["task/5", "task/448"]
     );
     assert_eq!(
-        ids(&three(10), &scores(&[(5, 0.2), (448, 0.9), (9, 0.5)])),
-        [448, 9, 5]
+        keys(&three(10), &scores(&[(0, 0.2), (1, 0.9), (2, 0.5)])),
+        ["task/448", "room \"9\"", "task/5"]
     );
 }
 
@@ -113,8 +112,10 @@ fn the_highest_scores_come_first_only_limit_of_them_and_equal_scores_keep_their_
 fn an_item_jev_left_unscored_or_an_answer_with_no_scores_fails_the_ranking() {
     let asked = three(2);
     assert_eq!(
-        scored(&asked.items, &scores(&[(5, 0.2), (448, 0.9)])),
-        Err(Unscored::Failed("jev answered no score for item 9".into()))
+        scored(&asked.items, &scores(&[(0, 0.2), (1, 0.9)])),
+        Err(Unscored::Failed(
+            "jev answered no score for item room \"9\"".into()
+        ))
     );
     let Err(Unscored::Failed(why)) = scored(&asked.items, &answered(200, "<html>")) else {
         panic!("a body that is no JSON fails")
@@ -191,6 +192,7 @@ fn kept() -> rank::Kept {
         sealed: vec![1],
         owner: 148,
         state: State::Waiting,
+        wire: Later(Wire::Jev),
     }
 }
 

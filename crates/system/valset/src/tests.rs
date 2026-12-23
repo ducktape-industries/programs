@@ -3,14 +3,15 @@
 use ::program::{Env, Error, MockHost, Origin, Principal, Program, code};
 use identity_contract::mock::HostIdentity as _;
 
+use abi::open::Open;
 use identity_contract::mock::Roster;
 use identity_contract::{AccountNumber, Category, Kind, Profile, Standing};
 use programs::{Change, Scheduled};
 use store::PageRequest;
 
 use crate::{
-    Genesis, Grant, INVITE_NAMESPACE, Invite, Member, Membership, Motion, Op, Pending, Query,
-    QueryPolicy, Reply, Role, Valset, Voted,
+    Genesis, Grant, INVITE_NAMESPACE, Invite, Member, Membership, Motion, Op, Outcome, Pending,
+    Query, QueryPolicy, Reply, Role, Valset, Voted, Waiting,
 };
 
 mod founding;
@@ -517,6 +518,121 @@ fn a_role_motion_sends_its_op_to_the_role_once_enacted_and_takes_its_refusal() {
     assert!(motions(&store, 3).1.is_empty());
 }
 
+fn decision(store: &MockHost, motion: &Motion) -> Option<Outcome> {
+    let motion = motion.clone();
+    match ask(store, Query::Decision { motion }) {
+        Reply::Decision(decision) => decision.map(|decision| decision.outcome),
+        other => panic!("{other:?}"),
+    }
+}
+
+fn answered(store: &MockHost, seq: u64, outcome: ::program::Outcome) {
+    let env = ::program::Env {
+        roles: MockHost::roles_with(abi::role::APPROVALS, approvals::PROGRAM),
+        ..env(Origin::Program(MockHost::role(abi::role::PROGRAMS)))
+    };
+    let id = ::program::MessageId {
+        program: crate::PROGRAM.into(),
+        seq,
+    };
+    Valset::reply(&store.exec(env), &id, &outcome).unwrap();
+}
+
+#[test]
+fn what_became_of_a_passed_role_motion_is_recorded_and_told_to_approvals() {
+    let store = founded();
+    let role = |op: u8| Motion::Role {
+        role: abi::role::PROGRAMS.into(),
+        op: vec![op],
+    };
+    let refused = ::program::Outcome::Rejected(Error::new(code::NOT_FOUND, "no such change"));
+    let applied = ::program::Outcome::Applied { output: vec![] };
+    let refusal = Outcome::Refused {
+        code: code::NOT_FOUND.into(),
+        why: "no such change".into(),
+    };
+    for (op, answer, became, told) in [
+        (1, refused, refusal, Some("no such change".to_owned())),
+        (2, applied, Outcome::Applied, None),
+    ] {
+        assert_eq!(decision(&store, &role(op)), None);
+        pass(&store, &[1, 2], role(op));
+        assert_eq!(decision(&store, &role(op)), Some(Outcome::Sent));
+        store.take_emissions();
+        answered(&store, 0, answer);
+        assert_eq!(decision(&store, &role(op)), Some(became.clone()));
+        let sent = store.take_emissions();
+        let [decided] = sent.as_slice() else {
+            panic!("approvals alone is told: {sent:?}");
+        };
+        assert_eq!(decided.target, approvals::PROGRAM);
+        assert_eq!(
+            abi::decode::<approvals::Op>(&decided.payload).unwrap(),
+            approvals::Op::Decided {
+                role: abi::role::PROGRAMS.into(),
+                op: vec![op],
+                refused: told,
+            }
+        );
+        let ignores_it = ::program::Outcome::Rejected(Error::new(code::INVALID_INPUT, "unknown"));
+        answered(&store, 0, ignores_it);
+        assert_eq!(decision(&store, &role(op)), Some(became));
+        assert!(store.take_emissions().is_empty());
+    }
+}
+
+#[test]
+fn a_vote_is_taken_back_and_a_motion_no_one_votes_for_is_gone() {
+    let store = found(&[1, 2, 3, 4], 8).unwrap();
+    let door = || Motion::Door { open: true };
+    let counted = |votes| Voted::Counted { votes, needed: 3 };
+    vote(&store, 1, door()).unwrap();
+    assert_eq!(vote(&store, 2, door()).unwrap(), counted(2));
+    assert_eq!(refused(&store, 3, Op::Unvote(door())), code::NOT_FOUND);
+    assert_eq!(refused(&store, 7, Op::Unvote(door())), code::UNAUTHORIZED);
+    let unvote = |voter| {
+        run(&store, voter, Op::Unvote(door())).unwrap();
+        abi::decode::<Voted>(&store.take_output()).unwrap()
+    };
+    assert_eq!(unvote(2), counted(1));
+    assert_eq!(vote(&store, 3, door()).unwrap(), counted(2));
+    assert_eq!(unvote(1), counted(1));
+    assert_eq!(unvote(3), counted(0));
+    assert!(motions(&store, 3).1.is_empty());
+    assert_eq!(refused(&store, 3, Op::Unvote(door())), code::NOT_FOUND);
+}
+
+#[test]
+fn a_motion_the_validators_left_already_passed_is_enacted_as_one_leaves() {
+    let store = found(&[1, 2, 3, 4, 5], 8).unwrap();
+    let door = Motion::Door { open: true };
+    for voter in [1, 2, 3] {
+        let counted = vote(&store, voter, door.clone()).unwrap();
+        assert!(matches!(counted, Voted::Counted { needed: 4, .. }));
+    }
+    assert_eq!(refused(&store, 6, enroll(6, None)), code::UNAUTHORIZED);
+    run(&store, 5, Op::Leave).unwrap();
+    assert!(motions(&store, 3).1.is_empty());
+    run(&store, 6, enroll(6, None)).unwrap();
+}
+
+#[test]
+fn a_vote_goes_with_its_validators_seat_and_does_not_come_back_with_it() {
+    let store = found(&[1, 2, 3, 4], 8).unwrap();
+    let remove = || Motion::Remove { key: key(1) };
+    vote(&store, 4, remove()).unwrap();
+    pass(&store, &[1, 2, 3], Motion::Demote { key: key(4) });
+    assert!(motions(&store, 3).1.is_empty());
+    pass(&store, &[1, 2, 3], Motion::Promote { key: key(4) });
+    assert_eq!(
+        vote(&store, 2, remove()).unwrap(),
+        Voted::Counted {
+            votes: 1,
+            needed: 3
+        }
+    );
+}
+
 #[test]
 fn a_halo_role_motion_sends_its_op_to_the_halo_once_enacted() {
     let store = founded();
@@ -766,16 +882,19 @@ fn voices(store: &MockHost, n: u8) -> Vec<Vec<u8>> {
     }
 }
 
-fn motions(store: &MockHost, height: u64) -> (u64, Vec<Pending>) {
+fn motions(store: &MockHost, height: u64) -> (u64, Vec<Waiting>) {
     let at = Env {
         height,
         ..env(Origin::Root)
     };
-    let query = Query::Motions {
+    let query = Query::Waiting {
         page: PageRequest::first(16),
     };
     match Valset::query(&store.query(at), query).unwrap() {
-        Reply::Motions { needed, page } => (needed, page.items),
+        Reply::Waiting { needed, page } => {
+            let rows = page.items.iter().map(|row| row.read().unwrap());
+            (needed, rows.collect())
+        }
         other => panic!("{other:?}"),
     }
 }
@@ -985,12 +1104,12 @@ fn motions_list_what_vote_stored_and_voices_are_the_set_vote_uses() {
     assert_eq!(
         pending,
         [
-            Pending {
-                motion: open.clone(),
+            Waiting {
+                motion: Open::of(&open),
                 voters: vec![key(1), key(4)],
             },
-            Pending {
-                motion: schedule(5),
+            Waiting {
+                motion: Open::of(&schedule(5)),
                 voters: vec![key(2)],
             },
         ]

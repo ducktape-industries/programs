@@ -493,10 +493,11 @@ fn a_model_account_and_a_secret_are_taken_on_a_network_just_founded() {
         sealed: b"sealed to the vault".to_vec(),
     };
     chain.submit(by_founder, secrets::PROGRAM, &store).unwrap();
-    let taken = secrets::Op::Held {
-        secrets: vec![secrets::SecretRef {
+    let taken = secrets::Op::HeldValues {
+        values: vec![secrets::ValueRef {
             owner: founder,
             name: "deploy".into(),
+            value: 1,
         }],
         from: None,
     };

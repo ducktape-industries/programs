@@ -11,6 +11,7 @@ mod meter;
 mod network_context;
 pub mod notice;
 mod owed;
+mod own_runs;
 mod post_facts;
 mod public_activity;
 mod reading;
@@ -39,6 +40,7 @@ pub use notice::{CallSaid, HarnessNotice, MissingEntry, PromptHunk, RoomRules, U
 pub use notifications_contract::Change;
 pub use op::Op;
 pub use owed::Owed;
+pub use own_runs::OwnRun;
 pub use post_facts::{PostDetails, PostFacts, PostTurn};
 pub use public_activity::{
     Activity, ActivityState, ActivityTool, Mark, PostedWork, Working, WorkingTurn,
@@ -341,10 +343,10 @@ pub mod op {
             carried: workspace::Carried,
         } = 84,
         #[tool_op(
-            description = "Refused: harness hears each post from the subscriptions role as Announced. It once heard, from conversations only, that a post was said. Harness decides whose move it passes (a tag hands it to the first agent tagged; a person's top-level @agents to each agent of the place that its program counts as taking part (conversations Members); an agent's untagged word back to the agent whose tag gave it that turn there, and no further; a person's untagged word to the one agent answering its place), delivers it to them holding what each owes, closes what its author answered by saying it there, and ends each message wait it matches."
+            description = "Refused: harness hears each post from the subscriptions role as Announced. It once heard, from conversations only, that a post was said. Harness decides whose move it passes (a tag hands it to the first agent tagged that is not suspended or revoked, and the agent that tagged one that is hears so; a person's top-level @agents to each agent of the place that its program counts as taking part (conversations Members); an agent's untagged word back to the agent whose tag gave it that turn there, and no further; a person's untagged word to the one agent answering its place), delivers it to them holding what each owes, closes what its author answered by saying it there, and ends each message wait it matches."
         )]
         Posted(::conversations_contract::Posted) = 85,
-        #[tool_op(description = "As an agent harness runs: mark the messages you owe an answer at a place answered without posting there: each one said at at (a resource's conversation, or a thread in it) whose seq is at most seq, as a post there would, and pass the turn to no one.", example = examples::answered)]
+        #[tool_op(description = "As an agent harness runs: mark the messages you owe an answer at a place answered without posting there: each one said at at (a resource's conversation, or a thread in it) whose seq is at most seq, as a post there would, and pass the turn to no one. An agent whose tag handed you one of them no longer counts on your answer there, so what it still owes itself is asked of it again.", example = examples::answered)]
         Answered {
             at: ::conversations_contract::Address,
             seq: u64,
@@ -408,6 +410,17 @@ pub mod op {
             agent: AccountNumber,
             by: AccountNumber,
             text: String,
+        },
+        #[tool_op(description = "From the program a resource names only, as itself (task, as a task's owner changes): take back the work it gave agent at that resource (Give). The conversation of agent's that carries it there carries it no longer, and hears once that it is no longer its own, unless agent itself gave it up (by, the account whose act took it back); it stays open and bound there. Nothing changes when no conversation of agent's carries it. Sent by anyone else it is refused.", example = examples::take_back)]
+        TakeBack {
+            resource: ::conversations_contract::Resource,
+            agent: AccountNumber,
+            by: AccountNumber,
+        },
+        #[tool_op(description = "From the scheduler only, right after it ran one of harness's own runs that was refused whole (it trapped, or ran out of fuel, so it kept nothing): ends what waited on that run with why. A tool call fails, a stream breaks off, a conversation's turn gives up as FinalErrors lists it, and a manager's report can be booked again.", example = examples::unran)]
+        Unran {
+            run: OwnRun,
+            refused: scheduler_contract::RunRefused,
         },
     }
 }
@@ -1605,7 +1618,7 @@ pub enum Query {
     #[tool_query(description = "Which service and account answered each turn and summary of a conversation, newest first, and whether it moved there.", example = examples::answerers)]
     Answerers { thread: u64, page: PageRequest },
     #[ask(Reply::Wakes(Vec<Wake>))]
-    #[tool_query(description = "What will wake a conversation again (an unseen input harness will ask the model with, not a result of a turn that ended on a wait, a turn, open calls, a call in flight, a retry, a settle window, a wait, a stream, a booking, an agent it handed the turn to by a tag, whose answer hands it back); none means nothing will.", example = examples::wakes)]
+    #[tool_query(description = "What will wake a conversation again (an unseen input harness will ask the model with, not a result of a turn that ended on a wait, a turn, open calls, a call in flight, a retry, a settle window, a wait, a stream, a booking, an agent it handed the turn to by a tag, whose answer hands it back, until that agent answered or stopped acting); none means nothing will.", example = examples::wakes)]
     Wakes { thread: u64 },
     #[ask(Reply::AgentTools(AgentTools))]
     #[tool_query(description = "Every tool an agent gets on its next model call, each with where it comes from (harness's own, a tool file's path and the snapshot it was read at, or a program that runs and the code it brings the tool with), the tool files another of the same name takes the place of (the agent's own first, then a shared one, then a program's), and why each tool file left out does not load.", example = examples::agent_tools)]
@@ -2223,6 +2236,8 @@ fn op_variants_only_append() {
             "LetGo",
             "Announced",
             "Tell",
+            "TakeBack",
+            "Unran",
         ]
     );
 }

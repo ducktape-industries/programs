@@ -52,6 +52,17 @@
       }
     ],
     [
+      "(u64, String)",
+      {
+        "tuple": {
+          "elements": [
+            "u64",
+            "String"
+          ]
+        }
+      }
+    ],
+    [
       "Account",
       {
         "struct": {
@@ -1174,6 +1185,11 @@
               4,
               "Delete",
               "Method__Delete"
+            ],
+            [
+              5,
+              "Named",
+              "Method__Named"
             ]
           ]
         }
@@ -1192,6 +1208,18 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Method__Named",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
         }
       }
     ],
@@ -2687,6 +2715,29 @@
       }
     ],
     [
+      "PageResponse<Unreached>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Unreached>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PageResponse<Vec<u8>>",
       {
         "struct": {
@@ -2819,6 +2870,11 @@
               22,
               "DeliveringCalls",
               "Query__DeliveringCalls"
+            ],
+            [
+              23,
+              "Unreached",
+              "Query__Unreached"
             ]
           ]
         }
@@ -3152,6 +3208,21 @@
       }
     ],
     [
+      "Query__Unreached",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Usage",
       {
         "struct": {
@@ -3442,6 +3513,11 @@
               22,
               "DeliveringCalls",
               "Reply__DeliveringCalls"
+            ],
+            [
+              23,
+              "Unreached",
+              "Reply__Unreached"
             ]
           ]
         }
@@ -3676,6 +3752,18 @@
       }
     ],
     [
+      "Reply__Unreached",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<Unreached>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__Usage",
       {
         "struct": {
@@ -3739,6 +3827,11 @@
               6,
               "RefusedAccess",
               "Report__RefusedAccess"
+            ],
+            [
+              7,
+              "Unsent",
+              "Report__Unsent"
             ]
           ]
         }
@@ -3862,6 +3955,25 @@
               [
                 "ends",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Report__Unsent",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "why",
+                "String"
+              ],
+              [
+                "gone",
+                "bool"
               ]
             ]
           }
@@ -4267,6 +4379,14 @@
                 "u64"
               ],
               [
+                "unsent/",
+                "Vec<String>"
+              ],
+              [
+                "unreached/",
+                "(u64, String)"
+              ],
+              [
                 "queue/request/",
                 "Stored"
               ],
@@ -4301,6 +4421,33 @@
               [
                 "queue/call/",
                 "HeldCall"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Unreached",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "provider",
+                "String"
+              ],
+              [
+                "name",
+                "String"
+              ],
+              [
+                "at",
+                "u64"
+              ],
+              [
+                "why",
+                "String"
               ]
             ]
           }
@@ -4711,6 +4858,19 @@
       {
         "sequence": {
           "elements": "String",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Unreached>",
+      {
+        "sequence": {
+          "elements": "Unreached",
           "length_range": {
             "end": 4294967295,
             "start": 0

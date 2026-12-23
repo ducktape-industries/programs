@@ -5,8 +5,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use chat_contract::{PageRequest, Principal};
 use conversations_contract::MsgRow;
+use huddle_contract::Lent;
+use huddle_contract::words::Fragment;
 use serde::{Deserialize, Serialize};
-use speech_contract::words::Fragment;
 use speech_contract::{Contract as SpeechProgram, Standing};
 use view::live::{DEFAULT_PRIORITY, Track};
 use view::methods::{
@@ -33,6 +34,8 @@ pub const ROOMS_PAGE: u64 = 100;
 pub const WORK_PAGE: u64 = 4;
 pub const CENTS_PER_MINUTE: u64 = 5;
 pub const HUDDLE: &str = "huddle";
+const CUT: &str = "this screen was closed or updated during the call";
+const NEVER_OPENED: &str = "the call never reached the network";
 
 /// Where the call stands, as the person sees it.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -88,7 +91,7 @@ pub struct Spent {
 pub struct Left {
     pub room: String,
     pub session: String,
-    pub asks: Vec<talk::Delegation>,
+    pub asks: Vec<(String, String)>,
     pub end: Option<String>,
 }
 
@@ -98,14 +101,6 @@ pub struct Outputs {
     pub speaker: String,
     pub earpiece: String,
     pub plays_on: Option<AudioKind>,
-}
-
-/// The huddle a call joins, as its route `huddle/<call>/<channel>[/<thread>]` names it.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Huddle {
-    pub call: String,
-    pub channel: String,
-    pub thread: Option<u64>,
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -133,7 +128,7 @@ pub struct Voice {
     pub budget_problem: Option<String>,
     pub scrolled_up: bool,
     #[serde(default)]
-    pub huddle: Option<Huddle>,
+    pub huddle: Option<Lent>,
     #[serde(default)]
     pub with: Option<u64>,
     #[serde(skip)]
@@ -158,6 +153,8 @@ pub struct Voice {
     left: BTreeMap<u64, Left>,
     #[serde(skip)]
     connection: Option<Task<()>>,
+    #[serde(skip)]
+    opening: Option<Task<()>>,
     #[serde(skip)]
     work: Option<harness_contract::PageResponse<harness_contract::PostedWork>>,
     #[serde(skip)]
@@ -215,6 +212,7 @@ impl View for Voice {
         })
         .detach();
         self.follow_spent(cx);
+        self.finish(CUT.to_owned(), cx);
     }
 }
 
@@ -239,24 +237,6 @@ pub fn route_parts(route: &str) -> (Option<String>, Option<String>) {
     let room = parts.next().map(str::to_owned);
     let ring = parts.next().map(str::to_owned);
     (room, ring)
-}
-
-pub fn huddle_route(route: &str) -> Option<Huddle> {
-    let mut parts = route.split('/').filter(|part| !part.is_empty());
-    if parts.next() != Some(HUDDLE) {
-        return None;
-    }
-    let call = parts.next()?.to_owned();
-    let channel = parts.next()?.to_owned();
-    let thread = match parts.next() {
-        Some(thread) => Some(thread.parse().ok()?),
-        None => None,
-    };
-    Some(Huddle {
-        call,
-        channel,
-        thread,
-    })
 }
 
 pub fn other_of(room: &str, me: u64) -> Option<u64> {
@@ -304,7 +284,7 @@ impl Voice {
     }
 
     fn routed(&mut self, route: &str, cx: &mut Context<Self>) {
-        if let Some(huddle) = huddle_route(route) {
+        if let Some(huddle) = Lent::read(route) {
             if self.huddle.as_ref() != Some(&huddle) {
                 self.with = None;
                 self.barred = None;
@@ -371,6 +351,13 @@ impl Voice {
             }
         };
         who.iter().map(name).collect::<Vec<_>>().join(", ")
+    }
+
+    fn to_agent(&self, text: String) -> String {
+        match self.agent() {
+            Some(agent) => talk::addressed(agent, &text),
+            None => text,
+        }
     }
 
     fn voices(&self) -> talk::Voices {
@@ -593,10 +580,17 @@ impl Voice {
         }
         let owed = self.rooting && self.root.is_none();
         if let (true, Some(room), Some(session)) = (owed, self.room.clone(), self.session.clone()) {
+            let asks = std::mem::take(&mut self.unposted)
+                .into_iter()
+                .map(|ask| {
+                    let text = self.to_agent(talk::post(&ask, &session));
+                    (ask.id, text)
+                })
+                .collect();
             let left = Left {
                 room,
                 session,
-                asks: std::mem::take(&mut self.unposted),
+                asks,
                 end: self.unposted_end.take(),
             };
             self.left.insert(self.call, left);
@@ -757,6 +751,10 @@ impl Voice {
             let VoiceSealed { offer, to } = host.ask::<VoiceSealOffer>(sealing).await?;
             let random = host.ask::<HostRandom>(8).await?;
             let session = format!("{me}.{}", hex(&random));
+            let close = speech_contract::Op::Close {
+                session: session.clone(),
+            };
+            host.farewell::<SpeechProgram>(Some(&close));
             let open = speech_contract::Op::Open {
                 session: session.clone(),
                 room,
@@ -766,8 +764,8 @@ impl Voice {
                 to,
                 answers,
             };
-            applied(host.ask::<Submit<SpeechProgram>>(open).await)?;
-            Ok(Some(session))
+            let until = sent(host.ask::<Submit<SpeechProgram>>(open).await)?;
+            Ok(Some((session, until)))
         };
         cx.land(opening, move |view, opened, cx| match opened {
             Ok(None) => {
@@ -775,15 +773,16 @@ impl Voice {
                     view.finish("no node opens speech sessions yet".to_owned(), cx);
                 }
             }
-            Ok(Some(session)) if !view.on(call) => {
+            Ok(Some((session, _))) if !view.on(call) => {
                 let close = cx
                     .host()
                     .ask::<Submit<SpeechProgram>>(speech_contract::Op::Close { session });
                 cx.land(close, |_, _, _| {}).detach();
             }
-            Ok(Some(session)) => {
+            Ok(Some((session, until))) => {
                 view.session = Some(session);
                 view.stage = Stage::Connecting;
+                view.opens_by(until, cx);
                 view.follow_session(cx);
                 cx.notify();
             }
@@ -791,6 +790,40 @@ impl Voice {
                 if view.on(call) {
                     view.finish(sentence(&refusal), cx);
                 }
+            }
+        })
+        .detach();
+    }
+
+    fn opens_by(&mut self, until: u64, cx: &mut Context<Self>) {
+        let heads = cx.follow_then::<ChainHeads>(
+            (),
+            move |view, head, cx| match head {
+                Ok(head) if head.height > until => view.opened_or_never(cx),
+                Ok(_) => {}
+                Err(refusal) => cx.log_refused("the chain's heads", &refusal),
+            },
+            |view, ended_on, cx| {
+                let why = format!(
+                    "the app stopped hearing the chain's blocks, so it can't tell whether the call opened{}",
+                    because(ended_on)
+                );
+                view.problem(view.call, "Session", why, cx);
+            },
+        );
+        self.opening = Some(heads);
+    }
+
+    fn opened_or_never(&mut self, cx: &mut Context<Self>) {
+        let Some(id) = self.session.clone() else {
+            return;
+        };
+        let call = self.call;
+        let reading = cx.host().query(speech_contract::ask::Session { id });
+        cx.land(reading, move |view, row, cx| {
+            if let (Ok(None), true) = (row, view.on(call)) {
+                view.session = None;
+                view.finish(NEVER_OPENED.to_owned(), cx);
             }
         })
         .detach();
@@ -862,7 +895,10 @@ impl Voice {
                     return;
                 }
                 match row {
-                    Ok(Some(row)) => view.session_stands(row.standing, cx),
+                    Ok(Some(row)) => {
+                        view.opening = None;
+                        view.session_stands(row.standing, cx);
+                    }
                     Ok(None) => {}
                     Err(refusal) => {
                         cx.log_refused("the voice session", &refusal);
@@ -1093,11 +1129,11 @@ impl Voice {
         let post = conversations_contract::Op::PostText {
             at: conversations_contract::Address::in_thread(chat_contract::room(&room), thread),
             message_id: message_id.clone(),
-            text: talk::root_post(&session),
+            text: self.to_agent(talk::root_post(&session)),
         };
         let host = cx.host();
         let posting = async move {
-            applied(
+            sent(
                 host.ask::<Submit<conversations_contract::Contract>>(post)
                     .await,
             )?;
@@ -1165,7 +1201,7 @@ impl Voice {
                     Some(root),
                 ),
                 message_id: format!("voice-{session}-{}", delegation.id),
-                text: talk::post(&delegation, &session),
+                text: self.to_agent(talk::post(&delegation, &session)),
             };
             let posting = cx
                 .host()
@@ -1174,7 +1210,10 @@ impl Voice {
             cx.land(posting, move |view, posted, cx| {
                 if let Err(refusal) = applied(posted) {
                     cx.log_refused("posting the ask", &refusal);
-                    let why = format!("an ask wasn't posted to the agent: {}", sentence(&refusal));
+                    let why = format!(
+                        "an ask may not have reached the agent: {}",
+                        sentence(&refusal)
+                    );
                     view.problem(call, "Chat", why, cx);
                 }
             })
@@ -1441,12 +1480,13 @@ impl Voice {
         self.stage = Stage::Ended(reason.clone());
         self.talk.ended(&reason);
         self.connection = None;
+        self.opening = None;
         self.words = None;
         self.let_go();
         match (self.root, self.session.clone()) {
             (Some(_), _) => self.post_ending(&reason, cx),
             (None, Some(session)) => {
-                self.unposted_end = Some(talk::ending_post(&session, &reason));
+                self.unposted_end = Some(self.to_agent(talk::ending_post(&session, &reason)));
             }
             (None, None) => {}
         }
@@ -1467,11 +1507,13 @@ impl Voice {
                 )
             };
             let call = self.call;
-            cx.land(closing, move |view, closed, cx| {
-                if let Err(refusal) = closed {
+            cx.land(closing, move |view, closed, cx| match closed {
+                Ok(_) if view.call == call => cx.host().farewell::<SpeechProgram>(None),
+                Ok(_) => {}
+                Err(refusal) => {
                     cx.log_refused("closing the session", &refusal);
                     let why = format!(
-                        "the session wasn't billed and closed: {}",
+                        "the session may not be billed and closed: {}",
                         sentence(&refusal)
                     );
                     view.problem(call, "Closing", why, cx);
@@ -1486,18 +1528,15 @@ impl Voice {
         let Some(session) = self.session.clone() else {
             return;
         };
-        self.post_text(talk::ending_post(&session, reason), "end", cx);
+        let ending = self.to_agent(talk::ending_post(&session, reason));
+        self.post_text(ending, "end", cx);
     }
 
     fn post_left(&mut self, call: u64, root: u64, cx: &mut Context<Self>) {
         let Some(left) = self.left.remove(&call) else {
             return;
         };
-        let mut posts: Vec<(String, String)> = left
-            .asks
-            .iter()
-            .map(|ask| (ask.id.clone(), talk::post(ask, &left.session)))
-            .collect();
+        let mut posts = left.asks;
         posts.extend(left.end.map(|end| ("end".to_owned(), end)));
         for (suffix, text) in posts {
             let post = conversations_contract::Op::PostText {
@@ -1516,7 +1555,7 @@ impl Voice {
                 if let Err(refusal) = applied(posted) {
                     cx.log_refused("posting what an ended call left", &refusal);
                     let why = format!(
-                        "the last call's asks weren't posted: {}",
+                        "the last call's asks may not have reached the agent: {}",
                         sentence(&refusal)
                     );
                     view.problem(current, "Chat", why, cx);
@@ -1544,7 +1583,10 @@ impl Voice {
         cx.land(posting, move |view, posted, cx| {
             if let Err(refusal) = applied(posted) {
                 cx.log_refused("posting the end of the call", &refusal);
-                let why = format!("the call's ending wasn't posted: {}", sentence(&refusal));
+                let why = format!(
+                    "the call's ending may not be posted: {}",
+                    sentence(&refusal)
+                );
                 view.problem(call, "Chat", why, cx);
             }
         })
@@ -1717,15 +1759,30 @@ fn paragraphs(row: &MsgRow) -> (String, String) {
     }
 }
 
+fn sent(submitted: Result<Submitted, Error>) -> Result<u64, Error> {
+    match submitted? {
+        Submitted::Applied { until, .. } | Submitted::InDoubt { until, .. } => Ok(until),
+        Submitted::Refused { refusal, .. } => Err(refusal),
+    }
+}
+
 fn applied(submitted: Result<Submitted, Error>) -> Result<(), Error> {
     match submitted? {
-        Submitted::Applied { .. } | Submitted::InDoubt { .. } => Ok(()),
+        Submitted::Applied { .. } => Ok(()),
         Submitted::Refused { refusal, .. } => Err(refusal),
+        Submitted::InDoubt { .. } => Err(Error::new(
+            "wrong_state",
+            "no answer came back, so it may or may not have gone through",
+        )),
     }
 }
 
 fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+fn because(ended_on: Option<Error>) -> String {
+    ended_on.map_or_else(String::new, |refusal| format!(": {}", sentence(&refusal)))
 }
 
 fn heard_on(

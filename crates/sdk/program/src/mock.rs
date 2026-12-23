@@ -425,7 +425,10 @@ impl MockHost {
                     b.body[start..end].to_vec()
                 }))
             }
-            HostOp::Root(_) => HostReply::Root(None),
+            HostOp::Root(program) => {
+                let runs = mock.siblings.contains_key(&program);
+                HostReply::Root(runs.then_some(abi::Root::ZERO))
+            }
             HostOp::Client => HostReply::Client(mock.client.clone().filter(|_| in_op)),
             HostOp::Crypto(CryptoOp::Sha256(bytes)) => {
                 HostReply::Crypto(CryptoReply::Digest(sha2::Sha256::digest(bytes).into()))
@@ -584,6 +587,13 @@ impl MockHost {
                     return HostReply::Refused(abi::Refusal::new(
                         code::UNAUTHORIZED,
                         "only the awaits role resumes a frame",
+                    ));
+                }
+                let resuming = mock.resumes.iter().any(|resumed| resumed.frame == frame);
+                if resuming {
+                    return HostReply::Refused(abi::Refusal::new(
+                        code::NOT_FOUND,
+                        format!("frame {frame} is not parked"),
                     ));
                 }
                 let answer = answer.map_err(crate::kernel::error_from);

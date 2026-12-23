@@ -26,7 +26,12 @@ which stops in red with the reason where the upload failed. A failed post stays
 in the list and opens a run of its own (`mark_message_groups`), so the post after it opens another: beside its time it says Not sent, with the reason as its hint, and
 offers Send again (or Attach the file again) and Discard.
 Retry reuses the original post, and Discard removes only the local row. A missing upload must be
-picked again before retry. An outstanding call, a prediction and a lost reply do not offer retry.
+picked again before retry. A post whose reply was lost is looked for by its id and its signature,
+and offers no retry while the chain may still take it. Once neither the program, the host nor the
+chain can say what became of it, it says Not confirmed and offers Send again and Discard as a
+failed post does: the retry carries the same message id, so the program refuses a second copy, and
+the row is still replaced if the first one turns up. An outstanding call and a prediction offer no
+retry.
 Embedded and sealed posts take the embedder’s outcome and fail in place the same way. Edits keep
 their own draft, and a refused edit offers Restore in its composer.
 
@@ -329,11 +334,12 @@ the end stays there. A card inside a quoted message never opens by itself.
 A post goes to `conversations_contract::Op::Post` at the open address, a reply at its root's thread
 (`place::in_thread`). The composer's hint is "Message <title>" in a room and "Add a comment"
 elsewhere. Pictures and files are committed to files before the post names them: a chat room's
-under its room folder (`chat_contract::room_of`), any other place's under its `at/` path. A message lets
-go of the files filed under its own id when it is deleted, or when an edit drops one, and a file
-taken out of a draft goes the same way: each is removed at the snapshot the message names, so a
-file saved at that path since stays and files' refusal shows; a file the message names from
-anywhere else is never removed.
+under its room folder (`chat_contract::room_of`), any other place's under its `at/` path, each naming the
+message it was put for in its meta. conversations takes a message's own files out of files when the
+message is deleted or an edit drops one (its README, Attachments); the view removes only a file
+taken out of a draft, which no message names yet, at the snapshot it was put at. Once its own
+post, edit or delete lands, the view asks `Refused` for that message and says in the room's notice
+what conversations could not have done: no one was told, or a file is still there.
 
 The composer stands in the share of the pane a thread's replies leave: the replies open at most
 seven tenths of the viewport height the host tells the view, and the composer
@@ -356,12 +362,31 @@ known sealed still counts as sealed when the reader comes back to it, until it i
 known open is unknown again once it is left. A file picked before the answer is put once the place
 is known open and given back otherwise, since a put blob is already readable.
 
-**A draft of a place not known open is in no snapshot.** The app writes a leaving pane's snapshot to
-disk as it is, so only a draft written where the place was known open goes in it. The others lie
-sealed in the device's store, one record for each place that has one, on screen or not
-(`src/kept_drafts.rs`, files-sealed `keep_sealed`), written as they change and read when the place
-opens. A record counts as written only once the store says so; a refused read is asked again when the
-place next opens, and a refused write then or with the next words.
+**An unsent draft outlives its pane and the app.** A snapshot lasts no longer than the app runs, so
+every draft with something unsent (`compose::spent` says which) also has a record in the device's
+store, under its place and an id of its own (`src/kept_drafts.rs`). The record is written as its
+words change and goes once nothing in it is unsent. When a place opens, each of its records whose
+composer holds nothing is taken up; one whose composer is in use stays for the next time, so two
+panes that write in one place lose neither's words. A draft that several panes show is one record:
+what one of them changes, sends or clears, the others show too (`store.changes`), except a pane that
+is sending it or was typed in since. A post taken up from a record goes on as one a former view left:
+it is looked for in the place, dropped where the place has it, and otherwise offered again under the
+same message id. A record counts as written once its write is asked for, as the app makes a write it
+was asked for even where the pane is gone, and until the store refuses it; so newer words replace a
+write still out, and typing redraws nothing. A sealed record counts only once the store has it, since
+its words are sealed before the write is asked for, and newer ones wait for that. A refused read is
+asked again when the place next opens, and a refused write then or with the next words.
+
+A draft is its writer's. The app starts the view anew as another key is seated, over that account's
+own store. Where the same key comes to another account while the view runs, the view drops the
+drafts it shows, and whatever it still was reading or writing of them, and reads that account's
+(`seat_writer`): the first one's words lie in its own store and are there when it is back.
+
+**A draft of a place not known open is in no snapshot, and its record lies sealed.** The app keeps a
+leaving pane's snapshot on the device as it is, so only a draft written where the place was known
+open goes in it, and only such a draft's record lies as it is (`drafts/`). The others' are sealed
+(`sealed-drafts/`, files-sealed `keep_sealed`), and a draft whose place turns out sealed has its
+record taken away and kept sealed instead.
 
 The composer is drawn only where the reader may write (`Access`). A sealed conversation, one
 conversations holds a sealed group for (`Group`) or seals to its peers (`Sealing`), shows "This
@@ -390,8 +415,9 @@ with no pane open, a phone too:
 - **Where.** The notifications role keeps the record, a row a name (`Read`, `Reads`), and knows of
   none what it says: each row's name and bytes are sealed by the newest key of this program's
   personal folder (files-sealed's `custody` and `Keys::seal_rows`), which every device of the account
-  gets from another as a view of this program opens. A thing read again after that key was replaced
-  takes a row of its own, and every device joins it with the older one. An account with no folder
+  gets from another as a view of this program opens. The bytes are the mark in the view wire's codec,
+  so a device reads past a field that a later build added. A thing read again after that key was
+  replaced takes a row of its own, and every device joins it with the older one. An account with no folder
   yet, or a device whose key has not come, keeps what it read until it has one.
 - **How.** One step at a time. It takes in what the record holds past the last row this device took
   (`host.reads_taken`), and only then tells what this device read further (`host.reads_told`), so a

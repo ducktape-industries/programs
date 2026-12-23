@@ -464,7 +464,7 @@ impl Node {
         let event = Event {
             id,
             seq,
-            data: compute::event(name, &said.to_string()),
+            data: compute::stream::event(name, &said.to_string()),
         };
         self.machine(&compute::Op::Events(vec![event]));
     }
@@ -474,7 +474,7 @@ impl Node {
     }
 
     fn end_stream(&self, id: u64, events: u64) {
-        let end = compute::End::Complete(compute::stream_end());
+        let end = compute::End::Complete(compute::stream::end());
         self.machine(&compute::Op::End { id, events, end });
     }
 
@@ -625,22 +625,19 @@ fn a_check_writes_its_jobs_line_at_the_first_ref_holding_its_commit_and_else_rea
     let lines = ["refs/heads/dev".to_owned(), "refs/heads/main".to_owned()];
     let on_main =
         crate::rules::line_for("app/gates/unit", &lines, |line| line == "refs/heads/main");
-    assert_eq!(
-        on_main,
-        json!({"line": "app/gates/unit refs/heads/main", "writes": true})
-    );
+    let line = |line: &str, writes: bool| {
+        Some(compute::Cache {
+            line: line.to_owned(),
+            writes,
+        })
+    };
+    assert_eq!(on_main, line("app/gates/unit refs/heads/main", true));
     let on_both = crate::rules::line_for("app/gates/unit", &lines, |_| true);
-    assert_eq!(
-        on_both,
-        json!({"line": "app/gates/unit refs/heads/dev", "writes": true})
-    );
+    assert_eq!(on_both, line("app/gates/unit refs/heads/dev", true));
     let nowhere = crate::rules::line_for("app/gates/unit", &lines, |_| false);
-    assert_eq!(
-        nowhere,
-        json!({"line": "app/gates/unit refs/heads/dev", "writes": false})
-    );
+    assert_eq!(nowhere, line("app/gates/unit refs/heads/dev", false));
     let unlined = crate::rules::line_for("app/gates/unit", &[], |_| true);
-    assert_eq!(unlined, serde_json::Value::Null);
+    assert_eq!(unlined, None);
 }
 
 #[test]
@@ -751,14 +748,14 @@ fn a_passed_run_whose_log_and_out_were_not_kept_errs_its_check() {
 }
 
 #[test]
-fn a_passed_run_whose_outputs_were_not_recorded_errs_its_check_and_says_why() {
+fn a_run_whose_end_does_not_read_errs_its_check_and_says_why() {
     let mut kept = end("passed", PASSED);
     kept["outputs"] = json!([{"path": "summary.txt", "blob": "sha256:zz"}]);
     let node = ran_to_its_end(kept);
     let reports = node.reports();
     assert_eq!(reports[0].1, State::Errored);
     let said = &reports[0].2;
-    assert!(said.contains("the outputs were not recorded"), "{said}");
+    assert!(said.contains("`ended` that does not read"), "{said}");
     assert!(node.outputs().is_empty());
 }
 
@@ -836,7 +833,7 @@ fn only_actions_offers_only_this_program_runs_and_only_compute_is_heard() {
     let event = Event {
         id: 1,
         seq: 0,
-        data: compute::event("ended", "{}"),
+        data: compute::stream::event("ended", "{}"),
     };
     let heard = Op::Heard { check: 1, event };
     let refused = node.chain.submit(signed, PROGRAM, &heard).unwrap_err();
@@ -983,10 +980,7 @@ fn each_beat_keeps_the_logs_size_and_last_line_until_the_check_ends() {
     let read = node.progress(1).expect("a beat that reads the log is kept");
     let line = "Compiling app".to_owned();
     assert_eq!(read.log, LogRead::Read { bytes: 4096, line });
-    node.beat(id, 1, json!({"error": "No such file or directory"}));
-    let unread = node.progress(1).unwrap().log;
-    assert_eq!(unread, LogRead::Unread("No such file or directory".into()));
-    node.ended(id, 2, end("passed", PASSED));
+    node.ended(id, 1, end("passed", PASSED));
     assert_eq!(node.reports(), passed());
     assert_eq!(node.progress(1), None, "an ended check keeps no progress");
 }

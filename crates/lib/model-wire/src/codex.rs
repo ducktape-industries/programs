@@ -326,7 +326,8 @@ fn assistant(input: &mut Vec<Value>, blocks: &[Block]) {
             Block::Redacted { .. }
             | Block::ServerToolUse { .. }
             | Block::Image { .. }
-            | Block::Kept { .. } => None,
+            | Block::Kept { .. }
+            | Block::Unknown => None,
         };
         input.extend(item);
     }

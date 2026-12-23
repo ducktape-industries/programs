@@ -3,6 +3,7 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
+use abi::open::Open;
 use borsh::schema::BorshSchemaContainer;
 use halo::{Capability, Contract as Halo, Grants};
 use identity::Identity;
@@ -95,7 +96,7 @@ fn offered(id: &str, title: &str, byte: u8) -> Offered {
     }
 }
 
-fn section(code_asked: &str, name: &str, takes_connections: &[u8]) -> Vec<u8> {
+fn section(code_asked: &str, name: &str, takes_connections: &[u8], does: &[Capability]) -> Vec<u8> {
     let runs_the_old = code_asked == code(LIVE);
     if name == requires::SECTION {
         let needy = code_asked == code(NEEDS_RANK);
@@ -104,7 +105,7 @@ fn section(code_asked: &str, name: &str, takes_connections: &[u8]) -> Vec<u8> {
         return requires::write(&Stated {
             programs: needy.then(|| RANK.to_owned()).into_iter().collect(),
             halo: takes.then(|| StatedHalo {
-                grants: vec![Capability::Submit, Capability::Lane],
+                grants: does.to_vec(),
                 targets: Vec::new(),
                 optional: Vec::new(),
             }),
@@ -179,7 +180,7 @@ struct Network {
     protocol: u64,
     voice: bool,
     needed: u64,
-    motions: Vec<valset::Pending>,
+    motions: Vec<valset::Waiting>,
     waiting: Vec<Pending>,
     programs_rule: Rule,
     runs: Vec<(&'static str, u8)>,
@@ -191,6 +192,7 @@ struct Network {
     serves: Serves,
     touch: bool,
     takes_connections: Vec<u8>,
+    does: Vec<Capability>,
     rows: Rows,
     node_refuses: bool,
 }
@@ -232,6 +234,7 @@ impl Default for Network {
             serves: Serves::default(),
             touch: false,
             takes_connections: Vec::new(),
+            does: vec![Capability::Submit, Capability::Lane],
             rows: Vec::new(),
             node_refuses: false,
         }
@@ -245,6 +248,7 @@ struct Chain {
     views: Vec<programs::View>,
     waiting: Vec<Pending>,
     before_the_frame: Vec<Pending>,
+    decided: Vec<(Vec<u8>, valset::Outcome)>,
     steps: Vec<Receipt>,
     serves: Serves,
     rows: Rows,
@@ -281,13 +285,25 @@ impl Chain {
             Op::ScheduleOver { scheduled, .. } => rule(self, &scheduled.change),
             _ => Ok(()),
         };
-        let became = match taken {
-            Ok(()) => {
-                self.takes(op, None);
-                done()
+        let asked = abi::encode(&op);
+        if taken.is_ok() {
+            self.takes(op, None);
+        }
+        self.decides(asked, taken);
+    }
+
+    fn decides(&mut self, asked: Vec<u8>, taken: Result<(), Error>) {
+        let (became, decided) = match taken {
+            Ok(()) => (done(), valset::Outcome::Applied),
+            Err(refusal) => {
+                let decided = valset::Outcome::Refused {
+                    code: refusal.code.clone(),
+                    why: refusal.message.clone(),
+                };
+                (Outcome::Rejected(refusal), decided)
             }
-            Err(refusal) => Outcome::Rejected(refusal),
         };
+        self.decided.push((asked, decided));
         self.steps.push(enacted(became));
     }
 
@@ -302,6 +318,7 @@ impl Chain {
     }
 
     fn allows(&mut self, op: halo::Op, node_refuses: bool) {
+        let asked = abi::encode(&op);
         let halo::Op::Grants {
             program,
             grants: Some(grants),
@@ -309,15 +326,15 @@ impl Chain {
         else {
             panic!("unexpected op: {op:?}");
         };
-        let became = match node_refuses {
-            true => Outcome::Rejected(Error::new("invalid_input", "node 3f9a takes no lane")),
+        let taken = match node_refuses {
+            true => Err(Error::new("invalid_input", "node 3f9a takes no lane")),
             false => {
                 let held = self.rows.iter_mut().find(|(id, _)| *id == program);
                 held.expect("a row the test gave").1 = grants;
-                done()
+                Ok(())
             }
         };
-        self.steps.push(enacted(became));
+        self.decides(asked, taken);
     }
 
     fn row(&self, program: &str) -> Option<Grants> {
@@ -479,7 +496,7 @@ fn valset_answers(
     protocol: u64,
     voice: bool,
     needed: u64,
-    motions: Vec<valset::Pending>,
+    motions: Vec<valset::Waiting>,
     chain: Held,
 ) {
     cx.host().handle::<Asked<Valset>>(move |query| {
@@ -499,16 +516,25 @@ fn valset_answers(
                     before: None,
                 })),
             },
-            valset::Query::Motions { .. } | valset::Query::Ballots { .. } => {
-                valset::Reply::Motions {
-                    needed,
-                    page: PageResponse {
-                        height: HEIGHT,
-                        items: motions.clone(),
-                        next: None,
-                    },
-                }
+            valset::Query::Decision {
+                motion: Motion::Role { op: asked, .. },
+            } => {
+                let chain = chain.borrow();
+                let mut decided = chain.decided.iter().rev();
+                let decided = decided.find(|(op, _)| *op == asked);
+                valset::Reply::Decision(decided.map(|(_, outcome)| valset::Decision {
+                    height: HEIGHT,
+                    outcome: outcome.clone(),
+                }))
             }
+            valset::Query::Waiting { .. } => valset::Reply::Waiting {
+                needed,
+                page: PageResponse {
+                    height: HEIGHT,
+                    items: motions.iter().map(Open::of).collect(),
+                    next: None,
+                },
+            },
             valset::Query::ProtocolStart => {
                 valset::Reply::ProtocolStart(Some(Start::Created(Founding {
                     genesis: [0; 32],
@@ -546,10 +572,15 @@ fn on_someones_node(program: &str) -> halo::Placement {
     }
 }
 
-fn halo_answers(cx: &TestAppContext, chain: Held, takes_connections: Vec<u8>) {
+fn halo_answers(
+    cx: &TestAppContext,
+    chain: Held,
+    takes_connections: Vec<u8>,
+    does: Vec<Capability>,
+) {
     cx.host().handle::<BlobSection>(move |ask| {
         Ok(Some(Sectioned {
-            section: Some(section(&ask.id, &ask.name, &takes_connections)),
+            section: Some(section(&ask.id, &ask.name, &takes_connections, &does)),
         }))
     });
     cx.host().handle::<Asked<Halo>>(move |query| {
@@ -625,7 +656,7 @@ fn on_chain(network: Network) -> (TestAppContext, Held) {
     );
     cx.host().handle::<OpCatalogPut>(|_| Ok(()));
     chain.borrow_mut().rows = network.rows;
-    halo_answers(&cx, chain.clone(), network.takes_connections);
+    halo_answers(&cx, chain.clone(), network.takes_connections, network.does);
     takes_submits(&cx, &chain, network.programs_rule, network.node_refuses);
     opened(&mut cx, network.touch);
     (cx, chain)
@@ -1068,12 +1099,12 @@ fn an_older_app_node_or_valset_lists_no_web_app_and_updates_the_rest() {
     }
 }
 
-fn pending(op: &Op, voter: u8) -> valset::Pending {
+fn pending(op: &Op, voter: u8) -> valset::Waiting {
     let valset::Op::Vote(motion) = voted(op) else {
         panic!("{op:?}");
     };
-    valset::Pending {
-        motion,
+    valset::Waiting {
+        motion: Open::of(&motion),
         voters: vec![vec![voter; 32]],
     }
 }
@@ -1532,6 +1563,40 @@ fn a_running_app_the_network_has_not_allowed_on_a_node_yet_is_allowed_by_one_pre
     }
 }
 
+const LATER: &[Capability] = &[Capability::Submit, Capability::Other(200)];
+const UNNAMED: &str = "It asks for something this page is too old to name, so it is neither allowed nor run from here.";
+
+#[test]
+fn a_running_app_that_does_what_this_page_cannot_name_is_not_allowed_from_here() {
+    let mut cx = network(Network {
+        does: LATER.to_vec(),
+        ..running_files_waits()
+    });
+    press(&mut cx, "app-files");
+    reads(&cx, &["Not allowed on a node yet", UNNAMED]);
+    assert!(cx.find("apps-allow").is_none(), "{:?}", cx.texts());
+}
+
+#[test]
+fn an_update_that_newly_does_what_this_page_cannot_name_goes_without_a_vote_to_allow_it() {
+    let (mut cx, chain) = on_chain(Network {
+        does: LATER.to_vec(),
+        ..new_accounts_takes_connections()
+    });
+    press(&mut cx, "apps-update");
+    reads(&cx, &[UNNAMED]);
+    let at = HEIGHT + 2 * NOTICE;
+    press(&mut cx, "apps-update-checked");
+    assert_eq!(
+        cx.host().requests::<Submit<Valset>>(),
+        vec![
+            voted(&over("identity", IDENTITY, 5, at)),
+            voted(&over(CROSSPOND, NEW_CROSSPOND, 6, at)),
+        ]
+    );
+    assert_eq!(chain.borrow().row("identity"), Some(row(BEFORE)));
+}
+
 #[test]
 fn a_vote_a_node_refuses_leaves_the_app_waiting_and_says_why() {
     let mut cx = network(Network {
@@ -1555,8 +1620,8 @@ fn a_vote_to_allow_shows_how_it_stands_to_who_voted_who_has_not_and_who_cannot()
     let gathering = |voter: u8, voice| Network {
         needed: 3,
         voice,
-        motions: vec![valset::Pending {
-            motion: motion.clone(),
+        motions: vec![valset::Waiting {
+            motion: Open::of(&motion),
             voters: vec![vec![voter; 32]],
         }],
         ..running_files_waits()
@@ -1689,7 +1754,8 @@ fn channels_on(
     let taken = ["identity", CROSSPOND, release::PROGRAM].map(|id| (runs_as(id), row(AFTER)));
     chain.borrow_mut().renames = Some(renames);
     chain.borrow_mut().rows = taken.into_iter().chain([("files", row(BEFORE))]).collect();
-    halo_answers(&cx, chain.clone(), vec![LIVE]);
+    let does = vec![Capability::Submit, Capability::Lane];
+    halo_answers(&cx, chain.clone(), vec![LIVE], does);
     valset_answers(
         &cx,
         abi::version::Version::Bulk as u64,

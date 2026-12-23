@@ -30,11 +30,8 @@ fn budgeted(mut headers: Vec<(String, String)>) -> Vec<(String, String)> {
     let pin = headers
         .iter()
         .find(|(name, _)| name.eq_ignore_ascii_case(PIN));
-    let budget = model_wire::budget::Budget {
-        account: pin.map(|(_, label)| label.clone()),
-        ..Default::default()
-    };
-    headers.extend(budget.headers());
+    let account = pin.map(|(_, label)| (model_wire::budget::ACCOUNT.to_owned(), label.clone()));
+    headers.extend(account);
     headers
 }
 

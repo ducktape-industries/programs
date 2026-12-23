@@ -7,7 +7,7 @@ use std::rc::Rc;
 use abi::kernel::identity::Read as Asked;
 use program::{Acts, Book, Error, IdentityAnswers, MockChain, ProgramId};
 
-use crate::{AccountNumber, Being, HomeCard, Kind, Profile, Query, Reply, Standing};
+use crate::{AccountNumber, Crossing, Kind, Nature, Profile, Query, Reply, Standing};
 
 /// Who holds what, for a host with no identity program seated: each key the account it holds,
 /// and each account's profile (a program's account is the profile whose kind names the program).
@@ -92,23 +92,23 @@ fn profile_of(
     }
 }
 
-fn home_card_of(
+fn crossing_of(
     book: &Book,
     profiles: &BTreeMap<AccountNumber, Profile>,
     number: AccountNumber,
-) -> Option<HomeCard> {
+) -> Option<Crossing> {
     let profile = profile_of(book, profiles, number)?;
-    let being = match profile.kind {
-        Kind::User => Being::Person,
-        Kind::System(_) => Being::Program,
-        Kind::Program { standing, .. } => Being::Agent { standing },
+    let nature = match profile.kind {
+        Kind::User => Nature::Person,
+        Kind::System(_) => Nature::Program,
+        Kind::Program { standing, .. } => Nature::Agent { standing },
         Kind::Foreign { .. } => return None,
     };
-    Some(HomeCard {
+    Some(Crossing {
         name: profile.name,
         avatar: None,
         updated_at: 0,
-        being,
+        nature: nature.into(),
     })
 }
 
@@ -140,9 +140,17 @@ fn answer(
         }
         Query::OfForeign { link, account } => Reply::Number(book.foreign_for(link, account)?),
         Query::Profile { number } => Reply::Profile(profile_of(book, profiles, number)),
-        Query::HomeCard { number } => Reply::HomeCard(home_card_of(book, profiles, number)),
+        Query::Crossing { number } => {
+            Reply::Crossing(crossing_of(book, profiles, number).map(Into::into))
+        }
+        Query::HomeCard { number } => {
+            let crossing = crossing_of(book, profiles, number);
+            Reply::HomeCard(crossing.and_then(|crossing| crossing.home_card()))
+        }
         Query::Being { number } => {
-            Reply::Being(home_card_of(book, profiles, number).map(|card| card.being))
+            let crossing = crossing_of(book, profiles, number);
+            let card = crossing.and_then(|crossing| crossing.home_card());
+            Reply::Being(card.map(|card| card.being))
         }
         Query::Profiles { after, limit } => {
             let mut page: Vec<Profile> = every(book, profiles)

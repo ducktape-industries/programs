@@ -2,6 +2,7 @@
 //! change handed to it is absorbed, so it never fails the write that reported the change.
 use ::program::tools::Tools;
 use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
+use abi::open::Open;
 
 use crate::rules::{
     attribute, change_at, changes, changes_of, changes_to, changes_to_after, head, index,
@@ -9,7 +10,7 @@ use crate::rules::{
     received_by, register, registered, relations, report, standing,
 };
 use crate::words::{ask_at, worded};
-use crate::{Op, PROGRAM, Query, Reply};
+use crate::{Op, PROGRAM, Query, Reply, Told};
 
 pub struct Attribution;
 
@@ -98,6 +99,10 @@ impl Program for Attribution {
                 after,
                 page,
             } => Ok(Reply::Reads(reads(ctx, account, after, &page)?)),
+            Query::Told { seq } => {
+                let told = worded(ctx, seq)?.map(|worded| Open::from(Told::from(worded)));
+                Ok(Reply::Told(told))
+            }
         }
     }
 }

@@ -307,6 +307,11 @@
               0,
               "Agent",
               "Category__Agent"
+            ],
+            [
+              255,
+              "Other",
+              "Category__Other"
             ]
           ]
         }
@@ -314,6 +319,14 @@
     ],
     [
       "Category__Agent",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Category__Other",
       {
         "struct": {
           "fields": "empty"
@@ -447,6 +460,33 @@
               [
                 "keys",
                 "Vec<Key>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Crossing",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "name",
+                "String"
+              ],
+              [
+                "avatar",
+                "Option<BlobId>"
+              ],
+              [
+                "updated_at",
+                "u64"
+              ],
+              [
+                "nature",
+                "Open<Nature>"
               ]
             ]
           }
@@ -630,25 +670,6 @@
               [
                 "seated",
                 "Vec<u64>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Home",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "being",
-                "Being"
-              ],
-              [
-                "updated_at",
-                "u64"
               ]
             ]
           }
@@ -982,6 +1003,82 @@
       }
     ],
     [
+      "Nature",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Person",
+              "Nature__Person"
+            ],
+            [
+              1,
+              "Agent",
+              "Nature__Agent"
+            ],
+            [
+              2,
+              "Program",
+              "Nature__Program"
+            ],
+            [
+              3,
+              "Node",
+              "Nature__Node"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Nature__Agent",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "standing",
+                "Standing"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Nature__Node",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "standing",
+                "Standing"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Nature__Person",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Nature__Program",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "Op",
       {
         "enum": {
@@ -1151,6 +1248,11 @@
               34,
               "SealToRecoveryKey",
               "Op__SealToRecoveryKey"
+            ],
+            [
+              35,
+              "Crossed",
+              "Op__Crossed"
             ]
           ]
         }
@@ -1319,6 +1421,33 @@
               [
                 "proof",
                 "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Crossed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "link",
+                "u64"
+              ],
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "card",
+                "Open<Crossing>"
+              ],
+              [
+                "pictured",
+                "bool"
               ]
             ]
           }
@@ -1860,6 +1989,32 @@
       }
     ],
     [
+      "Open<Crossing>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<Nature>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Option<Account>",
       {
         "enum": {
@@ -2054,6 +2209,26 @@
               1,
               "Some",
               "Leaf"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Open<Crossing>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Open<Crossing>"
             ]
           ]
         }
@@ -2810,6 +2985,11 @@
               43,
               "FirstAccountOf",
               "Query__FirstAccountOf"
+            ],
+            [
+              44,
+              "Crossing",
+              "Query__Crossing"
             ]
           ]
         }
@@ -2855,6 +3035,21 @@
     ],
     [
       "Query__Being",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "number",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Crossing",
       {
         "struct": {
           "fields": {
@@ -3965,6 +4160,11 @@
               31,
               "RecoverySeals",
               "Reply__RecoverySeals"
+            ],
+            [
+              32,
+              "Crossing",
+              "Reply__Crossing"
             ]
           ]
         }
@@ -4025,6 +4225,18 @@
           "fields": {
             "unnamed_fields": [
               "Option<Being>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Crossing",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Open<Crossing>>"
             ]
           }
         }
@@ -4415,6 +4627,10 @@
               [
                 "CreateInvited",
                 "u64"
+              ],
+              [
+                "Crossed",
+                "u64"
               ]
             ]
           }
@@ -4682,8 +4898,8 @@
                 "Ownership"
               ],
               [
-                "home/",
-                "Home"
+                "crossing/",
+                "Open<Crossing>"
               ],
               [
                 "departed/",

@@ -13,4 +13,5 @@ halo-queue = { path = "../../lib/halo-queue" }
 # `#[derive(Described)]`: each op and query told to agents with an example
 program = { path = "../../sdk/program" }
 serde = { workspace = true }
+serde_json = { workspace = true }
 store = { path = "../../sdk/store" }

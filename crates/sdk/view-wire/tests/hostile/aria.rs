@@ -488,6 +488,7 @@ fn sanitize_refuses_a_sheet_the_host_cannot_present() {
         detents: detents.to_vec(),
         on_dismiss: None,
         child: Box::new(child),
+        docks_below: Some(480.),
     };
     let sheet = |detents: &[f32], child: Node| named("picker", detents, child);
     let leaf = || {
@@ -590,6 +591,7 @@ fn sanitize_refuses_a_root_shape_inside_a_tooltip() {
             detents: vec![1.0],
             on_dismiss: None,
             child: Box::new(leaf(None)),
+            docks_below: None,
         })),
         Err(Refused::Invalid("a sheet inside a tooltip"))
     );

@@ -89,7 +89,7 @@ fn the_agents_text_is_put_as_a_part_and_an_egress_request_names_it_as_its_body()
         panic!("pods is asked over http");
     };
     assert_eq!(
-        (head.method, head.target.as_str()),
+        (head.method.clone(), head.target.as_str()),
         (http::Method::Post, "/v1/pods")
     );
     assert_eq!(*body, [id]);

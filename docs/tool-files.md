@@ -169,14 +169,22 @@ and one no node has claimed is refused once no placed node would take it.
 
 ```toml
 [[step]]
-workspace = { labels = ["host=build-1"] }   # optional: workspace = {}
+workspace = { node = "$node" }        # a node's key; or labels = ["host=build-1"], or {} for any
 tool = "read"                         # a tool the node's workspace placement answers
 body = { path = "$path", offset = "$offset" }   # the tool's arguments
 as = "read"
 ```
 
-Its labels are filled in as a body's strings are (`labels = ["$where"]`, `labels = ["host=$host"]`),
-and each must come out a string; an absent optional input in a label fails the call, naming it.
+Its labels and node are filled in as a body's strings are (`labels = ["$where"]`,
+`labels = ["host=$host"]`), and each must come out a string; an absent optional input in a label
+fails the call, naming it, and one that is the whole `node` names none. A file or a command is on the
+node it was made on alone, so tools that go on where another left off name the same node: written in
+the tool file, that node is the one its agent works on. `stop` needs none: it goes to the node the
+command it names runs on.
+
+A `bash` step with `background = true` streams whether or not it says so when it is the last: the
+conversation hears a note whose `started` names the command's `id`, `node`, `pid` and `log`, the file
+its output goes to, and then its end. Such a command sends no op as its agent.
 
 It answers as a service step does: whole (an HTTP response read the same way, images and `keep`
 included), or with `stream = true` on the last step as a service stream, its events taken from

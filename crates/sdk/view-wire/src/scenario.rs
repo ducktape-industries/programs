@@ -6,13 +6,10 @@ use serde_json::Value;
 
 use crate::methods::{self, Method};
 
-pub const ALL: &[(&str, &str)] = &[
-    ("slot-close", include_str!("../scenarios/slot-close.txt")),
-    (
-        "slot-close-showing",
-        include_str!("../scenarios/slot-close-showing.txt"),
-    ),
-];
+pub const ALL: &[(&str, &str)] = &[(
+    "slot-close-showing",
+    include_str!("../scenarios/slot-close-showing.txt"),
+)];
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Scenario {
@@ -119,12 +116,6 @@ impl Windows for () {}
 impl Windows for String {}
 impl Windows for methods::SlotItem {}
 
-impl Windows for methods::SlotOpened {
-    fn renumber(&mut self, number: &dyn Fn(u32) -> u32) {
-        self.window = number(self.window);
-    }
-}
-
 impl Windows for methods::SlotShowing {
     fn renumber(&mut self, number: &dyn Fn(u32) -> u32) {
         self.window = number(self.window);
@@ -183,7 +174,6 @@ macro_rules! kinds {
 
 kinds! {
     methods::WatchSlotWindows => Feed::State,
-    methods::WatchSlotOpened => Feed::Each,
     methods::WatchSlotShowing => Feed::Each,
     methods::CloseSlotItem => Feed::Asked,
     methods::HostShowing => Feed::Asked,
@@ -392,8 +382,7 @@ mod tests {
     fn every_kind_a_scenario_records_is_one_a_host_of_this_wire_answers() {
         for scenario in all().expect("every scenario reads") {
             for (seat, kinds) in &scenario.methods {
-                let answered =
-                    |kind: &str| methods::ALL.contains(&kind) && !methods::RETIRED.contains(&kind);
+                let answered = |kind: &str| methods::ALL.contains(&kind);
                 let unanswered: Vec<&String> =
                     kinds.iter().filter(|kind| !answered(kind)).collect();
                 assert!(
@@ -438,7 +427,7 @@ mod tests {
         let unopened = format!("level 1\nmethods w2p0 []\n{}", &opened[8..]);
         assert!(refused(&unopened).contains("which no input opens"));
         assert!(
-            refused("level 1\nslot -> slot.opened null").starts_with("t:2: `slot` names no pane")
+            refused("level 1\nslot -> slot.showing null").starts_with("t:2: `slot` names no pane")
         );
         let ask = format!("{opened}slot <- slot.close {{\"program\":\"a\",\"item\":\"b\"}}");
         assert!(refused(&ask).contains("is an ask"));
@@ -458,7 +447,7 @@ mod tests {
         let hosted = windows
             .item(&item, &|window| window + 40)
             .expect("it encodes");
-        let read: methods::SlotWindows = methods::decode(&hosted).expect("it decodes");
+        let read: methods::SlotWindows = crate::decode(&hosted).expect("it decodes");
         assert_eq!(
             (read.here, read.front, read.windows[0].window),
             (41, Some(42), 42)

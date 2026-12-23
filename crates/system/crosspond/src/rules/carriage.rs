@@ -18,7 +18,7 @@ use crate::state::{
     WRITTEN_AT, WROTE, Wrote, written_now,
 };
 use crate::{
-    Asking, Carriage, Carried, Carrying, Header, LinkId, Relay, StateProof, Stood, Version, Way,
+    Carriage, Carried, Carrying, LinkId, Place, Relay, Row, Rows, Stood, Version, Way,
     is_protocol_role,
 };
 use abi::BlobId;
@@ -183,26 +183,15 @@ pub(crate) fn spoken(ctx: &ExecCtx, role: String) -> Result<(), Error> {
     Ok(())
 }
 
-pub(crate) struct Hearing {
-    pub(crate) link: LinkId,
-    pub(crate) role: String,
-    pub(crate) versions: Vec<Version>,
-    pub(crate) height: u64,
-    pub(crate) header: Option<Header>,
-    pub(crate) proof: StateProof,
-}
-
-pub(crate) fn heard(ctx: &ExecCtx, hearing: Hearing) -> Result<(), Error> {
-    let Hearing {
-        link,
-        role,
-        versions,
-        height,
-        header,
-        proof,
-    } = hearing;
-    protocol_role(&role)?;
-    let key = (link, role);
+pub(super) fn heard(
+    ctx: &ExecCtx,
+    link: LinkId,
+    role: &str,
+    height: u64,
+    versions: Vec<Version>,
+) -> Result<(), Error> {
+    protocol_role(role)?;
+    let key = (link, role.to_owned());
     let ported = PORTS
         .get(ctx, &key.1)?
         .is_some_and(|links| links.contains(&link));
@@ -210,23 +199,17 @@ pub(crate) fn heard(ctx: &ExecCtx, hearing: Hearing) -> Result<(), Error> {
     let hears = ported || HEARING.has(ctx, &key) || held.is_some();
     if !hears {
         return Err(wrong_state(format!(
-            "this network hears no {} from link {link}: it keeps what a link speaks only for a role it ports to that link, asks it for with Learn or already keeps",
-            key.1
+            "this network hears no {role} from link {link}: it keeps what a link speaks only for a role it ports to that link, asks it for with Learn or already keeps"
         )));
     }
     if let Some(newer) = held.as_ref().filter(|held| held.height > height) {
         return Err(stale(format!(
-            "link {link} proved what it speaks in {} at height {}, past height {height}",
-            key.1, newer.height
+            "link {link} proved what it speaks in {role} at height {}, past height {height}",
+            newer.height
         )));
     }
-    let mut row = open_link(ctx, link)?;
-    peer_of(link, &row)?;
-    let root = proving_root(ctx, link, &mut row, height, header.as_ref())?;
-    light::spoken(&root, &key.1, &versions, &proof)?;
-    put_link(ctx, link, &row)?;
     let before = held.map(|held| held.versions).unwrap_or_default();
-    super::learning::heard_versions(ctx, link, &key.1, &before, &versions);
+    super::learning::heard_versions(ctx, link, role, &before, &versions);
     HEARING.remove(ctx, &key);
     UNSPOKEN.remove(ctx, &key);
     HEARD.put(ctx, &key, &Heard { height, versions });
@@ -354,45 +337,53 @@ pub(crate) fn claim(ctx: &ExecCtx, request: u64) -> Result<(), Error> {
     Ok(())
 }
 
-pub(crate) fn serve(
-    ctx: &ExecCtx,
-    link: LinkId,
-    fetcher: Vec<u8>,
-    asking: Asking,
-) -> Result<(), Error> {
+pub(crate) fn serve(ctx: &ExecCtx, link: LinkId, fetcher: &[u8], asked: Rows) -> Result<(), Error> {
     our_halo(ctx)?;
-    let Asking {
-        request,
-        carriage: asked,
-        height,
-        header,
-        proof,
-    } = asking;
     if fetcher.is_empty() {
         return Err(unauthorized(
             "a relayed stream names no opener: a request is served only on the stream its claiming halo opened",
         ));
     }
+    let Rows {
+        height,
+        header,
+        rows,
+    } = asked;
     let mut row = open_link(ctx, link)?;
     let peer = peer_of(link, &row)?;
-    if asked.link != peer {
-        return Err(invalid(format!(
-            "request {request} asks over link {} of the other network, not over link {peer}, the other end of link {link}",
-            asked.link
-        )));
-    }
-    let claimed_by_fetcher = asked.state
-        == Carrying::Claimed {
-            key: fetcher.clone(),
+    let root = proving_root(ctx, link, &mut row, height, header.as_ref())?;
+    for Row { key, value, proof } in rows {
+        let Some(place @ Place::Carriage { request }) = Place::of(&key) else {
+            continue;
         };
+        light::held(&root, &key, &value, &proof, &place)?;
+        let asked: Carriage = super::proven::read(&place, &value)?;
+        if asked.link != peer {
+            return Err(invalid(format!(
+                "request {request} asks over link {} of the other network, not over link {peer}, the other end of link {link}",
+                asked.link
+            )));
+        }
+        served(ctx, link, fetcher, request, &asked)?;
+    }
+    put_link(ctx, link, &row)
+}
+
+fn served(
+    ctx: &ExecCtx,
+    link: LinkId,
+    fetcher: &[u8],
+    request: u64,
+    asked: &Carriage,
+) -> Result<(), Error> {
+    let claimed_by_fetcher =
+        matches!(&asked.state, Carrying::Claimed { key } if key.as_slice() == fetcher);
     if !claimed_by_fetcher {
         return Err(unauthorized(format!(
             "request {request} is {:?}, not claimed by the halo whose stream asks",
             asked.state
         )));
     }
-    let root = proving_root(ctx, link, &mut row, height, header.as_ref())?;
-    light::carriage(&root, request, &asked, &proof)?;
     let offered = OFFERS.get(ctx, &offer_key(link, &asked.port, &asked.blob))?;
     if offered != Some((asked.blob, asked.len)) {
         return Err(not_found(format!(
@@ -406,7 +397,6 @@ pub(crate) fn serve(
         )));
     }
     SERVED.insert(ctx, &(link, request));
-    put_link(ctx, link, &row)?;
     Ok(())
 }
 

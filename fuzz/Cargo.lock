@@ -5,7 +5,7 @@ version = 4
 [[package]]
 name = "abi"
 version = "0.1.0"
-source = "git+duck://duckpond-725bcad1/forge/core?rev=0bb3d42016ad9fd8f3d3207101ffb1aebc6e8543#0bb3d42016ad9fd8f3d3207101ffb1aebc6e8543"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=b4967d78a0473232375396fa2475af3ab4740518#b4967d78a0473232375396fa2475af3ab4740518"
 dependencies = [
  "borsh",
  "sha2",
@@ -71,7 +71,7 @@ checksum = "a1d084b0137aaa901caf9f1e8b21daa6aa24d41cd806e111335541eff9683bd6"
 [[package]]
 name = "blob"
 version = "0.1.0"
-source = "git+duck://duckpond-725bcad1/forge/core?rev=0bb3d42016ad9fd8f3d3207101ffb1aebc6e8543#0bb3d42016ad9fd8f3d3207101ffb1aebc6e8543"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=b4967d78a0473232375396fa2475af3ab4740518#b4967d78a0473232375396fa2475af3ab4740518"
 dependencies = [
  "abi",
  "borsh",
@@ -238,6 +238,7 @@ dependencies = [
 name = "describe"
 version = "0.1.0"
 dependencies = [
+ "abi",
  "borsh",
  "serde",
 ]
@@ -1300,6 +1301,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 
 [[package]]
+name = "view-abi"
+version = "0.1.0"
+
+[[package]]
 name = "view-gpui"
 version = "0.3.10"
 dependencies = [
@@ -1336,6 +1341,7 @@ dependencies = [
  "slotmap",
  "strum 0.28.0",
  "uuid",
+ "view-abi",
  "view-gpui",
 ]
 

@@ -341,6 +341,23 @@ fn a_service_step_that_streams_before_the_end_or_names_no_target_or_service_is_l
 }
 
 #[test]
+fn a_stream_whose_own_run_is_refused_wakes_its_conversation_with_why() {
+    let world = local(world());
+    let chain = &world.chain;
+    let thread = world.opened("m1", "build it", Some(WINDOW));
+    turn(
+        chain,
+        3,
+        &[("b1", "bash", json!({ "command": "cargo test" }))],
+    );
+    let streams = json_result(chain, thread, "b1");
+    assert_eq!(streams["streaming"], json!(true), "{streams}");
+    super::own_runs::runs_are_refused(chain);
+    let [woke]: [String; 1] = told(chain, thread).try_into().unwrap();
+    assert!(woke.contains(super::own_runs::WHY), "{woke}");
+}
+
+#[test]
 fn a_refused_stream_wakes_its_conversation_with_the_services_refusal() {
     let world = local(world());
     let chain = &world.chain;
@@ -1130,6 +1147,85 @@ fn a_streamed_workspace_step_is_paced_by_its_every_and_wakes_with_the_end_worksp
     assert!(woke.contains(r#""stdout":"ok""#), "{woke}");
 }
 
+const LOOK: &str = r#"name = "look"
+description = "Read the hosts of one computer."
+
+[input]
+node = { type = "string", description = "the computer's node" }
+
+[[step]]
+workspace = { node = "$node" }
+tool = "read"
+body = { path = "/etc/hosts" }
+as = "read"
+"#;
+
+#[test]
+fn a_workspace_step_that_names_a_node_runs_there_or_says_that_node_takes_none() {
+    let world = workspaced(world());
+    let chain = &world.chain;
+    commit(chain, ADA, "/home/Scout/tools/look.toml", LOOK);
+    let thread = world.opened("m1", "look there", Some(WINDOW));
+    let (here, other) = (abi::hex(&WORKSPACE_NODE), abi::hex(&[6; 32]));
+    let calls = [
+        ("o1", "look", json!({ "node": other })),
+        ("h1", "look", json!({ "node": here })),
+    ];
+    turn(chain, 3, &calls);
+    chain.at(5, 0);
+    let refused = refusal(chain, thread, "o1");
+    assert!(
+        refused.contains(&format!("node {other} does not run")),
+        "{refused}"
+    );
+    assert_eq!(handed_row(chain).node, WORKSPACE_NODE);
+}
+
+const LATER: &str = r#"name = "later"
+description = "Start a command and go on."
+
+[input]
+command = { type = "string", description = "the shell text" }
+
+[[step]]
+workspace = { labels = ["host=shell"] }
+tool = "bash"
+body = { command = "$command", background = true }
+"#;
+
+#[test]
+fn a_background_command_wakes_its_conversation_where_it_starts_and_once_it_ends() {
+    let world = workspaced(world());
+    let chain = &world.chain;
+    let labelled = LATER.replace("host=shell", WORKSPACE_LABEL);
+    commit(chain, ADA, "/home/Scout/tools/later.toml", &labelled);
+    let thread = world.opened("m1", "build it", Some(WINDOW));
+    turn(chain, 3, &[("b1", "later", json!({ "command": "make" }))]);
+    let streams = json_result(chain, thread, "b1");
+    assert_eq!(streams["streaming"], json!(true), "{streams}");
+    chain.at(5, 1000);
+    chain.at(6, 2000);
+    chain.at(7, 3000);
+    let row = handed_row(chain);
+    let said = |seq: u64, data: &str| {
+        workspace::Op::Events(vec![workspace::Event {
+            id: row.id,
+            seq,
+            data: data.as_bytes().to_vec(),
+        }])
+    };
+    let note = "event: note\ndata: {\"started\": {\"id\": 1, \"log\": \"/w/1.log\"}}";
+    as_workspace(chain, &said(0, note));
+    let started = told(chain, thread);
+    assert_eq!(started.len(), 1, "{started:?}");
+    assert!(started[0].contains("/w/1.log"), "{started:?}");
+    as_workspace(chain, &said(1, "event: ended\ndata: {\"exit_code\": 0}"));
+    let woke = told(chain, thread);
+    assert_eq!(woke.len(), 2, "{woke:?}");
+    let ended = "harness call tool=later call=b1 about=\"workspace bash\" ended\n";
+    assert!(woke[1].starts_with(ended), "{woke:?}");
+}
+
 #[test]
 fn a_streamed_workspace_step_a_swap_cut_off_hears_an_end_that_sends_no_beat() {
     let world = workspaced(super::stranded::listed_world());
@@ -1272,7 +1368,7 @@ fn a_compute_step_hands_its_run_as_the_agent_to_its_node_and_wakes_with_its_note
     let note = compute::Event {
         id: 1,
         seq: 0,
-        data: compute::event("note", r#"{"line":"run 1 is running"}"#),
+        data: compute::stream::event(compute::stream::NOTE, r#"{"line":"run 1 is running"}"#),
     };
     as_compute(chain, &compute::Op::Events(vec![note]));
     let kept = compute::KeptFiles {

@@ -109,6 +109,7 @@ struct Registry {
     schemas: crate::schema::Schemas,
     asked_hosted: bool,
     unknown: std::collections::BTreeSet<String>,
+    misread: std::collections::BTreeSet<String>,
     stands_no_question: bool,
 }
 
@@ -230,7 +231,14 @@ impl Host {
                 Either::Right(response)
             }
         };
-        async move { D::decode_reply(&answer.await?).map_err(malformed) }
+        let host = self.clone();
+        async move { D::decode_reply(&answer.await?).map_err(|error| host.misread::<D>(error)) }
+    }
+    fn misread<D: Method>(&self, error: String) -> Error {
+        if D::TARGET.is_none() {
+            self.0.borrow_mut().misread.insert(D::KIND.to_owned());
+        }
+        malformed(error)
     }
     /// One question to a program, typed alone ([`program::Ask`]): the
     /// program's `program.query`, with the same bytes, answered with the
@@ -272,15 +280,21 @@ impl Host {
             async move { reply.await.map(::store::Page::into_parts) }
         })
     }
-    /// A subscription: an item per answer until the stream is dropped.
     pub fn subscribe<D: Method>(
         &self,
         request: D::Request,
-    ) -> impl Stream<Item = Result<D::Reply, Error>> + Unpin + 'static + use<D> {
+    ) -> impl Stream<Item = Result<D::Reply, Error>> + Unpin + 'static + use<D>
+    where
+        D::Reply: 'static,
+    {
         let subscription = self.raw_subscribe(D::KIND, &D::encode_request(&request));
         self.remember(subscription.id, &request);
-        subscription
-            .map(|answer| answer.and_then(|bytes| D::decode_reply(&bytes).map_err(malformed)))
+        let host = self.clone();
+        subscription.filter_map(move |answer| {
+            let read = answer
+                .and_then(|bytes| D::decode_item(&bytes).map_err(|error| host.misread::<D>(error)));
+            std::future::ready(read.transpose())
+        })
     }
     pub async fn landed<P: methods::Interface, T>(
         &self,
@@ -341,6 +355,16 @@ impl Host {
         let id = self.0.borrow_mut().ask(&kind, &payload);
         self.remember(id, &request);
     }
+    /// Leaves the host `op`, sent once as this view goes, in place of the one left before; `None`
+    /// takes it back (`op.farewell`). New code in this view's place takes it over. A host older than
+    /// it refuses it, and the view then goes without a word.
+    pub fn farewell<P: methods::Interface>(&self, op: Option<&P::Op>) {
+        let left = op.map(|op| methods::Call {
+            target: P::NAME.into(),
+            body: methods::encode(op),
+        });
+        self.notify::<methods::OpFarewell>(left);
+    }
     fn remember(&self, id: u64, request: &impl std::fmt::Debug) {
         if cfg!(not(target_arch = "wasm32")) {
             self.0
@@ -383,10 +407,8 @@ impl Host {
         let refused = registry
             .unknown
             .contains(<methods::HostMethods as Method>::KIND);
-        let wanted = !registry.unknown.is_empty()
-            && registry.hosted.is_none()
-            && !registry.asked_hosted
-            && !refused;
+        let lacking = !registry.unknown.is_empty() || !registry.misread.is_empty();
+        let wanted = lacking && registry.hosted.is_none() && !registry.asked_hosted && !refused;
         registry.asked_hosted |= wanted;
         wanted
     }
@@ -396,7 +418,18 @@ impl Host {
             Some(hosted) => hosted.level < crate::wire::WIRE_LEVEL && !hosted.has(kind),
             None => kind.as_str() == <methods::HostMethods as Method>::KIND,
         };
-        registry.unknown.iter().filter(unlisted).cloned().collect()
+        let older = registry
+            .hosted
+            .as_ref()
+            .is_some_and(|hosted| hosted.level < crate::wire::WIRE_LEVEL);
+        let misread = registry.misread.iter().filter(|_| older);
+        registry
+            .unknown
+            .iter()
+            .filter(unlisted)
+            .chain(misread)
+            .cloned()
+            .collect()
     }
     pub(crate) fn hosted_level(&self) -> Option<u32> {
         self.0.borrow().hosted.as_ref().map(|hosted| hosted.level)
@@ -559,11 +592,15 @@ impl Host {
         };
         if let Some(slot) = slot {
             let mut slot = slot.borrow_mut();
-            let unknown = answer
-                .as_ref()
-                .is_err_and(|refusal| refusal.code == methods::refusal::UNKNOWN_REQUEST);
-            if unknown {
-                self.0.borrow_mut().unknown.insert(slot.kind.clone());
+            let refused = answer.as_ref().err().map(|refusal| refusal.code.as_str());
+            match refused {
+                Some(methods::refusal::UNKNOWN_REQUEST) => {
+                    self.0.borrow_mut().unknown.insert(slot.kind.clone());
+                }
+                Some(methods::refusal::MALFORMED_REQUEST) => {
+                    self.0.borrow_mut().misread.insert(slot.kind.clone());
+                }
+                _ => {}
             }
             slot.answers.push_back(answer);
             slot.closed |= done;

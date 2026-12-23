@@ -41,6 +41,8 @@ describe = { path = "../describe", features = ["serde"] }
 # `Program`: the one trait a node method is addressed to.
 program = { path = "../program" }
 memchr = "2"
+# The module itself: its exports, and the wasm it may hold.
+view-abi = { path = "../view-abi" }
 # A node's variant name for a report (`Refused::At`), derive included.
 strum = { version = "0.28", features = ["derive"] }
 

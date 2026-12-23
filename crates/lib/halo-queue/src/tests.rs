@@ -1311,3 +1311,13 @@ fn a_queued_call_no_node_can_take_is_failed_and_then_none_is_assigned_it() {
     let gone = work(&chain, NODE, &claim).unwrap_err();
     assert_eq!(gone.code, code::NOT_FOUND);
 }
+
+#[test]
+fn an_event_reads_back_as_its_word_and_value_whoever_wrote_it() {
+    use crate::stream;
+    let ended = stream::event(stream::ENDED, "{\"run\":7}");
+    let said = (stream::ENDED.to_owned(), "{\"run\":7}".to_owned());
+    assert_eq!(stream::read(&ended), said);
+    let theirs = stream::read(b"data:one\ndata: two\nid: 4\n");
+    assert_eq!(theirs, ("message".to_owned(), "one\ntwo".to_owned()));
+}

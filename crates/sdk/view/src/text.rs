@@ -161,6 +161,40 @@ impl TextField {
         Self(Rc::new(RefCell::new(self.0.borrow().clone())))
     }
 
+    /// The same words bound to nothing and with no place in them: no caret and no count, so what is
+    /// kept of a field changes only as its words do.
+    pub fn still(&self) -> Self {
+        let state = self.0.borrow();
+        let still = State {
+            text: state.text.clone(),
+            cursor: TextRange::caret(0),
+            tokens: state.tokens.clone(),
+            preedit: None,
+            generation: 0,
+            revision: 0,
+            marks: state.marks.clone(),
+            conceal: Vec::new(),
+        };
+        Self(Rc::new(RefCell::new(still)))
+    }
+
+    /// A field of its own holding these words, whatever document they were kept from.
+    pub fn fresh(&self) -> Self {
+        let state = self.0.borrow();
+        let mut fresh = Self::default();
+        fresh.reset_with(
+            state.text.clone(),
+            state.tokens.clone(),
+            state.marks.clone(),
+        );
+        fresh
+    }
+
+    /// Whether anyone has written in the field since it was made.
+    pub fn is_typed(&self) -> bool {
+        self.0.borrow().revision > 0
+    }
+
     /// A new document in the field: `text`, caret at its end, no tokens.
     pub fn reset(&mut self, text: impl Into<String>) {
         self.reset_with_tokens(text, Vec::new());

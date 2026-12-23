@@ -66,6 +66,7 @@ pub enum PeerPath {
 pub struct PeerObservation {
     pub status: PeerStatus,
     pub local: bool,
+    #[serde(default)]
     pub paths: Option<Vec<PeerPath>>,
 }
 

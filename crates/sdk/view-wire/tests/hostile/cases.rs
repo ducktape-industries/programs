@@ -8,7 +8,8 @@ const FIELD_REFUSALS: [&str; 5] = [
     "field claims a key the engine owns",
 ];
 
-const SHAPE_REFUSALS: [&str; 6] = [
+const SHAPE_REFUSALS: [&str; 7] = [
+    "a sheet docks below a finite width",
     "a sheet has at most eight detents",
     "a sheet detent is a fraction of the body",
     "sheet detents ascend",

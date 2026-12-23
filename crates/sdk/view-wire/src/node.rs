@@ -157,7 +157,12 @@ pub struct SvgTransformation {
 /// node's variant name, for a report, is `<&str>::from(&node)`.
 #[derive(Clone, Debug, PartialEq, Deserialize, strum::IntoStaticStr, strum::EnumDiscriminants)]
 #[serde(remote = "Self")]
-#[strum_discriminants(vis(pub(crate)))]
+#[strum_discriminants(
+    name(NodeKind),
+    vis(pub),
+    derive(strum::IntoStaticStr, strum::VariantArray),
+    doc = "A [`Node`]'s variant, as [`Hosted::draws`](crate::methods::Hosted::draws) asks of one."
+)]
 pub enum Node {
     /// One native GPUI paragraph with optional interactive byte ranges.
     RichText {
@@ -344,8 +349,8 @@ pub enum Node {
         on_dismiss: Option<u32>,
         children: Vec<Node>,
     },
-    /// A panel over a scrim, holding one child the view owns. Under a
-    /// Compact body (`design::width::COMPACT_BELOW`) the host docks it to
+    /// A panel over a scrim, holding one child the view owns. In a body
+    /// narrower than `docks_below`, in the view's own pixels, the host docks it to
     /// the bottom edge, opened at the first of `detents` (fractions of the
     /// body's height, ascending, each in `0..=1`), dragged between them and
     /// down to dismiss; with no `detents` the panel is as tall as its child
@@ -363,6 +368,8 @@ pub enum Node {
         detents: Vec<f32>,
         on_dismiss: Option<u32>,
         child: Box<Node>,
+        #[serde(default)]
+        docks_below: Option<f32>,
     },
     /// Bounded geometry painted by the host, in widget-local coordinates.
     Canvas {
@@ -585,6 +592,23 @@ pub enum RemoteMedia {
     /// call already up is on (else the system's own), and one whose `output`
     /// turns to `None` moves them all to the system's own.
     Audio { output: Option<String> },
+}
+
+impl NodeKind {
+    pub const ALL: &[NodeKind] = <NodeKind as strum::VariantArray>::VARIANTS;
+
+    pub fn listed(self) -> String {
+        format!("node/{}", <&str>::from(self))
+    }
+
+    pub(crate) fn since(self) -> u32 {
+        match self {
+            Self::Screen => 16,
+            Self::Video => 32,
+            Self::Embed => 46,
+            _ => 0,
+        }
+    }
 }
 
 mod impls;

@@ -8,13 +8,35 @@ use gitcore::{Hash, Oid};
 use identity_contract::Profile;
 use identity_contract::mock::Profiles as _;
 use notifications_contract::{Notice, Reason, Strength};
+use program::{Error, ExecCtx, Program, QueryCtx, invalid};
 
 const SEAT: &str = "notices";
 
+struct Broken;
+
+impl Program for Broken {
+    const NAME: &'static str = SEAT;
+    type Op = notifications_contract::Op;
+    type Query = notifications_contract::Query;
+    type Reply = notifications_contract::Reply;
+
+    fn execute(_: &ExecCtx, _: Self::Op) -> Result<(), Error> {
+        Err(invalid("this program takes no report"))
+    }
+
+    fn query(_: &QueryCtx, _: Self::Query) -> Result<Self::Reply, Error> {
+        Err(invalid("this program answers nothing"))
+    }
+}
+
 fn rig() -> Rig {
+    seating::<attribution::Attribution>()
+}
+
+fn seating<P: Program>() -> Rig {
     let roles = MockHost::roles_with(notifications_contract::ROLE, SEAT);
     let mut sandbox = MemorySandbox::with_roles(roles);
-    sandbox.chain.seat::<attribution::Attribution>(SEAT);
+    sandbox.chain.seat::<P>(SEAT);
     let reviewer = Profile {
         number: 2,
         name: "Reviewer".into(),
@@ -114,6 +136,21 @@ fn a_change_in_an_accounts_space_opens_and_closes_with_no_notice_held_for_it() {
         n,
     };
     rig.execute(&close).unwrap();
+}
+
+#[test]
+fn a_program_at_the_role_that_refuses_every_question_stops_no_change() {
+    let mut rig = seating::<Broken>();
+    let mut story = Story::pushed(&mut rig);
+    let n = opened(&mut rig, &story.open("Feature"));
+    reviewed(&mut rig, &story, Verdict::Approve);
+    story.push_follow_up(&mut rig, "follow-up.txt", b"follow-up\n");
+    assert_eq!(walked(&mut rig), None);
+    rig.execute(&Op::ChangeClose {
+        repo: REPO.into(),
+        n,
+    })
+    .unwrap();
 }
 
 fn walked(rig: &mut Rig) -> Option<Vec<u8>> {

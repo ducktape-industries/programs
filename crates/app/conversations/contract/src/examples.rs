@@ -293,6 +293,10 @@ pub(crate) fn register_members() -> Op {
     }
 }
 
+pub(crate) fn register_written() -> Op {
+    Op::RegisterWritten { written: 81 }
+}
+
 pub(crate) fn register_naming() -> Op {
     Op::RegisterNaming {
         naming: Tags {
@@ -473,6 +477,12 @@ pub(crate) fn reread() -> Query {
 
 pub(crate) fn by_id() -> Query {
     Query::MessageById {
+        message_id: "design-1".into(),
+    }
+}
+
+pub(crate) fn refused() -> Query {
+    Query::Refused {
         message_id: "design-1".into(),
     }
 }

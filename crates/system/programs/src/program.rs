@@ -2,7 +2,7 @@
 //! query, each handed to its rule.
 
 use ::program::tools::Tools;
-use ::program::{Error, ExecCtx, Program, QueryCtx, decoded};
+use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx, decoded};
 use abi::kernel;
 
 use crate::readers::Shown;
@@ -33,6 +33,10 @@ impl Program for Programs {
 
     fn init(ctx: &ExecCtx, params: &[u8]) -> Result<(), Error> {
         init(ctx, decoded::<Genesis>(PROGRAM, "Genesis", params)?);
+        Ok(())
+    }
+
+    fn reply(_ctx: &ExecCtx, _id: &MessageId, _awaits_answered: &Outcome) -> Result<(), Error> {
         Ok(())
     }
 

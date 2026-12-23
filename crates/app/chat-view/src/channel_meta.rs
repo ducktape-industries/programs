@@ -22,7 +22,7 @@ impl Text {
             Self::Instructions => &details.rules_draft,
         }
     }
-    fn draft_mut(self, details: &mut crate::Details) -> &mut TextField {
+    pub(crate) fn draft_mut(self, details: &mut crate::Details) -> &mut TextField {
         match self {
             Self::Description => &mut details.description_draft,
             Self::Instructions => &mut details.rules_draft,
@@ -51,6 +51,7 @@ impl Chat {
             return;
         }
         let channel_id = self.room_id();
+        let name = self.unsaved_name(text);
         let key = text.key().to_owned();
         let op = match clear {
             true => chat_contract::Op::RemoveChannelMeta {
@@ -70,14 +71,16 @@ impl Chat {
         self.notice.clear();
         let submit = cx.host().ask::<Submit<chat_contract::Contract>>(op);
         cx.land(submit, move |chat, result, cx| {
+            if design::failure(&result).is_none() {
+                chat.unsaved.saved(&name, &draft);
+            }
             let same_room = chat.room_id() == channel_id;
             if let Some(details) = chat.details.as_mut().filter(|_| same_room) {
                 details.metadata_pending = false;
-                let cleared = clear
-                    && design::failure(&result).is_none()
-                    && text.draft(details).text() == draft;
-                if cleared {
-                    text.draft_mut(details).reset("");
+                let is_as_sent = text.draft(details).text() == draft;
+                if is_as_sent & design::failure(&result).is_none() {
+                    let stands = if clear { String::new() } else { draft };
+                    *text.draft_mut(details) = TextField::new(stands);
                 }
             }
             match design::failure(&result) {

@@ -210,11 +210,11 @@
               ],
               [
                 "letters",
-                "Reads<Letter>"
+                "Reads<Open<Letter>>"
               ],
               [
                 "token",
-                "Sealed<Token>"
+                "Sealed<Open<Token>>"
               ]
             ]
           }
@@ -405,7 +405,7 @@
               ],
               [
                 "sealed",
-                "Sealed<Enrollment>"
+                "Sealed<Open<Enrollment>>"
               ]
             ]
           }
@@ -493,6 +493,71 @@
       }
     ],
     [
+      "Open<Enrollment>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<Letter>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<Registration>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<Routed>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<Token>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Option<Authority>",
       {
         "enum": {
@@ -507,6 +572,46 @@
               1,
               "Some",
               "Authority"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Open<Registration>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Open<Registration>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Open<Routed>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Open<Routed>"
             ]
           ]
         }
@@ -803,6 +908,11 @@
               5,
               "Routed",
               "Query__Routed"
+            ],
+            [
+              6,
+              "Registered",
+              "Query__Registered"
             ]
           ]
         }
@@ -832,6 +942,25 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Query__Registered",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "key",
+                "Vec<u8>"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -886,7 +1015,7 @@
       }
     ],
     [
-      "Reads<Letter>",
+      "Reads<Open<Letter>>",
       {
         "struct": {
           "fields": {
@@ -897,7 +1026,7 @@
               ],
               [
                 "reads",
-                "[Letter; 0]"
+                "[Open<Letter>; 0]"
               ]
             ]
           }
@@ -1003,6 +1132,11 @@
               4,
               "Routed",
               "Reply__Routed"
+            ],
+            [
+              5,
+              "Registered",
+              "Reply__Registered"
             ]
           ]
         }
@@ -1027,6 +1161,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<Device>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Registered",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Open<Registration>>"
             ]
           }
         }
@@ -1062,7 +1208,7 @@
         "struct": {
           "fields": {
             "unnamed_fields": [
-              "Option<Routed>"
+              "Option<Open<Routed>>"
             ]
           }
         }
@@ -1211,7 +1357,7 @@
       }
     ],
     [
-      "Sealed<Enrollment>",
+      "Sealed<Open<Enrollment>>",
       {
         "struct": {
           "fields": {
@@ -1222,7 +1368,7 @@
               ],
               [
                 "holds",
-                "[Enrollment; 0]"
+                "[Open<Enrollment>; 0]"
               ]
             ]
           }
@@ -1230,7 +1376,7 @@
       }
     ],
     [
-      "Sealed<Token>",
+      "Sealed<Open<Token>>",
       {
         "struct": {
           "fields": {
@@ -1241,7 +1387,7 @@
               ],
               [
                 "holds",
-                "[Token; 0]"
+                "[Open<Token>; 0]"
               ]
             ]
           }
@@ -1510,10 +1656,10 @@
       }
     ],
     [
-      "[Enrollment; 0]",
+      "[Open<Enrollment>; 0]",
       {
         "sequence": {
-          "elements": "Enrollment",
+          "elements": "Open<Enrollment>",
           "length_range": {
             "end": 0,
             "start": 0
@@ -1523,10 +1669,10 @@
       }
     ],
     [
-      "[Letter; 0]",
+      "[Open<Letter>; 0]",
       {
         "sequence": {
-          "elements": "Letter",
+          "elements": "Open<Letter>",
           "length_range": {
             "end": 0,
             "start": 0
@@ -1536,10 +1682,10 @@
       }
     ],
     [
-      "[Token; 0]",
+      "[Open<Token>; 0]",
       {
         "sequence": {
-          "elements": "Token",
+          "elements": "Open<Token>",
           "length_range": {
             "end": 0,
             "start": 0

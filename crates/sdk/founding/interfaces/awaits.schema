@@ -8,6 +8,17 @@
       }
     ],
     [
+      "(u64, Vec<u64>)",
+      {
+        "tuple": {
+          "elements": [
+            "u64",
+            "Vec<u64>"
+          ]
+        }
+      }
+    ],
+    [
       "Op",
       {
         "enum": {
@@ -22,6 +33,11 @@
               3,
               "Migrate",
               "Op__Migrate"
+            ],
+            [
+              4,
+              "Stopped",
+              "Op__Stopped"
             ]
           ]
         }
@@ -63,6 +79,21 @@
               [
                 "answer",
                 "Result<Vec<u8>, Refusal>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Stopped",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
               ]
             ]
           }
@@ -325,6 +356,10 @@
               [
                 "o/",
                 "()"
+              ],
+              [
+                "unopened/",
+                "(u64, Vec<u64>)"
               ]
             ]
           }
@@ -367,6 +402,19 @@
       {
         "sequence": {
           "elements": "TicketRow",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<u64>",
+      {
+        "sequence": {
+          "elements": "u64",
           "length_range": {
             "end": 4294967295,
             "start": 0

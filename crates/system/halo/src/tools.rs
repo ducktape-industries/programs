@@ -54,7 +54,7 @@ impl Described for Ops {
         vec![
             op(
                 "Open",
-                "List name, 1 to 64 printable ASCII bytes not listed yet, at the next id, served and not pinned. An id is handed out once, in order from 0, and the 256 a lane byte holds are all there are.",
+                "List name, 1 to 64 printable ASCII bytes not listed yet, at the next id, served and not pinned. An id is handed out once, in order from 0; a lane opened after 254 has 255, which all such share, and is reached by its name.",
                 Op::Open {
                     name: lane(),
                     cap: Class::Member,
@@ -81,7 +81,7 @@ impl Described for Ops {
             ),
             op(
                 "Leave",
-                "Unlist the signing key with the slots on it and their terms, a page of slots at a time: while more remain it stays listed, and Leave again goes on. Once it is off the list, the account identity keeps for the key at halo's word stops acting, so the key signs nothing more.",
+                "Unlist the signing key with the slots on it and their terms, a page of slots at a time: it answers the slots it took away and whether more remain, and while more do the key stays listed and Leave again goes on. Once it is off the list, the account identity keeps for the key at halo's word stops acting, so the key signs nothing more.",
                 Op::Leave,
             ),
             op(
@@ -91,7 +91,7 @@ impl Described for Ops {
             ),
             op(
                 "Claim",
-                "Claim a node whose Register asks your account: you become its owner, who switches what it runs, the grants it takes and whether the chain places on it. Its slots stay. halo then has identity give the node's key an account of its own that halo manages, if the key never held one, so the node writes as that account. The node's owner may claim it again, which only gives the key its account. A refusal from identity never fails the claim.",
+                "Claim a node whose Register asks your account: you become its owner, who switches what it runs, the grants it takes and whether the chain places on it. Its slots stay. halo then has identity give the node's key an account of its own that halo manages, if the key never held one, so the node writes as that account. The node's owner may claim it again, which only gives the key its account. A refusal from identity never fails the claim: ask Writes for the account the node got, or why it got none.",
                 Op::Claim { node: node_key() },
             ),
             op(
@@ -146,7 +146,7 @@ impl Described for Ops {
             ),
             op(
                 "Allow",
-                "Name the grants a node takes, shell included: its owner only. A node takes the grants its owner allows that its computer can do; a slot whose code needs a grant its owner no longer allows is taken away.",
+                "Name the grants a node takes, shell included: its owner only. A node takes the grants its owner allows that its computer can do; a slot whose code needs a grant its owner no longer allows is taken away, and the answer names each one.",
                 Op::Allow {
                     node: node_key(),
                     grants: vec![Capability::Process, Capability::Workdir, Capability::Submit],
@@ -170,7 +170,7 @@ impl Described for Ops {
             ),
             op(
                 "Unlist",
-                "Unlist a node by its key with the slots on it and their terms, as Leave does, a page of slots at a time: while more remain it stays listed, and Unlist again goes on. Its owner or the validators' vote, so a node whose key is lost still leaves the list. Once it is off the list, its key's account stops acting.",
+                "Unlist a node by its key with the slots on it and their terms, as Leave does, a page of slots at a time: it answers the slots it took away and whether more remain, and while more do the node stays listed and Unlist again goes on. Its owner or the validators' vote, so a node whose key is lost still leaves the list. Once it is off the list, its key's account stops acting.",
                 Op::Unlist { node: node_key() },
             ),
             op(
@@ -318,6 +318,11 @@ impl Described for Queries {
                 "Coordinators",
                 "The coordinators the network's nodes meet at, each a node key and the host:port it takes halo links on over UDP, and the list's sequence, which goes up by one with each change and never goes back.",
                 Query::Coordinators,
+            ),
+            query(
+                "Writes",
+                "Whether a listed node can write to the chain: the account its key acts as, or why it acts as none, such as identity's refusal of the last Claim or an account that stopped; both null until its owner claims it, and null for an unlisted key.",
+                Query::Writes { key: node_key() },
             ),
         ]
     }

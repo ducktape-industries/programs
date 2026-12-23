@@ -17,6 +17,7 @@ impl Render for Quickchats {
         let touch = window.touch();
         let ladder = &design::ladder(touch);
         self.settle(cx);
+        view::unsent::Records::settle(self, cx);
         let body = match (touch, self.opened) {
             (false, _) => {
                 let list = (self.list(ladder, &theme, cx))

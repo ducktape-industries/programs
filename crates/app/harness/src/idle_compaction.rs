@@ -2,14 +2,13 @@
 //! cache expires, so the input that wakes it caches a summary instead of the whole context.
 use ::program::{Cause, Ctx, EntryId, Error, ExecCtx, QueryCtx};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use scheduler_contract::Schedule as _;
+use scheduler_contract::When;
 use store::{Map, Set};
 
 use crate::agents::thread;
-use crate::resume::wake;
 use crate::state::{ARMED, ASKED, CURRENT, STREAMING};
 use crate::usage::STARTS;
-use crate::{Asking, Context, ThreadRow};
+use crate::{Asking, Context, OwnRun, ThreadRow};
 
 const ANTHROPIC_CACHE_LIFETIME_MS: u64 = 60 * 60 * 1000;
 const OPENAI_CACHE_LIFETIME_MS: u64 = 30 * 60 * 1000;
@@ -86,8 +85,8 @@ pub(crate) async fn checked(ctx: &Ctx, id: u64) -> Result<(), Error> {
 }
 
 async fn book(ctx: &Ctx, id: u64, time: u64) {
-    let program = ctx.env().program.clone();
-    let Ok(entry) = ctx.schedule_at(time, &program, &wake(id)).await else {
+    let wake = OwnRun::Wake { thread: id };
+    let Ok(entry) = crate::own_runs::book(ctx, When::Time(time), wake).await else {
         return;
     };
     let check = IdleCheck {

@@ -21,6 +21,7 @@ describe = { path = "../../sdk/describe" }
 halo-queue = { path = "../../lib/halo-queue" }
 program = { path = "../../sdk/program" }
 store = { path = "../../sdk/store" }
+serde = { workspace = true }
 serde_json = { workspace = true }
 
 [dev-dependencies]

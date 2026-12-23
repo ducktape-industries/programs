@@ -13,8 +13,12 @@ hold up no other's; and of that account's runs, those whose body says `ahead` go
 oldest, since which of its own runs the rest wait on is the asker's to say. The node starts every
 run it is handed at once, the machine's OS shares its cores among them, and the run's log and out are kept in files
 under the folder it names. A stopped node holds at most its slot's runs and is handed nothing
-more; `lost` hands its runs again once it holds compute's placement no more. A network starts with no node running compute: a computer is
-attached when someone asks for it, as below.
+more; `lost` hands its runs again once it holds compute's placement no more. A run ends once, on the
+chain, and that end is what its asker hears: `cancel` ends it there and then, without waiting for a
+node that may answer no more, and leaves a row that asks the node to stop the run. The node follows
+those rows, also the ones written while it was away, stops the run, keeps nothing of it and takes
+the row away with `stopped`; `lost` takes away a gone node's. A network starts with no node running
+compute: a computer is attached when someone asks for it, as below.
 
 ## Attach a computer
 
@@ -94,9 +98,12 @@ id as the programs roster names it, the one this guide was read under.
 
 ## A run's body
 
-A run's body is JSON that compute's placed code reads on the node that claims the run and turns
-into the steps its halo runs (`process` `Steps`), so the halo knows nothing of it and a change to
-it ships as a Set of compute.
+A run's body is JSON, and compute's contract crate holds its one type, `Body`: a caller writes it
+with `written`, and compute reads it with `read` as it takes the run. A field compute does not know,
+or a value that is not what its field takes, is refused there by its name, so no run starts as less
+than its caller asked; an optional field may be left out or null. compute's placed code turns it into
+the steps its halo runs (`process` `Steps`), so the halo knows nothing of it. The body grows by an
+optional field, in a Set of compute that ships before any caller writes it.
 
 - `command` (texts, required) runs in `work`, or its `workdir` beneath `work`, with `toolchain`
   (a name the offer holds) and `env` (texts; a name is not empty and holds no `=` or NUL), then
@@ -111,10 +118,13 @@ it ships as a Set of compute.
   and the commits under it to that depth; without it, the commit's whole history, fetched
   through a git line the node keeps for every run, which only these steps see, so forge sends
   only what the line lacks and no command reads or writes it. A `target` (`{branch, commit,
-  depth?}`) is fetched the same way and `refs/remotes/origin/<branch>` names it. A commit is a
-  full lowercase hex id, a repo a name forge takes, a branch a name git takes that does not
-  begin with `-`, so no text of a body reaches git as an option. A commit forge lacks is filled
-  from the pack compute keeps for it at `/shared/compute/packs/<repo>/<commit>.pack`.
+  depth?}`) is fetched the same way and `refs/remotes/origin/<branch>` names it.
+  `refs/placed/commit` names the input's own commit: git tells a server only what a ref
+  reaches, so a command's own `git fetch` there brings what the checkout lacks and not the
+  whole repository again. A commit is a full lowercase hex id, a repo a name forge takes, a
+  branch a name git takes that does not begin with `-`, so no text of a body reaches git as an
+  option. A commit forge lacks ends the run failed, git's words in its log: forge alone holds
+  commits, so a run that makes one another run needs pushes it to forge.
 - `cache` (`{"line": text, "writes": true or false}`) names the build line the command sees at
   `CACHE`, one of the requester's own lines; without it the requester's own line, written. The line
   keeps the time each file of the last kept run's forge inputs came with, in its `times` folder, and
@@ -136,12 +146,24 @@ it ships as a Set of compute.
 - `keep.outputs` `files` (the default) commits each file of `out` under the run's keep folder's
   `out/`; `blobs`, or a `keep.kind`, puts each as a held blob of that kind (`output` unless
   named). The run's log is kept as `log` there.
-- A command that made commits lists each in `$OUT/commits` as `<repo> <commit> <path>`, `path`
-  its repository in `work` written from `/`. Once the command passes, a last step empties the
-  tree's `packs`, packs each against the repository's remote refs there, and compute keeps it at
-  `/shared/compute/packs/<repo>/<commit>.pack`; one it cannot pack is named in the log (`not
-  packed: …`). A run that does not pass keeps its `packs` under its own keep folder, so only
-  the pack step writes a shared pack.
+
+## What a run tells
+
+A run tells its caller events (`Told` in the contract crate), each a word and one JSON value on the
+`event:` and `data:` lines of a text/event-stream answer:
+
+- `alive` `{run, log?: {bytes, line}}`: a beat of a run handed out before compute stopped asking its
+  nodes for them. Nothing sends one now.
+- `note` `{line, accepted?: {run}, requeued?: {run, node, why}}`: a line for a person, and with
+  `accepted` the id to cancel the run by, or with `requeued` why it starts again.
+- `ended` `{run, outcome, exit_code, line, tail, kept, outputs}`, the last one: `outcome` is
+  `passed`, `failed`, `errored` or `cancelled`, `kept` `{path, snapshot}` says where its log and out
+  are, or is null when they were not kept, and `outputs` lists `{path, blob, size}` when they were
+  kept as blobs.
+- `refused` `{run, error}`, the last one of a run that never started.
+
+A reader passes over a word or a field it does not know, and takes an outcome it does not know as
+`errored`, so compute may add either in a Set of its own.
 
 Every run is asked of its halo as one `Steps` ask; a halo whose `process.takes` does not name
 `Steps` refuses it, and the run ends refused with the halo's words.
@@ -156,6 +178,7 @@ Every run is asked of its halo as one `Steps` ask; a halo whose `process.takes` 
   `compute` (harness's tool files).
 - `offer`: the node's owner.
 - `cancel`: the account the run is for, or the program it was asked through.
+- `stopped`: a node, of its own runs alone.
 - `events`, `end`, `kept_files`, `requeue`: the node the run is handed to, by its own
   key.
 - `at_once`: the node's owner.

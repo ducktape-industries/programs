@@ -483,6 +483,39 @@ fn a_fork_leaves_out_a_turn_whose_calls_have_not_all_come_back() {
     assert_eq!(thread_row(chain, fork).asking, Asking::Idle);
     assert_eq!(thread_row(chain, first).asking, Asking::Idle);
     assert!(called(chain).is_empty());
+    chain
+        .submit(signed(ADA), PROGRAM, &Op::Resume { thread: fork })
+        .unwrap();
+    let (request, _) = open_request(chain);
+    let sent = provider_body(chain, &request)["messages"].to_string();
+    assert!(
+        sent.contains("list the files"),
+        "the input the left-out turn answered is asked again: {sent}"
+    );
+}
+
+#[test]
+fn a_fork_of_a_conversation_whose_turn_ended_on_its_post_has_nothing_to_ask_again() {
+    let world = world();
+    let chain = &world.chain;
+    let first = world.opened("m1", "tell them", Some(WINDOW));
+    chain.at(3, 0);
+    let told = json!({ "at": room_at("general"), "text": "Told." });
+    model_says(
+        chain,
+        json!([tool_use("toolu_1", "post", told)]),
+        "tool_use",
+    );
+    chain.at(4, 0);
+    let_call_run(chain, "toolu_1");
+    chain.at(5, 0);
+    assert!(called(chain).is_empty(), "the turn ended on its post");
+    let fork = renewed(chain, ADA, &Op::ForkThread { agent: world.agent }).unwrap();
+    assert_eq!(frames(chain, fork), frames(chain, first));
+    chain
+        .submit(signed(ADA), PROGRAM, &Op::Resume { thread: fork })
+        .unwrap();
+    assert!(called(chain).is_empty());
 }
 
 #[test]

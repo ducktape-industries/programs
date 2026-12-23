@@ -29,14 +29,15 @@ pub const TOOLS: Part = part("tools", program::tools::SECTION);
 pub const FLUSHES: Part = part("flushes", "ducktape.flushes");
 pub const PROTOCOLS: Part = part("protocols", crosspond::SECTION);
 pub const RECORDS: Part = part("records", crosspond::RECORDS_SECTION);
+pub const DELIVERED: Part = part("delivered", crosspond::DELIVERED_SECTION);
 pub const CALLS: Part = part("calls", schema::CALLS_SECTION);
 pub const GUIDE: Part = part("guide", program::tools::GUIDE_SECTION);
 
 pub const REQUIRES: Part = part("requires", requires::SECTION);
 pub const TOOL_FILES: Part = part("tool-files", program::tools::FILES_SECTION);
 
-pub const PARTS: [Part; 9] = [
-    SCHEMA, TOOLS, FLUSHES, PROTOCOLS, RECORDS, CALLS, GUIDE, REQUIRES, TOOL_FILES,
+pub const PARTS: [Part; 10] = [
+    SCHEMA, TOOLS, FLUSHES, PROTOCOLS, RECORDS, DELIVERED, CALLS, GUIDE, REQUIRES, TOOL_FILES,
 ];
 
 pub type Written = Vec<(Part, Vec<u8>)>;
@@ -55,6 +56,9 @@ where
             FLUSHES => schema::flushes::<P>(),
             PROTOCOLS => some(crosspond::spoken::<P>()),
             RECORDS => some(crosspond::records::<P>()),
+            DELIVERED => {
+                crosspond::delivered::<P>().map_or_else(Vec::new, |shape| abi::encode(&shape))
+            }
             CALLS => abi::encode(&calls::<P>()?),
             GUIDE => guide.as_bytes().to_vec(),
             REQUIRES => requires::write(&requires::of::<P>()),
@@ -155,6 +159,9 @@ pub fn check(part: Part, bytes: &[u8]) -> Result<(), String> {
         RECORDS => abi::decode::<Records>(bytes)
             .map(drop)
             .map_err(|_| unread("roles and records")),
+        DELIVERED => BorshSchemaContainer::try_from_slice(bytes)
+            .map(drop)
+            .map_err(|_| unread("borsh schema")),
         CALLS => {
             let called =
                 abi::decode::<schema::Calls>(bytes).map_err(|_| unread("names and interfaces"))?;

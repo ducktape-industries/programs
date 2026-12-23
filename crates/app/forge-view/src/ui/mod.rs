@@ -495,6 +495,7 @@ pub(crate) fn pending(forge: &Forge, scope: &str, theme: &Theme) -> AnyElement {
                 design::failure(answer).unwrap_or_default(),
                 false,
             ),
+            Progress::Unanswered => (theme.surface_raised, words::UNANSWERED.to_owned(), false),
         };
         column = column.child(
             div()

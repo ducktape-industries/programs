@@ -8,7 +8,7 @@ use pages_contract::{
 };
 use view::Paged;
 use view::design;
-use view::methods::Submit;
+use view::methods::{Submit, Submitted};
 use view::prelude::*;
 use view::{Reading, TextField};
 
@@ -208,6 +208,14 @@ async fn frozen(host: Host, page: PageId, n: u64) -> Result<Vec<FrozenBlock>, Er
     .await
 }
 
+async fn seen(host: &Host, page: PageId, seq: u64) -> Result<bool, Error> {
+    match (host.ask::<Submit<pages_contract::Contract>>(Op::Seen { page, seq })).await? {
+        Submitted::Applied { .. } => Ok(true),
+        Submitted::InDoubt { .. } => Ok(false),
+        Submitted::Refused { refusal, .. } => Err(refusal),
+    }
+}
+
 async fn unseen(host: Host, account: u64, page: PageId) -> Result<Vec<Run>, Error> {
     let answered = host
         .query(pages_contract::ask::Unseen {
@@ -344,18 +352,20 @@ impl Pages {
         let host = cx.host();
         let work = async move {
             let unseen = unseen(host.clone(), me, page).await?;
-            if seq > 0 {
-                host.ask::<Submit<pages_contract::Contract>>(Op::Seen { page, seq })
-                    .await?;
-            }
-            Ok::<_, Error>(unseen)
+            let read = match seq > 0 {
+                true => seen(&host, page, seq).await,
+                false => Ok(true),
+            };
+            Ok::<_, Error>((unseen, read))
         };
         cx.land(work, move |view, answer, cx| {
-            match answer {
-                Ok(runs) => {
-                    view.history.unseen = runs.iter().map(|run| run.run).collect();
-                    view.read_through(page, seq);
-                }
+            let read = answer.and_then(|(runs, read)| {
+                view.history.unseen = runs.iter().map(|run| run.run).collect();
+                read
+            });
+            match read {
+                Ok(true) => view.read_through(page, seq),
+                Ok(false) => {}
                 Err(refusal) => cx.log_refused("the page's read cursor", &refusal),
             }
             cx.notify();
@@ -376,10 +386,7 @@ impl Pages {
             return;
         }
         let host = cx.host();
-        let work = async move {
-            host.ask::<Submit<pages_contract::Contract>>(Op::Seen { page, seq })
-                .await
-        };
+        let work = async move { seen(&host, page, seq).await };
         cx.land(work, |_, answer, cx| {
             if let Err(refusal) = answer {
                 cx.log_refused("the page's read cursor", &refusal);
@@ -529,9 +536,9 @@ impl Pages {
         let work = async move { host.ask::<Submit<pages_contract::Contract>>(op).await };
         cx.land(work, |view, answer, cx| {
             view.history.freezing = false;
-            match answer {
-                Ok(_) => view.history.note.reset(""),
-                Err(refusal) => view.note = Some(design::sentence(&refusal)),
+            match design::failure(&answer) {
+                None => view.history.note.reset(""),
+                Some(said) => view.note = Some(said),
             }
             cx.notify();
         })

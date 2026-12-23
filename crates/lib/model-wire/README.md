@@ -35,13 +35,8 @@ passed back: the placed code tells model the account was refused, and model mark
 hands the call to another ready account. A login's 401 refuses the access it was sent with, not the
 login: model marks the login lapsed only until its node holds a later access, and while the login is
 being renewed its calls wait for that.
-Every answer also carries harness's own words (`budget`): `x-harness-account`, the account that answered, by the name
-a `pinned` or `preferred` target gives it where the service names its accounts, else the provider's own id for it,
-and `x-harness-identity` where the gate names the login that answers under that account (a provider
-account id or a short label the gate's owner picks, never an email), so a swap behind a name shows.
-A gate that knows which accounts it serves names them all on every answer in `x-harness-pool`:
-the names `x-harness-account` gives them, one per login, comma-separated, empty when it serves none.
-harness then keeps login facts for those accounts only; an answer without it changes none.
+Every answer also names the account that gave it in `x-harness-account` (`budget::ACCOUNT`), by the name
+a `pinned` or `preferred` target gives it where the service names its accounts, else the provider's own id for it.
 What an account has used is model's to read from its provider (model `Usage`), never an answer
 header. A provider's own rate-limit windows are read here (`usage_windows`), every one its answer
 holds and none dropped: a window is named as model keeps it (`five_hour`, `seven_day`, else the
@@ -56,8 +51,8 @@ or rate-limit item its answer carries into `Window` (name, share, reset), keepin
 recognise under the provider's own name rather than dropping it, and its `refused` fills
 `Failure.limit` and `reset` from what the provider says was hit. Nothing past this crate names a
 provider's items: model stores each `Window` as it comes and the Models view draws every one.
-There is no version anywhere: the vocabulary changes with harness, and this crate's tests hold both
-sides to it.
+How the vocabulary grows, and what each side does with a word it was not built for, is
+`docs/harness-wire.md`'s to say; `tests/later.rs` holds both sides to it.
 
 ## The vocabulary
 

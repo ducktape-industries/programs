@@ -96,6 +96,7 @@ impl View for Conversation {
         // in hand from the first tick: a room read before any frame is sized by it
         self.layout.rem = window.rem_size().into();
 
+        self.follow_records(cx);
         for draft in self.drafts.values_mut() {
             draft.adopt_in_flight();
         }
@@ -132,7 +133,7 @@ impl Render for Conversation {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.layout.rem = window.rem_size().into();
         self.find_fresh();
-        self.retire_indexed();
+        self.retire_indexed(cx);
         self.seat_drafts(cx);
         self.settle_kept_drafts(cx);
         self.settle_keyboard(window);

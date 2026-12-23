@@ -78,7 +78,7 @@ fn summary(view: &Nodes, status: &NodeStatus, ladder: &Ladder, theme: &Theme) ->
         .voting
         .motions
         .ready()
-        .map(|motions| design::plural(motions.pending.len() as u64, "motion", "motions"));
+        .map(|motions| design::plural(motions.waiting.len() as u64, "motion", "motions"));
     let mut caption = vec![format!("block {}", design::grouped(status.height))];
     caption.extend(
         epoch

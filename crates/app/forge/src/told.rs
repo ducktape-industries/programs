@@ -4,7 +4,6 @@
 //! words each is read in.
 use std::collections::BTreeSet;
 
-use ::program::unexpected_reply;
 use ::program::{AccountNumber, Error, ExecCtx, Principal, ProgramId, QueryCtx, Reply};
 use identity_contract::CallsAccount as _;
 use notifications_contract::{
@@ -105,9 +104,9 @@ fn tell(
         program: ctx.env().program.clone(),
         object: object.clone(),
     };
-    let held = match ctx.query(seat, &notifications_contract::Query::Relations { source })? {
-        notifications_contract::Reply::Relations(held) => held,
-        other => return Err(unexpected_reply(seat, "Relations", &other)),
+    let answer = ctx.query(seat, &notifications_contract::Query::Relations { source });
+    let Ok(notifications_contract::Reply::Relations(held)) = answer else {
+        return Ok(());
     };
     let review = Reason::Defined(REVIEW.into());
     let holds: BTreeSet<AccountNumber> = (held.iter())

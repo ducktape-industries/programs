@@ -2,7 +2,7 @@
 //! snake_case name, an element by its index, an option and a one-field struct looked through.
 use borsh::schema::{BorshSchemaContainer, Declaration, Fields};
 
-use super::{At, Fault, Kind, kind, named, payload, spelled, spelled_all};
+use super::{At, Fault, Kind, kind, named, nullable, payload, spelled, spelled_all};
 
 pub fn declared_at(
     schema: &BorshSchemaContainer,
@@ -27,7 +27,7 @@ fn reach(
         return Ok(declaration.to_owned());
     };
     match kind(schema, declaration)? {
-        Kind::Option(inner) if kind(schema, inner)?.nullable() => {
+        Kind::Option(inner) if nullable(schema, inner)? => {
             if *step != "some" {
                 return Err(Fault::UnknownField {
                     at: at.render(),
@@ -37,7 +37,9 @@ fn reach(
             }
             reach(schema, inner, rest, &at.field("some"))
         }
-        Kind::Option(inner) => reach(schema, inner, steps, at),
+        Kind::Option(inner) | Kind::Open(inner) | Kind::Later(inner) => {
+            reach(schema, inner, steps, at)
+        }
         Kind::Struct(fields) => within(schema, fields, declaration, steps, at),
         Kind::Tuple(elements) => element(schema, elements, declaration, step, rest, at),
         Kind::Seq { elements, .. } => {

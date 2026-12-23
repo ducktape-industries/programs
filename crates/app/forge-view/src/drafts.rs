@@ -1,10 +1,19 @@
-//! What the reader wrote and no block has carried: change forms, reviews and replies under the
-//! account that wrote each and the thing it is for, a new repository under its account. A form put
-//! away while it is out stays until it is answered.
+//! What the reader wrote and no block has carried: change forms, reviews, replies and edited files
+//! under the account that wrote each and the thing it is for, each kept in the device's store until
+//! it is sent (`view::unsent`); a new repository under its account. A form put away while it is out
+//! stays until it is answered.
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 use view::prelude::*;
+use view::unsent::{Records, Writes};
 
-use crate::state::{ChangeForm, ChangeTab, Forge, NewRepo, RepoTab, change_key};
+use crate::editor::Edit;
+use crate::state::{
+    ChangeForm, ChangeTab, Forge, NewRepo, Pending, Progress, RepoTab, ReviewSession, Said,
+    change_key,
+};
+use crate::words;
 
 /// Who wrote a draft, in which repository, and about which change: none for a new one.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -14,7 +23,214 @@ pub(crate) struct DraftKey {
     pub change: Option<u64>,
 }
 
+/// A draft that goes out as one op.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Thing {
+    Form(DraftKey),
+    Review(DraftKey),
+    Reply(DraftKey),
+}
+
+impl Thing {
+    pub(crate) fn key(&self) -> &DraftKey {
+        match self {
+            Self::Form(key) | Self::Review(key) | Self::Reply(key) => key,
+        }
+    }
+
+    pub(crate) fn scope(&self) -> String {
+        let key = self.key();
+        let change = key.change.map(|n| change_key(&key.repo, n));
+        match (self, change) {
+            (Self::Reply(_), Some(change)) => format!("{change}/reply"),
+            (_, Some(change)) => change,
+            (_, None) => "changes".to_owned(),
+        }
+    }
+
+    fn name(&self) -> String {
+        let kind = match self {
+            Self::Form(_) => "form",
+            Self::Review(_) => "review",
+            Self::Reply(_) => "reply",
+        };
+        let DraftKey { repo, change, .. } = self.key();
+        let change = change.map_or_else(|| "new".to_owned(), |n| n.to_string());
+        format!("{kind}/{change}/{repo}")
+    }
+}
+
+/// A draft as its record holds it.
+#[derive(Serialize, Deserialize)]
+enum Written {
+    Form(DraftKey, ChangeForm),
+    Review(DraftKey, ReviewSession),
+    Reply(DraftKey, TextField),
+    Edit(Edit),
+}
+
+impl Written {
+    fn thing(&self) -> Option<Thing> {
+        match self {
+            Self::Form(key, _) => Some(Thing::Form(key.clone())),
+            Self::Review(key, _) => Some(Thing::Review(key.clone())),
+            Self::Reply(key, _) => Some(Thing::Reply(key.clone())),
+            Self::Edit(_) => None,
+        }
+    }
+
+    fn name(&self) -> String {
+        match (self, self.thing()) {
+            (Self::Edit(edit), _) => edit.name(),
+            (_, thing) => thing.map(|thing| thing.name()).unwrap_or_default(),
+        }
+    }
+
+    fn sending_as(&self) -> String {
+        match self {
+            Self::Form(_, form) => form.sending_as(),
+            Self::Review(..) => words::REVIEWING.to_owned(),
+            Self::Reply(..) => words::REPLYING.to_owned(),
+            Self::Edit(_) => String::new(),
+        }
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+struct Kept {
+    written: Written,
+    /// it went out, and no answer to it was heard
+    unanswered: bool,
+}
+
+impl Writes for Forge {
+    fn records(&mut self) -> &mut Records {
+        &mut self.records
+    }
+
+    fn writer(&self) -> Option<u64> {
+        self.my_account()
+    }
+
+    fn written(&self) -> BTreeMap<String, Vec<u8>> {
+        let by = self.my_account();
+        let forms = (self.forms.iter())
+            .filter(|(_, form)| form.is_written())
+            .map(|(key, form)| Written::Form(key.clone(), form.still()));
+        let reviews = (self.reviews.iter())
+            .filter(|(_, review)| review.is_written())
+            .map(|(key, review)| Written::Review(key.clone(), review.still()));
+        let replies = (self.replies.iter())
+            .filter(|(_, reply)| !reply.is_blank())
+            .map(|(key, reply)| Written::Reply(key.clone(), reply.still()));
+        let drafts = forms.chain(reviews).chain(replies);
+        let mine = drafts.filter(|draft| draft.thing().is_some_and(|thing| thing.key().by == by));
+        let edits = (self.editor.edits.iter())
+            .filter(|edit| (edit.by == by) & edit.is_written())
+            .map(|edit| Written::Edit(edit.still()));
+        mine.chain(edits)
+            .map(|written| {
+                let unanswered = (written.thing()).is_some_and(|thing| self.is_unanswered(&thing));
+                let name = written.name();
+                let kept = Kept {
+                    written,
+                    unanswered,
+                };
+                (name, serde_json::to_vec(&kept).unwrap_or_default())
+            })
+            .collect()
+    }
+
+    fn take_up(&mut self, name: &str, words: Option<&[u8]>, _: &mut Context<Self>) {
+        let Some(words) = words else {
+            return self.let_go(name);
+        };
+        let Ok(kept) = serde_json::from_slice::<Kept>(words) else {
+            return;
+        };
+        if let Some(thing) = kept.written.thing() {
+            self.forget_unanswered(&thing);
+            if kept.unanswered & !self.is_unanswered(&thing) {
+                self.next_pending += 1;
+                self.pending.push(Pending {
+                    id: self.next_pending,
+                    scope: thing.scope(),
+                    label: kept.written.sending_as(),
+                    progress: Progress::Unanswered,
+                    of: Some(thing),
+                });
+            }
+        }
+        match kept.written {
+            Written::Form(key, form) => {
+                let held = self.forms.entry(key).or_default();
+                *held = ChangeForm {
+                    sent: held.sent,
+                    away: held.away,
+                    ..form.fresh()
+                };
+            }
+            Written::Review(key, review) => {
+                let held = self.reviews.entry(key).or_default();
+                *held = ReviewSession {
+                    verdict: held.verdict,
+                    finishing: held.finishing,
+                    ..review.fresh()
+                };
+            }
+            Written::Reply(key, reply) => {
+                self.replies.insert(key, reply.fresh());
+            }
+            Written::Edit(edit) => self.editor.take_up(edit.fresh()),
+        }
+    }
+}
+
 impl Forge {
+    fn let_go(&mut self, name: &str) {
+        let by = self.my_account();
+        let is_it = |thing: Thing| (thing.key().by == by) & (thing.name() == name);
+        self.forms.retain(|key, _| !is_it(Thing::Form(key.clone())));
+        self.reviews
+            .retain(|key, _| !is_it(Thing::Review(key.clone())));
+        for (key, reply) in &mut self.replies {
+            if is_it(Thing::Reply(key.clone())) {
+                reply.reset("");
+            }
+        }
+        self.editor
+            .edits
+            .retain(|edit| (edit.by != by) | (edit.name() != name));
+    }
+
+    fn holds(&self, thing: &Thing) -> bool {
+        match thing {
+            Thing::Form(key) => self.forms.get(key).is_some_and(ChangeForm::is_written),
+            Thing::Review(key) => (self.reviews.get(key)).is_some_and(ReviewSession::is_written),
+            Thing::Reply(key) => self.replies.get(key).is_some_and(|reply| !reply.is_blank()),
+        }
+    }
+
+    fn is_unanswered(&self, thing: &Thing) -> bool {
+        let mut of_it = (self.pending.iter()).filter(|op| op.of.as_ref() == Some(thing));
+        of_it.any(|op| !matches!(op.progress, Progress::Refused(_)))
+    }
+
+    pub(crate) fn forget_unanswered(&mut self, thing: &Thing) {
+        self.pending
+            .retain(|op| (op.of.as_ref() != Some(thing)) | (op.progress != Progress::Unanswered));
+    }
+
+    pub(crate) fn settle_drafts(&mut self, cx: &mut Context<Self>) {
+        let mut pending = std::mem::take(&mut self.pending);
+        pending.retain(|op| {
+            let is_there = op.of.as_ref().is_some_and(|thing| self.holds(thing));
+            is_there | (op.progress != Progress::Unanswered)
+        });
+        self.pending = pending;
+        Records::settle(self, cx);
+    }
+
     pub(crate) fn draft_key(&self) -> Option<DraftKey> {
         Some(DraftKey {
             by: self.my_account(),
@@ -35,6 +251,16 @@ impl Forge {
     pub(crate) fn change_form_mut(&mut self) -> Option<&mut ChangeForm> {
         let key = self.draft_key()?;
         self.forms.get_mut(&key).filter(|form| !form.away)
+    }
+
+    pub(crate) fn has_change_moved(&self, form: &ChangeForm) -> bool {
+        let open = self.change().map(|(change, ..)| change);
+        let now = open.filter(|change| form.edit == Some(change.n));
+        let has_moved = now.map(Said::of).is_some_and(|now| {
+            let is_since = form.began.as_ref().is_some_and(|began| *began != now);
+            is_since & (form.says() != now)
+        });
+        has_moved & !self.sending(form.sent)
     }
 
     pub(crate) fn repo_form(&self) -> Option<&NewRepo> {

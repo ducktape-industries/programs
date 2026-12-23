@@ -92,6 +92,9 @@ impl Program for FilesAtSnapshots {
             files::Query::Spans { file, .. } => return Ok(spans(ctx, file)),
             _ => return Err(::program::invalid("the files stand-in was not asked this")),
         };
+        if at.is_none() {
+            return at_the_head(ctx, path);
+        }
         let Some(file) = ctx.get(abi::encode(&(path.clone(), at))) else {
             return Err(::program::not_found(format!(
                 "{path} is pruned on this node"
@@ -112,6 +115,68 @@ impl Program for FilesAtSnapshots {
             entry: Some(entry),
         })
     }
+}
+
+const HEAD: BlobId = BlobId::Sha256([9; 32]);
+
+fn at_the_head(ctx: &QueryCtx, path: String) -> Result<files::Reply, ::program::Error> {
+    let nowhere: Option<BlobId> = None;
+    let entry = ctx.get(abi::encode(&(path.clone(), nowhere))).map(|kept| {
+        let (file, put_for): (BlobId, String) = abi::decode(&kept).unwrap();
+        files::EntryInfo {
+            path,
+            node: files::Node::File {
+                file,
+                size: 2,
+                exec: false,
+            },
+            meta: BTreeMap::from([(crate::PUT_FOR.to_owned(), put_for)]),
+        }
+    });
+    Ok(files::Reply::Stat {
+        snapshot: Some(HEAD),
+        entry,
+    })
+}
+
+fn still_there(named: &MockHost, path: &str, object: BlobId, put_for: &str) {
+    let nowhere: Option<BlobId> = None;
+    named.borrow_mut().state.insert(
+        abi::encode(&(path.to_owned(), nowhere)),
+        abi::encode(&(object, put_for.to_owned())),
+    );
+}
+
+fn commits(chat: &Talk) -> Vec<(u64, files::Op)> {
+    (chat.store.take_emissions().into_iter().enumerate())
+        .filter(|(_, sent)| sent.target == files::PROGRAM)
+        .map(|(nth, sent)| (nth as u64, abi::decode(&sent.payload).unwrap()))
+        .collect()
+}
+
+fn removed(op: &files::Op) -> (Option<BlobId>, Vec<files::Change>) {
+    let files::Op::Commit { base, changes, .. } = op else {
+        panic!("a message's files leave in a commit: {op:?}");
+    };
+    (*base, changes.clone())
+}
+
+fn answered(chat: &mut Talk, seq: u64, outcome: ::program::Outcome) {
+    let ctx = chat.next(&ADA);
+    let id = ::program::MessageId {
+        program: crate::PROGRAM.into(),
+        seq,
+    };
+    crate::Conversations::reply(&ctx, &id, &outcome).unwrap();
+}
+
+fn refusals(chat: &Talk, message_id: &str) -> Vec<crate::Refused> {
+    let Reply::Refused(refused) = chat.ask(Query::Refused {
+        message_id: message_id.into(),
+    }) else {
+        panic!("Refused answers Refused");
+    };
+    refused
 }
 
 fn spans(ctx: &QueryCtx, file: BlobId) -> files::Reply {
@@ -288,4 +353,72 @@ fn an_attachment_files_cannot_name_posts_with_nothing_held() {
     let chat_id: ProgramId = crate::PROGRAM.into();
     let lines = chat.store.borrow().lines.clone();
     assert!(lines.keys().all(|(holder, _)| *holder != chat_id));
+}
+
+#[test]
+fn a_deleted_message_takes_its_own_files_out_of_files_and_no_other() {
+    let (mut chat, named) = with_files();
+    let own = "/chat/general/m1/plan.txt";
+    let shared = "/chat/general/m1/shared.txt";
+    let replaced = "/chat/general/m1/replaced.txt";
+    let (object, _) = filed(&chat, &named, own, b"ab");
+    let (other, _) = filed(&chat, &named, shared, b"cd");
+    filed(&chat, &named, replaced, b"ef");
+    let files = ["plan.txt", "shared.txt", "replaced.txt", "gone.txt"];
+    posted(&mut chat, files.map(attachment).to_vec());
+    still_there(&named, own, object, "m1");
+    still_there(&named, shared, other, "m9");
+    still_there(&named, replaced, other, "m1");
+    commits(&chat);
+    chat.ok(&ADA, delete(1));
+    let sent = commits(&chat);
+    let [(_, commit)] = sent.as_slice() else {
+        panic!("one commit: {sent:?}");
+    };
+    let gone = files::Change::Remove { path: own.into() };
+    assert_eq!(
+        removed(commit),
+        (Some(HEAD), vec![gone]),
+        "what was put for another message, saved over since or gone already is left alone"
+    );
+    assert!(refusals(&chat, "m1").is_empty());
+}
+
+#[test]
+fn a_file_files_refuses_to_let_go_is_told_beside_the_message_that_named_it() {
+    let (mut chat, named) = with_files();
+    let path = "/chat/general/m1/plan.txt";
+    let (object, _) = filed(&chat, &named, path, b"ab");
+    posted(
+        &mut chat,
+        vec![Block::paragraph("Plan:"), attachment("plan.txt")],
+    );
+    still_there(&named, path, object, "m1");
+    commits(&chat);
+    chat.ok(
+        &ADA,
+        Op::Edit {
+            resource: room("general"),
+            seq: 1,
+            blocks: vec![Block::paragraph("Plan: none")],
+            base_rev: Some(0),
+        },
+    );
+    let sent = commits(&chat);
+    let [(seq, _)] = sent.as_slice() else {
+        panic!("one commit: {sent:?}");
+    };
+    let guarded = ::program::unauthorized("/chat keeps a write list");
+    answered(&mut chat, *seq, ::program::Outcome::Rejected(guarded));
+    let kept = crate::Refused {
+        program: files::PROGRAM.into(),
+        files: vec![path.to_owned()],
+        why: "/chat keeps a write list".into(),
+    };
+    assert_eq!(refusals(&chat, "m1"), [kept]);
+    assert_eq!(
+        chat.message(1).blocks,
+        [Block::paragraph("Plan: none")],
+        "the edit stands"
+    );
 }

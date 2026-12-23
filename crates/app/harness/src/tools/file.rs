@@ -6,6 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use ::program::{
     BlobId, Error, ExecCtx, HashKind, QueryCtx, code, invalid, not_found, unexpected_reply,
 };
+use compute::stream;
 use egress_contract::{self as egress, http};
 use identity_contract::AccountNumber;
 use serde::Deserialize;
@@ -79,7 +80,7 @@ struct Step {
     query: Option<String>,
     op: Option<String>,
     service: Option<String>,
-    workspace: Option<Wanted>,
+    workspace: Option<WantedMachine>,
     compute: Option<Wanted>,
     tool: Option<String>,
     method: Option<String>,
@@ -89,6 +90,14 @@ struct Step {
     keep: Option<String>,
     #[serde(rename = "as")]
     bind: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct WantedMachine {
+    #[serde(default)]
+    labels: Vec<String>,
+    node: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -156,6 +165,7 @@ enum Sends {
     },
     Workspace {
         labels: Vec<String>,
+        node: Option<String>,
         stream: bool,
     },
     Compute {
@@ -435,6 +445,13 @@ fn wanted(labels: &[String], bound: &Map<String, Value>) -> Result<Vec<String>, 
         .collect()
 }
 
+fn named_node(node: &str, bound: &Map<String, Value>) -> Result<Vec<u8>, String> {
+    let said = said(node, bound)?;
+    let key = said.as_str().and_then(design::unhex);
+    key.filter(|key| key.len() == 32)
+        .ok_or_else(|| format!("node `{node}` is no node's key, 64 hex digits"))
+}
+
 fn dropped(value: &Value, absent: &BTreeSet<String>) -> bool {
     let Some(text) = value.as_str() else {
         return false;
@@ -639,11 +656,11 @@ fn service_sends(
 fn workspace_sends(
     n: usize,
     last: bool,
-    wanted: Wanted,
+    wanted: WantedMachine,
     tool: Option<String>,
     stream: Option<bool>,
 ) -> Result<(Sends, String), String> {
-    let labels = wanted.labels;
+    let WantedMachine { labels, node } = wanted;
     let Some(tool) = tool else {
         return Err(format!(
             "step {n}: a workspace step names its tool, as tool = \"bash\""
@@ -655,7 +672,12 @@ fn workspace_sends(
             "step {n}: only the last step streams, since a stream's end is the call's result"
         ));
     }
-    Ok((Sends::Workspace { labels, stream }, tool))
+    let sends = Sends::Workspace {
+        labels,
+        node,
+        stream,
+    };
+    Ok((sends, tool))
 }
 
 fn compute_sends(
@@ -742,7 +764,7 @@ fn step_checked(
         }
         _ => {
             return Err(format!(
-                "step {n}: a step names one program, service, workspace or run, as query = \"<program>\", op = \"<program>\", service = \"<egress service>\", workspace = {{ labels = [...] }} or compute = {{ labels = [...] }}"
+                "step {n}: a step names one program, service, workspace or run, as query = \"<program>\", op = \"<program>\", service = \"<egress service>\", workspace = {{ labels = [...], node = \"<key>\" }} or compute = {{ labels = [...] }}"
             ));
         }
     };
@@ -771,6 +793,12 @@ fn step_checked(
     }
     if let Sends::Workspace { labels, .. } | Sends::Compute { labels } = &checked.sends {
         references(&json!(labels), known).map_err(|why| format!("{label}: labels: {why}"))?;
+    }
+    if let Sends::Workspace {
+        node: Some(node), ..
+    } = &checked.sends
+    {
+        references(&json!(node), known).map_err(|why| format!("{label}: node: {why}"))?;
     }
     let fits = match (&checked.sends, &checked.body) {
         (Sends::Query(interface), Some(body)) => interface
@@ -1162,7 +1190,7 @@ fn walk(ctx: &ExecCtx, mut walk: Walk) -> Result<Run, Error> {
                     .map_err(|why| invalid(format!("{label}: {why}")))?;
                 let service = step.program.clone();
                 let about = format!("{service} {target}");
-                let head = headed(*method, target, body.is_some());
+                let head = headed(method.clone(), target, body.is_some());
                 let parts = match &body {
                     Some(body) => {
                         let text = body.to_string().into_bytes();
@@ -1198,11 +1226,20 @@ fn walk(ctx: &ExecCtx, mut walk: Walk) -> Result<Run, Error> {
                     then: Box::new(then),
                 });
             }
-            Sends::Workspace { labels, stream } => {
+            Sends::Workspace {
+                labels,
+                node,
+                stream,
+            } => {
                 let want = workspace::Want {
                     labels: wanted(labels, &walk.bound)
                         .map_err(|why| invalid(format!("{label}: {why}")))?,
                 };
+                let node = (node.as_ref())
+                    .filter(|node| !dropped(&json!(node), &walk.absent))
+                    .map(|node| named_node(node, &walk.bound))
+                    .transpose()
+                    .map_err(|why| invalid(format!("{label}: {why}")))?;
                 let tool = step.program.clone();
                 if tool == "screenshot" && (keep.is_some() || *stream) {
                     return Err(invalid(format!(
@@ -1223,12 +1260,21 @@ fn walk(ctx: &ExecCtx, mut walk: Walk) -> Result<Run, Error> {
                     every: None,
                 };
                 let about = format!("workspace {tool}");
-                if *stream {
-                    let request = Streamed::Routed { want, call };
+                let in_background = matches!(
+                    call.tool,
+                    workspace::Tool::Bash {
+                        background: true,
+                        ..
+                    }
+                );
+                let last = index + 1 == walk.tool.steps.len();
+                if *stream || (in_background && last) {
+                    let request = Streamed::RoutedTo { node, want, call };
                     return Ok(Run::Streamed { request, about });
                 }
                 let delivery = workspace::Delivery::Whole;
-                let op = crate::carried::routed(want, call, delivery, walk.thread, &walk.call);
+                let machine = crate::carried::Machine { node, want };
+                let op = crate::carried::routed(machine, call, delivery, walk.thread, &walk.call);
                 let writes = vec![Write {
                     target: workspace::PROGRAM.into(),
                     payload: abi::encode(&op),
@@ -1592,18 +1638,18 @@ fn screenshot_shown(
 }
 
 pub(crate) fn heard(data: &[u8]) -> Option<Value> {
-    let (name, data) = super::service::event(data);
+    let (word, data) = stream::read(data);
     let said = serde_json::from_str(&data).unwrap_or_else(|_| json!(data));
-    match name.as_str() {
-        "ended" => Some(said),
-        "refused" => Some(json!({ "refused": said })),
+    match word.as_str() {
+        stream::ENDED => Some(said),
+        stream::REFUSED => Some(json!({ "refused": said })),
         _ => None,
     }
 }
 
 pub(crate) fn noted(data: &[u8]) -> Option<Value> {
-    let (name, data) = super::service::event(data);
-    (name == "note").then(|| serde_json::from_str(&data).unwrap_or_else(|_| json!(data)))
+    let (word, data) = stream::read(data);
+    (word == stream::NOTE).then(|| serde_json::from_str(&data).unwrap_or_else(|_| json!(data)))
 }
 
 fn bind(bound: &mut Map<String, Value>, name: Option<String>, value: Value) {

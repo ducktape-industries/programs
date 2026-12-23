@@ -1,6 +1,6 @@
 //! A working value of each secrets op and query, as `#[tool_op]` and `#[tool_query]` name them:
 //! what an agent edits rather than build one from the schema.
-use crate::{Access, For, Op, PageRequest, Query, SecretKind, SecretRef, To};
+use crate::{Access, For, Op, PageRequest, Query, SecretKind, SecretRef, To, Untaken, ValueRef};
 
 fn first_page() -> PageRequest {
     PageRequest {
@@ -224,4 +224,75 @@ pub(crate) fn label() -> Query {
 
 pub(crate) fn index_choices() -> Op {
     Op::IndexChoices { page: first_page() }
+}
+
+fn numbered() -> ValueRef {
+    let (owner, name) = github();
+    ValueRef {
+        owner,
+        name,
+        value: 3,
+    }
+}
+
+pub(crate) fn held_values() -> Op {
+    Op::HeldValues {
+        values: vec![numbered()],
+        from: None,
+    }
+}
+
+pub(crate) fn lost_values() -> Op {
+    Op::LostValues {
+        values: vec![numbered()],
+    }
+}
+
+pub(crate) fn untaken_values() -> Op {
+    Op::UntakenValues {
+        values: vec![Untaken {
+            value: numbered(),
+            why: "the sealed value does not open".into(),
+        }],
+    }
+}
+
+pub(crate) fn unanswerable() -> Op {
+    Op::Unanswerable {
+        id: 4,
+        why: "the value does not seal to the device's key".into(),
+    }
+}
+
+pub(crate) fn deleted() -> Op {
+    Op::Deleted {
+        node: node(),
+        values: vec![numbered()],
+    }
+}
+
+pub(crate) fn waiting() -> Query {
+    Query::Waiting {
+        node: node(),
+        page: first_page(),
+    }
+}
+
+pub(crate) fn values() -> Query {
+    Query::Values {
+        node: node(),
+        page: first_page(),
+    }
+}
+
+pub(crate) fn deleting() -> Query {
+    Query::Deleting {
+        node: node(),
+        page: first_page(),
+    }
+}
+
+pub(crate) fn value() -> Query {
+    let (owner, name) = github();
+    Query::Value { owner, name }
 }

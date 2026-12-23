@@ -9,6 +9,7 @@ mod warning;
 
 use abi::ProgramId;
 pub use abi::carrier::crosspond::LinkId;
+use abi::open::Open;
 pub use abi::{AccountNumber, FOREIGN};
 pub use acting::{account_of, by_itself};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
@@ -39,9 +40,12 @@ pub struct Script {
     pub config: String,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub enum Category {
-    Agent,
+abi::words! {
+    /// What a program account is for.
+    pub enum Category {
+        /// It speaks and works as itself.
+        Agent = 0,
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -51,7 +55,75 @@ pub enum Standing {
     Revoked,
 }
 
-/// What an account is to the people who see it.
+/// What an account is, told to whoever meets it on its own network or another. It may gain kinds,
+/// so it stands in an [`Open`], which a reader without the kind still carries.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum Nature {
+    /// A person holding their own keys.
+    Person,
+    /// An agent, a program account, with its standing.
+    Agent { standing: Standing },
+    /// A program's own account.
+    Program,
+    /// A node's account, with its standing.
+    Node { standing: Standing },
+}
+
+/// What a network tells the networks linked to it of one of its accounts. It crosses in an
+/// [`Open`], so it may gain fields at its end.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Crossing {
+    pub name: String,
+    pub avatar: Option<BlobId>,
+    pub updated_at: u64,
+    pub nature: Open<Nature>,
+}
+
+impl Crossing {
+    pub fn home_card(&self) -> Option<HomeCard> {
+        let nature = self.nature.read()?;
+        Some(HomeCard {
+            name: self.name.clone(),
+            avatar: self.avatar,
+            updated_at: self.updated_at,
+            being: nature.into(),
+        })
+    }
+}
+
+impl From<HomeCard> for Crossing {
+    fn from(card: HomeCard) -> Crossing {
+        Crossing {
+            name: card.name,
+            avatar: card.avatar,
+            updated_at: card.updated_at,
+            nature: Open::of(&card.being.into()),
+        }
+    }
+}
+
+impl From<Nature> for Being {
+    fn from(nature: Nature) -> Being {
+        match nature {
+            Nature::Person => Being::Person,
+            Nature::Agent { standing } | Nature::Node { standing } => Being::Agent { standing },
+            Nature::Program => Being::Program,
+        }
+    }
+}
+
+impl From<Being> for Nature {
+    fn from(being: Being) -> Nature {
+        match being {
+            Being::Person => Nature::Person,
+            Being::Agent { standing } => Nature::Agent { standing },
+            Being::Program => Nature::Program,
+        }
+    }
+}
+
+/// [`Nature`] as readers built before it know it: these three kinds, with a machine told as an
+/// agent.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub enum Being {
     /// A person holding their own keys.
@@ -62,21 +134,13 @@ pub enum Being {
     Program,
 }
 
-/// The card a network gives other networks for one of its own accounts: what crosses a link.
+/// [`Crossing`] as networks built before it read it, its shape never to change.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct HomeCard {
     pub name: String,
     pub avatar: Option<BlobId>,
     pub updated_at: u64,
     pub being: Being,
-}
-
-/// What a foreign account's network last said of it beside its name and picture: what it is, and
-/// when its card changed there.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Home {
-    pub being: Being,
-    pub updated_at: u64,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -405,30 +469,35 @@ impl Account {
         }
     }
 
-    /// What this account is; none for another network's, which its card says (`Query::Being`).
-    pub fn being(&self) -> Option<Being> {
+    pub fn nature(&self, halo: Option<AccountNumber>) -> Option<Nature> {
         match &self.control {
-            Control::User { .. } => Some(Being::Person),
+            Control::User { .. } => Some(Nature::Person),
+            Control::Program { manager, life, .. } if halo == Some(*manager) => {
+                let standing = life.standing();
+                Some(Nature::Node { standing })
+            }
             Control::Program {
                 category: Category::Agent,
                 life,
                 ..
-            } => Some(Being::Agent {
-                standing: life.standing(),
-            }),
-            Control::System { .. } => Some(Being::Program),
+            } => {
+                let standing = life.standing();
+                Some(Nature::Agent { standing })
+            }
+            Control::Program { .. } => None,
+            Control::System { .. } => Some(Nature::Program),
             Control::Foreign { .. } => None,
         }
     }
 
     /// The card other networks get for this account; none for another network's.
-    pub fn home_card(&self) -> Option<HomeCard> {
-        let being = self.being()?;
-        Some(HomeCard {
+    pub fn crossing(&self, halo: Option<AccountNumber>) -> Option<Crossing> {
+        let nature = self.nature(halo)?;
+        Some(Crossing {
             name: self.card.name.clone(),
             avatar: self.card.avatar,
             updated_at: self.card.updated_at,
-            being,
+            nature: Open::of(&nature),
         })
     }
 
@@ -495,7 +564,7 @@ pub enum Op {
     Create { name: String, scheme: Scheme } = 1,
     #[tool_op(description = "Create a program account of the Agent category that you manage, with no key and no script yet. Any account that acts may. Returns its number.", returns = AccountNumber, example = examples::create_agent)]
     CreateAgent { name: String },
-    #[tool_op(description = "Add the signing key to consent.account: a key already on it signs the consent (Admission under ducktape:identity:consent). Or a program account's manager signs and the new key consents to itself. Never a system account's or a revoked one's. For an account that manages itself, a key already on it consents as for any account; otherwise only the validators' vote, as its manager.", example = examples::add_key)]
+    #[tool_op(description = "Add the signing key to consent.account: a key already on it signs the consent (Admission under ducktape:identity:consent). Or a program account's manager signs and the new key consents to itself. Never a system account's or a revoked one's. For an account that manages itself or whose manager is revoked, a key already on it consents as for any account; otherwise only the validators' vote, as its manager.", example = examples::add_key)]
     AddKey {
         scheme: Scheme,
         label: Option<String>,
@@ -519,13 +588,13 @@ pub enum Op {
     },
     /// A program account stops acting; its keys stay for `Resume`. Its
     /// manager's.
-    #[tool_op(description = "Stop a program account acting; its keys stay for Resume. Its manager or the account itself. For an account that manages itself, only the validators' vote.", example = examples::suspend)]
+    #[tool_op(description = "Stop a program account acting; its keys stay for Resume. Its manager or the account itself. For an account that manages itself or whose manager is revoked, only the validators' vote.", example = examples::suspend)]
     Suspend { account: AccountNumber },
-    #[tool_op(description = "Let a suspended program account act again. Its manager or the account itself. For an account that manages itself, only the validators' vote.", example = examples::resume)]
+    #[tool_op(description = "Let a suspended program account act again. Its manager or the account itself. For an account that manages itself or whose manager is revoked, only the validators' vote.", example = examples::resume)]
     Resume { account: AccountNumber },
     /// A program account stops for good: its keys are dropped. Its
     /// manager's.
-    #[tool_op(description = "Stop an account for good: its keys are dropped, its number, card and history stay. A program account's manager or the account itself, and the validators' vote for any user or program account; only the vote revokes a user's account or one that manages itself.", example = examples::revoke)]
+    #[tool_op(description = "Stop an account for good: its keys are dropped, its number, card and history stay. A program account's manager or the account itself, and the validators' vote for any user or program account; only the vote revokes a user's account, one that manages itself or one whose manager is revoked.", example = examples::revoke)]
     Revoke { account: AccountNumber },
     #[tool_op(description = "Set whom a program account answers: Anyone (the default), Owner (its manager only) or Listed (its manager and these accounts or programs). Its manager or the account itself, not once revoked.", example = examples::set_ownership)]
     SetOwnership {
@@ -543,7 +612,7 @@ pub enum Op {
         first: Option<AccountNumber>,
         last: Option<AccountNumber>,
     } = 13,
-    #[tool_op(description = "Move a program account to a new manager at once, dropping every reader key it has (whoever reads as it for the new manager gets one of theirs), and, while a program fills the access role, clear the list on its key there. Its manager sends it; for an account that manages itself, only the validators' vote. Naming the account itself makes it manage itself: it then runs its own name, profile, script and whom it answers, and only the validators' vote suspends, resumes, revokes or moves it, or adds a key to it that no key of its own consents to. Not a user's, a system account's or a revoked one's, and never to a revoked account.", example = examples::set_manager)]
+    #[tool_op(description = "Move a program account to a new manager at once, dropping every reader key it has (whoever reads as it for the new manager gets one of theirs), and, while a program fills the access role, clear the list on its key there. Its manager sends it; for an account that manages itself or whose manager is revoked, only the validators' vote. Naming the account itself makes it manage itself: it then runs its own name, profile, script and whom it answers, and only the validators' vote suspends, resumes, revokes or moves it, or adds a key to it that no key of its own consents to. Not a user's, a system account's or a revoked one's, and never to a revoked account.", example = examples::set_manager)]
     SetManager {
         account: AccountNumber,
         manager: AccountNumber,
@@ -580,7 +649,7 @@ pub enum Op {
     },
     #[tool_op(description = "Take one program's entry, under any id the program had across renames, off the device record of the key that signs this frame, into the removal log; a record left with no entry goes. The key's own.", example = examples::retire_device_entry)]
     RetireDeviceEntry { program: ProgramId },
-    #[tool_op(description = "The program bound to the crosspond role, acting as itself, alone: the account the account of the network over link acts as here, issued as Foreign issues it, with the card that network's packet carries: its name, its picture, when it changed there and what it is (a person, an agent with its standing, or a program's own account). A card older at home than the one kept changes nothing. Its picture must be readable on this network, and identity holds it on the account's own line; a card naming a picture this network can't read is refused. The copy's own updated_at stays the time it changed here. It holds no key and only crosspond runs it. Returns its number.", returns = AccountNumber, example = examples::foreign_card)]
+    #[tool_op(description = "The program bound to the crosspond role, acting as itself, alone: the account the account of the network over link acts as here, issued as Foreign issues it, with the card that network's packet carries: its name, its picture, when it changed there and what it is (a person, an agent with its standing, or a program's own account). Crossed carries what an account is in a form that takes later kinds. A card older at home than the one kept changes nothing. Its picture must be readable on this network, and identity holds it on the account's own line; a card naming a picture this network can't read is refused. The copy's own updated_at stays the time it changed here. It holds no key and only crosspond runs it. Returns its number.", returns = AccountNumber, example = examples::foreign_card)]
     ForeignCard {
         link: LinkId,
         account: AccountNumber,
@@ -621,7 +690,7 @@ pub enum Op {
         epoch: u64,
         sealed: Vec<u8>,
     },
-    #[tool_op(description = "The program bound to the halo role, acting as itself, alone, for a node it lists by key. active gives an Ed25519 key that never held an account and is no reader key a program account halo manages (Agent, no script, named machine- and the key's first 8 hex digits, the key labelled halo node), and lets the account halo manages for the key act again; not active stops it acting, its key kept. A key on an account halo does not manage, a reader key and a key that held an account before change nothing, and the same state twice changes nothing. Returns the account halo manages for the key, or null.", returns = Option<AccountNumber>, example = examples::node_account)]
+    #[tool_op(description = "The program bound to the halo role, acting as itself, alone, for a node it lists by key. active gives an Ed25519 key that never held an account and is no reader key a program account halo manages (Agent, no script, named machine- and the key's first 8 hex digits, the key labelled halo node), and lets the account halo manages for the key act again; not active stops it acting, its key kept. active refuses, saying why, a key that is no Ed25519 key, a reader key, a key that held an account before and one whose account is revoked. A key on an account halo does not manage changes nothing, and so does the same state twice. Returns the account halo manages for the key, or null.", returns = Option<AccountNumber>, example = examples::node_account)]
     NodeAccount { key: Vec<u8>, active: bool },
     #[tool_op(description = "Make an invite: key is the 32-byte Ed25519 public key of the secret a device of yours made and hands, with the node's access info, to whom it invites. It stands under your account until CreateInvited or AddKeyInvited uses it up or you withdraw it; while it stands, a node's halo takes a device that proves that secret over the node's key and its own (node_seal::reach). Any account that acts may.", example = examples::invite)]
     Invite { key: Vec<u8> },
@@ -654,6 +723,13 @@ pub enum Op {
         generation: u64,
         epoch: u64,
         sealed: Vec<u8>,
+    },
+    #[tool_op(description = "The program bound to the crosspond role, acting as itself, alone: the account the account of the network over link acts as here, issued as Foreign issues it, with its card as that network's identity wrote it, kept in its own bytes: fields and kinds added after this network's identity was built stay in it. A card older at home than the one kept changes nothing. pictured says this network holds the picture the card names, which identity then holds on the account's own line; where it is false the account shows no picture until the card comes again with it. The copy's own updated_at stays the time it changed here. It holds no key and only crosspond runs it. Returns its number.", returns = AccountNumber, example = examples::crossed)]
+    Crossed {
+        link: LinkId,
+        account: AccountNumber,
+        card: Open<Crossing>,
+        pictured: bool,
     },
 }
 
@@ -779,7 +855,7 @@ pub enum Query {
     #[tool_query(description = "Labels of identity links, sorted and deduplicated, a page at a time: an account link [account] reads as the account's name; null for an account that does not exist or a path that names none. An omitted limit returns one reference; resume the same paths with next.", example = examples::link_previews)]
     LinkPreviews(::store::labels::LinkPreviews),
     #[ask(Reply::Being(Option<Being>))]
-    #[tool_query(description = "What an account is: a person, an agent with its standing, or a program's own account; for an account of a linked network, what its network's last card said, null before one came; null for no account.", example = examples::being)]
+    #[tool_query(description = "What an account is, in the three kinds it was first told in (Crossing tells a node's account apart, which reads as an agent here): a person, an agent with its standing, or a program's own account; for an account of a linked network, what its network's last card said, null before one came; null for no account.", example = examples::being)]
     Being { number: AccountNumber },
     #[ask(Reply::HomeCard(Option<HomeCard>))]
     #[tool_query(description = "The card this network gives linked networks for one of its own accounts: its name, picture, when it changed and what it is; null for no account and for another network's.", example = examples::home_card)]
@@ -891,6 +967,9 @@ pub enum Query {
     #[ask(Reply::Number(Option<AccountNumber>))]
     #[tool_query(description = "The account a key was first on, for good: it stays that account's after the key leaves it, and whichever account the key joins later. Null for a key no account held, and for one that changed accounts before identity recorded this. What a permission given to a key belongs to.", example = examples::first_account_of)]
     FirstAccountOf { key: Vec<u8> },
+    #[ask(Reply::Crossing(Option<Open<Crossing>>))]
+    #[tool_query(description = "What a network tells linked networks of an account, whichever network it belongs to: its name, picture, when it changed there and what it is (a person, an agent or a node's machine with its standing, or a program's own account), kept as that network's identity wrote it, so a kind added later than this network's code is carried and read as unknown; null for no account and for another network's before its first card.", example = examples::crossing)]
+    Crossing { number: AccountNumber },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -941,6 +1020,7 @@ pub enum Reply {
     },
     RecoveryKeys(PageResponse<RecoveryKey>),
     RecoverySeals(PageResponse<RecoverySeal>),
+    Crossing(Option<Open<Crossing>>),
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -1115,15 +1195,16 @@ mod tests {
 
 pub mod tables {
     use abi::ProgramId;
+    use abi::open::Open;
     use store::Map;
 
-    use crate::{Account, AccountMlsKey, AccountNumber, Device, Home, Ownership};
+    use crate::{Account, AccountMlsKey, AccountNumber, Crossing, Device, Ownership};
 
     pub const ACCOUNTS: Map<AccountNumber, Account> = Map::new("a/");
     pub const ANSWERS: Map<AccountNumber, Ownership> = Map::new("answers/");
     pub const OF_KEY: Map<Vec<u8>, AccountNumber> = Map::new("k/");
     pub const DEVICES: Map<Vec<u8>, Device> = Map::new("device/");
-    pub const HOMES: Map<AccountNumber, Home> = Map::new("home/");
+    pub const CROSSINGS: Map<AccountNumber, Open<Crossing>> = Map::new("crossing/");
     pub const DEPARTED: Map<AccountNumber, u64> = Map::new("departed/");
     pub const DEVICE_GROUP_GENERATIONS: Map<(ProgramId, AccountNumber), u64> =
         Map::new("device-group-generation/");
@@ -1174,6 +1255,7 @@ fn op_variants_only_append() {
             "AddKeyInvited",
             "PublishRecoveryKey",
             "SealToRecoveryKey",
+            "Crossed",
         ]
     );
 }
@@ -1227,6 +1309,7 @@ fn query_and_reply_variants_only_append() {
             "RecoveryKeysToSeal",
             "RecoverySeals",
             "FirstAccountOf",
+            "Crossing",
         ]
     );
     assert_eq!(
@@ -1264,6 +1347,7 @@ fn query_and_reply_variants_only_append() {
             "Programs",
             "RecoveryKeys",
             "RecoverySeals",
+            "Crossing",
         ]
     );
 }

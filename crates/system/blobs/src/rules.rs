@@ -110,14 +110,18 @@ pub(crate) fn receipt(ctx: &ExecCtx, n: u64) -> Result<(), Error> {
             "bundle {n} is held: read the held bundle instead of receipting it again"
         )));
     };
-    if keys.contains(&key) {
+    let receipted_already = keys.contains(&key);
+    if !receipted_already {
+        keys.push(key);
+    }
+    let counted = keys.iter().filter(|key| seated.contains(key)).count();
+    let reached = counted >= quorum(seated.len());
+    let nothing_new = receipted_already && !reached;
+    if nothing_new {
         return Err(already_exists(format!(
             "this key receipted bundle {n}: read the existing receipt instead of sending it again"
         )));
     }
-    keys.push(key);
-    let counted = keys.iter().filter(|key| seated.contains(key)).count();
-    let reached = counted >= quorum(seated.len());
     bundle.custody = if reached {
         Custody::Held {
             since: ctx.env().height,

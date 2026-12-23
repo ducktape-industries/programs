@@ -29,7 +29,8 @@
 //! sets (`codec/write.rs`). A host that reads a frame from an untrusted
 //! module runs [`sanitize`] first.
 
-pub const WIRE_LEVEL: u32 = 94;
+pub const WIRE_LEVEL: u32 = 95;
+pub const BODIES_LEVEL: u32 = 95;
 pub const TITLE_ROW_LEVEL: u32 = 94;
 pub const VOICE_SPEAKER_LEVEL: u32 = 93;
 pub const RECOVERY_SEAL_LEVEL: u32 = 92;
@@ -37,9 +38,6 @@ pub const MOTION_LEVEL: u32 = 88;
 pub const LOCALE_LEVEL: u32 = 87;
 pub const PRESS_CANCEL_LEVEL: u32 = 78;
 pub const SCROLL_OVERLAY_LEVEL: u32 = 77;
-pub const NODE_VIDEO_LEVEL: u32 = 32;
-pub const NODE_EMBED_LEVEL: u32 = 46;
-pub const MODEL_NODE_LEVEL: u32 = 47;
 pub const FRAME_ASK_LEVEL: u32 = 50;
 pub const FRAME_STOPPED_LEVEL: u32 = 61;
 pub const FOUND_MARK_LEVEL: u32 = 62;
@@ -50,7 +48,7 @@ pub(crate) fn is_default<T: Default + PartialEq>(value: &T) -> bool {
     *value == T::default()
 }
 
-pub mod abi;
+pub use view_abi as abi;
 pub mod manifest;
 pub mod methods;
 pub mod notifier;
@@ -106,8 +104,9 @@ pub use list::{
 mod widget;
 pub use widget::{WidgetCommand, WidgetTarget};
 pub mod web;
-pub use web::{Found, SocketEvent, WebCommand, WebState};
+pub use web::{Found, SocketEvent, WebCommand, WebCommandKind, WebState};
 pub mod media;
+pub mod track;
 pub use media::{MediaState, MediaStatus, MicCommand, Playback, TrackState, VideoFile};
 
 mod styled_nodes;
@@ -115,7 +114,7 @@ pub use styled_nodes::{ContainerNode, TextNode, TextTransform};
 mod node;
 pub use node::{
     Anchor, AnchoredFitMode, AnchoredPositionMode, HoldAxis, HoldSide, ImageObjectFit, ImageStyle,
-    Node, RemoteMedia, ResizeHold, SvgSource, SvgTransformation, safe_asset_path,
+    Node, NodeKind, RemoteMedia, ResizeHold, SvgSource, SvgTransformation, safe_asset_path,
 };
 mod accessibility;
 pub use accessibility::{Fault, FaultKind, audit};
@@ -141,7 +140,7 @@ pub use frame_sanitize::{MAX_DEPTH, Refused, sanitize, sanitize_tree};
 mod codec;
 pub(crate) use codec::bounded_vec;
 pub(crate) use codec::fell;
-pub use codec::{decode, encode, try_encode};
+pub use codec::{decode, decode_asked, decode_item, encode, try_encode};
 
 #[cfg(test)]
 mod tests;

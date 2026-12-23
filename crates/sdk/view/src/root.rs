@@ -58,7 +58,6 @@ pub trait View: Render + Serialize + DeserializeOwned + Default {
     const GROUP: &'static str = "";
     const ORDER: Option<u32> = None;
     const OPENS: &'static [&'static str] = &[];
-    const STILLS: bool = false;
     const DOORLESS: bool = false;
     const CREATES: &'static [&'static str] = &[];
     const TAKES: &'static [&'static str] = &[];
@@ -70,7 +69,6 @@ pub trait View: Render + Serialize + DeserializeOwned + Default {
     const MIN_WINDOW_WIDTH: crate::Rems = crate::design::rem(480.);
     const WINDOW_WIDTH: Option<crate::Rems> = None;
     const WINDOW_HEIGHT: Option<crate::Rems> = None;
-    const HOSTS: &'static [&'static str] = &[];
     fn new(_window: &mut Window, _cx: &mut Context<Self>) -> Self {
         Self::default()
     }
@@ -616,7 +614,10 @@ impl<V: 'static> Context<'_, V> {
         &mut self,
         request: D::Request,
         each: impl FnMut(&mut V, Result<D::Reply, Error>, &mut Context<V>) + 'static,
-    ) -> Task<()> {
+    ) -> Task<()>
+    where
+        D::Reply: 'static,
+    {
         self.follow_then::<D>(request, each, |_, _, _| {})
     }
 
@@ -625,7 +626,10 @@ impl<V: 'static> Context<'_, V> {
         request: D::Request,
         mut each: impl FnMut(&mut V, Result<D::Reply, Error>, &mut Context<V>) + 'static,
         ended: impl FnOnce(&mut V, Option<Error>, &mut Context<V>) + 'static,
-    ) -> Task<()> {
+    ) -> Task<()>
+    where
+        D::Reply: 'static,
+    {
         let mut stream = self.host().subscribe::<D>(request);
         self.spawn(async move |this, cx| {
             let mut ended_on = None;
@@ -688,7 +692,7 @@ impl<V: View> Context<'_, V> {
 
 #[cfg(test)]
 mod follow_tests {
-    use crate::methods::{self, Capability, Change, Changes, Program, Query};
+    use crate::methods::{self, Capability, Change, Changes, Method, Program, Query};
     use crate::testing::{Probe, TestAppContext};
     use crate::wire::Event;
     use crate::{
@@ -905,11 +909,9 @@ mod follow_tests {
     }
 
     fn pushed(id: u64, value: u64) -> Event {
-        let mut result = vec![1];
-        result.extend(methods::encode(&value));
         Event::Response {
             id,
-            result: Ok(result),
+            result: Ok(methods::Watch::<Counter>::encode_reply(&Some(value))),
             done: false,
         }
     }

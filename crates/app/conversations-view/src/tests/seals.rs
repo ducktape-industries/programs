@@ -2,7 +2,8 @@
 //! is written where it is not lies in no snapshot.
 use super::*;
 use view::methods::{
-    Changes, FileRelease, FrameLayout, Framing, FramingGiven, OpPut, Picked, StoreGet, StoreSet,
+    Changes, FileRelease, FrameLayout, Framing, FramingGiven, OpPut, Picked, StoreGet, StoreList,
+    StoreSet,
 };
 
 const SAID: &str = "the offer is 40";
@@ -21,7 +22,7 @@ fn posts(talk: &Talk) -> usize {
     posted.iter().filter(is_post).count()
 }
 
-fn reread(cx: &mut TestAppContext) {
+pub(super) fn reread(cx: &mut TestAppContext) {
     cx.host()
         .stream::<Changes<conversations::Conversations>>()
         .send(None);
@@ -124,7 +125,7 @@ fn a_file_picked_before_the_seal_is_known_is_not_put() {
     });
 }
 
-fn hears(cx: &mut TestAppContext) {
+pub(super) fn hears(cx: &mut TestAppContext) {
     cx.host().stream::<FramingGiven>().send(Framing {
         layout: FrameLayout::Fit,
         given: borsh::to_vec(&conversations::frame::Given::default()).unwrap(),
@@ -139,12 +140,12 @@ fn lands(cx: &mut TestAppContext, at: &Address) {
     cx.run_until_parked();
 }
 
-fn left_and_reopened(cx: &mut TestAppContext) {
+pub(super) fn left_and_reopened(cx: &mut TestAppContext) {
     lands(cx, &elsewhere());
     lands(cx, &at());
 }
 
-fn restarted(cx: &mut TestAppContext) {
+pub(super) fn restarted(cx: &mut TestAppContext) {
     let bytes = cx.snapshot().expect("a snapshot");
     let text = String::from_utf8_lossy(&bytes);
     assert!(!text.contains(SAID), "the snapshot is written as it is");
@@ -173,6 +174,13 @@ fn on_a_store_that_refuses(cx: &mut TestAppContext, refuses: &Rc<std::cell::Cell
             false => Ok(()),
         }
     };
+    let (listed, refuses_lists) = (kept.clone(), refuses.clone());
+    cx.host().handle::<StoreList>(move |prefix| {
+        refused(&refuses_lists, &prefix)?;
+        let listed = listed.borrow();
+        let under = listed.keys().filter(|key| key.starts_with(&prefix));
+        Ok(under.cloned().collect())
+    });
     let (read, refuses_reads) = (kept.clone(), refuses.clone());
     cx.host().handle::<StoreGet>(move |key| {
         refused(&refuses_reads, &key)?;
@@ -212,7 +220,7 @@ fn an_older_builds_draft_of_a_place_not_on_screen_comes_back_when_it_opens() {
     cx.update(&view, |chat, _, cx| {
         let draft = chat.drafts.remove(&a_draft().key()).expect("a draft");
         let mut fields = serde_json::to_value(&draft).unwrap();
-        for newer in ["open_to_all", "place"] {
+        for newer in ["open_to_all", "place", "record", "is_recorded"] {
             fields.as_object_mut().unwrap().remove(newer);
         }
         let older = serde_json::from_value(fields).unwrap();

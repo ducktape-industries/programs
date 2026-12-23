@@ -4,12 +4,13 @@
 //! each; the words for each motion.
 use super::*;
 use crate::voting::{said, words};
+use abi::open::Open;
 use abi::role::halo::Capability as Grant;
 use egress_contract as egress;
 use halo_contract as halo;
 use program::requires;
 use programs::{Change, Entry, Programs, Scheduled};
-use valset::{Motion, Op, Pending, Voted};
+use valset::{Motion, Op, Voted, Waiting};
 use view::methods::{BlobSection, HostSession, Sectioned, Session, Submit, Submitted};
 
 const CODE: [u8; 32] = [0x7e; 32];
@@ -48,7 +49,7 @@ fn set_valset(height: u64) -> Motion {
 pub(super) fn sheet(
     signer: &[u8],
     needed: u64,
-    pending: Vec<Pending>,
+    pending: Vec<Waiting>,
     scheduled: Vec<programs::Pending>,
 ) -> TestAppContext {
     sheet_view(signer, needed, pending, scheduled).0
@@ -57,12 +58,13 @@ pub(super) fn sheet(
 pub(super) fn sheet_view(
     signer: &[u8],
     needed: u64,
-    pending: Vec<Pending>,
+    pending: Vec<Waiting>,
     scheduled: Vec<programs::Pending>,
 ) -> (TestAppContext, Entity<Nodes>) {
     let mut cx = TestAppContext::new();
     node(&mut cx);
-    sheet_over(cx, signer, needed, pending, scheduled)
+    let waiting = pending.iter().map(Open::of).collect();
+    sheet_over(cx, signer, needed, waiting, scheduled)
 }
 
 fn sheet_with_web(cx: TestAppContext, now: WebNow) -> (TestAppContext, Entity<Nodes>) {
@@ -73,17 +75,17 @@ fn sheet_over(
     cx: TestAppContext,
     signer: &[u8],
     needed: u64,
-    pending: Vec<Pending>,
+    waiting: Vec<Open<Waiting>>,
     scheduled: Vec<programs::Pending>,
 ) -> (TestAppContext, Entity<Nodes>) {
-    sheet_showing(cx, signer, needed, pending, scheduled, FOUNDED)
+    sheet_showing(cx, signer, needed, waiting, scheduled, FOUNDED)
 }
 
 fn sheet_showing(
     mut cx: TestAppContext,
     signer: &[u8],
     needed: u64,
-    pending: Vec<Pending>,
+    waiting: Vec<Open<Waiting>>,
     scheduled: Vec<programs::Pending>,
     web: WebNow,
 ) -> (TestAppContext, Entity<Nodes>) {
@@ -102,9 +104,9 @@ fn sheet_showing(
                 true => vec![THIS.to_vec()],
                 false => Vec::new(),
             }),
-            valset::Query::Ballots { .. } => valset::Reply::Motions {
+            valset::Query::Waiting { .. } => valset::Reply::Waiting {
                 needed,
-                page: page(pending.clone()),
+                page: page(waiting.clone()),
             },
             other => panic!("unexpected query: {other:?}"),
         })
@@ -168,21 +170,21 @@ struct WebNow {
     served: bool,
     servers: Option<egress::Servers>,
     offered: bool,
-    states: bool,
+    states: &'static [Grant],
 }
 
 const FOUNDED: WebNow = WebNow {
     served: true,
     servers: Some(egress::Servers::Anyone),
     offered: true,
-    states: true,
+    states: &[Grant::Http],
 };
 
 const TURNED_OFF: WebNow = WebNow {
     served: false,
     servers: Some(egress::Servers::Nobody),
     offered: true,
-    states: true,
+    states: &[Grant::Http],
 };
 
 fn web_is(cx: &TestAppContext, now: WebNow) {
@@ -229,11 +231,11 @@ fn web_is(cx: &TestAppContext, now: WebNow) {
             halo: Some(requires::StatedHalo {
                 grants: vec![Grant::Submit],
                 targets: Vec::new(),
-                optional: vec![Grant::Http],
+                optional: states.to_vec(),
             }),
         };
         Ok(Some(Sectioned {
-            section: states.then(|| requires::write(&stated)),
+            section: (!states.is_empty()).then(|| requires::write(&stated)),
         }))
     });
 }
@@ -385,8 +387,8 @@ fn a_press_that_enacts_says_what_happens_and_asks_once() {
 
 #[test]
 fn a_waiting_motion_reads_decoded_and_is_voted_with_its_own_bytes() {
-    let waiting = Pending {
-        motion: set_valset(5000),
+    let waiting = Waiting {
+        motion: Open::of(&set_valset(5000)),
         voters: vec![OTHER.to_vec()],
     };
     let mut cx = sheet(&THIS, 2, vec![waiting.clone()], Vec::new());
@@ -403,9 +405,9 @@ fn a_waiting_motion_reads_decoded_and_is_voted_with_its_own_bytes() {
     cx.run_until_parked();
     cx.simulate_click("nodes-confirm-yes");
     cx.run_until_parked();
-    assert_eq!(submitted(&cx), [Op::Vote(waiting.motion.clone())]);
+    assert_eq!(submitted(&cx), [Op::Vote(set_valset(5000))]);
 
-    let voted = Pending {
+    let voted = Waiting {
         voters: vec![OTHER.to_vec(), THIS.to_vec()],
         ..waiting
     };
@@ -723,13 +725,34 @@ fn no_press_votes_before_the_motions_are_read() {
     assert!(interactivity.on_click.is_none());
 }
 
+#[test]
+fn a_motion_of_a_later_kind_costs_its_row_alone() {
+    let known = Open::of(&Waiting {
+        motion: Open::of(&Motion::Door { open: true }),
+        voters: vec![OTHER.to_vec()],
+    });
+    let later = Open::of(&Waiting {
+        motion: Open::carried(vec![200, 1, 2, 3]),
+        voters: vec![OTHER.to_vec(), UNLISTED.to_vec()],
+    });
+    let mut grown = known.into_bytes();
+    grown.extend([9, 9]);
+    let rows = vec![later, Open::carried(grown)];
+    let mut cx = TestAppContext::new();
+    node(&mut cx);
+    let (cx, _) = sheet_over(cx, &THIS, 3, rows, Vec::new());
+    assert!(cx.has_text(crate::words::UNREAD_MOTION));
+    assert!(cx.find("nodes-motion-vote-0").is_none());
+    assert!(cx.find("nodes-motion-vote-1").is_some());
+}
+
 fn respond_voter(cx: &mut TestAppContext) {
     cx.host().handle::<Query<Valset>>(move |query| {
         Ok(match query {
             valset::Query::Validators => valset::Reply::Validators(vec![THIS.to_vec()]),
             valset::Query::Memberships { .. } => valset::Reply::Memberships(page(vec![])),
             valset::Query::Voices { .. } => valset::Reply::Voices(vec![THIS.to_vec()]),
-            valset::Query::Ballots { .. } => {
+            valset::Query::Waiting { .. } => {
                 return Err(Error::new("unavailable", "not yet"));
             }
             other => panic!("unexpected query: {other:?}"),
@@ -971,11 +994,25 @@ fn an_egress_from_before_the_switch_is_to_be_updated_first() {
     node(&mut cx);
     let older = WebNow {
         offered: false,
-        states: false,
+        states: &[],
         ..TURNED_OFF
     };
     let (cx, _) = sheet_with_web(cx, older);
     assert!(shows(&cx, "Update it in Apps first"), "{:?}", cx.texts());
+    assert!(cx.find("nodes-web-turn").is_none(), "{:?}", cx.texts());
+}
+
+#[test]
+fn an_egress_that_asks_for_what_this_page_cannot_name_is_not_turned_on_from_here() {
+    let mut cx = TestAppContext::new();
+    node(&mut cx);
+    let newer = WebNow {
+        offered: false,
+        states: &[Grant::Http, Grant::Other(200)],
+        ..TURNED_OFF
+    };
+    let (cx, _) = sheet_with_web(cx, newer);
+    assert!(shows(&cx, "too old to name"), "{:?}", cx.texts());
     assert!(cx.find("nodes-web-turn").is_none(), "{:?}", cx.texts());
 }
 

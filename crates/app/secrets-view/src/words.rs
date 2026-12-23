@@ -11,6 +11,7 @@ pub(crate) const NEW_NAME: &str = "Name, like github";
 pub(crate) const NEW_LABEL: &str = "What it is, in a few words";
 pub(crate) const MAKE: &str = "Make secret";
 pub(crate) const KEPT: &str = "Kept by the vault";
+pub(crate) const TAKING: &str = "Waiting for the vault to take it";
 pub(crate) const NO_VALUE: &str = "No value in the vault";
 pub(crate) const PUT_NEW: &str = "Put a new value";
 pub(crate) const VALUE: &str = "Paste the value";
@@ -24,6 +25,7 @@ pub(crate) const HERE: &str = "On this device";
 pub(crate) const ASK_HERE: &str = "Get it on this device";
 pub(crate) const ASKED_HERE: &str = "Waiting for your approval on another device";
 pub(crate) const DECLINED_HERE: &str = "Declined";
+pub(crate) const APPROVED_HERE: &str = "Approved. Waiting for the vault";
 pub(crate) const SHOW: &str = "Show";
 pub(crate) const COPY: &str = "Copy";
 pub(crate) const DONE: &str = "Done";
@@ -34,6 +36,14 @@ pub(crate) const NO_ASK_HINT: &str = "Its asker closed it, or the secret was rem
 
 pub(crate) fn asks_here(who: &str, name: &str) -> String {
     format!("{who} asks for {name} on a device")
+}
+
+pub(crate) fn untaken(why: &str) -> String {
+    format!("The vault could not take the value you put in: {why}. Put it in again.")
+}
+
+pub(crate) fn failed_here(why: &str) -> String {
+    format!("The vault could not answer: {why}")
 }
 
 pub(crate) fn put_again(name: &str) -> String {

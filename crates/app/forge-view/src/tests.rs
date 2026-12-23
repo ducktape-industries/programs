@@ -553,7 +553,17 @@ pub(crate) fn booted(mode: &'static str) -> (TestAppContext, Entity<Forge>) {
 }
 
 pub(crate) fn booted_as(mode: &'static str, account: u64) -> (TestAppContext, Entity<Forge>) {
+    booted_beside(mode, account, &TestAppContext::new())
+}
+
+/// A pane on the device `other` is on: one store between them.
+pub(crate) fn booted_beside(
+    mode: &'static str,
+    account: u64,
+    other: &TestAppContext,
+) -> (TestAppContext, Entity<Forge>) {
     let mut cx = TestAppContext::new();
+    cx.host().share_store(&other.host());
     cx.simulate_resize(1180., 760.);
     configure(&mut cx, mode);
     let props = cx.host().stream::<HostSession>();
@@ -562,6 +572,33 @@ pub(crate) fn booted_as(mode: &'static str, account: u64) -> (TestAppContext, En
     props.send(seat(b"reviewer", Some(account)));
     cx.run_until_parked();
     (cx, view)
+}
+
+pub(crate) fn put_back(mode: &'static str, account: u64, older: &TestAppContext) -> TestAppContext {
+    let left = older.snapshot().expect("the view is saved");
+    let mut cx = TestAppContext::new();
+    cx.simulate_resize(1180., 760.);
+    configure(&mut cx, mode);
+    let props = cx.host().stream::<HostSession>();
+    cx.restore_dressed::<Forge>(&left, as_an_older_view_left_it)
+        .expect("the view is back");
+    cx.run_until_parked();
+    props.send(seat(b"reviewer", Some(account)));
+    cx.run_until_parked();
+    cx
+}
+
+fn as_an_older_view_left_it(forge: &mut Forge) {
+    forge.records = Default::default();
+    for form in forge.forms.values_mut() {
+        form.began = None;
+    }
+    let edit = forge.editor.edits.pop();
+    forge.editor.before = edit.map(|edit| crate::editor::Edit {
+        by: None,
+        repo: String::new(),
+        ..edit
+    });
 }
 
 fn project_open(mode: &'static str) -> TestAppContext {
@@ -689,8 +726,8 @@ fn a_reader_change_shows_the_conversation_being_read_until_the_names_land() {
         viewer: Vec::new(),
         page: chat::PageRequest::default(),
     });
-    let mut standing = vec![1];
-    standing.extend(ProgramQuery::<::conversations::Conversations>::encode_reply(&rows));
+    let standing =
+        view::methods::Watch::<::conversations::Conversations>::encode_reply(&Some(rows));
     cx.tick(vec![wire::Event::Response {
         id,
         result: Ok(standing),
@@ -1497,7 +1534,11 @@ fn an_edit_holds_its_tab_and_a_moved_branch_turns_its_commit_to_a_new_branch() {
     cx.update(&view, |forge, _, cx| {
         use crate::editor::{Destination, Saving};
         forge.edit_file(cx);
-        let rev = forge.editor.edit.as_ref().map(|edit| edit.rev.clone());
+        let name = forge
+            .open_edit()
+            .map(|edit| edit.name())
+            .unwrap_or_default();
+        let rev = forge.open_edit().map(|edit| edit.rev.clone());
         assert_eq!(rev, Some(b"refs/heads/clean".to_vec()));
         let at = forge
             .editor_tabs()
@@ -1506,24 +1547,75 @@ fn an_edit_holds_its_tab_and_a_moved_branch_turns_its_commit_to_a_new_branch() {
             .unwrap();
         forge.close_tab(at, cx);
         assert_eq!(forge.editor_tabs().len(), 1);
-        assert!(forge.editor.edit.is_some());
+        assert!(forge.open_edit().is_some());
         forge.open_commit_form(cx);
         forge.pick_destination(Destination::Browsed, cx);
         let clean = b"refs/heads/clean".to_vec();
         let pushed = Ok(crate::commit::Pushed::Behind);
-        forge.committed(pushed, clean.clone(), clean.clone(), "m".to_owned(), cx);
+        let message = || "m".to_owned();
+        forge.committed(&name, pushed, clean.clone(), clean.clone(), message(), cx);
         let destination = forge.editor.commit.as_ref().map(|form| form.destination);
         assert_eq!(destination, Some(Destination::NewBranch));
         assert!(matches!(forge.editor.saving, Some(Saving::Failed(_))));
         let refused = Ok(crate::commit::Pushed::Refused("stale info".to_owned()));
-        forge.committed(refused, clean.clone(), clean, "m".to_owned(), cx);
+        forge.committed(&name, refused, clean.clone(), clean, message(), cx);
         let said = match &forge.editor.saving {
             Some(Saving::Failed(said)) => said.clone(),
             _ => String::new(),
         };
         assert!(said.ends_with("was refused: stale info"), "{said}");
-        assert!(forge.editor.edit.is_some());
+        assert!(forge.open_edit().is_some());
     });
+}
+
+#[test]
+fn an_edited_file_outlives_the_app_that_held_it_and_stands_in_its_own_repository() {
+    let on_the_file = |cx: &mut TestAppContext, view: &Entity<Forge>| {
+        cx.simulate_click("forge-repo-project-open");
+        cx.simulate_click("forge-ref-picker");
+        cx.simulate_click("forge-ref-refs/heads/clean");
+        cx.simulate_click("forge-tab-code");
+        cx.run_until_parked();
+        cx.update(view, |forge, _, cx| {
+            forge.open_file(
+                b"src/config.rs".to_vec(),
+                screen_tests::RUST_OID.to_owned(),
+                cx,
+            )
+        });
+        cx.run_until_parked();
+    };
+    let written =
+        |view: &Entity<Forge>| view.read(|forge| forge.open_edit().map(|edit| edit.text.text()));
+    for left_by_an_older_view in [false, true] {
+        let (mut cx, view) = booted("default");
+        on_the_file(&mut cx, &view);
+        cx.simulate_click("forge-editor-edit");
+        cx.run_until_parked();
+        let (_, unwritten) = booted_beside("default", 2, &cx);
+        unwritten.read(|forge| assert!(forge.editor.edits.is_empty(), "nothing is written yet"));
+        cx.simulate_input("forge-edit-text", "// mine");
+        cx.run_until_parked();
+        let mine = written(&view);
+        assert!(mine.is_some());
+
+        let cx = match left_by_an_older_view {
+            true => put_back("default", 2, &cx),
+            false => cx,
+        };
+        let (mut cx, view) = booted_beside("default", 2, &cx);
+        view.read(|forge| {
+            let tabs = &forge.editor.tabs["project"];
+            assert!(tabs.iter().any(|tab| tab.path == b"src/config.rs"));
+            assert!(forge.open_edit().is_none(), "no repository is open");
+        });
+        on_the_file(&mut cx, &view);
+        assert_eq!(written(&view), mine);
+        cx.simulate_click("forge-edit-cancel");
+        cx.run_until_parked();
+        let (_, view) = booted_beside("default", 2, &cx);
+        view.read(|forge| assert!(forge.editor.edits.is_empty(), "cancelled, it is gone"));
+    }
 }
 
 fn marked(node: &wire::Node) -> Vec<(String, bool)> {

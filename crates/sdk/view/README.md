@@ -710,7 +710,8 @@ four `live.*` methods, and two helpers over them in `src/live.rs`.
 publication (dropping it unpublishes) and numbers what it sends (`send` and
 `next_group` in stream mode, `send_latest` in datagram mode);
 `live::subscribe(cx, LiveSubscribe { track, from }, each)` decodes what a
-track carries; who is in a room is `cx.follow::<LiveTracks>(room, ..)`.
+track carries. A track's message may gain fields at its end: a view built
+earlier reads the ones it knows. A new kind of message is a new track. Who is in a room is `cx.follow::<LiveTracks>(room, ..)`.
 Build them in `attach`, as any subscription.
 
 The node lets an account into a room only as the view's program granted
@@ -749,6 +750,13 @@ piece has no device, and needs `live` alone. A piece's `MediaState::track`
 says where its track stands (`Waiting`, `Up { subscribers }`,
 `Ended { code }`), and a view answers its `Waiting` as it answers a
 `live.publish`'s: with the op that writes the row.
+
+What a piece's track carries is one format for good, so any host reads any
+other's; another format is a track of its own. A picture track is in stream
+mode, each object a `PicturePart` (`view-wire/src/track.rs`). A voice track is
+in datagram mode: each object is one Opus packet, 20 ms of 48 kHz mono with a
+coarse copy of the packet before it, `VOICE_PACKETS_A_GROUP` of them to a
+group, and an object's number is its packet's place there.
 
 `video(id, file)` plays a video file the same way: the host fetches the
 file's blobs from the network, plays it in the element's box with its sound
@@ -959,12 +967,13 @@ and keep `Task`s out of the state (`Loadable` does). A program's type that
 derives only borsh goes in the state as its bytes:
 `#[serde(with = "view::borsh_bytes")]` on the field
 (`src/borsh_bytes.rs`). The snapshot crosses a redeploy in a running app, and
-the app writes the one of a pane that leaves to its own disk, as plain bytes, to open the pane
-where it was. So nothing sealed or private goes in it (a decrypted name, a sealed file's text,
-the words of a draft in a sealed place): keep it `#[serde(skip)]` and read it again, or keep it
-sealed in the store (files-sealed `keep_sealed`). An app's first launch and another network start
-the view from `new`, so what must outlive the instance (a fold, a way picked, a size set) goes in
-the store, read in `attach` and written as it changes (Keeping things on the device).
+the app keeps the one of a pane that leaves on its own disk, as plain bytes, to open the pane
+where it was for as long as the app runs. So nothing sealed or private goes in it (a decrypted
+name, a sealed file's text, the words of a draft in a sealed place): keep it `#[serde(skip)]` and
+read it again, or keep it sealed in the store (files-sealed `keep_sealed`). Every launch of the app
+and another network start the view from `new`, so what must outlive the app's run (a fold, a way
+picked, a size set) goes in the store, read in `attach` and written as it changes (Keeping things
+on the device).
 
 ### What a person wrote
 
@@ -979,16 +988,42 @@ them may drop the words or the reason they were refused.
 - An op in doubt ends too. At the first block past its `until` none can carry it any more: read
   whether it landed, and if it did not, say so as a refusal, with the words kept. A read that would
   tell how an op ended and fails is said the same way. The next save reads again, then sends.
-- The snapshot carries the unsent edits, but not the words of a sealed place, or of one not known
-  open: those lie sealed in the store (above), under the same key. An op whose answer the last
-  instance never heard goes again under the same request id or tag, whole and unchanged, so the
-  program answers it once.
+- What a person wrote and no block has carried lies in the view's store, never only in its snapshot,
+  which ends when the app does. It is written there as it changes and goes once nothing of it is
+  unsent. The words of a sealed place, or of one not known open, lie there sealed and are in no
+  snapshot. A choice or a one-line name may start afresh; a secret (a key, a sign-in code) is kept
+  in neither.
+- An op whose answer the last instance never heard is never applied twice. It goes again under the
+  same request id, whole and unchanged, where its program answers a request id once. Where the
+  program does not, it goes again only once no block can carry the first any more, or by the
+  person's own press.
 - An edit is sent only while the account that wrote it is seated.
 
-`pages-view` (`crates/app/pages-view/src/unsent.rs`), `sketch-view`
-(`crates/app/sketch-view/src/keep.rs`) and `quickchat-ask` do this for pages, boards and a question
-to an agent, `forge-view` (`crates/app/forge-view/src/drafts.rs`) for its forms, reviews and
-replies. A test for it types, sends, types again, leaves, and only then lets the host answer.
+`view::unsent` keeps such records for a view, in one of two ways.
+
+- **`Records`, for what a press sends**: a form, a review, a prompt. The view says what stands
+  written (`Writes::written`), a record a thing, and takes up what the store holds
+  (`Writes::take_up`), so every pane shows the same words and none sends them by itself. A pane
+  typed in since, or whose write is still out, does not give way to what the store says.
+- **`Slots`, for what the view sends by itself**: a page being edited, a drawing. Two panes that
+  both held it would both send it, so a thing lies in the slot of the one pane that sends it, whose
+  turn (`store.turn`) that pane holds. Once the pane is gone its turn passes, and the pane that gets
+  it goes on with what is there (`Sends::go_on_with`). What is recorded stays out of the snapshot
+  (`Sends::recorded`), so no two places hold the same words. A host without turns, as a browser is,
+  keeps no slot: there the words live in the snapshot alone.
+
+A view uses one of the two, since both keep their records under `unsent/<account>/`. A record
+outlives the code that wrote it, so its shape changes as the snapshot's does, only by what an older
+one still reads as. One the view cannot read is left where it lies.
+
+`pages-view` (`crates/app/pages-view/src/records.rs`) and `sketch-view`
+(`crates/app/sketch-view/src/records.rs`) keep pages and boards in `Slots`; `forge-view`
+(`crates/app/forge-view/src/drafts.rs`), `harness-view`, `quickchat-view` and `chat-view` keep their
+forms, prompts and questions in `Records`; `conversations-view`
+(`crates/app/conversations-view/src/kept_drafts.rs`) keeps each draft of a message in a record of
+its own making, since a sealed one is sealed first. A test for it types, sends, types again, leaves,
+and only then lets the host answer; another opens the view anew over the same store
+(`FakeHost::share_store`, `TestAppContext::close`).
 
 ## Child entities
 
@@ -1074,10 +1109,8 @@ manifest section `ducktape.view.manifest` from the trait's consts
 `CAPABILITIES`, `MIN_WINDOW_WIDTH` in px at `design::ROOT`, in decimal, `WIRE_LEVEL` in decimal (a view
 built before wire levels wrote `WIRE_ID` there), an empty line (older views
 listed their targets there; a host reads it past), `ICON`, `TINT`,
-`WINDOW_WIDTH` in px at `design::ROOT`, in decimal, or empty for none, the
-`HOSTS` names, each followed by a comma, or empty for none (`manifest::hosts`:
-the hosts `socket.open` may reach; lowercase DNS names, no address, port or
-wildcard, or the build fails), and `13`, the root those two widths were
+`WINDOW_WIDTH` in px at `design::ROOT`, in decimal, or empty for none, an empty
+line (views of levels 4 to 91 named the hosts of a socket there), and `13`, the root those two widths were
 written at (`manifest::sizes_root`, since level 11): a host scales them by
 its own root over it, and reads a manifest without it, a view's before level
 11, as fixed px; then `GROUP`, the group the app lists the view in beside
@@ -1093,10 +1126,8 @@ px at `design::ROOT`, in decimal, or empty for none (`manifest::height`,
 since level 33); then `ORDER`, the view's place among those the app lists
 with no group, lowest first, in decimal, or empty for none (`manifest::order`,
 since level 34: the views naming none follow in roster order; at least 1, or
-the build fails); then `STILLS`, `1` where the view draws a still of what it
-opens when its embedder gives it `Given { still: true }`, or empty for none
-(`manifest::stills`, since level 53: the app answers `link.shows` from it, so
-an embedder offers a picture only where the opening view draws one); then `CREATES`, the
+the build fails); then an empty line, where views of levels 53 to 91 said whether they
+draw stills; then `CREATES`, the
 labels of what the view makes, each followed by a comma, or empty for none
 (`manifest::creates`, since level 57: the app lists them in the sidebar's New; one line
 with no comma each, or the build fails); then `TAKES`, the resource types whose
@@ -1106,8 +1137,7 @@ resource of one of those types in this view, handed the route `host.route`'s doc
 `manifest::Taken` writes and reads (from level 71 its kind first, `room:<id>`, so it never reads as
 a route of the view's own; `Taken::of_taken` also reads an older app's unmarked form), and in conversations' own view where no view takes it;
 no comma or space each, or the build fails); then an empty line, where a view from level 76
-to 88 named the actions an app of those levels asks for on `slot.act` (`manifest::acts`; a view
-offers acts at run time through `view::acts` instead); then `DOORLESS`, `1` where the view has no
+to 88 named its actions (a view offers acts at run time through `view::acts` instead); then `DOORLESS`, `1` where the view has no
 door of its own, or empty for one that has (`manifest::doorless`, since level 90: a view that shows
 only what a link names, such as one conversation of any place, which the app then lists in none of
 its lists of doors, the sidebar's Resources included, while a link still opens it); the line list is
@@ -1126,9 +1156,9 @@ wants a target there refuses such a manifest. So such a view needs an app host
 whose `view-wire` pin (app `Cargo.toml`, the sdk-line rev) reads that line past:
 deploy it only once that app release is out.
 
-The ABI gate (`view-wire/src/abi.rs`, `tools/check-view-abi.py`): exactly one
-import, `ducktape_view.panicked`, and exactly five function exports,
-`alloc`/`init`/`tick`/`snapshot`/`restore`. `make wasm-views` builds every
+The ABI gate (`view-abi`, `tools/check-view-abi.py`): exactly one
+import, `ducktape_view.panicked`, exactly five function exports,
+`alloc`/`init`/`tick`/`snapshot`/`restore`, and only the wasm `view-abi` names. `make wasm-views` builds every
 view in `VIEWS`, runs `wasm-opt`, checks the ABI and prints the size;
 `make view-wasm-check`
 proves no view reaches a crate in `VIEW_FORBIDDEN`. Wire bytes are
@@ -1183,45 +1213,72 @@ true for every page over the root: Back is the view's page stack alone.
 ## A host built at another commit
 
 The app is released apart from the views it runs, so a view meets hosts
-built before and after it. The wire only appends: a field at its struct's
-end, with `#[serde(default)]`; a variant at its enum's end; a method, a
-manifest line. Nothing that crosses is removed, moved or retyped, and the
-merge line holds every change to it against main's build (above). An append
-sets `WIRE_LEVEL` one past the level of the programs commit app's main pins, so
-two changes appending at once write the same level. A method's request and reply never
-change: a new shape is a new kind (`notify.post.2`). A request enum may
-grow (an older host refuses the new variant `malformed_request`); a reply
-or stream item never does.
+built before and after it. The wire only grows: a field at its struct's end,
+with `#[serde(default)]`; a variant at its enum's end; a method; a manifest
+line. Nothing that crosses is moved or retyped, and the merge line holds every
+change to it against main's build (above). An append sets `WIRE_LEVEL` one past
+the level of the programs commit app's main pins, so two changes appending at
+once write the same level.
 
 Each side reads what the other appended. The reader (`view-wire`
 `codec/read.rs`) steps over a struct's fields and a sparse struct's keys it
-does not know, and fills a field it was not sent with its default. A
-variant it does not know, anywhere inside a node or an event, stands in for
-that node or event alone: the host draws nothing for `Node::Unknown` and
-logs what it was, and the view drops `Event::Unknown`. A style entry's
-later fields come after the ones it knew, and are stepped over. A manifest
-line past the ones a host knows is read past, and a capability it does not
-know is left out and logged.
+does not know, and fills a field it was not sent with its default. What a
+variant it does not know costs depends on where it stands, and is always the
+least that can be left out: a field with a default takes the default, an
+element of a list marked `codec::kinds` is left out of the list, a node is
+`Node::Unknown` (the host draws nothing for it and logs what it was, and its
+siblings stand), an event is `Event::Unknown` (the view drops it). A style's
+later fields, and later values of the fields it knew, stand each by itself
+after the ones every reader knows (`styles/entry.rs`), so an unknown one is
+that field alone. A manifest line past the ones a host knows is read past, and
+a capability it does not know is left out and logged.
+
+From level 95 a method's request, reply and stream items are read the same way
+(`wire::encode`, `wire::decode`, `wire::decode_item`), so a method grows in
+place instead of coming again under a second name. Two things are not grown
+so: a request holding a variant the host does not know is refused
+`malformed_request` whole, so nothing runs as less than was asked, and a later
+field of one is read past, so it may only refine what was asked; and a list
+answered in the order it was asked holds a variant only inside an `Option`
+with a default, since an element left out would shift the rest. A view built
+below level 95 is answered in the shapes of its time (`methods::older`), which
+is why a field appended since also carries `#[borsh(skip)]`.
+`tests/golden/grown.rs` reads every method's body one field and one variant
+longer than it is declared.
+
+What this app can do on this device, `host.methods` lists: the kinds it
+answers (`Hosted::has`), the nodes it draws (`Hosted::draws(NodeKind::Video)`)
+and the commands its web pages carry out (`Hosted::carries_out`). Ask before
+offering a control that needs one; a level says when a thing entered the wire,
+not whether this device has it.
+
+A kind taken off the wire leaves its name in `methods::GONE`: no view asks for
+it, no host answers it, and the name never means anything else.
+
+A few facts are the app's or the view's alone, and are named so:
+
+- A font is a role, `design::fonts::FAMILY_UI` or `FAMILY_MONO`, and the app
+  picks the face; any other family name is that family.
+- A sheet says the width under which it docks to the bottom edge
+  (`design::sheet`, `Node::Sheet`'s `docks_below`), in the view's own pixels.
+- A video names how many bytes each blob of its file holds
+  (`VideoFile::lengths`; for a file of the `files` program,
+  `files_contract::chunk_lengths`).
+- When a tooltip shows is the app's.
+- The wasm a view may hold is `view-abi`'s (its README).
 
 `WIRE_LEVEL` counts the appends: a view's manifest carries it, and a host
 sends a view only the events its level reads (`Event::level`), because a
 view built before wire levels reads strictly. What each level added is listed
 beside it (`view-wire/src/lib.rs`): level 2, `op.put` takes a blob of any
 size; level 3, `file.read`, a read of any file the view holds; level 4,
-`Node::Artifact` and the `artifact` capability, and the `socket`
-capability: `socket.open` (a subscription of `SocketItem`s, a WebSocket
-from this device to a `wss://` url whose host the manifest's `HOSTS`
-lists, closed when dropped; the host reads the next message only once the
-view took the last; refused `undeclared_host` for any other url,
-`consent_refused` when the person says no to the one-time ask that names
-every listed host), `socket.send` (one binary message onto an open
-socket), `host.random` (bytes from the system's secure random source,
-under `host`), the manifest's hosts line, and `store.secret_get` and
+`Node::Artifact` and the `artifact` capability, `host.random` (bytes from the
+system's secure random source, under `host`), and `store.secret_get` and
 `store.secret_set` ("Keeping things on the device"); level 5,
-`program.watch`, `notify.needs` and `host.debug` (a subscription to whether the
+`program.watch` and `host.debug` (a subscription to whether the
 person turned the app's Debug mode on, the first item at subscribe and one
 per change; a view shows its debugging details only while it is true, and
-reads a host's `unknown_request` as off); level 7, the `key` capability and `key.sign` ("Keeping things on the device"); level 8, `file.preview`; level 9, the `voice` capability and `voice.open`, `voice.answer`, `voice.send` and `voice.mute` (view-wire README); level 10, `Event::WebSocket` and the web pane's `SocketAccept`, `SocketSend` and `SocketClose` commands, by which a view serves a socket the page in its web pane opens; level 11, `Event::Viewport`'s `rem`, the view's pixels one rem is in the window that draws the view (`Window::rem_size()`; a host before it sends none, and the view reads 13, the root every app window has laid rems out at), and the manifest's root line (above); level 14, `Frame::animation_frame`, `Event::AnimationFrame`, and the `at_micros` of it, `KeyDown`, `KeyUp` and `ModifiersChanged` (`Window::request_animation_frame` and `Window::event_at`, above); level 15, `Notification`'s `attention` (the notice needs the person: a carrier raises it past Focus where the OS has a level for that, iOS's Time Sensitive) and `answers` (what the person may answer on the notice itself, each a key, a label and whether it takes typed words), and `notify.answered`, a subscription to the answers picked on this program's notices: the host opens the notice's link and hands the answer (its tag, the answer's key, the words) to the view it opened into. Only the person's gesture on the notice makes one, never a link; a notifier still never signs, the view does; level 18, the `recipient` capability, by which a notifier that a host runs for many accounts tells them all at once (`Host::for_recipient`): `recipient.list` (a subscription to the accounts the host carries notices for, each as a `Session`; a host with one person at it refuses it `unknown_request`, and the notifier runs as before; a host that carries many accounts runs a notifier that declares `recipient` once for all of them, and one that does not once per account, as for the person at a device) and `recipient.call` (an `Addressed` request, asked in one listed account's name: its queries signed with that account's reader key, its store, notices and badge that account's, its reply the carried request's own); level 25, `Event::Theme`'s `colours` and `strong`: the reader's look (Settings › Appearance: a preset and its accent, greys, contrast and emphasis), every colour by its `design::Palette` name and the weight of strong text, which `Theme::from_host` paints the view's `Theme` global with, over the compiled palette for any name a host leaves out. A view reads its colours and `theme.strong` from that global, never from `design::LIGHT` or `design::DARK`. The `perf` capability, and its `perf.views` and `perf.record`, came in within level 13, so a level-13 host from before them refuses both with no update line; every method kind since takes a level of its own. A view declares `perf` to reach them, as the person sees in what the view may do, since they tell one view about every other: `perf.views` (`PerfAsk { after, limit }` to `PerfPage`) answers a page of the views this app runs, each one's memory, fuel, tick and render time, frame and event bytes and each host call's time from the app's perf registry, with the app's own memory and whether the registry is recording; `perf.record` holds the registry recording while the view holds the subscription (one item, `true`, at subscribe). A host before them refuses both `unknown_request`, and keeps `perf` among a manifest's unknown names. What a host answers is
+reads a host's `unknown_request` as off); level 7, the `key` capability and `key.sign` ("Keeping things on the device"); level 8, `file.preview`; level 9, the `voice` capability and `voice.open`, `voice.send` and `voice.mute` (view-wire README); level 10, `Event::WebSocket` and the web pane's `SocketAccept`, `SocketSend` and `SocketClose` commands, by which a view serves a socket the page in its web pane opens; level 11, `Event::Viewport`'s `rem`, the view's pixels one rem is in the window that draws the view (`Window::rem_size()`; a host before it sends none, and the view reads 13, the root every app window has laid rems out at), and the manifest's root line (above); level 14, `Frame::animation_frame`, `Event::AnimationFrame`, and the `at_micros` of it, `KeyDown`, `KeyUp` and `ModifiersChanged` (`Window::request_animation_frame` and `Window::event_at`, above); level 15, `Notification`'s `attention` (the notice needs the person: a carrier raises it past Focus where the OS has a level for that, iOS's Time Sensitive) and `answers` (what the person may answer on the notice itself, each a key, a label and whether it takes typed words), and `notify.answered`, a subscription to the answers picked on this program's notices: the host opens the notice's link and hands the answer (its tag, the answer's key, the words) to the view it opened into. Only the person's gesture on the notice makes one, never a link; a notifier still never signs, the view does; level 18, the `recipient` capability, by which a notifier that a host runs for many accounts tells them all at once (`Host::for_recipient`): `recipient.list` (a subscription to the accounts the host carries notices for, each as a `Session`; a host with one person at it refuses it `unknown_request`, and the notifier runs as before; a host that carries many accounts runs a notifier that declares `recipient` once for all of them, and one that does not once per account, as for the person at a device) and `recipient.call` (an `Addressed` request, asked in one listed account's name: its queries signed with that account's reader key, its store, notices and badge that account's, its reply the carried request's own); level 25, `Event::Theme`'s `colours` and `strong`: the reader's look (Settings › Appearance: a preset and its accent, greys, contrast and emphasis), every colour by its `design::Palette` name and the weight of strong text, which `Theme::from_host` paints the view's `Theme` global with, over the compiled palette for any name a host leaves out. A view reads its colours and `theme.strong` from that global, never from `design::LIGHT` or `design::DARK`. The `perf` capability, and its `perf.views` and `perf.record`, came in within level 13, so a level-13 host from before them refuses both with no update line; every method kind since takes a level of its own. A view declares `perf` to reach them, as the person sees in what the view may do, since they tell one view about every other: `perf.views` (`PerfAsk { after, limit }` to `PerfPage`) answers a page of the views this app runs, each one's memory, fuel, tick and render time, frame and event bytes and each host call's time from the app's perf registry, with the app's own memory and whether the registry is recording; `perf.record` holds the registry recording while the view holds the subscription (one item, `true`, at subscribe). A host before them refuses both `unknown_request`, and keeps `perf` among a manifest's unknown names. What a host answers is
 `host.methods` (`methods::Hosted`): `cx.host().hosted()` asks it once, and
 `Hosted::has("link.window")` says whether to offer what needs it. A host
 before wire levels refuses `host.methods`, and `hosted()` answers `None`: ask the

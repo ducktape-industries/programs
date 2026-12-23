@@ -218,7 +218,7 @@ fn editor(state: &str) -> TestAppContext {
             }
             "editor-edit" | "editor-commit" => {
                 forge.edit_file(cx);
-                if let Some(edit) = forge.editor.edit.as_mut() {
+                if let Some(edit) = forge.editor.edits.first_mut() {
                     edit.text.reset(
                         RUST.replace("peers: Vec::new()", "peers: vec![\"seed\".to_owned()]"),
                     );

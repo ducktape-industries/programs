@@ -186,7 +186,7 @@ fn network_row(
     ];
     if let Some(motions) = view.voting.motions.ready() {
         caption.push(design::plural(
-            motions.pending.len() as u64,
+            motions.waiting.len() as u64,
             "motion",
             "motions",
         ));

@@ -47,11 +47,38 @@ impl Awaiting for Asker {
     }
 }
 
+struct Gatherer;
+
+impl Program for Gatherer {
+    const NAME: &'static str = "gatherer";
+    type Op = Plan;
+    type Query = ();
+    type Reply = Option<Answers>;
+
+    fn query(ctx: &QueryCtx, (): ()) -> Result<Option<Answers>, Error> {
+        ctx.record("answers")
+    }
+}
+
+impl Awaiting for Gatherer {
+    async fn execute(ctx: Ctx, plan: Plan) -> Result<(), Error> {
+        let target = plan.target;
+        let asked = plan
+            .asks
+            .into_iter()
+            .map(|ask| ctx.call_raw(target.clone(), ask));
+        let answers: Answers = program::all(asked).await;
+        ctx.put("answers", &answers);
+        Ok(())
+    }
+}
+
 #[derive(Debug, BorshSerialize, BorshDeserialize)]
 enum Tell {
     Now(Vec<u8>),
     Later,
     Refuse(String),
+    LaterAtOnce(Vec<u8>),
     Answer { ticket: Ticket, bytes: Vec<u8> },
 }
 
@@ -71,6 +98,10 @@ impl Program for Teller {
                 ctx.put("owed", &ticket);
             }
             Tell::Refuse(sentence) => return Err(Error::new(code::INVALID_INPUT, sentence)),
+            Tell::LaterAtOnce(bytes) => {
+                let ticket = ctx.defer()?;
+                ctx.resolve(ticket, Ok(bytes))?;
+            }
             Tell::Answer { ticket, bytes } => {
                 ctx.resolve(ticket, Ok(bytes))?;
             }
@@ -122,6 +153,31 @@ impl Program for Shelf {
     fn query(ctx: &QueryCtx, (): ()) -> Result<(Vec<u8>, Origin), Error> {
         let shelved = ctx.get("shelf").unwrap_or_default();
         Ok((shelved, ctx.env().origin.clone()))
+    }
+}
+
+struct WithoutTeller;
+
+impl Program for WithoutTeller {
+    const NAME: &'static str = programs_contract::PROGRAM;
+    type Op = ();
+    type Query = programs_contract::Query;
+    type Reply = programs_contract::Reply;
+
+    fn query(
+        ctx: &QueryCtx,
+        query: programs_contract::Query,
+    ) -> Result<programs_contract::Reply, Error> {
+        let programs_contract::Query::Program(program) = query else {
+            return Err(Error::new(code::UNSUPPORTED, "only Program is asked"));
+        };
+        let entry = (program != "teller").then(|| programs_contract::Entry {
+            program,
+            code: programs_contract::mock::ROSTERED,
+            params: Vec::new(),
+        });
+        let height = ctx.env().height;
+        Ok(programs_contract::Reply::Program { height, entry })
     }
 }
 
@@ -307,6 +363,117 @@ fn a_rejected_resume_keeps_what_earlier_submissions_wrote() {
     answer(&chain, 1, b"B").unwrap();
     assert_eq!(answers(&chain, "asker"), vec![Ok(b"A".to_vec())]);
     assert_eq!(chain.frames(), 0);
+}
+
+#[test]
+fn an_answer_before_its_caller_waits_fails_the_caller_and_a_late_one_is_let_be() {
+    let chain = chain();
+    let early = plan("teller", vec![Tell::LaterAtOnce(b"A".to_vec())], false);
+    let refused = chain.submit(ada(), "asker", &early).unwrap_err();
+    assert_eq!(refused.code, code::WRONG_STATE);
+    assert_eq!((chain.frames(), ticket(&chain, 0)), (0, None));
+
+    let failing = plan("teller", vec![Tell::Later], false);
+    chain.submit(ada(), "asker", &failing).unwrap();
+    let asked = Query::Owed {
+        target: "teller".into(),
+        after: None,
+        limit: 9,
+    };
+    let [open] = tickets(&chain, asked).try_into().unwrap();
+    answer(&chain, open, b"A").unwrap();
+    answer(&chain, open, b"B").unwrap();
+    assert_eq!(answers(&chain, "asker"), vec![Ok(b"A".to_vec())]);
+    chain.submit(ada(), "asker", &failing).unwrap();
+    assert_eq!(chain.frames(), 1);
+}
+
+#[test]
+fn a_word_on_an_unopened_ticket_from_one_that_was_not_called_changes_nothing() {
+    let mut chain = chain();
+    chain.seat::<Teller>("stranger");
+    for ticket in 0..4 {
+        let signed = Op::Resolve {
+            ticket,
+            answer: Ok(b"signed".to_vec()),
+        };
+        chain.submit(ada(), PROGRAM, &signed).unwrap();
+        let guessed = Tell::Answer {
+            ticket,
+            bytes: b"guessed".to_vec(),
+        };
+        chain.submit(ada(), "stranger", &guessed).unwrap();
+    }
+    chain
+        .submit(ada(), "asker", &plan("teller", vec![Tell::Later], false))
+        .unwrap();
+    assert_eq!(chain.frames(), 1);
+    assert!(ticket(&chain, 0).is_some());
+    answer(&chain, 0, b"A").unwrap();
+    assert_eq!(answers(&chain, "asker"), vec![Ok(b"A".to_vec())]);
+}
+
+#[test]
+fn a_frame_waiting_on_two_calls_of_a_program_that_stopped_hears_both_and_holds_up_no_other() {
+    let mut chain = chain();
+    chain.seat::<scheduler::Scheduler>(scheduler::PROGRAM);
+    chain.seat_awaiting::<Gatherer>("gatherer");
+    let two = plan("teller", vec![Tell::Later, Tell::Later], false);
+    chain.submit(ada(), "gatherer", &two).unwrap();
+    chain
+        .submit(ada(), "asker", &plan("teller", vec![Tell::Later], false))
+        .unwrap();
+    assert_eq!(chain.frames(), 2);
+
+    chain.seat::<WithoutTeller>("programs");
+    let stopped = Op::Stopped {
+        program: "teller".into(),
+    };
+    chain.submit(ada(), PROGRAM, &stopped).unwrap();
+    let heard = Error::new(
+        code::WRONG_STATE,
+        "teller stopped while it owed this answer",
+    );
+    assert_eq!(answers(&chain, "asker"), vec![Err(heard.clone())]);
+    assert_eq!(chain.frames(), 1);
+
+    chain.at(2, 20);
+    chain.at(3, 30);
+    assert_eq!(chain.frames(), 0);
+    let both = vec![Err(heard.clone()), Err(heard)];
+    assert_eq!(answers(&chain, "gatherer"), both);
+}
+
+#[test]
+fn a_program_that_stopped_has_what_it_owed_refused_and_one_that_runs_answers_itself() {
+    let mut chain = chain();
+    chain.seat::<scheduler::Scheduler>(scheduler::PROGRAM);
+    chain.seat::<programs_contract::mock::Rostered>("programs");
+    let waiting = 2 * store::LISTED as usize + 1;
+    for _ in 0..waiting {
+        chain
+            .submit(ada(), "asker", &plan("teller", vec![Tell::Later], false))
+            .unwrap();
+    }
+    let stopped = Op::Stopped {
+        program: "teller".into(),
+    };
+    let runs = chain.submit(ada(), PROGRAM, &stopped).unwrap_err();
+    assert_eq!(runs.code, code::WRONG_STATE);
+    assert_eq!(chain.frames(), waiting);
+
+    chain.seat::<WithoutTeller>("programs");
+    chain.submit(ada(), PROGRAM, &stopped).unwrap();
+    assert_eq!(chain.frames(), waiting - store::LISTED as usize);
+    chain.at(2, 20);
+    chain.at(3, 30);
+    chain.at(4, 40);
+    assert_eq!(chain.frames(), 0);
+    let heard = Error::new(
+        code::WRONG_STATE,
+        "teller stopped while it owed this answer",
+    );
+    assert_eq!(answers(&chain, "asker"), vec![Err(heard)]);
 }
 
 #[test]

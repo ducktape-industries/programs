@@ -65,6 +65,211 @@
       }
     ],
     [
+      "Ballot",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Promote",
+              "Ballot__Promote"
+            ],
+            [
+              1,
+              "Demote",
+              "Ballot__Demote"
+            ],
+            [
+              2,
+              "Remove",
+              "Ballot__Remove"
+            ],
+            [
+              3,
+              "Door",
+              "Ballot__Door"
+            ],
+            [
+              4,
+              "Role",
+              "Ballot__Role"
+            ],
+            [
+              5,
+              "Queries",
+              "Ballot__Queries"
+            ],
+            [
+              6,
+              "ImportProtocol",
+              "Ballot__ImportProtocol"
+            ],
+            [
+              7,
+              "Upgrade",
+              "Ballot__Upgrade"
+            ],
+            [
+              8,
+              "Core",
+              "Ballot__Core"
+            ],
+            [
+              9,
+              "Web",
+              "Ballot__Web"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Ballot__Core",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Core"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Ballot__Demote",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "key",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Ballot__Door",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "open",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Ballot__ImportProtocol",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Import"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Ballot__Promote",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "key",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Ballot__Queries",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "policy",
+                "QueryPolicy"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Ballot__Remove",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "key",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Ballot__Role",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "role",
+                "String"
+              ],
+              [
+                "op",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Ballot__Upgrade",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Upgrade"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Ballot__Web",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "archive",
+                "BlobId"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Binary",
       {
         "struct": {
@@ -140,6 +345,25 @@
               [
                 "platforms",
                 "Vec<Platform>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Decision",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "outcome",
+                "Outcome"
               ]
             ]
           }
@@ -592,6 +816,11 @@
               6,
               "WithdrawInvite",
               "Op__WithdrawInvite"
+            ],
+            [
+              7,
+              "Unvote",
+              "Op__Unvote"
             ]
           ]
         }
@@ -667,6 +896,18 @@
       }
     ],
     [
+      "Op__Unvote",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Motion"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__Vote",
       {
         "struct": {
@@ -690,6 +931,32 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Open<Motion>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<Waiting>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
         }
       }
     ],
@@ -768,6 +1035,26 @@
               1,
               "Some",
               "Core"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Decision>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Decision"
             ]
           ]
         }
@@ -914,6 +1201,66 @@
       }
     ],
     [
+      "Outcome",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Sent",
+              "Outcome__Sent"
+            ],
+            [
+              1,
+              "Applied",
+              "Outcome__Applied"
+            ],
+            [
+              2,
+              "Refused",
+              "Outcome__Refused"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Outcome__Applied",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Outcome__Refused",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "code",
+                "String"
+              ],
+              [
+                "why",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Outcome__Sent",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "PageRequest",
       {
         "struct": {
@@ -979,6 +1326,29 @@
       }
     ],
     [
+      "PageResponse<Open<Waiting>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Open<Waiting>>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PageResponse<Pending>",
       {
         "struct": {
@@ -1009,7 +1379,7 @@
             "named_fields": [
               [
                 "motion",
-                "Motion"
+                "Ballot"
               ],
               [
                 "voters",
@@ -1123,6 +1493,16 @@
               14,
               "ProtocolAt",
               "Query__ProtocolAt"
+            ],
+            [
+              15,
+              "Decision",
+              "Query__Decision"
+            ],
+            [
+              16,
+              "Waiting",
+              "Query__Waiting"
             ]
           ]
         }
@@ -1188,6 +1568,21 @@
               [
                 "version",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Decision",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "motion",
+                "Motion"
               ]
             ]
           }
@@ -1340,6 +1735,21 @@
       }
     ],
     [
+      "Query__Waiting",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Web",
       {
         "struct": {
@@ -1422,6 +1832,16 @@
               13,
               "ProtocolAt",
               "Reply__ProtocolAt"
+            ],
+            [
+              14,
+              "Decision",
+              "Reply__Decision"
+            ],
+            [
+              15,
+              "Waiting",
+              "Reply__Waiting"
             ]
           ]
         }
@@ -1434,6 +1854,18 @@
           "fields": {
             "unnamed_fields": [
               "Option<Core>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Decision",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Decision>"
             ]
           }
         }
@@ -1591,6 +2023,25 @@
       }
     ],
     [
+      "Reply__Waiting",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "needed",
+                "u64"
+              ],
+              [
+                "page",
+                "PageResponse<Open<Waiting>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__Web",
       {
         "struct": {
@@ -1610,6 +2061,10 @@
             "named_fields": [
               [
                 "Vote",
+                "Voted"
+              ],
+              [
+                "Unvote",
                 "Voted"
               ]
             ]
@@ -1809,6 +2264,14 @@
               [
                 "web",
                 "Web"
+              ],
+              [
+                "sent/",
+                "Motion"
+              ],
+              [
+                "decided/",
+                "Decision"
               ]
             ]
           }
@@ -1865,6 +2328,19 @@
       {
         "sequence": {
           "elements": "Membership",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Open<Waiting>>",
+      {
+        "sequence": {
+          "elements": "Open<Waiting>",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -1982,6 +2458,25 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Waiting",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "motion",
+                "Open<Motion>"
+              ],
+              [
+                "voters",
+                "Vec<Vec<u8>>"
+              ]
+            ]
+          }
         }
       }
     ],

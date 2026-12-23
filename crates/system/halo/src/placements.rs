@@ -3,18 +3,21 @@
 //! or the vote place within its grants row. A slot answers its program's live code in programs.
 use ::program::kernel::error_from;
 use ::program::{
-    Error, ExecCtx, QueryCtx, Range, already_exists, invalid, not_found, unauthorized, wrong_state,
+    Error, ExecCtx, MessageId, Outcome, QueryCtx, Range, already_exists, invalid, not_found,
+    unauthorized, wrong_state,
 };
 
 use abi::BlobId;
-use abi::carrier::halo::Granted;
+use abi::carrier::halo::{Granted, Held};
+
+use abi::open::Open;
 use abi::role::halo::Code;
 use identity_contract::AccountNumber;
 use store::{Item, Map};
 
 use crate::{
     Capability, Grants, HEARS, Hosting, MAX_PAGE, Migrated, Moved, NODES, Node, PLACED_FOR,
-    Placement, PlacementId, ProgramGrants, ProgramPlacers, Slot, TERMS, Terms,
+    Placement, PlacementId, ProgramGrants, ProgramPlacers, Removed, Slot, TERMS, Terms, Writes,
 };
 
 pub(crate) const SLOTS: Map<(Vec<u8>, PlacementId), Slot> = Map::new(abi::role::halo::SLOTS);
@@ -27,15 +30,15 @@ pub(crate) const OPTIONAL: Map<String, Vec<Capability>> = Map::new(abi::role::ha
 pub(crate) const GRANTS: Map<String, Grants> = Map::new(abi::role::halo::GRANTS);
 pub(crate) const GRANTS_COPIED_KEY: &str = "rc";
 pub(crate) const ACCEPTS: Map<Vec<u8>, Vec<Capability>> = Map::new("m/");
-pub(crate) const ACCEPTS_AS_WRITTEN: Map<Vec<u8>, Vec<u8>> = Map::new("m/");
 pub(crate) const LACKS: Map<Vec<u8>, Vec<(Capability, String)>> = Map::new("lacks/");
 pub(crate) const ACCEPTS_MIGRATED: Item<Vec<u8>> = Item::new("ma");
-const LISTEN_AS_WRITTEN: u8 = 7;
 pub(crate) const PLACERS_OF: Map<String, u64> = Map::new("y/");
 pub(crate) const OWNER_GRANTS: Map<Vec<u8>, Vec<Capability>> = Map::new("w/");
 pub(crate) const CHAIN_PLACES: Map<Vec<u8>, bool> = Map::new("h/");
 pub(crate) const NODES_SEEDED: Item<Vec<u8>> = Item::new("mo");
 pub(crate) const NEXT_PLACEMENT: Item<PlacementId> = Item::new("np");
+pub(crate) const CLAIMED: Map<u64, Vec<u8>> = Map::new("claimed/");
+pub(crate) const NO_ACCOUNT: Map<Vec<u8>, String> = Map::new("no-account/");
 
 enum Admitted {
     Owner(AccountNumber),
@@ -468,14 +471,44 @@ pub(crate) fn claim(ctx: &ExecCtx, key: Vec<u8>) -> Result<(), Error> {
         };
         NODES.put(ctx, &node.key, &node);
     }
-    node_acts(ctx, key, true)
+    let message = node_acts(ctx, key.clone(), true)?;
+    CLAIMED.put(ctx, &message.seq, &key);
+    Ok(())
 }
 
-fn node_acts(ctx: &ExecCtx, key: Vec<u8>, active: bool) -> Result<(), Error> {
+fn node_acts(ctx: &ExecCtx, key: Vec<u8>, active: bool) -> Result<MessageId, Error> {
     let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
     let told = identity_contract::Op::NodeAccount { key, active };
-    ctx.emit(identity, &told, ::program::Reply::Wanted);
+    Ok(ctx.emit(identity, &told, ::program::Reply::Wanted))
+}
+
+pub(crate) fn answered(ctx: &ExecCtx, message: u64, outcome: &Outcome) -> Result<(), Error> {
+    let Some(key) = CLAIMED.get(ctx, &message)? else {
+        return Ok(());
+    };
+    CLAIMED.remove(ctx, &message);
+    match outcome {
+        Outcome::Applied { .. } => NO_ACCOUNT.remove(ctx, &key),
+        Outcome::Rejected(refusal) => NO_ACCOUNT.put(ctx, &key, &refusal.message),
+    }
     Ok(())
+}
+
+pub(crate) fn writes(ctx: &QueryCtx, key: &[u8]) -> Result<Option<Writes>, Error> {
+    if node(ctx, key)?.is_none() {
+        return Ok(None);
+    }
+    let key = key.to_vec();
+    let refused = NO_ACCOUNT.get(ctx, &key)?;
+    let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
+    let asked = identity_contract::Query::OfKey { key };
+    let (account, why) = match ctx.query(identity, &asked) {
+        Ok(identity_contract::Reply::Number(Some(account))) => (Some(account), None),
+        Ok(identity_contract::Reply::Number(None)) => (None, refused),
+        Ok(_) => return Err(wrong_state("identity answered OfKey with another reply")),
+        Err(refusal) => (None, Some(refusal.message)),
+    };
+    Ok(Some(Writes { account, why }))
 }
 
 pub(crate) fn describe(ctx: &ExecCtx, mut accepted: Vec<Capability>) -> Result<(), Error> {
@@ -538,9 +571,11 @@ pub(crate) fn allow(
     let before = takes(ctx, &listed.key)?;
     OWNER_GRANTS.put(ctx, &listed.key, &grants);
     let now = takes(ctx, &listed.key)?;
+    let mut slots = Vec::new();
     for (id, program, needs) in needs_on(ctx, &listed.key)? {
         if !runs(&needs, &grants) {
             remove(ctx, &listed.key, id, &program)?;
+            slots.push(id);
             continue;
         }
         let had = runs_with(ctx, &program, &before)?;
@@ -549,6 +584,8 @@ pub(crate) fn allow(
             tell(ctx, &listed.key, &program)?;
         }
     }
+    let removed = Removed { slots, more: false };
+    ctx.set_return_data(abi::encode(&removed));
     Ok(())
 }
 
@@ -593,9 +630,15 @@ fn unlist_with_its_slots(ctx: &ExecCtx, listed: Node) -> Result<(), Error> {
     let page = u64::from(MAX_PAGE);
     let slots = SLOTS.scan(ctx, SLOTS.prefix_of(&key).limit(page + 1))?;
     let more = slots.len() as u64 > page;
+    let mut removed = Removed {
+        slots: Vec::new(),
+        more,
+    };
     for (_, slot) in slots.into_iter().take(MAX_PAGE as usize) {
         remove(ctx, &slot.node, slot.id, &slot.program)?;
+        removed.slots.push(slot.id);
     }
+    ctx.set_return_data(abi::encode(&removed));
     if more {
         return Ok(());
     }
@@ -606,8 +649,9 @@ fn unlist_with_its_slots(ctx: &ExecCtx, listed: Node) -> Result<(), Error> {
     LACKS.remove(ctx, &key);
     OWNER_GRANTS.remove(ctx, &key);
     CHAIN_PLACES.remove(ctx, &key);
+    NO_ACCOUNT.remove(ctx, &key);
     NODES.remove(ctx, &key);
-    node_acts(ctx, key, false)
+    node_acts(ctx, key, false).map(drop)
 }
 
 pub(crate) fn place_on(
@@ -795,7 +839,7 @@ pub(crate) fn migrate(ctx: &ExecCtx, limit: u32) -> Result<(), Error> {
         });
     }
     if placed_all {
-        accepts_without_listen(ctx, size)?;
+        ACCEPTS_MIGRATED.remove(ctx);
         owners_seeded(ctx, size)?;
         codes_dropped(ctx, size)?;
     }
@@ -811,28 +855,6 @@ fn codes_dropped(ctx: &ExecCtx, size: u64) -> Result<(), Error> {
     }
     if dropped_all {
         ctx.delete(GRANTS_COPIED_KEY);
-    }
-    Ok(())
-}
-
-fn accepts_without_listen(ctx: &ExecCtx, size: u64) -> Result<(), Error> {
-    let mut range = Range::prefix(ACCEPTS_AS_WRITTEN.prefix());
-    if let Some(after) = ACCEPTS_MIGRATED.get(ctx)? {
-        range = range.after(ACCEPTS_AS_WRITTEN.key(&after));
-    }
-    let rows = ACCEPTS_AS_WRITTEN.scan(ctx, range.limit(size))?;
-    let last = rows.last().map(|(node, _)| node.clone());
-    for (node, written) in rows {
-        if !written.contains(&LISTEN_AS_WRITTEN) {
-            continue;
-        }
-        let kept: Vec<Capability> = (written.iter())
-            .filter_map(|told| abi::decode::<Capability>(&[*told]).ok())
-            .collect();
-        ACCEPTS.put(ctx, &node, &kept);
-    }
-    if let Some(last) = last {
-        ACCEPTS_MIGRATED.put(ctx, &last);
     }
     Ok(())
 }
@@ -990,6 +1012,40 @@ pub(crate) fn slots(
         }
     }
     Ok((granted, next))
+}
+
+pub(crate) fn held_slots(
+    ctx: &QueryCtx,
+    node: Vec<u8>,
+    after: Option<PlacementId>,
+    limit: Option<u32>,
+) -> Result<(Vec<Held>, Option<PlacementId>), Error> {
+    let size = page_size(limit);
+    let mut range = SLOTS.prefix_of(&node);
+    if let Some(after) = after {
+        range = range.after(SLOTS.key(&(node, after)));
+    }
+    let mut rows = Vec::new();
+    for entry in ctx.scan(range.limit(u64::from(size) + 1)) {
+        let (_, id) = SLOTS.key_of(&entry.key)?;
+        rows.push((id, Open::<Slot>::carried(entry.value)));
+    }
+    let next = cut_page(&mut rows, size).map(|(id, _)| *id);
+    let mut held = Vec::with_capacity(rows.len());
+    for (id, slot) in rows {
+        let Some(read) = slot.read() else {
+            return Err(::program::corrupt(
+                "slots/",
+                &id.to_be_bytes(),
+                "a slot no build of halo wrote",
+            ));
+        };
+        if let Some(grants) = ctx.get(GRANTS.key(&read.program)) {
+            let grants = Open::carried(grants);
+            held.push(Held { id, slot, grants });
+        }
+    }
+    Ok((held, next))
 }
 
 pub(crate) fn placements(

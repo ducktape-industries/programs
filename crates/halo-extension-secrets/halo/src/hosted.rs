@@ -1,12 +1,12 @@
 //! The host calls the vault makes: its placement, secrets' queries at its head, the follows it
-//! hears, its submits as the node, the values in its folder, and the seals it makes.
+//! hears, its ops landed as the node, the values in its folder, and the seals it makes.
 use abi::role::halo::{
-    FOLLOW, FollowAsk, PLACEMENT, Placement, QUERY, QueryAsk, SECRETS, SUBMIT, SecretAsk,
+    FOLLOW, FollowAsk, LAND, PLACEMENT, Placement, QUERY, QueryAsk, SECRETS, SecretAsk,
 };
 use borsh::BorshDeserialize;
 use program::kernel::error_from;
-use program::{Ctx, Error, invalid, wrong_state};
-use secrets::{AccountNumber, Op, Query, Reply};
+use program::{Ctx, Error, code, invalid, wrong_state};
+use secrets::{AccountNumber, NodeValue, Op, Query, Reply};
 
 fn decoded<T: BorshDeserialize>(bytes: &[u8]) -> Result<T, Error> {
     abi::decode(bytes).map_err(error_from)
@@ -28,18 +28,18 @@ pub(crate) async fn ours(ctx: &Ctx, asked: &Query) -> Result<Reply, Error> {
     decoded(&ctx.call_raw(QUERY, abi::encode(&asked)).await?)
 }
 
-pub(crate) async fn holder(
+pub(crate) async fn held_at(
     ctx: &Ctx,
     owner: AccountNumber,
     name: &str,
-) -> Result<Option<Vec<u8>>, Error> {
-    let asked = Query::Holder {
+) -> Result<Option<NodeValue>, Error> {
+    let asked = Query::Value {
         owner,
         name: name.to_owned(),
     };
     match ours(ctx, &asked).await? {
-        Reply::Holder(node) => Ok(node),
-        _ => Err(invalid("secrets answered Holder with another reply")),
+        Reply::Value(standing) => Ok(standing.held),
+        _ => Err(invalid("secrets answered Value with another reply")),
     }
 }
 
@@ -57,9 +57,13 @@ pub(crate) async fn follow(
     ctx.call_raw(FOLLOW, abi::encode(&asked)).await.map(drop)
 }
 
-pub(crate) async fn submit(ctx: &Ctx, op: &Op) -> Result<(), Error> {
+pub(crate) async fn land(ctx: &Ctx, op: &Op) -> Result<(), Error> {
     let asked = (own(ctx), abi::encode(op));
-    ctx.call_raw(SUBMIT, abi::encode(&asked)).await.map(drop)
+    ctx.call_raw(LAND, abi::encode(&asked)).await.map(drop)
+}
+
+pub(crate) fn trouble(error: &Error) -> bool {
+    error.code == code::WRONG_STATE
 }
 
 async fn secret(ctx: &Ctx, ask: &SecretAsk) -> Result<Vec<u8>, Error> {

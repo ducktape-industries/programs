@@ -4,16 +4,12 @@
 use ::program::{Error, ExecCtx, Reply as Wanted, code, wrong_state};
 use abi::Refusal;
 
-use super::{
-    carriage, changed, link, open_link, open_or_untold, peer_of, proving_root, put_link, steward,
-    tell,
-};
-use crate::light;
+use super::{carriage, changed, link, open_link, put_link, steward, tell, unowed};
 use crate::state::{
-    ASKED, CARDS, CLOSED, HEARING, JOINED, LinkRow, OFFERS, OPENED, OUTBOX, PORTS, RECORDING,
-    REPEATED, STOOD, UNTOLD, WAITING, WATCHES, WRITTEN, WRITTEN_AT, WROTE, written_now,
+    ASKED, AWAITED, CLOSED, HEARING, JOINED, LinkRow, OFFERS, OPENED, OUTBOX, PORTS, RECORDING,
+    REPEATED, STOOD, UNTOLD, WATCHES, WRITTEN, WRITTEN_AT, WROTE, written_now,
 };
-use crate::{Header, LinkId, MAX_PAGE, Op, StateProof, Status};
+use crate::{LinkId, MAX_PAGE, Op, Status};
 
 pub(crate) fn close(ctx: &ExecCtx, id: LinkId) -> Result<(), Error> {
     steward(ctx)?;
@@ -24,22 +20,12 @@ pub(crate) fn close(ctx: &ExecCtx, id: LinkId) -> Result<(), Error> {
     }
 }
 
-pub(crate) fn closed_there(
-    ctx: &ExecCtx,
-    id: LinkId,
-    height: u64,
-    header: Option<Header>,
-    proof: StateProof,
-) -> Result<(), Error> {
-    let mut row = open_or_untold(ctx, id)?;
-    let peer = peer_of(id, &row)?;
-    let root = proving_root(ctx, id, &mut row, height, header.as_ref())?;
-    light::closed(&root, peer, &proof)?;
+pub(super) fn closed_there(ctx: &ExecCtx, id: LinkId) -> Result<(), Error> {
+    let row = link(ctx, id)?;
     if !row.closed {
         said_closed(ctx, id);
         return shut(ctx, id, row);
     }
-    put_link(ctx, id, &row)?;
     UNTOLD.remove(ctx, &id);
     forget_letters(ctx, id)
 }
@@ -104,9 +90,7 @@ pub(crate) fn end(ctx: &ExecCtx, id: LinkId) -> Result<(), Error> {
     let owed = OUTBOX.scan(ctx, OUTBOX.prefix_of(&id).limit(page))?;
     most = most.max(owed.len());
     for (key, packet) in owed {
-        OUTBOX.remove(ctx, &key);
-        WRITTEN_AT.remove(ctx, &OUTBOX.key(&key));
-        CARDS.remove(ctx, &key);
+        unowed(ctx, &key);
         let closed = Refusal::new(
             code::WRONG_STATE,
             format!(
@@ -123,10 +107,10 @@ pub(crate) fn end(ctx: &ExecCtx, id: LinkId) -> Result<(), Error> {
     for (_, request) in asked {
         carriage::closed(ctx, request, &row.name)?;
     }
-    let waiting = WAITING.scan(ctx, WAITING.prefix_of(&id).limit(page))?;
+    let waiting = AWAITED.scan(ctx, AWAITED.prefix_of(&id).limit(page))?;
     most = most.max(waiting.len());
     for (key, _) in waiting {
-        WAITING.remove(ctx, &key);
+        AWAITED.remove(ctx, &key);
     }
     let offers = OFFERS.scan(ctx, OFFERS.prefix_of(&id).limit(page))?;
     most = most.max(offers.len());

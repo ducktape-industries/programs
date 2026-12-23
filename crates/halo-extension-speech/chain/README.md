@@ -20,6 +20,11 @@ person back. Shapes: `src/lib.rs`; checks: `src/rules.rs`; the placed code:
 
 The app's side of a call is `crates/app/speech-view` (its README): the call screen, and the delegation handler that posts each ask to the agent's room and speaks its reply.
 
+A session ends once: refused with its reason, or closed. A `Close` after that
+changes nothing. An account has one session open at a time (`open/<account>`),
+and its next `Open` closes the one before, so a session whose app died ends
+there at the latest.
+
 An ask has no deadline: a session is `Connecting` until its node answers, someone
 who may closes it, or its node leaves speech's placements. Closing it while it
 connects takes the ask back, so an answer that lands after is refused.
@@ -106,8 +111,3 @@ ring that rings answers its reason and its link path, and one that ended answers
 registers that hook with conversations in its init, and `Discuss`, which anyone may send,
 registers it on a network where speech ran before the hook. `Discussable` always answers null:
 nothing of speech's is a place people post at.
-
-The crate also holds `words`, a call's transcript as the views share it: each fragment named by
-the accounts speaking at its start and placed on the session's audio timeline, and `lines`, the
-rows a reader sees, made from the fragments alone. speech-view keeps and publishes it; huddle-view
-reads it off each voice's `words/{account}` track.

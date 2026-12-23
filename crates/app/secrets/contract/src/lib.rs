@@ -73,6 +73,45 @@ pub struct StoredRow {
     pub sealed: Vec<u8>,
 }
 
+/// One value of a secret: each `Store` gives the value it brings the next number.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct ValueRef {
+    pub owner: AccountNumber,
+    pub name: String,
+    pub value: u64,
+}
+
+/// One value sealed to a node that it has not taken yet.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct WaitingValue {
+    pub owner: AccountNumber,
+    pub name: String,
+    pub value: u64,
+    pub sealed: Vec<u8>,
+}
+
+/// A value the node it was sealed to could not take, and why.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Untaken {
+    pub value: ValueRef,
+    pub why: String,
+}
+
+/// A value's number and the node it is on or sealed to.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct NodeValue {
+    pub node: Vec<u8>,
+    pub value: u64,
+}
+
+/// Where a secret's value stands: held, waiting for its node, or last put in but not taken.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct ValueStanding {
+    pub held: Option<NodeValue>,
+    pub waiting: Option<NodeValue>,
+    pub untaken: Option<String>,
+}
+
 /// Whose key an ask's answer is sealed to.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 #[borsh(use_discriminant = true)]
@@ -104,6 +143,8 @@ pub enum AskState {
     Answered { sealed: Vec<u8> },
     /// The owner declined it: its asker stops asking and closes it.
     Declined,
+    /// The node holding the value could not answer it: its asker reads why and closes it.
+    Failed { why: String },
 }
 
 /// One ask: whose secret, sealed to whom, for what, asked by which key and account, and its state.
@@ -158,18 +199,18 @@ pub enum Op {
         name: String,
         accounts: Vec<AccountNumber>,
     } = 5,
-    #[tool_op(description = "Leave one of your secrets' value, sealed to the vault's node key (the node Vault answers), for the vault to take. The sealed value stays on chain only until the vault says Held.", example = crate::examples::store)]
+    #[tool_op(description = "Leave one of your secrets' value, sealed to the vault's node key (the node Vault answers), for the vault to take. The value takes the next number, and Value says whether the vault holds it, has yet to take it or could not take it. The sealed value stays on chain only until then.", example = crate::examples::store)]
     Store {
         name: String,
         node: Vec<u8>,
         sealed: Vec<u8>,
     } = 7,
-    #[tool_op(description = "The vault's node says it holds these secrets' values: ones sealed to it by Store (from null), or ones handed over from the node that held them (from that node). Signed by the vault's node alone.", example = crate::examples::held)]
+    #[tool_op(description = "HeldValues for values stored before values had numbers: a numbered value stays as it is.", example = crate::examples::held)]
     Held {
         secrets: Vec<SecretRef>,
         from: Option<Vec<u8>>,
     } = 8,
-    #[tool_op(description = "The node holding these secrets says their values are gone from it; each then waits for its owner to put it in again. Signed by that node alone.", example = crate::examples::dropped)]
+    #[tool_op(description = "LostValues for values stored before values had numbers: a numbered value stays as it is.", example = crate::examples::dropped)]
     Dropped { secrets: Vec<SecretRef> } = 9,
     #[tool_op(description = "Ask for a secret's value, signed by a person's device as its own account: to names the X25519 key the answer is sealed to, and why is deliver. The judge refuses it with why (a secret its owner has not made, an account the read policy does not admit, a network whose approvals role no program fills), or sets it waiting for the value or for the owner, whom approvals asks to approve or decline it as a choice.", example = crate::examples::ask)]
     Ask {
@@ -188,13 +229,29 @@ pub enum Op {
     Close { id: u64 } = 14,
     #[tool_op(description = "Register secrets' label hook with conversations, so an ask waiting for its owner reaches them as a notice that opens it, and open the halo lane one vault hands its values to the next on (`<secrets>/vault`) unless halo lists it already. Anyone. secrets does both as a network founds or adds it, and a node that places secrets sends this as it loads where halo lists no such lane.", example = crate::examples::register)]
     Register = 15,
-    #[tool_op(description = "The values a node held are gone once halo places no secrets slot on it: anyone sends a page of the secrets HeldBy lists for it, and each one it still holds is no longer held, so every open ask of it waits for its owner to put it in again. Refused while halo places a secrets slot on the node.", example = crate::examples::unplaced)]
+    #[tool_op(description = "The values a node held are gone once halo places no secrets slot on it: anyone sends a page of the secrets HeldBy or Waiting lists for it. Each one it still holds is no longer held, so every open ask of it waits for its owner to put it in again, and one sealed to it reads as untaken. Refused while halo places a secrets slot on the node.", example = crate::examples::unplaced)]
     Unplaced {
         node: Vec<u8>,
         secrets: Vec<SecretRef>,
     } = 16,
     #[tool_op(description = "Ask the owner of each ask that waited before secrets asked choices, through approvals, and withdraw the notice it kept: a walk over every ask in number order, page.limit asks a call. An ask of a secret its owner never made is dropped. Answers the cursor to pass as page.after for the next call, null once every ask is walked. Anyone: an ask already asked is passed over, so walking again changes nothing.", returns = Option<Vec<u8>>, example = crate::examples::index_choices)]
     IndexChoices { page: PageRequest } = 17,
+    #[tool_op(description = "A node running a secrets slot says it holds these values: ones sealed to it by Store (from null), or ones handed over by the node that held them (from that node, taken by the vault's node). Each is settled by itself: a value replaced or removed meanwhile changes nothing and is listed for that node to delete.", example = crate::examples::held_values)]
+    HeldValues {
+        values: Vec<ValueRef>,
+        from: Option<Vec<u8>>,
+    } = 18,
+    #[tool_op(description = "The node holding these values says they are gone from it; each secret then waits for its owner to put a value in again. One it does not hold is passed over.", example = crate::examples::lost_values)]
+    LostValues { values: Vec<ValueRef> } = 19,
+    #[tool_op(description = "The node these values are sealed to says it cannot take them, with why, which Value then answers until the owner puts a value in again. One that no longer waits for it is passed over.", example = crate::examples::untaken_values)]
+    UntakenValues { values: Vec<Untaken> } = 20,
+    #[tool_op(description = "The node holding the value cannot answer an admitted ask: it ends as failed, with why. Signed by that node alone.", example = crate::examples::unanswerable)]
+    Unanswerable { id: u64, why: String } = 21,
+    #[tool_op(description = "These values are gone from a node that Deleting listed them for. Signed by that node while halo places a secrets slot on it, by anyone once halo does not.", example = crate::examples::deleted)]
+    Deleted {
+        node: Vec<u8>,
+        values: Vec<ValueRef>,
+    } = 22,
 }
 
 #[derive(
@@ -265,8 +322,20 @@ pub enum Query {
     #[tool_query(description = "For conversations: an ask's title (who asks for which secret) and its link path, [ask, id]; null for none.", example = crate::examples::label)]
     Label { kind: String, id: String } = 14,
     #[ask(Reply::Unplaced(PageResponse<Vec<u8>>))]
-    #[tool_query(description = "A page of the nodes that hold values by the chain but on which halo places no secrets slot any more: whose values Unplaced ends.", example = crate::examples::unplaced_holders)]
+    #[tool_query(description = "A page of the nodes that by the chain hold, await or must delete values but on which halo places no secrets slot any more: whose values Unplaced and Deleted end.", example = crate::examples::unplaced_holders)]
     Unplaced { page: PageRequest } = 15,
+    #[ask(Reply::Waiting(PageResponse<WaitingValue>))]
+    #[tool_query(description = "A page of the values sealed to one node that it has not taken yet, each with its number.", example = crate::examples::waiting)]
+    Waiting { node: Vec<u8>, page: PageRequest } = 16,
+    #[ask(Reply::Values(PageResponse<ValueRef>))]
+    #[tool_query(description = "A page of the values one node holds, each with its number.", example = crate::examples::values)]
+    Values { node: Vec<u8>, page: PageRequest } = 17,
+    #[ask(Reply::Values(PageResponse<ValueRef>))]
+    #[tool_query(description = "A page of the values one node must delete: replaced, removed or moved to another node.", example = crate::examples::deleting)]
+    Deleting { node: Vec<u8>, page: PageRequest } = 18,
+    #[ask(Reply::Value(ValueStanding))]
+    #[tool_query(description = "Where one secret's value stands: the node holding it, the node that has yet to take the one put in last, or why that one could not be taken.", example = crate::examples::value)]
+    Value { owner: AccountNumber, name: String } = 19,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -286,6 +355,9 @@ pub enum Reply {
     Discussable(Option<()>) = 12,
     Label(Option<conversations_contract::Label>) = 13,
     Unplaced(PageResponse<Vec<u8>>) = 14,
+    Waiting(PageResponse<WaitingValue>) = 15,
+    Values(PageResponse<ValueRef>) = 16,
+    Value(ValueStanding) = 17,
 }
 
 #[test]
@@ -310,7 +382,12 @@ fn op_variants_only_append() {
             "Close",
             "Register",
             "Unplaced",
-            "IndexChoices"
+            "IndexChoices",
+            "HeldValues",
+            "LostValues",
+            "UntakenValues",
+            "Unanswerable",
+            "Deleted"
         ]
     );
 }
@@ -335,7 +412,11 @@ fn query_and_reply_variants_only_append() {
             "-",
             "Discussable",
             "Label",
-            "Unplaced"
+            "Unplaced",
+            "Waiting",
+            "Values",
+            "Deleting",
+            "Value"
         ]
     );
     assert_eq!(
@@ -355,7 +436,10 @@ fn query_and_reply_variants_only_append() {
             "-",
             "Discussable",
             "Label",
-            "Unplaced"
+            "Unplaced",
+            "Waiting",
+            "Values",
+            "Value"
         ]
     );
 }

@@ -112,6 +112,7 @@ impl View for Forge {
             Err(refused) => cx.log_refused("the host's item asks", &refused),
         })
         .detach();
+        view::unsent::Records::follow(cx);
         self.read_names(cx);
         self.read_avatars(cx);
         self.sync(cx);
@@ -126,6 +127,8 @@ impl Render for Forge {
         self.settle_showing(cx);
         self.settle_policies(cx);
         self.settle_labels(cx);
+        self.seat_edit();
+        self.settle_drafts(cx);
         self.code_sources.sweep(cx);
         if self.touch != window.touch() {
             self.touch = window.touch();

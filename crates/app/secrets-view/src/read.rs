@@ -35,8 +35,10 @@ pub(crate) struct Waiting {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) enum Here {
     Asked,
+    Approved,
     Answered(Vec<u8>),
     Declined,
+    Failed(String),
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -52,6 +54,8 @@ pub(crate) struct Detail {
     pub(crate) name: String,
     pub(crate) label: String,
     pub(crate) kept: bool,
+    pub(crate) taking: bool,
+    pub(crate) untaken: Option<String>,
     pub(crate) access: (Option<u64>, Option<u64>, Option<u64>),
 }
 
@@ -79,7 +83,9 @@ pub(crate) fn sorted(
             let state = match &ask.state {
                 AskState::Answered { sealed } => Here::Answered(sealed.clone()),
                 AskState::Declined => Here::Declined,
-                AskState::Admitted | AskState::WaitingOwner | AskState::WaitingValue => Here::Asked,
+                AskState::Failed { why } => Here::Failed(why.clone()),
+                AskState::Admitted => Here::Approved,
+                AskState::WaitingOwner | AskState::WaitingValue => Here::Asked,
             };
             mine.push((id, ask.name.clone(), state));
         }
@@ -148,8 +154,8 @@ pub(crate) async fn detail(
     else {
         return Ok(None);
     };
-    let holder = host
-        .query(secrets_contract::ask::Holder {
+    let value = host
+        .query(secrets_contract::ask::Value {
             owner,
             name: named(),
         })
@@ -157,7 +163,9 @@ pub(crate) async fn detail(
     Ok(Some(Detail {
         name,
         label: row.label,
-        kept: holder.is_some(),
+        kept: value.held.is_some(),
+        taking: value.waiting.is_some(),
+        untaken: value.untaken,
         access: (row.access.read, row.access.sign, row.access.inject),
     }))
 }

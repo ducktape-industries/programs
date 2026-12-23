@@ -5,7 +5,7 @@ use ::program::{Error, MockChain, Scheme, code};
 use identity::Identity;
 
 use super::{as_key, key};
-use crate::{Genesis, Halo, Op, PROGRAM};
+use crate::{Genesis, Halo, Op, PROGRAM, Query, Reply, Writes};
 
 const OWNER: u8 = 60;
 const NODE: u8 = 70;
@@ -83,23 +83,42 @@ fn claimed(chain: &MockChain, node: u8) -> Result<(), Error> {
     chain.submit(as_key(OWNER), PROGRAM, &claim).map(drop)
 }
 
+fn writes(chain: &MockChain, node: u8) -> Option<Writes> {
+    let asked = Query::Writes { key: key(node) };
+    match chain.query(PROGRAM, &asked).unwrap() {
+        Reply::Writes(writes) => writes,
+        other => panic!("Writes answers what a node writes as, not {other:?}"),
+    }
+}
+
 #[test]
 fn a_claimed_nodes_key_acts_as_an_account_halo_manages() {
     let chain = seated(founded());
     let owner = person(&chain, OWNER);
     registered(&chain, NODE, owner).unwrap();
     assert_eq!(acts_as(&chain, NODE).unwrap(), None);
+    let unclaimed = Writes {
+        account: None,
+        why: None,
+    };
+    assert_eq!(writes(&chain, NODE), Some(unclaimed));
+    assert_eq!(writes(&chain, LEAVING), None);
     claimed(&chain, NODE).unwrap();
     let machine = acts_as(&chain, NODE)
         .unwrap()
         .expect("the claimed node's key acts");
+    let as_the_machine = Writes {
+        account: Some(machine),
+        why: None,
+    };
+    assert_eq!(writes(&chain, NODE), Some(as_the_machine));
     assert_eq!(manager_of(&chain, machine), halo_account(&chain));
     claimed(&chain, NODE).unwrap();
     assert_eq!(acts_as(&chain, NODE).unwrap(), Some(machine));
 }
 
 #[test]
-fn a_node_claimed_before_identity_answered_gets_its_account_when_its_owner_claims_again() {
+fn a_claim_that_gave_no_account_says_why_until_one_does() {
     let chain = founded();
     let owner = 2;
     chain.hold(key(OWNER), owner);
@@ -108,10 +127,18 @@ fn a_node_claimed_before_identity_answered_gets_its_account_when_its_owner_claim
     let chain = seated(chain);
     assert_eq!(person(&chain, OWNER), owner);
     assert_eq!(acts_as(&chain, NODE).unwrap(), None);
+    let without = writes(&chain, NODE).expect("a listed node");
+    assert_eq!(without.account, None);
+    assert_eq!(without.why.as_deref(), Some(identity::PROGRAM));
     claimed(&chain, NODE).unwrap();
     let machine = acts_as(&chain, NODE)
         .unwrap()
         .expect("the owner's claim gives the key its account");
+    let given = Writes {
+        account: Some(machine),
+        why: None,
+    };
+    assert_eq!(writes(&chain, NODE), Some(given));
     assert_eq!(manager_of(&chain, machine), halo_account(&chain));
 }
 

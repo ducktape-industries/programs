@@ -97,7 +97,7 @@ fn a_hot_stream_delivers_every_queued_item_in_order_in_one_tick() {
             height: value,
             keys: Vec::new(),
         });
-        host.fulfill(id, Ok(crate::methods::encode(&block)), false);
+        host.fulfill(id, Ok(crate::wire::encode(&block)), false);
     }
     assert!(!cx.tick(vec![]).busy);
     streams.read(|view| assert_eq!(view.values, (0..1000).collect::<Vec<_>>()));

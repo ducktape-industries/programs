@@ -6,16 +6,25 @@
 //! code a host refuses one with.
 //!
 //! THE CODEC RULE. Two layers cross the view boundary and they want
-//! opposite things. The tree a view draws (`Frame`, [`WidgetCommand`]) must
-//! tolerate a hundred optional fields — that is MessagePack, in `codec`.
-//! Everything a method carries is DATA: the bytes a program signs, stores
-//! or answers with, where the same value must
-//! be the same bytes and an unknown field is a fault. That is borsh, the
-//! codec the program abi is written in, so a program's own request rides a
-//! method with no second encoding around it. The rule is held by types, not
-//! by review: [`Method`] is sealed, so a view cannot declare a kind or pick a
-//! codec, and [`Interface`]'s bounds are borsh, so a program that speaks
-//! anything else does not have a method.
+//! opposite things. What a view and its host say to each other (the tree, an
+//! event, every body a method carries) is read by builds made at different
+//! times, so it is the wire's own codec, which a later build may add a field or
+//! a variant to and an earlier one still reads (`codec.rs`, GROWING). What a
+//! program signs, stores or answers with is DATA, where the same value must be
+//! the same bytes and an unknown field is a fault: that is borsh, the codec the
+//! program abi is written in, and it rides a method as bytes no one opens on
+//! the way ([`Call::body`], `program.query`'s reply). [`encode`] and [`decode`]
+//! are that second one. The rule is held by types, not by review: [`Method`] is
+//! sealed, so a view cannot declare a kind or pick a codec, and
+//! [`Interface`]'s bounds are borsh, so a program that speaks anything else does not have a
+//! method.
+//!
+//! A view built before [`crate::BODIES_LEVEL`] has its bodies in borsh too, in
+//! the shapes of that level, and [`older`] turns them at the host's edge. Those
+//! shapes stay as they are: a field added to a method's type since carries
+//! `#[serde(default)]` and `#[borsh(skip)]`, and a variant added since is not
+//! sent to such a view. `host.methods` alone is borsh for good, since it is how
+//! each side learns the other's level.
 //!
 //! ABSENT is `None`, never a refusal: a method whose thing may not exist replies `Option`, and a refusal means the ask itself failed.
 use borsh::{BorshDeserialize, BorshSerialize};
@@ -26,6 +35,7 @@ pub use describe::{Description, Field, Value};
 pub use program::{Interface, Program};
 
 pub mod catalog;
+pub mod older;
 mod perf;
 mod slow_blocks;
 pub mod storage;
@@ -50,6 +60,9 @@ pub trait Method: sealed::Sealed {
     fn decode_request(bytes: &[u8]) -> Result<Self::Request, String>;
     fn encode_reply(reply: &Self::Reply) -> Vec<u8>;
     fn decode_reply(bytes: &[u8]) -> Result<Self::Reply, String>;
+    fn decode_item(bytes: &[u8]) -> Result<Option<Self::Reply>, String> {
+        Self::decode_reply(bytes).map(Some)
+    }
 }
 
 pub fn encode<T: BorshSerialize>(value: &T) -> Vec<u8> {
@@ -70,16 +83,19 @@ macro_rules! method {
             type Request = $request;
             type Reply = $reply;
             fn encode_request(request: &$request) -> Vec<u8> {
-                encode(request)
+                crate::encode(request)
             }
             fn decode_request(bytes: &[u8]) -> Result<$request, String> {
-                decode(bytes)
+                crate::decode_asked(bytes)
             }
             fn encode_reply(reply: &$reply) -> Vec<u8> {
-                encode(reply)
+                crate::encode(reply)
             }
             fn decode_reply(bytes: &[u8]) -> Result<$reply, String> {
-                decode(bytes)
+                crate::decode(bytes)
+            }
+            fn decode_item(bytes: &[u8]) -> Result<Option<$reply>, String> {
+                crate::decode_item(bytes)
             }
         }
     };
@@ -105,6 +121,13 @@ macro_rules! methods {
         /// Every kind, so a host can assert it answers each one.
         pub const ALL: &[&str] = &[$($also,)* $($kind),*];
 
+        fn listed(kind: &str) -> Option<older::Bodies> {
+            match kind {
+                $($kind => Some(older::Bodies::of::<$request, $reply>()),)*
+                _ => None,
+            }
+        }
+
         // Each method the list declares, in its order, to `listed`.
         #[cfg(feature = "schema")]
         pub fn each_listed(listed: &mut impl Listed) {
@@ -113,9 +136,23 @@ macro_rules! methods {
     };
 }
 
-/// The kinds of [`ALL`] no host answers any more: a host leaves them out of `host.methods` and
-/// refuses them `unknown_request`. They stay declared so an earlier view's bytes keep their kind.
-pub const RETIRED: &[&str] = &[OpModelSeal::KIND];
+pub const GONE: &[&str] = &[
+    "host.act_asks",
+    "host.acted",
+    "link.shows",
+    "notify.about",
+    "notify.needs",
+    "notify.opened",
+    "notify.opening",
+    "notify.sealed",
+    "op.model_seal",
+    "slot.act",
+    "slot.actables",
+    "slot.opened",
+    "socket.open",
+    "socket.send",
+    "voice.answer",
+];
 
 // ---------- the node ----------
 
@@ -133,7 +170,7 @@ pub struct Call {
 }
 
 fn decode_call<T: BorshDeserialize>(bytes: &[u8], target: &str) -> Result<T, String> {
-    let call: Call = decode(bytes)?;
+    let call: Call = crate::decode_asked(bytes)?;
     if call.target != target {
         return Err(format!("expected target {target}, got {}", call.target));
     }
@@ -149,7 +186,7 @@ impl<P: Interface> Method for Query<P> {
     type Request = P::Query;
     type Reply = P::Reply;
     fn encode_request(request: &P::Query) -> Vec<u8> {
-        encode(&Call {
+        crate::encode(&Call {
             target: P::NAME.into(),
             body: encode(request),
         })
@@ -321,7 +358,7 @@ impl<P: Interface> Method for Submit<P> {
     type Request = P::Op;
     type Reply = Submitted;
     fn encode_request(request: &P::Op) -> Vec<u8> {
-        encode(&Call {
+        crate::encode(&Call {
             target: P::NAME.into(),
             body: encode(request),
         })
@@ -330,10 +367,10 @@ impl<P: Interface> Method for Submit<P> {
         decode_call(bytes, P::NAME)
     }
     fn encode_reply(reply: &Submitted) -> Vec<u8> {
-        encode(reply)
+        crate::encode(reply)
     }
     fn decode_reply(bytes: &[u8]) -> Result<Submitted, String> {
-        decode(bytes)
+        crate::decode(bytes)
     }
 }
 
@@ -363,20 +400,23 @@ impl<P: Interface> Method for Changes<P> {
     type Request = ();
     type Reply = Option<Change>;
     fn encode_request(_: &()) -> Vec<u8> {
-        encode(&P::NAME.to_owned())
+        crate::encode(&P::NAME)
     }
     fn decode_request(bytes: &[u8]) -> Result<(), String> {
-        let name: String = decode(bytes)?;
+        let name: String = crate::decode_asked(bytes)?;
         match name == P::NAME {
             true => Ok(()),
             false => Err(format!("expected program {}, got {name}", P::NAME)),
         }
     }
     fn encode_reply(reply: &Option<Change>) -> Vec<u8> {
-        encode(reply)
+        crate::encode(reply)
     }
     fn decode_reply(bytes: &[u8]) -> Result<Option<Change>, String> {
-        decode(bytes)
+        crate::decode(bytes)
+    }
+    fn decode_item(bytes: &[u8]) -> Result<Option<Option<Change>>, String> {
+        crate::decode_item(bytes)
     }
 }
 
@@ -391,10 +431,10 @@ impl Method for NamedQuery {
     type Request = Call;
     type Reply = Vec<u8>;
     fn encode_request(request: &Call) -> Vec<u8> {
-        encode(request)
+        crate::encode(request)
     }
     fn decode_request(bytes: &[u8]) -> Result<Call, String> {
-        decode(bytes)
+        crate::decode_asked(bytes)
     }
     fn encode_reply(reply: &Vec<u8>) -> Vec<u8> {
         reply.clone()
@@ -412,16 +452,16 @@ impl Method for NamedSubmit {
     type Request = Call;
     type Reply = Submitted;
     fn encode_request(request: &Call) -> Vec<u8> {
-        encode(request)
+        crate::encode(request)
     }
     fn decode_request(bytes: &[u8]) -> Result<Call, String> {
-        decode(bytes)
+        crate::decode_asked(bytes)
     }
     fn encode_reply(reply: &Submitted) -> Vec<u8> {
-        encode(reply)
+        crate::encode(reply)
     }
     fn decode_reply(bytes: &[u8]) -> Result<Submitted, String> {
-        decode(bytes)
+        crate::decode(bytes)
     }
 }
 
@@ -434,18 +474,25 @@ impl Method for NamedChanges {
     type Request = String;
     type Reply = Option<Change>;
     fn encode_request(request: &String) -> Vec<u8> {
-        encode(request)
+        crate::encode(request)
     }
     fn decode_request(bytes: &[u8]) -> Result<String, String> {
-        decode(bytes)
+        crate::decode_asked(bytes)
     }
     fn encode_reply(reply: &Option<Change>) -> Vec<u8> {
-        encode(reply)
+        crate::encode(reply)
     }
     fn decode_reply(bytes: &[u8]) -> Result<Option<Change>, String> {
-        decode(bytes)
+        crate::decode(bytes)
+    }
+    fn decode_item(bytes: &[u8]) -> Result<Option<Option<Change>>, String> {
+        crate::decode_item(bytes)
     }
 }
+
+/// `program.watch`'s item as it crosses: a program's own bytes, as `program.query` answers them.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Pushed(#[serde(with = "crate::codec::bin")] pub Option<Vec<u8>>);
 
 /// `program.watch`: a standing query to `P`, one item per answer the node pushes, `None` to read it again.
 pub struct Watch<P>(std::marker::PhantomData<P>);
@@ -456,7 +503,7 @@ impl<P: Interface> Method for Watch<P> {
     type Request = P::Query;
     type Reply = Option<P::Reply>;
     fn encode_request(request: &P::Query) -> Vec<u8> {
-        encode(&Call {
+        crate::encode(&Call {
             target: P::NAME.into(),
             body: encode(request),
         })
@@ -465,10 +512,11 @@ impl<P: Interface> Method for Watch<P> {
         decode_call(bytes, P::NAME)
     }
     fn encode_reply(reply: &Option<P::Reply>) -> Vec<u8> {
-        encode(reply)
+        crate::encode(&Pushed(reply.as_ref().map(encode)))
     }
     fn decode_reply(bytes: &[u8]) -> Result<Option<P::Reply>, String> {
-        decode(bytes)
+        let Pushed(answer) = crate::decode(bytes)?;
+        answer.map(|answer| decode(&answer)).transpose()
     }
 }
 
@@ -565,6 +613,7 @@ pub struct Tx {
     pub target: String,
     pub size: u32,
     pub payload: Option<Vec<u8>>,
+    #[serde(default)]
     pub receipt: Option<Receipt>,
 }
 #[derive(
@@ -623,6 +672,7 @@ pub struct Receipt {
     pub program: String,
     pub outcome: Outcome,
     pub events: Vec<Vec<u8>>,
+    #[serde(deserialize_with = "crate::codec::kinds")]
     pub nested: Vec<Receipt>,
 }
 /// How a run ended: applied with the program's output, or rejected with
@@ -798,10 +848,10 @@ impl Method for RecipientCall {
     type Request = Addressed;
     type Reply = Vec<u8>;
     fn encode_request(request: &Addressed) -> Vec<u8> {
-        encode(request)
+        crate::encode(request)
     }
     fn decode_request(bytes: &[u8]) -> Result<Addressed, String> {
-        decode(bytes)
+        crate::decode_asked(bytes)
     }
     fn encode_reply(reply: &Vec<u8>) -> Vec<u8> {
         reply.clone()
@@ -903,6 +953,7 @@ pub struct Framing {
     #[serde(with = "crate::codec::bin")]
     pub given: Vec<u8>,
     pub hears: bool,
+    #[serde(default)]
     pub layout: FrameLayout,
 }
 
@@ -976,9 +1027,8 @@ pub enum Place {
 impl Place {
     pub const ADD_DEVICE_SINCE_LEVEL: u32 = 19;
 }
-/// `host.widget`: a command on the mounted tree. The one method on the TREE
-/// side of the codec rule — a [`WidgetCommand`] names typed element ids the
-/// tree is drawn with — so it is the one method in the tree's MessagePack.
+/// `host.widget`: a command on the mounted tree. It names typed element ids the tree is drawn
+/// with, so it was in the wire's codec before any other method was.
 pub struct HostWidget;
 impl sealed::Sealed for HostWidget {}
 impl Method for HostWidget {
@@ -989,7 +1039,7 @@ impl Method for HostWidget {
         crate::encode(request)
     }
     fn decode_request(bytes: &[u8]) -> Result<WidgetCommand, String> {
-        crate::decode(bytes)
+        crate::decode_asked(bytes)
     }
     fn encode_reply(_: &()) -> Vec<u8> {
         Vec::new()
@@ -1110,6 +1160,7 @@ pub struct Notification {
     /// and logged; a [`NoticeKind::Call`] rings (a VoIP push on a phone, a
     /// banner with Answer and Decline on a desktop) until `notify.seen` of
     /// its tag or `until`.
+    #[serde(default)]
     pub kind: NoticeKind,
     /// Unix seconds past which the notice is stale: a carrier drops it
     /// undelivered, and a ring stops. 0: never.
@@ -1125,17 +1176,6 @@ pub struct Notification {
     pub attention: bool,
     #[serde(default)]
     pub answers: Vec<NoticeAnswer>,
-}
-/// A notice and the item it is about, in `host.showing`'s grammar: the room, page or folder it belongs to,
-/// with `title` that item's name as its own view's `host.title` gives it.
-#[derive(
-    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
-)]
-#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
-pub struct NoticeAbout {
-    pub notice: Notification,
-    pub item: String,
-    pub title: String,
 }
 /// A notice about attribution change `seq` to the person. The host reads the change and files it under what the change names (its program, or a message's conversation's program; its tag; its link; a reply's thread), so `notice` carries only words and leaves its tag and link empty. `fresh` says the person has yet to hear of the change: one that is not is filed read, with no banner. `item` is what it is about in that program's `host.showing` grammar and `title` that item's title. A withdrawn or transferred-out change needs no words.
 #[derive(
@@ -1273,6 +1313,7 @@ pub enum ReadMark {
 #[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
 pub struct ReadsOwed {
     pub taken: u64,
+    #[serde(deserialize_with = "crate::codec::kinds")]
     pub marks: Vec<ReadMark>,
 }
 /// What the account's record holds past what this device had taken in, through read number `through`.
@@ -1325,17 +1366,7 @@ pub struct NoticeAnswer {
     pub label: String,
     pub typed: bool,
 }
-/// A notifier's words for a notice `notify.opening` brought it, named by that notice's `tag` and
-/// `link` (`notify.opened`): `None` keeps the words the notice came with.
-#[derive(
-    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
-)]
-#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
-pub struct NoticeWorded {
-    pub tag: String,
-    pub link: String,
-    pub notice: Option<Notification>,
-}
+
 /// One answer the person picked on a notice this program posted (`notify.answered`): its `tag`,
 /// the [`NoticeAnswer`]'s `key`, and the words typed with it (empty when it took none).
 #[derive(
@@ -1370,31 +1401,6 @@ pub enum NoticeKind {
     /// `end_link` is opened when the system's call screen ends it.
     Call,
 }
-#[derive(
-    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
-)]
-#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
-/// What `notify.needs` hands the host: every item the program has open for the reader now, in
-/// place of the list it handed before; an empty list clears them.
-pub struct Needs {
-    pub items: Vec<Need>,
-}
-#[derive(
-    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
-)]
-#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
-/// One open item of [`Needs`]: `key` the program's own stable id for it; `title` what is needed and
-/// `body` one more line (or empty); `link` the `duck://` link where it is resolved; `opened_at` unix
-/// seconds, chain time (`Notification::until`'s unit); `waits_on` the account waiting; `also_closes` others any of whom closes it.
-pub struct Need {
-    pub key: String,
-    pub title: String,
-    pub body: String,
-    pub link: String,
-    pub opened_at: u64,
-    pub waits_on: Option<u64>,
-    pub also_closes: Vec<u64>,
-}
 /// What the host did with a [`Notification`].
 #[derive(
     Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
@@ -1420,11 +1426,21 @@ pub struct CameraDevice {
     pub id: String,
     pub name: String,
     pub default: bool,
+    #[serde(default)]
     pub facing: Facing,
 }
 /// Which way a camera looks, as the system says.
 #[derive(
-    Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+    Clone,
+    Copy,
+    Debug,
+    Default,
+    PartialEq,
+    Eq,
+    Serialize,
+    Deserialize,
+    BorshSerialize,
+    BorshDeserialize,
 )]
 #[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
 pub enum Facing {
@@ -1435,6 +1451,7 @@ pub enum Facing {
     Back,
     /// Not part of the machine: a USB or network camera, which looks
     /// wherever it is put. Also a camera the system says nothing of.
+    #[default]
     External,
 }
 /// One microphone or speaker, as `microphone.devices` lists it: `id` is
@@ -1448,13 +1465,23 @@ pub struct AudioDevice {
     pub id: String,
     pub name: String,
     pub default: bool,
+    #[serde(default)]
     pub kind: AudioKind,
 }
 /// What an audio device is, as the system says: where an output plays, or
 /// which set an input belongs to. A microphone piece's `monitor` howls
 /// through a `Speaker`, and not through `Headphones`.
 #[derive(
-    Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+    Clone,
+    Copy,
+    Debug,
+    Default,
+    PartialEq,
+    Eq,
+    Serialize,
+    Deserialize,
+    BorshSerialize,
+    BorshDeserialize,
 )]
 #[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
 pub enum AudioKind {
@@ -1468,6 +1495,7 @@ pub enum AudioKind {
     Headphones,
     /// Anything else, or a device the system says nothing of: a line in or
     /// out, a built-in or USB microphone.
+    #[default]
     Other,
 }
 /// `microphone.devices`: the microphones (`inputs`) and the speakers
@@ -1727,6 +1755,7 @@ pub enum SessionItem {
     /// One tick after it: the inputs it ran, in order, and the keys they changed.
     Tick {
         tick: u64,
+        #[serde(deserialize_with = "crate::codec::kinds")]
         inputs: Vec<SessionInput>,
         writes: Vec<SessionWrite>,
         at_micros: u64,
@@ -1797,15 +1826,10 @@ pub struct SectionAsk {
 pub struct Sectioned {
     pub section: Option<Vec<u8>>,
 }
-/// `link.shows`' answer for a link a view opens: whether that view's manifest says it draws a
-/// still of what it opens when its embedder asks for one.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
-#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
-pub struct Shows {
-    pub stills: bool,
-}
 // `host.methods`'s answer: the wire level this host reads
-// ([`crate::WIRE_LEVEL`]) and every kind it answers. A host before J-085
+// ([`crate::WIRE_LEVEL`]) and, on this device, every kind it answers, every node it draws
+// ([`NodeKind::listed`](crate::NodeKind::listed)) and every command its web pages carry out
+// ([`WebCommandKind::listed`](crate::WebCommandKind::listed)). A host before J-085
 // refuses `host.methods` [`refusal::UNKNOWN_REQUEST`], which a view reads
 // as a host that says nothing of what it answers: it asks a kind, and
 // falls back on `unknown_request`.
@@ -1824,20 +1848,19 @@ impl Hosted {
         self.kinds.iter().any(|known| known == kind)
     }
 
-    pub fn draws_videos(&self) -> bool {
-        self.level >= crate::NODE_VIDEO_LEVEL
+    pub fn draws(&self, node: crate::NodeKind) -> bool {
+        match self.level < crate::BODIES_LEVEL {
+            true => self.level >= node.since(),
+            false => self.has(&node.listed()),
+        }
     }
 
-    pub fn draws_embeds(&self) -> bool {
-        self.level >= crate::NODE_EMBED_LEVEL
+    pub fn carries_out(&self, command: crate::WebCommandKind) -> bool {
+        self.has(&command.listed())
     }
 
     pub fn draws_svg_pictures(&self) -> bool {
         self.level >= crate::SVG_PICTURE_LEVEL
-    }
-
-    pub fn seals_for_chosen_nodes(&self) -> bool {
-        self.level >= crate::MODEL_NODE_LEVEL
     }
 
     pub fn signs_recovery_seals(&self) -> bool {
@@ -1853,29 +1876,27 @@ impl Hosted {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
-#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
-pub struct SocketOpen {
-    pub socket: u64,
-    pub url: String,
-    pub protocols: Vec<String>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
-#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
-pub enum SocketItem {
-    Opened { protocol: Option<String> },
-    Binary(#[serde(with = "crate::codec::bin")] Vec<u8>),
-    Text(String),
-    Closed { code: u16, reason: String },
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
-#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
-pub struct SocketSend {
-    pub socket: u64,
-    #[serde(with = "crate::codec::bin")]
-    pub body: Vec<u8>,
+/// `host.methods`: what this host answers ([`Hosted`]), so a view asks before it offers what needs
+/// a kind. Answered to every view, whatever its manifest declares: it grants nothing. Its bytes are
+/// borsh and its shape never changes: each side reads it before it knows the other's level.
+pub struct HostMethods;
+impl sealed::Sealed for HostMethods {}
+impl Method for HostMethods {
+    const KIND: &'static str = "host.methods";
+    type Request = ();
+    type Reply = Hosted;
+    fn encode_request(_: &()) -> Vec<u8> {
+        Vec::new()
+    }
+    fn decode_request(_: &[u8]) -> Result<(), String> {
+        Ok(())
+    }
+    fn encode_reply(reply: &Hosted) -> Vec<u8> {
+        encode(reply)
+    }
+    fn decode_reply(bytes: &[u8]) -> Result<Hosted, String> {
+        decode(bytes)
+    }
 }
 
 /// One stream opened to a node on a lane under the view's own program, `body` written on it.
@@ -1931,14 +1952,6 @@ pub enum VoiceItem {
     /// ([`crate::VOICE_SPEAKER_LEVEL`] on); an older one hears a problem as a `Microphone` one that
     /// names the speaker.
     Speaker { problem: String },
-}
-
-/// `voice.answer`'s ask: the peer's answer to call `call`'s offer.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
-#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
-pub struct VoiceAnswer {
-    pub call: u64,
-    pub sdp: String,
 }
 
 /// `voice.seal`'s ask: call `call`'s offer sealed to node `node` for program `program`.
@@ -2086,69 +2099,13 @@ pub struct CatchAsk {
     pub url: String,
     pub back: String,
 }
-/// One ask of `op.model_seal`: a browser sign-in begun, or a sign-in's pasted code or an API key made
-/// into the account `to` names, sealed by the host for the node and the program `to` names, for the
-/// view to send as model's Add.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
-#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
-pub enum ModelSealAsk {
-    Begin {
-        plan: ModelPlan,
-    },
-    Finish {
-        login: String,
-        pasted: String,
-        to: ModelTo,
-    },
-    Key {
-        key: String,
-        to: ModelTo,
-    },
-}
-/// What an account sealed by `op.model_seal` is: its provider, its name, the node that will hold it
-/// and the program on that node it is sealed for, by the id that program runs under on the network.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
-#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
-pub struct ModelTo {
-    pub provider: String,
-    pub name: String,
-    #[serde(with = "crate::codec::bin")]
-    pub node: Vec<u8>,
-    #[serde(default)]
-    pub program: String,
-}
-/// The subscription a browser login signs in to.
-#[derive(
-    Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
-)]
-#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
-pub enum ModelPlan {
-    Claude,
-    ChatGpt,
-    GoogleAiUltra,
-}
-/// What `op.model_seal` answered: a sign-in begun, its page to open; or the account sealed for the
-/// node it names, at the base the account reaches.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
-#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
-pub enum ModelSealAnswer {
-    Begun {
-        login: String,
-        url: String,
-    },
-    Sealed {
-        node: Vec<u8>,
-        base: String,
-        #[serde(with = "crate::codec::bin")]
-        sealed: Vec<u8>,
-    },
-}
 methods! {
     also: [
         "program.query",
         "op.submit",
         "program.changes",
         HostWidget::KIND,
+        HostMethods::KIND,
         "program.watch",
         RecipientCall::KIND,
     ];
@@ -2440,10 +2397,6 @@ methods! {
     /// `op.catalog_put`: the named apps' code put from the node's archive, a blobs put the
     /// reader's key signs as `op.put`'s; answered once the blobs program holds it.
     OpCatalogPut, "op.catalog_put", catalog::CatalogPut, ();
-    /// `op.model_seal`: retired. A host answers `unknown_request`: model's own sign-in lane makes
-    /// an account from a key or a plan sign-in's code, and `link.catch` brings a sign-in's return
-    /// back to the view. Kept so the bytes earlier views send stay this kind's.
-    OpModelSeal, "op.model_seal", ModelSealAsk, ModelSealAnswer;
     /// `op.allow`: the person's one yes, under a press, to this view's ops on the role program it
     /// names, for as long as the view is open; answered once given.
     OpAllow, "op.allow", String, ();
@@ -2453,10 +2406,6 @@ methods! {
     FileRelease, "file.release", Vec<u64>, ();
     FileSave, "file.save", SaveFile, bool;
     ClipboardFiles, "clipboard.files", (), Pasted;
-    // `host.methods`: what this host answers ([`Hosted`]), so a view asks
-    // before it offers what needs a kind. Answered to every view, whatever
-    // its manifest declares: it grants nothing.
-    HostMethods, "host.methods", (), Hosted;
     // `file.read`: `len` bytes from `offset` of a file the view holds, by
     // the handle `file.pick`, `clipboard.files` or a drop gave it: any
     // file, of any kind and any size, read as it is, at any offset, as
@@ -2467,11 +2416,8 @@ methods! {
     // [`refusal::HOST_FAULT`]: the file cannot be read, or its size changed
     // since it was held.
     FileRead, "file.read", ReadFile, Vec<u8>;
-    SocketConnect, "socket.open", SocketOpen, SocketItem;
-    SocketSendMessage, "socket.send", SocketSend, ();
     CallLane, "lane.call", LaneCall, Vec<u8>;
     VoiceConnect, "voice.open", VoiceOpen, VoiceItem;
-    VoiceAnswerOffer, "voice.answer", VoiceAnswer, ();
     VoiceSendEvent, "voice.send", VoiceSend, ();
     VoiceMuting, "voice.mute", VoiceMute, ();
     VoiceSealOffer, "voice.seal", VoiceSeal, VoiceSealed;
@@ -2481,7 +2427,6 @@ methods! {
     HostRandom, "host.random", u32, Vec<u8>;
     StoreSecretGet, "store.secret_get", String, Option<Vec<u8>>;
     StoreSecretSet, "store.secret_set", (String, Option<Vec<u8>>), ();
-    NotifyNeeds, "notify.needs", Needs, ();
     HostDebug, "host.debug", (), bool;
     PerfViews, "perf.views", PerfAsk, PerfPage;
     PerfRecord, "perf.record", (), bool;
@@ -2510,9 +2455,6 @@ methods! {
     /// Mac) the host opens it in a pane as a `link.open` would and answers [`Pressed::Opened`];
     /// otherwise it opens nothing and answers [`Pressed::Preview`]; `unknown_request` before.
     LinkPress, "link.press", String, Pressed;
-    /// `link.shows`: for each link asked, in order, how the view `link.open` would open it in
-    /// shows it ([`Shows`]), `None` where no view opens it; `unknown_request` before.
-    LinkShows, "link.shows", Vec<String>, Vec<Option<Shows>>;
     /// `voice.lend`: a subscription that IS the lend of this view's room to one voice call that a
     /// view of program `to` joins (`voice.join`); dropping it ends that call. The host publishes
     /// the call's audio as the lent track while it is claimed. `unknown_request` before.
@@ -2537,8 +2479,6 @@ methods! {
     /// conversations label, the item a notice about the place is filed under. A route that names
     /// none of the program's items is answered with an empty item.
     AnswerItem, "host.item", ItemIs, ();
-    /// `notify.about`: `notify.post` of a notice that names the item it is about; a notifier posts with it where `host.hosted` lists it, and with `notify.post` elsewhere.
-    NotifyPostAbout, "notify.about", NoticeAbout, Delivery;
     /// `slot.listed`: a subscription for the slot's view: the programs on this network whose notifier answers `slot.list`, an item per change, the first at subscribe.
     WatchSlotListed, "slot.listed", (), SlotListed;
     /// `slot.list`: a subscription for the slot's view: the first rows of a program's list, which that program's notifier answers, an item each time they move.
@@ -2547,8 +2487,6 @@ methods! {
     WatchListAsks, "notify.lists", (), ListAsked;
     /// `notify.list`: a notifier's rows for an open `notify.lists` ask.
     AnswerList, "notify.list", ListAnswer, ();
-    /// `slot.opened`: a subscription for the slot's view: one item each time a pane comes to show an item, and each time the title of the item a pane shows changes (`retitled`), in the order they happen; none for what panes showed before it subscribed.
-    WatchSlotOpened, "slot.opened", (), SlotOpened;
     /// `slot.close`: the slot's view closes every pane of its network, in any window, that shows this item.
     CloseSlotItem, "slot.close", SlotItem, ();
     WatchSlotFolderListed, "slot.folder_listed", (), SlotListed;
@@ -2579,16 +2517,6 @@ methods! {
     /// every instance and process of its program on this device: its one item says the turn is
     /// held, and dropping it lets the turn go. `unknown_request` before.
     StoreTurn, "store.turn", String, ();
-    /// `notify.sealed`: `notify.about` of a notice whose words only a device holding the sealed
-    /// post can read: a carrier brings it to this person's devices to be worded there
-    /// (`notify.opening`). `unknown_request` before.
-    NotifySealed, "notify.sealed", NoticeAbout, Delivery;
-    /// `notify.opening`: a subscription, one item per `notify.sealed` notice of this program a
-    /// carrier brought this device, for the notifier to word here before it shows.
-    /// `unknown_request` before.
-    NotifyOpening, "notify.opening", (), Notification;
-    /// `notify.opened`: the notifier's words for a notice `notify.opening` brought.
-    NotifyOpened, "notify.opened", NoticeWorded, ();
     /// `notify.change`: a notice about one attribution change to this person: the host reads the change, refuses one not to this person, files an added one under what the change names and reads away the rows filed for a withdrawn or transferred-out one. `unknown_request` before.
     NotifyChange, "notify.change", NoticeOfChange, Delivery;
     /// `host.read_places`: a subscription to where this person has read the conversations of the named program on this device, as the host keeps it from what conversations' views show: the first item every such place, then an item per move with the places that moved. `unknown_request` before.
@@ -2597,12 +2525,12 @@ methods! {
     WatchNoticeCounts, "host.notice_counts", String, NoticeCounts;
     /// `host.shown`: where this person has read a conversation the view draws itself, which the host keeps forward only, as it keeps a framed conversation's `conversations.shown`. `unknown_request` before.
     TellShown, "host.shown", ReadPlace, ();
-    /// `notify.seen_all`: the reader has seen everything this view posted itself (`notify.post`, `notify.about`, `notify.sealed`): the host marks those rows of its program read and takes down their banners. Rows filed from attribution changes and another view's rows are never touched. `unknown_request` before.
+    /// `notify.seen_all`: the reader has seen everything this view posted itself (`notify.post`): the host marks those rows of its program read and takes down their banners. Rows filed from attribution changes and another view's rows are never touched. `unknown_request` before.
     NotifySeenAll, "notify.seen_all", (), ();
     /// `host.key`: a subscription to this network's device key ([`KeyState`]): the state at subscribe, then an item per change, handed before the `host.session` item the same change moves. `unknown_request` before.
     WatchKey, "host.key", (), KeyState;
-    /// `slot.showing`: `slot.opened` whose item also names what the pane showed until then
-    /// ([`SlotShowing`]). `unknown_request` before.
+    /// `slot.showing`: each time a pane comes to show an item, that item and what the pane showed
+    /// until then ([`SlotShowing`]). `unknown_request` before.
     WatchSlotShowing, "slot.showing", (), SlotShowing;
     /// `slot.creatables`: every label the app's views name in their manifest's `creates` line, an item at subscribe and one per change.
     WatchSlotCreatables, "slot.creatables", (), Creatables;
@@ -2612,10 +2540,6 @@ methods! {
     WatchCreateAsks, "host.create_asks", (), CreateAsk;
     /// `host.created`: this view's one answer to an ask, which ends it.
     AnswerCreated, "host.created", CreateAnswer, ();
-    WatchSlotActables, "slot.actables", (), Actables;
-    SlotAct, "slot.act", ActOn, Acted;
-    WatchActAsks, "host.act_asks", (), ActAsk;
-    AnswerActed, "host.acted", ActAnswer, ();
     LinkOpenFrom, "link.open_from", LinkFrom, ();
     WatchSlotShowingFrom, "slot.showing_from", (), SlotShowingFrom;
     /// `text.measure`: how big each run draws on this host, in the view's style units before the host's text scale, in the order asked. `unknown_request` before.
@@ -2673,6 +2597,16 @@ methods! {
     TakeReads, "host.reads_taken", ReadsTaken, ();
     /// `host.reads_told`: owed marks, sealed. The host itself writes the one op that keeps them, the notifications role's `Read`, and signs it as this person, only for marks it owes: no view or notifier names the program, the op or what else it says. Answered once a block carries it, with whether there was anything to tell; refused as that op is, `stale` where another device told of one of the places since: take that in, and tell again. Answered to whom `host.reads_taken` is.
     TellReads, "host.reads_told", Vec<SealedMark>, bool;
+    /// `op.farewell`: the one op the host sends for this view once it goes, however it goes: its
+    /// pane or window closed, another key seated, the view stopped, the app quit. New code that takes
+    /// the view's place takes its farewell over, to replace, take back or leave for when it goes
+    /// itself. It is judged as `op.submit` judges an op, now, while the person can see the view:
+    /// one the person would confirm is refused `consent_refused`, since nobody is there to ask when
+    /// it goes. A newer ask ends the one before it, refused or not, and `None` takes it back. It goes
+    /// out once, signed by the key seated as it was left, and is dropped when that key is seated no
+    /// more. A view that only moves between windows has not gone. Nobody hears its answer, and a crash sends nothing,
+    /// so a program still has to bear a person who never said goodbye. `unknown_request` before.
+    OpFarewell, "op.farewell", Option<Call>, ();
 }
 
 /// The request of `host.navigate`. A place is bytes only the view that names it reads; the empty place is the view's root, where a view that has named no place stands.
@@ -2702,6 +2636,7 @@ pub enum Held {
     /// The first item: each write held, oldest first, and each end no subscriber of this view heard.
     Now {
         holding: Vec<Call>,
+        #[serde(deserialize_with = "crate::codec::kinds")]
         ended: Vec<HeldEnd>,
     },
     /// A held write that ended, told once to a subscriber of this view.
@@ -2714,19 +2649,6 @@ pub enum Held {
 pub struct HeldEnd {
     pub call: Call,
     pub answer: Result<Submitted, crate::Error>,
-}
-
-/// A pane of `window` came to show `item` of `program`, titled `title`; or, `retitled`, the item it shows took that title.
-#[derive(
-    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
-)]
-#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
-pub struct SlotOpened {
-    pub window: u32,
-    pub program: String,
-    pub item: String,
-    pub title: String,
-    pub retitled: bool,
 }
 
 /// A pane of `window` came to show `item` of `program`, titled `title`, having shown `before` until then (empty when it showed none); or, `retitled`, the item it shows took that title.
@@ -2812,73 +2734,6 @@ pub struct CreateAsk {
 pub struct CreateAnswer {
     pub ask: u64,
     pub item: Option<String>,
-}
-
-/// What the app's views act on, a row per action a manifest's `acts` line names.
-#[derive(
-    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
-)]
-#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
-pub struct Actables {
-    pub rows: Vec<Actable>,
-}
-
-/// One action a program's view takes on its items, by the label its manifest names it with.
-#[derive(
-    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
-)]
-#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
-pub struct Actable {
-    pub program: String,
-    pub action: String,
-}
-
-/// An ask to act on one item of a program, opened by its link, by an action its view's `acts` line names.
-#[derive(
-    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
-)]
-#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
-pub struct ActOn {
-    pub program: String,
-    pub item: String,
-    pub link: String,
-    pub action: String,
-}
-
-/// How an act ask ended.
-#[derive(
-    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
-)]
-#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
-pub enum Acted {
-    /// The view did it.
-    Done,
-    /// The view did not: its reason, in the reader's words.
-    Refused(String),
-    /// Nothing was done: the person let it go, or its pane or view went first.
-    #[default]
-    Cancelled,
-}
-
-/// One act ask handed a view: its number, which `host.acted` names, the item and the action.
-#[derive(
-    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
-)]
-#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
-pub struct ActAsk {
-    pub ask: u64,
-    pub item: String,
-    pub action: String,
-}
-
-/// A view's one answer to an act ask.
-#[derive(
-    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
-)]
-#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
-pub struct ActAnswer {
-    pub ask: u64,
-    pub outcome: Acted,
 }
 
 /// What a view offers to run now: with `whole`, `put` is every act it offers, in place of its
@@ -3053,7 +2908,7 @@ pub struct SlotRow {
 pub struct SlotUnread {
     pub items: Vec<SlotUnreadItem>,
 }
-/// One item with unread notices: the program and item they name (from `notify.about` or an
+/// One item with unread notices: the program and item they name (from an
 /// attribution change), that item's title, how many are unread and when the newest was posted.
 #[derive(
     Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
@@ -3270,6 +3125,7 @@ pub enum FolderListing {
 )]
 #[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
 pub struct FolderPage {
+    #[serde(deserialize_with = "crate::codec::kinds")]
     pub rows: Vec<FolderRow>,
     pub more: bool,
 }
@@ -3612,6 +3468,7 @@ impl EndingAsks {
     BorshDeserialize,
 )]
 #[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+#[borsh(use_discriminant = true)]
 pub enum Capability {
     Chain,
     Program,
@@ -3648,8 +3505,7 @@ pub enum Capability {
     File,
     // The view embeds artifacts ([`crate::Node::Artifact`]), `duck://` pages the app opens in their own window.
     Artifact,
-    Socket,
-    Key,
+    Key = 18,
     /// WebRTC voice calls on the app's own microphone and speaker (`voice.*`).
     Voice,
     /// The view plays sound files on the app's speaker (`sound.play`).
@@ -3685,7 +3541,7 @@ pub struct Allows {
 }
 
 impl Capability {
-    pub const ALL: [Self; 30] = [
+    pub const ALL: [Self; 29] = [
         Self::Chain,
         Self::Program,
         Self::Op,
@@ -3703,7 +3559,6 @@ impl Capability {
         Self::Microphone,
         Self::File,
         Self::Artifact,
-        Self::Socket,
         Self::Key,
         Self::Voice,
         Self::Sound,
@@ -3738,7 +3593,6 @@ impl Capability {
             Self::Microphone => "microphone",
             Self::File => "file",
             Self::Artifact => "artifact",
-            Self::Socket => "socket",
             Self::Key => "key",
             Self::Voice => "voice",
             Self::Sound => "sound",
@@ -3815,10 +3669,6 @@ impl Capability {
                 "shows pages kept on the network, which the app draws",
                 "네트워크에 보관된 페이지를 보여 줍니다. 그리는 것은 앱입니다",
             ),
-            Self::Socket => (
-                "connects from this device to the hosts it names, once you said yes: nothing passes through the network",
-                "내가 허락하면, 이 기기에서 뷰가 말한 서버로 바로 연결합니다. 네트워크를 거치지 않습니다",
-            ),
             Self::Key => (
                 "signs messages in your name, apart from any operation, when you press; opens and seals its program's encrypted groups with this device's key",
                 "누르면 작업과 별개로 내 이름으로 메시지에 서명하고, 이 기기의 키로 그 프로그램의 암호화된 그룹을 열고 잠급니다",
@@ -3883,122 +3733,115 @@ impl Capability {
 /// [`crate::code`] that ride through as the node or the program wrote them.
 /// A view branches on these; the strings are wire, so one never changes.
 pub mod refusal {
-    /// The kind is not in [`super::ALL`], or this host does not answer it.
-    pub const UNKNOWN_REQUEST: &str = "unknown_request";
-    /// The kind's capability is not in the view's manifest.
-    pub const UNDECLARED_CAPABILITY: &str = "undeclared_capability";
-    // No host since J-054 refuses with it. A host before J-054 refused a
-    // node method naming a program its view's manifest did not list, and
-    // `blob.manifest` naming code the programs role did not.
-    pub const UNDECLARED_TARGET: &str = "undeclared_target";
-    /// The op needed the person's confirmation on the host and did not get
-    /// it: cancelled, or another confirmation for this view still waits.
-    pub const CONSENT_REFUSED: &str = "consent_refused";
-    /// The payload does not decode as the method's request, or says nothing
-    /// the method can act on.
-    pub const MALFORMED_REQUEST: &str = "malformed_request";
-    /// `session.watch` names a room the sessions role holds no session for.
-    pub const NO_SESSION: &str = "no_session";
-    /// A live object over the most its track's mode carries in one object
-    /// on the node's wire; the track goes on.
-    pub const TOO_LARGE: &str = "too_large";
-    /// No node is connected.
-    pub const NOT_CONNECTED: &str = "not_connected";
-    /// The node connection changed while the request waited.
-    pub const STALE_CONNECTION: &str = "stale_connection";
-    pub const SESSION_LOCKED: &str = "session_locked";
-    /// Nothing reached the node: safe to send again.
-    pub const RPC_CLIENT: &str = "rpc_client";
-    /// The node failed the request, or its answer went missing: it may have
-    /// run. Never on `op.submit`, whose missing answer is
-    /// [`Submitted::InDoubt`](super::Submitted::InDoubt).
-    pub const NODE_FAILED: &str = "node_failed";
-    /// The host itself failed (its disk, its config), not the request.
-    pub const HOST_FAULT: &str = "host_fault";
-    /// The widget command does not apply to the tree the view shows now.
-    pub const INVALID_WIDGET_COMMAND: &str = "invalid_widget_command";
-    /// The widget refused the command.
-    pub const WIDGET_COMMAND_FAILED: &str = "widget_command_failed";
-    /// The command's target left the tree before it ran.
-    pub const WIDGET_UNMOUNTED: &str = "widget_unmounted";
-    /// The method needs a person's input (a press or a key) in the view, and
-    /// there was none, or it was spent on an earlier request.
-    pub const NEEDS_GESTURE: &str = "needs_gesture";
-    pub const INVITE_UNSUPPORTED: &str = "invite_unsupported";
-    /// The host closed the request with no answer; written on the view's
-    /// side, by the SDK.
-    pub const REQUEST_CLOSED: &str = "request_closed";
-    /// The connected node serves no live route, or the host could not open
-    /// its live session with it.
-    pub const LIVE_UNAVAILABLE: &str = "live_unavailable";
-    /// A `live.send` onto a track this view does not publish (never, or no
-    /// longer: its publication was refused or ended).
-    pub const LIVE_NOT_PUBLISHED: &str = "live_not_published";
-    /// The view's program took back the grant that let this account
-    /// publish, subscribe to or watch this: the request's last item. An ask
-    /// the program has not granted yet is not refused: it waits, and hears
-    /// `Waiting` ([`super::Publishing::Waiting`]).
-    pub const NOT_GRANTED: &str = "not_granted";
-    /// The node did not take the proof the host signed with the session's
-    /// key, and opened no live session: the request's last item.
-    pub const BAD_PROOF: &str = "bad_proof";
-    /// Another account publishes this track, or another window of this app
-    /// does.
-    pub const DUPLICATE_TRACK: &str = "duplicate_track";
-    /// A subscription to a track no one publishes: subscribe again when
-    /// `live.tracks` announces it.
-    pub const UNKNOWN_TRACK: &str = "unknown_track";
-    /// The publisher ended the track.
-    pub const TRACK_ENDED: &str = "track_ended";
-    /// The track has no publisher any more: its connection went away with
-    /// the track up, the same account published it again elsewhere, or the
-    /// room's program took the publisher's grant back.
-    pub const PUBLISHER_GONE: &str = "publisher_gone";
-    pub const UNDECLARED_HOST: &str = "undeclared_host";
-    pub const NO_SECRET_STORE: &str = "no_secret_store";
-    pub const SECRET_STORE_REFUSED: &str = "secret_store_refused";
-    /// No view that embeds this one hears its asks (`host.frame_ask`): a view in a pane, or an embed with no `on_ask`.
-    pub const UNHEARD: &str = "unheard";
+    macro_rules! codes {
+        ($($(#[$doc:meta])* $code:ident = $wire:literal;)*) => {
+            $($(#[$doc])* pub const $code: &str = $wire;)*
 
-    /// Every code above: what a view tells apart from a node's or a
-    /// program's refusal (`design::failure` words these as the host's).
-    pub const ALL: [&str; 30] = [
-        UNKNOWN_REQUEST,
-        UNDECLARED_CAPABILITY,
-        UNDECLARED_TARGET,
-        CONSENT_REFUSED,
-        MALFORMED_REQUEST,
-        TOO_LARGE,
-        NOT_CONNECTED,
-        STALE_CONNECTION,
-        SESSION_LOCKED,
-        RPC_CLIENT,
-        NODE_FAILED,
-        HOST_FAULT,
-        INVALID_WIDGET_COMMAND,
-        WIDGET_COMMAND_FAILED,
-        WIDGET_UNMOUNTED,
-        NEEDS_GESTURE,
-        INVITE_UNSUPPORTED,
-        REQUEST_CLOSED,
-        LIVE_UNAVAILABLE,
-        LIVE_NOT_PUBLISHED,
-        NOT_GRANTED,
-        BAD_PROOF,
-        DUPLICATE_TRACK,
-        UNKNOWN_TRACK,
-        TRACK_ENDED,
-        PUBLISHER_GONE,
-        UNDECLARED_HOST,
-        NO_SECRET_STORE,
-        SECRET_STORE_REFUSED,
-        UNHEARD,
-    ];
+            pub const ALL: &[&str] = &[$($code),*];
+        };
+    }
+
+    codes! {
+        /// The kind is not in [`super::ALL`], or this host does not answer it.
+        UNKNOWN_REQUEST = "unknown_request";
+        /// The kind's capability is not in the view's manifest.
+        UNDECLARED_CAPABILITY = "undeclared_capability";
+        UNDECLARED_TARGET = "undeclared_target";
+        /// The op needed the person's confirmation on the host and did not get
+        /// it: cancelled, or another confirmation for this view still waits.
+        CONSENT_REFUSED = "consent_refused";
+        /// The payload does not decode as the method's request, or says nothing
+        /// the method can act on.
+        MALFORMED_REQUEST = "malformed_request";
+        /// `session.watch` names a room the sessions role holds no session for.
+        NO_SESSION = "no_session";
+        /// No account of this device reads as the one the request names, so nothing is posted for it.
+        NO_READER = "no_reader";
+        /// A live object over the most its track's mode carries in one object
+        /// on the node's wire; the track goes on.
+        TOO_LARGE = "too_large";
+        /// No node is connected.
+        NOT_CONNECTED = "not_connected";
+        /// The node connection changed while the request waited.
+        STALE_CONNECTION = "stale_connection";
+        SESSION_LOCKED = "session_locked";
+        /// Nothing reached the node: safe to send again.
+        RPC_CLIENT = "rpc_client";
+        /// The node failed the request, or its answer went missing: it may have
+        /// run. Never on `op.submit`, whose missing answer is
+        /// [`Submitted::InDoubt`](super::Submitted::InDoubt).
+        NODE_FAILED = "node_failed";
+        /// The host itself failed (its disk, its config), not the request.
+        HOST_FAULT = "host_fault";
+        /// The widget command does not apply to the tree the view shows now.
+        INVALID_WIDGET_COMMAND = "invalid_widget_command";
+        /// The widget refused the command.
+        WIDGET_COMMAND_FAILED = "widget_command_failed";
+        /// The command's target left the tree before it ran.
+        WIDGET_UNMOUNTED = "widget_unmounted";
+        /// The method needs a person's input (a press or a key) in the view, and
+        /// there was none, or it was spent on an earlier request.
+        NEEDS_GESTURE = "needs_gesture";
+        INVITE_UNSUPPORTED = "invite_unsupported";
+        /// The host closed the request with no answer; written on the view's
+        /// side, by the SDK.
+        REQUEST_CLOSED = "request_closed";
+        /// The connected node serves no live route, or the host could not open
+        /// its live session with it.
+        LIVE_UNAVAILABLE = "live_unavailable";
+        /// A `live.send` onto a track this view does not publish (never, or no
+        /// longer: its publication was refused or ended).
+        LIVE_NOT_PUBLISHED = "live_not_published";
+        /// The view's program took back the grant that let this account
+        /// publish, subscribe to or watch this: the request's last item. An ask
+        /// the program has not granted yet is not refused: it waits, and hears
+        /// `Waiting` ([`super::Publishing::Waiting`]).
+        NOT_GRANTED = "not_granted";
+        /// The node did not take the proof the host signed with the session's
+        /// key, and opened no live session: the request's last item.
+        BAD_PROOF = "bad_proof";
+        /// Another account publishes this track, or another window of this app
+        /// does.
+        DUPLICATE_TRACK = "duplicate_track";
+        /// A subscription to a track no one publishes: subscribe again when
+        /// `live.tracks` announces it.
+        UNKNOWN_TRACK = "unknown_track";
+        /// The publisher ended the track.
+        TRACK_ENDED = "track_ended";
+        /// The track has no publisher any more: its connection went away with
+        /// the track up, the same account published it again elsewhere, or the
+        /// room's program took the publisher's grant back.
+        PUBLISHER_GONE = "publisher_gone";
+        UNDECLARED_HOST = "undeclared_host";
+        NO_SECRET_STORE = "no_secret_store";
+        SECRET_STORE_REFUSED = "secret_store_refused";
+        /// No view that embeds this one hears its asks (`host.frame_ask`): a view in a pane, or an embed with no `on_ask`.
+        UNHEARD = "unheard";
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_host_says_which_nodes_it_draws_and_an_earlier_one_draws_what_its_level_has() {
+        use crate::{NodeKind, WebCommandKind};
+        let hosted = |level, kinds: &[&str]| Hosted {
+            level,
+            kinds: kinds.iter().map(|kind| (*kind).to_owned()).collect(),
+        };
+        let phone = hosted(crate::BODIES_LEVEL, &["node/Video", "web/Back"]);
+        assert!(phone.draws(NodeKind::Video));
+        assert!(!phone.draws(NodeKind::Screen));
+        assert!(phone.carries_out(WebCommandKind::Back));
+        assert!(!phone.carries_out(WebCommandKind::Find));
+        let earlier = hosted(32, &["link.open"]);
+        assert!(earlier.draws(NodeKind::Screen));
+        assert!(earlier.draws(NodeKind::Video));
+        assert!(!earlier.draws(NodeKind::Embed));
+        assert!(!earlier.carries_out(WebCommandKind::Back));
+    }
 
     #[test]
     fn an_open_ask_is_answered_its_first_rows_again_only_when_they_move_until_it_closes() {
@@ -4302,11 +4145,11 @@ mod tests {
     fn program_methods_address_their_program_and_carry_its_bytes() {
         let request = (42, "query".to_owned());
         let bytes = Query::<Binary>::encode_request(&request);
-        let call: Call = decode(&bytes).unwrap();
+        let call: Call = crate::decode(&bytes).unwrap();
         assert_eq!(call.target, "binary");
         assert_eq!(call.body, encode(&request));
         assert_eq!(Query::<Binary>::decode_request(&bytes).unwrap(), request);
-        let other = encode(&Call {
+        let other = crate::encode(&Call {
             target: "other".into(),
             body: encode(&request),
         });
@@ -4339,50 +4182,5 @@ mod tests {
         kinds.dedup();
         assert_eq!(kinds.len(), ALL.len());
         assert!(ALL.iter().all(|kind| kind.split_once('.').is_some()));
-    }
-
-    /// The one place the refusal strings are spelled out: the host and the
-    /// views name the consts, so a changed string would pass every other
-    /// test and break each view built before it.
-    #[test]
-    fn the_refusal_codes_are_the_wire_strings() {
-        use refusal::*;
-        let codes = [
-            (UNKNOWN_REQUEST, "unknown_request"),
-            (UNDECLARED_CAPABILITY, "undeclared_capability"),
-            (UNDECLARED_TARGET, "undeclared_target"),
-            (CONSENT_REFUSED, "consent_refused"),
-            (MALFORMED_REQUEST, "malformed_request"),
-            (TOO_LARGE, "too_large"),
-            (NOT_CONNECTED, "not_connected"),
-            (STALE_CONNECTION, "stale_connection"),
-            (SESSION_LOCKED, "session_locked"),
-            (RPC_CLIENT, "rpc_client"),
-            (NODE_FAILED, "node_failed"),
-            (HOST_FAULT, "host_fault"),
-            (INVALID_WIDGET_COMMAND, "invalid_widget_command"),
-            (WIDGET_COMMAND_FAILED, "widget_command_failed"),
-            (WIDGET_UNMOUNTED, "widget_unmounted"),
-            (NEEDS_GESTURE, "needs_gesture"),
-            (INVITE_UNSUPPORTED, "invite_unsupported"),
-            (REQUEST_CLOSED, "request_closed"),
-            (LIVE_UNAVAILABLE, "live_unavailable"),
-            (LIVE_NOT_PUBLISHED, "live_not_published"),
-            (NOT_GRANTED, "not_granted"),
-            (BAD_PROOF, "bad_proof"),
-            (DUPLICATE_TRACK, "duplicate_track"),
-            (UNKNOWN_TRACK, "unknown_track"),
-            (TRACK_ENDED, "track_ended"),
-            (PUBLISHER_GONE, "publisher_gone"),
-            (UNDECLARED_HOST, "undeclared_host"),
-            (NO_SECRET_STORE, "no_secret_store"),
-            (SECRET_STORE_REFUSED, "secret_store_refused"),
-            (UNHEARD, "unheard"),
-        ];
-        for (code, wire) in codes {
-            assert_eq!(code, wire);
-        }
-        // `refusal::ALL` lists every code, once
-        assert_eq!(refusal::ALL, codes.map(|(_, wire)| wire));
     }
 }

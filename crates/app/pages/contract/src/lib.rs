@@ -18,6 +18,8 @@ pub type BlockId = u64;
 
 pub const TITLE: BlockId = 0;
 
+pub const KEPT_FOR_THE_FRAME_ANCHOR_WINDOW: u64 = 256;
+
 /// Where a page lives and who edits it.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub enum Place {

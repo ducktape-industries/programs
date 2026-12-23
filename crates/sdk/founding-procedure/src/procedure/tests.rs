@@ -115,6 +115,8 @@ struct Fake {
     way: &'static str,
     said: RefCell<VecDeque<&'static str>>,
     refuses: Option<&'static str>,
+    vote_refused: Option<&'static str>,
+    no_account: Option<&'static str>,
     picked: usize,
     folder: &'static str,
     unconfined: bool,
@@ -239,9 +241,23 @@ impl Fake {
                     true => vec![NODE.to_vec()],
                     false => Vec::new(),
                 }),
+                valset::Query::Decision { .. } => {
+                    let outcome = match self.vote_refused {
+                        None => valset::Outcome::Applied,
+                        Some(why) => valset::Outcome::Refused {
+                            code: "wrong_state".into(),
+                            why: why.into(),
+                        },
+                    };
+                    valset::Reply::Decision(Some(valset::Decision { height: 1, outcome }))
+                }
                 other => panic!("valset is asked {other:?}"),
             }),
             "halo" => abi::encode(&match decoded::<halo::Query>(query) {
+                halo::Query::Writes { .. } => halo::Reply::Writes(Some(halo::Writes {
+                    account: None,
+                    why: self.no_account.map(str::to_owned),
+                })),
                 halo::Query::Node { key } => halo::Reply::Node(Some(halo::Node {
                     key,
                     owner: Some(FOUNDER_ACCOUNT),
@@ -273,7 +289,7 @@ impl Fake {
                 halo::Query::Hosting { key } => halo::Reply::Hosting(Some(halo::Hosting {
                     node: halo::Node {
                         key,
-                        owner: Some(FOUNDER_ACCOUNT),
+                        owner: (self.no_account.is_none()).then_some(FOUNDER_ACCOUNT),
                         asks: None,
                         since: 0,
                     },
@@ -539,6 +555,9 @@ impl Fake {
                     }
                     other => panic!("valset is sent {other:?}"),
                 };
+                if self.vote_refused.is_some() {
+                    return abi::encode(&valset::Voted::Enacted);
+                }
                 match role.as_str() {
                     abi::role::CROSSPOND => match decoded::<crosspond::Op>(&op) {
                         crosspond::Op::Halos { halos } => chain.halos = halos,
@@ -920,14 +939,10 @@ fn a_new_network_is_named_founded_and_set_up_with_each_op_its_program_reads() {
     }
 }
 
-#[test]
-fn a_pack_that_names_a_network_prepares_its_introduction_for_the_founder_to_approve() {
-    let fake = Fake {
-        running: Some(vec![crosspond::PROGRAM, "ducktape-industries/approvals"]),
-        ..Fake::default()
-    };
-    fake.chain.borrow_mut().voter_keyed = true;
-    let to = ([10; 32], "https://node.example.org");
+const POND_NAMED_IN_THE_PACK: ([u8; 32], &str) = ([10; 32], "https://node.example.org");
+
+fn team_introduced(fake: &Fake) -> Result<super::team::Team, crate::port::Refused> {
+    let to = POND_NAMED_IN_THE_PACK;
     let model = starting_team::Model {
         provider: "anthropic".into(),
         id: "claude-opus-5-5".into(),
@@ -944,13 +959,38 @@ fn a_pack_that_names_a_network_prepares_its_introduction_for_the_founder_to_appr
             origin: to.1,
         }),
     };
-    let made = super::team::set_up(&fake, &setting);
-    let team = futures::executor::block_on(made).unwrap();
+    futures::executor::block_on(super::team::set_up(fake, &setting))
+}
+
+fn linking() -> Fake {
+    let fake = Fake {
+        running: Some(vec![crosspond::PROGRAM, "ducktape-industries/approvals"]),
+        ..Fake::default()
+    };
+    fake.chain.borrow_mut().voter_keyed = true;
+    fake
+}
+
+#[test]
+fn an_introduction_that_passed_and_was_refused_says_why() {
+    let fake = Fake {
+        vote_refused: Some("it is linked already"),
+        ..linking()
+    };
+    let failed = team_introduced(&fake).unwrap_err();
+    assert!(failed.contains("it is linked already"), "{failed}");
+}
+
+#[test]
+fn a_pack_that_names_a_network_prepares_its_introduction_for_the_founder_to_approve() {
+    let fake = linking();
+    let team = team_introduced(&fake).unwrap();
     let chain = fake.chain.borrow();
     let introduction = chain.introduction.as_ref().unwrap();
     assert_eq!(introduction.discovery, crosspond::Discovery::Offered);
     let invitation = &introduction.invitation;
-    assert_eq!((invitation.network, invitation.origin.as_str()), to);
+    let to = (invitation.network, invitation.origin.as_str());
+    assert_eq!(to, POND_NAMED_IN_THE_PACK);
     assert_eq!(
         (invitation.asker, invitation.signer),
         (team.members[0].account, FOUNDER_ACCOUNT)
@@ -1322,6 +1362,32 @@ fn owners_named_before_a_restart_are_named_no_more() {
     let chain = fake.chain.borrow();
     assert!(chain.groups.is_empty());
     assert_eq!(chain.owners, Some(9));
+}
+
+#[test]
+fn a_passed_vote_whose_op_was_refused_stops_the_founding_and_says_why() {
+    let fake = Fake {
+        vote_refused: Some("this node takes no such program"),
+        ..Fake::default()
+    };
+    let failed = run(&fake, new()).unwrap_err();
+    assert!(
+        failed.contains("this node takes no such program"),
+        "{failed}"
+    );
+}
+
+#[test]
+fn a_node_whose_claim_gave_it_no_account_stops_the_founding_and_says_why() {
+    let fake = Fake {
+        no_account: Some("this key held an account before"),
+        ..Fake::default()
+    };
+    let failed = run(&fake, new()).unwrap_err();
+    assert!(
+        failed.contains("this key held an account before"),
+        "{failed}"
+    );
 }
 
 #[test]

@@ -17,8 +17,9 @@ forge = { package = "forge-contract", path = "../../app/forge/contract" }
 files-contract = { path = "../../app/files/contract" }
 halo-queue = { path = "../../lib/halo-queue" }
 program = { path = "../../sdk/program" }
-serde_json = { workspace = true }
 
 [dev-dependencies]
 files = { path = "../../app/files" }
+serde_json = { workspace = true }
+store = { path = "../../sdk/store" }
 tempfile = { workspace = true }

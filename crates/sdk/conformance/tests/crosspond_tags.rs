@@ -149,16 +149,28 @@ fn a_settled_row_binds_its_packet_and_reads_back_in_an_answer() {
 }
 
 #[test]
-fn a_proven_delivery_with_no_header_no_low_water_and_no_packets_is_exactly_the_deliver_head() {
-    use crosspond_contract::DELIVER_HEAD;
-    let bare = Op::DeliverProven {
+fn no_rows_and_no_header_are_exactly_the_rows_head_and_a_packets_row_at_most_its_fields_more() {
+    use crosspond_contract::{ROW_FIELDS, ROWS_HEAD, Row, Rows};
+    let head = Op::Rows {
         link: u64::MAX,
-        height: u64::MAX,
-        header: None,
-        low: None,
-        packets: Vec::new(),
+        rows: Rows {
+            height: u64::MAX,
+            header: None,
+            rows: Vec::new(),
+        },
     };
-    assert_eq!(abi::encode(&bare).len(), DELIVER_HEAD);
+    assert_eq!(abi::encode(&head).len(), ROWS_HEAD);
+    let row = |key| Row {
+        key,
+        value: Vec::new(),
+        proof: StateProof {
+            location: 1,
+            proof: Vec::new(),
+        },
+    };
+    let longest = row(crosspond_contract::people_key(1, 2));
+    assert_eq!(abi::encode(&longest).len(), ROW_FIELDS);
+    assert!(abi::encode(&row(commitment_key(1, 2))).len() < ROW_FIELDS);
 }
 
 #[test]
@@ -466,7 +478,7 @@ fn a_relay_frame_makes_room_for_its_envelopes_target_deliver_fields_and_longest_
         LONGEST_OP_PROOF,
         RELAY_FRAME_ROOM,
     ];
-    assert_eq!(terms, [115, 159, 35, 3924, 4297]);
+    assert_eq!(terms, [115, 159, 65, 3924, 4327]);
 }
 
 #[test]

@@ -56,6 +56,38 @@ pub enum Op {
         target: ::program::ProgramId,
         payload: Vec<u8>,
     },
+    ScheduleTold {
+        when: When,
+        target: ::program::ProgramId,
+        payload: Vec<u8>,
+        told: Vec<u8>,
+    },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum When {
+    Height(u64),
+    Time(u64),
+}
+
+/// Why a run booked with `ScheduleTold` was refused: the last field of the op its `told` begins.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct RunRefused {
+    pub entry: EntryId,
+    pub refusal: abi::Refusal,
+}
+
+impl RunRefused {
+    pub fn told_as<O: BorshSerialize>(op: impl FnOnce(RunRefused) -> O) -> Vec<u8> {
+        let refused = RunRefused {
+            entry: 0,
+            refusal: abi::Refusal::new("", ""),
+        };
+        let unsaid = abi::encode(&refused).len();
+        let mut told = abi::encode(&op(refused));
+        told.truncate(told.len() - unsaid);
+        told
+    }
 }
 
 /// Booking an op for a later height or block time through the scheduler role, from an awaiting program.
@@ -72,6 +104,14 @@ pub trait Schedule {
         time: u64,
         target: impl Into<ProgramId>,
         op: &O,
+    ) -> impl Future<Output = Result<EntryId, program::Error>>;
+
+    fn schedule_told<O: BorshSerialize>(
+        &self,
+        when: When,
+        target: impl Into<ProgramId>,
+        op: &O,
+        told: Vec<u8>,
     ) -> impl Future<Output = Result<EntryId, program::Error>>;
 
     fn cancel(&self, entry: EntryId) -> impl Future<Output = Result<(), program::Error>>;
@@ -105,6 +145,25 @@ impl Schedule for program::Ctx {
             time,
             target: target.into(),
             payload: abi::encode(op),
+        };
+        async move {
+            let scheduler = self.env().role(abi::role::SCHEDULER)?.clone();
+            self.call(scheduler, &schedule).await
+        }
+    }
+
+    fn schedule_told<O: BorshSerialize>(
+        &self,
+        when: When,
+        target: impl Into<ProgramId>,
+        op: &O,
+        told: Vec<u8>,
+    ) -> impl Future<Output = Result<EntryId, program::Error>> {
+        let schedule = Op::ScheduleTold {
+            when,
+            target: target.into(),
+            payload: abi::encode(op),
+            told,
         };
         async move {
             let scheduler = self.env().role(abi::role::SCHEDULER)?.clone();
@@ -156,7 +215,15 @@ mod tests {
 fn op_variants_only_append() {
     assert_eq!(
         describe::variants::<Op>(),
-        ["Schedule", "Cancel", "-", "Migrate", "Index", "ScheduleAt"]
+        [
+            "Schedule",
+            "Cancel",
+            "-",
+            "Migrate",
+            "Index",
+            "ScheduleAt",
+            "ScheduleTold"
+        ]
     );
 }
 

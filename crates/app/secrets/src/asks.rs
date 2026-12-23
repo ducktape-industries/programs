@@ -120,6 +120,7 @@ pub(crate) fn approve(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
         AskState::Admitted => Ok(()),
         AskState::Answered { .. } => Err(invalid(format!("ask {id} is already answered"))),
         AskState::Declined => Err(invalid(format!("ask {id} is already declined"))),
+        AskState::Failed { why } => Err(invalid(format!("ask {id} already failed: {why}"))),
     }
 }
 
@@ -136,8 +137,8 @@ pub(crate) fn decline(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
     }
 }
 
-pub(crate) fn answer(ctx: &ExecCtx, id: u64, sealed: Vec<u8>) -> Result<(), Error> {
-    let mut row = asked(ctx, id)?;
+fn admitted_here(ctx: &ExecCtx, id: u64) -> Result<AskRow, Error> {
+    let row = asked(ctx, id)?;
     if row.state != AskState::Admitted {
         return Err(invalid(format!("ask {id} is not admitted")));
     }
@@ -145,7 +146,18 @@ pub(crate) fn answer(ctx: &ExecCtx, id: u64, sealed: Vec<u8>) -> Result<(), Erro
     if holding != Some(ctx.env().signer()?) {
         return Err(unauthorized("only the node holding the value answers it"));
     }
+    Ok(row)
+}
+
+pub(crate) fn answer(ctx: &ExecCtx, id: u64, sealed: Vec<u8>) -> Result<(), Error> {
+    let mut row = admitted_here(ctx, id)?;
     row.state = AskState::Answered { sealed };
+    put_ask(ctx, id, &row)
+}
+
+pub(crate) fn unanswerable(ctx: &ExecCtx, id: u64, why: String) -> Result<(), Error> {
+    let mut row = admitted_here(ctx, id)?;
+    row.state = AskState::Failed { why };
     put_ask(ctx, id, &row)
 }
 

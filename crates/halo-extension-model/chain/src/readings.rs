@@ -278,6 +278,7 @@ pub(super) fn measured(ctx: &ExecCtx, readings: Vec<Measurement>) -> Result<(), 
         advance(&mut record)?;
         if let Reading::Windows(windows) = &observed.reading {
             one_page(windows)?;
+            UNREACHED.remove(ctx, &key);
             let item = REASONS.get(ctx, &key)?.and_then(|limit| limit.item);
             if shows_room_since_the_refusal(&record, check.since, item.as_deref(), windows) {
                 end_refusal(ctx, &key, &mut record);
@@ -317,6 +318,11 @@ pub(super) fn heard(
     };
     if evidence.outcome == Use::None && evidence.windows.is_empty() && refusal.is_none() {
         return Ok(());
+    }
+    let unanswered = matches!(evidence.outcome, Use::None | Use::Unconfirmed);
+    let told_nothing = evidence.windows.is_empty() & refusal.is_none();
+    if !(unanswered & told_nothing) {
+        UNREACHED.remove(ctx, &key);
     }
     let mut record = observations(ctx, &key)?;
     let revision = advance(&mut record)?;

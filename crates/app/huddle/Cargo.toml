@@ -6,13 +6,14 @@ license.workspace = true
 publish = false
 
 [dependencies]
-huddle-contract = { path = "contract" }
 ducklink = { path = "../../sdk/ducklink" }
 identity-contract = { path = "../../system/identity/contract" }
 abi = { workspace = true }
 borsh = { workspace = true }
 chat-contract = { path = "../chat/contract" }
 describe = { path = "../../sdk/describe" }
+# where a call's room is lent and the tracks its voice publishes
+huddle-contract = { path = "contract" }
 # `#[derive(program::Ask)]`: each query asked alone, typed by its reply
 program = { path = "../../sdk/program" }
 # the notifications role's interface: each ring, knock and letting in is reported there

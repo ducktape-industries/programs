@@ -1,11 +1,14 @@
 //! Town's empty field: session-local authoritative movement and its shared
 //! program/view types. Chain state only declares the room and player grants.
 mod handler;
+pub mod replay;
+pub mod wire;
 
 use ::program::requires::Requires;
 use program::schema::{Table, table_at};
 use program::{Error, ExecCtx, Program, QueryCtx};
 pub use town_contract::*;
+pub use wire::{decode_intent, encode_player};
 
 pub const COMMIT_EVERY: u64 = 60;
 

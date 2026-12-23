@@ -13,7 +13,8 @@ pub mod naming;
 pub mod sign_in;
 pub mod unseal;
 
-use serde::{Deserialize, Serialize};
+use serde::de::IgnoredAny;
+use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 
 // where the service that runs the adapters answers each ask
@@ -44,6 +45,7 @@ pub fn answers(provider: &str, sealed: &str) -> Option<String> {
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Request {
     pub model: String,
     pub max_tokens: u32,
@@ -72,7 +74,7 @@ pub struct SealedTurn {
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "snake_case")]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Target {
     #[default]
     Unnamed,
@@ -117,6 +119,7 @@ impl ServerTool {
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Image {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub size: Option<String>,
@@ -144,12 +147,14 @@ pub struct Image {
 
 // the picture whose transparent area an edit draws in: its media type and its bytes as base64
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct ImageMask {
     pub media: String,
     pub data: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Tool {
     pub name: String,
     pub description: String,
@@ -179,14 +184,14 @@ impl Lane {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "role", rename_all = "snake_case")]
+#[serde(tag = "role", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Message {
     User { blocks: Vec<UserBlock> },
     Assistant { lane: Lane, blocks: Vec<Block> },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "snake_case")]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum UserBlock {
     Text {
         text: String,
@@ -210,7 +215,7 @@ pub enum UserBlock {
 
 // what a tool result shows: its text, and the images it carries
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "snake_case")]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Shown {
     Text {
         text: String,
@@ -277,6 +282,8 @@ pub enum Block {
         #[serde(default)]
         revised_prompt: String,
     },
+    #[serde(other)]
+    Unknown,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -288,6 +295,8 @@ pub enum Stop {
     StopSequence,
     Pause,
     Refusal,
+    #[serde(other)]
+    Unknown,
 }
 
 // tokens as harness counts them: `input` is the prompt's uncached share, `output` includes any
@@ -323,11 +332,25 @@ pub struct Reply {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Event {
-    Block { index: u64, block: Block },
-    Delta { index: u64, text: String },
-    End { index: u64 },
+    Block {
+        index: u64,
+        block: Block,
+    },
+    Delta {
+        index: u64,
+        text: String,
+    },
+    End {
+        index: u64,
+    },
     Reply(Reply),
     Failed(Failure),
+    #[serde(other, deserialize_with = "passed_over")]
+    Unknown,
+}
+
+fn passed_over<'de, D: Deserializer<'de>>(event: D) -> Result<(), D::Error> {
+    IgnoredAny::deserialize(event).map(drop)
 }
 
 impl Event {
@@ -372,6 +395,8 @@ pub enum Class {
     Overflow,
     Pictures,
     Limited,
+    #[serde(other)]
+    Unknown,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -418,6 +443,8 @@ pub struct Summarized {
 pub enum SummaryEvent {
     Summary(Summarized),
     Failed(Failure),
+    #[serde(other, deserialize_with = "passed_over")]
+    Unknown,
 }
 
 pub fn summary_sse(event: &SummaryEvent) -> Result<String, serde_json::Error> {

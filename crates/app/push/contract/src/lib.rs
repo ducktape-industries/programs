@@ -8,6 +8,7 @@ mod interface;
 mod tests;
 
 pub use abi::carrier::crosspond::LinkId;
+use abi::open::Open;
 use abi::{BlobId, NetworkId};
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD as URL;
@@ -106,14 +107,17 @@ impl Token {
         &self,
         relay: &Key,
         random: &delivery::Seeds,
-    ) -> Result<Sealed<Token>, delivery::Refused> {
+    ) -> Result<Sealed<Open<Token>>, delivery::Refused> {
         let recipient = delivery::node_recipient(relay)?;
-        delivery::seal(recipient, random, &abi::encode(self)).map(Sealed::new)
+        delivery::seal(recipient, random, &abi::encode(&Open::of(self))).map(Sealed::new)
     }
 
     pub fn open(seed: &[u8; 32], network: &[u8], sealed: &[u8]) -> Option<Address> {
         let plain = delivery::open_as_node(seed, sealed).ok()?;
-        let token: Self = abi::decode(&plain).ok()?;
+        let token: Self = match abi::decode::<Open<Self>>(&plain) {
+            Ok(token) => token.read()?,
+            Err(_) => abi::decode(&plain).ok()?,
+        };
         (token.network == network).then_some(token.address)
     }
 }
@@ -210,7 +214,7 @@ pub enum Op {
     #[tool_op(description = "A device key signs its own fresh enrollment, sealed to this network's sender: how to wake it, and the key its letters are sealed to. The seal replaces its previous one.", example = enroll_example)]
     Enroll {
         sender: Key,
-        sealed: Sealed<Enrollment>,
+        sealed: Sealed<Open<Enrollment>>,
     },
 }
 
@@ -240,11 +244,14 @@ pub enum Query {
     #[tool_query(description = "A page of the account's sealed registrations still active for the home sender. Follow next even after an empty page.", example = devices_example)]
     Devices { account: u64, page: PageRequest },
     #[ask(Reply::Registration(Option<Registration>))]
-    #[tool_query(description = "One device key's sealed registration on an account as it is kept, or null. A device reads its own to see whether its enrollment still stands: null once the sender retired it, and another sender or generation than the current ones once the route or the key's membership moved.", example = registration_example)]
+    #[tool_query(description = "Kept for apps built before Registered, which answers the same and is the one to read.", example = registration_example)]
     Registration { account: u64, key: Vec<u8> },
-    #[ask(Reply::Routed(Option<Routed>))]
+    #[ask(Reply::Routed(Option<Open<Routed>>))]
     #[tool_query(description = "This network's push route: the link its sender is trusted over, its sending key, and the relay's address, seal key and web push key. Null while no notice can reach a phone here, until SetRoute.", example = routed_example)]
     Routed,
+    #[ask(Reply::Registered(Option<Open<Registration>>))]
+    #[tool_query(description = "One device key's sealed registration on an account as it is kept, or null. A device reads its own to see whether its enrollment still stands: null once the sender retired it, and another sender or generation than the current ones once the route or the key's membership moved.", example = registered_example)]
+    Registered { account: u64, key: Vec<u8> },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -253,7 +260,8 @@ pub enum Reply {
     Authority(Option<Authority>),
     Devices(PageResponse<Device>),
     Registration(Option<Registration>),
-    Routed(Option<Routed>),
+    Routed(Option<Open<Routed>>),
+    Registered(Option<Open<Registration>>),
 }
 
 fn set_example() -> Op {
@@ -347,6 +355,13 @@ fn devices_example() -> Query {
             after: None,
             limit: None,
         },
+    }
+}
+
+fn registered_example() -> Query {
+    Query::Registered {
+        account: 15,
+        key: vec![1; 32],
     }
 }
 

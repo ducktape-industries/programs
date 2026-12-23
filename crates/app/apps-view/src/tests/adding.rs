@@ -173,35 +173,7 @@ fn node(cx: &TestAppContext, voices: bool, namespace: Option<Holder>) {
     cx.host().handle::<OpCatalogPut>(|_| Ok(()));
     let waiting = Waiting::default();
     programs_answer(cx, namespace, waiting.clone());
-    cx.host().handle::<Asked<Valset>>(move |query| {
-        Ok(match query {
-            valset::Query::Voices { .. } => valset::Reply::Voices(match voices {
-                true => vec![vec![9; 32]],
-                false => Vec::new(),
-            }),
-            valset::Query::Motions { .. } => valset::Reply::Motions {
-                needed: 1,
-                page: valset::PageResponse {
-                    height: HEIGHT,
-                    items: Vec::new(),
-                    next: None,
-                },
-            },
-            valset::Query::ProtocolStart => {
-                valset::Reply::ProtocolStart(Some(Start::Created(Founding {
-                    genesis: [0; 32],
-                    epoch_length: 64,
-                    version: abi::version::Version::Bulk as u64,
-                })))
-            }
-            valset::Query::Upgrades { .. } => valset::Reply::Upgrades(valset::PageResponse {
-                height: HEIGHT,
-                items: Vec::new(),
-                next: None,
-            }),
-            other => panic!("unexpected query: {other:?}"),
-        })
-    });
+    valset_answers(cx, voices, valset::Outcome::Applied);
     hosting(cx, Hosting::default());
     cx.host()
         .handle::<BlobSection>(|_| Ok(Some(Sectioned { section: None })));
@@ -230,8 +202,7 @@ fn node(cx: &TestAppContext, voices: bool, namespace: Option<Holder>) {
         }
         Ok(view::testing::applied(Vec::new()))
     });
-    cx.host()
-        .handle::<ChainTx>(|_| Ok(Some(vote_result(Outcome::Applied { output: vec![] }))));
+    cx.host().handle::<ChainTx>(|_| Ok(Some(passed_vote())));
 }
 
 #[derive(Clone, Default)]
@@ -544,25 +515,14 @@ fn an_app_added_is_first_voted_each_row_its_code_states_that_the_network_lacks()
     assert_eq!(voted_to_add_wake(granted), voted[1..]);
 }
 
-fn vote_result(change: Outcome) -> Located {
-    let reply = Receipt {
-        program: valset::PROGRAM.into(),
-        outcome: Outcome::Applied { output: vec![] },
-        events: vec![],
-        nested: vec![],
-    };
-    let role = Receipt {
-        program: programs::PROGRAM.into(),
-        outcome: change,
-        ..reply.clone()
-    };
+fn passed_vote() -> Located {
     let vote = Receipt {
         program: valset::PROGRAM.into(),
         outcome: Outcome::Applied {
             output: abi::encode(&valset::Voted::Enacted),
         },
         events: vec![],
-        nested: vec![role, reply],
+        nested: vec![],
     };
     Located {
         tx: Tx {
@@ -574,15 +534,50 @@ fn vote_result(change: Outcome) -> Located {
     }
 }
 
+fn valset_answers(cx: &TestAppContext, voices: bool, became: valset::Outcome) {
+    cx.host().handle::<Asked<Valset>>(move |query| {
+        Ok(match query {
+            valset::Query::Voices { .. } => valset::Reply::Voices(match voices {
+                true => vec![vec![9; 32]],
+                false => Vec::new(),
+            }),
+            valset::Query::Decision { .. } => valset::Reply::Decision(Some(valset::Decision {
+                height: 1,
+                outcome: became.clone(),
+            })),
+            valset::Query::Waiting { .. } => valset::Reply::Waiting {
+                needed: 1,
+                page: valset::PageResponse {
+                    height: HEIGHT,
+                    items: Vec::new(),
+                    next: None,
+                },
+            },
+            valset::Query::ProtocolStart => {
+                valset::Reply::ProtocolStart(Some(Start::Created(Founding {
+                    genesis: [0; 32],
+                    epoch_length: 64,
+                    version: abi::version::Version::Bulk as u64,
+                })))
+            }
+            valset::Query::Upgrades { .. } => valset::Reply::Upgrades(valset::PageResponse {
+                height: HEIGHT,
+                items: Vec::new(),
+                next: None,
+            }),
+            other => panic!("unexpected query: {other:?}"),
+        })
+    });
+}
+
 #[test]
 fn a_refused_dependency_stops_the_install_and_reports_the_programs_reason() {
     let mut cx = opened(true, Some(Holder::Account(21)), false);
-    cx.host().handle::<ChainTx>(|_| {
-        Ok(Some(vote_result(Outcome::Rejected(Error::new(
-            "changed",
-            "code moved",
-        )))))
-    });
+    let refused = valset::Outcome::Refused {
+        code: "changed".into(),
+        why: "code moved".into(),
+    };
+    valset_answers(&cx, true, refused);
     cx.simulate_click("app-ducktape-industries/town");
     cx.run_until_parked();
     cx.simulate_click("apps-add");

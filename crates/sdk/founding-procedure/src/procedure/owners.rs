@@ -2,6 +2,7 @@
 //! ownership, which every program its owners manage asks.
 
 use ownership_contract as ownership;
+use valset_contract as valset;
 
 use super::OWNERSHIP;
 use super::call::{self, Batch};
@@ -25,13 +26,10 @@ pub async fn name(
         members: vec![founder],
     };
     let made = batch.add(OWNERSHIP, &create);
-    let named = |group: ownership::GroupId| ownership::Op::NameOwners { group };
     let about = "name this network's owners".to_owned();
-    Ok(Some(network::voted_naming(
-        batch,
-        made,
-        abi::role::OWNERSHIP,
-        named,
-        about,
-    )))
+    Ok(Some(network::voted_naming(batch, made, naming, about)))
+}
+
+fn naming(group: ownership::GroupId) -> valset::Motion {
+    network::moved(abi::role::OWNERSHIP, &ownership::Op::NameOwners { group })
 }

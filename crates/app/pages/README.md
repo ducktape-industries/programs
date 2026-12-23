@@ -337,10 +337,28 @@ asks for nothing.
 ## What its view keeps until it is answered
 
 The view holds what is typed by account and page (`crates/app/pages-view/src/unsent.rs`), whether the page is open or was
-left. One edit is out at a time and what was typed after it goes next. An edit's tag is its name in
-the feed, so one the view never heard the end of is looked for there before it is sent again.
-Refused, the words stay in the page with the reason, and a reader who has left is told on whatever
-is open. A page that is only read sends nothing.
+left. One edit is out at a time and what was typed after it goes next. Refused, the words stay in
+the page with the reason, and a reader who has left is told on whatever is open. A page that is only
+read sends nothing.
+
+Each page with something unsent also lies in a record on the device
+(`crates/app/pages-view/src/records.rs`, over the view crate's `Slots`) from the first letter until
+nothing of it is unsent, a page of a Personal Workspace too. The next Pages pane goes on with what a
+closed pane or the app's last run left there: it shows the words, merges them with the page as it is
+now and saves them.
+
+An edit the view never heard the end of is looked for before it is sent again. Its tag is its name
+in the feed, but the program refuses no tag it has seen, so an edit that is not in the feed goes
+again only once no block can carry the first: `KEPT_FOR_THE_FRAME_ANCHOR_WINDOW` blocks after the
+first one the view hears. Where the feed no longer reaches back that far, the page itself tells
+(`Sync::fate`). An edit lands whole or not at all, so one block it touched decides: at the revision
+it was sent from, the edit never landed; standing as the edit left it, it landed. Where someone
+changed those same blocks since, nothing tells. The words then stay on the page unsent, with the
+reason, until the reader saves them.
+
+A block someone removes while this view holds unsent words in it stays on the page here, and goes
+back under its own id with the next save. A row of a table someone removes takes its unsent words
+with it.
 
 A sub-page picked in a page is linked there at once and made by the edit that first saves the link:
 the `CreatePage` and the `Edit` go as one `op.bulk` (`crates/app/pages-view/src/sub_page.rs`). Both are kept or neither,

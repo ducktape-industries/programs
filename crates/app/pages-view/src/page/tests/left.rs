@@ -2,7 +2,7 @@ use std::cell::RefCell;
 use std::collections::BTreeMap;
 
 use pages::{BlockEdit, Change, Event, PageBlock, Since, order};
-use view::methods::{ChainHeads, Head, Held, HeldEnd, OpHeld};
+use view::methods::{ChainHeads, Head, Held, HeldEnd, OpHeld, StoreTurn, refusal};
 
 use super::*;
 
@@ -59,6 +59,10 @@ impl Written {
                 self.blocks.push(new.clone());
                 Change::Inserted(new)
             }
+            BlockEdit::Remove { block } => {
+                self.blocks.retain(|held| held.id != block);
+                Change::Removed { block }
+            }
             other => panic!("no test here makes {other:?}"),
         }
     }
@@ -89,6 +93,29 @@ impl Chain {
             Query::Since { .. } => Err(view::host::Error::new("node_failed", why)),
             query => asked.answer(query),
         });
+    }
+
+    fn forgets(&self, host: &view::testing::FakeHost) {
+        let asked = self.clone();
+        host.handle::<view::methods::Query<pages::Pages>>(move |query| match query {
+            Query::Since { page, .. } => {
+                let seq = asked.0.borrow()[&page].feed.len() as u64;
+                Ok(Reply::Since(Since::Behind { seq }))
+            }
+            query => asked.answer(query),
+        });
+    }
+
+    fn edits(&self, by: u64, edits: Vec<BlockEdit>) {
+        let tag = 1;
+        self.carry(
+            by,
+            pages::Op::Edit {
+                page: PLANS,
+                tag,
+                edits,
+            },
+        );
     }
 
     fn answer(&self, query: Query) -> Result<Reply, view::host::Error> {
@@ -349,31 +376,233 @@ fn a_redeploy_while_an_edit_saves_loses_neither_it_nor_what_was_typed_after_it()
     assert_eq!(chain.title(PLANS), "Plans for May");
 }
 
+fn comes_back(cx: &mut TestAppContext, saved: &[u8]) -> Entity<Pages> {
+    let session = cx.host().stream::<HostSession>();
+    let pages = cx.restore::<Pages>(saved).expect("the view is back");
+    session.send(seated(15));
+    cx.run_until_parked();
+    pages
+}
+
+fn outbox_is_empty(cx: &mut TestAppContext) {
+    cx.host().stream::<OpHeld>().send(Held::Now {
+        holding: Vec::new(),
+        ended: Vec::new(),
+    });
+    cx.run_until_parked();
+}
+
+fn no_block_can_carry_it_any_more(cx: &mut TestAppContext) {
+    let heads = cx.host().stream::<ChainHeads>();
+    for height in [10, 10 + pages::KEPT_FOR_THE_FRAME_ANCHOR_WINDOW + 1] {
+        heads.send(block(height));
+        cx.run_until_parked();
+    }
+}
+
 #[test]
-fn a_restored_edit_the_outbox_no_longer_holds_is_looked_for_in_the_feed_and_sent_once() {
+fn an_edit_the_app_went_away_with_is_sent_again_only_once_no_block_can_carry_it() {
     for landed in [true, false] {
         let (mut cx, _, chain) = at_plans();
         types(&mut cx, "Plans");
         let host = cx.host();
         let saved = cx.snapshot().expect("the view is saved");
-        let mut sent = host.requests::<Send>();
-        let first = sent.pop().expect("the edit is out");
+        let first = first_edit(&cx);
         chain.takes_edits_of(&host, 15);
-        let (session, outbox) = (host.stream::<HostSession>(), host.stream::<OpHeld>());
-        cx.restore::<Pages>(&saved).expect("the view is back");
-        session.send(seated(15));
-        cx.run_until_parked();
+        let heads = host.stream::<ChainHeads>();
+        comes_back(&mut cx, &saved);
         if landed {
             chain.carry(15, first);
         }
-        outbox.send(Held::Now {
-            holding: Vec::new(),
-            ended: Vec::new(),
-        });
-        cx.run_until_parked();
+        outbox_is_empty(&mut cx);
+        let field = cx.field_text(TITLE_FIELD);
+        assert_eq!(field.as_deref(), Some("Plans"), "landed before: {landed}");
+        assert_eq!(chain.0.borrow()[&PLANS].feed.len(), usize::from(landed));
+        if !landed {
+            for height in [10, 10 + pages::KEPT_FOR_THE_FRAME_ANCHOR_WINDOW] {
+                heads.send(block(height));
+                cx.run_until_parked();
+            }
+            assert_eq!(chain.0.borrow()[&PLANS].feed.len(), 0, "it may still land");
+            heads.send(block(11 + pages::KEPT_FOR_THE_FRAME_ANCHOR_WINDOW));
+            cx.run_until_parked();
+        }
         assert_eq!(chain.title(PLANS), "Plans", "landed before: {landed}");
         assert_eq!(chain.0.borrow()[&PLANS].feed.len(), 1);
+        assert!(cx.has_text(words::SAVED));
     }
+}
+
+#[test]
+fn an_edit_whose_feed_is_forgotten_is_known_by_the_page_and_never_doubled() {
+    for landed in [true, false] {
+        let (mut cx, _, chain) = at_plans();
+        types(&mut cx, "Plans");
+        let host = cx.host();
+        let saved = cx.snapshot().expect("the view is saved");
+        chain.takes_edits_of(&host, 15);
+        if landed {
+            chain.carry(15, first_edit(&cx));
+        }
+        chain.forgets(&host);
+        comes_back(&mut cx, &saved);
+        outbox_is_empty(&mut cx);
+        if !landed {
+            assert_eq!(chain.0.borrow()[&PLANS].feed.len(), 0, "it may still land");
+            no_block_can_carry_it_any_more(&mut cx);
+        }
+        assert_eq!(chain.title(PLANS), "Plans", "landed before: {landed}");
+        assert_eq!(chain.0.borrow()[&PLANS].feed.len(), 1);
+        let field = cx.field_text(TITLE_FIELD);
+        assert_eq!(field.as_deref(), Some("Plans"));
+    }
+}
+
+#[test]
+fn words_nobody_can_say_the_end_of_stand_on_the_page_and_wait_for_the_reader() {
+    let (mut cx, _, chain) = at_plans();
+    types(&mut cx, "Plans");
+    let host = cx.host();
+    let saved = cx.snapshot().expect("the view is saved");
+    chain.takes_edits_of(&host, 15);
+    chain.edits(16, vec![put_in_front_of_the_title("Team ")]);
+    chain.forgets(&host);
+    comes_back(&mut cx, &saved);
+    outbox_is_empty(&mut cx);
+    no_block_can_carry_it_any_more(&mut cx);
+    assert!(cx.has_text(words::MAY_HAVE_LANDED), "{:?}", cx.texts());
+    let field = cx.field_text(TITLE_FIELD).unwrap_or_default();
+    assert!(field.contains("Plans"), "{field}");
+    assert_eq!(chain.0.borrow()[&PLANS].feed.len(), 1, "only the other's");
+}
+
+fn put_in_front_of_the_title(words: &str) -> BlockEdit {
+    BlockEdit::EditText {
+        block: pages::TITLE,
+        rev: 0,
+        edits: vec![pages::Splice {
+            at: 0,
+            delete: 0,
+            insert: words.to_owned(),
+        }],
+    }
+}
+
+#[test]
+fn words_typed_in_a_block_someone_removed_stand_and_go_back_as_the_block() {
+    const PARAGRAPH: &str = "pages-block-8";
+    let (mut cx, _, chain) = at_plans();
+    chain.takes_edits_of(&cx.host(), 15);
+    cx.simulate_input(PARAGRAPH, "Bring");
+    cx.run_until_parked();
+    let block = chain.0.borrow()[&PLANS].blocks[1].id;
+    cx.host().never::<Send>();
+    cx.simulate_input(PARAGRAPH, "Bring the slides");
+    cx.run_until_parked();
+    chain.edits(16, vec![BlockEdit::Remove { block }]);
+    cx.host().landed();
+    cx.run_until_parked();
+    let field = cx.field_text(PARAGRAPH);
+    assert_eq!(field.as_deref(), Some("Bring the slides"));
+    refuses(&cx, "page 3 has no block 8");
+    cx.host().answer_held::<Send>();
+    cx.run_until_parked();
+    chain.takes_edits_of(&cx.host(), 15);
+    cx.simulate_input(PARAGRAPH, "Bring the slides.");
+    cx.run_until_parked();
+    let written = chain.0.borrow()[&PLANS].blocks[1].text.clone();
+    assert_eq!(written, "Bring the slides.");
+}
+
+#[test]
+fn a_block_someone_removed_goes_where_nothing_in_it_was_unsent() {
+    const PARAGRAPH: &str = "pages-block-8";
+    let (mut cx, _, chain) = at_plans();
+    chain.takes_edits_of(&cx.host(), 15);
+    cx.simulate_input(PARAGRAPH, "Bring");
+    cx.run_until_parked();
+    let block = chain.0.borrow()[&PLANS].blocks[1].id;
+    chain.edits(16, vec![BlockEdit::Remove { block }]);
+    cx.host().landed();
+    cx.run_until_parked();
+    assert_eq!(cx.field_text(PARAGRAPH), None);
+}
+
+#[test]
+fn a_page_unsent_when_its_pane_closed_is_sent_by_the_one_beside_it_and_not_before() {
+    let (mut one, _, chain) = at_plans();
+    let mut two = TestAppContext::new();
+    let host = two.host();
+    host.share_store(&one.host());
+    quiet(&host);
+    host.handle::<HostRandom>(|_| Ok(vec![15, 0, 0, 0, 0, 0, 0, 0]));
+    chain.answers(&host);
+    chain.takes_edits_of(&host, 15);
+    let (session, changes) = (
+        host.stream::<HostSession>(),
+        host.stream::<view::methods::StoreChanges>(),
+    );
+    let beside = two.open::<Pages>();
+    session.send(seated(15));
+    two.run_until_parked();
+    goes_to(&mut two, &beside, NOTES);
+
+    types(&mut one, "Plans");
+    types(&mut one, "Plans for May");
+    changes.send("unsent/15/0e00000000000000/3".to_owned());
+    two.run_until_parked();
+    let is_here =
+        |two: &mut TestAppContext| two.update(&beside, |view, _, _| !view.left.is_empty());
+    assert!(!is_here(&mut two), "the pane that sends it stands");
+
+    one.close();
+    two.run_until_parked();
+    assert!(is_here(&mut two));
+    outbox_is_empty(&mut two);
+    no_block_can_carry_it_any_more(&mut two);
+    assert_eq!(chain.title(PLANS), "Plans for May");
+    assert_eq!(chain.0.borrow()[&PLANS].feed.len(), 1);
+    assert!(!is_here(&mut two));
+    let record = host.kept::<Vec<u8>>("unsent/15/0e00000000000000/3");
+    assert_eq!(record, None, "nothing of it stays on the device");
+}
+
+fn put_back(chain: &Chain, older: &TestAppContext) -> TestAppContext {
+    let left = older.snapshot().expect("the view is saved");
+    let mut cx = TestAppContext::new();
+    quiet(&cx.host());
+    chain.answers(&cx.host());
+    cx.host().never::<Send>();
+    comes_back(&mut cx, &left);
+    cx
+}
+
+#[test]
+fn words_an_older_view_left_outlive_the_pane_they_were_opened_in_once() {
+    let (mut older, _, chain) = at_plans();
+    let no_turns = "an older view kept no slot";
+    (older.host()).refuse::<StoreTurn>(refusal::UNKNOWN_REQUEST, no_turns);
+    types(&mut older, "Plans");
+    types(&mut older, "Plans for May");
+    let mut once = put_back(&chain, &older);
+    let mut cx = TestAppContext::new();
+    let host = cx.host();
+    host.share_store(&once.host());
+    once.close();
+
+    quiet(&host);
+    chain.answers(&host);
+    chain.takes_edits_of(&host, 15);
+    let session = host.stream::<HostSession>();
+    let pages = cx.open::<Pages>();
+    session.send(seated(15));
+    cx.run_until_parked();
+    goes_to(&mut cx, &pages, PLANS);
+    let field = cx.field_text(TITLE_FIELD);
+    assert_eq!(field.as_deref(), Some("Plans for May"));
+    outbox_is_empty(&mut cx);
+    no_block_can_carry_it_any_more(&mut cx);
+    assert_eq!(chain.title(PLANS), "Plans for May");
 }
 
 #[test]

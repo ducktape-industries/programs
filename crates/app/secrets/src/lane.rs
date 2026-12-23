@@ -17,7 +17,7 @@ const LENGTH: usize = 4;
 #[repr(u8)]
 pub enum Hello {
     /// The values a vault hands the newer vault, in frames of `Vec<Handed>` after this one.
-    Hand = 1,
+    Hand = 2,
 }
 
 /// One value a vault hands the newer vault, sealed to that vault's node.
@@ -25,6 +25,7 @@ pub enum Hello {
 pub struct Handed {
     pub owner: AccountNumber,
     pub name: String,
+    pub value: u64,
     pub sealed: Vec<u8>,
 }
 
@@ -148,6 +149,7 @@ fn frames_read_back_whole_and_wait_on_a_short_one() {
     let handed = Handed {
         owner: 15,
         name: "github".into(),
+        value: 3,
         sealed: b"sealed".to_vec(),
     };
     let bytes = framed(&handed);
@@ -165,6 +167,7 @@ fn handed_values_pack_in_order_into_frames_within_a_block() {
     let value = |n: u8| Handed {
         owner: 15,
         name: format!("s{n}"),
+        value: 3,
         sealed: vec![n; BLOCK_BYTES / 3],
     };
     let packed = batches((0..5).map(value).collect());
@@ -184,7 +187,11 @@ fn handed_values_pack_in_order_into_frames_within_a_block() {
 
 #[cfg(test)]
 #[test]
-fn a_nodes_ask_is_no_hello_any_more() {
-    assert!(Hello::try_from_slice(&[0]).is_err());
-    assert_eq!(abi::encode(&Hello::Hand), [1]);
+fn retired_hellos_do_not_decode() {
+    assert!(Hello::try_from_slice(&[0]).is_err(), "a node's ask");
+    assert!(
+        Hello::try_from_slice(&[1]).is_err(),
+        "values without numbers"
+    );
+    assert_eq!(abi::encode(&Hello::Hand), [2]);
 }

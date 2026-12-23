@@ -5,7 +5,7 @@ use program::{
 };
 use scheduler_contract::Schedule as _;
 
-use crate::{Entry, PROGRAM, Query, Reply, Scheduler};
+use crate::{Entry, PROGRAM, Query, Reply, RunRefused, Scheduler, When};
 
 mod chain;
 mod rules;
@@ -24,6 +24,8 @@ enum Mark {
     Pair { height: u64, key: String },
     CancelNext,
     At { time: u64, key: String },
+    Told { when: When, key: String },
+    Heard { key: String, refused: RunRefused },
 }
 
 struct Marker;
@@ -59,6 +61,22 @@ impl Awaiting for Marker {
             Mark::At { time, key } => {
                 let id = ctx.schedule_at(time, "mark", &Mark::Note(key)).await?;
                 ctx.set_return_data(abi::encode(&id));
+                Ok(())
+            }
+            Mark::Told { when, key } => {
+                let heard = key.clone();
+                let told = RunRefused::told_as(|refused| Mark::Heard {
+                    key: heard,
+                    refused,
+                });
+                let op = Mark::Refuse(format!("{key} ran"));
+                let id = ctx.schedule_told(when, "mark", &op, told).await?;
+                ctx.set_return_data(abi::encode(&id));
+                Ok(())
+            }
+            Mark::Heard { key, refused } => {
+                let from_the_scheduler = ctx.env().sending_program()? == PROGRAM;
+                ctx.put(key, &(from_the_scheduler, refused));
                 Ok(())
             }
             Mark::Again { height, key } => {

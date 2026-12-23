@@ -3,7 +3,7 @@
 use borsh::BorshSchema;
 use borsh::schema::BorshSchemaContainer;
 
-use super::{Change, Direction, agrees};
+use super::{Change, Direction, agrees, protocol};
 
 mod ours {
     use borsh::BorshSchema;
@@ -273,4 +273,125 @@ fn a_variant_the_client_does_not_declare_or_a_type_that_is_no_enum_does_not_agre
     );
     let plain = of::<u64>();
     assert_eq!(breaking(&query, &plain, SENT, Direction::Sends).len(), 1);
+}
+
+mod carried {
+    use abi::open::Open;
+    use borsh::BorshSchema;
+
+    #[derive(BorshSchema)]
+    pub struct Page {
+        rows: Vec<Open<Row>>,
+        why: Why,
+    }
+
+    #[derive(BorshSchema)]
+    pub struct Row {
+        id: u64,
+        kind: Kind,
+    }
+
+    #[derive(BorshSchema)]
+    pub enum Kind {
+        Plain,
+        Named { name: String },
+    }
+
+    abi::words! {
+        pub enum Why {
+            Left = 0,
+        }
+    }
+
+    pub mod grown {
+        use abi::open::{Later, Open};
+        use borsh::BorshSchema;
+
+        #[derive(BorshSchema)]
+        pub struct Page {
+            rows: Vec<Open<Row>>,
+            why: Why,
+        }
+
+        #[derive(BorshSchema)]
+        pub struct Row {
+            id: u64,
+            kind: Kind,
+            note: Later<String>,
+        }
+
+        #[derive(BorshSchema)]
+        pub enum Kind {
+            Plain,
+            Named { name: String },
+            Drawn(Vec<u8>),
+        }
+
+        abi::words! {
+            pub enum Why {
+                Left = 0,
+                Cut = 1,
+            }
+        }
+    }
+
+    pub mod misgrown {
+        use abi::open::{Later, Open};
+        use borsh::BorshSchema;
+
+        #[derive(BorshSchema)]
+        pub struct Page {
+            rows: Vec<Open<Row>>,
+            why: super::Why,
+        }
+
+        #[derive(BorshSchema)]
+        pub struct Row {
+            id: u64,
+            kind: Kind,
+            note: String,
+        }
+
+        #[derive(BorshSchema)]
+        pub enum Kind {
+            Plain,
+            Named { name: String, note: Later<u8> },
+        }
+    }
+
+    #[derive(BorshSchema)]
+    pub enum DerivedWhy {
+        Left,
+    }
+}
+
+#[test]
+fn what_a_reader_built_earlier_passes_over_is_no_break_and_leaves_it_reading() {
+    let grown = protocol(&of::<carried::Page>(), &of::<carried::grown::Page>());
+    let marks: Vec<Change> = grown.iter().map(|found| found.change).collect();
+    assert_eq!(marks, [Change::Grown; 3], "{grown:?}");
+}
+
+#[test]
+fn a_field_that_is_not_last_in_its_open_or_no_later_breaks() {
+    let misgrown = protocol(&of::<carried::Page>(), &of::<carried::misgrown::Page>());
+    let broken: Vec<&str> = misgrown
+        .iter()
+        .filter(|found| found.change == Change::Breaking)
+        .map(|found| found.at.as_str())
+        .collect();
+    assert_eq!(
+        broken,
+        ["record.rows[].kind::Named", "record.rows[]"],
+        "{misgrown:?}"
+    );
+}
+
+#[test]
+fn an_enum_made_words_moves_no_byte() {
+    let made = protocol(&of::<carried::DerivedWhy>(), &of::<carried::Why>());
+    assert!(
+        made.iter().all(|found| found.change == Change::Grown),
+        "{made:?}"
+    );
 }

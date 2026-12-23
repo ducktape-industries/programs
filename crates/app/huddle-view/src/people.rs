@@ -6,7 +6,7 @@ use view::design::Ladder;
 use view::prelude::*;
 use view::{Div, Stateful};
 
-use speech_contract::words::Fragment;
+use huddle_contract::words::Fragment;
 
 use crate::Huddle;
 use crate::call::{LendStage, Piece};
@@ -124,7 +124,7 @@ pub(crate) fn agents(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> 
 }
 
 fn transcript(view: &Huddle, voice: u64, fragments: &[Fragment], theme: &Theme) -> Stateful<Div> {
-    let lines = speech_contract::words::lines(fragments)
+    let lines = huddle_contract::words::lines(fragments)
         .into_iter()
         .enumerate()
         .map(|(at, line)| {

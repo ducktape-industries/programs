@@ -281,7 +281,7 @@ fn check(ctx: &QueryCtx, request: &Request) -> Result<(), Error> {
         return Ok(());
     };
     match service.as_str() {
-        HTTP => head.check_url().map_err(error_from)?,
+        HTTP => head.check().map_err(error_from)?,
         RELAY => return Err(invalid("relay is asked with Request::Relay")),
         CROSSPOND => return Err(invalid("crosspond is asked with Request::Crosspond")),
         named => {
@@ -342,7 +342,7 @@ fn check_base(service: &str, base: &str) -> Result<(), Error> {
         target: base.to_owned(),
         headers: Vec::new(),
     };
-    head.check_url().map_err(error_from)?;
+    head.check().map_err(error_from)?;
     if base.contains(['?', '#']) {
         return Err(invalid(
             "a service's base is a url with no query or fragment: each request's target adds its own",

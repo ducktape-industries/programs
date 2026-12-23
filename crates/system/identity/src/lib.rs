@@ -202,6 +202,23 @@ pub fn describe(op: &Op) -> describe::Description {
                 field("name", Value::Text(card.name.clone())),
             ],
         ),
+        Op::Crossed {
+            link,
+            account,
+            card,
+            pictured,
+        } => (
+            "Foreign card".into(),
+            vec![
+                field("link", Value::Text(link.to_string())),
+                field("account", Value::Text(account.to_string())),
+                field(
+                    "name",
+                    Value::Text(card.read().map(|card| card.name).unwrap_or_default()),
+                ),
+                field("picture held", Value::Text(pictured.to_string())),
+            ],
+        ),
         Op::PublishDeviceEntry {
             kind,
             program,

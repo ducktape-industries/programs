@@ -112,6 +112,11 @@
               9,
               "Input",
               "Capability__Input"
+            ],
+            [
+              255,
+              "Other",
+              "Capability__Other"
             ]
           ]
         }
@@ -135,6 +140,14 @@
     ],
     [
       "Capability__Lane",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Capability__Other",
       {
         "struct": {
           "fields": "empty"
@@ -1145,6 +1158,26 @@
       }
     ],
     [
+      "Option<Writes>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Writes"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<u32>",
       {
         "enum": {
@@ -1355,6 +1388,11 @@
               18,
               "Coordinators",
               "Query__Coordinators"
+            ],
+            [
+              19,
+              "Writes",
+              "Query__Writes"
             ]
           ]
         }
@@ -1642,6 +1680,21 @@
       }
     ],
     [
+      "Query__Writes",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "key",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "ReadsALongerRow<Node>",
       {
         "struct": {
@@ -1660,6 +1713,25 @@
           "fields": {
             "unnamed_fields": [
               "Terms"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Removed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "slots",
+                "Vec<u64>"
+              ],
+              [
+                "more",
+                "bool"
+              ]
             ]
           }
         }
@@ -1750,6 +1822,11 @@
               17,
               "Coordinators",
               "Reply__Coordinators"
+            ],
+            [
+              18,
+              "Writes",
+              "Reply__Writes"
             ]
           ]
         }
@@ -2003,6 +2080,18 @@
       }
     ],
     [
+      "Reply__Writes",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Writes>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Returns<Op>",
       {
         "struct": {
@@ -2011,6 +2100,18 @@
               [
                 "Migrate",
                 "Vec<Migrated>"
+              ],
+              [
+                "Leave",
+                "Removed"
+              ],
+              [
+                "Allow",
+                "Removed"
+              ],
+              [
+                "Unlist",
+                "Removed"
               ]
             ]
           }
@@ -2197,6 +2298,14 @@
               [
                 "next",
                 "u16"
+              ],
+              [
+                "claimed/",
+                "Vec<u8>"
+              ],
+              [
+                "no-account/",
+                "String"
               ]
             ]
           }
@@ -2379,6 +2488,25 @@
             "start": 0
           },
           "length_width": 4
+        }
+      }
+    ],
+    [
+      "Writes",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "Option<u64>"
+              ],
+              [
+                "why",
+                "Option<String>"
+              ]
+            ]
+          }
         }
       }
     ],

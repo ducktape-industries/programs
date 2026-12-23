@@ -227,6 +227,7 @@ fn gave_up(
     compacting: bool,
     text: String,
 ) -> Result<(), Error> {
+    let leaves_input_unanswered = thread.due();
     let compacting_idle = crate::idle_compaction::due(ctx, thread.id);
     crate::idle_compaction::ended(ctx, thread.id);
     if crate::model_change::failed(ctx, thread.id, text.clone())? {
@@ -240,7 +241,9 @@ fn gave_up(
     append(ctx, thread, Body::Notice { text: text.clone() })?;
     crate::failures::gave_up(ctx, thread, compacting || compacting_idle, text)?;
     thread.seen = thread.seen.max(thread.last_input);
-    thread.last_stop = None;
+    if leaves_input_unanswered {
+        thread.last_stop = None;
+    }
     RETRIES.remove(ctx, &thread.id);
     Ok(())
 }

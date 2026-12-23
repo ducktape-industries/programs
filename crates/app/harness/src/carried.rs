@@ -16,28 +16,26 @@ use crate::state::{CARRIED, CARRIED_ASKS, CARRIED_COUNT, THREADS};
 use crate::tools::Write;
 use crate::tools::interface::{answered, encoded, read_as};
 
+pub(crate) struct Machine {
+    pub(crate) node: Option<Vec<u8>>,
+    pub(crate) want: workspace::Want,
+}
+
 pub(crate) fn routed(
-    want: workspace::Want,
+    Machine { node, want }: Machine,
     call: workspace::ToolCall,
     delivery: workspace::Delivery,
     thread: u64,
     at: &str,
 ) -> workspace::Op {
     let runs_a_command = matches!(call.tool, workspace::Tool::Bash { .. });
-    match runs_a_command {
-        true => workspace::Op::RouteCarrying {
-            want,
-            call,
-            delivery,
-            wait: None,
-            carry: crate::carried_as(thread, at),
-        },
-        false => workspace::Op::Route {
-            want,
-            call,
-            delivery,
-            wait: None,
-        },
+    workspace::Op::RouteTo {
+        node,
+        want,
+        call,
+        delivery,
+        wait: None,
+        carry: runs_a_command.then(|| crate::carried_as(thread, at)),
     }
 }
 

@@ -272,6 +272,7 @@ impl Program for Conversations {
             Op::RegisterHearing { hearing } => crate::hearing::register(ctx, hearing),
             Op::RegisterMembers { members } => crate::members::register(ctx, members),
             Op::RegisterNaming { naming } => crate::naming::register(ctx, naming),
+            Op::RegisterWritten { written } => crate::opened::register_written(ctx, written),
             Op::RegisterPartLabel { part_label } => {
                 crate::opened::register_part_label(ctx, part_label)
             }
@@ -303,8 +304,8 @@ impl Program for Conversations {
         ::program::tools::Tools::of::<Op, Query>()
     }
 
-    fn reply(_ctx: &ExecCtx, _id: &MessageId, _outcome: &Outcome) -> Result<(), Error> {
-        Ok(())
+    fn reply(ctx: &ExecCtx, id: &MessageId, outcome: &Outcome) -> Result<(), Error> {
+        crate::refused::answered(ctx, id, outcome)
     }
 
     fn access(ctx: &QueryCtx, op: &Op) -> Result<Vec<::program::Need>, Error> {
@@ -350,6 +351,16 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
                 reader.room(ctx, &row.root_key)?;
             }
             (Reply::Message(row), vec![])
+        }
+        Query::Refused { message_id } => {
+            let refused = match by_id(ctx, &message_id)? {
+                Some(row) => {
+                    reader.room(ctx, &row.root_key)?;
+                    crate::refused::of(ctx, &message_id)?
+                }
+                None => Vec::new(),
+            };
+            (Reply::Refused(refused), vec![])
         }
         Query::ThreadAttention { resource, author } => {
             let root_key = key(&resource)?;

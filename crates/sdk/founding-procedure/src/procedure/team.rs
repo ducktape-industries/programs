@@ -78,7 +78,12 @@ pub async fn set_up(port: &impl Port, setting: &Setting<'_>) -> Result<Team, Ref
     }
     let chunks = put(port, &plan.files).await?;
     let steps = plan.steps(chunks)?;
-    call::send(port, bulk::PROGRAM, &Bulk { steps }).await?;
+    let outputs: Vec<Vec<u8>> = call::made(port, bulk::PROGRAM, &Bulk { steps }).await?;
+    let introduced = plan.introduction_vote(&outputs)?.map(|(step, motion)| {
+        let about = "introduce this network to the one its pack names".to_owned();
+        network::cast(step, about, motion)
+    });
+    network::passed(port, &outputs, introduced).await?;
     let made = standing(port, setting.founder).await?;
     made.ok_or_else(|| "The team was made, but the network does not show it.".to_owned())
 }

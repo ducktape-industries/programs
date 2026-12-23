@@ -75,6 +75,6 @@ fn a_waiting_web_app_is_on_the_ballots_and_not_among_the_motions_older_readers_p
     assert!(waiting(Query::Motions { page: page.clone() }).is_empty());
     let ballots = waiting(Query::Ballots { page });
     assert_eq!(ballots.len(), 1);
-    assert_eq!(ballots[0].motion, up(1));
+    assert_eq!(abi::encode(&ballots[0].motion), abi::encode(&up(1)));
     assert_eq!(web(&store), None);
 }

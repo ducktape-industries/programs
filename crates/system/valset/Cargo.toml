@@ -6,6 +6,7 @@ license.workspace = true
 
 [dependencies]
 valset-contract = { path = "contract" }
+approvals-contract = { path = "../../app/approvals/contract" }
 identity-contract = { path = "../identity/contract" }
 abi = { workspace = true }
 describe = { path = "../../sdk/describe" }
@@ -16,5 +17,6 @@ halo-contract = { path = "../halo/contract" }
 store = { path = "../../sdk/store" }
 
 [dev-dependencies]
+approvals = { path = "../../app/approvals" }
 programs = { path = "../programs" }
 halo = { path = "../halo" }

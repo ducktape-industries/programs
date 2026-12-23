@@ -6,7 +6,7 @@ pub mod wire;
 
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use model::{Facing, Intent, Player, Pose, Position, Vector, sample};
-pub use wire::{decode_intent, decode_player, encode_intent, encode_player, player_key};
+pub use wire::{decode_player, encode_intent, player_key};
 
 pub const PROGRAM: &str = "ducktape-industries/town";
 pub const ROOM: &str = "field";

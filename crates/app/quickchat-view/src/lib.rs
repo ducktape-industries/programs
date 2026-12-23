@@ -1,6 +1,7 @@
 //! Quickchat: the reader's quickchats newest first beside the open one, whose header (its title,
 //! which its opener renames in place, and its agent) sits over its conversation drawn by
 //! conversations-view; the composer that opens a new one; and the notifier that tells the sidebar.
+mod kept;
 mod lists;
 mod render;
 #[cfg(test)]
@@ -56,6 +57,7 @@ pub struct Quickchats {
     failed: Option<String>,
     draft: TextField,
     asking: BTreeMap<u64, Asking>,
+    records: view::unsent::Records,
     #[serde(skip)]
     submitting: Option<Task<()>>,
     #[serde(skip)]
@@ -134,6 +136,7 @@ impl View for Quickchats {
             Err(refused) => cx.log_refused("the session", &refused),
         })
         .detach();
+        view::unsent::Records::follow(cx);
         self.reread(cx);
         self.read_list(cx);
     }
@@ -332,10 +335,7 @@ impl Quickchats {
         let elsewhere = self.opened.is_some() | (self.account != Some(account));
         match asked {
             Asked::Opened(quickchat) => {
-                self.asking.remove(&account);
-                if self.draft.text().trim() == text {
-                    self.draft.reset("");
-                }
+                self.posted(account, text);
                 if !elsewhere {
                     self.open(Some(quickchat), cx);
                 }
@@ -347,6 +347,13 @@ impl Quickchats {
             Asked::InDoubt => self.look(cx),
         }
         cx.notify();
+    }
+
+    fn posted(&mut self, account: u64, text: &str) {
+        self.asking.remove(&account);
+        if self.draft.text().trim() == text {
+            self.draft.reset("");
+        }
     }
 
     fn start_renaming(&mut self, cx: &mut Context<Self>) {

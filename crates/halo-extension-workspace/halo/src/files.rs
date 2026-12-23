@@ -2,8 +2,8 @@
 //! image as its own bytes, a PDF as its text page by page or one page drawn; a write or an edit
 //! lands whole.
 use abi::role::halo::{Contents, Ended};
+use contract::{Edited, Written};
 use program::Ctx;
-use serde_json::json;
 
 use crate::answer::{Refused, Whole};
 use crate::hosted::{self, Shell};
@@ -130,10 +130,10 @@ pub(crate) async fn write(
     path: String,
     content: String,
 ) -> Result<Whole, Refused> {
-    let size = content.len();
+    let size = content.len() as u64;
     let write = shell.write(path, content.into_bytes());
     let path: String = hosted::workdir(ctx, &write).await?;
-    Ok(Whole::json(&json!({ "path": path, "size": size })))
+    Ok(Whole::json(&Written { path, size }))
 }
 
 pub(crate) fn edited(
@@ -178,5 +178,6 @@ pub(crate) async fn edit(
     let (text, replaced) = edited(&path, &text, old, new, all)?;
     let write = shell.write(path.clone(), text.into_bytes());
     let path: String = hosted::workdir(ctx, &write).await?;
-    Ok(Whole::json(&json!({ "path": path, "replaced": replaced })))
+    let replaced = replaced as u64;
+    Ok(Whole::json(&Edited { path, replaced }))
 }

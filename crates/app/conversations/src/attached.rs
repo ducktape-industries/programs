@@ -1,8 +1,9 @@
 //! The files a message attaches, held: each one's file object and chunks stay on a line of the
 //! message's while it names them, so an attachment reads by blob after files lets its snapshot go.
-use std::collections::BTreeSet;
-
+//! A file put for the message itself leaves files once an edit or a delete names it no more.
 use ::program::{BlobId, Error, ExecCtx, QueryCtx, corrupt, unexpected_reply};
+pub(crate) use conversations_contract::PUT_FOR;
+use std::collections::BTreeSet;
 
 use crate::state::ATTACHED;
 use crate::{Block, MsgRow};
@@ -91,6 +92,68 @@ fn file_object(ctx: &QueryCtx, (path, snapshot): &Named) -> Option<BlobId> {
         files_contract::Node::File { file, .. } => Some(file),
         _ => None,
     }
+}
+
+pub(crate) fn unfile(ctx: &ExecCtx, before: &MsgRow, after: &MsgRow) -> Result<(), Error> {
+    let own = &before.message_id;
+    let kept: BTreeSet<String> = named(&after.blocks)
+        .into_iter()
+        .map(|(path, _)| path)
+        .collect();
+    let mut head = None;
+    let mut gone = BTreeSet::new();
+    for file in named(&before.blocks) {
+        if kept.contains(&file.0) {
+            continue;
+        }
+        match its_own(ctx, before, &file) {
+            Ok(Some(at)) => {
+                head = Some(at);
+                gone.insert(file.0);
+            }
+            Ok(None) => {}
+            Err(refusal) => {
+                crate::refused::unread(ctx, own, files_contract::PROGRAM, vec![file.0], &refusal)?;
+            }
+        }
+    }
+    let Some(head) = head else {
+        return Ok(());
+    };
+    let changes = (gone.iter())
+        .map(|path| files_contract::Change::Remove { path: path.clone() })
+        .collect();
+    let commit = files_contract::Op::Commit {
+        base: Some(head),
+        message: format!("message {own} names these files no more"),
+        changes,
+    };
+    let gone = gone.into_iter().collect();
+    crate::refused::ask(ctx, own, files_contract::PROGRAM, gone, &commit)
+}
+
+fn its_own(ctx: &QueryCtx, row: &MsgRow, file: &Named) -> Result<Option<BlobId>, Error> {
+    let (path, attached_at) = file.clone();
+    let asked = files_contract::Query::Stat {
+        path: path.clone(),
+        at: None,
+    };
+    let (snapshot, entry) = match ctx
+        .query::<files_contract::Query, files_contract::Reply>(files_contract::PROGRAM, &asked)?
+    {
+        files_contract::Reply::Stat { snapshot, entry } => (snapshot, entry),
+        other => return Err(unexpected_reply(files_contract::PROGRAM, "Stat", &other)),
+    };
+    let Some(entry) = entry.filter(|entry| entry.meta.get(PUT_FOR) == Some(&row.message_id)) else {
+        return Ok(None);
+    };
+    let held = ATTACHED.get(ctx, &(path, attached_at, row.root_key.clone(), row.seq))?;
+    let unchanged = match (held, entry.node) {
+        (Some(held), files_contract::Node::File { file, .. }) => held == file,
+        (None, files_contract::Node::File { .. }) => true,
+        _ => false,
+    };
+    Ok(snapshot.filter(|_| unchanged))
 }
 
 pub(crate) fn held(

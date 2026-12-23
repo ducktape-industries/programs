@@ -63,6 +63,10 @@ pub struct Draft {
     #[serde(default)]
     pub place: Option<String>,
     #[serde(default)]
+    pub record: Option<String>,
+    #[serde(default)]
+    pub is_recorded: bool,
+    #[serde(default)]
     pub quote: Option<String>,
     #[serde(skip)]
     pub quote_preview: Option<String>,
@@ -103,7 +107,7 @@ pub struct Draft {
     #[serde(default)]
     pub kept: Vec<Attachment>,
     #[serde(default)]
-    pub filed_for_the_edited_message: Vec<Attachment>,
+    pub edited: Option<String>,
     // a send that waits for files still going up
     #[serde(default)]
     pub queued: Option<(Send, Target)>,
@@ -673,6 +677,19 @@ impl Draft {
             return;
         };
         self.in_flight.remove(index);
+    }
+
+    pub fn becomes(&mut self, said: Draft) {
+        let mut field = std::mem::take(&mut self.field);
+        field.reset_with(said.field.text(), said.field.tokens(), said.field.marks());
+        let box_focus = self.box_focus.take();
+        *self = Draft {
+            field,
+            box_focus,
+            ..said
+        };
+        self.restyle();
+        self.adopt_in_flight();
     }
 
     pub fn adopt_in_flight(&mut self) {

@@ -43,6 +43,14 @@ two panes with Stats first. Choosing an agent opens its details. Back or pressin
 the docked list returns home. On phones each is a tab. Explicit links and restored details keep their
 destination.
 
+## A prompt being written
+
+What a person writes in the prompt of a new agent, or of one they edit, is kept in the device's
+store until it is sent or the form is cancelled (`src/prompts.rs`, over the view crate's `Records`),
+one a form: Back, another pane and the next run of the app find it there. Where the agent's prompt
+was changed since they began, the form says so and theirs still stands in it. The rest of the form,
+its name and choices, starts from what stands.
+
 ## A network with no agents
 
 While harness runs no agent, the list, and on a phone the Work page too, offers "Set up the team":

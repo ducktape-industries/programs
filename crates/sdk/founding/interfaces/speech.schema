@@ -2937,6 +2937,10 @@
                 "Endpoint"
               ],
               [
+                "open/",
+                "String"
+              ],
+              [
                 "queue/request/",
                 "Stored"
               ],

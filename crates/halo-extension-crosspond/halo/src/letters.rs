@@ -2,20 +2,19 @@
 //! row it last proved of where it stands, and finishes; a letter that arrives is landed as this
 //! node, and what it wants goes back as a letter of this end's own.
 use abi::BLOCK_BYTES;
-use abi::prove::Found;
-use abi::role::halo::{Lock, StreamId};
+use abi::role::halo::{Coordinators, Lock, StreamId};
 use crosspond::placed;
 use crosspond_contract::{
-    Carriage, Carrying, Letters as Formats, Link, LinkId, Op, Relay, StandingRow, StateProof,
-    Taken, Version, Way, closed_key,
+    Carriage, Carrying, Letters as Formats, Link, LinkId, Op, Place, Relay, Row, Rows, StateProof,
+    Taken, Version, Way, closed_key, older, reads_key,
 };
 use program::awaiting::all;
 use program::{Ctx, Error};
 
-use crate::owed::{Letters, Owed, heard, stands, told_anew, wanted};
+use crate::owed::{Letters, Owed, asks_anything, heard, reported, stands, told_anew, wanted};
 use crate::relay::{
-    Row, Run, Trusting, Went, carried, catch_up, our_link, pictures, prove, reach, relays_of,
-    rotated, stuck, undialable,
+    Run, Sought, Trusting, Went, catch_up, our_link, pictures, proven, reach, relays_of, rotated,
+    stuck, undialable,
 };
 use crate::served::{UNLANDABLE, landable, names};
 use crate::versions::{RECORDS, VERSIONS};
@@ -30,6 +29,9 @@ pub(crate) async fn deliver(
     relays: &[Relay],
 ) -> Result<Went, Error> {
     let crosspond = hosted::crosspond(ctx)?;
+    if asks_instead(ctx, &crosspond, link)? {
+        return waits_to_be_asked(ctx, &crosspond, link);
+    }
     if reads_more(ctx, &crosspond, link).await? {
         return Ok(Went::Nowhere);
     }
@@ -47,7 +49,7 @@ pub(crate) async fn deliver(
     if owed.told_already(ctx, &crosspond, link)? {
         return Ok(Went::Nowhere);
     }
-    let mut letters = owed.proven(ctx, link, peer, ours).await?;
+    let mut letters = owed.proven(ctx, link, ours).await?;
     if letters.nothing_new(ctx, &crosspond, link)? {
         return Ok(Went::Nowhere);
     }
@@ -57,7 +59,9 @@ pub(crate) async fn deliver(
     if names_ours {
         name_ours(ctx, link).await?;
     }
+    let mut unsaid = std::mem::take(&mut letters.unsaid);
     let told = letters.told(ctx, peer, theirs.as_ref()).await?;
+    let told = spelt(&version, told, &mut unsaid);
     let collects = undialable(&placed::halos(ctx, &crosspond)?);
     let opening = Opening {
         link: peer,
@@ -71,7 +75,35 @@ pub(crate) async fn deliver(
     if collects {
         collected(ctx, link, &mut posted.stream).await?;
     }
+    all_said(&unsaid)?;
     Ok(Went::Through)
+}
+
+pub fn wanting(
+    version: &Version,
+    mut wants: Wants,
+    blobs: Vec<Rows>,
+) -> (Vec<Letter>, Vec<String>) {
+    let by_rows = Letter::Carries(blobs.clone());
+    let reads_rows = carries(version, &by_rows);
+    let mut letters = Vec::new();
+    let mut unsaid = Vec::new();
+    match (blobs.is_empty(), reads_rows) {
+        (true, _) => {}
+        (false, true) => letters.push(by_rows),
+        (false, false) => {
+            for blob in &blobs {
+                match older::asking(blob) {
+                    Ok(asking) => wants.carriages.extend(asking),
+                    Err(error) => unsaid.push(error.message),
+                }
+            }
+        }
+    }
+    if !wants.is_empty() {
+        letters.push(Letter::Wants(wants));
+    }
+    (letters, unsaid)
 }
 
 async fn collected(ctx: &Ctx, link: LinkId, stream: &mut Stream) -> Result<(), Error> {
@@ -135,7 +167,7 @@ async fn read_whole(ctx: &Ctx, link: LinkId, reading: Reading) -> Result<(), Err
         why = untaken(ctx, link, sent).await?;
     }
     if let (None, Some(op), Err(error)) = (&why, &last, ended) {
-        why = Some(refusal(&variant(op), &error));
+        why = Some(refusal(&named(op), &error));
     }
     stuck(ctx, link, Way::Reading, why).await?;
     hold.leave(ctx).await
@@ -148,7 +180,7 @@ async fn untaken(ctx: &Ctx, link: LinkId, sent: Vec<Op>) -> Result<Option<String
         }
         let landed = hosted::land(ctx, &op).await;
         if let (Err(error), true) = (landed, fresh(ctx, link, &op)?) {
-            return Ok(Some(refusal(&variant(&op), &error)));
+            return Ok(Some(refusal(&named(&op), &error)));
         }
     }
     Ok(None)
@@ -194,6 +226,8 @@ pub(crate) async fn closing(
         version,
         takes_letters: opens_with_letters(ctx, link, &version)?,
     };
+    let mut unsaid = Vec::new();
+    let letters = spelt(&version, letters, &mut unsaid);
     let mut posted = Posted::open(ctx, opening, relays, &letters).await?;
     posted.finish(ctx).await?;
     let wrote = Op::Wrote {
@@ -203,35 +237,33 @@ pub(crate) async fn closing(
     };
     hosted::submit(ctx, &wrote).await?;
     collected(ctx, link, &mut posted.stream).await?;
+    all_said(&unsaid)?;
     Ok(Went::Through)
 }
 
-fn reads(version: &Version, op: Op) -> bool {
-    carries(version, &Letter::Land(Box::new(op)))
+fn reads_a(version: &Version, key: Vec<u8>, value: Vec<u8>) -> bool {
+    let row = Row {
+        key,
+        value,
+        proof: StateProof {
+            location: 0,
+            proof: Vec::new(),
+        },
+    };
+    let rows = Rows {
+        height: 0,
+        header: None,
+        rows: vec![row],
+    };
+    spelled(version, Letter::rows(0, rows)).is_ok()
 }
 
 fn tells_a_close(version: &Version) -> bool {
-    let proof = StateProof {
-        location: 0,
-        proof: Vec::new(),
-    };
-    let closed = Op::Closed {
-        link: 0,
-        height: 0,
-        header: None,
-        proof,
-    };
-    reads(version, closed)
+    reads_a(version, closed_key(0), Vec::new())
 }
 
 pub(crate) fn tells_a_standing(version: &Version) -> bool {
-    let stands = Op::Stands {
-        link: 0,
-        height: 0,
-        header: None,
-        rows: Vec::new(),
-    };
-    reads(version, stands)
+    reads_a(version, reads_key(), abi::encode(&0_u8))
 }
 
 fn opens_with_letters(ctx: &Ctx, link: LinkId, version: &Version) -> Result<bool, Error> {
@@ -246,7 +278,7 @@ pub(crate) fn says_a_letter_once(version: &Version) -> bool {
         letter: [0; 32],
         stood: None,
     };
-    reads(version, wrote)
+    carries(version, &Letter::land(wrote))
 }
 
 async fn closed(ctx: &Ctx, link: LinkId, peer: LinkId) -> Result<Vec<Letter>, Error> {
@@ -256,20 +288,15 @@ async fn closed(ctx: &Ctx, link: LinkId, peer: LinkId) -> Result<Vec<Letter>, Er
     let from = placed::stands(ctx, &crosspond, link)?;
     let mut due = Vec::new();
     if told_anew(theirs.as_ref(), from) {
-        due.extend(stands(ctx, peer, held, from).await?);
+        due.extend(stands(ctx, held, from).await?);
     }
-    let mut proof = prove(ctx, vec![Row::newest(closed_key(link))]).await?;
-    let Some(Found::Written { proof: written, .. }) = proof.found.pop() else {
+    let closed = proven(ctx, held, vec![Sought::newest(closed_key(link))]).await?;
+    if closed.rows.is_empty() {
         return Ok(Vec::new());
-    };
-    due.push(Op::Closed {
-        link: peer,
-        height: proof.height,
-        header: carried(held, proof.height, proof.header),
-        proof: written,
-    });
+    }
+    due.push(closed);
     let mut letters = trusted(ctx, peer, theirs.as_ref(), &due).await?;
-    letters.extend(due.into_iter().map(|op| Letter::Land(Box::new(op))));
+    letters.extend(due.into_iter().map(|rows| Letter::rows(peer, rows)));
     Ok(letters)
 }
 
@@ -293,6 +320,47 @@ pub fn carries(version: &Version, letter: &Letter) -> bool {
         return false;
     };
     protocol::written(record, &abi::encode(letter)).is_ok()
+}
+
+pub fn spelled(version: &Version, letter: Letter) -> Result<Vec<Letter>, Error> {
+    if carries(version, &letter) {
+        return Ok(vec![letter]);
+    }
+    let unread = || program::wrong_state("the other network's relay reads no such letter yet");
+    let Letter::Land(op) = letter else {
+        return Err(unread());
+    };
+    let Op::Rows { link, rows } = *op else {
+        return Err(unread());
+    };
+    let older: Vec<Letter> = (older::ops(link, &rows)?.into_iter())
+        .map(Letter::land)
+        .collect();
+    match older.iter().all(|letter| carries(version, letter)) {
+        true => Ok(older),
+        false => Err(unread()),
+    }
+}
+
+fn spelt(version: &Version, letters: Vec<Letter>, unsaid: &mut Vec<String>) -> Vec<Letter> {
+    let mut told = Vec::new();
+    for letter in letters {
+        match spelled(version, letter) {
+            Ok(letters) => told.extend(letters),
+            Err(error) => unsaid.push(error.message),
+        }
+    }
+    told
+}
+
+fn all_said(unsaid: &[String]) -> Result<(), Error> {
+    if unsaid.is_empty() {
+        return Ok(());
+    }
+    Err(program::wrong_state(format!(
+        "the other end was not told: {}",
+        unsaid.join("; ")
+    )))
 }
 
 pub(crate) async fn received(ctx: &Ctx, message: Message, from: &[u8]) -> Result<(), Error> {
@@ -335,6 +403,7 @@ async fn introduced(
     from: &[u8],
 ) -> Result<Option<Vec<Op>>, Error> {
     let crosspond = hosted::crosspond(ctx)?;
+    let peer = our_link(ctx, link)?.peer.unwrap_or_default();
     let most = usize::try_from(crosspond_contract::MAX_PAGE).unwrap_or(usize::MAX);
     let mut headers = Vec::new();
     while let Some(Letter::Land(op)) = stream.next::<Letter>(ctx).await? {
@@ -342,8 +411,11 @@ async fn introduced(
             Op::Header { link: to, header } if to == link && headers.len() < most => {
                 headers.push(header);
             }
-            op @ Op::Stands { .. } if landable(&op, link) => {
-                let halos = placed::moved(ctx, &crosspond, link, &headers, &op)?;
+            op if landable(&op, link) => {
+                let Some((_, rows)) = older::rows(&op, peer) else {
+                    return Ok(None);
+                };
+                let halos = placed::moved(ctx, &crosspond, link, &headers, &rows)?;
                 if halos.iter().all(|halo| halo.key != from) {
                     return Ok(None);
                 }
@@ -391,6 +463,30 @@ fn newest_read(ctx: &Ctx, link: LinkId, shown: Version) -> Result<Version, Error
     Ok(chosen_of(known.as_ref()).unwrap_or(shown))
 }
 
+fn asks_instead(ctx: &Ctx, crosspond: &str, link: LinkId) -> Result<bool, Error> {
+    let formats = placed::letters(ctx, crosspond, link)?;
+    Ok(formats.is_some_and(|formats| formats.known.is_empty()))
+}
+
+fn waits_to_be_asked(ctx: &Ctx, crosspond: &str, link: LinkId) -> Result<Went, Error> {
+    if asks_anything(ctx, crosspond, link)? {
+        return Err(program::wrong_state(
+            "the other end reads no letter, so what is asked of it waits until it does",
+        ));
+    }
+    let (owed, _) = placed::outbound(ctx, crosspond, link, 0, Some(1))?;
+    match owed.is_empty() {
+        true => Ok(Went::Through),
+        false => Err(program::wrong_state(
+            "the other end reads no letter, and is told what it is owed when its relay asks",
+        )),
+    }
+}
+
+pub(crate) async fn knows_none(ctx: &Ctx, link: LinkId) -> Result<(), Error> {
+    know(ctx, link, Vec::new()).await
+}
+
 async fn know(ctx: &Ctx, link: LinkId, known: Vec<Version>) -> Result<(), Error> {
     let crosspond = hosted::crosspond(ctx)?;
     let row = placed::letters(ctx, &crosspond, link)?;
@@ -403,16 +499,17 @@ async fn know(ctx: &Ctx, link: LinkId, known: Vec<Version>) -> Result<(), Error>
     hosted::submit(ctx, &Op::Letters { link, known, met }).await
 }
 
-async fn learned(ctx: &Ctx, link: LinkId, version: Version) -> Result<bool, Error> {
+async fn learned(ctx: &Ctx, link: LinkId, version: Version) -> Result<Option<Version>, Error> {
     let crosspond = hosted::crosspond(ctx)?;
     let row = placed::letters(ctx, &crosspond, link)?;
     let mut known = row.map(|letters| letters.known).unwrap_or_default();
     if !known.contains(&version) {
         known.push(version);
     }
-    let reads_newer = newer(&version).iter().any(|newer| known.contains(newer));
+    let mut newest_first = newer(&version).iter().rev();
+    let reads = newest_first.find(|newer| known.contains(newer)).copied();
     know(ctx, link, known).await?;
-    Ok(reads_newer)
+    Ok(reads)
 }
 
 async fn show_newest(ctx: &Ctx, link: LinkId, peer: LinkId) -> Result<(), Error> {
@@ -442,6 +539,11 @@ pub(crate) async fn versions(
         return Ok(());
     }
     know(ctx, link, known).await
+}
+
+pub fn introducing(reads: &Version) -> Option<Letter> {
+    let letter = Letter::Knows(VERSIONS.to_vec());
+    carries(reads, &letter).then_some(letter)
 }
 
 async fn unknown(ctx: &Ctx, stream: StreamId, link: LinkId) -> Result<(), Error> {
@@ -523,27 +625,41 @@ async fn tell_closed(ctx: &Ctx, mut message: Message, peer: LinkId) -> Result<()
         return hosted::finish(ctx, message.stream.id).await;
     }
     let letters = closed(ctx, message.link, peer).await?;
-    respond(ctx, message, peer, &letters, takes_letters).await
+    all_said(&respond(ctx, message, peer, letters, None, takes_letters).await?)
+}
+
+fn says_closed(said: &Rows) -> bool {
+    let closed = |row: &Row| matches!(Place::of(&row.key), Some(Place::Closed { .. }));
+    said.rows.iter().any(closed)
 }
 
 async fn respond(
     ctx: &Ctx,
     message: Message,
     peer: LinkId,
-    letters: &[Letter],
+    letters: Vec<Letter>,
+    knows: Option<Letter>,
     takes_letters: bool,
-) -> Result<(), Error> {
+) -> Result<Vec<String>, Error> {
     let Message {
         stream,
         link,
         collects,
         version,
     } = message;
+    let mut unsaid = Vec::new();
+    let mut letters = spelt(&version, letters, &mut unsaid);
+    letters.extend(knows);
     if letters.is_empty() {
-        return hosted::finish(ctx, stream.id).await;
+        hosted::finish(ctx, stream.id).await?;
+        return Ok(unsaid);
     }
     if collects {
-        return write(ctx, &stream, &version, letters).await;
+        for letter in &letters {
+            stream.send(ctx, letter).await?;
+        }
+        hosted::finish(ctx, stream.id).await?;
+        return Ok(unsaid);
     }
     hosted::finish(ctx, stream.id).await?;
     let opening = Opening {
@@ -552,8 +668,9 @@ async fn respond(
         version,
         takes_letters,
     };
-    let posted = Posted::open(ctx, opening, &relays_of(ctx, link)?, letters).await?;
-    posted.finish(ctx).await
+    let posted = Posted::open(ctx, opening, &relays_of(ctx, link)?, &letters).await?;
+    posted.finish(ctx).await?;
+    Ok(unsaid)
 }
 
 async fn answer(ctx: &Ctx, message: Message, from: &[u8], took: Took) -> Result<(), Error> {
@@ -563,11 +680,16 @@ async fn answer(ctx: &Ctx, message: Message, from: &[u8], took: Took) -> Result<
         return hosted::finish(ctx, message.stream.id).await;
     };
     let reads_newer = learned(ctx, link, message.version).await?;
-    let holds_us_older = reads_newer && !ours.closed && !message.collects;
-    if holds_us_older {
-        show_newest(ctx, link, peer).await?;
-    }
-    let wants = !took.wants.is_empty() || !took.records.is_empty();
+    let holds_us_older = reads_newer.is_some() && !ours.closed;
+    let knows = match (holds_us_older, message.collects) {
+        (true, true) => reads_newer.as_ref().and_then(introducing),
+        (true, false) => {
+            show_newest(ctx, link, peer).await?;
+            None
+        }
+        (false, _) => None,
+    };
+    let wants = !took.wants.is_empty() || !took.blobs.is_empty() || !took.records.is_empty();
     let asks = match (ours.closed, took.closes) {
         (true, false) => true,
         (true, true) => message.collects,
@@ -580,7 +702,7 @@ async fn answer(ctx: &Ctx, message: Message, from: &[u8], took: Took) -> Result<
     }
     let told = match ours.closed {
         true => tell_closed(ctx, message, peer).await,
-        false => tell(ctx, message, from, took, &ours, peer).await,
+        false => tell(ctx, message, from, took, &ours, peer, knows).await,
     };
     hold.leave(ctx).await?;
     told
@@ -593,11 +715,13 @@ async fn tell(
     took: Took,
     ours: &Link,
     peer: LinkId,
+    knows: Option<Letter>,
 ) -> Result<(), Error> {
     let link = message.link;
     let Took {
         theirs,
         wants,
+        blobs,
         records,
         ..
     } = took;
@@ -612,7 +736,7 @@ async fn tell(
         let owed = Owed::of(ctx, link, theirs.as_ref(), &version)?;
         let quiet = owed.is_empty() || owed.told_already(ctx, &crosspond, link)?;
         if !quiet {
-            let proven = owed.proven(ctx, link, peer, ours).await?;
+            let proven = owed.proven(ctx, link, ours).await?;
             if !proven.nothing_new(ctx, &crosspond, link)? {
                 letters = proven;
             }
@@ -622,11 +746,13 @@ async fn tell(
     letters
         .after
         .extend(recorded(ctx, &crosspond, peer, &records).await?);
-    letters.after.extend(serve(ctx, link, from, &wants).await?);
+    letters.after.extend(serve(ctx, link, from, &blobs).await?);
+    let mut unsaid = std::mem::take(&mut letters.unsaid);
     let told = letters.told(ctx, peer, theirs.as_ref()).await?;
     let takes_letters = says_a_letter_once(&message.version);
-    respond(ctx, message, peer, &told, takes_letters).await?;
-    letters.wrote(ctx, link).await
+    unsaid.extend(respond(ctx, message, peer, told, knows, takes_letters).await?);
+    letters.wrote(ctx, link).await?;
+    all_said(&unsaid)
 }
 
 async fn tell_asked(
@@ -644,10 +770,10 @@ async fn tell_asked(
         if letters.says(role) {
             continue;
         }
-        letters.due.extend(heard(ctx, peer, held, role).await?);
+        letters.due.extend(heard(ctx, held, role).await?);
     }
     let pictured = pictures(ctx, &ours.name, peer, wants.pictures.clone()).await?;
-    letters.due.extend(pictured);
+    letters.pictures.extend(pictured);
     letters.after.extend(speaks_none(&wants.hearing, &kept));
     Ok(())
 }
@@ -662,27 +788,15 @@ async fn recorded(
     for (role, version) in records {
         let version = *version;
         letters.push(match speech::record(ctx, crosspond, role, version).await? {
-            Some(record) => Letter::Land(Box::new(Op::Recorded {
+            Some(record) => Letter::land(Op::Recorded {
                 link: peer,
                 version,
                 record,
-            })),
+            }),
             None => Letter::Unrecorded { version },
         });
     }
     Ok(letters)
-}
-
-async fn write(
-    ctx: &Ctx,
-    stream: &Stream,
-    version: &Version,
-    letters: &[Letter],
-) -> Result<(), Error> {
-    for letter in letters.iter().filter(|letter| carries(version, letter)) {
-        stream.send(ctx, letter).await?;
-    }
-    hosted::finish(ctx, stream.id).await
 }
 
 struct Opening {
@@ -710,8 +824,7 @@ impl<'a> Posted<'a> {
             version,
             takes_letters,
         } = opening;
-        let carried = letters.iter().filter(|letter| carries(&version, letter));
-        let carried: Vec<&Letter> = carried.collect();
+        let carried: Vec<&Letter> = letters.iter().collect();
         let (meta, rest) = match takes_letters {
             true => wire::opening(link, collects, version, &carried),
             false => {
@@ -739,20 +852,19 @@ pub(crate) async fn trusted(
     ctx: &Ctx,
     peer: LinkId,
     theirs: Option<&Taken>,
-    due: &[Op],
+    due: impl IntoIterator<Item = &Rows>,
 ) -> Result<Vec<Letter>, Error> {
     let Some(taken) = theirs else {
         return Ok(Vec::new());
     };
     let mut trusting = Trusting::reported(taken);
-    if !due.iter().any(|op| rotated(op, &trusting)) {
+    if !due.into_iter().any(|rows| rotated(rows, &trusting)) {
         return Ok(Vec::new());
     }
     let mut headers: Vec<Letter> = Vec::new();
     let page = async |_: &mut Vec<Letter>, after: Option<u64>| hosted::changes(ctx, after).await;
     let header = async |headers: &mut Vec<Letter>, header| {
-        let op = Op::Header { link: peer, header };
-        headers.push(Letter::Land(Box::new(op)));
+        headers.push(Letter::land(Op::Header { link: peer, header }));
         Ok(())
     };
     catch_up(&mut headers, &mut trusting, page, header).await?;
@@ -767,21 +879,30 @@ pub fn speaks_none(asked: &[String], kept: &[String]) -> Vec<Letter> {
         .collect()
 }
 
-async fn serve(ctx: &Ctx, link: LinkId, from: &[u8], wants: &Wants) -> Result<Vec<Letter>, Error> {
+fn blob_asked(rows: &Rows) -> Option<(u64, Carriage)> {
+    rows.rows.iter().find_map(|row| match Place::of(&row.key)? {
+        Place::Carriage { request } => Some((request, abi::open::read(&row.value)?)),
+        _ => None,
+    })
+}
+
+async fn serve(ctx: &Ctx, link: LinkId, from: &[u8], blobs: &[Rows]) -> Result<Vec<Letter>, Error> {
     let mut letters = Vec::new();
-    for asking in &wants.carriages {
-        let request = asking.request;
-        let Some(held) = ctx.blob_get(asking.carriage.blob) else {
+    for asking in blobs {
+        let Some((request, carriage)) = blob_asked(asking) else {
+            continue;
+        };
+        let Some(held) = ctx.blob_get(carriage.blob) else {
             letters.push(Letter::Unserved {
                 request,
-                why: format!("this node holds no {:?} to serve", asking.carriage.blob),
+                why: format!("this node holds no {:?} to serve", carriage.blob),
             });
             continue;
         };
-        let op = Op::Serve {
+        let op = Op::ServeRows {
             link,
             fetcher: from.to_vec(),
-            asking: asking.clone(),
+            rows: asking.clone(),
         };
         if let Err(refused) = hosted::land(ctx, &op).await {
             letters.push(Letter::Unserved {
@@ -812,6 +933,7 @@ pub fn part_bytes() -> usize {
 struct Took {
     theirs: Option<Taken>,
     wants: Wants,
+    blobs: Vec<Rows>,
     records: Vec<(String, Version)>,
     closes: bool,
     reading: Reading,
@@ -855,6 +977,7 @@ async fn take(
     hold: &mut Hold,
 ) -> Result<Took, Error> {
     let crosspond = hosted::crosspond(ctx)?;
+    let peer = our_link(ctx, link)?.peer.unwrap_or_default();
     let mut took = Took::default();
     let mut bringing: Option<Bringing> = None;
     loop {
@@ -878,16 +1001,23 @@ async fn take(
         };
         match letter {
             Letter::Land(op) => {
-                match op.as_ref() {
-                    Op::Reported { taken, .. } => took.theirs = Some(taken.clone()),
-                    Op::Closed { .. } => took.closes = true,
-                    _ => {}
+                if let Some((_, said)) = older::rows(&op, peer) {
+                    took.theirs = reported(&said).or(took.theirs);
+                    took.closes |= says_closed(&said);
                 }
-                let what = variant(&op);
+                let what = named(&op);
                 let landed = took.land(ctx, link, *op).await;
                 took.ran(&what, landed);
             }
-            Letter::Wants(asked) => took.wants = asked,
+            Letter::Wants(wants) => {
+                took.blobs.extend(wants.carriages.iter().map(older::asked));
+                took.wants = wants;
+            }
+            Letter::Carries(blobs) => took.blobs.extend(blobs),
+            Letter::Knows(known) => {
+                let kept = know(ctx, link, known).await;
+                took.ran("Knows", kept);
+            }
             Letter::Unspoken { role } => {
                 if placed::waits_to_hear(ctx, &crosspond, link, &role)? {
                     let landed = hosted::submit(ctx, &Op::Unspoken { link, role }).await;
@@ -928,10 +1058,14 @@ async fn take(
     Ok(took)
 }
 
-fn variant(op: &Op) -> String {
+fn named(op: &Op) -> String {
+    if let Op::Rows { rows, .. } = op {
+        let place = rows.rows.iter().find_map(|row| Place::of(&row.key));
+        return place.map_or_else(|| "Rows".to_owned(), |place| place.to_string());
+    }
     let written = format!("{op:?}");
-    let named = written.split([' ', '{', '(']).next();
-    named.unwrap_or_default().to_owned()
+    let variant = written.split([' ', '{', '(']).next();
+    variant.unwrap_or_default().to_owned()
 }
 
 async fn unserved(ctx: &Ctx, link: LinkId, request: u64, why: String) -> Result<(), Error> {
@@ -1063,11 +1197,14 @@ fn land_new(ctx: &Ctx, link: LinkId, op: Op) -> Result<Option<Op>, Error> {
 fn fresh(ctx: &Ctx, link: LinkId, op: &Op) -> Result<bool, Error> {
     let crosspond = hosted::crosspond(ctx)?;
     let ours = our_link(ctx, link)?;
-    let ends_it = matches!(
-        op,
-        Op::Header { .. } | Op::Stands { .. } | Op::Closed { .. }
-    );
-    let takes_it = !ours.closed || (ends_it && placed::untold(ctx, &crosspond, link)?);
+    let takes_an_end = !ours.closed || placed::untold(ctx, &crosspond, link)?;
+    if !takes_an_end {
+        return Ok(false);
+    }
+    if let Some((_, rows)) = older::rows(op, ours.peer.unwrap_or_default()) {
+        return news(ctx, link, &ours, &rows);
+    }
+    let takes_it = !ours.closed || matches!(op, Op::Header { .. });
     if !takes_it {
         return Ok(false);
     }
@@ -1076,26 +1213,6 @@ fn fresh(ctx: &Ctx, link: LinkId, op: &Op) -> Result<bool, Error> {
             let height = placed::proven_height(header)?;
             ours.header.is_none_or(|held| held < height)
         }
-        Op::DeliverProven { packets, .. } => packets
-            .iter()
-            .any(|proven| proven.packet.seq >= ours.next_in),
-        Op::DeliverCarded { packets, .. } => packets
-            .iter()
-            .any(|carded| carded.proven.packet.seq >= ours.next_in),
-        Op::Reported { height, .. } => {
-            placed::reported(ctx, &crosspond, link)?.is_none_or(|(kept, _)| kept < *height)
-        }
-        Op::PeerReads { level, .. } => {
-            placed::peer_reads(ctx, &crosspond, link)?.is_none_or(|kept| kept < *level)
-        }
-        Op::Meets { meeting, .. } => placed::meets(ctx, &crosspond, link)?
-            .is_none_or(|kept| kept.sequence < meeting.sequence),
-        Op::Heard {
-            role,
-            versions,
-            height,
-            ..
-        } => placed::hears(ctx, &crosspond, link, role, *height, versions)?,
         Op::DeliverPictures { pictures, .. } => {
             let mut waited = false;
             for picture in pictures {
@@ -1103,30 +1220,55 @@ fn fresh(ctx: &Ctx, link: LinkId, op: &Op) -> Result<bool, Error> {
             }
             waited
         }
-        Op::Acked { acked, .. } => {
-            let mut owed = false;
-            for ack in &acked.acks {
-                owed |= placed::owes(ctx, &crosspond, link, ack.settled.seq)?;
-            }
-            owed
-        }
         Op::Recorded { version, .. } => placed::waits_for_record(ctx, &crosspond, link, *version)?,
-        Op::Stands { height, rows, .. } => {
-            let mut news = false;
-            for row in rows {
-                news |= match row {
-                    StandingRow::Reads { level, .. } => {
-                        placed::peer_reads(ctx, &crosspond, link)?.is_none_or(|kept| kept < *level)
-                    }
-                    StandingRow::Meeting { meeting, .. } => placed::meets(ctx, &crosspond, link)?
-                        .is_none_or(|kept| kept.sequence < meeting.sequence),
-                    StandingRow::Halos { halos, .. } => {
-                        placed::relays_news(ctx, &crosspond, link, *height, halos)?
-                    }
-                };
-            }
-            news
-        }
         _ => true,
     })
+}
+
+fn news(ctx: &Ctx, link: LinkId, ours: &Link, rows: &Rows) -> Result<bool, Error> {
+    let crosspond = hosted::crosspond(ctx)?;
+    for row in &rows.rows {
+        let Some(place) = Place::of(&row.key) else {
+            continue;
+        };
+        let takes_it = !ours.closed || place.of_an_end();
+        if !takes_it {
+            continue;
+        }
+        let news = match place {
+            Place::Packet { seq, .. } => seq >= ours.next_in,
+            Place::Settled { seq, .. } => placed::owes(ctx, &crosspond, link, seq)?,
+            Place::Taken { .. } => {
+                placed::reported(ctx, &crosspond, link)?.is_none_or(|(kept, _)| kept < rows.height)
+            }
+            Place::Reads => {
+                let kept = placed::peer_reads(ctx, &crosspond, link)?;
+                abi::open::read::<u8>(&row.value) > kept
+            }
+            Place::Meeting => {
+                let kept = placed::meets(ctx, &crosspond, link)?;
+                let said = abi::open::read::<Coordinators>(&row.value);
+                said.map(|meeting| meeting.sequence) > kept.map(|meeting| meeting.sequence)
+            }
+            Place::Halos => {
+                let halos: Vec<Relay> = abi::open::read(&row.value).unwrap_or_default();
+                placed::relays_news(ctx, &crosspond, link, rows.height, &halos)?
+            }
+            Place::Closed { .. } => true,
+            Place::Spoken { role } => match abi::open::read::<Vec<Version>>(&row.value) {
+                Some(versions) => {
+                    placed::hears(ctx, &crosspond, link, &role, rows.height, &versions)?
+                }
+                None => false,
+            },
+            Place::Low { .. }
+            | Place::Cards { .. }
+            | Place::People { .. }
+            | Place::Carriage { .. } => false,
+        };
+        if news {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }

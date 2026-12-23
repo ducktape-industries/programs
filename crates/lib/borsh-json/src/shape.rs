@@ -2,6 +2,7 @@
 //! struct and enum they reach under `types`, by name.
 use std::collections::{BTreeMap, BTreeSet};
 
+use abi::open;
 use borsh::schema::{BorshSchemaContainer, Fields};
 use serde_json::{Map, Value, json};
 
@@ -43,7 +44,7 @@ pub fn variant_shape<'s>(
             declaration: format!("{declaration}::{name}"),
         });
     };
-    let Some((_, variant, body)) = named(variants, name) else {
+    let Some((tag, variant, body)) = named(variants, name) else {
         return Err(Fault::UnknownVariant {
             at: declaration.to_owned(),
             variant: name.to_owned(),
@@ -54,6 +55,7 @@ pub fn variant_shape<'s>(
     let mut shaper = Shaper::new(schema);
     let fields = payload(schema, body);
     let shaped = match (unit_variant(fields), fields) {
+        (true, _) if open::other(*tag, variant) => one(&written, json!("u8")),
         (true, _) => json!(written),
         (false, Some(fields)) => one(&written, shaper.fields(fields)?),
         (false, None) => one(&written, shaper.expr(body)?),
@@ -134,6 +136,7 @@ impl<'s> Shaper<'s> {
             Kind::Tuple(elements) => self.tuple(elements),
             Kind::Struct(fields) => self.fields(fields),
             Kind::Enum { variants, .. } => self.variants(variants),
+            Kind::Open(inner) | Kind::Later(inner) => self.expr(inner),
         }
     }
 
@@ -172,9 +175,10 @@ impl<'s> Shaper<'s> {
 
     fn variants(&mut self, variants: &'s Variants) -> Result<Value, Fault> {
         let mut object = Map::new();
-        for (_, name, declaration) in variants {
+        for (tag, name, declaration) in variants {
             let fields = payload(self.schema, declaration);
             let body = match (unit_variant(fields), fields) {
+                (true, _) if open::other(*tag, name) => json!("u8"),
                 (true, _) => Value::Null,
                 (false, Some(fields)) => self.fields(fields)?,
                 (false, None) => self.expr(declaration)?,

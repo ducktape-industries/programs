@@ -1,6 +1,6 @@
-//! Why an account lapsed and what ends that. A refused account lapses until it is added again. A
-//! refused access lapses its login until its node holds a later one, and while that login is being
-//! renewed the renewal decides. A lapse kept before these rows ends with the access its node says.
+//! Why an account lapsed and what ends that. A refused account, or one its node holds no more, is out until
+//! it is added again. A refused access lapses its login until its node holds a later one, and while that login
+//! is being renewed the renewal decides. A lapse kept before these rows ends with the access its node says.
 use super::*;
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -24,7 +24,7 @@ pub(super) fn awaits_its_renewal(ctx: &QueryCtx, key: &Key) -> Result<bool, Erro
     Ok(renewals::is_under_way(said, ctx.env().time))
 }
 
-fn current(ctx: &QueryCtx, account: &Registered) -> Result<Option<Kept>, Error> {
+pub(super) fn current(ctx: &QueryCtx, account: &Registered) -> Result<Option<Kept>, Error> {
     let key = account.key();
     if number(ctx, &key)? != account.number {
         return Ok(None);
@@ -32,21 +32,30 @@ fn current(ctx: &QueryCtx, account: &Registered) -> Result<Option<Kept>, Error> 
     ACCOUNTS.get(ctx, &key)
 }
 
-fn lapsed(ctx: &ExecCtx, key: &Key, mut kept: Kept, why: &str, lapse: Lapse) {
-    kept.state = State::Lapsed(why.to_owned());
+fn out(ctx: &ExecCtx, key: &Key, mut kept: Kept, state: State, lapse: Lapse) {
+    kept.state = state;
     ACCOUNTS.put(ctx, key, &kept);
     LAPSES.put(ctx, key, &lapse);
+    UNREACHED.remove(ctx, key);
 }
 
-pub(super) fn account_refused(ctx: &ExecCtx, account: &Registered, why: &str) -> Result<(), Error> {
+fn until_added_again(ctx: &ExecCtx, account: &Registered, state: State) -> Result<(), Error> {
     let Some(kept) = current(ctx, account)? else {
         return Ok(());
     };
     let key = account.key();
     CHECKS.remove(ctx, &(kept.node.clone(), key.clone()));
     RENEWALS.remove(ctx, &key);
-    lapsed(ctx, &key, kept, why, Lapse::Account);
+    out(ctx, &key, kept, state, Lapse::Account);
     Ok(())
+}
+
+pub(super) fn account_refused(ctx: &ExecCtx, account: &Registered, why: &str) -> Result<(), Error> {
+    until_added_again(ctx, account, State::Lapsed(why.to_owned()))
+}
+
+pub(super) fn account_gone(ctx: &ExecCtx, account: &Registered, why: &str) -> Result<(), Error> {
+    until_added_again(ctx, account, State::Failed(why.to_owned()))
 }
 
 pub(super) enum Refusal {
@@ -74,7 +83,8 @@ pub(super) fn access_refused(
         Some(Lapse::Access(before)) => before.max(ends),
         _ => ends,
     };
-    lapsed(ctx, &key, kept, why, Lapse::Access(refused));
+    let state = State::Lapsed(why.to_owned());
+    out(ctx, &key, kept, state, Lapse::Access(refused));
     Ok(match awaits_its_renewal(ctx, &key)? {
         true => Refusal::IsPast,
         false => Refusal::Stands,

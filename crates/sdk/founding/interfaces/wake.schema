@@ -19,6 +19,37 @@
       }
     ],
     [
+      "Alarm",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "id",
+                "u64"
+              ],
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "made",
+                "u64"
+              ],
+              [
+                "event",
+                "Open<WaitFor>"
+              ],
+              [
+                "ended",
+                "Option<Open<Ending>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Announcement",
       {
         "struct": {
@@ -243,6 +274,33 @@
               [
                 "text",
                 "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Ending",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "text",
+                "String"
+              ],
+              [
+                "outcome",
+                "Option<Outcome>"
+              ],
+              [
+                "untold",
+                "Option<String>"
               ]
             ]
           }
@@ -537,6 +595,60 @@
       }
     ],
     [
+      "How",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "outcome",
+                "Outcome"
+              ],
+              [
+                "untold",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Kept",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "id",
+                "u64"
+              ],
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "made",
+                "u64"
+              ],
+              [
+                "event",
+                "WaitFor"
+              ],
+              [
+                "ended",
+                "Option<Ended>"
+              ],
+              [
+                "how",
+                "Later<Option<How>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Key",
       {
         "enum": {
@@ -687,6 +799,16 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Later<Option<How>>",
+      {
+        "tuple": {
+          "elements": [
+            "Option<How>"
+          ]
         }
       }
     ],
@@ -1110,6 +1232,45 @@
       }
     ],
     [
+      "Open<Alarm>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<Ending>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<WaitFor>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Option<BlobId>",
       {
         "enum": {
@@ -1170,6 +1331,26 @@
       }
     ],
     [
+      "Option<How>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "How"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<Marked>",
       {
         "enum": {
@@ -1204,6 +1385,66 @@
               1,
               "Some",
               "Node"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Open<Alarm>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Open<Alarm>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Open<Ending>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Open<Ending>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Outcome>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Outcome"
             ]
           ]
         }
@@ -1330,6 +1571,55 @@
       }
     ],
     [
+      "Outcome",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Met",
+              "Outcome__Met"
+            ],
+            [
+              1,
+              "Unmet",
+              "Outcome__Unmet"
+            ],
+            [
+              255,
+              "Other",
+              "Outcome__Other"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Outcome__Met",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Outcome__Other",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Outcome__Unmet",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "PageRequest",
       {
         "struct": {
@@ -1342,6 +1632,29 @@
               [
                 "limit",
                 "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<Open<Alarm>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Open<Alarm>>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
               ]
             ]
           }
@@ -1497,8 +1810,52 @@
               3,
               "Marked",
               "Query__Marked"
+            ],
+            [
+              4,
+              "Alarm",
+              "Query__Alarm"
+            ],
+            [
+              5,
+              "Alarms",
+              "Query__Alarms"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Query__Alarm",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "id",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Alarms",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -1595,8 +1952,42 @@
               3,
               "Marked",
               "Reply__Marked"
+            ],
+            [
+              4,
+              "Alarm",
+              "Reply__Alarm"
+            ],
+            [
+              5,
+              "Alarms",
+              "Reply__Alarms"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Reply__Alarm",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Open<Alarm>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Alarms",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<Open<Alarm>>"
+            ]
+          }
         }
       }
     ],
@@ -1896,7 +2287,7 @@
             "named_fields": [
               [
                 "wake/",
-                "WakeRow"
+                "Kept"
               ],
               [
                 "account/",
@@ -2045,6 +2436,19 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Vec<Open<Alarm>>",
+      {
+        "sequence": {
+          "elements": "Open<Alarm>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
         }
       }
     ],

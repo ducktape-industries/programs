@@ -226,8 +226,9 @@ fn video_screen(view: &Files, file: &Opened, cx: Cx, k: &Kit) -> AnyElement {
         true => words::PLAY,
         false => words::PAUSE,
     };
-    let saved = SaveFile {
+    let film = VideoFile {
         name: name_of(&file.path).to_owned(),
+        lengths: files_contract::chunk_lengths(file.size(), blobs.len()),
         blobs,
     };
     div()
@@ -240,7 +241,7 @@ fn video_screen(view: &Files, file: &Opened, cx: Cx, k: &Kit) -> AnyElement {
         .focusable()
         .on_click(press)
         .child(
-            video(piece, saved)
+            video(piece, film)
                 .paused(paused)
                 .on_state(heard)
                 .size_full(),

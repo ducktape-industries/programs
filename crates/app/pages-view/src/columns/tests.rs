@@ -1,6 +1,6 @@
 //! Column widths: a column no one sized shares what the kept ones leave, whatever it holds, and
-//! is never narrower than a drag goes; kept widths are drawn as kept; and a drag moves one
-//! column and stops at its insets.
+//! is never narrower than a drag goes; kept widths are drawn as kept; a drag moves one column
+//! and stops at its insets; and a table slides only while its columns reach past the page.
 use super::*;
 
 fn close(drawn: &[f32], wanted: &[f32]) -> bool {
@@ -50,4 +50,22 @@ fn a_dragged_column_moves_alone_stops_at_its_insets_and_keeps_hundredths_of_a_re
     assert!(close(&sizing.widths(), &[3., 8.]));
     assert!(sizing.drags(&Sizing::begun(6, 0, Vec::new(), 0.)));
     assert!(!sizing.drags(&Sizing::begun(6, 1, Vec::new(), 0.)));
+}
+
+#[test]
+fn a_table_slides_the_ways_it_has_columns_left_to_show_and_one_sharing_its_page_nowhere() {
+    let ways = |rems: f32, most: f32| Slide { rems, most }.slides();
+    assert_eq!(ways(0., 0.), Slides::Nowhere);
+    assert_eq!(ways(0., 8.), Slides::OneWay(Pans::Left));
+    assert_eq!(ways(3., 8.), Slides::EitherWay);
+    assert_eq!(ways(8., 8.), Slides::OneWay(Pans::Right));
+    for columns in 1..40 {
+        for tenth in 100..400 {
+            let room = tenth as f32 / 10.;
+            let shared = widths(columns, &[], room, 0.);
+            assert_eq!(Slide::of(5., &shared, room).slides(), Slides::Nowhere);
+        }
+    }
+    let narrowed = Slide::of(9., &[10., 10.], 12.);
+    assert_eq!(narrowed.slides(), Slides::OneWay(Pans::Right));
 }

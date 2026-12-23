@@ -166,6 +166,11 @@ impl TestAppContext {
     pub fn snapshot(&self) -> Result<Vec<u8>, String> {
         self.driver.as_ref().expect("open a view first").snapshot()
     }
+    /// The pane closes: its view is gone, and what it held of the host with it.
+    pub fn close(&mut self) {
+        self.driver = None;
+        self.host.reset_connection();
+    }
     /// A redeploy: the view restored from `bytes` in a fresh instance, as
     /// the app swaps it in. The host keeps its focus where it was.
     pub fn restore<V: View>(&mut self, bytes: &[u8]) -> Result<Entity<V>, String> {

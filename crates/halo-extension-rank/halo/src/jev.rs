@@ -1,11 +1,11 @@
-//! jev's words: each item as one line of the state and one noul question keyed by its id, the
+//! jev's words: each item as one line of the state and one noul question keyed by its place, the
 //! scores read back or jev's refusal in its own words, its key's refusal told apart, the halves asked
 //! again while jev finds the items too long, and the ranking the scores make.
 use std::collections::BTreeMap;
 use std::ops::Range;
 
 use abi::role::halo::http::{Head, Method, Response};
-use contract::{Asked, Item, Ranked, Scored};
+use contract::{Asked, Candidate, Found, Match};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
@@ -88,13 +88,8 @@ impl Scoring {
     }
 }
 
-fn line(item: &Item) -> String {
-    let parts = [
-        item.title.as_str(),
-        item.status.as_str(),
-        item.note.as_str(),
-    ];
-    let said: Vec<&str> = parts
+fn line(item: &Candidate) -> String {
+    let said: Vec<&str> = [item.name.as_str(), item.text.as_str()]
         .into_iter()
         .map(str::trim)
         .filter(|part| !part.is_empty())
@@ -113,11 +108,11 @@ pub(crate) fn head(url: &str, key: &str) -> Head {
     }
 }
 
-pub(crate) fn asked(question: &str, of: &[Item], model: &str) -> Value {
+pub(crate) fn asked(question: &str, of: &[Candidate], model: &str) -> Value {
     let mut items = Map::new();
     let mut questions = Map::new();
-    for item in of {
-        let key = item.id.to_string();
+    for (place, item) in of.iter().enumerate() {
+        let key = place.to_string();
         let instructions =
             format!("Is item {key} (state.items[\"{key}\"]) relevant to state.question?");
         questions.insert(
@@ -133,11 +128,11 @@ pub(crate) fn asked(question: &str, of: &[Item], model: &str) -> Value {
     })
 }
 
-pub(crate) fn question(question: &str, of: &[Item], model: &str) -> Vec<u8> {
+pub(crate) fn question(question: &str, of: &[Candidate], model: &str) -> Vec<u8> {
     asked(question, of, model).to_string().into_bytes()
 }
 
-pub(crate) fn scored(items: &[Item], response: &Response) -> Result<Vec<f64>, Unscored> {
+pub(crate) fn scored(items: &[Candidate], response: &Response) -> Result<Vec<f64>, Unscored> {
     let said = String::from_utf8_lossy(&response.body);
     if !(200..300).contains(&response.status) {
         let why = refused(response.status, &said);
@@ -153,45 +148,28 @@ pub(crate) fn scored(items: &[Item], response: &Response) -> Result<Vec<f64>, Un
         .map_err(|fault| Unscored::Failed(format!("jev's answer is no JSON: {fault}")))?;
     let scored = Answers::deserialize(&answer)
         .map_err(|fault| Unscored::Failed(format!("jev's answer holds no scores: {fault}")))?;
-    let score = |item: &Item| {
-        let key = item.id.to_string();
-        let noul = scored.answers.get(&key).and_then(|score| score.noul);
-        noul.ok_or_else(|| Unscored::Failed(format!("jev answered no score for item {key}")))
+    let score = |(place, item): (usize, &Candidate)| {
+        let noul = (scored.answers.get(&place.to_string())).and_then(|score| score.noul);
+        noul.ok_or_else(|| Unscored::Failed(format!("jev answered no score for item {}", item.key)))
     };
-    items.iter().map(score).collect()
+    items.iter().enumerate().map(score).collect()
 }
 
-pub(crate) fn ranked(asked: &Asked, scores: Vec<f64>) -> Ranked {
-    let of = asked.items.len() as u64;
-    let mut order: Vec<(f64, &Item)> = scores.into_iter().zip(&asked.items).collect();
+pub(crate) fn ranked(asked: &Asked, scores: Vec<f64>) -> Found {
+    let mut order: Vec<(f64, &Candidate)> = scores.into_iter().zip(&asked.items).collect();
     order.sort_by(|(left, _), (right, _)| right.total_cmp(left));
-    let ranked: Vec<Scored> = order
-        .into_iter()
-        .take(asked.limit as usize)
-        .map(|(p, item)| Scored {
-            id: item.id,
-            title: item.title.clone(),
-            status: item.status.clone(),
-            p,
-        })
+    let matched = |(score, item): (f64, &Candidate)| Match {
+        key: item.key.clone(),
+        name: item.name.clone(),
+        score,
+    };
+    let found = (order.into_iter().take(asked.limit as usize))
+        .map(|scored| matched(scored).into())
         .collect();
-    let text = said(&ranked, of, &asked.ranker.name);
-    Ranked { ranked, of, text }
-}
-
-fn said(ranked: &[Scored], of: u64, ranker: &str) -> String {
-    let mut lines = vec![format!(
-        "the {} of {of} items {ranker} finds most relevant:",
-        ranked.len()
-    )];
-    for one in ranked {
-        let status = match one.status.is_empty() {
-            true => String::new(),
-            false => format!(" · {}", one.status),
-        };
-        lines.push(format!("{} · {}{status} · {:.2}", one.id, one.title, one.p));
+    Found {
+        of: asked.items.len() as u64,
+        found,
     }
-    lines.join("\n")
 }
 
 pub(crate) fn refused(status: u16, body: &str) -> String {

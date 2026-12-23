@@ -9,7 +9,7 @@ use crosspond_contract::{LinkId, Op, meeting_key, opened_key, reads_key};
 use program::{Ctx, Error};
 
 use crate::letters::Message;
-use crate::relay::{Row, due_acks, due_deliveries, due_pictures, prove, relays_of};
+use crate::relay::{Sought, due_acks, due_deliveries, due_pictures, prove, relays_of};
 use crate::wire::{Ask, Meeting, Meta, Paired, Read, Stream, Told};
 use crate::{carried, hosted};
 
@@ -62,6 +62,7 @@ async fn served(ctx: &Ctx, stream: StreamId, from: &[u8], link: LinkId) -> Resul
     if !names(ctx, link, from)? {
         return hosted::finish(ctx, stream).await;
     }
+    crate::letters::knows_none(ctx, link).await?;
     conversation(ctx, stream, link, from).await
 }
 
@@ -121,7 +122,7 @@ async fn proven_reads(ctx: &Ctx) -> Result<Option<Read>, Error> {
     let Some(level) = placed::reads(ctx, &hosted::crosspond(ctx)?)? else {
         return Ok(None);
     };
-    let row = Row::holding(reads_key(), abi::encode(&level));
+    let row = Sought::holding(reads_key(), abi::encode(&level));
     let mut proof = prove(ctx, vec![row]).await?;
     match proof.found.pop() {
         Some(Found::Written { proof: written, .. }) => Ok(Some(Read {
@@ -142,7 +143,7 @@ async fn proven_meeting(ctx: &Ctx, known: Option<u64>) -> Result<Option<Box<Meet
     if held_already {
         return Ok(None);
     }
-    let row = Row::holding(meeting_key(), abi::encode(&meeting));
+    let row = Sought::holding(meeting_key(), abi::encode(&meeting));
     let mut proof = prove(ctx, vec![row]).await?;
     match proof.found.pop() {
         Some(Found::Written { proof: written, .. }) => Ok(Some(Box::new(Meeting {
@@ -310,7 +311,7 @@ async fn opened(ctx: &Ctx, link: LinkId) -> Result<Option<Paired>, Error> {
     let Some(row) = placed::opened(ctx, &hosted::crosspond(ctx)?, link)? else {
         return Ok(None);
     };
-    let opened = Row::holding(opened_key(link), abi::encode(&row));
+    let opened = Sought::holding(opened_key(link), abi::encode(&row));
     let mut proof = prove(ctx, vec![opened]).await?;
     match proof.found.pop() {
         Some(Found::Written { proof: written, .. }) => Ok(Some(Paired {
@@ -322,23 +323,25 @@ async fn opened(ctx: &Ctx, link: LinkId) -> Result<Option<Paired>, Error> {
     }
 }
 
-pub(crate) const UNLANDABLE: &str = "a linked network lands only its own headers, deliveries, pictures, acks, standing, reads, meetings, halos and closing, what it speaks and the records asked of it, and nothing else";
+pub(crate) const UNLANDABLE: &str = "a linked network lands only its own headers, rows, deliveries, pictures, acks, standing, reads, meetings, halos and closing, what it speaks and the records asked of it, and nothing else";
 
 pub fn landable(op: &Op, link: LinkId) -> bool {
     match op {
-        Op::Header { link: to, .. }
+        Op::Rows { link: to, .. }
+        | Op::Header { link: to, .. }
+        | Op::DeliverPictures { link: to, .. }
         | Op::DeliverProven { link: to, .. }
         | Op::DeliverCarded { link: to, .. }
-        | Op::DeliverPictures { link: to, .. }
         | Op::Acked { link: to, .. }
-        | Op::Heard { link: to, .. }
         | Op::PeerReads { link: to, .. }
+        | Op::Heard { link: to, .. }
         | Op::Meets { link: to, .. }
         | Op::Recorded { link: to, .. }
         | Op::Reported { link: to, .. }
         | Op::Stands { link: to, .. }
         | Op::Closed { link: to, .. } => *to == link,
         Op::Open { .. }
+        | Op::ServeRows { .. }
         | Op::Repin { .. }
         | Op::Close { .. }
         | Op::Port { .. }

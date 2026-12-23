@@ -1398,6 +1398,15 @@ pub(crate) struct Hearing {
     undelivered: Option<Undelivered>,
 }
 
+impl Hearing {
+    pub(crate) fn waking(thread: u64) -> Hearing {
+        Hearing {
+            woke: Some(thread),
+            ..Hearing::default()
+        }
+    }
+}
+
 struct Undelivered {
     agent: AccountNumber,
     conversation: u64,

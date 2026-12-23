@@ -59,6 +59,8 @@ const LIVE_OPS: &[(&str, i64)] = &[
     ("Settle", 55),
     ("Watch", 56),
     ("Wrote", 57),
+    ("Rows", 58),
+    ("ServeRows", 59),
 ];
 
 const RETIRED_OPS: [i64; 2] = [6, 8];

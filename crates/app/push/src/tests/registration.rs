@@ -184,15 +184,28 @@ fn a_device_reads_its_own_registration_as_it_is_kept() {
     let device = host.exec(env().signed(vec![9; 32], Some(OWNER)));
     let asked = |key: Vec<u8>| {
         let account = OWNER;
-        Push::query(&host.query(env()), Query::Registration { account, key }).unwrap()
+        let query = host.query(env());
+        let bare = Query::Registration {
+            account,
+            key: key.clone(),
+        };
+        let Reply::Registration(bare) = Push::query(&query, bare).unwrap() else {
+            panic!("an app built before Registered reads its own answer");
+        };
+        let Reply::Registered(row) =
+            Push::query(&query, Query::Registered { account, key }).unwrap()
+        else {
+            panic!("Registered answers its own reply");
+        };
+        let row = row.map(|row| row.read().unwrap());
+        assert_eq!(bare, row, "both say the row that stands");
+        row
     };
-    assert_eq!(asked(vec![9; 32]), Reply::Registration(None));
+    assert_eq!(asked(vec![9; 32]), None);
     register(&device, KEY, vec![1]).unwrap();
-    let Reply::Registration(Some(kept)) = asked(vec![9; 32]) else {
-        panic!("the registered device has a row");
-    };
+    let kept = asked(vec![9; 32]).unwrap();
     assert_eq!((kept.sender, kept.sealed), (KEY, vec![1]));
-    assert_eq!(asked(vec![1; 32]), Reply::Registration(None));
+    assert_eq!(asked(vec![1; 32]), None);
     unregister(&device).unwrap();
-    assert_eq!(asked(vec![9; 32]), Reply::Registration(None));
+    assert_eq!(asked(vec![9; 32]), None);
 }

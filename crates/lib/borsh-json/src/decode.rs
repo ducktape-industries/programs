@@ -1,8 +1,12 @@
 //! Borsh bytes to JSON by a schema, in the one form `encode` reads back to the same bytes.
+use abi::open;
 use borsh::schema::{BorshSchemaContainer, Declaration, Fields};
 use serde_json::{Map, Number, Value, json};
 
-use super::{At, Fault, Kind, Length, Variants, kind, payload, spelled, unit_variant};
+use super::{
+    At, Fault, Kind, LATER, Length, UNREAD, VALUE, Variants, kind, nullable, payload, spelled,
+    unit_variant,
+};
 
 pub fn decode(
     schema: &BorshSchemaContainer,
@@ -26,7 +30,7 @@ struct Reader<'s, 'b> {
     rest: &'b [u8],
 }
 
-impl<'s> Reader<'s, '_> {
+impl<'s, 'b> Reader<'s, 'b> {
     fn value(&mut self, declaration: &'s str, at: &At) -> Result<Value, Fault> {
         match kind(self.schema, declaration)? {
             Kind::Unit => Ok(Value::Null),
@@ -43,10 +47,34 @@ impl<'s> Reader<'s, '_> {
                 tag_width,
                 variants,
             } => self.variant(tag_width, variants, at),
+            Kind::Open(inner) => self.open(inner, at),
+            Kind::Later(inner) => match self.rest.is_empty() {
+                true => Ok(Value::Null),
+                false => self.value(inner, at),
+            },
         }
     }
 
-    fn take(&mut self, count: usize, at: &At) -> Result<&[u8], Fault> {
+    fn open(&mut self, inner: &'s str, at: &At) -> Result<Value, Fault> {
+        let count = u64::from_le_bytes(low(&self.le(4, at)?)) as usize;
+        let bytes = self.take(count, at)?;
+        let mut held = Reader {
+            schema: self.schema,
+            rest: bytes,
+        };
+        let value = held.value(inner, at);
+        Ok(match (value, held.rest) {
+            (Ok(value), []) => value,
+            (Ok(value), later) => json!({ VALUE: value, LATER: abi::hex(later) }),
+            (Err(_), _) => json!({ UNREAD: abi::hex(bytes) }),
+        })
+    }
+
+    fn unsent(&self, declaration: &str) -> bool {
+        self.rest.is_empty() & open::later(declaration).is_some()
+    }
+
+    fn take(&mut self, count: usize, at: &At) -> Result<&'b [u8], Fault> {
         let Some((taken, rest)) = self.rest.split_at_checked(count) else {
             return Err(Fault::Truncated { at: at.render() });
         };
@@ -146,7 +174,7 @@ impl<'s> Reader<'s, '_> {
             return Ok(Value::Null);
         }
         let value = self.value(inner, at)?;
-        let nested = kind(self.schema, inner)?.nullable();
+        let nested = nullable(self.schema, inner)?;
         match nested {
             true => Ok(json!({ "some": value })),
             false => Ok(value),
@@ -175,6 +203,9 @@ impl<'s> Reader<'s, '_> {
             Fields::NamedFields(named) => {
                 let mut object = Map::new();
                 for (name, declaration) in named {
+                    if self.unsent(declaration) {
+                        break;
+                    }
                     let field = self.value(declaration, &at.field(name))?;
                     object.insert(name.clone(), field);
                 }
@@ -190,10 +221,16 @@ impl<'s> Reader<'s, '_> {
 
     fn variant(&mut self, tag_width: u8, variants: &'s Variants, at: &At) -> Result<Value, Fault> {
         let tag = u64::from_le_bytes(low(&self.le(tag_width, at)?));
-        let Some((_, name, declaration)) = variants
+        let known = variants.iter().find(|(discriminant, name, _)| {
+            !open::other(*discriminant, name) & (u64::try_from(*discriminant).ok() == Some(tag))
+        });
+        let keeps_the_rest = variants
             .iter()
-            .find(|(discriminant, _, _)| u64::try_from(*discriminant).ok() == Some(tag))
-        else {
+            .find(|(discriminant, name, _)| open::other(*discriminant, name));
+        if let (None, Some((_, other, _))) = (known, keeps_the_rest) {
+            return Ok(json!({ spelled(other): tag }));
+        }
+        let Some((_, name, declaration)) = known else {
             return Err(Fault::Tag {
                 at: at.render(),
                 tag,

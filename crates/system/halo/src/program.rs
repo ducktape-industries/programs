@@ -6,10 +6,10 @@ use abi::carrier;
 
 use crate::coordinators::{coordinators, found, name};
 use crate::placements::{
-    allow, attach, claim, describe, grants, grants_of, hears, hosting, lacks, leave, machine,
-    migrate, node, nodes, nodes_of, optional, place_on, placement, placements, placers, register,
-    renamed, retired_placers, set_grants, set_optional, set_placers_of, set_terms, slot_of, slots,
-    slots_of, terms, unlist, unplace,
+    allow, answered, attach, claim, describe, grants, grants_of, hears, held_slots, hosting, lacks,
+    leave, machine, migrate, node, nodes, nodes_of, optional, place_on, placement, placements,
+    placers, register, renamed, retired_placers, set_grants, set_optional, set_placers_of,
+    set_terms, slot_of, slots, slots_of, terms, unlist, unplace, writes,
 };
 use crate::rules::{admit_lane_writer, close, init, lane, lanes, open, set};
 use crate::{Coordinators, Genesis, Op, PROGRAM, Query, Reply};
@@ -49,8 +49,8 @@ impl Program for Halo {
         renamed(ctx, from, to)
     }
 
-    fn reply(_ctx: &ExecCtx, _id: &MessageId, _identity_answered: &Outcome) -> Result<(), Error> {
-        Ok(())
+    fn reply(ctx: &ExecCtx, id: &MessageId, outcome: &Outcome) -> Result<(), Error> {
+        answered(ctx, id.seq, outcome)
     }
 
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
@@ -124,6 +124,10 @@ impl Program for Halo {
             carrier::Read::Halo(Read::Slots { node, after, limit }) => {
                 let (slots, next) = slots(ctx, node, after, limit)?;
                 Answer::Slots { slots, next }
+            }
+            carrier::Read::Halo(Read::Held { node, after, limit }) => {
+                let (slots, next) = held_slots(ctx, node, after, limit)?;
+                Answer::Held { slots, next }
             }
             carrier::Read::Halo(Read::Coordinators) => Answer::Coordinators(coordinators(ctx)?),
             other => return Err(::program::carrier_unasked(&other)),
@@ -200,6 +204,7 @@ impl Program for Halo {
             }
             Query::SlotOf { program, node } => Reply::SlotOf(slot_of(ctx, program, node)?),
             Query::Coordinators => Reply::Coordinators(coordinators(ctx)?),
+            Query::Writes { key } => Reply::Writes(writes(ctx, &key)?),
         })
     }
 }

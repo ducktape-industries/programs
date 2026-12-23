@@ -94,8 +94,8 @@ impl Awaiting for ComputeHalo {
             Event::Placed { .. } | Event::Unfinished { .. } => {
                 halo_queue::placed_follow_assigned(&ctx, &node).await?;
                 halo_queue::placed_follow_terms(&ctx, id).await?;
-                let stopping = ran::stopping_followed(&ctx.env().program);
-                halo_queue::placed_follow(&ctx, &stopping).await?;
+                let stops = ran::stops_followed(&ctx.env().program, &node);
+                halo_queue::placed_follow(&ctx, &stops).await?;
                 let lost = Op::Lost {
                     node: Vec::new(),
                     limit: 0,
@@ -105,10 +105,9 @@ impl Awaiting for ComputeHalo {
             event if halo_queue::terms_read(&event) => submit(&ctx, &Op::Fill { node }).await,
             Event::Head { .. } | Event::Lane { .. } => Ok(()),
             event => {
-                if let Some(ids) = ran::cancelled(&event)? {
-                    let stops = ids
-                        .into_iter()
-                        .map(|id| ran::stop_cancelled(&ctx, &node, id));
+                if let Some(asked) = ran::stops(&event)? {
+                    let stops = (asked.into_iter())
+                        .map(|command| ran::stopped_as_asked(&ctx, &node, command));
                     return first_refusal(program::all(stops).await);
                 }
                 let assigned = halo_queue::placed_assigned(&ctx, event)?;

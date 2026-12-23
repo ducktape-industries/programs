@@ -1,10 +1,9 @@
-//! The rules: a lane is listed under a valid name at the next id, changed or unlisted only by
-//! name, and its id is never handed out again; the 256 ids a lane byte holds are all there are.
+//! The rules: a lane is listed under a valid name at the next id, changed or unlisted only by name,
+//! and an id is never handed out again; every lane opened after 254 has 255, and streams name it.
 //! A lane the founding pins is served for the network's life: no vote pauses or closes it.
 
-use ::program::{
-    Error, ExecCtx, QueryCtx, already_exists, capacity, invalid, not_found, unauthorized,
-};
+use ::program::{Error, ExecCtx, QueryCtx, already_exists, invalid, not_found, unauthorized};
+use abi::role::halo::UNNUMBERED;
 use programs_contract::renames::ReadRenames as _;
 use store::{Item, Map};
 
@@ -88,19 +87,19 @@ fn list(ctx: &ExecCtx, name: String, cap: Class, pinned: bool, since: u64) -> Re
         return Err(already_listed(&name));
     }
     let next = NEXT.get(ctx)?.unwrap_or(0);
-    let Ok(id) = LaneId::try_from(next) else {
-        return Err(capacity("every lane id was handed out"));
-    };
+    let numbered = LaneId::try_from(next).unwrap_or(UNNUMBERED);
     let lane = Lane {
         name,
-        id,
+        id: numbered,
         cap,
         enabled: true,
         pinned,
         since,
     };
     LANES.put(ctx, &lane.name, &lane);
-    NEXT.put(ctx, &(next + 1));
+    if numbered != UNNUMBERED {
+        NEXT.put(ctx, &(next + 1));
+    }
     Ok(())
 }
 

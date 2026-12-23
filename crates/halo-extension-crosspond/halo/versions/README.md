@@ -9,9 +9,11 @@ end known to read `005`, else `Meta::Message { version }`, which every end answe
 does not know that format reads nothing and opens back with `Meta::Versions`, naming the ones it
 knows; the writer's network keeps them as the link's `Letters` row and writes the newest format
 both know, or nothing while there is none. The row grows by what the other end names or writes in
-and shrinks only by what it names, never because a letter came in an older format. In that format it writes only the letters its record
-reads (`carries`): a letter a newer format added, such as `Records`, waits until both ends know a
-format that holds it.
+and shrinks only by what it names, never because a letter came in an older format. In that format it
+writes only the letters its record reads (`carries`): a letter a newer format added, such as
+`Records`, waits until both ends know a format that holds it. An end that names no relay address
+can't be opened to, so it is told the formats by the letter `Knows`, last in the answer to its own
+letter, once it has named one that carries that letter.
 
 The crate's test writes the next record with `RECORDS_WRITE=1` and refuses one that does not only
 append to the one before it. A `Land` letter carries crosspond's whole `Op`, so every op the
@@ -27,3 +29,8 @@ with `Op::Wrote`, which no letter carries: an end that reads it writes no letter
 and one that reads only `004` or older says its standing again until it is answered, so its other end
 answers each time it does. An end that reads `005` also reads `Meta::Letters`, which carries the
 letter's first frames in the stream's opening.
+`006` is `005` with `Op::Rows` and `Op::ServeRows` and the `Carries` and `Knows` letters: every
+proven row goes in `Op::Rows`, as the bytes it stands in and under its own key, so a row that gains a
+field and a new kind of row need no new format. To a relay that knows only `005` or older the same
+rows go in the ops that carried them before (`crosspond_contract::older`). What neither form carries
+is left out of the letter, and the run that owed it ends naming it.

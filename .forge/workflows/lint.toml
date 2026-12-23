@@ -11,7 +11,7 @@ change = ["opened", "updated"]
 
 [[jobs]]
 id = "fmt"
-runs-on = ["pods"]
+runs-on = ["check"]
 image = "rust-1.96.1"
 steps = ["""
 cargo fmt --all -- --check || exit 1
@@ -21,7 +21,7 @@ python3 tools/check-release-pack.py
 
 [[jobs]]
 id = "clippy"
-runs-on = ["pods"]
+runs-on = ["check"]
 image = "rust-1.96.1"
 steps = ["""
 target-used cargo clippy --locked --workspace --tests --keep-going -- -D warnings

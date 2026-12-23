@@ -608,8 +608,28 @@ fn seated_before_a_head(net: Net, me: u64) -> (TestAppContext, Shared) {
 }
 
 fn seated_before_any_head(net: Net, me: u64, dress: fn(&mut Agents)) -> (TestAppContext, Shared) {
+    seated_in(TestAppContext::new(), net, me, |cx| {
+        cx.open_dressed::<Agents>(dress);
+    })
+}
+
+/// The view opened after `quit` ended, over the store that one left on the device.
+fn seated_after(quit: &TestAppContext, net: Net, me: u64) -> TestAppContext {
+    let cx = TestAppContext::new();
+    cx.host().share_store(&quit.host());
+    let open = |cx: &mut TestAppContext| {
+        cx.open::<Agents>();
+    };
+    seated_in(cx, net, me, open).0
+}
+
+fn seated_in(
+    mut cx: TestAppContext,
+    net: Net,
+    me: u64,
+    open: impl FnOnce(&mut TestAppContext),
+) -> (TestAppContext, Shared) {
     let net = Rc::new(RefCell::new(net));
-    let mut cx = TestAppContext::new();
     // every config goes up as one chunk, held as its bytes' stand-in id
     cx.host().ends::<OpPut>(|ask| {
         Ok(Putting::Held(
@@ -1275,7 +1295,7 @@ fn seated_before_any_head(net: Net, me: u64, dress: fn(&mut Agents)) -> (TestApp
         Ok(held.or_else(|| Some(b"\x89PNG\r\n\x1a\nface".to_vec())))
     });
     work::answers_places(&cx);
-    cx.open_dressed::<Agents>(dress);
+    open(&mut cx);
     cx.host().stream::<HostSession>().send(Session {
         account: Some(me),
         chain_id: "garage#0a1b2c3d".into(),
@@ -2072,6 +2092,98 @@ fn edit_commits_a_new_version_of_the_file_and_scripts_only_a_moved_path() {
             })
         }]
     );
+}
+
+fn editing_scout(cx: &mut TestAppContext) {
+    cx.simulate_click("agent-12");
+    cx.run_until_parked();
+    cx.simulate_click("agent-tab-conversations");
+    cx.run_until_parked();
+    cx.simulate_click("agent-edit");
+    cx.run_until_parked();
+}
+
+fn scout_told(system: &str) -> Net {
+    let mut net = Net::default();
+    if let Configured::Provided { config, .. } = &mut net.setups[0].configured {
+        config.system = system.into();
+    }
+    net
+}
+
+#[test]
+fn a_prompt_being_edited_outlives_its_form_and_the_app_until_it_is_saved() {
+    let written = "You are Scout, on call.";
+    let moved =
+        "The prompt was changed after you began writing this one. Saving puts yours in its place.";
+    let (mut cx, _) = seated(Net::default(), EDDY);
+    editing_scout(&mut cx);
+    cx.simulate_input("create-system", written);
+    cx.simulate_click("create-back");
+    cx.run_until_parked();
+    cx.simulate_click("agent-edit");
+    cx.run_until_parked();
+    assert_eq!(cx.field_text("create-system").as_deref(), Some(written));
+    assert!(!cx.has_text(moved));
+
+    let mut cx = seated_after(&cx, scout_told("You are Scout, asleep."), EDDY);
+    editing_scout(&mut cx);
+    assert_eq!(cx.field_text("create-system").as_deref(), Some(written));
+    assert!(cx.has_text(moved), "{:?}", cx.texts());
+    identity_takes(&cx);
+    files_take(&cx);
+    cx.simulate_click("create-next");
+    cx.run_until_parked();
+    assert_eq!(commits(&cx).len(), 1);
+
+    let mut cx = seated_after(&cx, scout_told("You are Scout, awake."), EDDY);
+    editing_scout(&mut cx);
+    let stands = cx.field_text("create-system");
+    assert_eq!(stands.as_deref(), Some("You are Scout, awake."));
+}
+
+#[test]
+fn a_prompt_an_older_view_left_outlives_the_pane_it_was_opened_in_once() {
+    let written = "You are Scout, on call.";
+    let (mut older, _) = seated(Net::default(), EDDY);
+    editing_scout(&mut older);
+    older.simulate_input("create-system", written);
+    older.run_until_parked();
+    let left = older.snapshot().expect("the view is saved");
+    let (once, _) = seated_in(TestAppContext::new(), Net::default(), EDDY, |cx| {
+        cx.restore_dressed::<Agents>(&left, |agents| agents.prompts = Default::default())
+            .expect("the view is back");
+    });
+    let mut cx = seated_after(&once, Net::default(), EDDY);
+    editing_scout(&mut cx);
+    assert_eq!(cx.field_text("create-system").as_deref(), Some(written));
+}
+
+#[test]
+fn a_new_agents_prompt_is_kept_under_its_writer_until_the_form_is_cancelled() {
+    let creating = |cx: &mut TestAppContext| {
+        cx.simulate_click("agents-create");
+        cx.run_until_parked();
+    };
+    let (mut cx, _) = seated(Net::default(), EDDY);
+    creating(&mut cx);
+    cx.simulate_input("create-system", "Answer about deploys.");
+    cx.run_until_parked();
+
+    let mut others = seated_after(&cx, Net::default(), ADA);
+    creating(&mut others);
+    assert_eq!(others.field_text("create-system").as_deref(), Some(""));
+
+    let mut cx = seated_after(&cx, Net::default(), EDDY);
+    creating(&mut cx);
+    let kept = cx.field_text("create-system");
+    assert_eq!(kept.as_deref(), Some("Answer about deploys."));
+    cx.simulate_click("create-cancel");
+    cx.run_until_parked();
+
+    let mut cx = seated_after(&cx, Net::default(), EDDY);
+    creating(&mut cx);
+    assert_eq!(cx.field_text("create-system").as_deref(), Some(""));
 }
 
 #[test]

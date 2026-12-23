@@ -97,7 +97,7 @@ pub async fn add(host: Host, pack: Pack, adds: Vec<(String, Whose)>) -> Result<V
         let Some(row) = hosting_view::lacks(&host, &app.id, &app.code).await? else {
             continue;
         };
-        if let Some(why) = hosting_view::allow(&host, &row.lacks).await {
+        if let Some(why) = hosting_view::allow(&host, &row.votes()).await {
             return Ok(vec![why]);
         }
     }

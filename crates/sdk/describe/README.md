@@ -10,20 +10,30 @@ function:
 ```text
 export memory
 export alloc(len: u32) -> u32
+export tell(ptr: u32, len: u32) -> u64       (ptr << 32) | len
 export describe(ptr: u32, len: u32) -> u64   (ptr << 32) | len
 ```
 
-`describe` reads the borsh op bytes the host wrote into an `alloc`ed buffer
-and answers a borsh `Description`; `0` (an empty answer) when the bytes are
-no op of its. A program's `describe/` crate is the module, one line:
-`describe::export!(poll::Op)` shows an op by its own shape, its variant's name as the
-title and its fields as they are named (`describe::of`), and
-`describe::export!(poll::Op, poll::describe)` by the program's own
-`describe(&Op) -> Description`, for an op a person should read in better words
-(`make wasm-programs`).
+`tell` reads the borsh op bytes the host wrote into an `alloc`ed buffer
+and answers the op's `Description`; `0` (an empty answer) when the bytes are
+no op of its. `describe` answers the same in the form hosts read before
+`tell`; a host asks the first of `ANSWERS` the module exports. A program's
+`describe/` crate is the module, one line: `describe::export!(poll::Op)` shows
+an op by its own shape, its variant's name as the title and its fields as they
+are named (`describe::of`), and `describe::export!(poll::Op, poll::describe)`
+by the program's own `describe(&Op) -> Description`, for an op a person should
+read in better words (`make wasm-programs`).
 
 `Value` is a small vocabulary, so a reader (Explorer) can show an account
-as a name, a program as a link, a hash short.
+as a name, a program as a link, a hash short. It may gain kinds at its end, and
+whoever adds one says how the first kinds put it (`Value::in_first_kinds`, which
+the compiler makes them answer): an op inside an op as a list of its program and
+its bytes, say. `tell` writes each value in the first kinds, which every reader
+knows, and beside it as it is, in an `abi::open::Open`, where it holds a later
+one; the wire a view reads it over does the same. So a reader built before a
+kind shows that part as the first kinds put it and the rest as ever: a person
+asked to approve an op never loses the whole of it over one value. `describe`
+answers in the first kinds alone, for its readers refuse any other.
 
 ## What an op takes away
 

@@ -202,7 +202,7 @@ fn respond(net: &Network, method: &str, path: &str, body: Vec<u8>) -> Response {
     match (method, path) {
         ("GET", route::STATUS) => match net.answer("chain.status", None, &[]) {
             Ok(bytes) => {
-                let status: methods::NodeStatus = methods::decode(&bytes).expect("own bytes");
+                let status: methods::NodeStatus = view::wire::decode(&bytes).expect("own bytes");
                 Response::borsh(&wire::Status {
                     network: status.chain_id,
                     time: status.time,
@@ -222,7 +222,8 @@ fn respond(net: &Network, method: &str, path: &str, body: Vec<u8>) -> Response {
         },
         ("GET", route::NETWORK) => match net.answer("chain.network", None, &[]) {
             Ok(bytes) => {
-                let network: methods::NetworkStatus = methods::decode(&bytes).expect("own bytes");
+                let network: methods::NetworkStatus =
+                    view::wire::decode(&bytes).expect("own bytes");
                 Response::borsh(&wire::Network {
                     height: network.height,
                     members: network
@@ -249,7 +250,7 @@ fn respond(net: &Network, method: &str, path: &str, body: Vec<u8>) -> Response {
                 Ok(frame) => frame,
                 Err(response) => return response,
             };
-            let call = methods::encode(&methods::Call {
+            let call = view::wire::encode(&methods::Call {
                 target: frame.body.target.clone(),
                 body: frame.body.payload,
             });
@@ -276,7 +277,7 @@ fn respond(net: &Network, method: &str, path: &str, body: Vec<u8>) -> Response {
                 return Response::refused(refusal);
             }
             let (height, id) = (net.height(), frame.body.id());
-            let call = methods::encode(&methods::Call {
+            let call = view::wire::encode(&methods::Call {
                 target: frame.body.target.clone(),
                 body: frame.body.payload,
             });
@@ -286,7 +287,7 @@ fn respond(net: &Network, method: &str, path: &str, body: Vec<u8>) -> Response {
                 Some(&frame.body.target),
                 &call,
             ) {
-                Ok(bytes) => match methods::decode::<methods::Submitted>(&bytes) {
+                Ok(bytes) => match view::wire::decode::<methods::Submitted>(&bytes) {
                     Ok(methods::Submitted::Applied { output, .. }) => {
                         abi::Outcome::Applied { output }
                     }
@@ -323,9 +324,9 @@ fn respond(net: &Network, method: &str, path: &str, body: Vec<u8>) -> Response {
                 abi::BlobId::Sha256(digest) => format!("sha256:{}", abi::hex(&digest)),
                 abi::BlobId::Sha1(digest) => format!("sha1:{}", abi::hex(&digest)),
             };
-            match net.answer("blob.get", None, &methods::encode(&name)) {
+            match net.answer("blob.get", None, &view::wire::encode(&name)) {
                 Ok(bytes) => {
-                    let body: Option<Vec<u8>> = methods::decode(&bytes).expect("own bytes");
+                    let body: Option<Vec<u8>> = view::wire::decode(&bytes).expect("own bytes");
                     Response::borsh(&body.map(|body| {
                         net.blob(&id)
                             .filter(|framed| super::unframe(framed) == Some(&body[..]))
@@ -340,14 +341,14 @@ fn respond(net: &Network, method: &str, path: &str, body: Vec<u8>) -> Response {
                 Ok(page) => page,
                 Err(error) => return malformed(error.sentence),
             };
-            let page = methods::encode(&methods::BlockPage {
+            let page = view::wire::encode(&methods::BlockPage {
                 before: page.before,
                 limit: page.limit,
                 most: page.most,
             });
             match net.answer("chain.blocks", None, &page) {
                 Ok(bytes) => {
-                    let list: methods::BlockList = methods::decode(&bytes).expect("own bytes");
+                    let list: methods::BlockList = view::wire::decode(&bytes).expect("own bytes");
                     Response::borsh(&wire::Page {
                         blocks: list.blocks.iter().map(wire::finalized).collect(),
                         listed_from: list.listed_from,
@@ -361,13 +362,13 @@ fn respond(net: &Network, method: &str, path: &str, body: Vec<u8>) -> Response {
                 Ok(ask) => ask,
                 Err(error) => return malformed(error.sentence),
             };
-            let ask = methods::encode(&methods::FactsAsk {
+            let ask = view::wire::encode(&methods::FactsAsk {
                 before: ask.before,
                 limit: ask.limit,
             });
             match net.answer("chain.facts", None, &ask) {
                 Ok(bytes) => {
-                    let page: methods::FactsPage = methods::decode(&bytes).expect("own bytes");
+                    let page: methods::FactsPage = view::wire::decode(&bytes).expect("own bytes");
                     Response::borsh(&wire::facts_page(page))
                 }
                 Err(error) => Response::refused(refusal(&error)),
@@ -378,7 +379,7 @@ fn respond(net: &Network, method: &str, path: &str, body: Vec<u8>) -> Response {
                 Ok(range) => range,
                 Err(error) => return malformed(error.sentence),
             };
-            let range = methods::encode(&methods::TxRange {
+            let range = view::wire::encode(&methods::TxRange {
                 before: range.before.map(|place| methods::TxPlace {
                     height: place.height,
                     position: place.position,
@@ -389,7 +390,7 @@ fn respond(net: &Network, method: &str, path: &str, body: Vec<u8>) -> Response {
             });
             match net.answer("chain.txs", None, &range) {
                 Ok(bytes) => {
-                    let page: methods::TxPage = methods::decode(&bytes).expect("own bytes");
+                    let page: methods::TxPage = view::wire::decode(&bytes).expect("own bytes");
                     Response::borsh(&wire::tx_page(page))
                 }
                 Err(error) => Response::refused(refusal(&error)),
@@ -404,10 +405,11 @@ fn respond(net: &Network, method: &str, path: &str, body: Vec<u8>) -> Response {
                 wire::BlockRef::Height(height) => methods::BlockRef::Height(height),
                 wire::BlockRef::Id(id) => methods::BlockRef::Id(id),
             };
-            let ask = methods::encode(&methods::BlockAsk { by, most: ask.most });
+            let ask = view::wire::encode(&methods::BlockAsk { by, most: ask.most });
             match net.answer("chain.block", None, &ask) {
                 Ok(bytes) => {
-                    let block: Option<methods::Block> = methods::decode(&bytes).expect("own bytes");
+                    let block: Option<methods::Block> =
+                        view::wire::decode(&bytes).expect("own bytes");
                     Response::borsh(&block.as_ref().map(wire::finalized))
                 }
                 Err(error) => Response::refused(refusal(&error)),
@@ -422,11 +424,11 @@ fn respond(net: &Network, method: &str, path: &str, body: Vec<u8>) -> Response {
                 wire::TxRef::At { height, position } => methods::TxRef::At { height, position },
                 wire::TxRef::Hash(hash) => methods::TxRef::Hash(hash),
             };
-            let ask = methods::encode(&methods::TxAsk { tx, most: ask.most });
+            let ask = view::wire::encode(&methods::TxAsk { tx, most: ask.most });
             match net.answer("chain.tx", None, &ask) {
                 Ok(bytes) => {
                     let found: Option<methods::Located> =
-                        methods::decode(&bytes).expect("own bytes");
+                        view::wire::decode(&bytes).expect("own bytes");
                     Response::borsh(&found.map(|found| wire::Located {
                         height: found.height,
                         position: found.position,

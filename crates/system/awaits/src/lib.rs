@@ -34,6 +34,10 @@ pub fn describe(op: &Op) -> describe::Description {
                 ],
             )
         }
+        Op::Stopped { program } => (
+            format!("Refuse what {program} still owes"),
+            vec![field("program", Value::Text(program.clone()))],
+        ),
     };
     describe::Description { title, fields }
 }

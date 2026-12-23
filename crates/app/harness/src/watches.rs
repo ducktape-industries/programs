@@ -4,14 +4,13 @@
 use ::program::{Cause, Ctx, Error, ExecCtx, code, not_found, unauthorized};
 use egress_contract::{self as egress, http};
 use model_contract::Event;
-use scheduler_contract::Schedule as _;
 use serde_json::{Value, json};
 
 use crate::bookings::tell;
 use crate::calls::refusal;
 use crate::state::{Streamed, WATCH_COUNT, WATCHES, Watching};
 use crate::turns::bound;
-use crate::{CallSaid, HarnessNotice, Op, ThreadRow, heard_as, tools};
+use crate::{CallSaid, HarnessNotice, OwnRun, ThreadRow, heard_as, tools};
 
 pub(crate) async fn open(
     ctx: &Ctx,
@@ -22,9 +21,7 @@ pub(crate) async fn open(
     about: String,
 ) -> Result<Value, Error> {
     let watch = WATCH_COUNT.get(ctx)?.unwrap_or(0) + 1;
-    let next = ctx.env().height.saturating_add(1);
-    let me = ctx.env().program.clone();
-    ctx.schedule(next, me, &Op::Watch { watch }).await?;
+    crate::own_runs::book_next(ctx, OwnRun::Watch { watch }).await?;
     WATCH_COUNT.put(ctx, &watch);
     let row = Watching {
         thread: thread.id,
@@ -57,10 +54,18 @@ fn streamed_op(ctx: &ExecCtx, row: &Watching, watch: u64) -> Result<(String, Vec
             Ok((bound(ctx)?, abi::encode(&op)))
         }
         Streamed::Routed { want, call } => {
-            let delivery = workspace::Delivery::Events { deliver };
-            let op =
-                crate::carried::routed(want.clone(), call.clone(), delivery, row.thread, &row.call);
-            Ok((workspace::PROGRAM.to_owned(), abi::encode(&op)))
+            let machine = crate::carried::Machine {
+                node: None,
+                want: want.clone(),
+            };
+            Ok(routed_op(row, machine, call, deliver))
+        }
+        Streamed::RoutedTo { node, want, call } => {
+            let machine = crate::carried::Machine {
+                node: node.clone(),
+                want: want.clone(),
+            };
+            Ok(routed_op(row, machine, call, deliver))
         }
         Streamed::Compute {
             body, want, keep, ..
@@ -77,6 +82,17 @@ fn streamed_op(ctx: &ExecCtx, row: &Watching, watch: u64) -> Result<(String, Vec
             Ok((compute::PROGRAM.to_owned(), abi::encode(&op)))
         }
     }
+}
+
+fn routed_op(
+    row: &Watching,
+    machine: crate::carried::Machine,
+    call: &workspace::ToolCall,
+    deliver: Vec<u8>,
+) -> (String, Vec<u8>) {
+    let delivery = workspace::Delivery::Events { deliver };
+    let op = crate::carried::routed(machine, call.clone(), delivery, row.thread, &row.call);
+    (workspace::PROGRAM.to_owned(), abi::encode(&op))
 }
 
 pub(crate) async fn watch(ctx: Ctx, watch: u64) -> Result<(), Error> {
@@ -111,6 +127,15 @@ pub(crate) async fn watch(ctx: Ctx, watch: u64) -> Result<(), Error> {
     ended(&ctx, watch, &row, said).await
 }
 
+pub(crate) async fn unran(ctx: &Ctx, watch: u64, why: String) -> Result<(), Error> {
+    let Some(row) = WATCHES.get(ctx, &watch)? else {
+        return Ok(());
+    };
+    let running_on = row.request.place();
+    let said = CallSaid::BrokeOff { why, running_on };
+    ended(ctx, watch, &row, said).await
+}
+
 pub(crate) async fn rejoined(ctx: &Ctx, watch: u64) -> Result<(), Error> {
     let Some(row) = WATCHES.get(ctx, &watch)? else {
         return Ok(());
@@ -121,7 +146,7 @@ pub(crate) async fn rejoined(ctx: &Ctx, watch: u64) -> Result<(), Error> {
             let delivery = egress::Delivery::Events { deliver };
             (bound(ctx)?, abi::encode(&egress::Op::Rejoin { delivery }))
         }
-        Streamed::Routed { .. } => {
+        Streamed::Routed { .. } | Streamed::RoutedTo { .. } => {
             let delivery = workspace::Delivery::Events { deliver };
             let op = workspace::Op::Rejoin { delivery };
             (workspace::PROGRAM.to_owned(), abi::encode(&op))
@@ -161,7 +186,7 @@ pub(crate) async fn let_go(ctx: &Ctx, watch: u64) -> Result<(), Error> {
             let op = egress::Op::Withdraw { delivery };
             Some((bound(ctx)?, abi::encode(&op)))
         }
-        Streamed::Routed { .. } => {
+        Streamed::Routed { .. } | Streamed::RoutedTo { .. } => {
             let delivery = workspace::Delivery::Events { deliver };
             let op = workspace::Op::Withdraw { delivery };
             Some((workspace::PROGRAM.to_owned(), abi::encode(&op)))
@@ -215,7 +240,7 @@ pub(crate) async fn heard(ctx: &Ctx, watch: u64, event: Event) -> Result<(), Err
     };
     let streams = match &row.request {
         Streamed::Egress(_) => bound(ctx)?,
-        Streamed::Routed { .. } => workspace::PROGRAM.to_owned(),
+        Streamed::Routed { .. } | Streamed::RoutedTo { .. } => workspace::PROGRAM.to_owned(),
         Streamed::Compute { .. } => compute::PROGRAM.to_owned(),
     };
     let from_it = ctx.sent_by_program(&streams)?;

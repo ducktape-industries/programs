@@ -45,7 +45,10 @@ impl Voting {
     pub(crate) fn voters(&self, motion: &Motion) -> &[Vec<u8>] {
         self.motions
             .ready()
-            .and_then(|motions| motions.pending.iter().find(|p| &p.motion == motion))
+            .and_then(|motions| {
+                let rows = &motions.waiting;
+                rows.iter().find(|row| row.motion.as_ref() == Some(motion))
+            })
             .map_or(&[], |pending| pending.voters.as_slice())
     }
 
@@ -232,14 +235,13 @@ impl Nodes {
 }
 
 async fn cast(host: &Host, motion: Motion) -> Result<String, String> {
-    let role = matches!(motion, Motion::Role { .. });
-    let answer = host.ask::<Submit<Valset>>(Op::Vote(motion)).await;
-    match role {
-        true => {
-            let vote = vote_view::submitted(host, answer).await?;
+    let answer = host.ask::<Submit<Valset>>(Op::Vote(motion.clone())).await;
+    match motion {
+        Motion::Role { .. } => {
+            let vote = vote_view::submitted(host, motion, answer).await?;
             Ok(vote.message())
         }
-        false => said(answer),
+        _ => said(answer),
     }
 }
 

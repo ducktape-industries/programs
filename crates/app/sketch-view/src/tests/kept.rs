@@ -3,6 +3,7 @@
 use super::*;
 use sketch::{Cursor, Receipt, Reversal};
 use std::{cell::RefCell, rc::Rc};
+use view::methods::{StoreTurn, refusal};
 
 /// Board 7 as the network holds it; every other board is empty.
 #[derive(Default)]
@@ -240,15 +241,17 @@ fn a_shape_of_one_account_is_never_sent_as_another() {
     assert!(format!("{:?}", all[1]).contains("Mine"));
 }
 
-#[test]
-fn a_shape_the_view_went_away_with_is_sent_again_under_its_request_and_drawn_once() {
-    let held = Held::default();
-    let mut old = on_board(&held);
-    draw(&mut old);
-    let first = request(&sent(&old)[0]);
+#[derive(Clone, Copy, Debug)]
+enum Next {
+    Redeployed,
+    Launched,
+}
+
+fn next(mut old: TestAppContext, held: &Held, by: Next) -> (TestAppContext, Entity<Sketches>) {
     let kept = old.snapshot().expect("the view is saved");
-    held.borrow_mut().packets.push(commit(1, &first, 1));
-    let mut cx = handled(&held);
+    let mut cx = handled(held);
+    cx.host().share_store(&old.host());
+    old.close();
     cx.host().handle::<Submit<sketch::Sketch>>(|_| {
         Ok(Submitted::Refused {
             frame: [0; 32],
@@ -256,34 +259,83 @@ fn a_shape_the_view_went_away_with_is_sent_again_under_its_request_and_drawn_onc
             refusal: Error::new("already_exists", "read the receipt of this request"),
         })
     });
-    let editor = cx.restore::<Sketches>(&kept).expect("the view is back");
+    let editor = match by {
+        Next::Redeployed => cx.restore::<Sketches>(&kept).expect("the view is back"),
+        Next::Launched => cx.open::<Sketches>(),
+    };
     go(&mut cx, "7");
     seat(&mut cx, 1);
     framed(&mut cx);
-    assert_eq!(request(&sent(&cx)[0]), first);
-    cx.host().stream::<ChainHeads>().send(tip(1));
-    cx.run_until_parked();
-    cx.update(&editor, |v, _, _| {
-        assert!(v.editor.paper.pending.is_empty());
-        assert_eq!(v.editor.paper.scene.order, [1]);
-    });
+    (cx, editor)
+}
+
+#[test]
+fn a_shape_the_view_went_away_with_is_sent_again_under_its_request_and_drawn_once() {
+    for by in [Next::Redeployed, Next::Launched] {
+        let held = Held::default();
+        let mut old = on_board(&held);
+        draw(&mut old);
+        let first = request(&sent(&old)[0]);
+        held.borrow_mut().packets.push(commit(1, &first, 1));
+        let (mut cx, editor) = next(old, &held, by);
+        assert_eq!(request(&sent(&cx)[0]), first, "{by:?}");
+        cx.host().stream::<ChainHeads>().send(tip(1));
+        cx.run_until_parked();
+        cx.update(&editor, |v, _, _| {
+            assert!(v.editor.paper.pending.is_empty());
+            assert_eq!(v.editor.paper.scene.order, [1]);
+        });
+        assert_eq!(sent(&cx).len(), 1, "{by:?}");
+    }
 }
 
 #[test]
 fn a_name_being_typed_when_the_view_went_away_is_still_in_its_field() {
+    for by in [Next::Redeployed, Next::Launched] {
+        let held = Held::default();
+        let mut old = on_board(&held);
+        old.simulate_click("title");
+        old.run_until_parked();
+        old.simulate_input("label", "Delivery");
+        old.run_until_parked();
+        let (cx, _) = next(old, &held, by);
+        let typed = cx.field_text("label");
+        assert_eq!(typed.as_deref(), Some("Delivery"), "{by:?}");
+    }
+}
+
+fn put_back(held: &Held, leave: fn(&mut TestAppContext)) -> (TestAppContext, TestAppContext) {
+    let mut older = on_board(held);
+    let no_turns = "an older view kept no slot";
+    (older.host()).refuse::<StoreTurn>(refusal::UNKNOWN_REQUEST, no_turns);
+    leave(&mut older);
+    let left = older.snapshot().expect("the view is saved");
+    let mut once = handled(held);
+    once.restore::<Sketches>(&left).expect("the view is back");
+    go(&mut once, "7");
+    seat(&mut once, 1);
+    framed(&mut once);
+    (older, once)
+}
+
+#[test]
+fn what_an_older_view_left_outlives_the_pane_it_was_opened_in_once() {
     let held = Held::default();
-    let mut old = on_board(&held);
-    old.simulate_click("title");
-    old.run_until_parked();
-    old.simulate_input("label", "Delivery");
-    let kept = old.snapshot().expect("the view is saved");
-    let mut cx = handled(&held);
-    cx.restore::<Sketches>(&kept).expect("the view is back");
-    go(&mut cx, "7");
-    seat(&mut cx, 1);
-    framed(&mut cx);
-    let typed = cx.field_text("label");
-    assert_eq!(typed.as_deref(), Some("Delivery"));
+    let (older, once) = put_back(&held, draw);
+    let drawn = request(&sent(&older)[0]);
+    held.borrow_mut().packets.push(commit(1, &drawn, 1));
+    let (cx, _) = next(once, &held, Next::Launched);
+    assert_eq!(request(&sent(&cx)[0]), drawn);
+
+    let held = Held::default();
+    let (_, once) = put_back(&held, |older| {
+        older.simulate_click("title");
+        older.run_until_parked();
+        older.simulate_input("label", "Delivery");
+        older.run_until_parked();
+    });
+    let (cx, _) = next(once, &held, Next::Launched);
+    assert_eq!(cx.field_text("label").as_deref(), Some("Delivery"));
 }
 
 fn own(n: u64, reason: Reason) -> Packet {

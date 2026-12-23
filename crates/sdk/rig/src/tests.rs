@@ -86,8 +86,8 @@ fn a_submission_is_a_block_with_its_changes() {
             limit: 10,
             most,
         };
-        let answer = net.answer("chain.blocks", None, &methods::encode(&page));
-        methods::decode(&answer.unwrap()).unwrap()
+        let answer = net.answer("chain.blocks", None, &view::wire::encode(&page));
+        view::wire::decode(&answer.unwrap()).unwrap()
     };
     let blocks = listed(0).blocks;
     assert_eq!(blocks[0].height, height + 1);
@@ -110,9 +110,9 @@ fn a_submission_is_a_block_with_its_changes() {
             most,
         };
         let answer = net
-            .answer("chain.tx", None, &methods::encode(&ask))
+            .answer("chain.tx", None, &view::wire::encode(&ask))
             .unwrap();
-        methods::decode::<Option<methods::Located>>(&answer)
+        view::wire::decode::<Option<methods::Located>>(&answer)
             .unwrap()
             .unwrap()
             .tx
@@ -221,14 +221,14 @@ fn an_override_answers_in_place_of_the_chain() {
         })
     });
     let status: methods::NodeStatus =
-        methods::decode(&net.answer("chain.status", None, &[]).unwrap()).unwrap();
+        view::wire::decode(&net.answer("chain.status", None, &[]).unwrap()).unwrap();
     assert_eq!(status.height, 77);
     net.refuse::<ChainBlocks>("down", "no archive");
     let refused = net
         .answer(
             "chain.blocks",
             None,
-            &methods::encode(&methods::BlockPage::default()),
+            &view::wire::encode(&methods::BlockPage::default()),
         )
         .unwrap_err();
     assert_eq!(refused.code, "down");
@@ -374,9 +374,9 @@ fn blob_manifest_answers_what_the_rosters_code_declares() {
         };
         let name = format!("sha256:{}", abi::hex(id.digest()));
         let answer = net
-            .answer("blob.manifest", None, &methods::encode(&name))
+            .answer("blob.manifest", None, &view::wire::encode(&name))
             .unwrap();
-        methods::decode(&answer).unwrap()
+        view::wire::decode(&answer).unwrap()
     };
     let manifest = view_wire::manifest::Manifest::parse(text).unwrap();
     let carried = |size: usize| {
@@ -394,10 +394,10 @@ fn blob_manifest_answers_what_the_rosters_code_declares() {
     assert_eq!(ask("quiet").unwrap().view, None);
     let unnamed = format!("sha256:{}", "00".repeat(32));
     let answer = net
-        .answer("blob.manifest", None, &methods::encode(&unnamed))
+        .answer("blob.manifest", None, &view::wire::encode(&unnamed))
         .unwrap();
     assert_eq!(
-        methods::decode::<Option<methods::Manifested>>(&answer).unwrap(),
+        view::wire::decode::<Option<methods::Manifested>>(&answer).unwrap(),
         None
     );
 }
@@ -440,9 +440,9 @@ fn a_put_reads_a_held_file_and_its_blob_is_held_at_once() {
     net.device(&[("a.txt", b"first"), ("b.txt", b"second")]);
     let pick = |multiple| -> Vec<u64> {
         let picked = net
-            .answer("file.pick", None, &methods::encode(&Pick { multiple }))
+            .answer("file.pick", None, &view::wire::encode(&Pick { multiple }))
             .unwrap();
-        let picked: Vec<Picked> = methods::decode(&picked).unwrap();
+        let picked: Vec<Picked> = view::wire::decode(&picked).unwrap();
         picked.into_iter().map(|picked| picked.file).collect()
     };
     let put = |file, len| {
@@ -455,14 +455,14 @@ fn a_put_reads_a_held_file_and_its_blob_is_held_at_once() {
         let ask = PutBlobs {
             blobs: vec![NewBlob { kind, body }],
         };
-        net.answer("op.put", None, &methods::encode(&ask))
+        net.answer("op.put", None, &view::wire::encode(&ask))
     };
     assert_eq!(pick(false), [1]);
     assert_eq!(pick(true), [2, 3]);
     net.device(&[]);
     assert!(pick(true).is_empty(), "cancelled");
     assert!(put(1, 5).is_ok(), "a pick before the latest is still held");
-    let release = methods::encode(&Vec::from([1u64]));
+    let release = view::wire::encode(&Vec::from([1u64]));
     net.answer("file.release", None, &release).unwrap();
     let refused = put(1, 5).unwrap_err();
     assert_eq!(
@@ -470,13 +470,13 @@ fn a_put_reads_a_held_file_and_its_blob_is_held_at_once() {
         methods::refusal::MALFORMED_REQUEST,
         "a released file's"
     );
-    let Putting::Held(ids) = methods::decode(&put(3, 6).unwrap()).unwrap() else {
+    let Putting::Held(ids) = view::wire::decode(&put(3, 6).unwrap()).unwrap() else {
         panic!("a put is held at once")
     };
     let hex: String = ids[0].iter().map(|byte| format!("{byte:02x}")).collect();
-    let id = methods::encode(&format!("sha256:{hex}"));
+    let id = view::wire::encode(&format!("sha256:{hex}"));
     let got: Option<Vec<u8>> =
-        methods::decode(&net.answer("blob.get", None, &id).unwrap()).unwrap();
+        view::wire::decode(&net.answer("blob.get", None, &id).unwrap()).unwrap();
     assert_eq!(got.as_deref(), Some(&b"second"[..]));
 }
 
@@ -489,22 +489,22 @@ fn a_held_file_reads_any_range_of_it_and_none_past_its_end() {
         .answer(
             "file.pick",
             None,
-            &methods::encode(&Pick { multiple: false }),
+            &view::wire::encode(&Pick { multiple: false }),
         )
         .unwrap();
-    let picked: Vec<Picked> = methods::decode(&picked).unwrap();
+    let picked: Vec<Picked> = view::wire::decode(&picked).unwrap();
     let file = picked[0].file;
     let read = |offset, len| {
         let ask = ReadFile { file, offset, len };
-        net.answer("file.read", None, &methods::encode(&ask))
-            .map(|bytes| methods::decode::<Vec<u8>>(&bytes).unwrap())
+        net.answer("file.read", None, &view::wire::encode(&ask))
+            .map(|bytes| view::wire::decode::<Vec<u8>>(&bytes).unwrap())
     };
     assert_eq!(read(0, 10).unwrap(), b"0123456789");
     assert_eq!(read(3, 4).unwrap(), b"3456");
     assert_eq!(read(10, 0).unwrap(), b"");
     let past = read(8, 3).unwrap_err();
     assert_eq!(past.code, methods::refusal::MALFORMED_REQUEST);
-    net.answer("file.release", None, &methods::encode(&vec![file]))
+    net.answer("file.release", None, &view::wire::encode(&vec![file]))
         .unwrap();
     assert!(read(0, 1).is_err(), "a released file reads nothing");
 }

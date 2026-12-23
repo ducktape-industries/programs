@@ -1,5 +1,6 @@
 //! A conversation given work that ends its turn with nothing left to wake it is told so once, and
 //! again only after it hears something new; a wait on an event, or work never given, tells nothing.
+//! Work its program takes back is told once, and its conversation then rests untold.
 use super::*;
 
 fn room(world: &World, id: &str) {
@@ -103,12 +104,9 @@ fn a_given_conversation_resting_with_nothing_to_wake_it_is_told_once_until_it_he
     assert!(called(chain).is_empty());
 }
 
-#[test]
-fn a_given_conversation_that_hands_the_turn_on_by_a_tag_is_told_nothing() {
-    let world = world();
+fn hands_on(world: &World) -> AccountNumber {
     let chain = &world.chain;
-    let thread = given(&world, "j-a");
-    let ranger = super::accounts::agent_on(&world, "Ranger", MODEL, PROVIDER);
+    let ranger = super::accounts::agent_on(world, "Ranger", MODEL, PROVIDER);
     chain.at(3, 0);
     let handoff = json!({ "at": room_at("j-a"), "text": format!("<@{ranger}> yours") });
     model_says(
@@ -119,6 +117,57 @@ fn a_given_conversation_that_hands_the_turn_on_by_a_tag_is_told_nothing() {
     chain.at(4, 0);
     let_call_run(chain, "toolu_a");
     chain.at(5, 0);
+    ranger
+}
+
+#[test]
+fn a_resume_of_a_conversation_whose_turn_ended_on_its_post_asks_nothing_again() {
+    let world = world();
+    let chain = &world.chain;
+    let thread = given(&world, "j-a");
+    hands_on(&world);
+    chain
+        .submit(signed(ADA), PROGRAM, &Op::Resume { thread })
+        .unwrap();
+    let asked = super::accounts::turns_open(chain, thread);
+    assert!(asked.is_empty(), "its last turn stands: {asked:?}");
+    let told = notices(chain, thread);
+    let picked_up = told.iter().any(|text| text.starts_with("re-asked by "));
+    assert!(!picked_up, "no turn of it gave up: {told:?}");
+}
+
+#[test]
+fn a_handoffs_end_leaves_a_conversation_whose_own_turn_gave_up_as_it_is() {
+    let world = world();
+    let chain = &world.chain;
+    let thread = given(&world, "j-a");
+    let ranger = hands_on(&world);
+    let more = format!("<@{}> one more thing", world.agent);
+    world.post(ADA, "j-a", "a1", &more);
+    chain.at(6, 0);
+    let request = super::accounts::turns_open(chain, thread)
+        .pop()
+        .expect("what it heard is asked");
+    let invalid =
+        json!({ "type": "error", "error": { "type": "invalid_request_error", "message": "bad" } });
+    answer(chain, &request, Answer::Output(response(400, invalid)));
+    assert!(super::accounts::turns_open(chain, thread).is_empty());
+    super::answered_by(chain, ranger);
+    let asked = super::accounts::turns_open(chain, thread);
+    assert!(
+        asked.is_empty(),
+        "it waits for Retry or new input: {asked:?}"
+    );
+    assert_eq!(super::final_errors::final_errors(&world).len(), 1);
+    assert_eq!(told_resting(chain, thread), 0);
+}
+
+#[test]
+fn a_given_conversation_that_hands_the_turn_on_by_a_tag_is_told_nothing() {
+    let world = world();
+    let chain = &world.chain;
+    let thread = given(&world, "j-a");
+    let ranger = hands_on(&world);
     assert_eq!(told_resting(chain, thread), 0);
     let Reply::Wakes(wakes) = chain.query(PROGRAM, &Query::Wakes { thread }).unwrap() else {
         panic!("Wakes answers Wakes")
@@ -127,6 +176,76 @@ fn a_given_conversation_that_hands_the_turn_on_by_a_tag_is_told_nothing() {
         .iter()
         .any(|wake| matches!(wake, Wake::Handed { taker, .. } if *taker == ranger));
     assert!(handed_on, "{wakes:?}");
+    super::answered_by(chain, ranger);
+    let Reply::Wakes(wakes) = chain.query(PROGRAM, &Query::Wakes { thread }).unwrap() else {
+        panic!("Wakes answers Wakes")
+    };
+    let still_handed = wakes.iter().any(|wake| matches!(wake, Wake::Handed { .. }));
+    assert!(
+        !still_handed,
+        "its taker marked it answered, posting nothing: {wakes:?}"
+    );
+    assert_eq!(
+        told_resting(chain, thread),
+        1,
+        "the conversation that handed it on rests again"
+    );
+}
+
+fn takes_back(world: &World, sender: ::program::Origin, by: AccountNumber) -> Result<(), Error> {
+    let take = Op::TakeBack {
+        resource: crate::rooms::address_of("j-a").unwrap().resource,
+        agent: world.agent,
+        by,
+    };
+    world.chain.submit(sender, PROGRAM, &take).map(|_| ())
+}
+
+fn told_taken_back(chain: &MockChain, thread: u64) -> usize {
+    frames(chain, thread)
+        .into_iter()
+        .chain(held(chain, thread))
+        .filter(|body| {
+            matches!(
+                body,
+                Body::Harness {
+                    notice: HarnessNotice::TakenBack { .. }
+                }
+            )
+        })
+        .count()
+}
+
+#[test]
+fn work_its_program_takes_back_is_told_once_and_then_rests_untold() {
+    let world = world();
+    let chain = &world.chain;
+    let thread = given(&world, "j-a");
+    let its_own = ::program::Origin::Program(chat::PROGRAM.into());
+    let refused = takes_back(&world, signed(ADA), world.ada).unwrap_err();
+    assert_eq!(refused.code, ::program::code::UNAUTHORIZED, "{refused:?}");
+    takes_back(&world, its_own.clone(), world.ada).unwrap();
+    takes_back(&world, its_own, world.ada).unwrap();
+    assert_eq!(told_taken_back(chain, thread), 1);
+    chain.at(3, 0);
+    ends(chain, "On it.");
+    chain.at(4, 0);
+    ends(chain, "Left it.");
+    assert_eq!(told_resting(chain, thread), 0);
+    assert!(!thread_row(chain, thread).closed, "it stays bound there");
+}
+
+#[test]
+fn work_an_agent_gives_up_itself_is_taken_back_untold() {
+    let world = world();
+    let chain = &world.chain;
+    let thread = given(&world, "j-a");
+    let its_own = ::program::Origin::Program(chat::PROGRAM.into());
+    takes_back(&world, its_own, world.agent).unwrap();
+    assert_eq!(told_taken_back(chain, thread), 0);
+    chain.at(3, 0);
+    ends(chain, "Handed over.");
+    assert_eq!(told_resting(chain, thread), 0);
 }
 
 #[test]

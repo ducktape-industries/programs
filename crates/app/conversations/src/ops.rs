@@ -5,6 +5,8 @@ use identity_contract::RequireAccount as _;
 
 use ::program::{Error, ExecCtx, invalid, unauthorized, wrong_state};
 
+use abi::open::Open;
+
 use crate::attributed::report;
 use crate::listen::note;
 use crate::mentions::resolve_typed;
@@ -13,7 +15,7 @@ use crate::state::{
     ANSWERED, HEADS, MESSAGE_IDS, REACTIONS, REPLIES, ROOTS, message, newest_first, put_message,
     rooted, toggle,
 };
-use crate::{Block, Carried, Event, MsgRow, Notice, Principal, Reaction, Resource, Told};
+use crate::{Block, Carried, MsgRow, Notice, Principal, Reaction, Resource, Writing, Written};
 
 pub(crate) fn post(
     ctx: &ExecCtx,
@@ -163,13 +165,13 @@ fn store_placed(
     tell(ctx, &row.author, &row, posted(ctx, &row)?)
 }
 
-fn tell(ctx: &ExecCtx, author: &Principal, row: &MsgRow, event: Event) -> Result<(), Error> {
+fn tell(ctx: &ExecCtx, author: &Principal, row: &MsgRow, writing: Writing) -> Result<(), Error> {
     let Some(resource) = Resource::of_key(&row.root_key) else {
         return Ok(());
     };
-    if let Event::Posted {
+    if let Writing::Posted {
         notice, mentions, ..
-    } = &event
+    } = &writing
     {
         let posted = crate::Posted {
             resource: resource.clone(),
@@ -182,25 +184,25 @@ fn tell(ctx: &ExecCtx, author: &Principal, row: &MsgRow, event: Event) -> Result
         };
         crate::opened::announce_post(ctx, &row.root_key, posted)?;
     }
-    let told = Told {
+    let written = Written {
         kind: resource.kind,
         id: resource.id,
         seq: row.seq,
         message_id: row.message_id.clone(),
         author: author.clone(),
-        event,
+        writing: writing.into(),
     };
-    crate::opened::tell_program(ctx, &row.root_key, told)
+    crate::opened::tell_program(ctx, &row.root_key, written)
 }
 
-fn posted(ctx: &ExecCtx, row: &MsgRow) -> Result<Event, Error> {
+fn posted(ctx: &ExecCtx, row: &MsgRow) -> Result<Writing, Error> {
     let thread = match row.thread {
         Some(root) => Some(message(ctx, &row.root_key, root)?.message_id),
         None => None,
     };
-    Ok(Event::Posted {
+    Ok(Writing::Posted {
         thread,
-        blocks: row.blocks.clone(),
+        blocks: Open::of(&row.blocks),
         notice: row.notice().is_some(),
         mentions: crate::attributed::mentioned(&row.blocks).collect(),
     })
@@ -400,6 +402,7 @@ pub(crate) fn edit(
         base_rev,
         ..old.clone()
     };
+    crate::attached::unfile(ctx, &old, &row)?;
     put_message(ctx, &row)?;
     touch_message_for_author_policy(ctx, &old)?;
     note(ctx, &row)?;
@@ -408,8 +411,8 @@ pub(crate) fn edit(
         ctx,
         sender,
         &row,
-        Event::Edited {
-            blocks: row.blocks.clone(),
+        Writing::Edited {
+            blocks: Open::of(&row.blocks),
             base_rev,
         },
     )
@@ -460,6 +463,7 @@ pub(crate) fn delete(
     let kept = (crate::state::seq_key(root_key), seq);
     crate::state::SEALED_BODIES.remove(ctx, &kept);
     crate::state::MLS_BODIES.remove(ctx, &kept);
+    crate::attached::unfile(ctx, &old, &tombstone)?;
     put_message(ctx, &tombstone)?;
     if let Some(root) = old.thread {
         let mut root = message(ctx, root_key, root)?;
@@ -467,7 +471,7 @@ pub(crate) fn delete(
         put_message(ctx, &root)?;
     }
     report(ctx, sender, Some(&old), &tombstone)?;
-    tell(ctx, sender, &tombstone, Event::Deleted)
+    tell(ctx, sender, &tombstone, Writing::Deleted)
 }
 
 pub(crate) fn react(
@@ -505,7 +509,7 @@ pub(crate) fn react(
         ctx,
         sender,
         &row,
-        Event::Reacted {
+        Writing::Reacted {
             emoji: emoji.to_owned(),
             on,
         },

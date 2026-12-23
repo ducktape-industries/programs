@@ -109,6 +109,10 @@ pub(crate) fn policy(channel: &ChannelRow) -> &'static str {
     }
 }
 
+pub(crate) fn unfiled(problem: &str) -> String {
+    format!("The room was made, but not put in the folders you typed. {problem}")
+}
+
 pub(crate) fn folder(name: &str) -> String {
     format!("{name} folder")
 }

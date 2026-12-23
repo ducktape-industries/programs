@@ -96,7 +96,17 @@ impl Program for Identity {
                 link,
                 account,
                 card,
-            } => crate::rules::foreign_card(ctx, link, account, card),
+            } => {
+                let pictured = card.avatar.is_some();
+                let card = crate::Crossing::from(card).into();
+                crate::rules::crossed(ctx, link, account, card, pictured)
+            }
+            Op::Crossed {
+                link,
+                account,
+                card,
+                pictured,
+            } => crate::rules::crossed(ctx, link, account, card, pictured),
             Op::FoundDeviceGroup {
                 program,
                 generation,
@@ -276,6 +286,7 @@ impl Program for Identity {
                     account_label(ctx, path)
                 })?)
             }
+            Query::Crossing { number } => Reply::Crossing(crate::rules::crossing(ctx, number)?),
             Query::Being { number } => Reply::Being(crate::rules::being(ctx, number)?),
             Query::HomeCard { number } => Reply::HomeCard(crate::rules::home_card(ctx, number)?),
             Query::DeviceGroup { program, account } => {

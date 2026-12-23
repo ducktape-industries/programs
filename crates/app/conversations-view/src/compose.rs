@@ -156,9 +156,8 @@ impl Conversation {
                 self.typing.began = Some((channel.clone(), *thread));
             }
         }
-        self.settle_kept_drafts(cx);
         let Outcome::Action(tag) = outcome else {
-            return;
+            return self.settle_kept_drafts(cx);
         };
         match tag.as_str() {
             "send" => {
@@ -276,14 +275,9 @@ impl Conversation {
                 cx.notify();
                 let draft = chat.drafts.entry(key).or_default();
                 draft.complete_send(&send);
-                let mut dropped_by_the_edit = Vec::new();
                 match sent {
                     Sent::Landed => {
-                        if let Target::Edit { .. } = &target {
-                            let filed = &draft.filed_for_the_edited_message;
-                            dropped_by_the_edit =
-                                crate::composer::attachments::dropped(filed, &files);
-                        }
+                        let edited = draft.edited.clone();
                         draft.sent_files(&files);
                         draft.hush();
                         let editing = chat.menu.as_ref().filter(|m| m.mode == Mode::Editing);
@@ -291,6 +285,7 @@ impl Conversation {
                         if closes {
                             chat.menu = None;
                         }
+                        chat.read_refused(edited, cx);
                     }
 
                     Sent::Refused(said) => {
@@ -299,11 +294,6 @@ impl Conversation {
                         draft.unsent_files(&files, message);
                     }
                 }
-                let filed = dropped_by_the_edit
-                    .into_iter()
-                    .map(|file| (file.path, file.snapshot))
-                    .collect();
-                chat.remove_filed(filed, cx);
             });
         })
         .detach();

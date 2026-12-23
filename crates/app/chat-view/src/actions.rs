@@ -5,6 +5,7 @@ use view::methods::Submitted;
 use view::prelude::*;
 
 use crate::Chat;
+use crate::channel_meta::Text;
 use crate::choices::Choice;
 use std::collections::BTreeMap;
 
@@ -213,13 +214,10 @@ impl Chat {
                 let name = info
                     .map(|info| info.channel.name.clone())
                     .unwrap_or_default();
-                let rules = self.room_rules().unwrap_or_default().to_owned();
                 self.details = Some(crate::Details {
                     name_draft: view::TextField::new(name),
-                    rules_draft: view::TextField::new(rules),
-                    description_draft: view::TextField::new(
-                        self.room_description().unwrap_or_default(),
-                    ),
+                    rules_draft: self.text_to_write(Text::Instructions),
+                    description_draft: self.text_to_write(Text::Description),
                     metadata_pending: false,
                     member_draft: Default::default(),
                     notices_at: None,

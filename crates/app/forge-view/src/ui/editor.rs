@@ -44,7 +44,6 @@ pub(crate) fn tabs(
         return None;
     }
     let showing = forge.nav().blob.as_ref().map(|(path, _)| path.clone());
-    let editing = forge.editor.edit.as_ref().map(|edit| edit.path.clone());
     let at = open
         .iter()
         .position(|tab| showing.as_deref() == Some(&tab.path[..]))
@@ -70,7 +69,7 @@ pub(crate) fn tabs(
     for (index, tab) in open.iter().enumerate() {
         let name = file_name(&tab.path);
         let selected = index == at && showing.is_some();
-        let edited = editing.as_deref() == Some(&tab.path[..]);
+        let edited = forge.edits_of(&tab.path).next().is_some();
         let close = cx.listener(move |forge, _: &ClickEvent, _, cx| forge.close_tab(index, cx));
         let label = design::tab(
             id(format!("forge-editor-tab-{index}")),
@@ -131,12 +130,8 @@ pub(crate) fn toolbar(
     ladder: &Ladder,
 ) -> Stateful<Div> {
     let editing = forge.edit_here(path).is_some();
-    let edited_on = forge
-        .editor
-        .edit
-        .as_ref()
-        .filter(|edit| edit.path == path && !editing)
-        .map(|edit| ref_label(&edit.rev));
+    let elsewhere = forge.edits_of(path).next().filter(|_| !editing);
+    let edited_on = elsewhere.map(|edit| ref_label(&edit.rev));
     let back = cx.listener(|forge, _: &ClickEvent, _, cx| forge.step_trail(true, cx));
     let forward = cx.listener(|forge, _: &ClickEvent, _, cx| forge.step_trail(false, cx));
     let bar = div()
@@ -212,7 +207,6 @@ pub(crate) fn toolbar(
     let outline = cx.listener(|forge, _: &ClickEvent, _, cx| forge.toggle_outline(cx));
     let edit = cx.listener(|forge, _: &ClickEvent, _, cx| forge.edit_file(cx));
     let is_text = forge.open_is_text();
-    let no_edit_open = forge.editor.edit.is_none();
     let bar = bar
         .child(design::icon_button(
             id("forge-editor-find"),
@@ -242,8 +236,7 @@ pub(crate) fn toolbar(
     bar.child(
         button(id("forge-editor-edit"), "Edit", ladder, theme, edit)
             .kind(Kind::Outline)
-            .small()
-            .enabled(no_edit_open),
+            .small(),
     )
 }
 
@@ -893,7 +886,7 @@ pub(crate) fn commit_sheet(
     theme: &Theme,
 ) -> Option<view::Sheet> {
     let form = forge.editor.commit.as_ref()?;
-    let edit = forge.editor.edit.as_ref()?;
+    let edit = forge.open_edit()?;
     let browsed = forge
         .nav()
         .rev

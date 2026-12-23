@@ -1,6 +1,6 @@
 //! What task answers conversations about a task's conversation, and what it sends there and to
 //! harness: its hooks, Follow, Retell, a notice per step that is no post (after Give for an owner
-//! told), the Delete of notices once sent for posts, Covers, CloseBound, BindFor and the Switch.
+//! told), the Delete of notices once sent for posts, Covers, TakeBack, CloseBound, BindFor, the Switch.
 use ::program::{AccountNumber, Error, ExecCtx, Principal, QueryCtx, invalid, unexpected_reply};
 pub(crate) use task_contract::{TASK, resource};
 
@@ -357,6 +357,15 @@ pub(crate) fn cover(
 
 fn give(ctx: &ExecCtx, task: TaskId, agent: AccountNumber, by: AccountNumber) {
     let op = harness_contract::Op::Give {
+        resource: resource(task),
+        agent,
+        by,
+    };
+    send(ctx, HARNESS, &op);
+}
+
+pub(crate) fn take_back(ctx: &ExecCtx, task: TaskId, agent: AccountNumber, by: AccountNumber) {
+    let op = harness_contract::Op::TakeBack {
         resource: resource(task),
         agent,
         by,

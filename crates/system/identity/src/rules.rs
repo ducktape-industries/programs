@@ -8,16 +8,18 @@ use programs_contract::renames::ReadRenames as _;
 
 use programs_contract::renames::Renames;
 
+use abi::BlobId;
+use abi::open::Open;
 use programs_contract::renames::named_in;
 use store::{Item, Map, Mentions, Set};
 
 use crate::{
     Account, AccountNumber, Admission, CONSENT_NAMESPACE, Card, Category, Consent, Control,
-    FOREIGN, Founder, Genesis, Key, Life, LinkId, Op, PageRequest, PageResponse, ReaderKey,
-    Reference, RemovalAgreement, Reply, Script, Status,
+    Crossing, FOREIGN, Founder, Genesis, Key, Life, LinkId, Op, PageRequest, PageResponse,
+    ReaderKey, Reference, RemovalAgreement, Reply, Script, Status,
 };
 
-pub(crate) use identity_contract::tables::{ACCOUNTS, ANSWERS, DEPARTED, HOMES, OF_KEY};
+pub(crate) use identity_contract::tables::{ACCOUNTS, ANSWERS, CROSSINGS, DEPARTED, OF_KEY};
 pub(crate) const OF_PROGRAM: Map<ProgramId, AccountNumber> = Map::new("m/");
 pub(crate) const GENERATION: Map<Vec<u8>, u64> = Map::new("g/");
 pub(crate) const MANAGED: Set<(AccountNumber, AccountNumber)> = Set::new("d/");
@@ -452,39 +454,50 @@ pub(crate) fn foreign(
     Ok(())
 }
 
-pub(crate) fn foreign_card(
+pub(crate) fn crossed(
     ctx: &ExecCtx,
     link: LinkId,
     account: AccountNumber,
-    home: crate::HomeCard,
+    card: Open<Crossing>,
+    pictured: bool,
 ) -> Result<(), Error> {
     crosspond_as_itself(ctx)?;
+    let read = card.read().ok_or_else(|| {
+        invalid(format!(
+            "the card of account {account} over link {link} holds no name this network reads"
+        ))
+    })?;
     let number = issued(ctx, link, account)?;
-    let kept = HOMES.get(ctx, &number)?;
-    let older_than_kept = kept.is_some_and(|kept| home.updated_at < kept.updated_at);
+    let kept = CROSSINGS.get(ctx, &number)?;
+    let older_than_kept =
+        (kept.as_ref().and_then(Open::read)).is_some_and(|kept| read.updated_at < kept.updated_at);
     if !older_than_kept {
-        take_card(ctx, link, account, number, kept, home)?;
+        let avatar = read.avatar.filter(|_| pictured);
+        show(ctx, link, account, number, read.name, avatar)?;
+        if kept.as_ref() != Some(&card) {
+            CROSSINGS.put(ctx, &number, &card);
+        }
     }
     ctx.set_return_data(abi::encode(&number));
     Ok(())
 }
 
-fn take_card(
+fn show(
     ctx: &ExecCtx,
     link: LinkId,
     account: AccountNumber,
     number: AccountNumber,
-    kept: Option<crate::Home>,
-    home: crate::HomeCard,
+    name: String,
+    avatar: Option<BlobId>,
 ) -> Result<(), Error> {
-    match home.avatar {
+    match avatar {
         Some(picture) => ctx.blob_hold_on(picture, picture_line(number))?,
         None => ctx.blob_release_lines(picture_line(number)),
     }
     let held = ACCOUNTS.get(ctx, &number)?;
     let shown = Card {
-        name: home.name,
-        avatar: home.avatar,
+        name,
+        avatar,
         bio: None,
         updated_at: ctx.env().time,
     };
@@ -498,33 +511,44 @@ fn take_card(
     if !shows_it_already {
         keep_foreign(ctx, link, account, number, held, shown);
     }
-    let at_home = crate::Home {
-        being: home.being,
-        updated_at: home.updated_at,
-    };
-    if kept != Some(at_home) {
-        HOMES.put(ctx, &number, &at_home);
-    }
     Ok(())
 }
 
-pub(crate) fn being(ctx: &QueryCtx, number: AccountNumber) -> Result<Option<crate::Being>, Error> {
+pub(crate) fn crossing(
+    ctx: &QueryCtx,
+    number: AccountNumber,
+) -> Result<Option<Open<Crossing>>, Error> {
     let Some(account) = ACCOUNTS.get(ctx, &number)? else {
         return Ok(None);
     };
-    match account.being() {
-        Some(being) => Ok(Some(being)),
-        None => Ok(HOMES.get(ctx, &number)?.map(|home| home.being)),
+    match account.crossing(halo_account(ctx)?) {
+        Some(ours) => Ok(Some(ours.into())),
+        None => CROSSINGS.get(ctx, &number),
     }
+}
+
+pub(crate) fn being(ctx: &QueryCtx, number: AccountNumber) -> Result<Option<crate::Being>, Error> {
+    let crossing = crossing(ctx, number)?.and_then(|crossing| crossing.read());
+    Ok(crossing
+        .and_then(|crossing| crossing.nature.read())
+        .map(Into::into))
 }
 
 pub(crate) fn home_card(
     ctx: &QueryCtx,
     number: AccountNumber,
 ) -> Result<Option<crate::HomeCard>, Error> {
+    let halo = halo_account(ctx)?;
     Ok(ACCOUNTS
         .get(ctx, &number)?
-        .and_then(|account| account.home_card()))
+        .and_then(|account| account.crossing(halo)?.home_card()))
+}
+
+fn halo_account(ctx: &QueryCtx) -> Result<Option<AccountNumber>, Error> {
+    match ctx.env().role(abi::role::HALO) {
+        Ok(program) => OF_PROGRAM.get(ctx, program),
+        Err(_) => Ok(None),
+    }
 }
 
 fn crosspond_as_itself(ctx: &ExecCtx) -> Result<(), Error> {
@@ -591,12 +615,8 @@ fn halo_as_itself(ctx: &ExecCtx) -> Result<AccountNumber, Error> {
     let env = ctx.env();
     let halo = env.role(abi::role::HALO).ok();
     let from_halo = matches!(&env.origin, Origin::Program(program) if Some(program) == halo);
-    let its_own_account = match halo {
-        Some(program) => OF_PROGRAM.get(ctx, program)?,
-        None => None,
-    };
-    let as_itself =
-        its_own_account.filter(|number| env.sender == Some(::program::Principal::Account(*number)));
+    let as_itself = halo_account(ctx)?
+        .filter(|number| env.sender == Some(::program::Principal::Account(*number)));
     match (from_halo, as_itself) {
         (true, Some(number)) => Ok(number),
         _ => Err(unauthorized(
@@ -621,12 +641,25 @@ fn first_node_account(
     key: Vec<u8>,
     active: bool,
 ) -> Result<Option<AccountNumber>, Error> {
-    let never_held_an_account = generation(ctx, &key)? == 0;
-    let is_a_reader_key = READER_KEYS.has(ctx, &key);
-    let is_an_ed25519_key = key.len() == ED25519_KEY_BYTES;
-    let gets_an_account = active && never_held_an_account && !is_a_reader_key && is_an_ed25519_key;
-    if !gets_an_account {
+    if !active {
         return Ok(None);
+    }
+    if key.len() != ED25519_KEY_BYTES {
+        return Err(invalid(format!(
+            "a node's key is a {ED25519_KEY_BYTES}-byte Ed25519 key: this one has {} bytes",
+            key.len()
+        )));
+    }
+    if let Some(reader) = READER_KEYS.get(ctx, &key)? {
+        return Err(wrong_state(format!(
+            "this key only reads as account {}: run the node under a new key",
+            reader.account
+        )));
+    }
+    if generation(ctx, &key)? != 0 {
+        return Err(wrong_state(
+            "this key held an account before and was taken off it: run the node under a new key",
+        ));
     }
     let number = next_number(ctx)?;
     admit_key(ctx, &key, number)?;
@@ -672,7 +705,7 @@ fn node_account_standing(
     let was = life.standing();
     let keys = match std::mem::replace(life, Life::Revoked) {
         Life::Active { keys } | Life::Suspended { keys } => keys,
-        Life::Revoked => return Ok(None),
+        Life::Revoked => return Err(revoked(number)),
     };
     *life = match active {
         true => Life::Active { keys },
@@ -710,8 +743,8 @@ pub(crate) fn create_agent(ctx: &ExecCtx, name: String) -> Result<(), Error> {
 }
 
 fn managing(ctx: &ExecCtx, manager: AccountNumber, number: AccountNumber) -> Result<(), Error> {
-    if manager == number {
-        return ctx.env().authority().map_err(|_| self_managed(number));
+    if the_vote_rules(ctx, manager, number)? {
+        return ctx.env().authority().map_err(|_| ruled_by_the_vote(number));
     }
     let acting = acting(ctx)?;
     if acting != manager {
@@ -742,22 +775,31 @@ fn revoked_only_by_the_vote(number: AccountNumber) -> Error {
     ))
 }
 
-fn self_managed(number: AccountNumber) -> Error {
+fn ruled_by_the_vote(number: AccountNumber) -> Error {
     unauthorized(format!(
-        "account {number} manages itself: only the validators' vote changes its standing"
+        "account {number} manages itself or its manager is revoked: only the validators' vote changes its standing"
     ))
 }
 
-fn sovereign(account: &Account) -> bool {
-    matches!(account.control, Control::Program { manager, .. } if manager == account.number)
+fn the_vote_rules(
+    ctx: &QueryCtx,
+    manager: AccountNumber,
+    number: AccountNumber,
+) -> Result<bool, Error> {
+    if manager == number {
+        return Ok(true);
+    }
+    let manager = ACCOUNTS.get(ctx, &manager)?;
+    Ok(manager.is_some_and(|manager| manager.revoked()))
 }
 
 fn governed(ctx: &QueryCtx, account: &Account) -> Result<(), Error> {
-    match sovereign(account) {
-        true => ctx
-            .env()
-            .authority()
-            .map_err(|_| self_managed(account.number)),
+    let number = account.number;
+    let Control::Program { manager, .. } = account.control else {
+        return Ok(());
+    };
+    match the_vote_rules(ctx, manager, number)? {
+        true => ctx.env().authority().map_err(|_| ruled_by_the_vote(number)),
         false => Ok(()),
     }
 }
@@ -1135,6 +1177,7 @@ pub(crate) fn needs(op: &Op) -> Vec<Need> {
         | Op::AddReaderKey { .. }
         | Op::Foreign { .. }
         | Op::ForeignCard { .. }
+        | Op::Crossed { .. }
         | Op::PublishDeviceEntry { .. }
         | Op::RetireDeviceEntry { .. }
         | Op::FoundDeviceGroup { .. }
@@ -1191,17 +1234,15 @@ fn with_the_vote(
 
 fn stewards(ctx: &QueryCtx, account: &Account) -> Result<(Party, Ownership), Error> {
     let number = account.number;
+    let Control::Program { manager, .. } = account.control else {
+        return Ok((Party::Account(number), Ownership::Owner));
+    };
+    let steward = match the_vote_rules(ctx, manager, number)? {
+        true => Party::Program(ctx.env().role(abi::role::VALIDATORS)?.clone()),
+        false => Party::Account(manager),
+    };
     let itself = Ownership::Listed(vec![Party::Account(number)]);
-    Ok(match &account.control {
-        Control::User { .. } | Control::System { .. } | Control::Foreign { .. } => {
-            (Party::Account(number), Ownership::Owner)
-        }
-        Control::Program { manager, .. } if *manager == number => {
-            let validators = ctx.env().role(abi::role::VALIDATORS)?.clone();
-            (Party::Program(validators), itself)
-        }
-        Control::Program { manager, .. } => (Party::Account(*manager), itself),
-    })
+    Ok((steward, itself))
 }
 
 fn stewarded(ctx: &QueryCtx, account: &Account) -> Result<(), Error> {

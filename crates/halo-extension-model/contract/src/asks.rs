@@ -113,6 +113,10 @@ pub(crate) fn limits() -> Query {
     Query::Limits { page: page() }
 }
 
+pub(crate) fn unreached() -> Query {
+    Query::Unreached { page: page() }
+}
+
 pub(crate) fn ways() -> Query {
     Query::Ways { page: page() }
 }

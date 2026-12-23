@@ -1120,3 +1120,31 @@ fn a_let_in_runs_out_and_the_knocker_is_still_asked_in() {
         }]
     );
 }
+
+#[test]
+fn a_place_is_held_by_who_is_in_the_call_or_may_still_come_never_by_who_was_once_asked() {
+    let mut line = Line::default();
+    let crowd: Vec<u64> = (10..9 + MAX_PEOPLE as u64).collect();
+    line.start(ADA, &crowd);
+    let invite = |account| Op::Invite {
+        call: CALL.into(),
+        accounts: vec![account],
+    };
+    assert_eq!(line.refused(ADA, invite(BO)), code::CAPACITY);
+    line.ok(crowd[0], Op::Decline { call: CALL.into() });
+    line.ok(ADA, invite(BO));
+    assert_eq!(line.refused(ADA, invite(CY)), code::CAPACITY);
+    line.ok(BO, Op::Join { call: CALL.into() });
+    assert_eq!(line.refused(ADA, invite(CY)), code::CAPACITY);
+    line.ok(BO, Op::Leave { call: CALL.into() });
+    line.ok(ADA, invite(CY));
+    line.now += RING_SECS;
+    let again: Vec<u64> = (30..29 + MAX_PEOPLE as u64).collect();
+    let everyone = Op::Invite {
+        call: CALL.into(),
+        accounts: again,
+    };
+    line.ok(ADA, everyone);
+    let late = Op::Join { call: CALL.into() };
+    assert_eq!(line.refused(crowd[1], late), code::CAPACITY);
+}

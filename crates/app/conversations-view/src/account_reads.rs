@@ -14,7 +14,7 @@ use view::methods::{
     refusal,
 };
 use view::prelude::*;
-use view::{Notifier, Standing, View};
+use view::{Notifier, Standing, View, wire};
 
 use crate::Conversation;
 use crate::kept::PROGRAM;
@@ -225,7 +225,7 @@ impl AccountReads {
             if opened == Err(Unopened::Newer) {
                 break;
             }
-            let mark = (opened.ok()).and_then(|said| borsh::from_slice::<ReadMark>(&said).ok());
+            let mark = (opened.ok()).and_then(|said| wire::decode::<ReadMark>(&said).ok());
             if mark.is_none() {
                 let name = Self::NAME;
                 cx.host().log(format!(
@@ -260,7 +260,7 @@ impl AccountReads {
         let telling = async move {
             let rows = marks
                 .iter()
-                .map(|mark| (name_every_device_gives(mark), encoded(mark)))
+                .map(|mark| (name_every_device_gives(mark), wire::encode(mark)))
                 .collect();
             let rows = custody::seal_rows(&host, &keys, rows).await?;
             let sealed = marks.into_iter().zip(rows);
@@ -292,16 +292,16 @@ impl AccountReads {
     }
 }
 
-fn encoded(said: &impl borsh::BorshSerialize) -> Vec<u8> {
-    borsh::to_vec(said).unwrap_or_default()
+fn named(parts: &impl borsh::BorshSerialize) -> Vec<u8> {
+    borsh::to_vec(parts).unwrap_or_default()
 }
 
 fn name_every_device_gives(mark: &ReadMark) -> Vec<u8> {
     match mark {
-        ReadMark::Conversation(place) => encoded(&("conversation", &place.conversation)),
-        ReadMark::Item { program, item, .. } => encoded(&("item", program, item)),
-        ReadMark::Notice { program, tag, .. } => encoded(&("notice", program, tag)),
-        ReadMark::Everything { .. } => encoded(&"everything"),
+        ReadMark::Conversation(place) => named(&("conversation", &place.conversation)),
+        ReadMark::Item { program, item, .. } => named(&("item", program, item)),
+        ReadMark::Notice { program, tag, .. } => named(&("notice", program, tag)),
+        ReadMark::Everything { .. } => named(&"everything"),
     }
 }
 

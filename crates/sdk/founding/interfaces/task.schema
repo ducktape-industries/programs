@@ -212,6 +212,29 @@
       }
     ],
     [
+      "Candidate",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "key",
+                "String"
+              ],
+              [
+                "name",
+                "String"
+              ],
+              [
+                "text",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "CheckState",
       {
         "enum": {
@@ -1410,6 +1433,19 @@
       }
     ],
     [
+      "Open<Candidate>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Option<(u8, Option<Vec<u8>>)>",
       {
         "enum": {
@@ -1630,6 +1666,26 @@
       }
     ],
     [
+      "Option<Vec<Status>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Vec<Status>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<Vec<u8>>",
       {
         "enum": {
@@ -1827,6 +1883,29 @@
       }
     ],
     [
+      "PageResponse<Open<Candidate>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Open<Candidate>>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PageResponse<Step>",
       {
         "struct": {
@@ -1862,29 +1941,6 @@
               [
                 "items",
                 "Vec<String>"
-              ],
-              [
-                "next",
-                "Option<Vec<u8>>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "PageResponse<TaskLine>",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "height",
-                "u64"
-              ],
-              [
-                "items",
-                "Vec<TaskLine>"
               ],
               [
                 "next",
@@ -2101,11 +2157,6 @@
               "Query__River"
             ],
             [
-              5,
-              "Lines",
-              "Query__Lines"
-            ],
-            [
               6,
               "LinkPreviews",
               "Query__LinkPreviews"
@@ -2209,6 +2260,11 @@
               26,
               "AwaitedBy",
               "Query__AwaitedBy"
+            ],
+            [
+              27,
+              "Candidates",
+              "Query__Candidates"
             ]
           ]
         }
@@ -2261,6 +2317,25 @@
               [
                 "task",
                 "u32"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Candidates",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "skip",
+                "Option<Vec<Status>>"
+              ],
+              [
+                "page",
+                "PageRequest"
               ]
             ]
           }
@@ -2387,21 +2462,6 @@
               [
                 "id",
                 "String"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Query__Lines",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "page",
-                "PageRequest"
               ]
             ]
           }
@@ -2757,11 +2817,6 @@
               "Reply__Steps"
             ],
             [
-              4,
-              "Lines",
-              "Reply__Lines"
-            ],
-            [
               5,
               "LinkPreviews",
               "Reply__LinkPreviews"
@@ -2835,6 +2890,11 @@
               19,
               "Waits",
               "Reply__Waits"
+            ],
+            [
+              20,
+              "Candidates",
+              "Reply__Candidates"
             ]
           ]
         }
@@ -2871,6 +2931,18 @@
           "fields": {
             "unnamed_fields": [
               "Option<BriefRow>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Candidates",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<Open<Candidate>>"
             ]
           }
         }
@@ -2931,18 +3003,6 @@
           "fields": {
             "unnamed_fields": [
               "Option<Label>"
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Reply__Lines",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "PageResponse<TaskLine>"
             ]
           }
         }
@@ -3593,33 +3653,6 @@
       }
     ],
     [
-      "TaskLine",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "id",
-                "u32"
-              ],
-              [
-                "title",
-                "String"
-              ],
-              [
-                "status",
-                "Status"
-              ],
-              [
-                "note",
-                "String"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "TaskRow",
       {
         "struct": {
@@ -3824,10 +3857,36 @@
       }
     ],
     [
+      "Vec<Open<Candidate>>",
+      {
+        "sequence": {
+          "elements": "Open<Candidate>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<Principal>",
       {
         "sequence": {
           "elements": "Principal",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Status>",
+      {
+        "sequence": {
+          "elements": "Status",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -3854,19 +3913,6 @@
       {
         "sequence": {
           "elements": "String",
-          "length_range": {
-            "end": 4294967295,
-            "start": 0
-          },
-          "length_width": 4
-        }
-      }
-    ],
-    [
-      "Vec<TaskLine>",
-      {
-        "sequence": {
-          "elements": "TaskLine",
           "length_range": {
             "end": 4294967295,
             "start": 0

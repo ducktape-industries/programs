@@ -6,7 +6,7 @@ use hierarchy_contract::keeping;
 use store::standings::Standing;
 
 use crate::state::{KEEPERS, PARTICIPANTS, TASKS};
-use crate::{Op, Query, Reply, TaskId, TaskRow, rules};
+use crate::{Op, PageResponse, Query, Reply, TaskId, TaskRow, rules};
 
 pub(crate) fn readers(ctx: &QueryCtx, task: TaskId) -> Result<Option<Vec<AccountNumber>>, Error> {
     Ok(KEEPERS.of(ctx, task.into())?.readers())
@@ -37,7 +37,7 @@ pub(crate) fn query_reads(ctx: &QueryCtx, query: &Query) -> Result<(), Error> {
         | Query::KindedLinksOf { task, .. } => *task,
         Query::Tasks { .. }
         | Query::River { .. }
-        | Query::Lines { .. }
+        | Query::Candidates { .. }
         | Query::Involved { .. }
         | Query::NewestInStatus { .. }
         | Query::Numbered { .. }
@@ -58,13 +58,19 @@ pub(crate) fn query_reads(ctx: &QueryCtx, query: &Query) -> Result<(), Error> {
 
 pub(crate) fn reply_shown(ctx: &QueryCtx, reply: Reply) -> Result<Reply, Error> {
     Ok(match reply {
-        Reply::Tasks(listed) => Reply::Tasks(KEEPERS.only_shown(ctx, listed, |row| row.id.into())?),
-        Reply::Lines(lines) => Reply::Lines(KEEPERS.only_shown(ctx, lines, |line| line.id.into())?),
+        Reply::Tasks(listed) => Reply::Tasks(shown_of(ctx, listed)?),
         Reply::Waits(waits) => {
             Reply::Waits(KEEPERS.only_shown(ctx, waits, |(task, _)| (*task).into())?)
         }
         other => other,
     })
+}
+
+pub(crate) fn shown_of(
+    ctx: &QueryCtx,
+    listed: PageResponse<TaskRow>,
+) -> Result<PageResponse<TaskRow>, Error> {
+    KEEPERS.only_shown(ctx, listed, |row| row.id.into())
 }
 
 pub(crate) fn link_label(ctx: &QueryCtx, path: &[String]) -> Result<Option<String>, Error> {

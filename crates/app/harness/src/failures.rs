@@ -159,7 +159,9 @@ pub(crate) fn picked_up(ctx: &ExecCtx, thread: &mut ThreadRow) -> Result<(), Err
 }
 
 fn answered(ctx: &ExecCtx, thread: &ThreadRow) -> Result<bool, Error> {
-    if thread.last_input == 0 {
+    let its_last_turn_stands = thread.last_stop.is_some();
+    let nothing_to_answer = thread.last_input == 0 || its_last_turn_stands;
+    if nothing_to_answer {
         return Ok(true);
     }
     let since = Range::new(

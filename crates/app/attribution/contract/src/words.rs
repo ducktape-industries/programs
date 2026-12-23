@@ -3,6 +3,7 @@
 //! which hands them on to the one the notice concerns.
 use std::collections::BTreeMap;
 
+use abi::open::Open;
 use borsh::schema::{Declaration, Definition, Fields, add_definition};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use program::{Cause, Error, Origin, ProgramId, QueryCtx, unauthorized};
@@ -48,6 +49,27 @@ pub struct Worded {
     pub ends: Option<u64>,
     /// None where the program that reported it has nothing left to say of it.
     pub words: Option<NoticeWords>,
+}
+
+/// `Worded` for a reader no Set of this network brings along, such as a phone's app: what it does
+/// not know costs it that part alone.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Told {
+    pub notice: Open<Notice>,
+    pub stands: bool,
+    pub ends: Option<u64>,
+    pub words: Option<Open<NoticeWords>>,
+}
+
+impl From<Worded> for Told {
+    fn from(worded: Worded) -> Told {
+        Told {
+            notice: Open::from(worded.notice),
+            stands: worded.stands,
+            ends: worded.ends,
+            words: worded.words.map(Open::from),
+        }
+    }
 }
 
 /// A change as the program that reported it is asked its words. What it is made of stands in that

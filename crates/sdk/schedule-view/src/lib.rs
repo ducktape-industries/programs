@@ -202,9 +202,10 @@ pub async fn send(host: &Host, op: programs_contract::Op, way: Way) -> Result<Ro
             None => Ok(RoleVote::Applied),
         },
         Way::Vote => {
-            let voted = valset_contract::Op::Vote(vote(&op));
+            let motion = vote(&op);
+            let voted = valset_contract::Op::Vote(motion.clone());
             let sent = host.ask::<Submit<Valset>>(voted).await;
-            vote_view::submitted(host, sent).await
+            vote_view::submitted(host, motion, sent).await
         }
     }
 }
@@ -215,7 +216,11 @@ pub async fn send_as_one(
     votes: Vec<Motion>,
     beside: Vec<BulkStep>,
 ) -> Result<(), Undone> {
-    let told = changes.len() + votes.len();
+    let motions = changes
+        .iter()
+        .map(|(op, way)| (*way == Way::Vote).then(|| vote(op)))
+        .chain(votes.iter().cloned().map(Some))
+        .collect();
     let step = |target: &str, body| BulkStep {
         target: target.to_owned(),
         body,
@@ -236,5 +241,5 @@ pub async fn send_as_one(
         .collect();
     let sent = steps.len();
     let answer = host.ask::<OpBulk>(steps).await;
-    vote_view::bulked(host, answer, told, sent).await
+    vote_view::bulked(host, motions, sent, answer).await
 }

@@ -20,16 +20,16 @@ fn the_row_and_enactment_name_every_term_of_the_import() {
         },
         requested: 42,
     };
-    let pending = |terms| Pending {
-        motion: Motion::ImportProtocol(Box::new(terms)),
+    let asked = Op::Vote(Motion::ImportProtocol(Box::new(proposal.clone())));
+    let pending = |terms| Waiting {
+        motion: Open::of(&Motion::ImportProtocol(Box::new(terms))),
         voters: vec![OTHER.to_vec()],
     };
     let mut other = proposal.clone();
     other.founding.epoch_length = 10;
     let mut third = proposal.clone();
     third.history.read_responder.as_mut().unwrap().key[15] = 0xc1;
-    let first = pending(proposal);
-    let waiting = vec![first.clone(), pending(other), pending(third)];
+    let waiting = vec![pending(proposal), pending(other), pending(third)];
     for needed in [2, 3] {
         let mut cx = sheet(&THIS, needed, waiting.clone(), Vec::new());
         let title = texts_of(&cx, "nodes-motion-0")[0].clone();
@@ -47,6 +47,6 @@ fn the_row_and_enactment_name_every_term_of_the_import() {
             cx.simulate_click("nodes-confirm-yes");
             cx.run_until_parked();
         }
-        assert_eq!(submitted(&cx), [Op::Vote(first.motion.clone())]);
+        assert_eq!(submitted(&cx), std::slice::from_ref(&asked));
     }
 }

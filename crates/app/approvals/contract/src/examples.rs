@@ -58,6 +58,14 @@ pub(crate) fn waiting() -> Query {
     }
 }
 
+pub(crate) fn decided() -> Op {
+    Op::Decided {
+        role: "programs".into(),
+        op: vec![0],
+        refused: None,
+    }
+}
+
 pub(crate) fn asked() -> Query {
     Query::Asked {
         by: 21,

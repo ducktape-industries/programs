@@ -665,9 +665,12 @@ pub(crate) fn fold(ctx: &ExecCtx, height: u64) -> Result<(), Error> {
     }
     let before = stored(ctx)?;
     let mut after = before.clone();
+    let mut stopped = Vec::new();
     for (key, change) in due {
-        if let Change::Rename { to, .. } = &change {
-            RENAMED.put(ctx, &key, to);
+        match &change {
+            Change::Rename { to, .. } => RENAMED.put(ctx, &key, to),
+            Change::Remove(program) => stopped.push(program.clone()),
+            _ => {}
         }
         let landed = landed(ctx, &key, &change, &after)?;
         LANDED.put(ctx, &(newest_first(key.0), key.1.clone()), &landed);
@@ -676,7 +679,17 @@ pub(crate) fn fold(ctx: &ExecCtx, height: u64) -> Result<(), Error> {
     }
     write(ctx, &before, &after);
     FOLDED.put(ctx, &height);
+    for program in stopped {
+        tell_awaits(ctx, program);
+    }
     Ok(())
+}
+
+fn tell_awaits(ctx: &ExecCtx, program: ProgramId) {
+    if let Ok(awaits) = ctx.env().role(abi::role::AWAITS) {
+        let stopped = awaits_contract::Op::Stopped { program };
+        ctx.emit(awaits.clone(), &stopped, ::program::Reply::Wanted);
+    }
 }
 
 fn landed(ctx: &ExecCtx, at: &At, change: &Change, before: &Roster) -> Result<Landed, Error> {

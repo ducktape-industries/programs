@@ -547,8 +547,21 @@
               3,
               "Waiting",
               "Migrating__Waiting"
+            ],
+            [
+              4,
+              "Cancelled",
+              "Migrating__Cancelled"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Migrating__Cancelled",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -703,6 +716,11 @@
               19,
               "Hear",
               "Op__Hear"
+            ],
+            [
+              20,
+              "Stopped",
+              "Op__Stopped"
             ]
           ]
         }
@@ -970,6 +988,25 @@
               [
                 "unclaimed",
                 "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Stopped",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "id",
+                "u64"
+              ],
+              [
+                "assigned",
+                "u64"
               ]
             ]
           }
@@ -2003,10 +2040,6 @@
                 "OwnersOffer"
               ],
               [
-                "stopping/",
-                "()"
-              ],
-              [
                 "offered/",
                 "LabeledOwnersOffer"
               ],
@@ -2032,6 +2065,14 @@
               ],
               [
                 "ahead/",
+                "()"
+              ],
+              [
+                "stopping/",
+                "()"
+              ],
+              [
+                "stops/",
                 "()"
               ],
               [

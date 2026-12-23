@@ -15,6 +15,7 @@ const NOWHERE: &str = "No node yet, so this part of it is not running.";
 const NO_NODE: &str = "You own no node here. Whoever owns one can run it there.";
 const COMMANDS: &str =
     "It can run any command on the computer it is on, so it is never opened to everyone from here.";
+const UNNAMED: &str = "It asks for something this page is too old to name, so it is neither allowed nor run from here.";
 const ONLY_YOU: &str =
     "Only you may use it there. The validators' vote opens it to everyone on this network.";
 
@@ -36,6 +37,7 @@ pub fn asks_to(grant: Capability) -> &'static str {
         Capability::Shell => "Run any command as the person who opened the app there",
         Capability::Screen => "See the screen",
         Capability::Input => "Move the mouse and type",
+        Capability::Other(_) => "Do something this page is too old to name",
     }
 }
 
@@ -48,6 +50,15 @@ fn beyond<T: PartialEq>(held: &[T], whole: Vec<T>) -> impl Iterator<Item = T> {
 }
 
 impl Row {
+    pub fn unnamed(&self) -> Option<&'static str> {
+        let kept = self.kept.clone().unwrap_or_default().grants;
+        let whole = self.completed();
+        let grants: Vec<Capability> =
+            beyond(&kept, whole.kept.unwrap_or_default().grants).collect();
+        let optional: Vec<Capability> = beyond(&self.optional, whole.optional).collect();
+        unnamed(&grants, &optional).then_some(UNNAMED)
+    }
+
     pub fn asks(&self) -> Vec<String> {
         let kept = self.kept.clone().unwrap_or_default();
         let whole = self.completed();
@@ -93,15 +104,27 @@ fn runs_on(hosted: &Hosted) -> String {
     }
 }
 
-fn startable(hosted: &Hosted) -> bool {
-    !hosted.asks.contains(&Capability::Shell)
+fn unnamed(asks: &[Capability], optional: &[Capability]) -> bool {
+    let mut asked = asks.iter().chain(optional);
+    asked.any(|grant| matches!(grant, Capability::Other(_)))
+}
+
+pub(crate) fn never_run(hosted: &Hosted) -> Option<&'static str> {
+    match (
+        unnamed(&hosted.asks, &hosted.optional),
+        hosted.asks.contains(&Capability::Shell),
+    ) {
+        (true, _) => Some(UNNAMED),
+        (false, true) => Some(COMMANDS),
+        (false, false) => None,
+    }
 }
 
 fn unstarted(hosted: &Hosted) -> Option<&'static str> {
     let runs_on_mine = hosted.mine.iter().any(|node| node.slot.is_some());
-    match (startable(hosted), hosted.mine.is_empty()) {
-        (false, _) if !runs_on_mine => Some(COMMANDS),
-        (true, true) => Some(NO_NODE),
+    match (never_run(hosted), hosted.mine.is_empty()) {
+        (Some(why), _) if !runs_on_mine => Some(why),
+        (None, true) => Some(NO_NODE),
         _ => None,
     }
 }
@@ -144,12 +167,12 @@ pub fn section<V: 'static>(
         .child(design::quiet(LEAD, theme))
         .children(asks.chain(optional).map(|words| asked(words, ladder)));
     if !shown.running {
-        let later = match startable(hosted) {
-            true => format!(
+        let later = match never_run(hosted) {
+            None => format!(
                 "Once {} runs here, you choose the node it runs on.",
                 shown.title
             ),
-            false => COMMANDS.to_owned(),
+            Some(why) => why.to_owned(),
         };
         return section.child(design::quiet(later, theme));
     }
@@ -160,7 +183,7 @@ pub fn section<V: 'static>(
         return section.children(problem);
     }
     let section = section.child(design::fact("Runs on", runs_on(hosted), ladder, theme));
-    let offered = |node: &&Mine| node.slot.is_some() || startable(hosted);
+    let offered = |node: &&Mine| node.slot.is_some() || never_run(hosted).is_none();
     let nodes: Vec<Div> = (hosted.mine.iter())
         .filter(offered)
         .map(|node| node_row(node, shown, ladder, theme, cx, press))

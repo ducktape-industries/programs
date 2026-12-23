@@ -1,16 +1,21 @@
 //! The decisions compute's placed code makes apart from the host: a phase's line, a kept run in the
-//! chain's words, a snapshot id read from a run's body, what becomes of a run a load left, and a
-//! run's body read as the steps its halo runs.
-use abi::role::halo::{self, Content, KeptAs, LineUse, Phase, RunOutcome};
-use compute::{Offer, Outcome};
-use program::BlobId;
+//! chain's words, what becomes of a run a load left, a run's body read as the steps its halo runs,
+//! and a run against a fake host once compute ended it.
+use std::cell::Cell;
+use std::rc::Rc;
+
+use abi::role::halo::{self, Content, KeptAs, LineUse, Phase, ProcessAsk, RunOutcome};
+use compute::{Body, Call, Offer, Op, Outcome};
+use program::awaiting::{Step, resume, start};
+use program::{BlobId, Called, Error, MockHost, code};
 use serde_json::json;
+use store::{Map, Set};
 
-use crate::RESTARTED;
-use crate::inputs::blob_of;
-use crate::ran::{Left, cancelled, kept_of, left, line, put_here, stopping_followed};
-use crate::steps::{self, GIT_LINE, LENT, OUTPUT, Workload, kept_at, output_at};
+use crate::ran::{Left, STOPS_FOLLOWED, kept_of, left, line, put_here, stops, stops_followed};
+use crate::steps::{self, GIT_LINE, LENT, OUTPUT, Workload, output_at};
+use crate::{ComputeHalo, RESTARTED};
 
+mod placed;
 mod sources;
 mod times;
 
@@ -71,36 +76,26 @@ fn what_a_node_put_for_a_run_is_every_kept_chunk_and_output_once() {
 }
 
 #[test]
-fn a_snapshot_id_reads_as_hex_or_as_its_variant() {
-    let hex = "ab".repeat(32);
-    assert_eq!(blob_of(&json!(hex)).unwrap(), BlobId::Sha256([0xab; 32]));
-    assert_eq!(
-        blob_of(&json!({ "sha256": hex })).unwrap(),
-        BlobId::Sha256([0xab; 32])
-    );
-    assert!(blob_of(&json!("ab")).is_err());
-    assert!(blob_of(&json!({ "md5": hex })).is_err());
-}
-
-#[test]
-fn a_cancel_is_heard_as_its_row_comes_and_not_as_it_goes() {
-    let key = |id: u64| compute::STOPPING.key(&id);
-    let followed = stopping_followed("compute");
+fn a_stop_is_heard_as_its_row_comes_or_stands_and_not_as_it_goes() {
+    let key = |id: u64| compute::STOPS.key(&(NODE.to_vec(), id, 9u64));
+    let followed = stops_followed("compute", &NODE);
     assert!(key(1).starts_with(&followed.prefixes[0]));
-    let changed = halo::Event::Changed {
-        id: followed.id,
+    let changed = |id| halo::Event::Changed {
+        id,
         since: 1,
         height: 2,
         writes: vec![(key(4), Some(Vec::new())), (key(5), None)],
     };
-    assert_eq!(cancelled(&changed).unwrap(), Some(vec![4]));
-    let assigned = halo::Event::Changed {
-        id: halo_queue::FOLLOWED,
-        since: 1,
-        height: 2,
-        writes: Vec::new(),
+    assert_eq!(stops(&changed(followed.id)).unwrap(), Some(vec![(4, 9)]));
+    assert_eq!(stops(&changed(halo_queue::FOLLOWED)).unwrap(), None);
+    let seeded = halo::Event::Seeded {
+        id: followed.id,
+        since: 10,
+        height: 10,
+        entries: vec![(key(4), Vec::new())],
+        after: halo::Seeding::Load,
     };
-    assert_eq!(cancelled(&assigned).unwrap(), None);
+    assert_eq!(stops(&seeded).unwrap(), Some(vec![(4, 9)]));
 }
 
 #[test]
@@ -127,11 +122,12 @@ fn offer() -> Offer {
 }
 
 fn read(body: serde_json::Value) -> Result<Workload, String> {
-    Workload::read(&body)
+    let body = Body::read(body.to_string().as_bytes())?;
+    Workload::read(body)
 }
 
 #[test]
-fn a_body_reads_as_places_a_fetch_per_forge_input_what_was_kept_its_command_and_a_pack_step() {
+fn a_body_reads_as_places_a_fetch_per_forge_input_what_was_kept_and_its_command() {
     let chunk = "ab".repeat(32);
     let body = json!({
         "command": ["cargo", "test"],
@@ -141,7 +137,7 @@ fn a_body_reads_as_places_a_fetch_per_forge_input_what_was_kept_its_command_and_
         "cache": {"line": "core", "writes": false},
         "inputs": [
             {"path": "core", "forge": {"repo": "core", "commit": COMMIT, "depth": 1,
-                "target": {"branch": "main", "commit": BASE}, "pack": [{"sha256": chunk}]}},
+                "target": {"branch": "main", "commit": BASE}}},
             {"path": "./notes/a.md", "chunks": [{"sha256": chunk}]},
         ],
         "keep": {"outputs": "blobs"},
@@ -164,21 +160,12 @@ fn a_body_reads_as_places_a_fetch_per_forge_input_what_was_kept_its_command_and_
         .iter()
         .map(|place| place.path.as_str())
         .collect();
-    assert_eq!(places, ["handed/0.pack", "work/notes/a.md"]);
-    assert!(matches!(steps.places[1].content, Content::Chunks(_)));
-    let [fetch, times, sources, main, pack] = &steps.steps[..] else {
+    assert_eq!(places, ["work/notes/a.md"]);
+    assert!(matches!(steps.places[0].content, Content::Chunks(_)));
+    let [fetch, times, sources, main] = &steps.steps[..] else {
         panic!("{:?}", steps.steps);
     };
-    let tail = [
-        "work/core",
-        COMMIT,
-        "1",
-        "git/core.git",
-        "handed/0.pack",
-        "main",
-        BASE,
-        "",
-    ];
+    let tail = ["work/core", COMMIT, "1", "git/core.git", "main", BASE, ""];
     assert_eq!(&fetch.argv[..2], ["sh", "-c"]);
     assert_eq!(&fetch.argv[4..], tail);
     let link = "duck://${DUCKTAPE_NETWORK}/@ducktape-industries/forge/core";
@@ -218,11 +205,7 @@ fn a_body_reads_as_places_a_fetch_per_forge_input_what_was_kept_its_command_and_
         ("CACHE", "${TREE}/cache"),
     ];
     assert_eq!(env, set);
-    assert!(
-        pack.lines.is_empty(),
-        "no step but a fetch sees the git line"
-    );
-    for step in [fetch, times, sources, main, pack] {
+    for step in [fetch, times, sources, main] {
         assert_eq!(step.lend, [LENT]);
     }
     let keep: Vec<(&str, &KeptAs)> = (steps.keep.iter())
@@ -231,7 +214,7 @@ fn a_body_reads_as_places_a_fetch_per_forge_input_what_was_kept_its_command_and_
     let blobs = KeptAs::Blobs {
         kind: OUTPUT.into(),
     };
-    assert_eq!(keep, [("out", &blobs), ("packs", &KeptAs::Files)]);
+    assert_eq!(keep, [("out", &blobs)]);
     assert_eq!(
         (steps.read, steps.connect),
         (vec!["/usr".to_owned()], Some(vec![443]))
@@ -244,7 +227,7 @@ fn a_run_with_no_cache_writes_its_requesters_own_line_and_one_with_no_forge_inpu
     let steps = steps::steps("1-1".into(), &run, 12, &offer()).unwrap();
     let names: Vec<&str> = steps.lines.iter().map(|line| line.name.as_str()).collect();
     assert_eq!(names, ["12"]);
-    let [given, main, kept, _pack] = &steps.steps[..] else {
+    let [given, main, kept] = &steps.steps[..] else {
         panic!("{:?}", steps.steps);
     };
     for step in [given, main, kept] {
@@ -303,75 +286,255 @@ fn keep_outputs_reads_as_files_or_blobs_of_a_kind() {
 }
 
 #[test]
-fn a_steps_runs_kept_paths_land_under_its_keep_and_its_packs_where_compute_keeps_packs() {
-    assert_eq!(kept_at("/shared/j/r1/", "log", true), "/shared/j/r1/log");
-    assert_eq!(
-        kept_at("/shared/j/r1", "out/a/b", true),
-        "/shared/j/r1/out/a/b"
-    );
-    let pack = format!("packs/core/{COMMIT}.pack");
-    assert_eq!(
-        kept_at("/shared/j/r1", &pack, true),
-        format!("{}/core/{COMMIT}.pack", compute::PACKS)
-    );
-    assert_eq!(
-        kept_at("/shared/j/r1", "packs/core/x.pack", true),
-        "/shared/j/r1/packs/core/x.pack"
-    );
-    assert_eq!(output_at("out/app.tar.gz"), "app.tar.gz");
-}
-
-fn kept_run(outcome: RunOutcome, paths: &[&str]) -> halo::KeptFiles {
-    let file = |path: &&str| halo::KeptFile {
-        path: (*path).into(),
+fn everything_a_run_keeps_lands_under_the_folder_its_asker_named() {
+    let left = ["log", "out/a", "out/commits", "packs/core/x.pack"];
+    let file = |path: &str| halo::KeptFile {
+        path: path.into(),
         size: 1,
         chunks: Vec::new(),
         exec: false,
     };
-    halo::KeptFiles {
-        outcome,
-        exit_code: None,
+    let kept = halo::KeptFiles {
+        outcome: RunOutcome::Passed,
+        exit_code: Some(0),
         line: String::new(),
         tail: String::new(),
-        files: paths.iter().map(file).collect(),
+        files: left.map(file).to_vec(),
         outputs: Vec::new(),
         unpacked: Vec::new(),
+    };
+    for file in kept_of(kept, "/shared/j/r1/").files {
+        assert!(compute::within("/shared/j/r1", &file.path), "{}", file.path);
+    }
+    assert_eq!(output_at("out/app.tar.gz"), "app.tar.gz");
+}
+
+const NODE: [u8; 32] = [3; 32];
+
+const CALLS: Map<u64, (Call, u64)> = Map::new("queue/call/");
+const ASSIGNED: Set<(Vec<u8>, u64)> = Set::new("queue/assigned/");
+
+fn call() -> Call {
+    let run = compute::Run {
+        account: 7,
+        body: Vec::new(),
+        want: compute::Want::default(),
+        every: 1_000,
+        keep: "/shared/x".into(),
+    };
+    Call {
+        id: 4,
+        node: NODE.to_vec(),
+        requester: "caller".into(),
+        ask: abi::encode(&run),
+        delivery: compute::Delivery::Events {
+            deliver: Vec::new(),
+        },
+        assigned: 9,
     }
 }
 
-#[test]
-fn only_a_passed_run_whose_pack_step_ran_last_writes_where_compute_keeps_packs() {
-    let pack = format!("packs/core/{COMMIT}.pack");
-    let kept = |outcome| {
-        let read = kept_of(kept_run(outcome, &["out/a", pack.as_str()]), "/shared/k");
-        read.files
-            .into_iter()
-            .map(|file| file.path)
-            .collect::<Vec<_>>()
-    };
-    let shared = format!("{}/core/{COMMIT}.pack", compute::PACKS);
-    assert_eq!(
-        kept(RunOutcome::Passed),
-        ["/shared/k/out/a".to_owned(), shared]
-    );
-    let own = format!("/shared/k/{pack}");
-    for outcome in [
-        RunOutcome::Failed,
-        RunOutcome::Errored,
-        RunOutcome::Cancelled,
-    ] {
-        assert_eq!(kept(outcome), ["/shared/k/out/a".to_owned(), own.clone()]);
+fn stop() -> Vec<u8> {
+    compute::STOPS.key(&(NODE.to_vec(), 4u64, 9u64))
+}
+
+struct Node {
+    waits: Vec<halo::Waited>,
+    ends_at_wait: Option<usize>,
+    refuses: Option<&'static str>,
+    held: Rc<Cell<bool>>,
+    waited: usize,
+    stopped: usize,
+    landed: usize,
+    said: Vec<Op>,
+    taken: Vec<BlobId>,
+}
+
+impl Node {
+    fn running(waits: Vec<halo::Waited>) -> Node {
+        Node {
+            waits,
+            ends_at_wait: None,
+            refuses: None,
+            held: Rc::new(Cell::new(true)),
+            waited: 0,
+            stopped: 0,
+            landed: 0,
+            said: Vec::new(),
+            taken: Vec::new(),
+        }
     }
-    let script = steps::steps(
-        "1-1".into(),
-        &read(json!({"command": ["true"]})).unwrap(),
-        1,
-        &offer(),
-    )
-    .unwrap();
-    let packing = &script.steps.last().unwrap().argv[2];
-    assert!(
-        packing.starts_with("rm -rf packs && mkdir packs\n"),
-        "the pack step keeps nothing the command left in packs: {packing}"
-    );
+
+    fn processed(&mut self, ask: ProcessAsk) -> Vec<u8> {
+        match ask {
+            ProcessAsk::Held { .. } => abi::encode(&Some(halo::Started {
+                id: 1,
+                pid: 0,
+                log: None,
+            })),
+            ProcessAsk::NextFiles { .. } => {
+                self.waited += 1;
+                if self.ends_at_wait == Some(self.waited) {
+                    self.held.set(false);
+                }
+                abi::encode(&self.waits.remove(0))
+            }
+            ProcessAsk::Stop { .. } => {
+                self.stopped += 1;
+                abi::encode(&None::<halo::Stopped>)
+            }
+            other => panic!("{other:?}"),
+        }
+    }
+
+    fn answered(&mut self, call: &Called) -> Result<Vec<u8>, Error> {
+        match call.target.as_str() {
+            halo::PLACEMENT => Ok(abi::encode(&halo::Placement {
+                id: 1,
+                node: NODE.to_vec(),
+                program: compute::PROGRAM.into(),
+                code: BlobId::Sha256([0; 32]),
+                grants: Vec::new(),
+                folder: None,
+                by: 0,
+                since: 0,
+            })),
+            halo::PROCESS => Ok(self.processed(abi::decode(&call.payload).unwrap())),
+            halo::LAND => {
+                self.landed += 1;
+                match self.refuses {
+                    Some(why) => Err(Error::new(code::INVALID_INPUT, why)),
+                    None => Ok(Vec::new()),
+                }
+            }
+            halo::SUBMIT => {
+                let (to, op): (String, Vec<u8>) = abi::decode(&call.payload).unwrap();
+                if to == compute::PROGRAM {
+                    self.said.push(abi::decode(&op).unwrap());
+                    return Ok(Vec::new());
+                }
+                let blob::contract::Op::Taken { blobs } = abi::decode(&op).unwrap() else {
+                    panic!("a run ends its custody of what it put");
+                };
+                self.taken.extend(blobs);
+                Ok(Vec::new())
+            }
+            other => panic!("compute asked {other}"),
+        }
+    }
+
+    fn adopts(&mut self) -> Result<(), Error> {
+        self.hears(&halo::Event::Seeded {
+            id: halo_queue::FOLLOWED,
+            since: 10,
+            height: 10,
+            entries: vec![(ASSIGNED.key(&(NODE.to_vec(), 4u64)), Vec::new())],
+            after: halo::Seeding::Load,
+        })
+    }
+
+    fn is_asked_to_stop(&mut self) -> Result<(), Error> {
+        self.held.set(false);
+        self.hears(&halo::Event::Changed {
+            id: STOPS_FOLLOWED,
+            since: 10,
+            height: 11,
+            writes: vec![(stop(), Some(Vec::new()))],
+        })
+    }
+
+    fn hears(&mut self, event: &halo::Event) -> Result<(), Error> {
+        let host = MockHost::default();
+        let held = self.held.clone();
+        let rows = Box::new(move |_, asked: &[u8]| {
+            let asked: abi::Scan = abi::decode(asked).unwrap();
+            let row = match (held.get(), asked.lo) {
+                (true, key) if key == CALLS.key(&4u64) => Some(halo::Row {
+                    key,
+                    value: abi::encode(&(call(), 1u64)),
+                }),
+                (false, key) if key == stop() => Some(halo::Row {
+                    key,
+                    value: Vec::new(),
+                }),
+                _ => None,
+            };
+            let rows = row.into_iter().collect();
+            Ok(abi::encode(&halo::Rows { rows, next: None }))
+        });
+        host.borrow_mut()
+            .siblings
+            .insert(compute::PROGRAM.into(), rows);
+        let env = || MockHost::env(compute::PROGRAM);
+        let mut step = start::<ComputeHalo>(host.exec(env()), &abi::encode(event));
+        loop {
+            let parked = match step {
+                Step::Done(done) => return done,
+                Step::Parked(parked) => parked,
+            };
+            let calls = host.take_calls();
+            let [asked] = calls.as_slice() else {
+                panic!("{calls:?}");
+            };
+            let answer = self.answered(asked);
+            step = resume(parked, env(), asked.ticket, answer);
+        }
+    }
+}
+
+fn kept() -> halo::Waited {
+    let log = halo::KeptFile {
+        path: "log".into(),
+        size: 3,
+        chunks: vec![BlobId::Sha256([5; 32])],
+        exec: false,
+    };
+    halo::Waited::KeptFiles(halo::KeptFiles {
+        outcome: RunOutcome::Passed,
+        exit_code: Some(0),
+        line: "exit code 0".into(),
+        tail: String::new(),
+        files: vec![log],
+        outputs: Vec::new(),
+        unpacked: Vec::new(),
+    })
+}
+
+#[test]
+fn a_run_cancelled_while_its_node_waits_on_it_is_stopped_and_says_and_keeps_nothing_after() {
+    let mut node = Node::running(vec![
+        halo::Waited::Phase(Phase::Running),
+        halo::Waited::Phase(Phase::Keeping),
+        kept(),
+    ]);
+    node.ends_at_wait = Some(2);
+    node.adopts().unwrap();
+    assert_eq!(node.stopped, 1);
+    assert_eq!(node.said.len(), 1, "what it said before the end");
+    assert_eq!(node.landed, 0);
+    assert_eq!(node.taken, [BlobId::Sha256([5; 32])]);
+}
+
+#[test]
+fn a_run_cancelled_while_its_node_was_away_is_stopped_when_the_node_hears_the_row() {
+    let mut node = Node::running(vec![halo::Waited::Phase(Phase::Running), kept()]);
+    node.is_asked_to_stop().unwrap();
+    assert_eq!(node.stopped, 1);
+    assert!(node.said.is_empty());
+    assert_eq!(node.landed, 1, "it tells compute the run is stopped");
+    assert_eq!(node.taken, [BlobId::Sha256([5; 32])]);
+}
+
+#[test]
+fn a_run_whose_kept_files_compute_refuses_ends_saying_why_and_its_custody_ends() {
+    let mut node = Node::running(vec![kept()]);
+    node.refuses = Some("files takes no such path");
+    node.adopts().unwrap();
+    assert_eq!(node.taken, [BlobId::Sha256([5; 32])]);
+    let [Op::Events(said), Op::End { id: 4, .. }] = &node.said[..] else {
+        panic!("{:?}", node.said);
+    };
+    let said = String::from_utf8(said[0].data.clone()).unwrap();
+    assert!(said.starts_with("event: refused"), "{said}");
+    assert!(said.contains("files takes no such path"), "{said}");
 }

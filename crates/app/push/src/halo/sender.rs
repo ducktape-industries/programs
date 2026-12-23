@@ -213,7 +213,7 @@ pub(super) async fn seated(ctx: &Ctx) -> Result<(), Error> {
 async fn sending(ctx: &Ctx) -> Result<Option<(Routed, Authority)>, Error> {
     let me = node(ctx).await?;
     let route = match query(ctx, Query::Routed).await? {
-        Reply::Routed(route) => route,
+        Reply::Routed(route) => route.and_then(|route| route.read()),
         _ => return Err(wrong_state("push answered Routed with another reply")),
     };
     let grant = match query(ctx, Query::Outbound).await? {
@@ -310,7 +310,7 @@ async fn wakes(
         });
         let ask = SecretAsk::Seal {
             to: enrolled.letters.key.to_vec(),
-            plain: abi::encode(&letter),
+            plain: letter.written(),
         };
         secret::<Vec<u8>>(ctx, ask).await
     });

@@ -7,8 +7,12 @@ license.workspace = true
 [dependencies]
 programs-contract = { path = "../programs/contract" }
 awaits-contract = { path = "contract" }
+scheduler-contract = { path = "../scheduler/contract" }
 abi = { workspace = true }
 borsh = { workspace = true }
 describe = { path = "../../sdk/describe" }
 program = { path = "../../sdk/program" }
 store = { path = "../../sdk/store" }
+
+[dev-dependencies]
+scheduler = { path = "../scheduler" }

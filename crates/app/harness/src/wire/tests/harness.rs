@@ -24,13 +24,38 @@ pub(crate) fn adapted(fixture: &str) -> Vec<Vec<u8>> {
         .collect()
 }
 
-fn read_through_the_adapter(fixture: &str) -> Answered {
+fn told(events: &[Vec<u8>]) -> Partial {
     let mut partial = Partial::new(Wire::Harness);
-    for (seq, data) in adapted(fixture).iter().enumerate() {
+    for (seq, data) in events.iter().enumerate() {
         partial.next_seq = seq as u64 + 1;
         fold(&mut partial, data);
     }
-    folded(partial)
+    partial
+}
+
+fn read_through_the_adapter(fixture: &str) -> Answered {
+    folded(told(&adapted(fixture)))
+}
+
+#[test]
+fn an_event_and_a_block_added_later_are_left_out_and_the_turn_the_provider_charged_is_kept() {
+    let later = |event: Value| format!("data: {event}\n\n").into_bytes();
+    let known = adapted(TEXT);
+    let mut grown = known.clone();
+    let reply = grown.len() - 1;
+    let block = json!({ "block": { "index": 9, "block": { "kind": "chart", "points": [1] } } });
+    let delta = json!({ "delta": { "index": 9, "text": "2" } });
+    let end = json!({ "end": { "index": 9 } });
+    grown.splice(reply..reply, [block, delta, end].map(later));
+    grown.insert(2, later(json!({ "progress": { "share": 40 } })));
+    let forming = |events: &[Vec<u8>]| told(&events[..events.len() - 1]).said;
+    assert_eq!(forming(&grown), forming(&known));
+    let (Answered::Reply(read), Answered::Reply(own)) =
+        (folded(told(&grown)), folded(told(&known)))
+    else {
+        panic!("the harness wire reads a turn");
+    };
+    assert_eq!(read, own);
 }
 
 #[test]

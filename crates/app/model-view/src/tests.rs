@@ -158,6 +158,7 @@ fn holding(cx: &TestAppContext, accounts: Vec<AccountStatus>) {
             }
             model::Query::Owners => model::Reply::Owners(None),
             model::Query::Limits { .. } => model::Reply::Limits(page(Vec::new())),
+            model::Query::Unreached { .. } => model::Reply::Unreached(page(Vec::new())),
             model::Query::Ways { .. } => model::Reply::Ways(page(offered_ways())),
             model::Query::SignIn { way, state, .. } => {
                 model::Reply::SignIn(Some(opening(&way, &state)))
@@ -621,6 +622,22 @@ fn a_sign_in_pressed_through_catches_its_return_and_registers_what_the_node_made
             if name == "chatgpt-18-1" && sealed == &[1, 2, 3] && label == "Work ChatGPT")
     });
     assert!(registered, "{ops:?}");
+}
+
+#[test]
+fn a_key_being_typed_is_never_in_the_views_saved_state() {
+    let (mut cx, _) = seated(Vec::new());
+    tap(&mut cx, "accounts-add");
+    open_picker(&mut cx, "account-provider");
+    tap(&mut cx, "account-provider-openai");
+    tap(&mut cx, "account-way-openai-key");
+    cx.simulate_input("account-label", "Work OpenAI");
+    cx.simulate_input("account-key", "sk-live");
+    cx.run_until_parked();
+    let saved = cx.snapshot().expect("the view is saved");
+    let holds = |text: &[u8]| saved.windows(text.len()).any(|part| part == text);
+    assert!(holds(b"Work OpenAI"));
+    assert!(!holds(b"sk-live"));
 }
 
 #[test]

@@ -20,10 +20,14 @@ fn kind(kind: &Kind) -> Value {
         Kind::User => json!("user"),
         Kind::Program {
             manager,
-            category: Category::Agent,
+            category,
             standing,
             script,
         } => {
+            let what = match category {
+                Category::Agent => "an agent",
+                Category::Other(_) => "of a kind this build does not know",
+            };
             let standing = match standing {
                 Standing::Active => "active",
                 Standing::Suspended => "suspended",
@@ -34,7 +38,7 @@ fn kind(kind: &Kind) -> Value {
                 None => String::new(),
             };
             json!(format!(
-                "program account, an agent managed by account {manager}, {standing}{run}"
+                "program account, {what} managed by account {manager}, {standing}{run}"
             ))
         }
         Kind::System(program) => json!(format!("system account of program {program}")),

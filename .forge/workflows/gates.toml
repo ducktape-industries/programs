@@ -15,7 +15,7 @@ name = "gates"
 
 [[jobs]]
 id = "harness"
-runs-on = ["pods"]
+runs-on = ["check"]
 image = "rust-1.96.1"
 steps = ["""
 target-used cargo test --locked --no-fail-fast -p harness
@@ -24,7 +24,7 @@ target-used sweep
 
 [[jobs]]
 id = "wasm"
-runs-on = ["pods"]
+runs-on = ["check"]
 image = "rust-1.96.1"
 steps = ["""
 git config --global --add safe.directory '*'
@@ -35,7 +35,7 @@ target-used sweep
 
 [[jobs]]
 id = "guide"
-runs-on = ["pods"]
+runs-on = ["check"]
 image = "rust-1.96.1"
 steps = ["""
 git config --global --add safe.directory '*'

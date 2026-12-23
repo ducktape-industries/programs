@@ -11,7 +11,7 @@ use notifications_contract::{
     Actor, Change, Object, Reason, Relation, Report, Strength, Words, WordsAsk, for_the_seat,
 };
 
-use crate::state::{ANSWERED, APPROVALS, ASKED, CHOICES, MOVED, NEXT, WAITING};
+use crate::state::{ANSWERED, APPROVALS, ASKED, CHOICES, MOVED, NEXT, VOTES, WAITING};
 use crate::{
     APPROVE, AccountNumber, Answer, Answered, AnsweredRequest, Approval, DECLINE, LinkAction,
     LinkOp, LinkStatus, OBJECT, Op, PageRequest, PageResponse, Preview, ProgramId, ProgramOp,
@@ -64,6 +64,7 @@ pub(crate) fn ask(
     if let Some(held) = choice {
         CHOICES.put(ctx, &held, &n);
     }
+    wait_for_the_vote(ctx, &approval);
     keep(ctx, &approval, asker)?;
     ctx.set_return_data(abi::encode(&n));
     Ok(())
@@ -76,12 +77,12 @@ pub(crate) fn approve(n: u64) -> Result<(), Error> {
 }
 
 pub(crate) fn ran(ctx: &ExecCtx, n: u64) -> Result<(), Error> {
-    let (mut approval, signer) = open_to_answer(ctx, n)?;
+    let (mut approval, signer) = open_to_answer(ctx, n, &Answered::Ran)?;
     answer(ctx, &mut approval, signer, Answered::Ran)
 }
 
 pub(crate) fn decline(ctx: &ExecCtx, n: u64) -> Result<(), Error> {
-    let (mut approval, signer) = open_to_answer(ctx, n)?;
+    let (mut approval, signer) = open_to_answer(ctx, n, &Answered::Declined)?;
     answer(ctx, &mut approval, signer, Answered::Declined)
 }
 
@@ -102,6 +103,7 @@ pub(crate) fn withdraw(ctx: &ExecCtx, n: u64) -> Result<(), Error> {
     }
     approval.state = State::Withdrawn;
     stop_waiting(ctx, &approval);
+    forget_the_vote(ctx, &approval);
     keep(ctx, &approval, sender)
 }
 
@@ -136,9 +138,87 @@ pub(crate) fn withdraw_choice(ctx: &ExecCtx, key: String) -> Result<(), Error> {
     keep(ctx, &approval, ctx.sender_account()?)
 }
 
+pub(crate) fn decided(
+    ctx: &ExecCtx,
+    role: String,
+    op: Vec<u8>,
+    refused: Option<String>,
+) -> Result<(), Error> {
+    let from_the_validators = ctx.sent_by_program(ctx.env().role(abi::role::VALIDATORS)?)?;
+    let from_itself = ctx.sent_by_program(&ctx.env().program)?;
+    let may_say_so = from_the_validators || from_itself;
+    if !may_say_so {
+        return Err(unauthorized(
+            "only the program that counts the validators' votes says one passed",
+        ));
+    }
+    let target = Target::Vote { role, op };
+    let open = VOTES.range_of(ctx, &vote_key(ctx, &target), &PageRequest::default())?;
+    let actor = ctx.sender_account()?;
+    for (_, n) in &open.items {
+        let mut approval = found(ctx, *n)?;
+        approval.state = State::Decided {
+            refused: refused.clone(),
+        };
+        stop_waiting(ctx, &approval);
+        forget_the_vote(ctx, &approval);
+        keep(ctx, &approval, actor)?;
+    }
+    match (open.next, target) {
+        (Some(_), Target::Vote { role, op }) => {
+            decide_the_rest(ctx, Op::Decided { role, op, refused })
+        }
+        _ => Ok(()),
+    }
+}
+
+fn decide_the_rest(ctx: &ExecCtx, rest: Op) -> Result<(), Error> {
+    let scheduler = ctx.env().role(abi::role::SCHEDULER)?.clone();
+    let next = scheduler_contract::Op::Schedule {
+        height: ctx.env().height.saturating_add(1),
+        target: ctx.env().program.clone(),
+        payload: abi::encode(&rest),
+    };
+    ctx.emit(scheduler, &next, ::program::Reply::None);
+    Ok(())
+}
+
+fn vote_key(ctx: &QueryCtx, target: &Target) -> Vec<u8> {
+    ctx.sha256(abi::encode(target)).to_vec()
+}
+
+fn wait_for_the_vote(ctx: &ExecCtx, approval: &Approval) {
+    if let Target::Vote { .. } = &approval.target {
+        VOTES.insert(ctx, &(vote_key(ctx, &approval.target), approval.n));
+    }
+}
+
+fn forget_the_vote(ctx: &ExecCtx, approval: &Approval) {
+    if let Target::Vote { .. } = &approval.target {
+        VOTES.remove(ctx, &(vote_key(ctx, &approval.target), approval.n));
+    }
+}
+
+pub(crate) fn renamed(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> {
+    let from = ProgramId::from(from);
+    for ((program, key), n) in CHOICES.scan(ctx, CHOICES.prefix_of(&from))? {
+        let mut approval = found(ctx, n)?;
+        if let Target::Choice { program, .. } = &mut approval.target {
+            *program = to.into();
+        }
+        APPROVALS.put(ctx, &n, &approval);
+        CHOICES.remove(ctx, &(program, key.clone()));
+        CHOICES.put(ctx, &(to.into(), key), &n);
+    }
+    Ok(())
+}
+
 pub(crate) fn index_history(ctx: &ExecCtx, page: &PageRequest) -> Result<(), Error> {
     let walked = APPROVALS.range(ctx, page)?;
     for (n, approval) in &walked.items {
+        if approval.state == State::Open {
+            wait_for_the_vote(ctx, approval);
+        }
         for answer in &approval.answers {
             ANSWERED.insert(ctx, &newest_answer_first(answer.by, answer.height, *n));
         }
@@ -246,6 +326,8 @@ fn ended(approval: &Approval) -> Option<LinkStatus> {
     match (&approval.state, &approval.target, last) {
         (State::Open, _, _) => None,
         (State::Withdrawn, _, _) => status("Withdrawn", Tone::Quiet),
+        (State::Decided { refused: None }, _, _) => status("Passed", Tone::Good),
+        (State::Decided { refused: Some(_) }, _, _) => status("Refused", Tone::Danger),
         (State::Closed, Target::Vote { .. }, _) => status("Answered", Tone::Quiet),
         (State::Closed, _, Some(Answered::Declined)) => status("Declined", Tone::Danger),
         (State::Closed, _, _) => status("Approved", Tone::Good),
@@ -281,6 +363,9 @@ pub(crate) fn actions(
     };
     let as_a_signer = match may_answer(&approval, reader) {
         true => match &approval.target {
+            Target::Choice { program, .. } if ctx.root(program.clone()).is_none() => {
+                vec![action("Decline", vec![here(Op::Decline { n })])]
+            }
             Target::Choice {
                 program,
                 approve,
@@ -348,10 +433,22 @@ fn may_answer(approval: &Approval, account: AccountNumber) -> bool {
     asked && !answered
 }
 
-fn open_to_answer(ctx: &ExecCtx, n: u64) -> Result<(Approval, AccountNumber), Error> {
+fn still_takes(state: &State, answered: &Answered) -> bool {
+    match state {
+        State::Open => true,
+        State::Decided { .. } => *answered == Answered::Ran,
+        State::Closed | State::Withdrawn => false,
+    }
+}
+
+fn open_to_answer(
+    ctx: &ExecCtx,
+    n: u64,
+    answered: &Answered,
+) -> Result<(Approval, AccountNumber), Error> {
     let approval = found(ctx, n)?;
     let signer = ctx.sender_account()?;
-    if approval.state != State::Open {
+    if !still_takes(&approval.state, answered) {
         return Err(wrong_state(format!(
             "request {n} is {:?}: it takes no answer",
             approval.state
@@ -362,12 +459,27 @@ fn open_to_answer(ctx: &ExecCtx, n: u64) -> Result<(Approval, AccountNumber), Er
             "account {signer} is no signer of request {n} still to answer it"
         )));
     }
-    if let Target::Choice { program, .. } = &approval.target {
+    if let Some(program) = settled_by(ctx, &approval.target, answered) {
         return Err(invalid(format!(
             "request {n} is a choice {program} settles once its approve or decline op applies"
         )));
     }
     Ok((approval, signer))
+}
+
+fn settled_by<'a>(
+    ctx: &QueryCtx,
+    target: &'a Target,
+    answered: &Answered,
+) -> Option<&'a ProgramId> {
+    let Target::Choice { program, .. } = target else {
+        return None;
+    };
+    let nobody_settles_it = ctx.root(program.clone()).is_none();
+    match (answered, nobody_settles_it) {
+        (Answered::Declined, true) => None,
+        _ => Some(program),
+    }
 }
 
 fn choice_key(ctx: &ExecCtx, target: &Target) -> Result<Option<(ProgramId, String)>, Error> {
@@ -432,11 +544,12 @@ fn answer(
     });
     ANSWERED.insert(ctx, &newest_answer_first(by, height, approval.n));
     let every_signer_answered = approval.answers.len() == approval.signers.len();
-    let closes = match approval.target {
-        Target::Op { .. } => true,
-        Target::Ops(_) => true,
-        Target::Choice { .. } => true,
-        Target::Vote { .. } => every_signer_answered,
+    let closes = match (&approval.state, &approval.target) {
+        (State::Decided { .. }, _) => false,
+        (_, Target::Op { .. }) => true,
+        (_, Target::Ops(_)) => true,
+        (_, Target::Choice { .. }) => true,
+        (_, Target::Vote { .. }) => every_signer_answered,
     };
     match closes {
         true => {
@@ -487,6 +600,7 @@ fn stop_waiting(ctx: &ExecCtx, approval: &Approval) {
 }
 
 fn keep(ctx: &ExecCtx, approval: &Approval, actor: AccountNumber) -> Result<(), Error> {
+    let before = APPROVALS.get(ctx, &approval.n)?;
     APPROVALS.put(ctx, &approval.n, approval);
     MOVED.put(ctx, &approval.n, &ctx.env().time);
     let Some(seat) = notifications_contract::seated(ctx.env()) else {
@@ -494,26 +608,51 @@ fn keep(ctx: &ExecCtx, approval: &Approval, actor: AccountNumber) -> Result<(), 
     };
     let actor = Actor::Account(actor);
     let made = Strength::of_act_by(&actor, true);
-    let told = relations(ctx, approval).into_iter();
-    let report = Report {
-        object: Object::new(OBJECT, approval.n.to_string())?,
-        revision: revision(approval),
-        actor,
-        relations: told.map(|related| related.noted(Some(made))).collect(),
+    let object = Object::new(OBJECT, approval.n.to_string())?;
+    let report = |revision: u64, told: Vec<Relation>| Report {
+        object: object.clone(),
+        revision,
+        actor: actor.clone(),
+        relations: (told.into_iter())
+            .map(|related| related.noted(Some(made)))
+            .collect(),
         transfers: Vec::new(),
     };
     let ask = WordsAsk::of(
         |change| crate::Query::Words { change },
         &crate::Reply::Words(None),
     )?;
-    let op = notifications_contract::Op::ReportWorded { report, ask };
-    ctx.emit(&seat, &op, ::program::Reply::None);
+    let now = relations(ctx, approval);
+    let latest = revision(approval);
+    let mut reports = Vec::new();
+    if told_another_outcome(before.as_ref(), approval) {
+        let mut without = now.clone();
+        without.retain(|related| related.reason != Reason::Result);
+        reports.push(report(latest - 1, without));
+    }
+    reports.push(report(latest, now));
+    for report in reports {
+        let op = notifications_contract::Op::ReportWorded { report, ask };
+        ctx.emit(&seat, &op, ::program::Reply::None);
+    }
     Ok(())
 }
 
+/// A relation that stands is told once: an outcome that changed is withdrawn first, then told.
+fn told_another_outcome(before: Option<&Approval>, now: &Approval) -> bool {
+    match (before.and_then(outcome_of), outcome_of(now)) {
+        (Some(told), Some(outcome)) => told != outcome,
+        _ => false,
+    }
+}
+
 fn revision(approval: &Approval) -> u64 {
-    let withdrawn = usize::from(approval.state == State::Withdrawn);
-    (1 + approval.answers.len() + withdrawn) as u64
+    let ended_without_an_answer = match approval.state {
+        State::Withdrawn | State::Decided { .. } => 1,
+        State::Open | State::Closed => 0,
+    };
+    let changes = 1 + approval.answers.len() + ended_without_an_answer;
+    2 * changes as u64
 }
 
 fn relations(ctx: &QueryCtx, approval: &Approval) -> Vec<Relation> {
@@ -525,11 +664,10 @@ fn relations(ctx: &QueryCtx, approval: &Approval) -> Vec<Relation> {
     let still_to_answer = still_to_answer(ctx, approval)
         .into_iter()
         .map(|signer| relation(signer, Reason::Mention));
-    let closed_on_answers = approval.state == State::Closed && !approval.answers.is_empty();
-    let outcome = closed_on_answers.then(|| Relation {
+    let outcome = outcome_of(approval).map(|outcome| Relation {
         recipient: approval.asker,
         reason: Reason::Result,
-        detail: outcome_of(&approval.answers).into_bytes(),
+        detail: outcome.into_bytes(),
     });
     std::iter::once(relation(approval.asker, Reason::Authorship))
         .chain(still_to_answer)
@@ -547,11 +685,23 @@ pub(crate) fn words(ctx: &QueryCtx, change: &Change) -> Result<Option<Words>, Er
     let Some(approval) = approval(ctx, n)? else {
         return Ok(None);
     };
-    let title = match (&change.reason, approval.answers.last()) {
-        (Reason::Mention, _) => format!("{} asks you to approve", ctx.called(approval.asker)?),
-        (Reason::Result, Some(last)) => {
+    let ask = approval.why.clone();
+    let (title, body) = match (&change.reason, &approval.state, approval.answers.last()) {
+        (Reason::Mention, _, _) => {
+            let asker = ctx.called(approval.asker)?;
+            (format!("{asker} asks you to approve"), ask)
+        }
+        (Reason::Result, State::Decided { refused: None }, _) => {
+            ("The vote you asked for passed".to_owned(), ask)
+        }
+        (Reason::Result, State::Decided { refused: Some(why) }, _) => {
+            let passed = "The vote you asked for passed, and its op was refused";
+            (passed.to_owned(), why.clone())
+        }
+        (Reason::Result, _, Some(last)) => {
+            let by = ctx.called(last.by)?;
             let answered = outcome_word(&last.answered);
-            format!("{} {answered} what you asked", ctx.called(last.by)?)
+            (format!("{by} {answered} what you asked"), ask)
         }
         _ => return Ok(None),
     };
@@ -560,15 +710,29 @@ pub(crate) fn words(ctx: &QueryCtx, change: &Change) -> Result<Option<Words>, Er
     let called = titled(&approval);
     Ok(Some(Words {
         waits: change.reason == Reason::Mention,
-        ..Words::of(program, &item, called, title, approval.why)
+        ..Words::of(program, &item, called, title, body)
     }))
 }
 
-fn outcome_of(answers: &[Answer]) -> String {
-    let each = answers
-        .iter()
-        .map(|answer| format!("{} by {}", outcome_word(&answer.answered), answer.by));
-    each.collect::<Vec<_>>().join(", ")
+fn outcome_of(approval: &Approval) -> Option<String> {
+    let each = || {
+        let answers = approval.answers.iter();
+        let each =
+            answers.map(|given| format!("{} by {}", outcome_word(&given.answered), given.by));
+        each.collect::<Vec<_>>().join(", ")
+    };
+    match &approval.state {
+        State::Open | State::Withdrawn => None,
+        State::Closed => Some(each()).filter(|answers| !answers.is_empty()),
+        State::Decided { refused } => Some(passed(refused)),
+    }
+}
+
+fn passed(refused: &Option<String>) -> String {
+    match refused {
+        None => "the vote passed and its op applied".to_owned(),
+        Some(why) => format!("the vote passed and its op was refused: {why}"),
+    }
 }
 
 fn outcome_word(answered: &Answered) -> String {
@@ -588,6 +752,7 @@ fn standing(approval: &Approval) -> String {
     match (&approval.state, last) {
         (State::Withdrawn, _) => "withdrawn".to_owned(),
         (State::Open, _) => "open".to_owned(),
+        (State::Decided { refused }, _) => passed(refused),
         (State::Closed, None) => "closed".to_owned(),
         (State::Closed, Some(answer)) => match &answer.answered {
             Answered::Sent => format!("approved by account {}, its op not yet answered", answer.by),

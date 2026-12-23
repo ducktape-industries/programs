@@ -20,7 +20,7 @@ fn told(variant: &'static str, description: &'static str, value: Op) -> Tool {
 }
 
 impl Described for Ops {
-    const RETURNS: &'static [Return] = &[returns::<Voted>("Vote")];
+    const RETURNS: &'static [Return] = &[returns::<Voted>("Vote"), returns::<Voted>("Unvote")];
     const ABOUT: &'static str = "The network's governance: who validates, who may join, and the votes that make changes no single account may. Use it to see the validators and members, and when a change needs the validators' vote (a system program's upgrade, a role program's op): each validator casts their own vote, so ask them through approvals. Who validates and who resides on the network, by ed25519 key: a key enrolls as a resident through an open door or with a validator's invite, and the validators' vote, by more than two thirds of them, promotes, demotes or removes a member, opens or closes the door, sets the protocol schedule, puts up the web app every node serves, or sends a role's program an op.";
 
     fn tools() -> Vec<Tool> {
@@ -36,12 +36,12 @@ impl Described for Ops {
             ),
             told(
                 "Leave",
-                "The signing key leaves the network, its pending promote, demote and remove motions gone with it; the last validator cannot leave.",
+                "The signing key leaves the network, its pending promote, demote and remove motions gone with it, and the votes it cast; a motion that then holds more than two thirds of the validators left is enacted at once. The last validator cannot leave.",
                 Op::Leave,
             ),
             told(
                 "Vote",
-                "Use it for any change only the validators together may make, such as upgrading a system program (a Role op to programs) or admitting a member; where the validators are people, ask each of them through approvals: a Role op as a vote target, any other motion (Promote, Demote, Remove, Door, ...) as an op target naming valset with this Vote encoded. Vote for a motion, as a validator's node key or as the account that manages the active program account a validator's node key sits on (each validator it manages votes). A motion passes once more than two thirds of the seated validators voted for it (n - (n - 1) / 3 of n), and is enacted at once: Promote a resident, Demote or Remove a member but never the last validator, open or close the Door, set which Queries the network answers (Signed or Open; a motion naming the current policy is refused), import a ledger's protocol history once, choose a later protocol and its activation block with Upgrade, name each platform's node and halo binaries for the latest adopted protocol version with Core (every binary held here at its length), put up the web app every node serves under /app with Web (its archive held here as a blob of kind web; the one it replaces stays held, so a vote for that one goes back), or send a Role's program op as the vote. Answers how it stands: counted with votes and needed, or enacted.",
+                "Use it for any change only the validators together may make, such as upgrading a system program (a Role op to programs) or admitting a member; where the validators are people, ask each of them through approvals: a Role op as a vote target, any other motion (Promote, Demote, Remove, Door, ...) as an op target naming valset with this Vote encoded. Vote for a motion, as a validator's node key or as the account that manages the active program account a validator's node key sits on (each validator it manages votes). A motion passes once more than two thirds of the seated validators voted for it (n - (n - 1) / 3 of n), and is enacted at once: Promote a resident, Demote or Remove a member but never the last validator, open or close the Door, set which Queries the network answers (Signed or Open; a motion naming the current policy is refused), import a ledger's protocol history once, choose a later protocol and its activation block with Upgrade, name each platform's node and halo binaries for the latest adopted protocol version with Core (every binary held here at its length), put up the web app every node serves under /app with Web (its archive held here as a blob of kind web; the one it replaces stays held, so a vote for that one goes back), or send a Role's program op as the vote. Answers how it stands: counted with votes and needed, or enacted. For a Role op enacted means it was sent: the role's program may still have refused it, so read Decision with the same motion for what became of it. A vote stays until the motion passes, Unvote takes it back or its validator loses its seat.",
                 Op::Vote(Motion::Door { open: true }),
             ),
             told(
@@ -67,6 +67,11 @@ impl Described for Ops {
                 "WithdrawInvite",
                 "The validator that signed an invite takes it back by its nonce, before anyone redeems it: whoever holds the invite can no longer enroll with it. Refused once it was redeemed or withdrawn.",
                 Op::WithdrawInvite { nonce: [7; 16] },
+            ),
+            told(
+                "Unvote",
+                "Take back what you voted for a motion that has not passed: as a validator's node key its own vote, as the account that manages validators' accounts each vote cast for them. A motion no validator votes for any more is gone. Refused where none of those votes stands. Answers counted, with the votes left and needed.",
+                Op::Unvote(Motion::Door { open: true }),
             ),
         ]
     }
@@ -124,6 +129,21 @@ pub(crate) fn speaks() -> Query {
 
 pub(crate) fn core() -> Query {
     Query::Core { version: 2 }
+}
+
+pub(crate) fn decision() -> Query {
+    Query::Decision {
+        motion: Motion::Role {
+            role: "programs".into(),
+            op: vec![0],
+        },
+    }
+}
+
+pub(crate) fn waiting() -> Query {
+    Query::Waiting {
+        page: PageRequest::default(),
+    }
 }
 
 pub(crate) fn web() -> Query {

@@ -196,8 +196,8 @@ fn a_genuine_settled_row_of_another_packet_or_link_is_refused_as_this_packets_ac
     };
     let cases = [
         (posted(&another_packet), "another packet"),
-        (taken_elsewhere, "taken over another link"),
-        (sent_elsewhere, "sent over another link"),
+        (taken_elsewhere, "other end is"),
+        (sent_elsewhere, "sent over link 2, not over link 1"),
         (posted(packet), ""),
     ];
     let built = there(

@@ -749,7 +749,8 @@ own is quiet). So a reviewer's notice stands while the review is owed, is withdr
 review the head or the change closes or merges, and is raised again by a new head. `Words { change }`
 words it for the role: `<author> asks for your review`, with the change's repository, number and
 title, opening the change. The
-report is `Reply::Wanted`, so a refusal never fails
+report is `Reply::Wanted` and a refused `Relations` tells nothing, so a program at the role that
+refuses either never fails
 forge's write; the next event compares again with what the role holds, so a refused report, or a
 role that moved to another program, is told again by it. A repository in an account's space has
 a `/` in its name, which no object's id may hold, so forge reports no review asked there: the

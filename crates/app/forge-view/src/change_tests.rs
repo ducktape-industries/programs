@@ -1,9 +1,12 @@
 //! The Change screens: the list, the detail header, the conversation, the
 //! reviewer's Files tab, and the one operation a review becomes.
-use super::{answer, booted, change_screen, change_screen_as, focused, opened, opened_as, refusal};
+use super::{
+    answer, booted, booted_beside, change_screen, change_screen_as, focused, opened, opened_as,
+    put_back, refusal,
+};
 use crate::api::{Ask, SubmitForge};
 use crate::state::ChangeTab;
-use forge::{LineComment, Op, PageRequest, Query, Side, Verdict};
+use forge::{LineComment, Op, PageRequest, Query, Reply, Side, Verdict};
 use std::cell::Cell;
 use std::rc::Rc;
 use view::methods::Submit;
@@ -1279,6 +1282,127 @@ fn a_form_goes_on_in_the_views_next_instance() {
     cx.run_until_parked();
     let title = cx.field_text("forge-change-title");
     assert_eq!(title.as_deref(), Some("Clean up"));
+}
+
+#[test]
+fn a_form_out_when_the_app_closed_is_offered_again_and_never_sent_by_itself() {
+    let (cx, _) = a_change_is_out();
+    let (mut cx, view) = booted_beside("default", 1, &cx);
+    cx.simulate_click("forge-repo-project-open");
+    cx.simulate_click("forge-tab-refs");
+    cx.run_until_parked();
+    let title = cx.field_text("forge-change-title");
+    let body = cx.field_text("forge-change-body");
+    assert_eq!(title.as_deref(), Some("Clean up"));
+    assert_eq!(body.as_deref(), Some("Drop the old path"));
+    assert!(says(&cx, crate::words::UNANSWERED), "{:?}", cx.texts());
+    assert!(cx.host().requests::<SubmitForge>().is_empty());
+
+    cx.simulate_submit("forge-change-title");
+    cx.run_until_parked();
+    assert_eq!(cx.host().requests::<SubmitForge>().len(), 1);
+    assert!(!says(&cx, crate::words::UNANSWERED), "{:?}", cx.texts());
+    view.read(|forge| assert!(forge.forms.is_empty(), "applied, it goes"));
+    let (_, view) = booted_beside("default", 1, &cx);
+    view.read(|forge| assert!(forge.forms.is_empty(), "and its record with it"));
+}
+
+#[test]
+fn a_form_an_older_view_left_outlives_the_pane_it_was_opened_in_once() {
+    let (older, _) = a_change_is_out();
+    let once = put_back("default", 1, &older);
+    let (mut cx, _) = booted_beside("default", 1, &once);
+    cx.simulate_click("forge-repo-project-open");
+    cx.simulate_click("forge-tab-refs");
+    cx.run_until_parked();
+    let title = cx.field_text("forge-change-title");
+    let body = cx.field_text("forge-change-body");
+    assert_eq!(title.as_deref(), Some("Clean up"));
+    assert_eq!(body.as_deref(), Some("Drop the old path"));
+}
+
+#[test]
+fn an_edit_taken_up_after_its_change_moved_says_so_before_it_is_saved() {
+    let (mut cx, view) = change_screen("default", ChangeTab::Conversation);
+    cx.update(&view, |forge, window, cx| forge.start_edit(window, cx));
+    cx.run_until_parked();
+    cx.simulate_input("forge-change-title", "Clean up");
+    cx.run_until_parked();
+    assert!(!says(&cx, crate::words::CHANGE_MOVED), "{:?}", cx.texts());
+
+    let (mut cx, _) = booted_beside("default", 2, &cx);
+    cx.host().handle::<Ask>(|query| {
+        let mut reply = answer(&query, "default");
+        if let Reply::Change { change, .. } = &mut reply {
+            change.body = "Told again by its author".into();
+        }
+        Ok(reply)
+    });
+    for id in [
+        "forge-repo-project-open",
+        "forge-tab-changes",
+        "forge-change-1",
+    ] {
+        cx.simulate_click(id);
+        cx.run_until_parked();
+    }
+    let title = cx.field_text("forge-change-title");
+    assert_eq!(title.as_deref(), Some("Clean up"));
+    assert!(says(&cx, crate::words::CHANGE_MOVED), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_review_and_a_reply_outlive_the_app_that_held_them() {
+    for left_by_an_older_view in [false, true] {
+        let (mut cx, view) = change_screen("reviewed", ChangeTab::Conversation);
+        cx.simulate_input("forge-reply", "one more thing");
+        cx.simulate_click("forge-change-tab-files");
+        cx.simulate_click("forge-start-review");
+        cx.run_until_parked();
+        cx.update(&view, |forge, window, cx| {
+            forge.open_comment(b"src/lib.rs".to_vec(), true, 3, window, cx)
+        });
+        cx.run_until_parked();
+        cx.simulate_input("forge-comment-body", "first thought");
+        cx.simulate_click("forge-comment-save");
+        cx.run_until_parked();
+
+        let cx = match left_by_an_older_view {
+            true => put_back("reviewed", 2, &cx),
+            false => cx,
+        };
+        let (mut cx, view) = booted_beside("reviewed", 2, &cx);
+        for id in [
+            "forge-repo-project-open",
+            "forge-tab-changes",
+            "forge-change-1",
+            "forge-change-tab-conversation",
+        ] {
+            cx.simulate_click(id);
+            cx.run_until_parked();
+        }
+        let reply = cx.field_text("forge-reply");
+        assert_eq!(reply.as_deref(), Some("one more thing"));
+        view.read(|forge| {
+            let review = forge.review().expect("the review is there again");
+            let said: Vec<String> = (review.comments.iter())
+                .map(|comment| comment.body.text())
+                .collect();
+            assert_eq!(said, ["first thought"]);
+        });
+
+        cx.simulate_click("forge-reply-send");
+        cx.simulate_click("forge-change-tab-files");
+        cx.run_until_parked();
+        cx.simulate_click("forge-cancel-review");
+        cx.run_until_parked();
+        let (_, view) = booted_beside("reviewed", 2, &cx);
+        view.read(|forge| {
+            assert!(forge.reviews.is_empty(), "discarded");
+            let said = forge.replies.values().any(|reply| !reply.is_blank());
+            assert!(!said, "sent");
+        });
+    }
 }
 
 #[test]

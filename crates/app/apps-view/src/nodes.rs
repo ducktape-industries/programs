@@ -2,10 +2,11 @@
 //! this network does not allow it yet, and how the votes that allow it stand (README).
 use std::collections::BTreeMap;
 
+use abi::open::Open;
 use futures::future::try_join_all;
 use hosting_view::Row;
 use schedule_view::Reader;
-use valset_contract::Pending;
+use valset_contract::Waiting;
 use view::prelude::*;
 
 use crate::pack;
@@ -16,7 +17,7 @@ pub struct Nodes {
     pub lacks: BTreeMap<String, Row>,
     pub voices: Vec<Vec<u8>>,
     pub needed: u64,
-    pub motions: Vec<Pending>,
+    pub motions: Vec<Waiting>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -28,7 +29,7 @@ pub struct Votes {
 impl Nodes {
     pub fn votes(&self, row: &Row) -> Votes {
         let voters = |op: &halo_contract::Op| {
-            let motion = hosting_view::motion(op);
+            let motion = Open::from(hosting_view::motion(op));
             let pending = self.motions.iter().find(|held| held.motion == motion);
             pending.map_or(&[][..], |pending| pending.voters.as_slice())
         };
@@ -55,7 +56,7 @@ pub async fn read(host: Host, reader: Reader) -> Result<Nodes, Error> {
             ..Nodes::default()
         });
     }
-    let (needed, motions) = pack::motions(&host, false).await?;
+    let (needed, motions) = pack::motions(&host).await?;
     Ok(Nodes {
         on_no_node,
         lacks,

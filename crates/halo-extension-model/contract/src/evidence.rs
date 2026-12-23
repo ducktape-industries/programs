@@ -1,5 +1,6 @@
-//! Call delivery and provider observations are independent: the same delivered HTTP status can
-//! mean a local response, a completed use, or an interrupted stream.
+//! Call delivery and provider observations are independent: the same delivered HTTP status can mean
+//! a local response, a completed use, or an interrupted stream. An attempt that sent nothing says so
+//! (Unsent) and its call goes to another account; one that may have been sent fails, never asked again.
 use super::*;
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -51,6 +52,10 @@ pub enum Report {
     RefusedAccess {
         why: String,
         ends: u64,
+    },
+    Unsent {
+        why: String,
+        gone: bool,
     },
 }
 

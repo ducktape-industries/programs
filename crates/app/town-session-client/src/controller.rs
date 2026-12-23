@@ -3,7 +3,7 @@
 //! requires dropping that watch so the host can log Left. Generation-scoped
 //! callbacks and animation requests remain the view's lifetime responsibility.
 use crate::{
-    Mirror, Update,
+    Mirror, Outcome, Update,
     keys::Keys,
     prediction::{self, TimedIntent},
     receipts::{self, Receipts, Token},
@@ -22,7 +22,6 @@ pub enum Error {
     NotJoined,
     NotActivated,
     Rejected(String),
-    Refused(town_contract::replay::Error),
 }
 impl From<crate::Error> for Error {
     fn from(e: crate::Error) -> Self {
@@ -99,7 +98,7 @@ impl Controller {
     }
     fn landed(&mut self, resolved: &receipts::Resolved) {
         let stamp = self.stamps.remove(&resolved.request.token);
-        if let Some(stamp) = stamp.filter(|_| resolved.result.is_ok()) {
+        if let Some(stamp) = stamp.filter(|_| resolved.outcome == Outcome::Landed) {
             self.leader_ticks_ahead_of_presentation = resolved
                 .tick
                 .saturating_sub(stamp.pressed_at_presentation_tick);
@@ -248,7 +247,6 @@ impl Controller {
                 let resolved = self.receipts.observed(*tick, inputs, &executed)?;
                 for resolved in resolved {
                     self.landed(&resolved);
-                    self.execution_result(&resolved)?;
                 }
                 self.supersede();
                 if !self.joined() {
@@ -276,24 +274,9 @@ impl Controller {
     pub fn queued(&mut self, token: Token, receipt: Queued) -> Result<(), Error> {
         if let Some(resolved) = self.receipts.queued(token, receipt)? {
             self.landed(&resolved);
-            self.execution_result(&resolved)?;
         }
         self.supersede();
         self.check_prediction()
-    }
-    fn execution_result(&self, resolved: &receipts::Resolved) -> Result<(), Error> {
-        // A known higher accepted seq makes this lower input impossible now;
-        // it is superseded, NOT claimed executed. Rendering follows authority.
-        if resolved.result == Err(town_contract::replay::Error::StaleSequence)
-            && resolved.request.receipt.as_ref().is_some_and(|r| {
-                self.mirror
-                    .watermark(self.account, &r.key)
-                    .is_some_and(|seq| seq >= r.seq)
-            })
-        {
-            return Ok(());
-        }
-        resolved.result.map_err(Error::Refused)
     }
     fn supersede(&mut self) {
         let obsolete: Vec<_> = self

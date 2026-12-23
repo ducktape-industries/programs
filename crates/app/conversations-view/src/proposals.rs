@@ -393,7 +393,7 @@ impl Conversation {
         let place = (self.room_id(), seq);
         self.set_mine(&place, Mine::Sending);
         let is_vote = role.is_some() || vote_view::is_role_vote(&target, &bytes);
-        let voter = is_vote.then(|| target.clone());
+        let vote = is_vote.then(|| (target.clone(), bytes.clone()));
         let host = cx.host();
         let ask = host.ask::<NamedSubmit>(Call {
             target,
@@ -401,7 +401,7 @@ impl Conversation {
         });
         let result = async move {
             let sent = ask.await?;
-            Ok(approval_reply(&host, voter.as_deref(), sent).await)
+            Ok(approval_reply(&host, vote, sent).await)
         };
         cx.land(result, move |chat, answer, cx| match answer {
             Ok(said) => chat.post_outcome(place, said, cx),
@@ -470,11 +470,15 @@ impl Conversation {
     }
 }
 
-pub(crate) async fn approval_reply(host: &Host, voter: Option<&str>, sent: Submitted) -> String {
+pub(crate) async fn approval_reply(
+    host: &Host,
+    vote: Option<(String, Vec<u8>)>,
+    sent: Submitted,
+) -> String {
     match sent {
-        Submitted::Applied { frame, until, .. } => match voter {
-            Some(voter) => {
-                let vote = vote_view::resolve(host, voter, frame, until).await;
+        Submitted::Applied { frame, until, .. } => match vote {
+            Some((voter, vote)) => {
+                let vote = vote_view::resolve(host, &voter, &vote, frame, until).await;
                 words::approved_vote(&vote.message(), &abi::hex(&frame))
             }
             None => words::approved_applied(&abi::hex(&frame)),

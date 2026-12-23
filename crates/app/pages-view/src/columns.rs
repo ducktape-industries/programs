@@ -1,5 +1,8 @@
 //! A table's column widths: those its page keeps, as kept, else an equal share of the room the
-//! kept ones leave, never narrower than a drag goes; and a drag.
+//! kept ones leave, never narrower than a drag goes; a drag; and how far a table wider than its
+//! page is slid, with the ways it still slides, so a finger's swipe the other way is the host's.
+use view::wire::Pans;
+
 pub(crate) const KEPT_WIDTH_UNITS_PER_REM: f32 = 100.;
 
 pub(crate) fn widths(count: usize, kept: &[u32], room: f32, narrowest: f32) -> Vec<f32> {
@@ -18,6 +21,45 @@ pub(crate) fn widths(count: usize, kept: &[u32], room: f32, narrowest: f32) -> V
 /// `most`, how far its columns reach past the page.
 pub(crate) fn slid(slid: f32, by: f32, most: f32) -> f32 {
     (slid + by).clamp(0., most)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Slide {
+    pub(crate) rems: f32,
+    pub(crate) most: f32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Slides {
+    Nowhere,
+    OneWay(Pans),
+    EitherWay,
+}
+
+impl Slide {
+    pub(crate) fn of(rems: f32, widths: &[f32], room: f32) -> Self {
+        let past_the_page = widths.iter().sum::<f32>() - room;
+        let narrowest_kept = 1. / KEPT_WIDTH_UNITS_PER_REM;
+        let most = match past_the_page < narrowest_kept {
+            true => 0.,
+            false => past_the_page,
+        };
+        Slide {
+            rems: rems.clamp(0., most),
+            most,
+        }
+    }
+
+    pub(crate) fn slides(self) -> Slides {
+        let to_its_last_column = self.rems < self.most;
+        let to_its_start = self.rems > 0.;
+        match (to_its_last_column, to_its_start) {
+            (false, false) => Slides::Nowhere,
+            (true, false) => Slides::OneWay(Pans::Left),
+            (false, true) => Slides::OneWay(Pans::Right),
+            (true, true) => Slides::EitherWay,
+        }
+    }
 }
 
 impl crate::Pages {

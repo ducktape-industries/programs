@@ -157,9 +157,10 @@ fn part_of(container: &BorshSchemaContainer, part: usize) -> Result<Declaration,
 }
 
 pub fn opened(bytes: &[u8]) -> Result<(Option<String>, Envelope), Error> {
-    let delivered: Delivered = abi::decode(bytes).map_err(program::kernel::error_from)?;
-    let envelope = abi::decode(&delivered.op).map_err(program::kernel::error_from)?;
-    Ok((delivered.via, envelope))
+    let unread = || invalid("what crosspond handed over does not read");
+    let Delivered { via, op } = Delivered::read(bytes).ok_or_else(unread)?;
+    let envelope = abi::open::read(&op).ok_or_else(unread)?;
+    Ok((via, envelope))
 }
 
 pub fn speaks<P: Protocol>(envelope: &Envelope) -> bool {

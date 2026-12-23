@@ -426,6 +426,35 @@ fn a_local_post_in_a_linked_channel_sends_one_packet_and_a_foreign_post_sends_no
 }
 
 #[test]
+fn a_post_holding_a_block_chat_cannot_read_lands_and_only_its_sending_on_is_refused() {
+    let chain = chain();
+    let posted = conversations::Writing::Posted {
+        thread: None,
+        blocks: abi::open::Open::carried(vec![1, 0, 0, 0, 250, 7]),
+        notice: false,
+        mentions: Vec::new(),
+    };
+    let written = Op::Written(conversations::Written {
+        kind: crate::discussed::ROOM.into(),
+        id: "general".into(),
+        seq: 9,
+        message_id: "later-1".into(),
+        author: Principal::Account(1),
+        writing: posted.into(),
+    });
+    let conversations = Origin::Program(conversations::PROGRAM.into());
+    chain
+        .submit(conversations, crate::PROGRAM, &written)
+        .unwrap();
+    assert!(outbound(&chain).is_empty());
+    let told = deliveries(&chain, &["later-1"]);
+    let [(_, crate::PeerDelivery::Refused(refusal))] = told.as_slice() else {
+        panic!("the post is told as not sent on: {told:?}");
+    };
+    assert_eq!(refusal.reason, code::UNSUPPORTED);
+}
+
+#[test]
 fn a_mention_of_an_account_there_arrives_as_the_account_issued_it_here_or_as_text() {
     let chain = chain();
     let arriving = PeerWrite::Post {

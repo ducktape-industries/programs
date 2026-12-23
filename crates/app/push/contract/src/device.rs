@@ -1,7 +1,9 @@
 //! What a device and its network's sender seal to each other: the enrollment that says how to wake
 //! the device, the letter each wake carries it, and the envelope a provider hands that letter over
-//! in. A phone installed today reads these for as long as it is installed, so each only grows.
+//! in. A phone installed today reads and writes these for as long as it is installed, so each is
+//! sealed as an `Open`: what one end adds, the other passes over.
 use abi::AccountNumber;
+use abi::open::Open;
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD as URL};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
@@ -45,8 +47,8 @@ pub enum Enrollment {
 pub struct Enrolled {
     pub holder: Holder,
     pub sender: Key,
-    pub letters: Reads<Letter>,
-    pub token: Sealed<Token>,
+    pub letters: Reads<Open<Letter>>,
+    pub token: Sealed<Open<Token>>,
 }
 
 /// The device an enrollment or a letter is of: on which network, for which account, under which of
@@ -64,16 +66,17 @@ impl Enrollment {
         &self,
         program: &str,
         random: &delivery::Seeds,
-    ) -> Result<Sealed<Enrollment>, delivery::Refused> {
+    ) -> Result<Sealed<Open<Enrollment>>, delivery::Refused> {
         let Enrollment::Device(device) = self;
         let recipient = delivery::node_recipient(&device.sender)?;
-        let letter = abi::encode(&(program.to_owned(), abi::encode(self)));
+        let opened = abi::encode(&Open::of(self));
+        let letter = abi::encode(&(program.to_owned(), opened));
         delivery::seal(recipient, random, &letter).map(Sealed::new)
     }
 
     /// The device this opened enrollment is of, unless it was sealed as another's or to another sender.
     pub fn of(opened: &[u8], holder: &Holder, sender: &Key) -> Option<Enrolled> {
-        let Enrollment::Device(device) = abi::decode(opened).ok()?;
+        let Enrollment::Device(device) = abi::decode::<Open<_>>(opened).ok()?.read()?;
         let its_own = device.holder == *holder && device.sender == *sender;
         its_own.then_some(device)
     }
@@ -114,11 +117,17 @@ pub enum Opened {
 }
 
 impl Letter {
+    /// What is sealed to the device.
+    pub fn written(&self) -> Vec<u8> {
+        abi::encode(&Open::of(self))
+    }
+
     /// None where the letter is sealed to another key.
     pub fn open(pending: delivery::Pending, sealed: &[u8], holder: &Holder) -> Option<Opened> {
         let bytes = pending.accept(sealed).ok()?;
-        Some(match abi::decode::<Letter>(&bytes) {
-            Ok(Letter::Told(told)) if told.holder == *holder => Opened::Told {
+        let letter = abi::decode::<Open<Letter>>(&bytes);
+        Some(match letter.ok().and_then(|letter| letter.read()) {
+            Some(Letter::Told(told)) if told.holder == *holder => Opened::Told {
                 change: told.change,
                 what: told.what,
             },

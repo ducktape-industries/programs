@@ -41,6 +41,9 @@ pub enum Op {
         first: Option<Ticket>,
         last: Option<Ticket>,
     } = 3,
+    Stopped {
+        program: ProgramId,
+    } = 4,
 }
 
 /// Answering a deferred call: the ticket's answer, sent to the awaits role.
@@ -88,7 +91,10 @@ mod tests {
 
 #[test]
 fn op_variants_only_append() {
-    assert_eq!(describe::variants::<Op>(), ["-", "Resolve", "-", "Migrate"]);
+    assert_eq!(
+        describe::variants::<Op>(),
+        ["-", "Resolve", "-", "Migrate", "Stopped"]
+    );
 }
 
 pub struct Contract;

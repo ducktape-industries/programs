@@ -93,7 +93,7 @@ fn on_node(cx: &TestAppContext, node: u8) {
 /// The view open on [`hosted`]'s host.
 fn opened() -> (TestAppContext, Entity<Huddle>, StreamSender<ClockTicks>) {
     let (mut cx, ticks) = hosted();
-    cx.host().runs(&[speech::PROGRAM]);
+    cx.host().runs(&[huddle_contract::VOICE]);
     let view = cx.open::<Huddle>();
     cx.update(&view, |view, _, cx| {
         view.prepare_entry(crate::entry::Intent::Private, cx)
@@ -105,7 +105,7 @@ fn opened() -> (TestAppContext, Entity<Huddle>, StreamSender<ClockTicks>) {
 #[test]
 fn the_clock_is_followed_only_while_a_second_shows() {
     let (mut cx, ticks) = hosted();
-    cx.host().runs(&[speech::PROGRAM]);
+    cx.host().runs(&[huddle_contract::VOICE]);
     let view = cx.open::<Huddle>();
     cx.run_until_parked();
     assert!(!ticks.subscribed(), "with no call nothing counts seconds");
@@ -579,7 +579,7 @@ fn a_long_menu_keeps_its_active_row_in_sight() {
             ],
         })
     });
-    cx.host().runs(&[speech::PROGRAM]);
+    cx.host().runs(&[huddle_contract::VOICE]);
     let view = cx.open::<Huddle>();
     cx.update(&view, |view, _, cx| {
         view.prepare_entry(crate::entry::Intent::Private, cx)
@@ -992,7 +992,7 @@ fn a_host_without_media_says_so() {
         "this build has no camera or microphone",
     );
     let _ticks = cx.host().stream::<ClockTicks>();
-    cx.host().runs(&[speech::PROGRAM]);
+    cx.host().runs(&[huddle_contract::VOICE]);
     let view = cx.open::<Huddle>();
     cx.update(&view, |view, _, cx| {
         view.prepare_entry(crate::entry::Intent::Private, cx)
@@ -1008,7 +1008,7 @@ fn a_host_without_media_says_so() {
 fn a_list_not_answered_yet_says_so() {
     let (mut cx, _) = hosted();
     cx.host().never::<CameraDevices>();
-    cx.host().runs(&[speech::PROGRAM]);
+    cx.host().runs(&[huddle_contract::VOICE]);
     let view = cx.open::<Huddle>();
     cx.update(&view, |view, _, cx| {
         view.prepare_entry(crate::entry::Intent::Private, cx)
@@ -1316,7 +1316,7 @@ fn a_host_that_cannot_float_keeps_the_room_in_place() {
     cx.host().refuse::<HostPlacement>(unknown, "no float here");
     cx.host().refuse::<HostFloat>(unknown, "no float here");
     cx.host().refuse::<HostUnfloat>(unknown, "no float here");
-    cx.host().runs(&[speech::PROGRAM]);
+    cx.host().runs(&[huddle_contract::VOICE]);
     let view = cx.open::<Huddle>();
     cx.update(&view, |view, _, cx| {
         view.prepare_entry(crate::entry::Intent::Private, cx)

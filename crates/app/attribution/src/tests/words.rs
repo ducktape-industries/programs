@@ -1,5 +1,6 @@
 //! A notice reads finished: in the words the program that reported it gives it now.
 use super::*;
+use abi::open::Open;
 
 const WORDER: &str = "worder";
 const RENAMED: &str = "worder-now";
@@ -170,4 +171,34 @@ fn a_renamed_programs_older_notices_are_asked_of_it_under_its_new_name() {
         .submit(signed(ADA), RENAMED, &Act::Say("after".into()))
         .unwrap();
     assert_eq!(worded(&chain, 1).unwrap().words.unwrap().title, "after");
+}
+
+#[test]
+fn a_reader_built_before_a_new_kind_of_notice_still_reads_its_words() {
+    let chain = worders();
+    act(&chain, &rung(1, vec![noted(1, Some(Strength::Alert))]));
+    act(&chain, &Act::Say("first".into()));
+    let asked = asked_by(&chain, signed(ADA), Query::Told { seq: 1 });
+    let Reply::Told(Some(told)) = asked.unwrap() else {
+        panic!("Told answers the notice");
+    };
+    let today = told.read().unwrap();
+    let whole = worded(&chain, 1).unwrap();
+    assert_eq!(today, Told::from(whole.clone()));
+    let grown = |bytes: Vec<u8>| [bytes, abi::encode(&"a field added later")].concat();
+    let words = grown(abi::encode(&whole.words.unwrap()));
+    let later = Told {
+        notice: Open::carried(vec![250; 3]),
+        words: Some(Open::carried(words)),
+        ..today
+    };
+    let told = Open::carried(grown(abi::encode(&later)));
+    let answered = abi::encode(&Reply::Told(Some(told)));
+    let Reply::Told(Some(read)) = abi::decode(&answered).unwrap() else {
+        panic!("the answer still reads");
+    };
+    let read = read.read().unwrap();
+    assert_eq!(read.notice.read(), None);
+    assert!(read.stands);
+    assert_eq!(read.words.unwrap().read().unwrap().title, "first");
 }

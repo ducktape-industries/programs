@@ -721,8 +721,8 @@ fn a_restored_view_reads_what_landed_while_it_was_away() {
 type Reads = Rc<RefCell<Vec<String>>>;
 
 fn held_blob(net: &Network, id: &str) -> Result<Option<Vec<u8>>, Error> {
-    let answer = net.answer("blob.get", None, &methods::encode(&id.to_owned()))?;
-    Ok(methods::decode(&answer).expect("blob.get answers a blob or none"))
+    let answer = net.answer("blob.get", None, &view::wire::encode(&id.to_owned()))?;
+    Ok(view::wire::decode(&answer).expect("blob.get answers a blob or none"))
 }
 
 fn distinct(reads: &[String]) -> usize {
@@ -923,8 +923,8 @@ fn sends(
         if let Some(refusal) = answer(asked.borrow().len(), &ask) {
             return Err(refusal);
         }
-        let reply = chain.answer("op.put", None, &methods::encode(&ask))?;
-        Ok(methods::decode(&reply).expect("op.put answers its ids"))
+        let reply = chain.answer("op.put", None, &view::wire::encode(&ask))?;
+        Ok(view::wire::decode(&reply).expect("op.put answers its ids"))
     });
     let ops = Rc::new(RefCell::new(Vec::new()));
     let sent = ops.clone();
@@ -936,7 +936,7 @@ fn sends(
             Some(files::PROGRAM),
             &Submit::<files::Files>::encode_request(&op),
         )?;
-        Ok(methods::decode(&reply).expect("op.submit answers its outcome"))
+        Ok(view::wire::decode(&reply).expect("op.submit answers its outcome"))
     });
     Sends { puts, ops }
 }

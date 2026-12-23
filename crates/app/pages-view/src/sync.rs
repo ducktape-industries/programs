@@ -6,7 +6,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use borsh::{BorshDeserialize, BorshSerialize};
 use pages_contract::text::{self, transform};
 use pages_contract::{
-    BlockEdit, BlockId, Change, Event, Kind, Marked, PageBlock, PageId, Splice, Style, TITLE, order,
+    BlockEdit, BlockId, Change, Event, KEPT_FOR_THE_FRAME_ANCHOR_WINDOW, Kind, Marked, PageBlock,
+    PageId, Splice, Style, TITLE, order,
 };
 
 #[derive(Clone, Debug, PartialEq, BorshSerialize, BorshDeserialize)]
@@ -539,6 +540,38 @@ pub(crate) enum Teller {
     Lapsed,
     /// Nobody more: a block carries it, and its event is still to be heard.
     Landed,
+    /// The page's feed, until no block can carry it any more: whoever sent it is gone with the
+    /// host's outbox, and the first block heard says until when.
+    Gone { until: Option<u64> },
+}
+
+/// What a page read whole says of an edit no feed tells of any more.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Fate {
+    Landed,
+    Never,
+    Unknown,
+}
+
+fn edited(edit: &BlockEdit) -> BlockId {
+    match edit {
+        BlockEdit::Insert { block, .. }
+        | BlockEdit::EditText { block, .. }
+        | BlockEdit::Mark { block, .. }
+        | BlockEdit::Move { block, .. }
+        | BlockEdit::Remove { block }
+        | BlockEdit::SetKind { block, .. }
+        | BlockEdit::SetChecked { block, .. } => *block,
+    }
+}
+
+impl Node {
+    fn says(&self, other: &Node) -> bool {
+        let is_placed = self.parent == other.parent;
+        let is_kind = (&self.kind, self.checked) == (&other.kind, other.checked);
+        let is_text = (&self.text, tidy(&self.marks)) == (&other.text, tidy(&other.marks));
+        is_placed & is_kind & is_text
+    }
 }
 
 impl Flight {
@@ -652,11 +685,61 @@ impl Sync {
         self.told_by(Teller::Feed) | self.told_by(Teller::Lapsed)
     }
 
-    pub(crate) fn in_doubt_until(&self) -> Option<u64> {
-        match self.flight.as_ref()?.teller {
-            Teller::Doubt { until } => Some(until),
-            _ => None,
+    pub(crate) fn is_ended_by_a_block(&self) -> bool {
+        let teller = self.flight.as_ref().map(|flight| flight.teller);
+        matches!(teller, Some(Teller::Doubt { .. } | Teller::Gone { .. }))
+    }
+
+    pub(crate) fn may_land(&self) -> bool {
+        let teller = self.flight.as_ref().map(|flight| flight.teller);
+        matches!(teller, Some(Teller::Gone { .. }))
+    }
+
+    pub(crate) fn is_judged_by_the_page(&self) -> bool {
+        self.feed_tells() | self.may_land() | self.told_by(Teller::Landed)
+    }
+
+    pub(crate) fn block_landed(&mut self, height: u64) -> Option<Teller> {
+        let flight = self.flight.as_mut()?;
+        let (until, next) = match flight.teller {
+            Teller::Doubt { until } => (until, Teller::Lapsed),
+            Teller::Gone { until: Some(until) } => (until, Teller::Feed),
+            Teller::Gone { until: None } => {
+                let until = Some(height + KEPT_FOR_THE_FRAME_ANCHOR_WINDOW);
+                flight.teller = Teller::Gone { until };
+                return None;
+            }
+            _ => return None,
+        };
+        (height > until).then_some(next)
+    }
+
+    pub(crate) fn fate(&self, now: &Tree) -> Option<Fate> {
+        let flight = self.flight.as_ref()?;
+        if flight.teller == Teller::Landed {
+            return None;
         }
+        let touched: BTreeSet<BlockId> = flight.edits.iter().map(edited).collect();
+        let at = |id: &BlockId| {
+            let trees = [&self.heard, &self.shadow, now];
+            trees.map(|tree| tree.nodes.get(id))
+        };
+        let is_untouched = touched.iter().any(|id| {
+            let [was, _, is] = at(id);
+            was.zip(is).is_some_and(|(was, is)| was.rev == is.rev)
+        });
+        let is_there = touched.iter().any(|id| match at(id) {
+            [None, _, Some(_)] | [Some(_), None, None] => true,
+            [Some(_), Some(sent), Some(is)] => sent.says(is),
+            _ => false,
+        });
+        let was_only_added = touched.iter().all(|id| at(id)[0].is_none());
+        Some(match (is_untouched, is_there, was_only_added) {
+            (true, _, _) => Fate::Never,
+            (false, true, _) => Fate::Landed,
+            (false, false, true) => Fate::Never,
+            (false, false, false) => Fate::Unknown,
+        })
     }
 
     pub(crate) fn told(&mut self, teller: Teller) {
@@ -750,7 +833,7 @@ impl Sync {
         carried
     }
 
-    fn replayed(&self) -> Tree {
+    pub(crate) fn replayed(&self) -> Tree {
         let mut shadow = self.heard.clone();
         if let Some(flight) = &self.flight {
             for edit in &flight.edits {

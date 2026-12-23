@@ -247,13 +247,43 @@ pub(crate) fn answered(
     thread: Option<u64>,
     seq: u64,
 ) -> Result<(), Error> {
-    let head = (agent, root_key.to_owned());
-    for (_, _, _, id) in RECORDS_AT.scan(ctx, RECORDS_AT.prefix_of(&head))? {
-        let Some(record) = RECORDS.get(ctx, &id)? else {
-            continue;
-        };
+    let mut over = Vec::new();
+    for (id, record) in owed_at(ctx, agent, root_key)? {
         if record.answered_at(root_key, thread, seq) {
             let_go(ctx, id, &record);
+            over.push(record.discussion);
+        }
+    }
+    handoffs_over(ctx, agent, root_key, over)
+}
+
+fn owed_at(
+    ctx: &QueryCtx,
+    agent: AccountNumber,
+    root_key: &str,
+) -> Result<Vec<(u64, Record)>, Error> {
+    let head = (agent, root_key.to_owned());
+    let mut owed = Vec::new();
+    for (_, _, _, id) in RECORDS_AT.scan(ctx, RECORDS_AT.prefix_of(&head))? {
+        owed.extend(RECORDS.get(ctx, &id)?.map(|record| (id, record)));
+    }
+    Ok(owed)
+}
+
+fn handoffs_over(
+    ctx: &ExecCtx,
+    agent: AccountNumber,
+    root_key: &str,
+    answered: Vec<Option<u64>>,
+) -> Result<(), Error> {
+    let still_owed = owed_at(ctx, agent, root_key)?;
+    for discussion in answered {
+        let owes_there = still_owed
+            .iter()
+            .any(|(_, record)| record.discussion == discussion);
+        if !owes_there {
+            let part = (root_key.to_owned(), discussion);
+            crate::posted::over(ctx, &part, agent)?;
         }
     }
     Ok(())
@@ -265,7 +295,10 @@ pub(crate) fn marked(
     at: &Address,
     seq: u64,
 ) -> Result<(), Error> {
-    answered(ctx, agent, &at.root_key(), at.thread(), seq)
+    let (root_key, thread) = (at.root_key(), at.thread());
+    answered(ctx, agent, &root_key, thread, seq)?;
+    let its_own_discussion = thread.or(Some(seq));
+    handoffs_over(ctx, agent, &root_key, vec![thread, its_own_discussion])
 }
 
 fn answer_at(ctx: &QueryCtx, writes: &[Write]) -> Result<Option<Address>, Error> {
@@ -323,6 +356,7 @@ pub(crate) fn mark(ctx: &ExecCtx, agent: AccountNumber, owed: &[u64]) -> Result<
         };
         if record.agent == agent {
             let_go(ctx, id, &record);
+            handoffs_over(ctx, agent, &record.root_key, vec![record.discussion])?;
         }
     }
     Ok(())
@@ -591,10 +625,13 @@ async fn end_unanswered(
         .await;
     let left = match &sent {
         Ok(_) => "left an ended-unanswered notice there".to_owned(),
-        Err(refused) => format!(
-            "could not leave a notice there ({})",
-            crate::calls::refusal(refused)
-        ),
+        Err(refused) => {
+            handoffs_over(ctx, record.agent, &record.root_key, vec![record.discussion])?;
+            format!(
+                "could not leave a notice there ({})",
+                crate::calls::refusal(refused)
+            )
+        }
     };
     let line = format!(
         "thread {} ({}, agent {}): its turn ended twice without answering {}'s message {} at {}; harness {left} and lets it go",

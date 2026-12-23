@@ -14,11 +14,10 @@ The app seats the view of the program in the `sidebar` role in its sidebar slot.
   `host.showing`; the title is the view's `host.title`, which names the place its
   `host.showing` reports by the end of the same turn. While a pane's item is still asked it names none, and it names none when its view answers an empty
   item: the route is none of that program's items.
-- `slot.opened`: one item each time a pane comes to show an item (its window, program, item and
-  title), and each time the title of the item a pane shows changes (`retitled`), in order.
-- `slot.showing`: `slot.opened` whose item also names what that pane showed until then (`before`,
-  empty when it showed none and on a retitle). The view follows this one; a host before level 54
-  refuses it `unknown_request`.
+- `slot.showing`: one item each time a pane comes to show an item (its window, program, item and
+  title, and what the pane showed until then in `before`, empty when it showed none), and each time
+  the title of the item a pane shows changes (`retitled`, with `before` empty), in order. A host
+  before level 54 refuses it `unknown_request`.
 - `slot.close`: the view closes every pane of its network, in any window, that shows an item.
 - `slot.unread` (level 65): the items the notification centre holds unread notices about on this
   network, each with its program, its title, how many are unread and when the newest was posted.
@@ -29,7 +28,7 @@ The app seats the view of the program in the `sidebar` role in its sidebar slot.
   follow too): `ring` and `alert` always; `present` while it is followed as it happens, passed
   over when caught up on or read for another account; `quiet` never, so no notification row,
   banner or push shows a quiet notice. It is the one notifier that raises what a program reports,
-  whatever program that is, in the words the role answers (`Worded`): a `ring` is handed on as a
+  whatever program that is, in the words the role answers (`Told`): a `ring` is handed on as a
   call, with the link that leaves it, and what `waits` on the reader alone as one that needs their
   attention. A ring that still stands is raised however late this device reads it and whatever
   another device received, since someone waits now. Caught up on after the last change it

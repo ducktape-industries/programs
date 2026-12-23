@@ -5,17 +5,17 @@ use std::collections::BTreeMap;
 use ::program::{Error, QueryCtx, wrong_state};
 
 use crate::admit::{Held, Joining, admitted, pinned};
-use crate::{Op, light};
+use crate::{Op, Place, Rows, light};
 
 use crate::queries::{Owed, Relays, Waits, link_of, owed_page, page, waits};
 use crate::state::{
-    CARDS, CARRIAGES, CLAIMS, DOOR, GENESIS, HALOS, HEARD, HEARING, HOME, LINKS, LOWS, OPENED,
+    AWAITED, CARRIAGES, CLAIMS, DOOR, GENESIS, HALOS, HEARD, HEARING, HOME, LINKS, LOWS, OPENED,
     OUTBOX, PAIRED, PEER_READS, PORTS, READS, RECEIPTS, RECORDING, RELAYS, SETTLED_AT, SPOKE,
-    SPOKEN, STOOD, UNCLAIMED, WAITING, WROTE, Wrote,
+    SPOKEN, STOOD, UNCLAIMED, WROTE, Wrote,
 };
 use crate::{
-    AccountNumber, Cards, Carriage, Door, Genesis, Link, LinkId, MAX_PAGE, NetworkId, Opened,
-    Relay, Taken, Version,
+    AccountNumber, Carriage, Door, Genesis, Link, LinkId, MAX_PAGE, NetworkId, Opened, Relay,
+    Taken, Version,
 };
 
 pub fn introduction_key() -> Vec<u8> {
@@ -187,6 +187,10 @@ pub fn letters(
     crate::state::LETTERS.row_of(ctx, program, &link)
 }
 
+pub fn row(ctx: &QueryCtx, program: &str, key: Vec<u8>) -> Result<Option<Vec<u8>>, Error> {
+    store::placed_row(ctx, program, key)
+}
+
 pub fn reported(
     ctx: &QueryCtx,
     program: &str,
@@ -297,21 +301,17 @@ pub fn peer_reads(ctx: &QueryCtx, program: &str, link: LinkId) -> Result<Option<
     PEER_READS.row_of(ctx, program, &link)
 }
 
-pub fn cards(ctx: &QueryCtx, program: &str, to: LinkId, seq: u64) -> Result<Option<Cards>, Error> {
-    CARDS.row_of(ctx, program, &(to, seq))
-}
-
 pub fn waiting(
     ctx: &QueryCtx,
     program: &str,
     link: LinkId,
     after: Option<AccountNumber>,
 ) -> Result<Waits, Error> {
-    let mut scan = WAITING.prefix_of(&link);
+    let mut scan = AWAITED.prefix_of(&link);
     if let Some(after) = after {
-        scan = scan.after(WAITING.key(&(link, after)));
+        scan = scan.after(AWAITED.key(&(link, after)));
     }
-    let rows = WAITING.rows_of(ctx, program, scan.limit(u64::from(MAX_PAGE) + 1))?;
+    let rows = AWAITED.rows_of(ctx, program, scan.limit(u64::from(MAX_PAGE) + 1))?;
     Ok(waits(rows, u64::from(MAX_PAGE)))
 }
 
@@ -384,7 +384,7 @@ pub fn waits_for_picture(
     link: LinkId,
     account: AccountNumber,
 ) -> Result<bool, Error> {
-    Ok(WAITING.row_of(ctx, program, &(link, account))?.is_some())
+    Ok(AWAITED.row_of(ctx, program, &(link, account))?.is_some())
 }
 
 pub fn recording(
@@ -436,19 +436,13 @@ pub fn moved(
     program: &str,
     link: LinkId,
     headers: &[crate::Header],
-    stands: &Op,
+    rows: &Rows,
 ) -> Result<Vec<Relay>, Error> {
-    let Op::Stands {
+    let Rows {
         height,
         header,
         rows,
-        ..
-    } = stands
-    else {
-        return Err(::program::invalid(
-            "a relay proves it is one with its network's Halos, in a Stands",
-        ));
-    };
+    } = rows;
     let told_there = untold(ctx, program, link)?;
     let mut row = LINKS
         .row_of(ctx, program, &link)?
@@ -463,17 +457,16 @@ pub fn moved(
     let root = held.map(|held| held.root).ok_or_else(|| {
         ::program::stale(format!("no header of height {height} came with its proofs"))
     })?;
-    for standing in rows {
-        if let crate::StandingRow::Halos { halos, .. } = standing {
-            light::standing(&root, standing)?;
-            let news = relays_news(ctx, program, link, *height, halos)?;
-            return match news {
-                true => crate::admit::named(halos.clone()),
-                false => relays_of(ctx, program, link),
-            };
-        }
+    let halos = rows
+        .iter()
+        .find(|row| Place::of(&row.key) == Some(Place::Halos))
+        .ok_or_else(|| ::program::invalid("a relay proves it is one with its network's Halos"))?;
+    light::held(&root, &halos.key, &halos.value, &halos.proof, Place::Halos)?;
+    let halos: Vec<Relay> = abi::open::read(&halos.value).unwrap_or_default();
+    match relays_news(ctx, program, link, *height, &halos)? {
+        true => crate::admit::named(halos),
+        false => relays_of(ctx, program, link),
     }
-    Err(::program::invalid("the Stands names no halos"))
 }
 
 pub fn admits(ctx: &QueryCtx, program: &str, op: Op, ours: &[Vec<u8>]) -> Result<(), Error> {

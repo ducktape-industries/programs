@@ -69,47 +69,56 @@ pub fn describe(op: &Op) -> describe::Description {
             vec![field("nonce", Value::bytes(nonce))],
         ),
         Op::Vote(motion) => {
-            let key = |key: &Vec<u8>| vec![field("key", Value::Key(key.clone()))];
-            let (verb, fields) = match motion {
-                Motion::Promote { key: promoted } => ("promote".into(), key(promoted)),
-                Motion::Demote { key: demoted } => ("demote".into(), key(demoted)),
-                Motion::Remove { key: removed } => ("remove".into(), key(removed)),
-                Motion::Door { open: true } => ("open the door".into(), vec![]),
-                Motion::Door { open: false } => ("close the door".into(), vec![]),
-                Motion::Role { role, op } => described_op(role, op),
-                Motion::Queries { policy } => (queries_word(*policy).into(), vec![]),
-                Motion::ImportProtocol(proposal) => (
-                    "record protocol history".into(),
-                    vec![
-                        field("terms", Value::text(proposal.terms())),
-                        field("version", Value::count(proposal.founding.version)),
-                        field("requested block", Value::count(proposal.requested)),
-                    ],
-                ),
-                Motion::Core(core) => (
-                    format!("adopt the binaries of protocol {}", core.version),
-                    core.platforms
-                        .iter()
-                        .map(|platform| field("platform", Value::text(platform.name.clone())))
-                        .collect(),
-                ),
-                Motion::Web { archive } => (
-                    "serve this web app".into(),
-                    vec![field("archive", Value::Hash(archive.digest().to_vec()))],
-                ),
-                Motion::Upgrade(change) => (
-                    format!("adopt protocol {}", change.next.version),
-                    vec![
-                        field("previous version", Value::count(change.previous.version)),
-                        field("previous start", Value::count(change.previous.from)),
-                        field("first block", Value::count(change.next.from)),
-                    ],
-                ),
-            };
+            let (verb, fields) = voted(motion);
             (format!("Vote · {verb}"), fields)
+        }
+        Op::Unvote(motion) => {
+            let (verb, fields) = voted(motion);
+            (format!("Take back the vote · {verb}"), fields)
         }
     };
     describe::Description { title, fields }
+}
+
+fn voted(motion: &Motion) -> (String, Vec<describe::Field>) {
+    use describe::{Value, field};
+    let key = |key: &Vec<u8>| vec![field("key", Value::Key(key.clone()))];
+    match motion {
+        Motion::Promote { key: promoted } => ("promote".into(), key(promoted)),
+        Motion::Demote { key: demoted } => ("demote".into(), key(demoted)),
+        Motion::Remove { key: removed } => ("remove".into(), key(removed)),
+        Motion::Door { open: true } => ("open the door".into(), vec![]),
+        Motion::Door { open: false } => ("close the door".into(), vec![]),
+        Motion::Role { role, op } => described_op(role, op),
+        Motion::Queries { policy } => (queries_word(*policy).into(), vec![]),
+        Motion::ImportProtocol(proposal) => (
+            "record protocol history".into(),
+            vec![
+                field("terms", Value::text(proposal.terms())),
+                field("version", Value::count(proposal.founding.version)),
+                field("requested block", Value::count(proposal.requested)),
+            ],
+        ),
+        Motion::Core(core) => (
+            format!("adopt the binaries of protocol {}", core.version),
+            core.platforms
+                .iter()
+                .map(|platform| field("platform", Value::text(platform.name.clone())))
+                .collect(),
+        ),
+        Motion::Web { archive } => (
+            "serve this web app".into(),
+            vec![field("archive", Value::Hash(archive.digest().to_vec()))],
+        ),
+        Motion::Upgrade(change) => (
+            format!("adopt protocol {}", change.next.version),
+            vec![
+                field("previous version", Value::count(change.previous.version)),
+                field("previous start", Value::count(change.previous.from)),
+                field("first block", Value::count(change.next.from)),
+            ],
+        ),
+    }
 }
 
 fn queries_word(policy: QueryPolicy) -> &'static str {

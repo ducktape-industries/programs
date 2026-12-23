@@ -12,19 +12,13 @@ use ::program::{
     Awaiting, Ctx, Error, ExecCtx, Program, QueryCtx, already_exists, decoded, invalid, not_found,
     unauthorized, wrong_state,
 };
+use abi::open::{Later, Open};
 use abi::role::halo::{Capability, MAX_PAGE};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use contract::*;
-use halo_queue::claimed_owner;
 use identity_contract::AccountNumber;
 use std::collections::{BTreeMap, BTreeSet};
 use store::{Map, Set};
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct OwnersOffer {
-    pub owner: AccountNumber,
-    pub rankers: Vec<Ranker>,
-}
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Kept {
@@ -34,9 +28,9 @@ pub struct Kept {
     pub sealed: Vec<u8>,
     pub owner: u64,
     pub state: State,
+    pub wire: Later<Wire>,
 }
 
-const OFFERS: Map<Vec<u8>, OwnersOffer> = Map::new("offers/");
 pub const POOL: Map<String, Kept> = Map::new("pool/");
 const ON_NODE: Set<(Vec<u8>, String)> = Set::new("on/");
 pub const WAITING: Set<(Vec<u8>, String)> = Set::new("waiting/");
@@ -45,15 +39,23 @@ const READY_ON: Set<Vec<u8>> = Set::new("ready_on/");
 
 const NODE_LEFT: &str = "its node no longer runs rank";
 
+#[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+struct AskedBy {
+    account: Option<AccountNumber>,
+    named: Option<String>,
+}
+
+const ASKED_BY: Map<u64, AskedBy> = Map::new("asked_by/");
+
 pub struct Rank;
 
 const OWN: &[Table] = &[
-    OFFERS.table(),
     POOL.table(),
     ON_NODE.table(),
     WAITING.table(),
     READY.table(),
     READY_ON.table(),
+    ASKED_BY.table(),
 ];
 
 impl Program for Rank {
@@ -89,18 +91,21 @@ impl Program for Rank {
                 Ok(Reply::Pending(halo_queue::pending(ctx, &node, &page)?))
             }
             Query::Request { id } => Ok(Reply::Request(halo_queue::row(ctx, id)?)),
-            Query::Pool { page } => {
+            Query::Rankers { node: None, page } => {
                 let page = page.bounded(u64::from(MAX_PAGE));
-                Ok(Reply::Pool(pooled(ctx, POOL.range(ctx, &page)?)?))
+                Ok(Reply::Rankers(pooled(ctx, POOL.range(ctx, &page)?)?))
             }
-            Query::Node { node, page } => {
+            Query::Rankers {
+                node: Some(node),
+                page,
+            } => {
                 let page = page.bounded(u64::from(MAX_PAGE));
                 let found = ON_NODE.range_of(ctx, &node, &page)?;
                 let found = found.try_map(|(_, name)| {
                     let kept = kept(ctx, &name)?;
                     Ok::<_, Error>((name, kept))
                 })?;
-                Ok(Reply::Node(pooled(ctx, found)?))
+                Ok(Reply::Rankers(pooled(ctx, found)?))
             }
         }
     }
@@ -109,31 +114,33 @@ impl Program for Rank {
 impl Awaiting for Rank {
     async fn execute(ctx: Ctx, op: Op) -> Result<(), Error> {
         match op {
-            Op::Rank { ask, wait } => ranked(&ctx, ask, Delivery::Whole, wait).await,
-            Op::RankNamed { ask, name, wait } => {
-                ranked(&ctx, ask, Delivery::Named { name }, wait).await
-            }
+            Op::Find { ask, name, wait } => found(&ctx, ask, name, wait).await,
             Op::Withdraw { name } => {
                 let delivery = Delivery::Named { name };
-                halo_queue::withdraw_delivering(&ctx, &delivery)
-                    .await
-                    .map(drop)
+                let id = halo_queue::withdraw_delivering(&ctx, &delivery).await?;
+                ASKED_BY.remove(&ctx, &id);
+                Ok(())
             }
-            Op::Answer { id, answer } => halo_queue::answer(&ctx, id, answer).await,
-            Op::Expire { id } => halo_queue::expire(&ctx, id),
-            Op::Add {
+            Op::Answer { id, answer } => {
+                halo_queue::answer(&ctx, id, answer).await?;
+                ASKED_BY.remove(&ctx, &id);
+                Ok(())
+            }
+            Op::Expire { id } => {
+                halo_queue::expire(&ctx, id)?;
+                ASKED_BY.remove(&ctx, &id);
+                Ok(())
+            }
+            Op::AddRanker {
                 node,
                 name,
-                url,
-                model,
-                sealed,
-            } => add(&ctx, node, name, url, model, sealed),
+                service,
+            } => add(&ctx, node, name, service),
             Op::Remove { name } => remove(&ctx, name),
             Op::Ranker { name, seal, state } => became(&ctx, name, seal, state),
             Op::Serving => Err(invalid(
                 "Serving is retired: rank passes over no node, so none says it serves again",
             )),
-            Op::Migrate { limit } => migrate(&ctx, limit),
             Op::Refused { id, why } => refused(&ctx, id, why).await,
             Op::Lost { node, limit } => lost(&ctx, node, limit).await,
             Op::Hear => hear(&ctx),
@@ -141,24 +148,35 @@ impl Awaiting for Rank {
     }
 }
 
-async fn ranked(ctx: &Ctx, ask: Ask, delivery: Delivery, wait: Option<u64>) -> Result<(), Error> {
-    let ask = asked(ask)?;
-    let asker = ctx.sender_account().ok();
-    let (node, ranker) = chosen(ctx, ask.ranker.as_deref(), asker)?;
+async fn found(
+    ctx: &Ctx,
+    ask: Open<Search>,
+    name: Option<Vec<u8>>,
+    wait: Option<u64>,
+) -> Result<(), Error> {
+    let (ask, items) = asked(ask)?;
+    let asked_by = AskedBy {
+        account: ctx.sender_account().ok(),
+        named: ask.ranker,
+    };
+    let (node, ranker, service) = chosen(ctx, &asked_by)?;
     let asked = Asked {
         question: ask.question,
         limit: ask.limit,
-        items: ask.items,
+        items,
         ranker,
+        service,
     };
     let queued = halo_queue::Asked {
         ask: abi::encode(&asked),
         node,
-        delivery,
+        delivery: name.map_or(Delivery::Whole, |name| Delivery::Named { name }),
         wait,
     };
     let expiring = |id| Op::Expire { id };
-    halo_queue::request(ctx, queued, expiring).await.map(drop)
+    let id = halo_queue::request(ctx, queued, expiring).await?;
+    ASKED_BY.put(ctx, &id, &asked_by);
+    Ok(())
 }
 
 fn config(ctx: &QueryCtx) -> Result<Config, Error> {
@@ -176,7 +194,7 @@ fn config(ctx: &QueryCtx) -> Result<Config, Error> {
 fn pooled(
     ctx: &QueryCtx,
     found: PageResponse<(String, Kept)>,
-) -> Result<PageResponse<Pooled>, Error> {
+) -> Result<PageResponse<Open<Pooled>>, Error> {
     let mut runs_rank = BTreeMap::new();
     found.try_map(|(name, kept)| {
         let runs = match runs_rank.get(&kept.node) {
@@ -191,14 +209,15 @@ fn pooled(
             true => kept.state,
             false => State::Failed(NODE_LEFT.to_owned()),
         };
-        Ok(Pooled {
+        Ok(Open::of(&Pooled {
             name,
             node: kept.node,
+            wire: kept.wire.0,
             url: kept.url,
             model: kept.model,
             owner: kept.owner,
             state,
-        })
+        }))
     })
 }
 
@@ -207,11 +226,8 @@ fn kept(ctx: &QueryCtx, name: &String) -> Result<Kept, Error> {
         .ok_or_else(|| wrong_state(format!("ranker {name} has no row")))
 }
 
-fn word(status: &str) -> String {
-    status.trim().to_lowercase()
-}
-
-fn asked(mut ask: Ask) -> Result<Ask, Error> {
+fn asked(ask: Open<Search>) -> Result<(Search, Vec<Candidate>), Error> {
+    let ask = ask.read().ok_or_else(|| invalid("the ask does not read"))?;
     if ask.question.trim().is_empty() {
         return Err(invalid("question is empty"));
     }
@@ -221,21 +237,15 @@ fn asked(mut ask: Ask) -> Result<Ask, Error> {
     if ask.items.is_empty() {
         return Err(invalid("items is empty"));
     }
+    let items: Option<Vec<Candidate>> = ask.items.iter().map(Open::read).collect();
+    let items = items.ok_or_else(|| invalid("an item does not read"))?;
     let mut seen = BTreeSet::new();
-    for item in &ask.items {
-        if !seen.insert(item.id) {
-            return Err(invalid(format!("item {} appears twice", item.id)));
+    for item in &items {
+        if !seen.insert(&item.key) {
+            return Err(invalid(format!("item {} appears twice", item.key)));
         }
     }
-    let skipped: Vec<String> = (ask.skip_status.take().unwrap_or_default().iter())
-        .map(|status| word(status))
-        .collect();
-    ask.items
-        .retain(|item| !skipped.contains(&word(&item.status)));
-    if ask.items.is_empty() {
-        return Err(invalid("every item's status is one skip_status skips"));
-    }
-    Ok(ask)
+    Ok((ask, items))
 }
 
 fn usable(
@@ -264,24 +274,20 @@ fn first_ready_on(ctx: &QueryCtx, node: &[u8]) -> Result<Option<String>, Error> 
     Ok(found.items.into_iter().next().map(|(_, name)| name))
 }
 
-fn handed(name: String, kept: Kept) -> (Vec<u8>, Ranker) {
-    let ranker = Ranker {
-        name,
+fn handed(name: String, kept: Kept) -> (Vec<u8>, String, Service) {
+    let service = Service {
+        wire: kept.wire.0,
         url: kept.url,
         model: kept.model,
         sealed: kept.sealed,
     };
-    (kept.node, ranker)
+    (kept.node, name, service)
 }
 
-fn chosen(
-    ctx: &QueryCtx,
-    named: Option<&str>,
-    asker: Option<AccountNumber>,
-) -> Result<(Vec<u8>, Ranker), Error> {
+fn chosen(ctx: &QueryCtx, asked_by: &AskedBy) -> Result<(Vec<u8>, String, Service), Error> {
     let labels = config(ctx)?.labels;
-    if let Some(name) = named {
-        let name = name.to_owned();
+    let asker = asked_by.account;
+    if let Some(name) = asked_by.named.clone() {
         return match POOL.get(ctx, &name)? {
             Some(kept) if usable(ctx, &kept, &labels, asker)? => Ok(handed(name, kept)),
             _ => Err(not_found(format!(
@@ -322,21 +328,20 @@ fn chosen(
     }
 }
 
-fn ready_on(ctx: &QueryCtx, node: &[u8]) -> Result<(Vec<u8>, Ranker), Error> {
+fn ready_on(ctx: &QueryCtx, node: &[u8]) -> Result<(Vec<u8>, String, Service), Error> {
     let name = first_ready_on(ctx, node)?
         .ok_or_else(|| wrong_state(format!("node {} holds no ready ranker", abi::hex(node))))?;
     let kept = kept(ctx, &name)?;
     Ok(handed(name, kept))
 }
 
-fn add(
-    ctx: &ExecCtx,
-    node: Vec<u8>,
-    name: String,
-    url: String,
-    model: String,
-    sealed: Vec<u8>,
-) -> Result<(), Error> {
+fn add(ctx: &ExecCtx, node: Vec<u8>, name: String, service: Open<Service>) -> Result<(), Error> {
+    let Service {
+        wire,
+        url,
+        model,
+        sealed,
+    } = (service.read()).ok_or_else(|| invalid("the ranker's service does not read"))?;
     if name.trim().is_empty() {
         return Err(invalid("a ranker names itself"));
     }
@@ -345,10 +350,17 @@ fn add(
             "a ranker's key comes sealed to the node that holds it",
         ));
     }
-    let endpoints = config(ctx)?.endpoints;
+    let endpoints = match wire {
+        Wire::Jev => config(ctx)?.endpoints,
+        Wire::Other(wire) => {
+            return Err(invalid(format!(
+                "this network's rank speaks no wire {wire}"
+            )));
+        }
+    };
     if !endpoints.contains(&url) {
         return Err(invalid(format!(
-            "{url} is not a jev endpoint rank's params name: a ranker calls one of [{}]",
+            "{url} is not an address rank's params name for {wire:?}: a ranker calls one of [{}]",
             endpoints.join(", ")
         )));
     }
@@ -377,6 +389,7 @@ fn add(
         sealed,
         owner: sender,
         state: State::Waiting,
+        wire: Later(wire),
     };
     POOL.put(ctx, &name, &kept);
     ON_NODE.insert(ctx, &(node.clone(), name.clone()));
@@ -451,23 +464,35 @@ async fn refused(ctx: &Ctx, id: u64, why: String) -> Result<(), Error> {
         return Err(unauthorized(format!("ask {id} is another node's")));
     }
     let asked: Asked = abi::decode(&row.ask).map_err(error_from)?;
-    let name = asked.ranker.name.clone();
+    let name = asked.ranker.clone();
     let held = POOL.get(ctx, &name)?;
-    let same = |kept: &Kept| kept.node == signer && kept.sealed == asked.ranker.sealed;
+    let same = |kept: &Kept| kept.node == signer && kept.sealed == asked.service.sealed;
     if let Some(kept) = held.filter(same) {
-        let state = State::Failed(format!("jev refused its key: {why}"));
+        let state = State::Failed(format!("its service refused its key: {why}"));
         settled(ctx, &name, kept, state)?;
     }
-    match chosen(ctx, None, None) {
-        Ok((node, ranker)) => {
-            let handed = Asked { ranker, ..asked };
-            halo_queue::hand(ctx, id, node, abi::encode(&handed)).map(drop)
+    let asked_by = ASKED_BY.get(ctx, &id)?.unwrap_or_default();
+    let failed = match asked_by.named {
+        Some(_) => {
+            format!("the service of ranker {name}, which this ask named, refused its key ({why})")
         }
-        Err(_) => {
-            let failed = format!("jev refused ranker {name}'s key ({why}) and no other is ready");
-            halo_queue::answer(ctx, id, Answer::Failed(failed)).await
-        }
-    }
+        None => match chosen(ctx, &asked_by) {
+            Ok((node, ranker, service)) => {
+                let handed = Asked {
+                    ranker,
+                    service,
+                    ..asked
+                };
+                return halo_queue::hand(ctx, id, node, abi::encode(&handed)).map(drop);
+            }
+            Err(_) => {
+                format!("ranker {name}'s service refused its key ({why}) and no other is ready")
+            }
+        },
+    };
+    halo_queue::answer(ctx, id, Answer::Failed(failed)).await?;
+    ASKED_BY.remove(ctx, &id);
+    Ok(())
 }
 
 async fn lost(ctx: &Ctx, node: Vec<u8>, limit: u64) -> Result<(), Error> {
@@ -476,12 +501,20 @@ async fn lost(ctx: &Ctx, node: Vec<u8>, limit: u64) -> Result<(), Error> {
         let row =
             halo_queue::row(ctx, id)?.ok_or_else(|| not_found(format!("no open ask {id}")))?;
         let asked: Asked = abi::decode(&row.ask).map_err(error_from)?;
-        match chosen(ctx, None, None) {
-            Ok((node, ranker)) => {
-                let handed = Asked { ranker, ..asked };
+        let asked_by = ASKED_BY.get(ctx, &id)?.unwrap_or_default();
+        match chosen(ctx, &asked_by) {
+            Ok((node, ranker, service)) => {
+                let handed = Asked {
+                    ranker,
+                    service,
+                    ..asked
+                };
                 halo_queue::hand_over(ctx, id, node, abi::encode(&handed))?;
             }
-            Err(_) => halo_queue::lose_left(ctx, &node, id).await?,
+            Err(_) => {
+                halo_queue::lose_left(ctx, &node, id).await?;
+                ASKED_BY.remove(ctx, &id);
+            }
         }
     }
     ctx.set_return_data(abi::encode(&left));
@@ -496,70 +529,21 @@ fn hear(ctx: &ExecCtx) -> Result<(), Error> {
     halo_queue::hear_lost(ctx, &lost)
 }
 
-fn migrate(ctx: &ExecCtx, limit: u64) -> Result<(), Error> {
-    let page = PageRequest::first(limit.clamp(1, u64::from(MAX_PAGE)));
-    let offers = OFFERS.range(ctx, &page)?.items;
-    if offers.is_empty() {
-        return Err(not_found("no offer is left to move into the pool"));
-    }
-    let endpoints = config(ctx)?.endpoints;
-    for (node, made) in offers {
-        OFFERS.remove(ctx, &node);
-        if claimed_owner(ctx, &node)? != Some(made.owner) {
-            continue;
-        }
-        for ranker in made.rankers {
-            if !endpoints.contains(&ranker.url) {
-                return Err(invalid(format!(
-                    "ranker {} calls {}, which rank's params do not name",
-                    ranker.name, ranker.url
-                )));
-            }
-            moved_into_the_pool(ctx, &node, made.owner, ranker)?;
-        }
-    }
-    Ok(())
-}
-
-fn moved_into_the_pool(
-    ctx: &ExecCtx,
-    node: &[u8],
-    owner: AccountNumber,
-    ranker: Ranker,
-) -> Result<(), Error> {
-    let name = ranker.name;
-    if POOL.get(ctx, &name)?.is_some() {
-        return Err(already_exists(format!(
-            "ranker {name} offered on node {} is already in the pool: one of them is removed first",
-            abi::hex(node)
-        )));
-    }
-    let kept = Kept {
-        node: node.to_vec(),
-        url: ranker.url,
-        model: ranker.model,
-        sealed: ranker.sealed,
-        owner,
-        state: State::Ready,
-    };
-    POOL.put(ctx, &name, &kept);
-    ON_NODE.insert(ctx, &(node.to_vec(), name.clone()));
-    readied(ctx, node, &name);
-    Ok(())
-}
-
 pub fn describe(op: &Op) -> describe::Description {
     use describe::{Value, field};
     let numbered = |title: String, id: u64| (title, vec![field("ask", Value::count(id))]);
     let named = |title: String| (title, Vec::new());
     let (title, fields) = match op {
-        Op::Rank { ask, .. } | Op::RankNamed { ask, .. } => (
-            format!("Rank {} items", ask.items.len()),
-            vec![field("items", Value::count(ask.items.len() as u64))],
-        ),
+        Op::Find { ask, .. } => {
+            let items = ask.read().map_or(0, |ask| ask.items.len() as u64);
+            (
+                format!("Rank {items} items"),
+                vec![field("items", Value::count(items))],
+            )
+        }
         Op::Answer { id, .. } => numbered(format!("Answer ask {id}"), *id),
         Op::Expire { id } => numbered(format!("Expire ask {id}"), *id),
-        Op::Add { name, .. } => named(format!("Add ranker {name}")),
+        Op::AddRanker { name, .. } => named(format!("Add ranker {name}")),
         Op::Remove { name } => named(format!("Remove ranker {name}")),
         Op::Ranker { name, state, .. } => named(match state {
             State::Waiting => format!("Ranker {name} waits"),
@@ -576,11 +560,7 @@ pub fn describe(op: &Op) -> describe::Description {
                 field("limit", Value::count(*limit)),
             ],
         ),
-        Op::Migrate { limit } => (
-            "Move offers into the pool".to_owned(),
-            vec![field("limit", Value::count(*limit))],
-        ),
-        Op::Refused { id, .. } => numbered(format!("jev refused the key of ask {id}"), *id),
+        Op::Refused { id, .. } => numbered(format!("The key of ask {id} was refused"), *id),
     };
     describe::Description { title, fields }
 }

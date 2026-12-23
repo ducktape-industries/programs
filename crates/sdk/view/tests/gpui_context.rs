@@ -105,7 +105,6 @@ impl Render for TooltipSurface {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         div()
             .id("target")
-            .tooltip_show_delay(std::time::Duration::from_millis(250))
             .hoverable_tooltip(|_, cx| cx.new(|_| TooltipContent).into())
     }
 }
@@ -118,12 +117,11 @@ impl Render for TooltipContent {
 }
 
 #[test]
-fn tooltip_delay_is_order_independent_and_builder_runs_only_after_request() {
+fn a_tooltips_builder_runs_only_after_the_host_asks() {
     let (mut cx, _) = opened::<TooltipSurface>();
     let interactivity = cx.interactivity("target");
     let tooltip = interactivity.tooltip.clone().expect("tooltip recipe");
     assert!(tooltip.hoverable);
-    assert_eq!(tooltip.delay_ms, 250);
     cx.simulate_hover("target", true);
     let response = cx.last_frame();
     let [response] = response.tooltip_responses.as_slice() else {

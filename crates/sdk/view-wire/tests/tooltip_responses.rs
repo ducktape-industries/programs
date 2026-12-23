@@ -27,7 +27,6 @@ fn focus_refinements_are_bounded_inside_tooltip_responses() {
             tooltip: Some(Tooltip {
                 request: 1,
                 hoverable: true,
-                delay_ms: u64::MAX,
             }),
             ..hostile.clone()
         },
@@ -56,7 +55,7 @@ fn focus_refinements_are_bounded_inside_tooltip_responses() {
     else {
         unreachable!()
     };
-    assert_eq!(interactivity.tooltip.as_ref().unwrap().delay_ms, u64::MAX);
+    assert!(interactivity.tooltip.as_ref().unwrap().hoverable);
     let Node::Container(view_wire::ContainerNode {
         interactivity: Some(nested),
         ..

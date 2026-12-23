@@ -836,6 +836,15 @@ fn a_releases_notice_says_what_waits_and_is_filed_nowhere_since_release_shows_no
     let words = worded(&host, 1).unwrap();
     assert_eq!(words.title, format!("A new release of {CHAT}"));
     assert_eq!(words.body, "It waits for your go in Apps");
+    let sent = sent_to(&host.take_emitted(), ATTRIBUTION);
+    let notifications_contract::Op::ReportWorded { report, .. } = decoded(&sent[0].1).unwrap()
+    else {
+        panic!("a release is told in words");
+    };
+    assert_eq!(
+        String::from_utf8_lossy(&report.relations[0].detail),
+        format!("{}. {}", words.title, words.body)
+    );
     assert_eq!((words.link, words.filed, words.leave), (None, None, None));
     assert_eq!(worded(&host, 2), None);
 }

@@ -12,6 +12,7 @@ use crate::{
 mod history;
 mod several;
 mod standings;
+mod votes;
 
 const ASKER: AccountNumber = 21;
 const ORTHORY: AccountNumber = 15;
@@ -39,6 +40,7 @@ fn chain() -> MockChain {
     chain.register(PROGRAM, 900);
     chain.register(attribution::PROGRAM, 902);
     chain.register("probe", PROBE);
+    chain.seat::<Approvals>("probe");
     for account in [ASKER, ORTHORY, EDDY, STRANGER] {
         chain.hold(key(account), account);
     }
@@ -449,7 +451,8 @@ fn op_variants_only_append() {
             "Ran",
             "IndexHistory",
             "Settle",
-            "WithdrawChoice"
+            "WithdrawChoice",
+            "Decided"
         ]
     );
 }

@@ -1,7 +1,7 @@
 use abi::session::{Call, Event, Input, Sent};
 use std::collections::BTreeMap;
 use town::{Facing, Intent, Player, Position, Vector, model, replay, wire};
-use town_session_client::{Error, Executed, Mirror, Update, clock};
+use town_session_client::{Error, Executed, Mirror, Outcome, Update, clock};
 use view_wire::methods::{
     SessionEntry, SessionEvent as E, SessionInput as I, SessionItem, SessionWrite,
 };
@@ -51,11 +51,30 @@ fn ready() -> Mirror {
     m.apply(&reset(0, vec![entry(player(98, 0))], 0)).unwrap();
     m
 }
-// Fixture construction via the public reducer. These tests exercise the watch
-// boundary/atomicity/outcome mapping, not an independent engine implementation.
-// The exported-Wasm engine was tested separately in program3.
+fn mark(account: u64, key: &[u8], seq: u64) -> (Vec<u8>, Vec<u8>) {
+    let key = replay::key(account, key);
+    let mut value = vec![0];
+    value.extend(&key[replay::PREFIX.len()..]);
+    value.extend(seq.to_le_bytes());
+    (key, value)
+}
+fn held(m: &Mirror, inputs: &[I]) -> BTreeMap<Vec<u8>, Vec<u8>> {
+    let players = m.players().map(|p| {
+        (
+            wire::player_key(p.account),
+            wire::encode_player(*p).unwrap(),
+        )
+    });
+    let marks = inputs.iter().filter_map(|input| {
+        let E::Sent { key, .. } = &input.event else {
+            return None;
+        };
+        Some(mark(input.account, key, m.watermark(input.account, key)?))
+    });
+    players.chain(marks).collect()
+}
 fn tick(m: &Mirror, at: u64, inputs: Vec<I>, receipt: u64) -> SessionItem {
-    let mut state: BTreeMap<_, _> = m.entries().map(|(k, v)| (k.to_vec(), v.to_vec())).collect();
+    let mut state = held(m, &inputs);
     let mut writes = BTreeMap::new();
     for i in &inputs {
         let event = match &i.event {
@@ -162,75 +181,6 @@ fn reset_replaces_old_tail_peers_watermarks_and_clock_even_backwards() {
 }
 
 #[test]
-fn invalid_reset_never_partially_replaces_scene_or_clock() {
-    let mut m = ready();
-    m.sample(100_000).unwrap();
-    let good = entry(player(24, 1));
-    let mut bad = entry(player(21, 1));
-    bad.value[0] = 255;
-    atomic_error(
-        &mut m,
-        reset(1, vec![good.clone(), bad], 1),
-        Error::Player(wire::Error::InvalidRow),
-    );
-    atomic_error(
-        &mut m,
-        reset(1, vec![good.clone(), good], 1),
-        Error::DuplicateKey,
-    );
-    atomic_error(
-        &mut m,
-        reset(1, vec![entry(player(21, 2))], 1),
-        Error::FuturePlayer,
-    );
-    atomic_error(
-        &mut m,
-        reset(
-            1,
-            vec![SessionEntry {
-                key: b"player/v2/anything".to_vec(),
-                value: vec![],
-            }],
-            1,
-        ),
-        Error::UnknownKey,
-    );
-}
-
-#[test]
-fn reset_checks_key_binding_and_watermark_ownership() {
-    let mut m = ready();
-    run(&mut m, 1, vec![sent(98, A, 0, Intent::STOP)], 1);
-    let mark = m
-        .entries()
-        .find(|(k, _)| k.starts_with(replay::PREFIX))
-        .map(|(k, v)| SessionEntry {
-            key: k.to_vec(),
-            value: v.to_vec(),
-        })
-        .unwrap();
-    atomic_error(
-        &mut m,
-        reset(1, vec![mark.clone()], 1),
-        Error::OrphanWatermark,
-    );
-    let mut wrong = entry(player(98, 1));
-    wrong.key = wire::player_key(24);
-    atomic_error(
-        &mut m,
-        reset(1, vec![wrong], 1),
-        Error::Player(wire::Error::WrongRowKey),
-    );
-    let mut broken = mark;
-    broken.value.push(0);
-    atomic_error(
-        &mut m,
-        reset(1, vec![entry(player(98, 1)), broken], 1),
-        Error::Watermark(replay::Error::InvalidWatermark),
-    );
-}
-
-#[test]
 fn two_peers_left_and_rejoin_are_authoritative_not_local_camera_state() {
     let mut m = ready();
     run(
@@ -281,8 +231,8 @@ fn same_tick_order_and_accepted_noop_do_not_invent_movement() {
         0,
     );
     assert_eq!(
-        out.iter().map(|e| e.result).collect::<Vec<_>>(),
-        vec![Ok(()); 3]
+        out.iter().map(|e| e.outcome).collect::<Vec<_>>(),
+        vec![Outcome::Landed; 3]
     );
     assert_eq!(m.player(98).unwrap().anchor, Position::SPAWN);
     assert_eq!(m.watermark(98, A), Some(2));
@@ -302,94 +252,19 @@ fn included_but_refused_input_is_not_acknowledged_as_executed() {
     let out = run(
         &mut m,
         1,
-        vec![
-            bad,
-            sent(98, A, 0, right()),
-            sent(98, A, 0, Intent::STOP),
-            sent(98, A, 1, Intent::STOP),
-        ],
+        vec![bad, sent(98, A, 0, right()), sent(98, A, 1, Intent::STOP)],
         1000,
     );
     assert_eq!(
         out[0],
         Executed {
             index: 0,
-            result: Err(replay::Error::Wire(wire::Error::InvalidBody))
+            outcome: Outcome::Refused
         }
     );
-    assert_eq!(out[1].result, Ok(()));
-    assert_eq!(out[2].result, Err(replay::Error::StaleSequence));
-    assert_eq!(out[3].result, Ok(()));
+    assert_eq!(out[1].outcome, Outcome::Landed);
+    assert_eq!(out[2].outcome, Outcome::Landed);
     assert_eq!(m.watermark(98, A), Some(1));
-}
-
-#[test]
-fn writes_must_match_ordered_reduction_including_every_watermark() {
-    let mut m = ready();
-    let mut item = tick(&m, 1, vec![sent(98, A, 0, right())], 1000);
-    writes(&mut item).retain(|w| !w.key.starts_with(replay::PREFIX));
-    atomic_error(&mut m, item, Error::WritesDiffer);
-    let mut item = tick(&m, 1, vec![sent(98, A, 0, right())], 1000);
-    writes(&mut item).push(SessionWrite {
-        key: wire::player_key(24),
-        value: Some(wire::encode_player(player(24, 1)).unwrap()),
-    });
-    atomic_error(&mut m, item, Error::WritesDiffer);
-    let mut item = tick(
-        &m,
-        1,
-        vec![sent(98, A, 0, Intent::STOP), sent(98, A, 1, Intent::STOP)],
-        1000,
-    );
-    if let SessionItem::Tick { inputs, .. } = &mut item {
-        inputs.reverse();
-    }
-    // Strict seq means the now-first stop applies and the lower movement is
-    // stop is refused; final state matches. Outcome still follows order.
-    let result = m.apply(&item).unwrap();
-    assert!(
-        matches!(result,Update::Tick{executed} if executed[0].result==Ok(()) && executed[1].result==Err(replay::Error::StaleSequence))
-    );
-}
-
-#[test]
-fn state_changing_input_reorder_is_detected() {
-    let mut m = ready();
-    let mut item = tick(
-        &m,
-        1,
-        vec![sent(98, A, 0, right()), sent(98, B, 0, Intent::STOP)],
-        1000,
-    );
-    if let SessionItem::Tick { inputs, .. } = &mut item {
-        inputs.reverse();
-    }
-    atomic_error(&mut m, item, Error::WritesDiffer);
-}
-
-#[test]
-fn invalid_tick_rows_no_partial_apply_and_do_not_advance_clock() {
-    let mut m = ready();
-    let mut item = tick(&m, 1, vec![sent(98, A, 0, right())], 1000);
-    writes(&mut item)
-        .last_mut()
-        .unwrap()
-        .value
-        .as_mut()
-        .unwrap()
-        .push(0);
-    atomic_error(
-        &mut m,
-        item,
-        Error::Watermark(replay::Error::InvalidWatermark),
-    );
-    let mut item = tick(&m, 1, vec![sent(98, A, 0, right())], 1000);
-    let duplicate = writes(&mut item)[0].clone();
-    writes(&mut item).push(duplicate);
-    atomic_error(&mut m, item, Error::DuplicateKey);
-    let mut item = tick(&m, 1, vec![sent(98, A, 0, right())], 1000);
-    writes(&mut item)[0].value = None;
-    atomic_error(&mut m, item, Error::DeletedRow);
 }
 
 #[test]
@@ -407,15 +282,10 @@ fn delta_order_is_not_input_order_and_canonical_rows_are_not_copied_from_predict
     );
     writes(&mut item).reverse();
     assert!(m.apply(&item).is_ok());
-    let before: Vec<_> = m.entries().map(|(k, v)| (k.to_vec(), v.to_vec())).collect();
+    let before: Vec<Player> = m.players().copied().collect();
     let poses = m.sample(1_000_000).unwrap();
     assert!(poses.iter().all(|(_, p)| p.position.x > Position::SPAWN.x));
-    assert_eq!(
-        m.entries()
-            .map(|(k, v)| (k.to_vec(), v.to_vec()))
-            .collect::<Vec<_>>(),
-        before
-    );
+    assert_eq!(m.players().copied().collect::<Vec<_>>(), before);
 }
 
 #[test]
@@ -457,22 +327,19 @@ fn rejected_is_nonterminal_and_disconnect_needs_new_reset() {
 fn rollback_tail_and_second_key_follow_the_explicit_freshness_policy() {
     let mut m = ready();
     run(&mut m, 0, vec![sent(98, A, 0, right())], 0);
-    let saved = m
-        .entries()
-        .map(|(k, v)| SessionEntry {
-            key: k.to_vec(),
-            value: v.to_vec(),
-        })
+    let saved = held(&m, &[sent(98, A, 0, right())])
+        .into_iter()
+        .map(|(key, value)| SessionEntry { key, value })
         .collect();
     run(&mut m, 10, vec![sent(98, A, 1, Intent::STOP)], 10_000);
     m.apply(&reset(0, saved, 20_000)).unwrap();
     run(&mut m, 1, vec![sent(98, B, 0, Intent::STOP)], 21_000);
     let out = run(&mut m, 2, vec![sent(98, A, 1, right())], 22_000);
-    assert_eq!(out[0].result, Ok(()));
+    assert_eq!(out[0].outcome, Outcome::Landed);
     assert_eq!(m.player(98).unwrap().vector, right().vector);
     assert_eq!(
-        run(&mut m, 3, vec![sent(98, A, 1, Intent::STOP)], 23_000)[0].result,
-        Err(replay::Error::StaleSequence)
+        run(&mut m, 3, vec![sent(98, A, 1, Intent::STOP)], 23_000)[0].outcome,
+        Outcome::Superseded
     );
 }
 
@@ -489,4 +356,58 @@ fn first_peer_after_idle_and_blocked_corner_need_no_invented_motion() {
     assert_eq!(m.sample(60_000_000).unwrap()[0].1.position, Position::SPAWN);
     assert_eq!(m.sample(u64::MAX).unwrap()[0].1.position.x, model::RIGHT);
     assert!(!m.sample(u64::MAX).unwrap()[0].1.moving);
+}
+
+#[test]
+fn rows_a_later_town_adds_or_grows_never_stop_an_earlier_view() {
+    let mut m = ready();
+    let hat = SessionEntry {
+        key: b"hat/v1/98".to_vec(),
+        value: vec![7],
+    };
+    let mut grown = entry(player(24, 0));
+    grown.value.extend([1, 2, 3]);
+    let mut unread = entry(player(21, 0));
+    unread.value[0] = 255;
+    let state = vec![entry(player(98, 0)), hat, grown, unread];
+    m.apply(&reset(0, state, 0)).unwrap();
+    assert_eq!(m.player(24), Some(&player(24, 0)));
+    assert_eq!(m.player(21), None);
+    let mut item = tick(&m, 1, vec![sent(98, A, 0, right())], 1000);
+    writes(&mut item).push(SessionWrite {
+        key: b"hat/v1/98".to_vec(),
+        value: Some(vec![8]),
+    });
+    writes(&mut item).push(SessionWrite {
+        key: wire::player_key(24),
+        value: None,
+    });
+    m.apply(&item).unwrap();
+    assert_eq!(m.player(98).unwrap().vector, right().vector);
+    assert_eq!(m.player(24), None, "a row the leader deletes is gone");
+}
+
+#[test]
+fn a_rule_the_leader_changed_is_followed_and_its_own_words_say_what_landed() {
+    let mut m = ready();
+    let mut item = tick(&m, 1, vec![sent(98, A, 0, right())], 1000);
+    let mut elsewhere = player(98, 1);
+    elsewhere.facing = Facing::Up;
+    let row = entry(elsewhere);
+    for write in writes(&mut item) {
+        if write.key == row.key {
+            write.value = Some(row.value.clone());
+        }
+    }
+    let Update::Tick { executed } = m.apply(&item).unwrap() else {
+        panic!("not tick")
+    };
+    assert_eq!(executed[0].outcome, Outcome::Landed);
+    assert_eq!(m.player(98), Some(&elsewhere));
+    let mut refused = tick(&m, 2, vec![sent(98, A, 1, Intent::STOP)], 2000);
+    writes(&mut refused).clear();
+    let Update::Tick { executed } = m.apply(&refused).unwrap() else {
+        panic!("not tick")
+    };
+    assert_eq!(executed[0].outcome, Outcome::Refused);
 }

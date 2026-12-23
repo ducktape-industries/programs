@@ -38,14 +38,15 @@ pub fn run(engine: &Engine, module: &Module, op: &[u8]) -> Option<Description> {
     let alloc = instance
         .get_typed_func::<u32, u32>(&mut store, "alloc")
         .ok()?;
-    let describe = instance
-        .get_typed_func::<(u32, u32), u64>(&mut store, "describe")
-        .ok()?;
+    let (answers, read) = crate::ANSWERS.iter().find_map(|(name, read)| {
+        let export = instance.get_typed_func::<(u32, u32), u64>(&mut store, name);
+        export.ok().map(|export| (export, read))
+    })?;
     let len = u32::try_from(op.len()).ok()?;
     let ptr = alloc.call(&mut store, len).ok()?;
     memory.write(&mut store, ptr as usize, op).ok()?;
-    let packed = describe.call(&mut store, (ptr, len)).ok()?;
+    let packed = answers.call(&mut store, (ptr, len)).ok()?;
     let (ptr, len) = ((packed >> 32) as usize, packed as u32 as usize);
     let answer = memory.data(&store).get(ptr..ptr.checked_add(len)?)?;
-    Description::decode(answer)
+    read(answer)
 }

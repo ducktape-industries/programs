@@ -78,6 +78,8 @@ fn shared_rows_roundtrip_with_exact_size_and_key() {
     assert_eq!(player.account, 98);
     assert_eq!(player.anchor, Position::SPAWN);
     assert_eq!(encode_player(player).unwrap(), bytes);
+    let grown = [&bytes[..], b"a field added later"].concat();
+    assert_eq!(decode_player(&key, &grown), Ok(player));
     assert_eq!(
         decode_player(&player_key(21), &bytes),
         Err(Error::WrongRowKey)
@@ -93,15 +95,12 @@ fn corrupt_stored_rows_never_get_replaced_by_spawn() {
     let valid = joined(98);
     let mut unknown = valid.clone();
     unknown[0] = 1;
-    let mut trailing = valid.clone();
-    trailing.push(0);
     let mut invalid_bool = valid.clone();
     invalid_bool[44] = 2;
     for bytes in [
         vec![],
         valid[..PLAYER_BYTES - 1].to_vec(),
         unknown,
-        trailing,
         invalid_bool,
     ] {
         assert_eq!(

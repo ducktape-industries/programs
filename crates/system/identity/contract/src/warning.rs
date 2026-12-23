@@ -66,6 +66,7 @@ pub fn warning(op: &Op) -> Description {
         | Op::PublishDeviceEntry { .. }
         | Op::RetireDeviceEntry { .. }
         | Op::ForeignCard { .. }
+        | Op::Crossed { .. }
         | Op::FoundDeviceGroup { .. }
         | Op::CommitDeviceGroup { .. }
         | Op::PublishDeviceKeyPackages { .. }

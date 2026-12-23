@@ -7,7 +7,7 @@ name = "interfaces"
 
 [[jobs]]
 id = "schema"
-runs-on = ["pods"]
+runs-on = ["check"]
 image = "rust-1.96.1"
 steps = ["""
 git fetch --quiet --no-tags --depth=1 origin main || exit 1

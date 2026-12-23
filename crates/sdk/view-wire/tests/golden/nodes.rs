@@ -189,7 +189,6 @@ fn full_interactivity() -> Interactivity {
         tooltip: Some(Tooltip {
             request: 50,
             hoverable: true,
-            delay_ms: 300,
         }),
         on_back: Some(81),
         page: Some(2),
@@ -500,6 +499,7 @@ fn first_nodes() -> Vec<Node> {
             file: view_wire::VideoFile {
                 name: "IMG_1369.mov".into(),
                 blobs: vec![[7; 32], [8; 32]],
+                lengths: vec![4096, 17],
             },
             object_fit: ImageObjectFit::Contain,
             paused: true,
@@ -611,6 +611,7 @@ fn first_nodes() -> Vec<Node> {
             detents: vec![0.6, 1.0],
             on_dismiss: Some(31),
             child: boxed("actions"),
+            docks_below: Some(480.0),
         },
         Node::Canvas {
             style: style(),

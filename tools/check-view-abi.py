@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Check the exact bare-WASM view import and function-export contract, the
-signatures included: what `crates/sdk/view-wire/src/abi.rs` documents, and,
-for a module carrying its notifier's manifest, the notifier's two exports
-(`crates/sdk/view-wire/src/notifier.rs`).
+"""Check a built view against `crates/sdk/view-abi`: its import and function
+exports, signatures included, the wasm features it uses and the shapes the app
+refuses; and, for a module carrying its notifier's manifest, the notifier's two
+exports (`crates/sdk/view-wire/src/notifier.rs`).
    check-view-abi.py <artifact>..."""
 import pathlib
 import re
@@ -22,6 +22,19 @@ NOTIFIER_EXPORTS = {
     "notify_tick": ("i32 i32", "i64"),
 }
 NOTIFIER_MANIFEST_SECTION = b"ducktape.notify.manifest"
+VIEW_ABI = pathlib.Path(__file__).resolve().parent.parent / "crates/sdk/view-abi/src/lib.rs"
+REFUSED_SHAPES = {
+    "a start function": r"^\s*\(start ",
+    "an imported memory or table": r"^\s*\(import .*\((memory|table) ",
+    "a table or a global of externref": r"^\s*\((table|global) .*externref",
+    "an export named gas_left": r'\(export "gas_left"',
+}
+
+
+def accepted_features():
+    """The features `view-abi` names, as `wasm-tools validate` takes them."""
+    listed = re.search(r"WASM_FEATURES: \[&str; \d+\] = \[(.*?)\];", VIEW_ABI.read_text(), re.S)
+    return ",".join(["wasm1", *re.findall(r'"([^"]+)"', listed.group(1))])
 
 
 def leb(data, at):
@@ -80,12 +93,21 @@ for argument in sys.argv[1:]:
     carries_a_notifier = NOTIFIER_MANIFEST_SECTION in custom_sections(path.read_bytes())
     if carries_a_notifier:
         expected_exports.update(NOTIFIER_EXPORTS)
+    valid = subprocess.run(
+        ["wasm-tools", "validate", f"--features={accepted_features()}", str(path)],
+        capture_output=True, text=True,
+    )
+    refused = [shape for shape, found in REFUSED_SHAPES.items() if re.search(found, result.stdout, re.M)]
+    if valid.returncode:
+        refused.append(valid.stderr.strip()[:300])
     imports = re.findall(r'\(import "([^"]+)" "([^"]+)"', result.stdout)
     exports = signatures(result.stdout)
-    good = imports == [("ducktape_view", "panicked")] and exports == expected_exports
+    good = imports == [("ducktape_view", "panicked")] and exports == expected_exports and not refused
     carried = ", notifier" if carries_a_notifier else ""
     print(f"{path.name}: {'PASS' if good else 'FAIL'}; imports={len(imports)}, function_exports={len(exports)}{carried}")
     if not good:
+        for why in refused:
+            print(f"  no app runs it: {why}")
         print(f"  imports: {imports}")
         for name in sorted(set(exports) | set(expected_exports)):
             if exports.get(name) != expected_exports.get(name):

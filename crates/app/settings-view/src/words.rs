@@ -4,7 +4,7 @@
 //! network's name, and every sentence both designs show. Pure: nothing here
 //! reads the state or writes.
 use identity_contract::view::Removal;
-use identity_contract::{Kind, Ownership, Party, Standing};
+use identity_contract::{Category, Kind, Ownership, Party, Standing};
 use view::methods::Session;
 
 use crate::queries::Key;
@@ -160,7 +160,14 @@ pub(crate) fn keys_count(keys: usize) -> String {
 pub(crate) fn what(kind: &Kind) -> String {
     match kind {
         Kind::User => "Person".into(),
-        Kind::Program { .. } => "Agent".into(),
+        Kind::Program {
+            category: Category::Agent,
+            ..
+        } => "Agent".into(),
+        Kind::Program {
+            category: Category::Other(_),
+            ..
+        } => "Account".into(),
         Kind::System(program) => format!("Program · {program}"),
         Kind::Foreign { .. } => "Person on a linked network".into(),
     }

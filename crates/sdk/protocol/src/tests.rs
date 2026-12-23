@@ -132,6 +132,27 @@ fn an_op_runs_in_the_version_it_is_written_in() {
 }
 
 #[test]
+fn a_delivery_a_later_crosspond_wrote_a_field_after_still_runs() {
+    let host = foreign();
+    let mut envelope = abi::encode(&crate::Envelope {
+        version: SECOND,
+        op: abi::encode(&Op::Ping(7)),
+    });
+    envelope.extend_from_slice(&abi::encode(&1u64));
+    let mut handed = abi::encode(&crate::Delivered {
+        via: Some(Echo::ROLE.to_owned()),
+        op: envelope,
+    });
+    handed.extend_from_slice(&abi::encode(&2u64));
+    let env: Env = MockHost::env("echo");
+    (ENTRY.run)(&host.exec(env), HERE, &handed).unwrap();
+    assert_eq!(
+        abi::decode::<Answer>(&host.take_output()).unwrap(),
+        Answer::Done(9)
+    );
+}
+
+#[test]
 fn a_variant_past_its_version_is_refused_before_the_program_sees_it() {
     let host = foreign();
     let refused = delivered(&host, FIRST, &Op::Shout("hi".to_owned())).unwrap_err();

@@ -18,6 +18,7 @@ schema = ["borsh/unstable__schema"]
 host = ["dep:wasmtime"]
 
 [dependencies]
+abi = { workspace = true }
 borsh = { workspace = true }
 serde = { workspace = true, optional = true }
 # pinned exactly: the host's runtime is the node's and the app's

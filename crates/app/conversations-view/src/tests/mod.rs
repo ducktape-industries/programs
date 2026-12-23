@@ -25,6 +25,7 @@ mod frame;
 mod gates;
 mod hearing;
 mod held;
+mod kept_drafts;
 mod linear;
 mod linked;
 mod menus;
@@ -91,6 +92,7 @@ struct Talk {
     posted: Rc<RefCell<Vec<conversations::Op>>>,
     busy: Option<conversations::Holder>,
     switches: Rc<RefCell<Vec<(conversations::Switch, bool)>>>,
+    refused: Rc<RefCell<Vec<conversations::Refused>>>,
     crossed: Rc<RefCell<Vec<u64>>>,
     reacted: Rc<RefCell<Vec<conversations::ReactedBy>>>,
     saved: Rc<RefCell<Vec<u64>>>,
@@ -119,6 +121,7 @@ impl Talk {
             posted: Rc::default(),
             busy: None,
             switches: Rc::default(),
+            refused: Rc::default(),
             crossed: Rc::default(),
             reacted: Rc::default(),
             saved: Rc::default(),
@@ -262,6 +265,7 @@ impl Talk {
             Query::Switches { .. } => Reply::Switches(self.switches.borrow().clone()),
             Query::Emojis { .. } => Reply::Emojis(page(Vec::new())),
             Query::Renamed { .. } => Reply::Renamed(page(Vec::new())),
+            Query::Refused { .. } => Reply::Refused(self.refused.borrow().clone()),
             Query::Reread { read, held } => {
                 let answered = conversations::reread::against(self.answer(read.into()), &held);
                 self.crossed.borrow_mut().extend(whole_rows(&answered));
@@ -295,10 +299,12 @@ fn quiet_methods(cx: &mut TestAppContext) {
     cx.host().runs(&[::chat::PROGRAM]);
     cx.host()
         .handle::<view::methods::HostRandom>(|n| Ok(vec![7; n as usize]));
-    let ids = std::cell::Cell::new(0);
+    let ids = RefCell::new(std::collections::BTreeMap::<String, u64>::new());
     cx.host().handle::<view::methods::HostId>(move |kind| {
-        ids.set(ids.get() + 1);
-        Ok(format!("{kind}-{}", ids.get()))
+        let mut ids = ids.borrow_mut();
+        let id = ids.entry(kind.clone()).or_default();
+        *id += 1;
+        Ok(format!("{kind}-{id}"))
     });
     cx.host().handle::<view::methods::ChainTx>(|_| Ok(None));
     cx.host().handle::<view::methods::ChainStatus>(|()| {

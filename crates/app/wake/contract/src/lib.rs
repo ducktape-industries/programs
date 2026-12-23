@@ -3,6 +3,7 @@
 mod examples;
 
 pub use ::program::{AccountNumber, BlobId, ProgramId};
+use abi::open::Open;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use egress_contract::Event;
 pub use store::{PageRequest, PageResponse};
@@ -138,6 +139,45 @@ pub struct Firing {
     pub hi: u64,
 }
 
+abi::words! {
+    /// Whether an ended wake got what it waited for.
+    pub enum Outcome {
+        /// It happened.
+        Met = 0,
+        /// The wake is over and it did not happen: a change closed that was to be merged, say.
+        Unmet = 1,
+    }
+}
+
+/// How a wake ended.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Ending {
+    pub height: u64,
+    pub text: String,
+    pub outcome: Option<Outcome>,
+    pub untold: Option<String>,
+}
+
+impl Ending {
+    pub fn words(&self) -> String {
+        match &self.untold {
+            Some(why) => format!("{}; not told: {why}", self.text),
+            None => self.text.clone(),
+        }
+    }
+}
+
+/// A wake as it stands.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Alarm {
+    pub id: u64,
+    pub account: AccountNumber,
+    pub made: u64,
+    pub event: Open<WaitFor>,
+    pub ended: Option<Open<Ending>>,
+}
+
+/// A wake as `Wake`, `Wakes` and `Overdue` answer it, how it ended in words alone.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct WakeRow {
     pub id: u64,
@@ -227,10 +267,10 @@ pub enum Op {
 #[ask(Contract)]
 pub enum Query {
     #[ask(Reply::Wake(Option<WakeRow>))]
-    #[tool_query(description = "One wake: its account, what it waits for, and how it ended. A cancelled wake is gone.", example = crate::examples::one)]
+    #[tool_query(description = "One wake, how it ended in words alone. Alarm says it whole.", example = crate::examples::one)]
     Wake { id: u64 },
     #[ask(Reply::Wakes(PageResponse<WakeRow>))]
-    #[tool_query(description = "An account's wakes, open and ended, oldest first.", example = crate::examples::wakes)]
+    #[tool_query(description = "An account's wakes, how each ended in words alone. Alarms says them whole.", example = crate::examples::wakes)]
     Wakes {
         account: AccountNumber,
         page: PageRequest,
@@ -241,6 +281,15 @@ pub enum Query {
     #[ask(Reply::Marked(Option<Marked>))]
     #[tool_query(description = "Whom a wake was armed for: the listener and the mark it was armed with, each null when it named none. It answers while the wake is open, once it has ended, and for a cancelled one until its account has been told of the cancel. Null for no such wake.", example = crate::examples::marked)]
     Marked { id: u64 },
+    #[ask(Reply::Alarm(Option<Open<Alarm>>))]
+    #[tool_query(description = "One wake: its account, what it waits for, and how it ended: at which height, in words, whether what it waited for happened, and why its account was not told where it was not. A cancelled wake is gone.", example = crate::examples::alarm)]
+    Alarm { id: u64 },
+    #[ask(Reply::Alarms(PageResponse<Open<Alarm>>))]
+    #[tool_query(description = "An account's wakes as Alarm answers each, open and ended, oldest first.", example = crate::examples::alarms)]
+    Alarms {
+        account: AccountNumber,
+        page: PageRequest,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -249,6 +298,8 @@ pub enum Reply {
     Wakes(PageResponse<WakeRow>),
     Overdue(PageResponse<WakeRow>),
     Marked(Option<Marked>),
+    Alarm(Option<Open<Alarm>>),
+    Alarms(PageResponse<Open<Alarm>>),
 }
 
 #[test]

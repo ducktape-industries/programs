@@ -3311,6 +3311,16 @@
               15,
               "Resting",
               "HarnessNotice__Resting"
+            ],
+            [
+              16,
+              "NotTaken",
+              "HarnessNotice__NotTaken"
+            ],
+            [
+              17,
+              "TakenBack",
+              "HarnessNotice__TakenBack"
             ]
           ]
         }
@@ -3455,6 +3465,37 @@
       }
     ],
     [
+      "HarnessNotice__NotTaken",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "agent",
+                "u64"
+              ],
+              [
+                "name",
+                "String"
+              ],
+              [
+                "standing",
+                "Standing"
+              ],
+              [
+                "place",
+                "Option<Place>"
+              ],
+              [
+                "seq",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "HarnessNotice__Ran",
       {
         "struct": {
@@ -3566,6 +3607,25 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "HarnessNotice__TakenBack",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "place",
+                "Option<Place>"
+              ],
+              [
+                "by",
+                "u64"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -4040,6 +4100,11 @@
               4,
               "Routed",
               "KeptStreamed__Routed"
+            ],
+            [
+              5,
+              "RoutedTo",
+              "KeptStreamed__RoutedTo"
             ]
           ]
         }
@@ -4117,6 +4182,29 @@
         "struct": {
           "fields": {
             "named_fields": [
+              [
+                "want",
+                "Want"
+              ],
+              [
+                "call",
+                "ToolCall"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "KeptStreamed__RoutedTo",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "node",
+                "Option<Vec<u8>>"
+              ],
               [
                 "want",
                 "Want"
@@ -4554,6 +4642,11 @@
               4,
               "Delete",
               "Method__Delete"
+            ],
+            [
+              5,
+              "Named",
+              "Method__Named"
             ]
           ]
         }
@@ -4572,6 +4665,18 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Method__Named",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
         }
       }
     ],
@@ -5218,6 +5323,16 @@
               99,
               "Tell",
               "Op__Tell"
+            ],
+            [
+              100,
+              "TakeBack",
+              "Op__TakeBack"
+            ],
+            [
+              101,
+              "Unran",
+              "Op__Unran"
             ]
           ]
         }
@@ -6435,6 +6550,29 @@
       }
     ],
     [
+      "Op__TakeBack",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "resource",
+                "Resource"
+              ],
+              [
+                "agent",
+                "u64"
+              ],
+              [
+                "by",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__TakeOverTurns",
       {
         "struct": {
@@ -6485,6 +6623,25 @@
               [
                 "entry",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Unran",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "run",
+                "OwnRun"
+              ],
+              [
+                "refused",
+                "RunRefused"
               ]
             ]
           }
@@ -7706,6 +7863,104 @@
               [
                 "author",
                 "Principal"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "OwnRun",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Call",
+              "OwnRun__Call"
+            ],
+            [
+              1,
+              "Watch",
+              "OwnRun__Watch"
+            ],
+            [
+              2,
+              "Wake",
+              "OwnRun__Wake"
+            ],
+            [
+              3,
+              "Report",
+              "OwnRun__Report"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "OwnRun__Call",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "thread",
+                "u64"
+              ],
+              [
+                "call",
+                "String"
+              ],
+              [
+                "made",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "OwnRun__Report",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "manager",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "OwnRun__Wake",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "thread",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "OwnRun__Watch",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "watch",
+                "u64"
               ]
             ]
           }
@@ -11909,6 +12164,25 @@
       }
     ],
     [
+      "Refusal",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "reason",
+                "String"
+              ],
+              [
+                "sentence",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply",
       {
         "enum": {
@@ -13630,6 +13904,25 @@
               [
                 "route",
                 "Route"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "RunRefused",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "entry",
+                "u64"
+              ],
+              [
+                "refusal",
+                "Refusal"
               ]
             ]
           }

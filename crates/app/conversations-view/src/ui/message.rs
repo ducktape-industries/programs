@@ -1591,7 +1591,7 @@ pub(crate) fn in_flight(
 ) -> Option<Stateful<view::Div>> {
     use crate::delivery::Stage;
     let said = match &pending_delivery(chat, message)?.stage {
-        Stage::Registered | Stage::Failed(_) => return None,
+        Stage::Registered | Stage::Failed(_) | Stage::Lost => return None,
         Stage::Uploading | Stage::Replacing => words::ATTACHING,
         Stage::Unknown(_) => words::CHECKING,
         _ => words::SENDING,
@@ -1626,8 +1626,10 @@ pub(crate) fn delivery(
         return Some(mark.into_any_element());
     }
     let post = pending_delivery(chat, message)?;
-    let Stage::Failed(why) = &post.stage else {
-        return None;
+    let (said, why) = match &post.stage {
+        Stage::Failed(why) => (words::NOT_SENT, words::not_sent(why)),
+        Stage::Lost => (words::NOT_CONFIRMED, words::MAY_BE_SENT.to_owned()),
+        _ => return None,
     };
     let button = |action: Control, label: String, name: &str| {
         let attempt = post.attempt();
@@ -1653,8 +1655,8 @@ pub(crate) fn delivery(
         .whitespace_nowrap()
         .text_type(ladder.caption)
         .text_color(theme.danger)
-        .child(words::NOT_SENT);
-    let state = crate::ui::accessory::hinted(state, words::not_sent(why), theme);
+        .child(said);
+    let state = crate::ui::accessory::hinted(state, why, theme);
     let line = div()
         .flex()
         .items_center()

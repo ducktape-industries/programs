@@ -57,6 +57,7 @@ pub(crate) fn op(ctx: &QueryCtx, mut op: crate::Op) -> Result<crate::Op, Error> 
         }
         crate::Op::CloseBound { resource }
         | crate::Op::Give { resource, .. }
+        | crate::Op::TakeBack { resource, .. }
         | crate::Op::Tell { resource, .. } => *resource = self::resource(ctx, resource.clone())?,
         crate::Op::Answered { at, .. } => *at = address(ctx, at.clone())?,
         crate::Op::Wait {

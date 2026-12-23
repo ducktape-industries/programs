@@ -1,5 +1,6 @@
 //! The wire's samples: every `Node`, style, `Event`, `WidgetCommand` and unit variant (`frame.bin`)
-//! and a request and reply through every method (`methods.bin`), written under `WIRE_GOLDEN_OUT` and
+//! and a request and reply through every method (`bodies.bin`, and `methods.bin` as a view built
+//! before `BODIES_LEVEL` reads them), written under `WIRE_GOLDEN_OUT` and
 //! held to main's under `WIRE_GOLDEN_BASE` (`interfaces.toml#schema`); `golden/schema.rs`: the shape.
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
@@ -61,6 +62,24 @@ fn holds(main: &serde_json::Value, here: &serde_json::Value) -> bool {
             main.len() == here.len() && main.iter().zip(here).all(|(was, now)| holds(was, now))
         }
         _ => main == here,
+    }
+}
+
+fn without_what_went(wrote: &mut serde_json::Value) {
+    match wrote {
+        serde_json::Value::Object(fields) => {
+            if fields.contains_key("hoverable") {
+                fields.remove("delay_ms");
+            }
+            if let Some(serde_json::Value::Array(named)) = fields.get_mut("capabilities") {
+                named.retain(|name| name != "Socket");
+            }
+            fields.values_mut().for_each(without_what_went);
+        }
+        serde_json::Value::Array(items) => {
+            items.iter_mut().for_each(without_what_went);
+        }
+        _ => {}
     }
 }
 
@@ -183,6 +202,8 @@ fn at(x: f32, y: f32) -> gpui::Point<Pixels> {
 mod coverage;
 #[path = "golden/events.rs"]
 mod events_fixture;
+#[path = "golden/grown.rs"]
+mod grown;
 #[path = "golden/nodes.rs"]
 mod nodes;
 #[path = "golden/schema.rs"]
@@ -239,8 +260,9 @@ fn frame_and_events_main_wrote_read_the_same_here() {
     if let Some(main) = main_wrote("frame.bin") {
         let read = view_wire::decode::<Sample>(&main)
             .unwrap_or_else(|error| panic!("{MESSAGE} (main's frame.bin: {error})"));
-        let wrote: serde_json::Value =
+        let mut wrote: serde_json::Value =
             serde_json::from_slice(&main_wrote("frame.json").expect("main's frame.json")).unwrap();
+        without_what_went(&mut wrote);
         let reads = as_written(&read);
         assert!(
             holds(&wrote, &reads),
@@ -275,6 +297,19 @@ impl Program for Golden {
 
 type Exchange = (String, Vec<u8>, Vec<u8>);
 
+struct Sampled {
+    exchange: Exchange,
+    reads: fn(&[u8], &[u8]) -> Result<serde_json::Value, String>,
+}
+
+fn told<D: Method>(request: &D::Request, reply: &D::Reply) -> serde_json::Value
+where
+    D::Request: serde::Serialize,
+    D::Reply: serde::Serialize,
+{
+    as_written(&serde_json::json!({ "request": request, "reply": reply }))
+}
+
 fn voice_open() -> methods::VoiceOpen {
     methods::VoiceOpen {
         call: 1,
@@ -284,23 +319,29 @@ fn voice_open() -> methods::VoiceOpen {
     }
 }
 
-fn exchange<D: Method>(request: D::Request, reply: D::Reply) -> (Exchange, serde_json::Value)
+fn exchange<D: Method>(request: D::Request, reply: D::Reply) -> Sampled
 where
     D::Request: serde::Serialize,
     D::Reply: serde::Serialize,
 {
-    let json = serde_json::json!({ "kind": D::KIND, "request": request, "reply": reply });
-    (
-        (
-            D::KIND.into(),
-            D::encode_request(&request),
-            D::encode_reply(&reply),
-        ),
-        json,
-    )
+    let reads = |request: &[u8], reply: &[u8]| {
+        let (request, reply) = (D::decode_request(request)?, D::decode_reply(reply)?);
+        Ok(told::<D>(&request, &reply))
+    };
+    let (asked, answered) = (D::encode_request(&request), D::encode_reply(&reply));
+    assert_eq!(
+        reads(&asked, &answered),
+        Ok(told::<D>(&request, &reply)),
+        "{}",
+        D::KIND
+    );
+    Sampled {
+        exchange: (D::KIND.into(), asked, answered),
+        reads,
+    }
 }
 
-fn every_method() -> Vec<(Exchange, serde_json::Value)> {
+fn every_method() -> Vec<Sampled> {
     use methods::*;
     vec![
         exchange::<Query<Golden>>((7, "q".into()), vec![1, 2, 3]),
@@ -501,13 +542,6 @@ fn every_method() -> Vec<(Exchange, serde_json::Value)> {
             },
             None,
         ),
-        exchange::<methods::LinkShows>(
-            vec![
-                "duck://a/files/shared/plan.grida/f1".into(),
-                "duck://a/chat/c".into(),
-            ],
-            vec![Some(methods::Shows { stills: true }), None],
-        ),
         exchange::<BlobManifest>(
             "sha256:01".into(),
             Some(Manifested {
@@ -563,10 +597,10 @@ fn every_method() -> Vec<(Exchange, serde_json::Value)> {
         exchange::<RecipientCall>(
             Addressed {
                 account: 5,
-                kind: "program.query".into(),
-                payload: vec![1, 2],
+                kind: StoreGet::KIND.into(),
+                payload: StoreGet::encode_request(&"reads/0102".into()),
             },
-            vec![3, 4],
+            StoreGet::encode_reply(&Some(vec![3, 4])),
         ),
         exchange::<HostVisible>((), true),
         exchange::<HostFloat>(
@@ -736,34 +770,6 @@ fn every_method() -> Vec<(Exchange, serde_json::Value)> {
             },
             b"ap".to_vec(),
         ),
-        exchange::<methods::SocketConnect>(
-            telegram_socket(),
-            methods::SocketItem::Opened {
-                protocol: Some("binary".into()),
-            },
-        ),
-        exchange::<methods::SocketConnect>(
-            telegram_socket(),
-            methods::SocketItem::Binary(vec![0xef, 1, 2]),
-        ),
-        exchange::<methods::SocketConnect>(
-            telegram_socket(),
-            methods::SocketItem::Text("hello".into()),
-        ),
-        exchange::<methods::SocketConnect>(
-            telegram_socket(),
-            methods::SocketItem::Closed {
-                code: 1000,
-                reason: "bye".into(),
-            },
-        ),
-        exchange::<methods::SocketSendMessage>(
-            methods::SocketSend {
-                socket: 1,
-                body: vec![1, 2, 3],
-            },
-            (),
-        ),
         exchange::<methods::CallLane>(
             methods::LaneCall {
                 node: vec![7; 32],
@@ -810,13 +816,6 @@ fn every_method() -> Vec<(Exchange, serde_json::Value)> {
             methods::VoiceItem::Speaker {
                 problem: "No speaker found.".into(),
             },
-        ),
-        exchange::<methods::VoiceAnswerOffer>(
-            methods::VoiceAnswer {
-                call: 1,
-                sdp: "v=0".into(),
-            },
-            (),
         ),
         exchange::<methods::VoiceSendEvent>(
             methods::VoiceSend {
@@ -1068,6 +1067,14 @@ fn every_method() -> Vec<(Exchange, serde_json::Value)> {
             },
             "http://127.0.0.1:1457/callback?code=c1&state=s1".into(),
         ),
+        exchange::<OpFarewell>(
+            Some(Call {
+                target: "chat".into(),
+                body: vec![5],
+            }),
+            (),
+        ),
+        exchange::<OpFarewell>(None, ()),
         exchange::<methods::FrameGiven>(
             (),
             methods::Framed {
@@ -1202,68 +1209,9 @@ fn every_method() -> Vec<(Exchange, serde_json::Value)> {
         exchange::<StoreSet>(("reads/alice".into(), None), ()),
         exchange::<StoreSet>(("reads/alice".into(), Some(vec![1, 2])), ()),
         exchange::<NotifySeen>("#design".into(), ()),
-        exchange::<NotifyNeeds>(
-            Needs {
-                items: vec![Need {
-                    key: "ask/57".into(),
-                    title: "tech asks: Which cache size?".into(),
-                    body: "Going with 128 MB unless you pick".into(),
-                    link: "duck://local/chat/j-212/12".into(),
-                    opened_at: 1_700_000_000,
-                    waits_on: Some(21),
-                    also_closes: vec![17],
-                }],
-            },
-            (),
-        ),
-        exchange::<NotifyNeeds>(Needs::default(), ()),
         exchange::<StoreChanges>((), "reads/alice".into()),
         exchange::<StoreList>("rooms/".into(), vec!["rooms/collapsed".into()]),
         exchange::<methods::StoreTurn>("mls/state".into(), ()),
-        exchange::<methods::NotifySealed>(
-            methods::NoticeAbout {
-                notice: methods::Notification {
-                    title: "bo".into(),
-                    body: "🔒 Sealed message".into(),
-                    tag: "@bo".into(),
-                    link: "duck://net/chat/dm-7-8/3".into(),
-                    ..methods::Notification::default()
-                },
-                item: "dm-7-8".into(),
-                title: "bo".into(),
-            },
-            methods::Delivery::Banner,
-        ),
-        exchange::<methods::NotifyOpening>(
-            (),
-            methods::Notification {
-                title: "bo".into(),
-                body: "🔒 Sealed message".into(),
-                tag: "@bo".into(),
-                link: "duck://net/chat/dm-7-8/3".into(),
-                ..methods::Notification::default()
-            },
-        ),
-        exchange::<methods::NotifyOpened>(
-            methods::NoticeWorded {
-                tag: "@bo".into(),
-                link: "duck://net/chat/dm-7-8/3".into(),
-                notice: Some(methods::Notification {
-                    title: "bo".into(),
-                    body: "see you at six".into(),
-                    ..methods::Notification::default()
-                }),
-            },
-            (),
-        ),
-        exchange::<methods::NotifyOpened>(
-            methods::NoticeWorded {
-                tag: "@bo".into(),
-                link: "duck://net/chat/dm-7-8/4".into(),
-                notice: None,
-            },
-            (),
-        ),
         exchange::<methods::WatchReadParts>(
             vec![methods::ReadPart {
                 conversation: "chat/room/engineering".into(),
@@ -1497,14 +1445,6 @@ fn every_method() -> Vec<(Exchange, serde_json::Value)> {
             },
             (),
         ),
-        exchange::<NotifyPostAbout>(
-            NoticeAbout {
-                notice: notification(),
-                item: "room".into(),
-                title: "#room".into(),
-            },
-            Delivery::Banner,
-        ),
         exchange::<WatchSlotListed>(
             (),
             SlotListed {
@@ -1535,16 +1475,6 @@ fn every_method() -> Vec<(Exchange, serde_json::Value)> {
                 listing: Listing::Page(ListPage::default()),
             },
             (),
-        ),
-        exchange::<WatchSlotOpened>(
-            (),
-            SlotOpened {
-                window: 2,
-                program: "chat".into(),
-                item: "general".into(),
-                title: "#general".into(),
-                retitled: false,
-            },
         ),
         exchange::<WatchSlotShowing>(
             (),
@@ -1601,46 +1531,6 @@ fn every_method() -> Vec<(Exchange, serde_json::Value)> {
             (),
         ),
         exchange::<AnswerCreated>(CreateAnswer { ask: 8, item: None }, ()),
-        exchange::<methods::WatchSlotActables>(
-            (),
-            methods::Actables {
-                rows: vec![methods::Actable {
-                    program: "chat".into(),
-                    action: "rename".into(),
-                }],
-            },
-        ),
-        exchange::<methods::SlotAct>(
-            methods::ActOn {
-                program: "chat".into(),
-                item: "general".into(),
-                link: "duck://net/chat/general".into(),
-                action: "rename".into(),
-            },
-            methods::Acted::Refused("only its owner renames it".into()),
-        ),
-        exchange::<methods::WatchActAsks>(
-            (),
-            methods::ActAsk {
-                ask: 9,
-                item: "general".into(),
-                action: "delete".into(),
-            },
-        ),
-        exchange::<methods::AnswerActed>(
-            methods::ActAnswer {
-                ask: 9,
-                outcome: methods::Acted::Done,
-            },
-            (),
-        ),
-        exchange::<methods::AnswerActed>(
-            methods::ActAnswer {
-                ask: 10,
-                outcome: methods::Acted::Cancelled,
-            },
-            (),
-        ),
         exchange::<methods::OfferActs>(
             methods::ActsOffered {
                 whole: true,
@@ -2266,66 +2156,6 @@ fn every_method() -> Vec<(Exchange, serde_json::Value)> {
             },
             (),
         ),
-        exchange::<methods::OpModelSeal>(
-            methods::ModelSealAsk::Begin {
-                plan: methods::ModelPlan::Claude,
-            },
-            methods::ModelSealAnswer::Begun {
-                login: "l".into(),
-                url: "https://claude.ai/oauth/authorize".into(),
-            },
-        ),
-        exchange::<methods::OpModelSeal>(
-            methods::ModelSealAsk::Begin {
-                plan: methods::ModelPlan::ChatGpt,
-            },
-            methods::ModelSealAnswer::Begun {
-                login: "m".into(),
-                url: "https://auth.openai.com/oauth/authorize".into(),
-            },
-        ),
-        exchange::<methods::OpModelSeal>(
-            methods::ModelSealAsk::Begin {
-                plan: methods::ModelPlan::GoogleAiUltra,
-            },
-            methods::ModelSealAnswer::Begun {
-                login: "n".into(),
-                url: "https://accounts.google.com/o/oauth2/v2/auth".into(),
-            },
-        ),
-        exchange::<methods::OpModelSeal>(
-            methods::ModelSealAsk::Finish {
-                login: "l".into(),
-                pasted: "code#state".into(),
-                to: methods::ModelTo {
-                    provider: "anthropic".into(),
-                    name: "claude-31-1".into(),
-                    node: vec![1; 32],
-                    program: "pond/model".into(),
-                },
-            },
-            methods::ModelSealAnswer::Sealed {
-                node: vec![1; 32],
-                base: "https://api.anthropic.com".into(),
-                sealed: b"age".to_vec(),
-            },
-        ),
-        exchange::<methods::OpModelSeal>(
-            methods::ModelSealAsk::Key {
-                key: "sk-ant".into(),
-                to: methods::ModelTo {
-                    provider: "anthropic".into(),
-                    name: "anthropic-key-15-1".into(),
-                    node: vec![2; 32],
-                    program: "pond/model".into(),
-                },
-            },
-            methods::ModelSealAnswer::Sealed {
-                node: vec![2; 32],
-                base: "https://api.anthropic.com".into(),
-                sealed: b"age".to_vec(),
-            },
-        ),
         exchange::<methods::ChainSlowBlocks>(
             methods::SlowBlocksAsk::default(),
             methods::SlowBlocksPage::default(),
@@ -2485,14 +2315,6 @@ fn carried_view(tint: Tint, width: Option<u32>) -> methods::Manifested {
     }
 }
 
-fn telegram_socket() -> methods::SocketOpen {
-    methods::SocketOpen {
-        socket: 1,
-        url: "wss://venus.web.telegram.org/apiws".into(),
-        protocols: vec!["binary".into()],
-    }
-}
-
 fn live_track(name: &str) -> methods::LiveTrack {
     methods::LiveTrack {
         room: "lobby".into(),
@@ -2516,24 +2338,92 @@ fn notification() -> methods::Notification {
 type Methods = BTreeMap<String, Vec<(Vec<u8>, Vec<u8>)>>;
 
 #[test]
-fn every_method_main_wrote_carries_the_same_bytes() {
-    let mut built = Methods::new();
-    for ((kind, request, reply), _) in every_method() {
-        built.entry(kind).or_default().push((request, reply));
+fn every_body_main_wrote_reads_the_same_here() {
+    let samples = every_method();
+    let reads = |kind: &str, request: &[u8], reply: &[u8]| {
+        let here = samples.iter().find(|sample| sample.exchange.0 == kind);
+        let here = here.unwrap_or_else(|| panic!("{MESSAGE} ({kind} is gone)"));
+        (here.reads)(request, reply)
+            .unwrap_or_else(|error| panic!("{MESSAGE} (main's {kind}: {error})"))
+    };
+    let bodies: Vec<(Exchange, String)> = samples
+        .iter()
+        .map(|sample| {
+            let (kind, request, reply) = &sample.exchange;
+            let told = reads(kind, request, reply).to_string();
+            (sample.exchange.clone(), told)
+        })
+        .collect();
+    written("bodies.bin", &methods::encode(&bodies));
+    let main = main_wrote("bodies.bin").map(|main| methods::decode(&main).unwrap());
+    let main: Vec<(Exchange, String)> = main.unwrap_or_default();
+    let kept = |(kind, ..): &Exchange| !methods::GONE.contains(&kind.as_str());
+    for ((kind, request, reply), told) in main.into_iter().filter(|(sample, _)| kept(sample)) {
+        let mut wrote: serde_json::Value = serde_json::from_str(&told).unwrap();
+        without_what_went(&mut wrote);
+        assert!(
+            holds(&wrote, &reads(&kind, &request, &reply)),
+            "{MESSAGE} (main's {kind} reads as another here)"
+        );
     }
+}
+
+#[test]
+fn a_view_built_before_the_bodies_level_is_answered_the_bytes_main_wrote() {
+    let mut built = Methods::new();
+    for Sampled { exchange, .. } in every_method() {
+        let (kind, request, reply) = exchange;
+        let asked = methods::older::asked(&kind, &request).unwrap();
+        let turned = methods::older::request(&kind, &asked).unwrap();
+        assert_eq!(turned.body, request, "{kind}");
+        let answered = methods::older::reply(&turned.answered_as, &reply).unwrap();
+        built.entry(kind).or_default().push((asked, answered));
+    }
+    let carrying_no_methods_bytes = methods::Addressed {
+        account: 5,
+        kind: "program.query".into(),
+        payload: vec![1, 2],
+    };
+    let sample = (methods::encode(&carrying_no_methods_bytes), vec![3, 4]);
+    let kind = methods::RecipientCall::KIND.to_owned();
+    built.entry(kind).or_default().push(sample);
     let kinds: BTreeSet<&str> = built.keys().map(String::as_str).collect();
     let all: BTreeSet<&str> = methods::ALL.iter().copied().collect();
     assert_eq!(kinds, all, "an exchange per method in ALL");
+    let gone: BTreeSet<&str> = methods::GONE.iter().copied().collect();
+    assert!(all.is_disjoint(&gone), "a gone kind's name is taken again");
     written("methods.bin", &methods::encode(&built));
     if let Some(main) = main_wrote("methods.bin") {
-        let main: Methods = methods::decode(&main).unwrap();
+        let mut main: Methods = methods::decode(&main).unwrap();
+        for (_, answered) in main.get_mut("blob.manifest").into_iter().flatten() {
+            without_the_socket(answered);
+        }
         assert_eq!(moved(&main, &built), Vec::<String>::new(), "{MESSAGE}");
+    }
+}
+
+fn without_the_socket(answered: &mut Vec<u8>) {
+    const SOCKET: u8 = 17;
+    let kept = methods::Capability::ALL;
+    let next = kept
+        .iter()
+        .position(|named| *named == methods::Capability::Key);
+    let kept = methods::encode(&kept.to_vec());
+    let mut wrote = kept.clone();
+    wrote[0] += 1;
+    wrote.insert(4 + next.unwrap(), SOCKET);
+    let from = answered
+        .windows(wrote.len())
+        .position(|bytes| bytes == wrote);
+    if let Some(from) = from {
+        answered.splice(from..from + wrote.len(), kept);
     }
 }
 
 fn moved(committed: &Methods, built: &Methods) -> Vec<String> {
     committed
         .iter()
+        .filter(|(kind, _)| !methods::GONE.contains(&kind.as_str()))
         .filter(|(kind, samples)| {
             let here = built.get(*kind).map(Vec::as_slice).unwrap_or_default();
             !samples.iter().all(|sample| here.contains(sample))

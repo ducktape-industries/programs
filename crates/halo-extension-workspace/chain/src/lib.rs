@@ -1,6 +1,7 @@
-//! The workspace extension's chain side: harness's tool call for an agent goes to the one placed node
-//! whose halo terms take its want and the agent, on a machine granting its tool, or waits queued for
-//! the first of several to claim it, and ends as that node, harness or the node's leaving says.
+//! The workspace extension's chain side: harness's tool call for an agent goes to the node it names or the
+//! one whose halo terms take it, or waits for the first of several to claim it, and is answered with its
+//! node's name; it ends as the node, harness, the node's leaving or its owner says.
+mod reach;
 #[cfg(test)]
 mod tests;
 
@@ -12,9 +13,10 @@ use ::program::{
     Awaiting, Ctx, Error, ExecCtx, Program, ProgramId, QueryCtx, not_found, unauthorized,
     unexpected_reply, wrong_state,
 };
-use abi::role::halo::{Capability, MAX_PAGE};
+use abi::role::halo::{Capability, MAX_PAGE, Placement};
 pub use contract::*;
 use identity_contract::AccountNumber;
+pub use reach::{REACHES, RUNS_AS, placed_reach, reach_of};
 use std::collections::BTreeMap;
 use store::Map;
 
@@ -22,7 +24,6 @@ pub const ROUTED: Map<u64, Want> = Map::new("routed/");
 pub const CARRIES: Map<u64, Vec<u8>> = Map::new("carries/");
 pub type Command = (Vec<u8>, u64, u64);
 pub const STOPPING: Map<Command, AccountNumber> = Map::new("stopping/");
-pub const REACHES: Map<(Vec<u8>, AccountNumber), Reach> = Map::new("reaches/");
 
 pub struct Workspace;
 
@@ -31,6 +32,8 @@ const OWN: &[Table] = &[
     CARRIES.table(),
     STOPPING.table(),
     REACHES.table(),
+    RUNS_AS.table(),
+    reach::BEFORE.table(),
 ];
 
 impl Program for Workspace {
@@ -67,6 +70,7 @@ impl Program for Workspace {
             }
             Query::Request { id } => Ok(Reply::Request(halo_queue::row(ctx, id)?)),
             Query::Reach { node, agent } => Ok(Reply::Reach(reach_of(ctx, node, agent)?)),
+            Query::Reaches { node, page } => Ok(Reply::Reaches(reach::on(ctx, node, &page)?)),
         }
     }
 }
@@ -82,12 +86,14 @@ impl Awaiting for Workspace {
                 wait,
             } => {
                 let routing = Routing {
+                    node: None,
                     want,
                     call,
                     delivery,
                     wait,
+                    carry: None,
                 };
-                routed(&ctx, routing, expiring).await.map(drop)
+                routed(&ctx, routing, expiring).await
             }
             Op::RouteCarrying {
                 want,
@@ -97,14 +103,32 @@ impl Awaiting for Workspace {
                 carry,
             } => {
                 let routing = Routing {
+                    node: None,
                     want,
                     call,
                     delivery,
                     wait,
+                    carry: Some(carry),
                 };
-                let id = routed(&ctx, routing, expiring).await?;
-                CARRIES.put(&ctx, &id, &carry);
-                Ok(())
+                routed(&ctx, routing, expiring).await
+            }
+            Op::RouteTo {
+                node,
+                want,
+                call,
+                delivery,
+                wait,
+                carry,
+            } => {
+                let routing = Routing {
+                    node,
+                    want,
+                    call,
+                    delivery,
+                    wait,
+                    carry,
+                };
+                routed(&ctx, routing, expiring).await
             }
             Op::Act {
                 id,
@@ -137,7 +161,12 @@ impl Awaiting for Workspace {
                 halo_queue::expire(&ctx, id)?;
                 stopping(&ctx, held)
             }
-            Op::Reach { node, agent, reach } => set_reach(&ctx, node, agent, reach),
+            Op::Reach { node, agent, reach } => reach::set(&ctx, node, agent, reach).await,
+            Op::Migrate { limit } => {
+                let left = reach::migrate(&ctx, limit)?;
+                ctx.set_return_data(abi::encode(&left));
+                Ok(())
+            }
             Op::Rejoin { delivery } => halo_queue::rejoin(&ctx, &delivery).map(drop),
             Op::Withdraw { delivery } => {
                 let requester = ctx.env().sending_program()?;
@@ -177,8 +206,10 @@ impl Awaiting for Workspace {
                 halo_queue::hear_lost(&ctx, &lost)
             }
             Op::Stopped { call, assigned } => {
-                let node = ctx.env().signer()?;
-                STOPPING.remove(&ctx, &(node, call, assigned));
+                let command = (ctx.env().signer()?, call, assigned);
+                if STOPPING.has(&ctx, &command) {
+                    stopped(&ctx, &command);
+                }
                 Ok(())
             }
         }
@@ -186,28 +217,55 @@ impl Awaiting for Workspace {
 }
 
 struct Routing {
+    node: Option<Vec<u8>>,
     want: Want,
     call: ToolCall,
     delivery: Delivery,
     wait: Option<u64>,
+    carry: Option<Vec<u8>>,
 }
 
-async fn routed(ctx: &Ctx, routing: Routing, expire: impl Fn(u64) -> Op) -> Result<u64, Error> {
+fn running_on(ctx: &QueryCtx, command: u64, agent: AccountNumber) -> Result<Vec<u8>, Error> {
+    let none = || {
+        not_found(format!(
+            "account {agent} has no command {command} running: it ended, or never began"
+        ))
+    };
+    let row = halo_queue::row(ctx, command)?.ok_or_else(none)?;
+    let calling: Calling = abi::decode(&row.ask).map_err(error_from)?;
+    let theirs = (calling.agent == agent) & runs_a_command(&calling.call.tool);
+    theirs.then_some(row.node).ok_or_else(none)
+}
+
+fn runs_a_command(tool: &Tool) -> bool {
+    matches!(tool, Tool::Bash { .. })
+}
+
+async fn routed(ctx: &Ctx, routing: Routing, expire: impl Fn(u64) -> Op) -> Result<(), Error> {
     let agent = ctx.sender_account()?;
     from_its_runner(ctx, agent)?;
     let Routing {
+        node,
         want,
         call,
         delivery,
         wait,
+        carry,
     } = routing;
+    let node = match call.tool {
+        Tool::Stop { id } => Some(running_on(ctx, id, agent)?),
+        _ => node,
+    };
     let calling = Calling { agent, call };
-    let mut nodes = takers(ctx, &want, &calling)?;
+    let mut nodes = takers(ctx, node.as_deref(), &want, &calling)?;
     let only = match nodes.len() {
-        0 => return Err(wrong_state(nowhere(&want, &calling))),
+        0 => return Err(wrong_state(nowhere(node.as_deref(), &want, &calling))),
         1 => nodes.pop(),
         _ => None,
     };
+    let runs_as = (only.clone())
+        .map(|node| reach_of(ctx, node, agent))
+        .transpose()?;
     let queue = halo_queue::Queue {
         ask: abi::encode(&calling),
         delivery,
@@ -216,12 +274,22 @@ async fn routed(ctx: &Ctx, routing: Routing, expire: impl Fn(u64) -> Op) -> Resu
     };
     let id = halo_queue::queue_to(ctx, queue, only, expire).await?;
     ROUTED.put(ctx, &id, &want);
-    Ok(id)
+    if let Some(reach) = &runs_as {
+        RUNS_AS.put(ctx, &id, reach);
+    }
+    if let Some(carry) = &carry {
+        CARRIES.put(ctx, &id, carry);
+    }
+    Ok(())
 }
 
-fn nowhere(want: &Want, calling: &Calling) -> String {
+fn nowhere(named: Option<&[u8]>, want: &Want, calling: &Calling) -> String {
+    let who = match named {
+        None => "no node on this network runs".to_owned(),
+        Some(node) => format!("node {} does not run", abi::hex(node)),
+    };
     format!(
-        "no node on this network runs {PROGRAM} with halo terms that carry [{}] and take account {}, on a machine that grants {}, so this call has nowhere to run",
+        "{who} {PROGRAM} with halo terms that carry [{}] and take account {}, on a machine that grants {}, so this call has nowhere to run",
         want.labels.join(", "),
         calling.agent,
         calling.call.tool.grant().as_str()
@@ -238,8 +306,8 @@ async fn unroutable(ctx: &Ctx, after: Option<u64>, limit: u64) -> Result<Option<
             continue;
         };
         let calling: Calling = abi::decode(&call.ask).map_err(error_from)?;
-        if takers(ctx, &want, &calling)?.is_empty() {
-            halo_queue::fail_queued(ctx, call.id, nowhere(&want, &calling)).await?;
+        if takers(ctx, None, &want, &calling)?.is_empty() {
+            halo_queue::fail_queued(ctx, call.id, nowhere(None, &want, &calling)).await?;
             forget(ctx, call.id);
         }
     }
@@ -317,16 +385,27 @@ pub fn takes(
     carried & granted
 }
 
-fn takers(ctx: &QueryCtx, want: &Want, calling: &Calling) -> Result<Vec<Vec<u8>>, Error> {
+fn takers(
+    ctx: &QueryCtx,
+    named: Option<&[u8]>,
+    want: &Want,
+    calling: &Calling,
+) -> Result<Vec<Vec<u8>>, Error> {
+    let taking = |slot: Placement| {
+        let terms = halo_queue::terms_of(ctx, slot.id)?;
+        Ok(takes(&terms, &slot.grants, want, calling).then_some(slot.node))
+    };
+    if let Some(node) = named {
+        let slot = halo_queue::placed_on(ctx, node)?;
+        let node = slot.map(taking).transpose()?.flatten();
+        return Ok(node.into_iter().collect());
+    }
     let mut nodes = Vec::new();
     let mut after = None;
     loop {
         let (slots, next) = halo_queue::slots(ctx, after, MAX_PAGE)?;
         for slot in slots {
-            let terms = halo_queue::terms_of(ctx, slot.id)?;
-            if takes(&terms, &slot.grants, want, calling) {
-                nodes.push(slot.node);
-            }
+            nodes.extend(taking(slot)?);
         }
         let several = nodes.len() > 1;
         if several || next.is_none() {
@@ -363,20 +442,15 @@ async fn claim(ctx: &Ctx, id: u64, expire: impl Fn(u64) -> Op) -> Result<(), Err
     if !takes(&terms, &placement.grants, &want, &calling) {
         return Err(wrong_state(not_taken(&node, id, &want, &calling)));
     }
-    halo_queue::claim(ctx, id, expire).await.map(drop)
+    halo_queue::claim(ctx, id, expire).await?;
+    RUNS_AS.put(ctx, &id, &reach_of(ctx, node, calling.agent)?);
+    Ok(())
 }
 
 fn command_of(row: &Row) -> Result<Option<(Command, AccountNumber)>, Error> {
     let calling: Calling = abi::decode(&row.ask).map_err(error_from)?;
-    let in_its_call = matches!(
-        calling.call.tool,
-        Tool::Bash {
-            background: false,
-            ..
-        }
-    );
     let command = (row.node.clone(), row.id, row.assigned);
-    Ok(in_its_call.then_some((command, calling.agent)))
+    Ok(runs_a_command(&calling.call.tool).then_some((command, calling.agent)))
 }
 
 fn held(
@@ -387,33 +461,6 @@ fn held(
         .into_iter()
         .map(|id| Ok((id, halo_queue::row(ctx, id)?)));
     rows.collect()
-}
-
-pub fn reach_of(ctx: &QueryCtx, node: Vec<u8>, agent: AccountNumber) -> Result<Reach, Error> {
-    let set = REACHES.get(ctx, &(node, agent))?;
-    Ok(set.unwrap_or(Reach::Confined { opened: Vec::new() }))
-}
-
-fn set_reach(
-    ctx: &ExecCtx,
-    node: Vec<u8>,
-    agent: AccountNumber,
-    reach: Option<Reach>,
-) -> Result<(), Error> {
-    let owner = halo_queue::owner_of(ctx, &node)?;
-    let sender = ctx.sender_account()?;
-    if sender != owner {
-        return Err(unauthorized(format!(
-            "node {} is account {owner}'s, and only its owner sets how far an agent reaches on it, not account {sender}",
-            abi::hex(&node)
-        )));
-    }
-    let key = (node, agent);
-    match reach {
-        Some(reach) => REACHES.put(ctx, &key, &reach),
-        None => REACHES.remove(ctx, &key),
-    }
-    Ok(())
 }
 
 fn naming_its_node(ctx: &QueryCtx, id: u64, answer: Answer) -> Result<Answer, Error> {
@@ -431,13 +478,23 @@ fn naming_its_node(ctx: &QueryCtx, id: u64, answer: Answer) -> Result<Answer, Er
 }
 
 fn settled(ctx: &ExecCtx, held: BTreeMap<u64, Option<Row>>) -> Result<(), Error> {
-    for id in held.into_keys() {
+    for (id, row) in held {
         let open = halo_queue::row(ctx, id)?.is_some() | halo_queue::waiting(ctx, id)?.is_some();
-        if !open {
-            forget(ctx, id);
+        if open {
+            continue;
+        }
+        forget(ctx, id);
+        let stops = row.is_some_and(|row| STOPPING.has(ctx, &(row.node, id, row.assigned)));
+        if !stops {
+            RUNS_AS.remove(ctx, &id);
         }
     }
     Ok(())
+}
+
+fn stopped(ctx: &ExecCtx, command: &Command) {
+    STOPPING.remove(ctx, command);
+    RUNS_AS.remove(ctx, &command.1);
 }
 
 fn stopping(ctx: &ExecCtx, held: BTreeMap<u64, Option<Row>>) -> Result<(), Error> {
@@ -458,7 +515,7 @@ fn stopping_nowhere(ctx: &ExecCtx, node: &[u8], limit: u64) -> Result<bool, Erro
     let first = PageRequest::first(limit.clamp(1, u64::from(MAX_PAGE)));
     let rows = STOPPING.range_of(ctx, &node.to_vec(), &first)?;
     for (command, _) in &rows.items {
-        STOPPING.remove(ctx, command);
+        stopped(ctx, command);
     }
     Ok(rows.next.is_some())
 }
@@ -475,6 +532,17 @@ pub fn describe(op: &Op) -> describe::Description {
             "Make a tool call that may send ops as its agent, on a machine that takes it"
                 .to_owned(),
             vec![field("labels", Value::text(want.labels.join(", ")))],
+        ),
+        Op::RouteTo { node, want, .. } => (
+            match node {
+                None => "Make a tool call on a machine that takes it".to_owned(),
+                Some(node) => format!("Make a tool call on node {}", abi::hex(node)),
+            },
+            vec![field("labels", Value::text(want.labels.join(", ")))],
+        ),
+        Op::Migrate { limit } => (
+            "Name the owners the reaches kept before are of".to_owned(),
+            vec![field("limit", Value::count(*limit))],
         ),
         Op::Act { id, program, .. } => (
             format!("Send an op to {program} as call {id}'s agent"),

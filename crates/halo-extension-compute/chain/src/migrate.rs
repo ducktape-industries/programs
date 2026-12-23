@@ -1,14 +1,15 @@
 //! Moves the offers compute kept in `offered/` while a want also named owners into `offers/`, recodes
 //! such runs to name labels alone, drops the start reports `unreported/` kept while a node claimed
-//! again once it reported, and indexes by kind, in the line each waits in, the runs queued before.
+//! again once it reported, indexes by kind, in the line each waits in, the runs queued before, and
+//! ends the runs `stopping/` kept while a cancelled run waited for its node.
 use ::program::kernel::error_from;
-use ::program::{Error, ExecCtx, Range};
+use ::program::{Ctx, Error, ExecCtx, Range};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use identity_contract::AccountNumber;
 use store::{Map, PageRequest, Set};
 
 use crate::{
-    Kind, Migrating, OFFERS, Offer, OwnersOffer, Run, Want, goes_ahead, run_of, waiting_line,
+    Kind, Migrating, OFFERS, Offer, OwnersOffer, Run, Want, run_of, runs_ahead, waiting_line,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -44,9 +45,10 @@ struct OldRun {
 
 pub(crate) const OFFERED: Map<Vec<u8>, LabeledOwnersOffer> = Map::new("offered/");
 pub(crate) const UNREPORTED: Set<(Vec<u8>, u64)> = Set::new("unreported/");
+pub(crate) const STOPPING: Set<u64> = Set::new("stopping/");
 
-pub(crate) fn migrate(
-    ctx: &ExecCtx,
+pub(crate) async fn migrate(
+    ctx: &Ctx,
     rows: Migrating,
     limit: u32,
 ) -> Result<Option<Migrating>, Error> {
@@ -59,7 +61,19 @@ pub(crate) fn migrate(
         }
         Migrating::Unreported => unreported(ctx, limit),
         Migrating::Waiting { after } => waiting(ctx, after, limit),
+        Migrating::Cancelled => stopping(ctx, limit).await,
     }
+}
+
+async fn stopping(ctx: &Ctx, limit: u32) -> Result<Option<Migrating>, Error> {
+    let left = STOPPING.range(ctx, &PageRequest::first(u64::from(limit.max(1))))?;
+    for id in &left.items {
+        STOPPING.remove(ctx, id);
+        if halo_queue::call_of(ctx, *id)?.is_some() {
+            crate::cancelled(ctx, *id).await?;
+        }
+    }
+    Ok(left.next.map(|_| Migrating::Cancelled))
 }
 
 fn unreported(ctx: &ExecCtx, limit: u32) -> Result<Option<Migrating>, Error> {
@@ -78,12 +92,12 @@ fn waiting(ctx: &ExecCtx, after: Option<u64>, limit: u32) -> Result<Option<Migra
     let queued = halo_queue::queued_after(ctx, after, size)?;
     for waiting in &queued {
         let run = run_of(&waiting.ask)?;
-        waiting_line(goes_ahead(&run)).insert(ctx, &(Kind::of(&run).key(), waiting.id));
+        waiting_line(runs_ahead(&run)).insert(ctx, &(Kind::of(&run).key(), waiting.id));
     }
     let last = queued.last().map(|waiting| waiting.id);
     Ok(match ((queued.len() as u64) < size, last) {
         (false, Some(after)) => Some(Migrating::Waiting { after: Some(after) }),
-        _ => None,
+        _ => Some(Migrating::Cancelled),
     })
 }
 

@@ -1,7 +1,7 @@
 use super::*;
 use crate::discovery::{Written, discovered, met, request, told};
-use crate::relay::{Row, Walked, walk};
-use abi::prove::{Asked, Prove, Proved, Proven};
+use crate::relay::{Sought, Walked, walk};
+use abi::prove::{Asked, Found, Prove, Proved, Proven};
 use abi::role::halo::http;
 use crosspond_contract::{PROGRAM, halos_key, low_key};
 
@@ -9,6 +9,13 @@ const ATTEMPT: crosspond_contract::Attempt = crosspond_contract::Attempt {
     approval: 4,
     number: 1,
 };
+
+fn written(location: u64) -> Found {
+    Found::Written {
+        value: Vec::new(),
+        proof: proof(location),
+    }
+}
 
 fn asked(key: Vec<u8>, before: Option<u64>) -> Asked {
     Asked {
@@ -33,7 +40,7 @@ type Script = Vec<(u64, Vec<(Vec<u8>, Found)>)>;
 fn walked(rows: &[Vec<u8>], script: Script) -> (Result<Walked, Error>, Vec<Vec<Asked>>) {
     let mut asks = Vec::new();
     let mut script = script.into_iter();
-    let first = rows.iter().cloned().map(Row::newest).collect();
+    let first = rows.iter().cloned().map(Sought::newest).collect();
     let page = async |rows: Vec<Asked>| {
         asks.push(rows);
         let (close, told) = script.next().expect("the walk ends with its script");

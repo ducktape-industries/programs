@@ -5,6 +5,7 @@ pub mod web;
 
 pub use abi::carrier::valset::{Grant, INVITE_NAMESPACE, Invite, registered_halo};
 pub use abi::kernel::validators::{Genesis, MAX_MEMBERS, Member, QueryPolicy};
+use abi::open::Open;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use protocol::{Activation, Adoption, Core, Import, Start, Upgrade};
 pub use store::{PageRequest, PageResponse};
@@ -30,6 +31,8 @@ pub enum Op {
     WithdrawInvite {
         nonce: [u8; 16],
     },
+    /// Takes back the votes the signer cast for the motion.
+    Unvote(Motion),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -69,6 +72,26 @@ pub enum Motion {
 pub enum Voted {
     Counted { votes: u64, needed: u64 },
     Enacted,
+}
+
+/// What the program bound to a role did with the op of a `Role` motion that passed.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum Outcome {
+    /// Sent, and not answered yet.
+    Sent,
+    Applied,
+    /// The role's program refused it: the vote stands, and the op changed nothing.
+    Refused {
+        code: String,
+        why: String,
+    },
+}
+
+/// The last time a `Role` motion passed: at which block, and what became of its op.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Decision {
+    pub height: u64,
+    pub outcome: Outcome,
 }
 
 pub const PROGRAM: &str = "valset";
@@ -151,7 +174,7 @@ pub enum Query {
     #[tool_query(description = "One key's membership: its address, halo and role; null for a key that is not a member.", example = crate::tools::membership)]
     Membership { key: Vec<u8> },
     #[ask(Reply::Motions { needed: u64, page: PageResponse<Pending> })]
-    #[tool_query(description = "A page of non-protocol motions waiting for votes, in their bytes' order, each with the seated validators that voted for it, and how many votes pass one now.", example = crate::tools::motions)]
+    #[tool_query(description = "Kept for readers built before Waiting, which answers every motion and is the one to read: a page of the motions of the first kinds alone (promote, demote, remove, door, role, queries), in their bytes' order, each with the seated validators that voted for it, and how many votes pass one now.", example = crate::tools::motions)]
     Motions { page: PageRequest },
     #[ask(Reply::Voices(Vec<Vec<u8>>))]
     #[tool_query(description = "The validators a frame signed by key votes for: key itself when it is one, else the validators whose node keys sit on active program accounts that key's account manages. Empty: key does not vote.", example = crate::tools::voices)]
@@ -170,7 +193,7 @@ pub enum Query {
     #[tool_query(description = "A page of enacted upgrades after the initial protocol, in activation order, including an enacted future change.", example = crate::tools::upgrades)]
     Upgrades { page: PageRequest },
     #[ask(Reply::Motions { needed: u64, page: PageResponse<Pending> })]
-    #[tool_query(description = "A page of all pending motions including protocol imports and upgrades. Carries the same current quorum and voters as Motions.", example = crate::tools::ballots)]
+    #[tool_query(description = "Kept for readers built before Waiting, which answers every motion and is the one to read: Motions, with protocol imports, upgrades, binaries and web apps besides.", example = crate::tools::ballots)]
     Ballots { page: PageRequest },
     #[ask(Reply::Speaks(Vec<String>))]
     #[tool_query(description = "The node-wire extensions a member's node declares it reads, such as stated (stated fetch), in name order; empty for a key that declares none.", example = crate::tools::speaks)]
@@ -184,6 +207,12 @@ pub enum Query {
     #[ask(Reply::ProtocolAt(Option<Activation>))]
     #[tool_query(description = "The protocol version in force at a block and the block it began at, by the upgrades enacted so far; null before the first version, or while none is recorded.", example = crate::tools::protocol_at)]
     ProtocolAt { height: u64 },
+    #[ask(Reply::Decision(Option<Decision>))]
+    #[tool_query(description = "What became of a Role motion that passed: the block of the last vote that passed it, and whether the role's program applied its op, refused it (code and why) or has not answered yet. A vote that answered enacted says only that the op was sent, so read this for its outcome. Null for a motion that never passed, and for any motion but Role, whose effect is this program's own state.", example = crate::tools::decision)]
+    Decision { motion: Motion },
+    #[ask(Reply::Waiting { needed: u64, page: PageResponse<Open<Waiting>> })]
+    #[tool_query(description = "A page of the motions waiting for votes, whatever their kind, each with the seated validators that voted for it, and how many votes pass one now. Each motion stands in its own bytes, so a reader passes over a kind it does not know and reads the rest. Pages advance over examined votes, so one can be empty with a cursor.", example = crate::tools::waiting)]
+    Waiting { page: PageRequest },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -205,13 +234,41 @@ pub enum Reply {
     Core(Option<Core>),
     Web(Option<Web>),
     ProtocolAt(Option<Activation>),
+    Decision(Option<Decision>),
+    Waiting {
+        needed: u64,
+        page: PageResponse<Open<Waiting>>,
+    },
+}
+
+/// A motion waiting for votes, in its own bytes, and the validators still seated that cast one.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Waiting {
+    pub motion: Open<Motion>,
+    pub voters: Vec<Vec<u8>>,
+}
+
+/// The kinds of `Motion` there were before `Waiting`, in the same bytes: what `Motions` and
+/// `Ballots` tell their readers of. A kind added to `Motion` is not added here.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum Ballot {
+    Promote { key: Vec<u8> },
+    Demote { key: Vec<u8> },
+    Remove { key: Vec<u8> },
+    Door { open: bool },
+    Role { role: String, op: Vec<u8> },
+    Queries { policy: QueryPolicy },
+    ImportProtocol(Box<Import>),
+    Upgrade(Upgrade),
+    Core(Core),
+    Web { archive: abi::BlobId },
 }
 
 /// A motion waiting for votes, and the validators that cast one: only
 /// those still seated, as the tally counts them.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Pending {
-    pub motion: Motion,
+    pub motion: Ballot,
     pub voters: Vec<Vec<u8>>,
 }
 
@@ -257,7 +314,8 @@ fn op_variants_only_append() {
             "SetHalo",
             "ClearHalo",
             "Declare",
-            "WithdrawInvite"
+            "WithdrawInvite",
+            "Unvote"
         ]
     );
 }

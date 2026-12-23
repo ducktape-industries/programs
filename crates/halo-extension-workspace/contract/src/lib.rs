@@ -1,16 +1,19 @@
 //! The workspace extension's words: a tool call harness makes for an agent, routed by the labels it
-//! wants of a machine to a node that takes it, and how far each agent's shell reaches on
-//! a node. A call answers its node and an http `Response` whole, or event-stream lines.
+//! wants of a machine, or to the node it names, and how far each agent's shell reaches on a node. A call
+//! answers its node and an http `Response` whole, or streams what `told` names.
 use abi::role::halo::Capability;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use identity_contract::AccountNumber;
 use serde::Deserialize;
 
 pub use abi::role::halo::http::Response;
-pub use halo_queue::{Answer, Delivery, End, Event, Row};
+pub use halo_queue::{Answer, Delivery, End, Event, Row, stream};
 pub use store::{PageRequest, PageResponse};
 
 mod examples;
+mod told;
+
+pub use told::{Begun, Edited, Fault, Note, Ran, Refused, Stopped, Told, Written};
 
 pub const PROGRAM: &str = "ducktape-industries/workspace";
 pub const SCREENSHOT: &str = "application/x-ducktape-screenshot";
@@ -201,11 +204,48 @@ pub enum Reach {
     },
 }
 
+impl Reach {
+    pub fn includes(&self, other: &Reach) -> bool {
+        match (self, other) {
+            (Reach::Unconfined, _) => true,
+            (
+                Reach::Confined { opened },
+                Reach::Confined { opened: theirs } | Reach::Full { opened: theirs, .. },
+            ) => opens(opened, theirs),
+            (
+                Reach::Full { opened, connect },
+                Reach::Full {
+                    opened: theirs,
+                    connect: ports,
+                },
+            ) => {
+                let connects = ports.iter().all(|port| connect.contains(port));
+                connects & opens(opened, theirs)
+            }
+            (Reach::Confined { .. } | Reach::Full { .. }, Reach::Unconfined)
+            | (Reach::Full { .. }, Reach::Confined { .. }) => false,
+        }
+    }
+}
+
+fn opens(opened: &[Opened], theirs: &[Opened]) -> bool {
+    theirs.iter().all(|other| {
+        let covers = |open: &Opened| (open.path == other.path) & (open.writable | !other.writable);
+        opened.iter().any(covers)
+    })
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Reached {
+    pub agent: AccountNumber,
+    pub reach: Reach,
+}
+
 #[derive(
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "How an agent uses a real computer: a shell, files, screenshots, mouse and keyboard on a node that offers them. Use it for work no program op does, such as running a script or inspecting a machine; builds and tests go to compute. Tool calls harness makes for an agent (bash, read, write, edit, grep, glob, stop; screenshot; move, click, drag, scroll, type, key) on a node's workspace placement: handed at once to the only node whose placement's halo terms take the labels it wants and the agent, on a machine that grants its tool (shell, screen or input), or queued for the first of several to claim. Answered whole or streamed."
+    "How an agent uses a real computer: a shell, files, screenshots, mouse and keyboard on a node that offers them. Use it for work no program op does, such as running a script or inspecting a machine; builds and tests go to compute. Tool calls harness makes for an agent (bash, read, write, edit, grep, glob, stop; screenshot; move, click, drag, scroll, type, key) on a node's workspace placement: handed at once to the node it names, or to the only node whose placement's halo terms take the labels it wants and the agent, on a machine that grants its tool (shell, screen or input), or queued for the first of several to claim. Files and commands live on the node they were made on, so work that goes on where an earlier call left off names that node. Answered whole or streamed, naming the node."
 )]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
@@ -218,7 +258,7 @@ pub enum Op {
     End { id: u64, events: u64, end: End },
     #[tool_op(description = "workspace's own scheduled run alone: a call whose caller named a wait and that is unanswered when it runs out expires, refusing harness.", example = crate::examples::expire)]
     Expire { id: u64 },
-    #[tool_op(description = "From the program the agent's script calls only (harness): one tool call for the agent, handed at once to the only placed node whose workspace placement's halo terms carry every label the want names and take the agent, and whose placement holds the grant the tool needs (shell for bash, stop, read, write, edit, grep and glob; screen for screenshot; input for move, click, drag, scroll, type and key). Where several nodes would take it, it is queued for the first of them to claim, so one that is off takes none. Refused at once when no placed node's slot would take it: none whose halo terms carry its labels and take the agent, on a machine that grants its tool. On a node, it is answered whole as that node and its answer, or as a stream and its end, however long it runs: it ends early only when harness withdraws it, when its node leaves workspace, when its node's slot no longer takes it as the node comes to start it, or, while it is queued, when no slot takes it any more. wait names a number of blocks after which it ends instead, which what its node sends starts again (null: none), and call's every is no longer read.", example = crate::examples::route)]
+    #[tool_op(description = "From the program the agent's script calls only (harness): one tool call for the agent, handed at once to the only placed node whose workspace placement's halo terms carry every label the want names and take the agent, and whose placement holds the grant the tool needs (shell for bash, stop, read, write, edit, grep and glob; screen for screenshot; input for move, click, drag, scroll, type and key). Where several nodes would take it, it is queued for the first of them to claim, so one that is off takes none. Refused at once when no placed node's slot would take it: none whose halo terms carry its labels and take the agent, on a machine that grants its tool. On a node, it is answered whole as that node and its answer, or as a stream and its end, however long it runs: it ends early only when harness withdraws it, when its node leaves workspace, when its node's owner takes back a reach it runs within, when its node's slot no longer takes it as the node comes to start it, or, while it is queued, when no slot takes it any more. wait names a number of blocks after which it ends instead, which what its node sends starts again (null: none), and call's every is no longer read. Whole, it answers Answered: the node and, in output, the borsh of an HTTP Response whose body is the tool's text or picture or JSON ({error} where its status is no success). Streamed, its events are text/event-stream lines, `ended` with the tool's JSON (bash: {id, node, log?, exit_code, signal?, stdout or stdout_hex, stderr or stderr_hex}) or `refused` {status, error}, and it answers a Response with no body. RouteTo makes the same call and may name its node.", returns = Answered, example = crate::examples::route)]
     Route {
         want: Want,
         call: ToolCall,
@@ -227,15 +267,15 @@ pub enum Op {
     } = 8,
     #[tool_op(description = "A placed node alone: claims a routed call still queued, when its workspace placement's halo terms carry every label the call wants and take its agent and its placement holds the grant the tool needs; the call is then that node's to answer.", example = crate::examples::claim)]
     Claim { id: u64 },
-    #[tool_op(description = "A node's owner alone: how far an agent's shell reaches on that node. Confined, it writes only its own folder in the placement's and reads the computer's system folders and each path opened to it, read-only or writable, on the computer's network; full, it keeps that folder and those paths but runs as a compute run does, seeing no other process of the computer and reaching only its node and the TCP ports named in connect, and a node whose halo cannot confine fully refuses its calls; unconfined, it reaches what the halo's user reaches. None takes the agent back to confined with nothing opened, as an agent never set is.", example = crate::examples::reach)]
+    #[tool_op(description = "A node's owner alone: how far an agent's shell reaches on that node. Confined, it writes only its own folder in the placement's and reads the computer's system folders and each path opened to it, read-only or writable, on the computer's network; full, it keeps that folder and those paths but runs as a compute run does, seeing no other process of the computer and reaching only its node and the TCP ports named in connect, and a node whose halo cannot confine fully refuses its calls; unconfined, it reaches what the halo's user reaches. None takes the agent back to confined with nothing opened, as an agent never set is. It counts while the account that set it owns the node. The agent's open calls on the node keep the reach they began with, and one that began with more than the agent now has ends there and then, its command stopped.", example = crate::examples::reach)]
     Reach {
         node: Vec<u8>,
         agent: AccountNumber,
         reach: Option<Reach>,
     } = 10,
-    #[tool_op(description = "The program that made a call waits on it again from this run, naming it by the delivery it asked for: the call answers this op as it would have answered Route, however it ends, and a run that waited on it before is answered that it was rejoined. Refused when no open call, or more than one, is delivered so. A call answered whole is named only when it was asked with Named; one asked with Whole is named by nothing.", example = crate::examples::rejoin)]
+    #[tool_op(description = "The program that made a call waits on it again from this run, naming it by the delivery it asked for: the call answers this op as it would have answered Route, however it ends, and a run that waited on it before is answered that it was rejoined. Refused when no open call, or more than one, is delivered so. A call answered whole is named only when it was asked with Named; one asked with Whole is named by nothing.", returns = Answered, example = crate::examples::rejoin)]
     Rejoin { delivery: Delivery },
-    #[tool_op(description = "From the program the agent's script calls only (harness): Route, for a call whose command may send ops as the agent while the call is open. carry is the op prefix the requester takes each such op under, the op's Carried appended.", example = crate::examples::route_carrying)]
+    #[tool_op(description = "From the program the agent's script calls only (harness): Route, for a call whose command may send ops as the agent while the call is open. carry is the op prefix the requester takes each such op under, the op's Carried appended.", returns = Answered, example = crate::examples::route_carrying)]
     RouteCarrying {
         want: Want,
         call: ToolCall,
@@ -243,7 +283,7 @@ pub enum Op {
         wait: Option<u64>,
         carry: Vec<u8>,
     } = 12,
-    #[tool_op(description = "The node a call routed with a carry is on, while the call is open: an op the call's command sends as the call's agent, or a query it asks as the agent, written as network_call and network_query write them (a program and its op or query in JSON), handed to the program that made the call under the call's carry with ask, the command's own token for it, so the same ask heard again is the same request; it answers what that program answers. Each one starts the wait the call named, if it named one, again.", example = crate::examples::act)]
+    #[tool_op(description = "The node a call routed with a carry is on, while the call is open: an op the call's command sends as the call's agent, or a query it asks as the agent, written as network_call and network_query write them (a program and its op or query in JSON), handed to the program that made the call under the call's carry with ask, the command's own token for it, so the same ask heard again is the same request; it answers what that program answers. Each one starts the wait the call named, if it named one, again.", returns = CarriedAnswer, example = crate::examples::act)]
     Act {
         id: u64,
         program: String,
@@ -260,6 +300,17 @@ pub enum Op {
     Hear = 17,
     #[tool_op(description = "A node, with its own key, says that the command of a call it was on, which was withdrawn or expired before the node answered it, is stopped or never started there: the row that asks the node to stop it goes. assigned is the block the call became the node's at.", example = crate::examples::stopped)]
     Stopped { call: u64, assigned: u64 } = 18,
+    #[tool_op(description = "From the program the agent's script calls only (harness): one tool call for the agent, as Route makes it, and only for node where one is named, which its labels and the agent's reach still bind. With a carry, a command it runs may send ops as the agent while the call is open, as RouteCarrying says, save one kept in the background. stop goes to the node its command runs on, whichever it names: its id is the command's call, as that command's answer or note says. A bash command is answered when it ends, naming its node; with background its output goes to a log on that node, which read reads, and on a stream it first says a note whose started names its id, node, pid and log.", returns = Answered, example = crate::examples::route_to)]
+    RouteTo {
+        node: Option<Vec<u8>>,
+        want: Want,
+        call: ToolCall,
+        delivery: Delivery,
+        wait: Option<u64>,
+        carry: Option<Vec<u8>>,
+    } = 19,
+    #[tool_op(description = "Anyone: up to limit of the reaches kept before workspace kept who set them become the nodes' present owners', and one of a node no account owns goes. Answers whether more are left.", returns = bool, example = crate::examples::migrate)]
+    Migrate { limit: u64 } = 20,
 }
 
 #[derive(
@@ -284,6 +335,9 @@ pub enum Query {
     #[tool_query(description = "How far an agent's shell reaches on a node: confined with nothing opened when its owner never set it.", example = crate::examples::reached)]
     #[ask(Reply::Reach(Reach))]
     Reach { node: Vec<u8>, agent: AccountNumber },
+    #[tool_query(description = "Every reach a node's owner set there, by agent, a page at a time: an agent not in it is confined with nothing opened.", example = crate::examples::reaches)]
+    #[ask(Reply::Reaches(PageResponse<Reached>))]
+    Reaches { node: Vec<u8>, page: PageRequest },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -291,6 +345,7 @@ pub enum Reply {
     Pending(PageResponse<Row>),
     Request(Option<Row>),
     Reach(Reach),
+    Reaches(PageResponse<Reached>),
 }
 
 pub struct Contract;

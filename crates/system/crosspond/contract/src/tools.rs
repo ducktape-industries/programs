@@ -70,6 +70,14 @@ fn header() -> Header {
     }
 }
 
+fn rows(rows: Vec<crate::Row>) -> crate::Rows {
+    crate::Rows {
+        height: 3,
+        header: None,
+        rows,
+    }
+}
+
 impl Described for Ops {
     const RETURNS: &'static [Return] = &[
         returns::<LinkId>("Open"),
@@ -310,6 +318,27 @@ impl Described for Ops {
                 },
             ),
             op(
+                "Rows",
+                "Take rows of the other end's crosspond, each as the bytes it stands in there with its proof under that network's crosspond root at height, by the header the link holds or the one the frame carries. Every relay carries a link by this op: a packet owed here (out/), run on the program bound to its port role as the account this network issues its sender, with the cards of the accounts it carries (people/, or cards/ from an older network); the ack of a packet sent from here (settled/), which ends it with its status and tells a SendFor's program; the lowest packet still owed (low/); what the other network reads (reads), where it meets (meeting), which halos relay for it (halos, kept as the link's Relays), where its end stands (taken/), the versions it speaks in a protocol role this network hears (spoken/) and that it closed the link (closed/), which closes it here. A row of a kind this network has no name for is passed over, and so is a field added at a row's end. Packets run once each and in their order: a packet ahead of the next is refused not_yet, one taken again changes nothing. Anyone; a proof that does not hold refuses the frame whole. A closed link takes acks, and until the other end is proven closed too, what that end says of itself: reads, meeting, halos and closed/.",
+                Op::Rows {
+                    link: LINK,
+                    rows: rows(vec![crate::Row {
+                        key: crate::reads_key(),
+                        value: vec![crate::READS_CARDS],
+                        proof: proof(),
+                    }]),
+                },
+            ),
+            op(
+                "ServeRows",
+                "Serve the blobs a linked network asks for, each request once, to the halo that claimed it and opened the stream asking: each carriages/ row is proven under that network's crosspond root, claimed by fetcher, for a blob offered to that link for its role, and served by no frame before. Only a halo this network names in Halos.",
+                Op::ServeRows {
+                    link: LINK,
+                    fetcher: vec![5; 32],
+                    rows: rows(Vec::new()),
+                },
+            ),
+            op(
                 "DeliverCarded",
                 "Deliver packets as DeliverProven does, each with the cards the other end committed beside it and their proof under the same root. Each packet taken first gives identity the card of every account it carries, the sender's issuing the account it runs as. A card whose picture this network doesn't hold yet goes to identity without it and waits for its picture (Waiting, DeliverPictures). Anyone; a proof that does not hold refuses the frame.",
                 Op::DeliverCarded {
@@ -513,7 +542,7 @@ impl Described for Ops {
             ),
             op(
                 "Letters",
-                "Keep the letter formats the other end of a link says it knows, each the sha256 of a record of the letter its relay writes, and met: the newest of them this network's relay also knows, which it writes in, or null for none in common, when it writes nothing. A halo this network names in Halos lands it when the other end's relay opens back saying the formats it knows, or writes in one this network did not have; at most 64 formats.",
+                "Keep the letter formats the other end of a link says it knows, each the sha256 of a record of the letter its relay writes, and met: the newest of them this network's relay also knows, which it writes in, or null for none in common, when it writes nothing. A halo this network names in Halos lands it when the other end's relay opens back saying the formats it knows, or writes in one this network did not have; at most 64 formats. It lands it with none known when the other end's relay opens the stream that asks and waits, which only a build that predates letters does: that end is written nothing and is told what it is owed when it asks.",
                 Op::Letters {
                     link: LINK,
                     known: vec![[7; 32]],
@@ -748,7 +777,7 @@ impl Described for Queries {
             ),
             query(
                 "PeerReads",
-                "What the other end of a link proved it reads (1: packets with cards); null until it proved any.",
+                "What the other end of a link proved it reads (1: packets with cards; 2: with people, each card in the bytes identity wrote); null until it proved any.",
                 Query::PeerReads { link: LINK },
             ),
             query(
@@ -850,7 +879,7 @@ impl Described for Queries {
             answered_as(
                 "Letters",
                 "Letters",
-                "The letter formats the other end of a link said it knows and the newest of them this network's relay writes (met; null when none is in common and nothing is written); null until it said any.",
+                "The letter formats the other end of a link said it knows and the newest of them this network's relay writes (met; null when none is in common and nothing is written); null until it said any. None known is an end that predates letters: it is written nothing and is told what it is owed when it asks.",
                 Query::Letters { link: LINK },
             ),
             query(

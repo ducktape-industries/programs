@@ -5,7 +5,7 @@ use std::cell::RefCell;
 use ::program::{Env, Error, ExecCtx, MockHost, Program, QueryCtx, code};
 use halo_contract::Placement;
 
-use crate::state::{ASK_KEY, ASKS, ASKS_OF_SECRET, NEXT_ASK};
+use crate::state::{ASK_KEY, ASKS, ASKS_OF_SECRET, HELD_VALUE, NEXT_ASK, STORED_VALUE};
 use crate::*;
 
 const ORTHORY: u64 = 15;
@@ -215,12 +215,70 @@ fn ours() -> Vec<SecretRef> {
     }]
 }
 
-fn held(host: &MockHost, node: [u8; 32], from: Option<[u8; 32]>) -> Result<(), Error> {
-    let op = Op::Held {
-        secrets: ours(),
+fn standing(host: &MockHost) -> ValueStanding {
+    let query = Query::Value {
+        owner: ORTHORY,
+        name: "github".into(),
+    };
+    match asked(host, query) {
+        Reply::Value(standing) => standing,
+        other => panic!("{other:?}"),
+    }
+}
+
+fn numbered(value: u64) -> Vec<ValueRef> {
+    vec![ValueRef {
+        owner: ORTHORY,
+        name: "github".into(),
+        value,
+    }]
+}
+
+fn held_value(
+    host: &MockHost,
+    node: [u8; 32],
+    value: u64,
+    from: Option<[u8; 32]>,
+) -> Result<(), Error> {
+    let op = Op::HeldValues {
+        values: numbered(value),
         from: from.map(|key| key.to_vec()),
     };
     by_node(host, node, op)
+}
+
+fn held(host: &MockHost, node: [u8; 32], from: Option<[u8; 32]>) -> Result<(), Error> {
+    let standing = standing(host);
+    let value = match from {
+        Some(_) => standing.held,
+        None => standing.waiting,
+    };
+    held_value(host, node, value.map_or(0, |at| at.value), from)
+}
+
+fn lost(host: &MockHost, node: [u8; 32]) -> Result<(), Error> {
+    let value = standing(host).held.map_or(0, |at| at.value);
+    let values = numbered(value);
+    by_node(host, node, Op::LostValues { values })
+}
+
+fn deleting(host: &MockHost, node: [u8; 32]) -> Vec<ValueRef> {
+    let query = Query::Deleting {
+        node: node.to_vec(),
+        page: page(),
+    };
+    match asked(host, query) {
+        Reply::Values(page) => page.items,
+        other => panic!("{other:?}"),
+    }
+}
+
+fn deleted(host: &MockHost, node: [u8; 32]) {
+    let gone = Op::Deleted {
+        node: node.to_vec(),
+        values: deleting(host, node),
+    };
+    by_node(host, node, gone).unwrap();
 }
 
 fn holder(host: &MockHost) -> Option<Vec<u8>> {
@@ -320,6 +378,184 @@ fn a_value_sealed_to_the_vault_is_held_once_the_vault_takes_it() {
 }
 
 #[test]
+fn a_value_stored_while_the_vault_takes_the_one_before_it_still_waits_for_the_vault() {
+    let host = world();
+    github(&host);
+    stored(&host, VAULT).unwrap();
+    stored(&host, VAULT).unwrap();
+    held_value(&host, VAULT, 1, None).unwrap();
+    assert_eq!(holder(&host), None);
+    let waits = standing(&host).waiting.unwrap();
+    assert_eq!((waits.node, waits.value), (VAULT.to_vec(), 2));
+    assert_eq!(deleting(&host, VAULT), numbered(1));
+    held_value(&host, VAULT, 2, None).unwrap();
+    held_value(&host, VAULT, 2, None).unwrap();
+    assert_eq!(standing(&host).held.unwrap().value, 2);
+    assert_eq!(deleting(&host, VAULT), numbered(1));
+    deleted(&host, VAULT);
+    assert!(deleting(&host, VAULT).is_empty());
+}
+
+#[test]
+fn an_older_value_handed_or_lost_late_never_moves_the_newer_one() {
+    let host = world();
+    github(&host);
+    stored(&host, VAULT).unwrap();
+    held(&host, VAULT, None).unwrap();
+    slot(NEW_VAULT, 8);
+    stored(&host, NEW_VAULT).unwrap();
+    held_value(&host, NEW_VAULT, 2, None).unwrap();
+    held_value(&host, NEW_VAULT, 1, Some(VAULT)).unwrap();
+    let late = Op::LostValues {
+        values: numbered(1),
+    };
+    by_node(&host, NEW_VAULT, late).unwrap();
+    let held = standing(&host).held.unwrap();
+    assert_eq!((held.node, held.value), (NEW_VAULT.to_vec(), 2));
+    assert_eq!(deleting(&host, NEW_VAULT), numbered(1));
+    assert_eq!(deleting(&host, VAULT), numbered(1));
+}
+
+#[test]
+fn a_vault_replaced_before_it_took_a_value_takes_it_and_the_newer_vault_gets_it() {
+    let host = world();
+    github(&host);
+    stored(&host, VAULT).unwrap();
+    slot(NEW_VAULT, 8);
+    held(&host, VAULT, None).unwrap();
+    assert_eq!(holder(&host), Some(VAULT.to_vec()));
+    held(&host, NEW_VAULT, Some(VAULT)).unwrap();
+    assert_eq!(holder(&host), Some(NEW_VAULT.to_vec()));
+}
+
+#[test]
+fn a_value_its_node_cannot_take_says_why_until_the_owner_puts_one_in_again() {
+    let host = world();
+    github(&host);
+    stored(&host, VAULT).unwrap();
+    let untaken = |value| Op::UntakenValues {
+        values: vec![Untaken {
+            value: numbered(value).remove(0),
+            why: "it does not open".into(),
+        }],
+    };
+    by_node(&host, OTHER, untaken(1)).unwrap();
+    by_node(&host, VAULT, untaken(9)).unwrap();
+    assert_eq!(standing(&host).untaken, None);
+    by_node(&host, VAULT, untaken(1)).unwrap();
+    let stands = standing(&host);
+    assert_eq!(stands.waiting, None);
+    assert_eq!(stands.untaken.as_deref(), Some("it does not open"));
+    stored(&host, VAULT).unwrap();
+    assert_eq!(standing(&host).untaken, None);
+}
+
+#[test]
+fn a_value_sealed_to_a_vault_halo_unplaced_reads_as_untaken() {
+    let host = world();
+    github(&host);
+    stored(&host, VAULT).unwrap();
+    WORLD.with_borrow_mut(|world| world.slots.clear());
+    slot(NEW_VAULT, 8);
+    assert_eq!(unplaced(&host), vec![VAULT.to_vec()]);
+    let unplace = Op::Unplaced {
+        node: VAULT.to_vec(),
+        secrets: ours(),
+    };
+    by(&host, STRANGER, unplace).unwrap();
+    let stands = standing(&host);
+    assert_eq!(stands.waiting, None);
+    assert_eq!(stands.untaken.as_deref(), Some(vault::VAULT_LEFT));
+}
+
+#[test]
+fn a_removed_value_stays_listed_for_its_node_until_that_node_deleted_it() {
+    let host = world();
+    github(&host);
+    stored(&host, VAULT).unwrap();
+    held(&host, VAULT, None).unwrap();
+    let remove = Op::Remove {
+        name: "github".into(),
+    };
+    by(&host, ORTHORY, remove).unwrap();
+    assert_eq!(deleting(&host, VAULT), numbered(1));
+    let claimed = Op::Deleted {
+        node: VAULT.to_vec(),
+        values: numbered(1),
+    };
+    let stranger = by(&host, STRANGER, claimed).unwrap_err();
+    assert_eq!(stranger.code, code::UNAUTHORIZED);
+    deleted(&host, VAULT);
+    assert!(deleting(&host, VAULT).is_empty());
+}
+
+#[test]
+fn a_page_with_one_stale_value_still_holds_the_others() {
+    let host = world();
+    github(&host);
+    stored(&host, VAULT).unwrap();
+    let mut values = numbered(1);
+    values.insert(
+        0,
+        ValueRef {
+            owner: ORTHORY,
+            name: "removed".into(),
+            value: 7,
+        },
+    );
+    by_node(&host, VAULT, Op::HeldValues { values, from: None }).unwrap();
+    assert_eq!(holder(&host), Some(VAULT.to_vec()));
+}
+
+#[test]
+fn a_value_kept_before_numbers_is_held_handed_and_deleted_as_number_zero() {
+    let host = world();
+    github(&host);
+    stored(&host, VAULT).unwrap();
+    STORED_VALUE.remove(&host.exec(env()), &(ORTHORY, "github".to_owned()));
+    let old = Op::Held {
+        secrets: ours(),
+        from: None,
+    };
+    by_node(&host, VAULT, old.clone()).unwrap();
+    HELD_VALUE.remove(&host.exec(env()), &(ORTHORY, "github".to_owned()));
+    assert_eq!(standing(&host).held.unwrap().value, UNNUMBERED);
+    stored(&host, VAULT).unwrap();
+    by_node(&host, VAULT, old).unwrap();
+    assert_eq!(standing(&host).held.unwrap().value, UNNUMBERED);
+    assert!(standing(&host).waiting.is_some());
+    held(&host, VAULT, None).unwrap();
+    assert_eq!(deleting(&host, VAULT), numbered(UNNUMBERED));
+}
+
+#[test]
+fn an_ask_its_node_cannot_answer_ends_as_failed_with_why() {
+    let host = world();
+    github(&host);
+    stored(&host, VAULT).unwrap();
+    held(&host, VAULT, None).unwrap();
+    deliver(&host, PHONE).unwrap();
+    let cannot = Op::Unanswerable {
+        id: 0,
+        why: "no such key".into(),
+    };
+    let early = by_node(&host, VAULT, cannot.clone()).unwrap_err();
+    assert_eq!(early.code, code::INVALID_INPUT);
+    by(&host, ORTHORY, Op::Approve { id: 0 }).unwrap();
+    let not_holder = by_node(&host, OTHER, cannot.clone()).unwrap_err();
+    assert_eq!(not_holder.code, code::UNAUTHORIZED);
+    by_node(&host, VAULT, cannot).unwrap();
+    let failed = AskState::Failed {
+        why: "no such key".into(),
+    };
+    assert_eq!(state(&host, 0), failed);
+    lost(&host, VAULT).unwrap();
+    assert_eq!(state(&host, 0), failed);
+    signed(&host, &PHONE, Some(ORTHORY), Op::Close { id: 0 }).unwrap();
+    assert!(asks(&host).is_empty());
+}
+
+#[test]
 fn a_declined_ask_stays_declined_until_its_asker_closes_it() {
     let host = world();
     github(&host);
@@ -379,7 +615,7 @@ fn a_lost_value_puts_its_open_asks_back_to_waiting_and_an_approval_does_not_outl
     deliver(&host, PHONE).unwrap();
     by(&host, ORTHORY, Op::Approve { id: 0 }).unwrap();
     assert_eq!(state(&host, 0), AskState::Admitted);
-    by_node(&host, VAULT, Op::Dropped { secrets: ours() }).unwrap();
+    lost(&host, VAULT).unwrap();
     assert_eq!(state(&host, 0), AskState::WaitingValue);
     stored(&host, VAULT).unwrap();
     held(&host, VAULT, None).unwrap();
@@ -397,17 +633,16 @@ fn a_moved_vault_takes_the_value_from_its_holder_and_a_lost_one_waits_again() {
         asked(&host, Query::Vault),
         Reply::Vault(Some(NEW_VAULT.to_vec()))
     );
-    let old_says = held(&host, VAULT, Some(VAULT)).unwrap_err();
-    assert_eq!(old_says.code, code::UNAUTHORIZED);
-    let wrong_from = held(&host, NEW_VAULT, Some(OTHER)).unwrap_err();
-    assert_eq!(wrong_from.code, code::INVALID_INPUT);
+    held(&host, VAULT, Some(VAULT)).unwrap();
+    held(&host, NEW_VAULT, Some(OTHER)).unwrap();
+    assert_eq!(holder(&host), Some(VAULT.to_vec()));
     held(&host, NEW_VAULT, Some(VAULT)).unwrap();
     assert_eq!(holder(&host), Some(NEW_VAULT.to_vec()));
     assert!(held_by(&host, VAULT).is_empty());
     assert_eq!(held_by(&host, NEW_VAULT), ours());
-    let not_holder = by_node(&host, VAULT, Op::Dropped { secrets: ours() }).unwrap_err();
-    assert_eq!(not_holder.code, code::UNAUTHORIZED);
-    by_node(&host, NEW_VAULT, Op::Dropped { secrets: ours() }).unwrap();
+    lost(&host, VAULT).unwrap();
+    assert_eq!(holder(&host), Some(NEW_VAULT.to_vec()));
+    lost(&host, NEW_VAULT).unwrap();
     assert_eq!(holder(&host), None);
     deliver(&host, PHONE).unwrap();
     assert_eq!(state(&host, 0), AskState::WaitingValue);
@@ -436,6 +671,12 @@ fn a_value_whose_holder_halo_unplaced_is_lost_and_its_open_asks_wait_for_it_agai
     by(&host, STRANGER, unplace.clone()).unwrap();
     assert_eq!(state(&host, 0), AskState::WaitingValue);
     assert!(held_by(&host, VAULT).is_empty());
+    assert_eq!(unplaced(&host), vec![VAULT.to_vec()]);
+    let forgotten = Op::Deleted {
+        node: VAULT.to_vec(),
+        values: deleting(&host, VAULT),
+    };
+    by(&host, STRANGER, forgotten).unwrap();
     assert!(unplaced(&host).is_empty());
     by(&host, STRANGER, unplace).unwrap();
     assert_eq!(state(&host, 0), AskState::WaitingValue);
@@ -453,6 +694,7 @@ fn a_handed_value_leaves_no_holder_behind() {
     held(&host, VAULT, None).unwrap();
     slot(NEW_VAULT, 8);
     held(&host, NEW_VAULT, Some(VAULT)).unwrap();
+    deleted(&host, VAULT);
     WORLD.with_borrow_mut(|world| world.slots.retain(|slot| slot.1 != VAULT.to_vec()));
     assert!(unplaced(&host).is_empty());
 }
@@ -622,7 +864,7 @@ fn an_ask_waits_on_one_choice_its_owner_settles_by_approving_or_declining() {
     assert_eq!(choices_alone(&host), [settled(0, true)]);
     by(&host, ORTHORY, Op::Approve { id: 0 }).unwrap();
     assert!(choices_alone(&host).is_empty());
-    by_node(&host, VAULT, Op::Dropped { secrets: ours() }).unwrap();
+    lost(&host, VAULT).unwrap();
     assert_eq!(choices_alone(&host), [asked_of(0)]);
     by(&host, ORTHORY, Op::Decline { id: 0 }).unwrap();
     assert_eq!(choices_alone(&host), [settled(0, false)]);

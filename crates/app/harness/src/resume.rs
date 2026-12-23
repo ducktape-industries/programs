@@ -5,7 +5,7 @@ use ::program::{BlobId, Cause, Ctx, EntryId, Error, ExecCtx, Principal, QueryCtx
 use ::program::{unexpected_reply, wrong_state};
 use egress_contract::http;
 use identity_contract::AccountNumber;
-use scheduler_contract::Schedule as _;
+use scheduler_contract::When;
 
 use crate::agents::{configured, harnessed_agent, running, thread};
 use crate::bookings::note;
@@ -21,7 +21,8 @@ use crate::state::{
 use crate::turns::{append, conclude, converse, give_up, say, settle};
 use crate::wire;
 use crate::{
-    Asking, Body, CallSaid, CallState, Flow, HarnessNotice, Op, Partial, ThreadRow, streamed_as,
+    Asking, Body, CallSaid, CallState, Flow, HarnessNotice, Op, OwnRun, Partial, ThreadRow,
+    own_runs, streamed_as,
 };
 
 pub(crate) const AUTOMATIC_RETRIES: u32 = 3;
@@ -150,10 +151,6 @@ pub(crate) fn header<'a>(response: &'a http::Response, name: &str) -> Option<&'a
         .iter()
         .find(|(key, _)| key.eq_ignore_ascii_case(name));
     found.map(|(_, value)| value.trim())
-}
-
-pub(crate) fn wake(id: u64) -> Op {
-    Op::Resume { thread: id }
 }
 
 pub(crate) fn asking(ctx: &ExecCtx, id: u64, config: BlobId) {
@@ -441,14 +438,22 @@ pub(crate) async fn again(ctx: &Ctx, id: u64, failure: Failure) -> Result<(), Er
 }
 
 async fn asked_again(ctx: &Ctx, id: u64, not_before: Option<u64>) -> Result<EntryId, Error> {
-    let program = ctx.env().program.clone();
+    let wake = OwnRun::Wake { thread: id };
     match not_before {
-        Some(time) => ctx.schedule_at(time, program, &wake(id)).await,
-        None => {
-            let next = ctx.env().height.saturating_add(1);
-            ctx.schedule(next, program, &wake(id)).await
-        }
+        Some(time) => own_runs::book(ctx, When::Time(time), wake).await,
+        None => own_runs::book_next(ctx, wake).await,
     }
+}
+
+pub(crate) fn unwoken(ctx: &ExecCtx, id: u64, why: String) -> Result<(), Error> {
+    let mut row = thread(ctx, id)?;
+    if row.closed {
+        return Ok(());
+    }
+    let text = format!("harness's own run that goes on with this conversation was refused: {why}");
+    give_up(ctx, &mut row, text)?;
+    THREADS.put(ctx, &id, &row);
+    Ok(())
 }
 
 pub(crate) async fn booked(ctx: &Ctx, id: u64) -> Result<(), Error> {
@@ -551,9 +556,11 @@ async fn switched(ctx: &Ctx) -> Result<Option<u64>, Error> {
     EVERY_THREAD_SWEPT.put(ctx, &true);
     RUNNING.put(ctx, &(code, since));
     let next = since.saturating_add(1);
-    let ops: Vec<Op> = wakes.iter().map(|id| wake(*id)).collect();
-    let program = &ctx.env().program;
-    let booked = all(ops.iter().map(|op| ctx.schedule(next, program, op))).await;
+    let booked = all((wakes.iter()).map(|id| {
+        let wake = OwnRun::Wake { thread: *id };
+        own_runs::book(ctx, When::Height(next), wake)
+    }))
+    .await;
     for (id, booked) in wakes.into_iter().zip(booked) {
         if booked.is_err() {
             crate::unbooked::WAKES.insert(ctx, &id);
@@ -779,9 +786,7 @@ pub(crate) async fn book_report(ctx: &Ctx, manager: AccountNumber) {
     if booked_or_empty {
         return;
     }
-    let next = ctx.env().height.saturating_add(1);
-    let report = Op::Report { manager };
-    match ctx.schedule(next, &ctx.env().program, &report).await {
+    match own_runs::book_next(ctx, OwnRun::Report { manager }).await {
         Ok(_) => REPORTING.insert(ctx, &manager),
         Err(_) => crate::unbooked::REPORTS.insert(ctx, &manager),
     }
@@ -795,13 +800,11 @@ async fn tell(ctx: &Ctx, row: &ThreadRow, line: String) -> Result<(), Error> {
     let queued = queue_failure_report(ctx, row, line)?;
     let unbooked = queued && !REPORTING.has(ctx, &row.manager);
     if unbooked {
-        let report = Op::Report {
-            manager: row.manager,
-        };
-        let next = ctx.env().height.saturating_add(1);
-        match ctx.schedule(next, &ctx.env().program, &report).await {
+        let manager = row.manager;
+        match own_runs::book_next(ctx, OwnRun::Report { manager }).await {
             Ok(_) => REPORTING.insert(ctx, &row.manager),
             Err(_) => {
+                let report = Op::Report { manager };
                 ctx.emit(&ctx.env().program, &report, ::program::Reply::None);
             }
         }

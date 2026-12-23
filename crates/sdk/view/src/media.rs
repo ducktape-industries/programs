@@ -21,7 +21,7 @@ use gpui::{ObjectFit, StyleRefinement, Styled};
 /// What a piece tells its view: whether its device is live, refused, busy
 /// or gone, the device's name, a microphone's recording, whether the person
 /// is speaking, and where its live track stands.
-pub use wire::{MediaState, MediaStatus, Playback, TrackState};
+pub use wire::{MediaState, MediaStatus, Playback, TrackState, VideoFile};
 
 /// A camera's picture the host draws in this element's box: the whole
 /// picture, centred, or as [`Camera::object_fit`] says; flipped left
@@ -444,14 +444,14 @@ impl gpui::prelude::FluentBuilder for Screen {}
 /// A video file, fetched and played by the host in the element's box with its sound, held still while paused.
 pub struct Video {
     id: ElementId,
-    file: crate::methods::SaveFile,
+    file: wire::VideoFile,
     object_fit: ObjectFit,
     paused: bool,
     on_state: Option<EventListener<MediaState>>,
     style: Box<StyleRefinement>,
 }
 
-pub fn video(id: impl Into<ElementId>, file: crate::methods::SaveFile) -> Video {
+pub fn video(id: impl Into<ElementId>, file: wire::VideoFile) -> Video {
     Video {
         id: id.into(),
         file,
@@ -491,10 +491,7 @@ impl Element for Video {
         wire::Node::Video {
             id: wire_id(self.id),
             style: lowering.style(&self.style),
-            file: wire::VideoFile {
-                name: self.file.name,
-                blobs: self.file.blobs,
-            },
+            file: self.file,
             object_fit: self.object_fit.into(),
             paused: self.paused,
             on_state: self

@@ -44,6 +44,47 @@ fn a_sealed_token_opens_only_at_the_relay_and_only_for_its_network() {
     assert_eq!(Token::open(&[9; 32], b"net", &sealed.bytes), None);
 }
 
+#[test]
+fn a_token_an_app_from_before_open_sealed_still_opens_at_the_relay() {
+    let seed = [8; 32];
+    let relay = ed25519_dalek::SigningKey::from_bytes(&seed)
+        .verifying_key()
+        .to_bytes();
+    let recipient = delivery::node_recipient(&relay).unwrap();
+    let address = Address::Web {
+        endpoint: "https://push.example.org/ada".into(),
+        p256dh: vec![4; 65],
+        auth: vec![5; 16],
+    };
+    for network in [&b"net"[..], b""] {
+        let token = Token {
+            network: network.to_vec(),
+            address: address.clone(),
+        };
+        let bare = delivery::seal(recipient, &seeds(1), &abi::encode(&token)).unwrap();
+        let open = token.seal(&relay, &seeds(1)).unwrap().bytes;
+        let grown = grown(abi::encode(&Open::of(&token)));
+        let grown = delivery::seal(recipient, &seeds(1), &grown).unwrap();
+        for sealed in [bare, open, grown] {
+            assert_eq!(Token::open(&seed, network, &sealed), Some(address.clone()));
+            assert_eq!(Token::open(&seed, b"other", &sealed), None);
+        }
+    }
+}
+
+#[test]
+fn an_installed_app_reads_its_registration_in_the_bytes_it_was_built_for() {
+    let row = Registration {
+        generation: 7,
+        sender: [1; 32],
+        order: 2,
+        sealed: vec![9],
+    };
+    let answered = abi::encode(&Reply::Registration(Some(row)));
+    let as_installed = [vec![3, 1], abi::encode(&(7u64, [1u8; 32], 2u64, vec![9u8]))];
+    assert_eq!(answered, as_installed.concat());
+}
+
 fn seeds(byte: u8) -> delivery::Seeds {
     delivery::Seeds {
         ephemeral: [byte; delivery::KEY],
@@ -80,7 +121,7 @@ fn a_letter_reads_only_on_the_device_it_is_sealed_to_and_says_when_it_does_not_r
             change: 43,
             what: what.clone(),
         });
-        let sealed = sealed_to(&phone(19), &abi::encode(&letter));
+        let sealed = sealed_to(&phone(19), &letter.written());
         assert_eq!(
             Letter::open(phone(19), &sealed, &holder()),
             Some(Opened::Told { change: 43, what })
@@ -133,4 +174,61 @@ fn an_enrollment_is_its_own_devices_to_its_own_sender_alone() {
 fn a_letter_comes_out_of_a_payload_as_it_went_in() {
     assert_eq!(uncarried(&carried(&[0, 255, 7])), Some(vec![0, 255, 7]));
     assert_eq!(uncarried("not a letter!"), None);
+}
+
+fn grown(sealed: Vec<u8>) -> Vec<u8> {
+    let whole: Open<()> = abi::decode(&sealed).unwrap();
+    let later = [whole.bytes(), &abi::encode(&"a field added later")].concat();
+    abi::encode(&Open::<()>::carried(later))
+}
+
+#[test]
+fn each_end_reads_what_a_later_one_added_to_and_misses_a_kind_it_does_not_know() {
+    let letter = Letter::Told(Told {
+        holder: holder(),
+        change: 43,
+        what: What::Notice,
+    });
+    let sealed = sealed_to(&phone(19), &grown(letter.written()));
+    let read = Opened::Told {
+        change: 43,
+        what: What::Notice,
+    };
+    assert_eq!(Letter::open(phone(19), &sealed, &holder()), Some(read));
+    let unknown = abi::encode(&Open::<()>::carried(vec![250, 1, 2]));
+    let sealed = sealed_to(&phone(19), &unknown);
+    let unread = Letter::open(phone(19), &sealed, &holder());
+    assert_eq!(unread, Some(Opened::Unread));
+
+    let device = Enrolled {
+        holder: holder(),
+        sender: [1; 32],
+        letters: Reads::new([5; 32]),
+        token: Sealed::new(vec![7; 16]),
+    };
+    let enrollment = Open::of(&Enrollment::Device(device.clone()));
+    let opened = grown(abi::encode(&enrollment));
+    let of = Enrollment::of(&opened, &holder(), &[1; 32]);
+    assert_eq!(of, Some(device));
+
+    let route = Routed {
+        link: None,
+        key: [1; 32],
+        relay: RelayAt {
+            at: "https://push.example.org".into(),
+            key: [3; 32],
+            web: None,
+        },
+    };
+    let answered = grown(abi::encode(&Open::of(&route)));
+    let reply = [
+        abi::encode(&Reply::Routed(None))[..1].to_vec(),
+        vec![1],
+        answered,
+    ]
+    .concat();
+    let Reply::Routed(Some(read)) = abi::decode(&reply).unwrap() else {
+        panic!("the route still reads");
+    };
+    assert_eq!(read.read(), Some(route));
 }

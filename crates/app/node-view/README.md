@@ -63,13 +63,16 @@ and the server tools in an agent's own setup):
   what egress's running code states and halo's row lacks (`hosting_view::row`), then `Servers`
   `Anyone` where it names no one, which replaces such a list. That vote alone turns nothing on where
   halo offers egress no `http`, as on a network founded before egress stated it. Where the running
-  code does not state `http` either, there is no button: egress is updated first.
+  code does not state `http` either, there is no button: egress is updated first. Nor is there one
+  where that code asks halo for a grant this page cannot name: a press votes for nothing it does not
+  say, so this page is updated first.
 
 It is read again when egress writes who serves, when halo's rows or slots move and after a vote. A
 press that takes several votes asks once, naming each, and sends them in order. A role vote shows the operation’s own result, including a refusal even when the vote passed. A protocol vote names either the first import and earliest
 requested block or the old and new versions and exact activation block. Before a vote,
 the row and confirmation show the full founding identity, epoch length, historical
-activation heights and both responder assignments. Nodes reads the open `Ballots`.
+activation heights and both responder assignments. Nodes reads valset `Waiting`, and says it can't read
+a motion of a kind it does not know, with no Vote on that row alone.
 
 ## This node
 

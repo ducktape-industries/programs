@@ -57,6 +57,21 @@ pub fn describe(op: &Op) -> describe::Description {
                 field("payload", Value::count(payload.len() as u64)),
             ],
         ),
+        Op::ScheduleTold {
+            when,
+            target,
+            payload,
+            told: _,
+        } => {
+            let due = match when {
+                When::Height(height) => field("height", text(*height)),
+                When::Time(time) => field("time", Value::Time(*time)),
+            };
+            (
+                format!("Schedule {target}, and hear if it is refused"),
+                vec![due, field("payload", Value::count(payload.len() as u64))],
+            )
+        }
     };
     describe::Description { title, fields }
 }

@@ -101,6 +101,8 @@ pub struct Chat {
     pub(crate) dm_pick: Option<DmPick>,
     pub(crate) browse: Option<Browse>,
     pub(crate) details: Option<Details>,
+    #[serde(default)]
+    pub(crate) unsaved: crate::unsaved::Unsaved,
     pub(crate) layout: Layout,
     pub(crate) reads: Reads,
     #[serde(skip)]

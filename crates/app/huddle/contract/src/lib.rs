@@ -1,26 +1,64 @@
-//! The `huddle` program's contract: the ops it takes, the questions it answers and the rows
-//! it keeps, for whoever speaks to it without its code.
+//! The `huddle` program's contract: the ops it takes, the questions it answers, and what a call and
+//! the voice called into it say to each other (the lent room's route, the tracks, the transcript).
+//! Each only grows: a reader passes over what it does not know.
 mod examples;
 pub mod told;
+pub mod words;
 
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+use serde::{Deserialize, Serialize};
 use store::{PageRequest, PageResponse};
 
 pub const PROGRAM: &str = "ducktape-industries/huddle";
+pub const VOICE: &str = "ducktape-industries/speech";
+
+pub const MICROPHONES: &str = "mic/";
+
+const LENT: &str = "huddle";
+
+pub fn microphone_track(account: u64) -> String {
+    format!("{MICROPHONES}{account}")
+}
+
+pub fn voice_track(account: u64) -> String {
+    format!("voice/{account}")
+}
+
+pub fn words_track(account: u64) -> String {
+    format!("words/{account}")
+}
+
+/// The call whose room is lent and the thread it is held in, as the route the voice opens at.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Lent {
+    pub call: String,
+    pub channel: String,
+    pub thread: Option<u64>,
+}
+
+impl Lent {
+    pub fn route(&self) -> Vec<String> {
+        let mut route = vec![LENT.to_owned(), self.call.clone(), self.channel.clone()];
+        route.extend(self.thread.map(|thread| thread.to_string()));
+        route
+    }
+
+    pub fn read(route: &str) -> Option<Lent> {
+        let mut parts = route.split('/').filter(|part| !part.is_empty());
+        if parts.next() != Some(LENT) {
+            return None;
+        }
+        Some(Lent {
+            call: parts.next()?.to_owned(),
+            channel: parts.next()?.to_owned(),
+            thread: parts.next().and_then(|thread| thread.parse().ok()),
+        })
+    }
+}
 
 /// The track `account`'s camera publishes into in a call.
 pub fn camera_track(account: u64) -> String {
     format!("cam/{account}")
-}
-
-/// The start of every microphone's track: what a voice called into a call
-/// hears.
-pub const MICROPHONES: &str = "mic/";
-
-/// The track `account`'s microphone publishes into in a call: while it is
-/// up, they are in the call (muted, it stays up and sends nothing).
-pub fn microphone_track(account: u64) -> String {
-    format!("{MICROPHONES}{account}")
 }
 
 pub fn screen_track(account: u64) -> String {
@@ -30,16 +68,6 @@ pub fn screen_track(account: u64) -> String {
 /// The track the sound of `account`'s shared screen publishes into.
 pub fn sound_track(account: u64) -> String {
     format!("sound/{account}")
-}
-
-/// The track a voice `account` called into the call speaks on, which
-/// `account`'s host publishes.
-pub fn voice_track(account: u64) -> String {
-    format!("voice/{account}")
-}
-
-pub fn words_track(account: u64) -> String {
-    format!("words/{account}")
 }
 
 /// One call, as `call/<id>` keeps it: `joined` is who is in it, written by Start, Join, Leave
@@ -357,4 +385,25 @@ impl ::program::Interface for Contract {
     type Reply = Reply;
     const RETURNS: &'static [::program::schema::Return] =
         <Op as ::program::tools::Described>::RETURNS;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_lent_room_reads_back_from_its_route_whatever_a_later_huddle_adds() {
+        for thread in [None, Some(40)] {
+            let lent = Lent {
+                call: "call-1".into(),
+                channel: "team".into(),
+                thread,
+            };
+            let route = lent.route().join("/");
+            assert_eq!(Lent::read(&route), Some(lent.clone()));
+            assert_eq!(Lent::read(&format!("{route}/lang=ko")), Some(lent));
+        }
+        assert_eq!(Lent::read("huddle/call-1"), None);
+        assert_eq!(Lent::read("dm-7-18"), None);
+    }
 }

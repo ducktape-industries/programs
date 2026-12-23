@@ -161,7 +161,8 @@ pub(crate) fn label(ctx: &QueryCtx, kind: &str, id: &str) -> Result<Option<Label
             let Some(held) = CALLS.get(ctx, &call.to_owned())? else {
                 return Ok(None);
             };
-            format!("Huddle with {} people", held.people().count())
+            let places = crate::rules::places(ctx, call, &held)?;
+            format!("Huddle with {} people", places.len())
         }
         Asking::Knock => "Asking to join your Huddle".to_owned(),
         Asking::LetIn => "You were let into the Huddle".to_owned(),

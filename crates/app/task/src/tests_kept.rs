@@ -100,10 +100,12 @@ fn lines(host: &MockHost, account: u64) -> Vec<TaskId> {
         after: None,
         limit: Some(20),
     };
-    let Reply::Lines(listed) = ask(host, account, Query::Lines { page }).unwrap() else {
-        panic!("lines answers lines");
+    let query = Query::Candidates { skip: None, page };
+    let Reply::Candidates(listed) = ask(host, account, query).unwrap() else {
+        panic!("candidates answers candidates");
     };
-    listed.items.iter().map(|line| line.id).collect()
+    let key = |one: &abi::open::Open<crate::Candidate>| one.read()?.key.parse().ok();
+    listed.items.iter().filter_map(key).collect()
 }
 
 fn alone(host: &MockHost, task: TaskId, account: u64) -> bool {
@@ -290,7 +292,10 @@ fn a_task_told_kept_stays_its_owners_once_the_hierarchy_role_is_empty() {
                 page: page(),
             },
             Query::River { page: page() },
-            Query::Lines { page: page() },
+            Query::Candidates {
+                skip: None,
+                page: page(),
+            },
             Query::Label {
                 kind: kind.clone(),
                 id: id.clone(),
@@ -305,7 +310,7 @@ fn a_task_told_kept_stays_its_owners_once_the_hierarchy_role_is_empty() {
     let shows = |reply: Result<Reply, Error>| match reply {
         Err(_) => false,
         Ok(Reply::Tasks(tasks)) => !tasks.items.is_empty(),
-        Ok(Reply::Lines(lines)) => !lines.items.is_empty(),
+        Ok(Reply::Candidates(found)) => !found.items.is_empty(),
         Ok(Reply::Label(label)) => label.is_some(),
         Ok(Reply::Discussable(access)) => access.is_some(),
         Ok(Reply::Hearing(hearing)) => hearing.is_some(),

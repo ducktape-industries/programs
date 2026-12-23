@@ -9,7 +9,7 @@ use crate::HarnessNotice;
 use crate::agents::running;
 use crate::bookings::note;
 use crate::state::THREADS;
-use crate::waits::Backed;
+use crate::waits::{Backed, Woke};
 
 pub(crate) fn from_wake(ctx: &QueryCtx, change: &Change) -> Result<bool, Error> {
     Ok(
@@ -38,13 +38,13 @@ pub(crate) fn told(ctx: &ExecCtx, change: &Change) -> Result<Option<u64>, Error>
     if let Backed::Wait(told) = crate::waits::woken(ctx, id, change)? {
         return Ok(told);
     }
-    let Some(ended) = crate::waits::wake_row(ctx, id)?.and_then(|woke| woke.ended) else {
+    let Woke::Ended(ended) = crate::waits::woke(ctx, id)? else {
         return Ok(None);
     };
     let listener = own_listener(ctx, id, change.recipient)?;
     let notice = HarnessNotice::WakeOver {
         wake: id,
-        what: ended.text,
+        what: ended.words(),
     };
     let told = note(ctx, change.recipient, listener, notice)?;
     if let Some(thread) = told {

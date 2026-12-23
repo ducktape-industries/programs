@@ -91,6 +91,25 @@
       }
     ],
     [
+      "Answered",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "node",
+                "Vec<u8>"
+              ],
+              [
+                "output",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Button",
       {
         "enum": {
@@ -169,6 +188,50 @@
                 "assigned",
                 "u64"
               ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "CarriedAnswer",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Answered",
+              "CarriedAnswer__Answered"
+            ],
+            [
+              1,
+              "Refused",
+              "CarriedAnswer__Refused"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "CarriedAnswer__Answered",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "CarriedAnswer__Refused",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
             ]
           }
         }
@@ -484,6 +547,16 @@
               18,
               "Stopped",
               "Op__Stopped"
+            ],
+            [
+              19,
+              "RouteTo",
+              "Op__RouteTo"
+            ],
+            [
+              20,
+              "Migrate",
+              "Op__Migrate"
             ]
           ]
         }
@@ -628,6 +701,21 @@
       }
     ],
     [
+      "Op__Migrate",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "limit",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__Reach",
       {
         "struct": {
@@ -717,6 +805,41 @@
               [
                 "carry",
                 "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__RouteTo",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "node",
+                "Option<Vec<u8>>"
+              ],
+              [
+                "want",
+                "Want"
+              ],
+              [
+                "call",
+                "ToolCall"
+              ],
+              [
+                "delivery",
+                "Delivery"
+              ],
+              [
+                "wait",
+                "Option<u64>"
+              ],
+              [
+                "carry",
+                "Option<Vec<u8>>"
               ]
             ]
           }
@@ -1015,6 +1138,29 @@
       }
     ],
     [
+      "PageResponse<Reached>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Reached>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PageResponse<Row>",
       {
         "struct": {
@@ -1057,6 +1203,11 @@
               2,
               "Reach",
               "Query__Reach"
+            ],
+            [
+              3,
+              "Reaches",
+              "Query__Reaches"
             ]
           ]
         }
@@ -1094,6 +1245,25 @@
               [
                 "agent",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Reaches",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "node",
+                "Vec<u8>"
+              ],
+              [
+                "page",
+                "PageRequest"
               ]
             ]
           }
@@ -1214,6 +1384,25 @@
       }
     ],
     [
+      "Reached",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "agent",
+                "u64"
+              ],
+              [
+                "reach",
+                "Reach"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply",
       {
         "enum": {
@@ -1233,6 +1422,11 @@
               2,
               "Reach",
               "Reply__Reach"
+            ],
+            [
+              3,
+              "Reaches",
+              "Reply__Reaches"
             ]
           ]
         }
@@ -1263,6 +1457,18 @@
       }
     ],
     [
+      "Reply__Reaches",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<Reached>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__Request",
       {
         "struct": {
@@ -1281,12 +1487,36 @@
           "fields": {
             "named_fields": [
               [
+                "Route",
+                "Answered"
+              ],
+              [
+                "Rejoin",
+                "Answered"
+              ],
+              [
+                "RouteCarrying",
+                "Answered"
+              ],
+              [
+                "Act",
+                "CarriedAnswer"
+              ],
+              [
                 "Lost",
                 "bool"
               ],
               [
                 "Unroutable",
                 "Option<u64>"
+              ],
+              [
+                "RouteTo",
+                "Answered"
+              ],
+              [
+                "Migrate",
+                "bool"
               ]
             ]
           }
@@ -1443,6 +1673,14 @@
               [
                 "stopping/",
                 "u64"
+              ],
+              [
+                "reach/",
+                "Reach"
+              ],
+              [
+                "runs_as/",
+                "Reach"
               ],
               [
                 "reaches/",
@@ -1952,6 +2190,19 @@
       {
         "sequence": {
           "elements": "Opened",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Reached>",
+      {
+        "sequence": {
+          "elements": "Reached",
           "length_range": {
             "end": 4294967295,
             "start": 0

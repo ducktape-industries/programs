@@ -437,6 +437,11 @@ impl Awaiting for Harness {
                 }
                 Ok(())
             }
+            Op::TakeBack {
+                resource,
+                agent,
+                by,
+            } => crate::given::taken_back(&ctx, resource, agent, by),
             Op::Attributed(change) => attributed(ctx, *change).await,
             Op::Streamed { thread, event } => streamed(&ctx, thread, event).await,
             Op::StreamedBatch { thread, events } => {
@@ -535,6 +540,7 @@ impl Awaiting for Harness {
             Op::RetirePromises { after, limit } => {
                 crate::promises::retire(&ctx, after, limit).await
             }
+            Op::Unran { run, refused } => crate::own_runs::refused(&ctx, run, refused).await,
             Op::RunCall { thread, call, made } => {
                 crate::calls::run_booked_call(&ctx, thread, call, made).await
             }

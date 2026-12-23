@@ -7,6 +7,7 @@ mod entries;
 mod links;
 mod look;
 mod policies;
+mod prompts;
 mod read;
 mod record;
 mod results;
@@ -51,6 +52,8 @@ pub struct Agents {
     #[serde(skip)]
     desktop: bool,
     draft: Draft,
+    #[serde(default)]
+    prompts: prompts::Prompts,
     #[serde(default)]
     team: team::State,
     #[serde(default)]
@@ -317,6 +320,7 @@ impl View for Agents {
         Capability::Chain,
         Capability::Clipboard,
         Capability::Blob,
+        Capability::Store,
     ];
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(480.);
 
@@ -353,6 +357,7 @@ impl View for Agents {
             Err(refusal) => cx.log_refused("the session", &refusal),
         })
         .detach();
+        view::unsent::Records::follow(cx);
         view::Visits::follow(
             cx,
             |view| &mut view.visits,
@@ -390,6 +395,7 @@ impl Render for Agents {
             self.read_screen(cx);
         }
         self.settle_title(cx);
+        self.settle_prompts(cx);
         self.settle_showing(cx);
         self.settle_policies(cx);
         self.settle_work(cx);

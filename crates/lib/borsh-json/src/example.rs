@@ -1,6 +1,7 @@
 //! A working value of any type of a schema, for a caller to edit rather than build from its shape:
 //! each enum's first variant that holds no value of itself, one element where a list may hold one,
 //! zero, empty text and null.
+use abi::open;
 use borsh::schema::{BorshSchemaContainer, Declaration, Fields};
 use serde_json::{Map, Value, json};
 
@@ -30,8 +31,9 @@ pub fn examples<'s>(
         open: vec![declaration],
     };
     let mut made = Vec::with_capacity(variants.len());
-    for (_, name, body) in variants {
-        let value = maker.variant(name, body).map_err(|stop| stop.fault(body))?;
+    for variant in variants {
+        let (_, name, body) = variant;
+        let value = maker.variant(variant).map_err(|stop| stop.fault(body))?;
         made.push((name.clone(), value));
     }
     Ok(made)
@@ -47,7 +49,7 @@ pub fn variant_example<'s>(
     let Kind::Enum { variants, .. } = kind(schema, declaration)? else {
         return Ok(None);
     };
-    let Some((_, variant, body)) = named(variants, name) else {
+    let Some(variant) = named(variants, name) else {
         return Ok(None);
     };
     let mut maker = Maker {
@@ -55,8 +57,8 @@ pub fn variant_example<'s>(
         open: vec![declaration],
     };
     let made = maker
-        .variant(variant, body)
-        .map_err(|stop| stop.fault(body))?;
+        .variant(variant)
+        .map_err(|stop| stop.fault(&variant.2))?;
     Ok(Some(made))
 }
 
@@ -112,6 +114,7 @@ impl<'s> Maker<'s> {
             Kind::Tuple(elements) => self.tuple(elements),
             Kind::Struct(fields) => self.fields(fields),
             Kind::Enum { variants, .. } => self.first(variants),
+            Kind::Open(inner) | Kind::Later(inner) => self.value(inner),
         }
     }
 
@@ -158,8 +161,8 @@ impl<'s> Maker<'s> {
     }
 
     fn first(&mut self, variants: &'s Variants) -> Result<Value, Stop> {
-        for (_, name, body) in variants {
-            match self.variant(name, body) {
+        for variant in variants {
+            match self.variant(variant) {
                 Err(Stop::Cycle) => continue,
                 made => return made,
             }
@@ -167,7 +170,13 @@ impl<'s> Maker<'s> {
         Err(Stop::Cycle)
     }
 
-    fn variant(&mut self, name: &str, body: &'s str) -> Result<Value, Stop> {
+    fn variant(
+        &mut self,
+        (tag, name, body): &'s (i64, String, Declaration),
+    ) -> Result<Value, Stop> {
+        if open::other(*tag, name) {
+            return Ok(json!({ spelled(name): open::OTHER_TAG }));
+        }
         let fields = payload(self.schema, body);
         if unit_variant(fields) {
             return Ok(json!(spelled(name)));

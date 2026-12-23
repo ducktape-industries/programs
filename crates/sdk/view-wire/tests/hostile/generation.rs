@@ -16,6 +16,7 @@ fn gen_tree(rng: &mut Rng, depth: usize, width: usize) -> Node {
                 label: rng.next_bool().then(|| gen_string(rng)),
                 style: gen_style(rng),
                 detents: gen_detents(rng),
+                docks_below: gen_docks_below(rng),
                 on_dismiss: rng.next_bool().then(|| rng.next_u64() as u32),
                 child: Box::new(node),
             },
@@ -45,6 +46,16 @@ fn gen_tree(rng: &mut Rng, depth: usize, width: usize) -> Node {
         };
     }
     node
+}
+
+fn gen_docks_below(rng: &mut Rng) -> Option<f32> {
+    match rng.next_range(6) {
+        0 => None,
+        1 => Some(f32::NAN),
+        2 => Some(-1.),
+        3 => Some(f32::INFINITY),
+        _ => Some(rng.next_range(900) as f32),
+    }
 }
 
 fn gen_detents(rng: &mut Rng) -> Vec<f32> {

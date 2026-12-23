@@ -5,9 +5,20 @@ which names the call to the node of an account of the network's one pool; that n
 its provider (Anthropic Messages, OpenAI Responses, the Codex catalog) with model-wire's `adapt`
 steps (`crates/lib/model-wire/src/adapt.rs`).
 
-This is a public contract: it only grows. A field or a path is added, never renamed or removed,
-and a reader ignores what it does not know, so an adapter written against it keeps working.
-The types are model-wire's (`crates/lib/model-wire/src/lib.rs`), as JSON.
+This is a public contract, and this page is where its rule stands: it only grows. A field, a kind
+or a path is added, never renamed, removed or given another meaning. harness and the node that
+answers it are built at different times, so each side reads what the other was built to say later:
+
+- **An answer is read past what is not known.** A later field is passed over. A later event, block,
+  stop reason or failure class reads as `Unknown`: the event or block is left out of the reply, the
+  stop ends the turn, and the failure is the provider's. A turn a provider answered and charged is
+  never lost because its reader is older.
+- **A request is refused by the name of what is not known.** A field, a tool, a target or a user
+  block the reader was not built for answers a `Failure` of class `wire` that names it, so nothing
+  runs as less than was asked.
+
+The types are model-wire's (`crates/lib/model-wire/src/lib.rs`), as JSON;
+`crates/lib/model-wire/tests/later.rs` holds both rules.
 
 ## Asks
 
@@ -28,10 +39,8 @@ overflow, pictures, limited; `message`; a limit's `reset`) under the provider's 
 account alone, `preferred {service, account}` that one first and another if it is limited,
 `unpinned` or `unnamed` the service's choice.
 
-## Answer headers
+## Answer header
 
-Each answer names its account in harness's own words (model-wire `budget`):
-`x-harness-account` (the label a pin names), `x-harness-identity` (the login behind it, where a
-gate names one) and `x-harness-pool` (the accounts the service could have answered with). harness
-reads them for its pins and the login facts it keeps. What an account has used is model's to read
-(`Usage`), never an answer header.
+Each answer names the account that gave it in `x-harness-account` (model-wire `budget::ACCOUNT`),
+the label a pin names, and harness pins the conversation to it. What an account has used is model's
+to read (`Usage`), never an answer header.

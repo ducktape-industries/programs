@@ -153,8 +153,31 @@ fn an_idle_current_conversation_with_no_wait_compacts_then_sends_the_prompt_as_i
 #[test]
 fn a_failed_idle_compaction_waits_for_retry_which_compacts_again() {
     let world = schemed();
-    let chain = &world.chain;
     let thread = waiting_with(&world, 150_000);
+    fails_then_compacts_by_retry(&world, thread);
+}
+
+#[test]
+fn an_idle_compaction_that_fails_after_a_turn_ended_on_its_post_compacts_again_by_retry_too() {
+    let world = schemed();
+    let chain = &world.chain;
+    let thread = world.opened("m1", "hello", Some(WINDOW));
+    chain.at(3, 3 * BLOCK_MS);
+    let hi = json!([{ "type": "text", "text": "Hi." }]);
+    model_says(chain, hi, "end_turn");
+    world.mention("m2", "tell them");
+    chain.at(4, 4 * BLOCK_MS);
+    let told = json!({ "at": room_at("general"), "text": "Told." });
+    let post = json!([tool_use("p1", "post", told)]);
+    model_says_after(chain, post, "tool_use", 150_000);
+    chain.at(5, 5 * BLOCK_MS);
+    let_call_run(chain, "p1");
+    assert!(called(chain).is_empty(), "the turn ended on its post");
+    fails_then_compacts_by_retry(&world, thread);
+}
+
+fn fails_then_compacts_by_retry(world: &World, thread: u64) {
+    let chain = &world.chain;
     let asked = first_ask(chain, 5, 200).expect("it compacts within the hour");
     let (request, head) = open_request(chain);
     assert_eq!(path(&head), model_wire::SUMMARY);
@@ -167,7 +190,7 @@ fn a_failed_idle_compaction_waits_for_retry_which_compacts_again() {
         called(chain).is_empty(),
         "a given-up compaction asks nothing by itself"
     );
-    assert_eq!(final_errors(&world).len(), 1);
+    assert_eq!(final_errors(world).len(), 1);
     let retried_at = asked + 200;
     assert_eq!(
         first_ask(chain, asked + 2, retried_at),
@@ -184,7 +207,7 @@ fn a_failed_idle_compaction_waits_for_retry_which_compacts_again() {
     assert!(compacted(chain, thread));
     assert_eq!(thread_row(chain, thread).asking, Asking::Idle);
     assert!(
-        final_errors(&world).is_empty(),
+        final_errors(world).is_empty(),
         "the summary that lands resolves the compaction that gave up"
     );
 }

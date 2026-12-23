@@ -11,3 +11,4 @@ view = { path = "../view" }
 # the record's format, read by the protocol crate that writes it
 protocol = { path = "../protocol" }
 borsh = { workspace = true }
+abi = { workspace = true }

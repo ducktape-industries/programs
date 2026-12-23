@@ -119,7 +119,7 @@ pub enum HoverListenerMode {
 }
 
 /// A node's tooltip: the route the host asks ([`Event::TooltipRequest`])
-/// when the pointer rests on the node, and how to show what comes back.
+/// as soon as the pointer rests on the node, and whether the pointer may rest on what comes back.
 /// The content never travels in the tree: it comes back as a
 /// [`TooltipResponse`] in the frame, and the host keeps it beside the
 /// tree, by route, for as long as the route lives.
@@ -127,7 +127,6 @@ pub enum HoverListenerMode {
 pub struct Tooltip {
     pub request: u32,
     pub hoverable: bool,
-    pub delay_ms: u64,
 }
 
 /// What the view built for a tooltip request: the content for the route,

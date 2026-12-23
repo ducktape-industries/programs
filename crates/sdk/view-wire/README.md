@@ -165,7 +165,7 @@ own voice I/O: the echo-cancelled microphone and the speaker, encoded as
 Opus, which only the host touches. The view never sees audio; it relays the
 signalling through its program. `voice.open {call, input, output, channel}`
 is a subscription of `VoiceItem`s: first the host's `Offer {sdp}`, then
-`Connected` once `voice.answer {call, sdp}` handed it the peer's answer and
+`Connected` once `voice.accept` handed it the peer's sealed answer and
 media flows, then each text message the peer sends on the data channel named
 `channel` as `Event`, `Microphone {problem}` when the microphone fails or is
 refused, `Speaker {problem}` (level 93; an older view hears it as a
@@ -343,9 +343,18 @@ the scheme, host and port: which page, which port and what the answer means are 
 OAuth sign-in's code and state, read by model-view from model-wire's catalog). It is in the app
 only because only the app runs on the person's computer, where `127.0.0.1` is theirs. A host that
 cannot listen there (a phone, the web) and a host before level 91 answer `unknown_request`, and a
-view opens the page with `link.open` and takes what the person pastes. The same level retires
-`op.model_seal`, which sealed model accounts in the host for named providers: a host answers it
-`unknown_request`, and model's own sign-in lane makes the account on the node that holds it.
+view opens the page with `link.open` and takes what the person pastes.
+
+At wire level 94 a view can leave the host one op to send as it goes: `op.farewell` (`Option<Call>`,
+`None` to take it back). A view's code does not run as its pane closes or the app quits, so what it
+would have said then (leave this call, close this session) it says while it runs, and the host sends
+it once, whichever way the view goes. Replacing a view's code sends nothing: the new code stands in
+the old one's place and takes its farewell over. It starts from the snapshot, holding none of the old
+one's calls or tracks, so it goes back into what the old one was in, ends that and takes the farewell
+back, or leaves it for when it goes itself. The host judges a farewell when it is left, as it judges
+`op.submit`, and refuses one the person would have to confirm. A crash or a kill sends nothing: the
+program still ends what nobody said goodbye to by its own rule. Before level 94 a host answers
+`unknown_request`, and a view closed without a word stays in what it was in, as before.
 
 ## Scenarios
 
@@ -380,7 +389,7 @@ pane N of window M). REQUEST and ITEM are JSON in the serde shape of the
 method's types; `scenario::kind` knows the kinds a scenario may name, and a
 replay refuses a call of such a kind that the scenario does not list. An item
 of a feed that carries state (`slot.windows`) is what the seat holds by then;
-an item of a feed that carries each happening (`slot.opened`, `slot.showing`) is the
+an item of a feed that carries each happening (`slot.showing`) is the
 next one it hears. A behaviour change adds a scenario at its new level and leaves the
 old one as it is. The app pins merged programs, so a scenario changed on one
 side breaks the other side's replay at the app's next pin bump, not at the

@@ -16,6 +16,7 @@ use store::{Map, Owned, Set};
 
 use crate::{AccountNumber, Block, Emoji, MsgRow, Notices, Principal, Reaction, plain_text, tags};
 
+pub const WRITTEN: Map<String, u8> = Map::new("written/");
 pub const ACCESS: Map<RootKey, crate::Access> = Map::new("access/");
 pub const HOOKS: Map<String, crate::Hooks> = Map::new("hooks/");
 pub const HEARING: Map<String, crate::Tags> = Map::new("hearing/");
@@ -82,6 +83,7 @@ const OWN: &[Table] = &[
     NAMING.table(),
     PART_LABELS.table(),
     PLACES_OF.table(),
+    WRITTEN.table(),
     HANDING.table(),
     crate::thread_links::THREAD_LINKS.table(),
     FOLLOWING.table(),
@@ -129,6 +131,8 @@ const OWN: &[Table] = &[
     SEATS.table(),
     INDEXING.table(),
     crate::thread_links::INDEXING.table(),
+    crate::refused::ASKED.table(),
+    crate::refused::REFUSED.table(),
     SEALED_READERS.table(),
     REACTIONS.table(),
     ROOTS.table(),

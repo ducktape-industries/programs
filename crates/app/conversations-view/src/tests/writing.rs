@@ -336,10 +336,48 @@ fn failed_upload_waits_for_the_person_and_does_not_sweep_in_the_new_draft() {
 }
 
 #[test]
-fn expiry_uses_only_an_unheld_local_signature_and_confirmed_absence() {
+fn a_post_nothing_can_tell_of_any_more_is_sent_again_under_its_own_id() {
+    let (mut cx, view, talk) = opened();
+    cx.host()
+        .handle::<Submit<conversations::Conversations>>(|_| Err(Error::new("failed", "cut off")));
+    cx.update(&view, |chat, _, _| {
+        chat.outbox = crate::delivery::Outbox::Once
+    });
+    post(&mut cx, &view, None, "lost on the way");
+    let row = |view: &Entity<Conversation>| {
+        view.read(|chat| {
+            let post = chat.drafts.values().flat_map(|draft| &draft.waiting).next();
+            post.map(|post| (post.message_id.clone(), post.stage.clone()))
+        })
+    };
+    let (id, stage) = row(&view).expect("the post stays in the list");
+    assert_eq!(stage, crate::delivery::Stage::Lost);
+    assert!(cx.has_text(crate::words::NOT_CONFIRMED));
+    let sent = talk.posted.clone();
+    cx.host()
+        .handle::<Submit<conversations::Conversations>>(move |op| {
+            sent.borrow_mut().push(op);
+            Ok(view::methods::Submitted::InDoubt {
+                frame: [1; 32],
+                until: 8,
+            })
+        });
+    cx.simulate_click("delivery-message-1-retry");
+    cx.run_until_parked();
+    let again: Vec<Option<String>> = (talk.posted.borrow().iter())
+        .map(|op| match op {
+            conversations::Op::Post { message_id, .. } => Some(message_id.clone()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(again, [id], "one post, under the id the lost one carried");
+}
+
+#[test]
+fn a_lost_reply_offers_another_attempt_once_nothing_holds_or_signs_it() {
     for (once, foreign, expected) in [
         (false, false, false),
-        (true, true, false),
+        (true, true, true),
         (true, false, true),
     ] {
         let (mut cx, view, _) = opened();
@@ -522,4 +560,52 @@ fn a_failed_upload_keeps_how_far_it_got() {
     });
     cx.run_until_parked();
     assert!(cx.has_text("the node went away"), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_post_that_told_no_one_says_so_in_the_room() {
+    let (mut cx, view, talk) = opened();
+    talk.refused.borrow_mut().push(conversations::Refused {
+        program: "ducktape-industries/attribution".into(),
+        files: Vec::new(),
+        why: "it takes no notice".into(),
+    });
+    post(&mut cx, &view, None, "hi <@8>");
+    let mut registered = row(4, 7, "hi <@8>");
+    registered.message_id = "message-1".into();
+    talk.rows.borrow_mut().push(registered);
+    cx.host().stand::<conversations::Conversations>().moved();
+    cx.run_until_parked();
+    assert!(cx.has_text("No one was told of this message: it takes no notice"));
+}
+
+#[test]
+fn a_deleted_messages_files_are_left_to_conversations_and_one_still_there_is_named() {
+    let (mut cx, view, talk) = opened();
+    cx.host().never::<Submit<files::Files>>();
+    talk.refused.borrow_mut().push(conversations::Refused {
+        program: files::PROGRAM.into(),
+        files: vec!["/chat/at/m1/cover.pdf".into()],
+        why: "the folder keeps a write list".into(),
+    });
+    cx.update(&view, |chat, window, cx| {
+        chat.open_menu(
+            crate::Pane::Timeline,
+            1,
+            0,
+            crate::Mode::Delete,
+            crate::Spot::Keys,
+            window,
+        );
+        cx.notify();
+    });
+    cx.run_until_parked();
+    cx.simulate_click(crate::CONFIRM_DELETE);
+    cx.run_until_parked();
+    let deleted = conversations::Op::Delete {
+        resource: at().resource,
+        seq: 1,
+    };
+    assert_eq!(*talk.posted.borrow(), [deleted]);
+    assert!(cx.has_text("cover.pdf is still in Files: the folder keeps a write list"));
 }

@@ -12,8 +12,11 @@ the repository's README; `src/lib.rs` says how its files are laid out.
 A program makes its resources discussable with `Register { hooks }`, sent as itself: the tags of
 its own queries and ops conversations calls. `discussable` answers a resource's `Access` (who
 reads, who posts, whether it is moving) as its conversation opens and whenever the program
-`Retell`s it; `may_post` answers one sender for a resource that asks; `told` is the op the
-program takes for each write that lands (a post, an edit, a delete, a reaction); `link` maps a
+`Retell`s it; `may_post` answers one sender for a resource that asks; `RegisterWritten`
+names the op the program takes for each write that lands (a post, an edit, a delete, a reaction) as a `Written`: which
+message and whose, with what was done and its blocks each in an `Open`, so a block or a kind of write added here never
+makes a program built before refuse the post (`told`, its form with the blocks bare, is what a program that has not
+registered `written` still hears); `link` maps a
 link's tail to the resource it names and, for a message, its seq (a `Linked { kind, id, seq }`), which `Query::Linked { link }` brokers for a
 whole link of this network beside a link in conversations' own form; `label` answers a resource's title and link path,
 which `Query::Label { resource }` brokers for readers such as harness.
@@ -270,6 +273,22 @@ drops the attachment, or deleting the message, lets go of them. One files can no
 posts as before with nothing held. `Query::Attached { path, snapshot }` answers the held file
 object, or null, so a view reads the file by blob whatever files has let go since. Posters send
 the same blocks.
+
+A file put for one message says so in its own meta (`source.message`, `PUT_FOR`: the message's id),
+and it leaves files with that message: a delete or an edit, whoever sends it, removes at files' head
+each file the message names no more, where the file there is still the one the message attached and
+its meta names that message. A file put for anything else, saved over since or gone already is left
+alone. The message's own change stands even where files refuses the removal (a write list over the
+folder), and the refusal is kept (below).
+
+## What another program refused
+
+A message stands though a program it asked something of refuses: the notifications program its
+report, or files the removal of a file the message names no more. `refused.rs` is where such an ask
+is sent and its answer read: a refusal is kept beside the message with the program, the files it
+was about (none for a report) and why, until the same ask is taken.
+`Query::Refused { message_id }` answers what is kept, to whoever may read the message, so its author
+learns that nobody was told or that a file is still there.
 
 ## Custom emoji
 

@@ -2,6 +2,7 @@ use super::*;
 use crate::protocol::{
     Activation, Adoption, Binary, Core, Founding, History, Import, Platform, Start, Upgrade,
 };
+use crate::rules;
 
 fn initial() -> Founding {
     Founding {
@@ -55,7 +56,7 @@ fn the_first_enactment_has_one_key_even_with_competing_votes() {
     );
     run(&store, 2, chosen).unwrap();
     assert!(run(&store, 2, other).is_err());
-    assert!(ballots(&store, 3, None).items.is_empty());
+    assert!(waiting(&store, 3, None).items.is_empty());
     let start = Start::Imported {
         at: 3,
         proposal: Box::new(proposal),
@@ -169,15 +170,19 @@ fn a_wrong_ledger_future_history_or_invalid_epoch_does_not_consume_the_start() {
     vote_at(&store, 3, Motion::ImportProtocol(Box::new(import()))).unwrap();
 }
 
-fn ballots(store: &MockHost, height: u64, after: Option<Vec<u8>>) -> crate::PageResponse<Pending> {
+fn waiting(
+    store: &MockHost,
+    height: u64,
+    after: Option<Vec<u8>>,
+) -> crate::PageResponse<Open<Waiting>> {
     let mut at = env(Origin::Root);
     at.height = height;
     let page = PageRequest {
         after,
         limit: Some(1),
     };
-    let query = Query::Ballots { page };
-    let Reply::Motions { page, .. } = Valset::query(&store.query(at), query).unwrap() else {
+    let query = Query::Waiting { page };
+    let Reply::Waiting { page, .. } = Valset::query(&store.query(at), query).unwrap() else {
         panic!()
     };
     page
@@ -201,16 +206,83 @@ fn closed_upgrades_leave_the_cursor_on_the_next_examined_vote() {
     let later = change(4, 13);
     vote_at(&store, 5, change(3, 9)).unwrap();
     vote_at(&store, 5, later.clone()).unwrap();
-    let first = ballots(&store, 8, None);
+    let first = waiting(&store, 8, None);
     assert!(first.items.is_empty());
-    let second = ballots(&store, 8, Some(first.next.unwrap()));
-    assert_eq!(second.items[0].motion, later);
+    let second = waiting(&store, 8, Some(first.next.unwrap()));
+    let row = second.items[0].read().unwrap();
+    assert_eq!(row.motion, Open::of(&later));
     let mut at = env(Origin::Signed(key(2)));
     at.height = 6;
     store
         .attempt(|| Valset::execute(&store.exec(at), Op::Vote(change(3, 9))))
         .unwrap();
-    assert!(ballots(&store, 6, None).items.is_empty());
+    assert!(waiting(&store, 6, None).items.is_empty());
+}
+
+#[test]
+fn a_kept_answer_tells_its_own_kinds_in_a_motions_bytes_and_no_kind_added_since() {
+    let every = [
+        Motion::Promote { key: key(1) },
+        Motion::Demote { key: key(1) },
+        Motion::Remove { key: key(1) },
+        Motion::Door { open: true },
+        schedule(5),
+        Motion::Queries {
+            policy: QueryPolicy::Open,
+        },
+        Motion::ImportProtocol(Box::new(import())),
+        Motion::Upgrade(Upgrade {
+            previous: Activation {
+                version: 2,
+                from: 5,
+            },
+            next: Activation {
+                version: 3,
+                from: 9,
+            },
+        }),
+        Motion::Core(core(2)),
+        Motion::Web {
+            archive: binary(1).blob,
+        },
+    ];
+    let told = |pending: Option<Pending>| pending.map(|pending| abi::encode(&pending.motion));
+    for (tag, motion) in every.iter().enumerate() {
+        let record = abi::encode(motion);
+        assert_eq!(usize::from(record[0]), tag);
+        let first = (tag < 6).then(|| record.clone());
+        assert_eq!(told(rules::motions(&record, Vec::new())), first);
+        assert_eq!(told(rules::ballots(&record, Vec::new())), Some(record));
+    }
+    let later = every.len() as u8;
+    assert_eq!(rules::ballots(&[later, 1], Vec::new()), None);
+}
+
+#[test]
+fn waiting_tells_every_motion_in_its_own_bytes_and_the_typed_pages_keep_to_their_kinds() {
+    let store = founded();
+    let import = Motion::ImportProtocol(Box::new(import()));
+    let door = Motion::Door { open: true };
+    run(&store, 1, Op::Vote(import.clone())).unwrap();
+    run(&store, 1, Op::Vote(door.clone())).unwrap();
+    let page = PageRequest::first(8);
+    let query = Query::Waiting { page: page.clone() };
+    let Reply::Waiting { needed, page: all } = ask(&store, query) else {
+        panic!()
+    };
+    let rows = all.items.iter().map(|row| row.read().unwrap());
+    let mut told: Vec<_> = rows
+        .map(|row| (row.motion.read().unwrap(), row.voters))
+        .collect();
+    told.sort_by_key(|(motion, _)| abi::encode(motion));
+    assert_eq!(needed, 2);
+    assert_eq!(told, [(door, vec![key(1)]), (import, vec![key(1)])]);
+    let counted = |query| match ask(&store, query) {
+        Reply::Motions { page, .. } => page.items.len(),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(counted(Query::Motions { page: page.clone() }), 1);
+    assert_eq!(counted(Query::Ballots { page }), 2);
 }
 
 fn binary(n: u8) -> Binary {

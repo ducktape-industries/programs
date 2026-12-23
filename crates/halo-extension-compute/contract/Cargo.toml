@@ -12,4 +12,6 @@ borsh = { workspace = true }
 halo-queue = { path = "../../lib/halo-queue" }
 # `#[derive(Described)]`: each op told to agents with an example
 program = { path = "../../sdk/program" }
+serde = { workspace = true }
+serde_json = { workspace = true }
 store = { path = "../../sdk/store" }

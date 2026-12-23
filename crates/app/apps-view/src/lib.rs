@@ -410,7 +410,7 @@ impl Apps {
         let host = cx.host();
         let work = async move {
             let mut refused = Vec::new();
-            for op in &row.lacks {
+            for op in &row.votes() {
                 refused.extend(hosting_view::vote(&host, op).await.err());
             }
             Ok(refused)
@@ -488,7 +488,7 @@ async fn allows(
         row.asks().iter().all(|asked| shown.contains(asked))
     };
     let votes = lacks.into_iter().filter(was_shown).flat_map(|(app, row)| {
-        let votes = row.lacks.into_iter();
+        let votes = row.votes().into_iter();
         votes.map(move |op| (app.clone(), op))
     });
     Ok(votes.collect())

@@ -5,8 +5,14 @@
 use serde::{Deserialize, Serialize};
 
 /// One navigation the view asks of its page, applied once by the host when
-/// the node's `revision` moves.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+/// the node's `revision` moves. A phone's pages carry out fewer than a desktop's: a view asks
+/// [`Hosted::carries_out`](crate::methods::Hosted::carries_out) before it offers one.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, strum::EnumDiscriminants)]
+#[strum_discriminants(
+    name(WebCommandKind),
+    derive(strum::IntoStaticStr, strum::VariantArray),
+    doc = "A [`WebCommand`]'s variant."
+)]
 pub enum WebCommand {
     /// Open this address. The host loads only an `https://` one, or an
     /// `http://` one on this machine (`localhost`, a loopback address), with
@@ -34,6 +40,14 @@ pub enum WebCommand {
     Zoom(u16),
     /// The system's print dialog for the page.
     Print,
+}
+
+impl WebCommandKind {
+    pub const ALL: &[WebCommandKind] = <WebCommandKind as strum::VariantArray>::VARIANTS;
+
+    pub fn listed(self) -> String {
+        format!("web/{}", <&str>::from(self))
+    }
 }
 
 /// How the page's last [`WebCommand::Find`] went: its matches, and the active one, from 1.

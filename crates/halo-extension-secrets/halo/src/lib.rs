@@ -1,6 +1,6 @@
 //! The vault a node places as secrets: values owners seal to it kept in its folder, admitted
 //! deliveries sealed to their device, and what it holds handed to the newer vault once one is
-//! placed.
+//! placed. What it cannot take or answer it says, each value and ask by itself.
 mod hosted;
 #[cfg(test)]
 mod tests;
@@ -9,13 +9,14 @@ use abi::role::halo::{Arrived, Event, Heads};
 use program::{Awaiting, Ctx, Error, Placed, Program, QueryCtx, invalid, unauthorized};
 use secrets::lane::{Handed, Hello, LANE, Stream, batches};
 use secrets::{
-    AccountNumber, AskRow, AskState, Op, PROGRAM, PageRequest, Query, Reply, SecretRef, StoredRow,
-    To,
+    AskRow, AskState, NodeValue, Op, PROGRAM, PageRequest, Query, Reply, SecretRef, To, UNNUMBERED,
+    Untaken, ValueRef, WaitingValue,
 };
 use sha2::{Digest, Sha256};
 
 use hosted::{
-    follow, holder, opened, ours, own, placement, put, recipient, remove, seal, submit, value,
+    follow, held_at, land, opened, ours, own, placement, put, recipient, remove, seal, trouble,
+    value,
 };
 
 pub struct Vault;
@@ -34,11 +35,16 @@ impl Program for Vault {
 const STORED_FOLLOWED: u32 = 0;
 const ASKS_FOLLOWED: u32 = 1;
 const SLOTS_FOLLOWED: u32 = 2;
-const HELD_FOLLOWED: u32 = 3;
+const DELETING_FOLLOWED: u32 = 3;
+const HELD_FOLLOWED: u32 = 4;
 
-pub fn file_of(owner: AccountNumber, name: &str) -> String {
-    let digest = Sha256::digest(abi::encode(&(owner, name.to_owned())));
-    abi::hex(&digest)
+pub fn file_of(value: &ValueRef) -> String {
+    let named = (value.owner, value.name.clone());
+    let kept = match value.value {
+        UNNUMBERED => abi::encode(&named),
+        number => abi::encode(&(named, number)),
+    };
+    abi::hex(&Sha256::digest(kept))
 }
 
 pub fn deliverable(ask: &AskRow) -> Option<[u8; 32]> {
@@ -46,43 +52,11 @@ pub fn deliverable(ask: &AskRow) -> Option<[u8; 32]> {
     (ask.state == AskState::Admitted).then_some(*recipient)
 }
 
-pub fn written(event: &Event, id: u32) -> Vec<Vec<u8>> {
+pub fn written(event: &Event) -> Vec<Vec<u8>> {
     match event {
-        Event::Seeded {
-            id: seeded,
-            entries,
-            ..
-        } if *seeded == id => entries.iter().map(|(key, _)| key.clone()).collect(),
-        Event::Changed {
-            id: changed,
-            writes,
-            ..
-        }
-        | Event::Unanswered {
-            id: changed,
-            writes,
-            ..
-        } if *changed == id => (writes.iter())
+        Event::Seeded { entries, .. } => entries.iter().map(|(key, _)| key.clone()).collect(),
+        Event::Changed { writes, .. } | Event::Unanswered { writes, .. } => (writes.iter())
             .filter(|(_, row)| row.is_some())
-            .map(|(key, _)| key.clone())
-            .collect(),
-        _ => Vec::new(),
-    }
-}
-
-pub fn gone(event: &Event, id: u32) -> Vec<Vec<u8>> {
-    match event {
-        Event::Changed {
-            id: changed,
-            writes,
-            ..
-        }
-        | Event::Unanswered {
-            id: changed,
-            writes,
-            ..
-        } if *changed == id => (writes.iter())
-            .filter(|(_, row)| row.is_none())
             .map(|(key, _)| key.clone())
             .collect(),
         _ => Vec::new(),
@@ -95,54 +69,128 @@ async fn placed(ctx: &Ctx, me: &[u8]) -> Result<(), Error> {
     follow(ctx, ASKS_FOLLOWED, &program, secrets::asks_all()).await?;
     let slots = halo_contract::slots_key(&program);
     follow(ctx, SLOTS_FOLLOWED, halo_contract::PROGRAM, slots).await?;
+    let deleting = secrets::deleting_of(me);
+    follow(ctx, DELETING_FOLLOWED, &program, deleting).await?;
     follow(ctx, HELD_FOLLOWED, &program, secrets::held_by_of(me)).await
+}
+
+async fn waiting(
+    ctx: &Ctx,
+    node: &[u8],
+    after: Option<Vec<u8>>,
+) -> Result<(Vec<WaitingValue>, Option<Vec<u8>>), Error> {
+    let page = PageRequest { after, limit: None };
+    let node = node.to_vec();
+    match ours(ctx, &Query::Waiting { node, page }).await? {
+        Reply::Waiting(page) => Ok((page.items, page.next)),
+        _ => Err(invalid("secrets answered Waiting with another reply")),
+    }
+}
+
+async fn values(ctx: &Ctx, asked: Query) -> Result<(Vec<ValueRef>, Option<Vec<u8>>), Error> {
+    match ours(ctx, &asked).await? {
+        Reply::Values(page) => Ok((page.items, page.next)),
+        _ => Err(invalid(
+            "secrets answered a page of values with another reply",
+        )),
+    }
+}
+
+fn held_page(node: &[u8], after: Option<Vec<u8>>) -> Query {
+    Query::Values {
+        node: node.to_vec(),
+        page: PageRequest { after, limit: None },
+    }
+}
+
+fn deleting_page(node: &[u8], after: Option<Vec<u8>>) -> Query {
+    Query::Deleting {
+        node: node.to_vec(),
+        page: PageRequest { after, limit: None },
+    }
+}
+
+enum Took {
+    Kept(ValueRef),
+    Unopened(Untaken),
+    Trouble(Error),
+}
+
+async fn took(ctx: &Ctx, waits: WaitingValue) -> Took {
+    let value = ValueRef {
+        owner: waits.owner,
+        name: waits.name,
+        value: waits.value,
+    };
+    let kept = match opened(ctx, waits.sealed).await {
+        Ok(kept) => kept,
+        Err(error) if trouble(&error) => return Took::Trouble(error),
+        Err(error) => {
+            let why = error.message;
+            return Took::Unopened(Untaken { value, why });
+        }
+    };
+    match put(ctx, &file_of(&value), kept).await {
+        Ok(()) => Took::Kept(value),
+        Err(error) => Took::Trouble(error),
+    }
 }
 
 async fn stored(ctx: &Ctx, me: &[u8]) -> Result<(), Error> {
     let mut after = None;
+    let mut ended = Ok(());
     loop {
-        let asked = Query::Stored {
-            node: me.to_vec(),
-            page: PageRequest { after, limit: None },
-        };
-        let Reply::Stored(page) = ours(ctx, &asked).await? else {
-            return Err(invalid("secrets answered Stored with another reply"));
-        };
-        let mut held = Vec::new();
-        for StoredRow {
-            owner,
-            name,
-            sealed,
-            ..
-        } in page.items
-        {
-            let Ok(kept) = opened(ctx, sealed).await else {
-                continue;
-            };
-            put(ctx, &file_of(owner, &name), kept).await?;
-            held.push(SecretRef { owner, name });
+        let (waits, next) = waiting(ctx, me, after).await?;
+        let mut kept = Vec::new();
+        let mut untaken = Vec::new();
+        for waits in waits {
+            match took(ctx, waits).await {
+                Took::Kept(value) => kept.push(value),
+                Took::Unopened(value) => untaken.push(value),
+                Took::Trouble(error) => ended = Err(error),
+            }
         }
-        if !held.is_empty() {
-            submit(
-                ctx,
-                &Op::Held {
-                    secrets: held,
-                    from: None,
-                },
-            )
-            .await?;
+        if !kept.is_empty() {
+            let from = None;
+            land(ctx, &Op::HeldValues { values: kept, from }).await?;
         }
-        match page.next {
+        if !untaken.is_empty() {
+            land(ctx, &Op::UntakenValues { values: untaken }).await?;
+        }
+        match next {
+            Some(next) => after = Some(next),
+            None => return ended,
+        }
+    }
+}
+
+async fn lost(ctx: &Ctx, values: Vec<ValueRef>) -> Result<(), Error> {
+    match values.is_empty() {
+        true => Ok(()),
+        false => land(ctx, &Op::LostValues { values }).await,
+    }
+}
+
+async fn deleted(ctx: &Ctx, me: &[u8]) -> Result<(), Error> {
+    let mut after = None;
+    loop {
+        let (values, next) = values(ctx, deleting_page(me, after)).await?;
+        for value in &values {
+            remove(ctx, &file_of(value)).await?;
+        }
+        forgotten(ctx, me, values).await?;
+        match next {
             Some(next) => after = Some(next),
             None => return Ok(()),
         }
     }
 }
 
-async fn dropped(ctx: &Ctx, secrets: Vec<SecretRef>) -> Result<(), Error> {
-    match secrets.is_empty() {
+async fn forgotten(ctx: &Ctx, node: &[u8], values: Vec<ValueRef>) -> Result<(), Error> {
+    let node = node.to_vec();
+    match values.is_empty() {
         true => Ok(()),
-        false => submit(ctx, &Op::Dropped { secrets }).await,
+        false => land(ctx, &Op::Deleted { node, values }).await,
     }
 }
 
@@ -157,22 +205,28 @@ async fn taken_over(ctx: &Ctx, stream: &mut Stream, from: &[u8]) -> Result<(), E
         for Handed {
             owner,
             name,
+            value,
             sealed,
         } in batch
         {
-            if holder(ctx, owner, &name).await?.as_deref() != Some(from) {
+            let there = NodeValue {
+                node: from.to_vec(),
+                value,
+            };
+            if held_at(ctx, owner, &name).await? != Some(there) {
                 continue;
             }
+            let value = ValueRef { owner, name, value };
             let kept = opened(ctx, sealed).await?;
-            put(ctx, &file_of(owner, &name), kept).await?;
-            taken.push(SecretRef { owner, name });
+            put(ctx, &file_of(&value), kept).await?;
+            taken.push(value);
         }
         if !taken.is_empty() {
-            let held = Op::Held {
-                secrets: taken,
+            let held = Op::HeldValues {
+                values: taken,
                 from: Some(from.to_vec()),
             };
-            submit(ctx, &held).await?;
+            land(ctx, &held).await?;
         }
     }
     stream.finish(ctx).await
@@ -191,24 +245,40 @@ async fn hand(ctx: &Ctx, next: &[u8]) -> Result<Stream, Error> {
     Ok(stream)
 }
 
+async fn gone(ctx: &Ctx, node: &[u8], secrets: Vec<SecretRef>) -> Result<(), Error> {
+    let node = node.to_vec();
+    match secrets.is_empty() {
+        true => Ok(()),
+        false => land(ctx, &Op::Unplaced { node, secrets }).await,
+    }
+}
+
 async fn unheld(ctx: &Ctx, node: Vec<u8>) -> Result<(), Error> {
     let mut after = None;
     loop {
-        let asked = Query::HeldBy {
-            node: node.clone(),
-            page: PageRequest { after, limit: None },
-        };
-        let Reply::HeldBy(page) = ours(ctx, &asked).await? else {
-            return Err(invalid("secrets answered HeldBy with another reply"));
-        };
-        if !page.items.is_empty() {
-            let lost = Op::Unplaced {
-                node: node.clone(),
-                secrets: page.items,
-            };
-            submit(ctx, &lost).await?;
+        let (held, next) = values(ctx, held_page(&node, after)).await?;
+        let named = |ValueRef { owner, name, .. }| SecretRef { owner, name };
+        gone(ctx, &node, held.into_iter().map(named).collect()).await?;
+        match next {
+            Some(next) => after = Some(next),
+            None => break,
         }
-        match page.next {
+    }
+    let mut after = None;
+    loop {
+        let (waits, next) = waiting(ctx, &node, after).await?;
+        let named = |WaitingValue { owner, name, .. }| SecretRef { owner, name };
+        gone(ctx, &node, waits.into_iter().map(named).collect()).await?;
+        match next {
+            Some(next) => after = Some(next),
+            None => break,
+        }
+    }
+    let mut after = None;
+    loop {
+        let (deleting, next) = values(ctx, deleting_page(&node, after)).await?;
+        forgotten(ctx, &node, deleting).await?;
+        match next {
             Some(next) => after = Some(next),
             None => return Ok(()),
         }
@@ -234,43 +304,47 @@ async fn unplaced(ctx: &Ctx) -> Result<(), Error> {
     }
 }
 
-async fn handed(ctx: &Ctx, me: &[u8]) -> Result<(), Error> {
-    let Reply::Vault(vault) = ours(ctx, &Query::Vault).await? else {
-        return Err(invalid("secrets answered Vault with another reply"));
-    };
-    let next = match vault {
-        Some(vault) if vault.as_slice() != me => vault,
-        Some(_) => return unplaced(ctx).await,
-        None => return Ok(()),
+async fn vault(ctx: &Ctx) -> Result<Option<Vec<u8>>, Error> {
+    match ours(ctx, &Query::Vault).await? {
+        Reply::Vault(vault) => Ok(vault),
+        _ => Err(invalid("secrets answered Vault with another reply")),
+    }
+}
+
+async fn slots_changed(ctx: &Ctx, me: &[u8]) -> Result<(), Error> {
+    match vault(ctx).await?.as_deref() == Some(me) {
+        true => unplaced(ctx).await,
+        false => passed_on(ctx, me).await,
+    }
+}
+
+async fn passed_on(ctx: &Ctx, me: &[u8]) -> Result<(), Error> {
+    let Some(next) = vault(ctx).await?.filter(|vault| vault != me) else {
+        return Ok(());
     };
     let to = recipient(&next)?;
     let mut stream: Option<Stream> = None;
     let mut after = None;
     loop {
-        let asked = Query::HeldBy {
-            node: me.to_vec(),
-            page: PageRequest { after, limit: None },
-        };
-        let Reply::HeldBy(page) = ours(ctx, &asked).await? else {
-            return Err(invalid("secrets answered HeldBy with another reply"));
-        };
-        let mut values = Vec::new();
-        let mut lost = Vec::new();
-        for SecretRef { owner, name } in page.items {
-            let Some(kept) = value(ctx, &file_of(owner, &name)).await? else {
-                lost.push(SecretRef { owner, name });
+        let (held, following) = values(ctx, held_page(me, after)).await?;
+        let mut handing = Vec::new();
+        let mut missing = Vec::new();
+        for held in held {
+            let Some(kept) = value(ctx, &file_of(&held)).await? else {
+                missing.push(held);
                 continue;
             };
             let plain = abi::encode(&(own(ctx), kept));
             let sealed = seal(ctx, to, plain).await?;
-            values.push(Handed {
-                owner,
-                name,
+            handing.push(Handed {
+                owner: held.owner,
+                name: held.name,
+                value: held.value,
                 sealed,
             });
         }
-        dropped(ctx, lost).await?;
-        for batch in batches(values) {
+        lost(ctx, missing).await?;
+        for batch in batches(handing) {
             let open = match stream.take() {
                 Some(open) => open,
                 None => hand(ctx, &next).await?,
@@ -278,8 +352,8 @@ async fn handed(ctx: &Ctx, me: &[u8]) -> Result<(), Error> {
             open.send(ctx, &batch).await?;
             stream = Some(open);
         }
-        match page.next {
-            Some(next) => after = Some(next),
+        match following {
+            Some(following) => after = Some(following),
             None => break,
         }
     }
@@ -289,40 +363,58 @@ async fn handed(ctx: &Ctx, me: &[u8]) -> Result<(), Error> {
     }
 }
 
-async fn delivered(ctx: &Ctx, me: &[u8], event: &Event) -> Result<(), Error> {
-    let asks = written(event, ASKS_FOLLOWED);
-    let ids = asks.iter().map(Vec::as_slice);
-    for (key, id) in ids.filter_map(secrets::ask_written) {
-        let Some(ask) = secrets::placed_ask(ctx, &key, id)? else {
-            continue;
-        };
-        let Some(recipient) = deliverable(&ask) else {
-            continue;
-        };
-        if holder(ctx, ask.owner, &ask.name).await?.as_deref() != Some(me) {
-            continue;
-        }
-        let Some(kept) = value(ctx, &file_of(ask.owner, &ask.name)).await? else {
-            let lost = SecretRef {
-                owner: ask.owner,
-                name: ask.name,
-            };
-            dropped(ctx, vec![lost]).await?;
-            continue;
-        };
-        let sealed = seal(ctx, recipient, kept).await?;
-        submit(ctx, &Op::Answer { id, sealed }).await?;
+async fn asked(ctx: &Ctx, id: u64) -> Result<Option<AskRow>, Error> {
+    match ours(ctx, &Query::Ask { id }).await? {
+        Reply::Ask(ask) => Ok(ask),
+        _ => Err(invalid("secrets answered Ask with another reply")),
     }
-    Ok(())
 }
 
-async fn removed(ctx: &Ctx, event: &Event) -> Result<(), Error> {
-    let held = gone(event, HELD_FOLLOWED);
-    let rows = held.iter().map(Vec::as_slice);
-    for (owner, name) in rows.filter_map(secrets::held_written) {
-        remove(ctx, &file_of(owner, &name)).await?;
+async fn answered(ctx: &Ctx, me: &[u8], id: u64) -> Result<(), Error> {
+    let Some(ask) = asked(ctx, id).await? else {
+        return Ok(());
+    };
+    let Some(recipient) = deliverable(&ask) else {
+        return Ok(());
+    };
+    let Some(held) = held_at(ctx, ask.owner, &ask.name).await? else {
+        return Ok(());
+    };
+    if held.node != me {
+        return Ok(());
     }
-    Ok(())
+    let held = ValueRef {
+        owner: ask.owner,
+        name: ask.name,
+        value: held.value,
+    };
+    let Some(kept) = value(ctx, &file_of(&held)).await? else {
+        return lost(ctx, vec![held]).await;
+    };
+    let refused = match seal(ctx, recipient, kept).await {
+        Ok(sealed) => match land(ctx, &Op::Answer { id, sealed }).await {
+            Ok(()) => return Ok(()),
+            Err(refused) => refused,
+        },
+        Err(refused) => refused,
+    };
+    if trouble(&refused) {
+        return Err(refused);
+    }
+    let why = refused.message;
+    match land(ctx, &Op::Unanswerable { id, why }).await {
+        Err(error) if trouble(&error) => Err(error),
+        _ => Ok(()),
+    }
+}
+
+async fn delivered(ctx: &Ctx, me: &[u8], event: &Event) -> Result<(), Error> {
+    let rows = written(event);
+    let mut ended = Ok(());
+    for id in (rows.iter()).filter_map(|row| secrets::ask_written(row)) {
+        ended = ended.and(answered(ctx, me, id).await);
+    }
+    ended
 }
 
 impl Placed for Vault {
@@ -342,12 +434,16 @@ impl Awaiting for Vault {
                 lane,
                 arrived: Arrived::Opened { stream, from, .. },
             } if lane == LANE => served(&ctx, Stream::new(*stream), from.clone()).await,
+            Event::Seeded {
+                id: HELD_FOLLOWED, ..
+            } => Ok(()),
             Event::Seeded { id, .. } | Event::Changed { id, .. } | Event::Unanswered { id, .. } => {
                 match *id {
                     STORED_FOLLOWED => stored(&ctx, &me).await,
                     ASKS_FOLLOWED => delivered(&ctx, &me, &event).await,
-                    SLOTS_FOLLOWED => handed(&ctx, &me).await,
-                    HELD_FOLLOWED => removed(&ctx, &event).await,
+                    SLOTS_FOLLOWED => slots_changed(&ctx, &me).await,
+                    DELETING_FOLLOWED => deleted(&ctx, &me).await,
+                    HELD_FOLLOWED if !written(&event).is_empty() => passed_on(&ctx, &me).await,
                     _ => Ok(()),
                 }
             }

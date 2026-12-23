@@ -382,6 +382,7 @@ impl Element for Sheet {
                 .on_dismiss
                 .map(|listener| lowering.route(crate::slots::Kind::Dismiss, listener)),
             child: Box::new(child),
+            docks_below: Some(::design::width::COMPACT_BELOW as f32),
         }
     }
 }

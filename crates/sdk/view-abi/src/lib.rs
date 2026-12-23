@@ -1,23 +1,14 @@
-//! The calling convention between the host and a view: a plain core wasm
-//! module, bytes through the view's own memory, the shape `crates/sdk/program`
-//! gives a program.
-//!
-//! ```text
-//! import ducktape_view.panicked(ptr: u32, len: u32)
-//! export alloc(len: u32) -> u32
-//! export init()
-//! export tick(ptr: u32, len: u32) -> u64
-//! export snapshot() -> u64
-//! export restore(ptr: u32, len: u32) -> u64
-//! ```
-//!
-//! The host writes an argument into a buffer `alloc` handed it, and the view
-//! owns that buffer from the call on. A `u64` answer is [`pack`]ed: it names
-//! bytes the view keeps until the next export is entered, so the host copies
-//! them out before it calls again. `tick` answers an encoded `Frame`;
-//! `snapshot` and `restore` answer a [`encode_result`]. A module may
-//! carry its program's notifier beside the view, by two more exports that
-//! share `alloc` and the memory ([`crate::notifier`]).
+//! A view is a plain core wasm module: one import, `ducktape_view.panicked(ptr, len)`, and the
+//! exports `README.md` lists; bytes cross through the view's own memory, a `u64` naming where they
+//! are ([`pack`]). [`WASM_FEATURES`] and `README.md` say which wasm it may hold.
+
+pub const WASM_FEATURES: [&str; 5] = [
+    "sign-extension",
+    "saturating-float-to-int",
+    "multi-value",
+    "bulk-memory",
+    "reference-types",
+];
 
 /// The module the view's one import lives in.
 pub const IMPORT_MODULE: &str = "ducktape_view";

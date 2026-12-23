@@ -16,13 +16,13 @@ store = { path = "../../sdk/store" }
 actions-contract = { path = "../actions/contract" }
 compute = { package = "halo-extension-compute-contract", path = "../../halo-extension-compute/contract" }
 forge-contract = { path = "../forge/contract" }
-serde_json = { workspace = true }
 programs-contract = { path = "../../system/programs/contract" }
 
 [dev-dependencies]
 actions = { path = "../actions" }
 forge = { path = "../forge" }
 programs = { path = "../../system/programs" }
+serde_json = { workspace = true }
 awaits-contract = { path = "../../system/awaits/contract" }
 access = { path = "../../system/access" }
 awaits = { path = "../../system/awaits" }

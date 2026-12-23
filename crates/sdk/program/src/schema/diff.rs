@@ -6,12 +6,14 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use super::{Roots, returned, roots};
+use abi::open;
 use borsh::schema::{BorshSchemaContainer, Declaration, Definition, Fields};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Change {
     // Old bytes read the same: a variant added at an enum's end, an op that now names its return.
     Appended,
+    Grown,
     // A variant deleted while a later tag stays: its tag is still taken, so no other bytes move.
     Retired,
     // Old bytes read otherwise, or not at all, or an agent's JSON names it otherwise.
@@ -56,6 +58,7 @@ impl fmt::Display for Difference {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let mark = match self.change {
             Change::Appended => '+',
+            Change::Grown => '~',
             Change::Retired => '-',
             Change::Breaking => '!',
         };
@@ -68,44 +71,46 @@ pub fn differences(
     new: &BorshSchemaContainer,
 ) -> Result<Vec<Difference>, &'static str> {
     let (was, is) = (named(old)?, named(new)?);
-    let mut walk = Walk {
-        old,
-        new,
-        rows_kept: false,
-        sending: false,
-        reading: false,
-        seen: BTreeSet::new(),
-        found: Vec::new(),
-    };
+    let mut walk = Walk::over(old, new);
     walk.types("op", was.op, is.op);
     walk.types("query", was.query, is.query);
-    walk.types("reply", was.reply, is.reply);
-    walk.returns(&was, &is);
+    walk.answers(&was, &is);
     let mut rows = Walk {
-        old,
-        new,
         rows_kept: true,
-        sending: false,
-        reading: false,
-        seen: BTreeSet::new(),
+        within: Within::RowEnd,
         found: walk.found,
+        ..Walk::over(old, new)
     };
     rows.tables(&was, &is);
     Ok(rows.found)
 }
 
 pub fn protocol(old: &BorshSchemaContainer, new: &BorshSchemaContainer) -> Vec<Difference> {
-    let mut walk = Walk {
-        old,
-        new,
-        rows_kept: false,
-        sending: false,
-        reading: false,
-        seen: BTreeSet::new(),
-        found: Vec::new(),
-    };
+    let mut walk = Walk::over(old, new);
     walk.types("record", old.declaration(), new.declaration());
     walk.found
+}
+
+pub fn delivered(hands: &BorshSchemaContainer, takes: &BorshSchemaContainer) -> Vec<Difference> {
+    let (old, new) = match fields_in(hands) > fields_in(takes) {
+        true => (takes, hands),
+        false => (hands, takes),
+    };
+    let mut walk = Walk {
+        rows_kept: true,
+        within: Within::RowEnd,
+        answers: Answers::Inside,
+        ..Walk::over(old, new)
+    };
+    walk.types("delivered", old.declaration(), new.declaration());
+    walk.found
+}
+
+fn fields_in(schema: &BorshSchemaContainer) -> usize {
+    match schema.get_definition(schema.declaration()) {
+        Some(Definition::Struct { fields }) => listed(fields).len(),
+        _ => 0,
+    }
 }
 
 pub fn decoded(
@@ -113,17 +118,8 @@ pub fn decoded(
     new: &BorshSchemaContainer,
 ) -> Result<Vec<Difference>, &'static str> {
     let (was, is) = (named(old)?, named(new)?);
-    let mut walk = Walk {
-        old,
-        new,
-        rows_kept: false,
-        sending: false,
-        reading: false,
-        seen: BTreeSet::new(),
-        found: Vec::new(),
-    };
-    walk.types("reply", was.reply, is.reply);
-    walk.returns(&was, &is);
+    let mut walk = Walk::over(old, new);
+    walk.answers(&was, &is);
     Ok(walk.found)
 }
 
@@ -132,15 +128,7 @@ pub fn sent(
     live: &BorshSchemaContainer,
 ) -> Result<Vec<Difference>, &'static str> {
     let (was, is) = (named(view)?, named(live)?);
-    let mut walk = Walk {
-        old: view,
-        new: live,
-        rows_kept: false,
-        sending: true,
-        reading: false,
-        seen: BTreeSet::new(),
-        found: Vec::new(),
-    };
+    let mut walk = Walk::sends(view, live);
     walk.types("op", was.op, is.op);
     walk.types("query", was.query, is.query);
     Ok(walk.found)
@@ -207,14 +195,9 @@ pub fn agrees(
     variants: &[&str],
     direction: Direction,
 ) -> Vec<Difference> {
-    let mut walk = Walk {
-        old: ours,
-        new: theirs,
-        rows_kept: false,
-        sending: direction == Direction::Sends,
-        reading: direction == Direction::Reads,
-        seen: BTreeSet::new(),
-        found: Vec::new(),
+    let mut walk = match direction {
+        Direction::Sends => Walk::sends(ours, theirs),
+        Direction::Reads => Walk::reads(ours, theirs),
     };
     let (Some(ours_definition), Some(theirs_definition)) = (
         ours.get_definition(ours_enum),
@@ -282,6 +265,31 @@ fn named(schema: &BorshSchemaContainer) -> Result<Roots<'_>, &'static str> {
     roots(schema).ok_or("a schema names an op, a query and a reply")
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Within {
+    Closed,
+    RowEnd,
+    Open,
+    OpenEnd,
+}
+
+impl Within {
+    fn unless_last(self, last: bool) -> Within {
+        match (self, last) {
+            (Within::OpenEnd, false) => Within::Open,
+            (Within::RowEnd, false) => Within::Closed,
+            (within, _) => within,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Answers {
+    No,
+    Kinds,
+    Inside,
+}
+
 fn variants<'s>(schema: &'s BorshSchemaContainer, of: &str) -> Option<(u8, &'s [Variant])> {
     match schema.get_definition(of)? {
         Definition::Enum {
@@ -315,28 +323,38 @@ struct Walk<'s> {
     rows_kept: bool,
     sending: bool,
     reading: bool,
-    seen: BTreeSet<(Declaration, Declaration)>,
+    within: Within,
+    answers: Answers,
+    seen: BTreeSet<(Declaration, Declaration, Within, Answers)>,
     found: Vec<Difference>,
 }
 
 impl<'s> Walk<'s> {
-    fn sends(old: &'s BorshSchemaContainer, new: &'s BorshSchemaContainer) -> Self {
+    fn over(old: &'s BorshSchemaContainer, new: &'s BorshSchemaContainer) -> Self {
         Walk {
             old,
             new,
             rows_kept: false,
-            sending: true,
+            sending: false,
             reading: false,
+            within: Within::Closed,
+            answers: Answers::No,
             seen: BTreeSet::new(),
             found: Vec::new(),
         }
     }
 
+    fn sends(old: &'s BorshSchemaContainer, new: &'s BorshSchemaContainer) -> Self {
+        Walk {
+            sending: true,
+            ..Walk::over(old, new)
+        }
+    }
+
     fn reads(old: &'s BorshSchemaContainer, new: &'s BorshSchemaContainer) -> Self {
         Walk {
-            sending: false,
             reading: true,
-            ..Walk::sends(old, new)
+            ..Walk::over(old, new)
         }
     }
 
@@ -348,7 +366,7 @@ impl<'s> Walk<'s> {
             .filter(move |found| match found.change {
                 Change::Breaking => true,
                 Change::Appended => !sending,
-                Change::Retired => false,
+                Change::Grown | Change::Retired => false,
             })
     }
 }
@@ -363,7 +381,13 @@ impl Walk<'_> {
     }
 
     fn types(&mut self, at: &str, was: &str, is: &str) {
-        if !self.seen.insert((was.to_owned(), is.to_owned())) {
+        if let (Some(was), Some(is)) = (open::held(was), open::held(is)) {
+            return self.inside(Within::OpenEnd, |walk| walk.types(at, was, is));
+        }
+        if !self
+            .seen
+            .insert((was.to_owned(), is.to_owned(), self.within, self.answers))
+        {
             return;
         }
         let (old, new) = (self.old, self.new);
@@ -372,6 +396,12 @@ impl Walk<'_> {
             (Some(old), Some(new)) => self.definitions(at, (was, old), (is, new)),
             _ => self.note(at, Change::Breaking, format!("was {was}, is {is}")),
         }
+    }
+
+    fn inside(&mut self, within: Within, walked: impl FnOnce(&mut Self)) {
+        let around = std::mem::replace(&mut self.within, within);
+        walked(self);
+        self.within = around;
     }
 
     fn definitions(&mut self, at: &str, was: (&str, &Definition), is: (&str, &Definition)) {
@@ -405,7 +435,10 @@ impl Walk<'_> {
                     let what = format!("was {old_name}, is {new_name}: its length reads otherwise");
                     self.note(at, Change::Breaking, what);
                 } else {
-                    self.types(&format!("{at}[]"), old_elements, new_elements);
+                    let within = self.within.unless_last(false);
+                    self.inside(within, |walk| {
+                        walk.types(&format!("{at}[]"), old_elements, new_elements);
+                    });
                 }
             }
             (Definition::Tuple { elements: a }, Definition::Tuple { elements: b }) => {
@@ -437,6 +470,14 @@ impl Walk<'_> {
         }
     }
 
+    fn answers(&mut self, was: &Roots<'_>, is: &Roots<'_>) {
+        self.answers = Answers::Kinds;
+        self.types("reply", was.reply, is.reply);
+        self.answers = Answers::Inside;
+        self.returns(was, is);
+        self.answers = Answers::No;
+    }
+
     fn fields(&mut self, at: &str, old: Vec<Field<'_>>, new: Vec<Field<'_>>) {
         let pairs = old.iter().zip(&new).enumerate();
         for (index, ((old_name, old_type), (new_name, new_type))) in pairs {
@@ -445,21 +486,49 @@ impl Walk<'_> {
                 let what = format!("field {index} was {was}, is {is}");
                 self.note(at, Change::Breaking, what);
             }
-            self.types(&format!("{at}.{is}"), old_type, new_type);
+            let last = index + 1 == old.len().max(new.len());
+            self.inside(self.within.unless_last(last), |walk| {
+                walk.types(&format!("{at}.{is}"), old_type, new_type);
+            });
         }
-        for (index, (name, _)) in new.iter().enumerate().skip(old.len()) {
-            let what = format!("field {} added", label(index, *name));
-            self.note(at, Change::Breaking, what);
+        for (index, (name, of)) in new.iter().enumerate().skip(old.len()) {
+            let field = label(index, *name);
+            let (change, what) = match (self.within, open::later(of)) {
+                (Within::OpenEnd, Some(_)) => (
+                    Change::Grown,
+                    format!("field {field} added, which a reader built earlier passes over"),
+                ),
+                (Within::RowEnd, Some(_)) => (
+                    Change::Grown,
+                    format!("field {field} added, its default in what was written before it"),
+                ),
+                (Within::OpenEnd, None) => (
+                    Change::Breaking,
+                    format!("field {field} added as no Later, so an earlier writer's value is cut"),
+                ),
+                _ => (Change::Breaking, format!("field {field} added")),
+            };
+            self.note(at, change, what);
         }
-        for (index, (name, _)) in old.iter().enumerate().skip(new.len()) {
+        for (index, (name, of)) in old.iter().enumerate().skip(new.len()) {
+            let read_as_its_default = self.within == Within::OpenEnd && open::later(of).is_some();
+            if self.reading & read_as_its_default {
+                continue;
+            }
             let what = format!("field {} is gone", label(index, *name));
             self.note(at, Change::Breaking, what);
         }
     }
 
     fn variants(&mut self, at: &str, old: &[Variant], new: &[Variant]) {
-        let old_last = old.iter().map(|(tag, _, _)| *tag).max();
-        let new_last = new.iter().map(|(tag, _, _)| *tag).max();
+        let old_last = last(old);
+        let new_last = last(new);
+        let kept_whole = matches!(self.within, Within::Open | Within::OpenEnd);
+        let passed_over = kept_whole || old.iter().any(names_the_rest);
+        let answers = self.answers;
+        if answers == Answers::Kinds {
+            self.answers = Answers::Inside;
+        }
         for (old_tag, old_name, old_type) in old {
             let kept = new.iter().find(|(new_tag, _, _)| new_tag == old_tag);
             let Some((_, new_name, new_type)) = kept else {
@@ -500,9 +569,22 @@ impl Walk<'_> {
             }
             self.types(&format!("{at}::{new_name}"), old_type, new_type);
         }
-        for (tag, name, _) in new {
+        for variant in new {
+            let (tag, name, _) = variant;
             let known = old.iter().any(|(old_tag, _, _)| old_tag == tag);
             if known {
+                continue;
+            }
+            if names_the_rest(variant) {
+                let what = "a byte it has no name for is read and kept".to_owned();
+                self.note(at, Change::Grown, what);
+                continue;
+            }
+            let after_the_last = old_last.is_none_or(|last| *tag > last);
+            if passed_over & after_the_last {
+                let what =
+                    format!("variant {tag} {name} added, which a reader built earlier passes over");
+                self.note(at, Change::Grown, what);
                 continue;
             }
             if self.reading {
@@ -523,12 +605,19 @@ impl Walk<'_> {
                     );
                     self.note(at, Change::Breaking, what);
                 }
+                _ if answers == Answers::Inside => {
+                    let what = format!(
+                        "variant {tag} {name} added to what an answer holds, and a reader built earlier can't read the answer: hold the enum in an Open, or name it with words!"
+                    );
+                    self.note(at, Change::Breaking, what);
+                }
                 _ => {
                     let what = format!("variant {tag} {name} added at the end");
                     self.note(at, Change::Appended, what);
                 }
             }
         }
+        self.answers = answers;
     }
 
     fn returns(&mut self, was: &Roots<'_>, is: &Roots<'_>) {
@@ -643,6 +732,15 @@ fn longer_row<'s>(schema: &'s BorshSchemaContainer, of: &str) -> Option<&'s str>
         } if fields.len() == 1 => Some(fields[0].as_str()),
         _ => None,
     }
+}
+
+fn names_the_rest((tag, name, _): &Variant) -> bool {
+    open::other(*tag, name)
+}
+
+fn last(variants: &[Variant]) -> Option<i64> {
+    let named = variants.iter().filter(|variant| !names_the_rest(variant));
+    named.map(|(tag, _, _)| *tag).max()
 }
 
 type Field<'d> = (Option<&'d str>, &'d Declaration);

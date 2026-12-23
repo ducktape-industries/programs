@@ -326,6 +326,16 @@ pub(crate) fn attached(name: &str) -> String {
     format!("Attach {name} to a chat message")
 }
 
+pub(crate) fn refused_beside(refused: &conversations_contract::Refused) -> String {
+    let names: Vec<&str> = (refused.files.iter())
+        .map(|path| path.rsplit('/').next().unwrap_or(path))
+        .collect();
+    match names.is_empty() {
+        true => format!("No one was told of this message: {}", refused.why),
+        false => format!("{} is still in Files: {}", names.join(", "), refused.why),
+    }
+}
+
 pub(crate) fn unattached(name: &str) -> String {
     format!("Take {name} out of a chat draft")
 }
@@ -342,6 +352,9 @@ pub(crate) const SENDING: &str = "Sending";
 pub(crate) const ATTACHING: &str = "Attaching files";
 pub(crate) const CHECKING: &str = "Checking it went through";
 pub(crate) const NOT_SENT: &str = "Not sent";
+pub(crate) const NOT_CONFIRMED: &str = "Not confirmed";
+pub(crate) const MAY_BE_SENT: &str =
+    "Nothing can say whether this post went out. Sending it again never posts it twice.";
 pub(crate) const SEND_AGAIN: &str = "Send again";
 pub(crate) const DISCARD: &str = "Discard";
 pub(crate) const PICK_AGAIN: &str = "Choose the file again.";

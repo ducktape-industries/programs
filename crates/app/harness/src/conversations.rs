@@ -1176,29 +1176,16 @@ fn copied(ctx: &ExecCtx, from: &ThreadRow, row: &mut ThreadRow, first: u64) -> R
     }
     crate::pictures::forked(ctx, from.id, row.id, &frames)?;
     let inputs = frames.iter().filter(|frame| frame.body.input());
-    let mut stops = frames.iter().filter_map(|frame| match &frame.body {
-        Body::Turn { stop, .. } => Some(*stop),
-        #[allow(deprecated)]
-        Body::Post { .. }
-        | Body::Light { .. }
-        | Body::Refused { .. }
-        | Body::Result { .. }
-        | Body::Receipt { .. }
-        | Body::Arrived { .. }
-        | Body::Read { .. }
-        | Body::Notice { .. }
-        | Body::Heard { .. }
-        | Body::Harness { .. }
-        | Body::Compaction { .. } => None,
-    });
     if let Some(topic) = TOPICS.get(ctx, &from.id)? {
         TOPICS.put(ctx, &row.id, &topic);
     }
-    let turned = frames
-        .iter()
-        .rev()
-        .find(|frame| matches!(frame.body, Body::Turn { .. }));
-    if let Some(turn) = turned {
+    let turned = frames.iter().rev().find_map(|frame| {
+        let Body::Turn { stop, .. } = &frame.body else {
+            return None;
+        };
+        Some((frame, *stop))
+    });
+    if let Some((turn, _)) = turned {
         crate::state::LAST_TURNS.put(ctx, &row.id, &turn.height);
     }
     let summary = from.summary.filter(|seq| *seq <= cut);
@@ -1208,7 +1195,13 @@ fn copied(ctx: &ExecCtx, from: &ThreadRow, row: &mut ThreadRow, first: u64) -> R
         .rfind(|seq| *seq <= from.last_input);
     row.last_input = asked.unwrap_or(0);
     row.seen = from.seen.min(cut);
-    row.last_stop = stops.next_back();
+    let kept_whole = cut == from.frames;
+    let last_input = row.last_input;
+    let answers_it = turned.filter(|(turn, _)| turn.seq > last_input);
+    row.last_stop = match kept_whole {
+        true => from.last_stop,
+        false => answers_it.map(|(_, stop)| stop),
+    };
     row.summary = summary;
     row.base = summary.map_or(1, |_| from.base);
     row.tail_from = row.base;

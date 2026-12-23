@@ -38,12 +38,60 @@ fn an_op_round_trips_to_its_description() {
         to: 3,
         amount: 1250,
     };
-    let bytes = describe_bytes(&borsh::to_vec(&op).unwrap(), describe).unwrap();
-    assert_eq!(Description::decode(&bytes), Some(describe(&op)));
-    assert_eq!(describe_bytes(&[9], describe), None);
+    let said = borsh::to_vec(&op).unwrap();
+    let told = answer(&said, describe, Description::tell).unwrap();
+    assert_eq!(Description::told(&told), Some(describe(&op)));
+    let first = answer(&said, describe, exports::first).unwrap();
+    assert_eq!(Description::decode(&first), Some(describe(&op)));
+    assert_eq!(answer(&[9], describe, Description::tell), None);
     let mut long = borsh::to_vec(&Op::Say("hi".into())).unwrap();
     long.push(0);
-    assert_eq!(describe_bytes(&long, describe), None);
+    assert_eq!(answer(&long, describe, Description::tell), None);
+}
+
+#[test]
+fn a_reader_shows_a_later_kind_as_the_first_kinds_say_it_beside_the_fields_around_it() {
+    #[derive(BorshSerialize)]
+    struct LaterField {
+        label: String,
+        value: Value,
+        later: Option<Vec<u8>>,
+        note: u64,
+    }
+    #[derive(BorshSerialize)]
+    struct LaterTold {
+        title: String,
+        fields: Vec<Vec<u8>>,
+        note: u64,
+    }
+    let field_of = |label: &str, value: Value, later: Option<Vec<u8>>| {
+        abi::encode(&LaterField {
+            label: label.into(),
+            value,
+            later,
+            note: 7,
+        })
+    };
+    let runs = Value::List(vec![Value::Program("chat".into()), Value::bytes(&[1, 2])]);
+    let known = Some(abi::encode(&Value::Account(4)));
+    let told = abi::encode(&LaterTold {
+        title: "Pay".into(),
+        fields: vec![
+            field_of("to", Value::Account(3), None),
+            field_of("runs", runs.clone(), Some(vec![200, 1, 2, 3])),
+            field_of("by", Value::text("ada"), known),
+        ],
+        note: 9,
+    });
+    let expected = Description {
+        title: "Pay".into(),
+        fields: vec![
+            field("to", Value::Account(3)),
+            field("runs", runs),
+            field("by", Value::Account(4)),
+        ],
+    };
+    assert_eq!(Description::told(&told), Some(expected));
 }
 
 #[test]
@@ -187,6 +235,22 @@ fn a_section_is_read_out_of_a_program_and_run() {
 }
 
 #[test]
+fn a_module_is_asked_to_tell_and_only_one_built_before_that_to_describe() {
+    let engine = engine();
+    let told = module(
+        r#"(module
+            (memory (export "memory") 1)
+            (data (i32.const 1024) "\02\00\00\00hi\00\00\00\00")
+            (func (export "alloc") (param i32) (result i32) i32.const 4096)
+            (func (export "tell") (param i32 i32) (result i64) i64.const 0x4000000000a)
+            (func (export "describe") (param i32 i32) (result i64) i64.const 0))"#,
+    );
+    let compiled = host::compile(&engine, &told).unwrap();
+    let description = host::run(&engine, &compiled, &[1, 2, 3]).unwrap();
+    assert_eq!(description.title, "hi");
+}
+
+#[test]
 fn a_warning_says_what_happens_then_what_follows_in_each_language_by_its_tag() {
     let warned = Description::warning(&[
         ("en", &[say![Value::Account(7), " goes"], say!["For good."]]),
@@ -214,6 +278,7 @@ fn a_warning_says_what_happens_then_what_follows_in_each_language_by_its_tag() {
     );
     let sent = borsh::to_vec(&warned).unwrap();
     assert_eq!(borsh::from_slice::<Description>(&sent).unwrap(), warned);
+    assert_eq!(Description::told(&warned.clone().tell()), Some(warned));
 }
 
 #[test]

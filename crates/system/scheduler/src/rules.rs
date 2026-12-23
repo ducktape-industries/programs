@@ -1,12 +1,16 @@
 //! The rules: a program schedules only as itself and only for a later block, only the program
-//! that scheduled an entry cancels it and only before it runs, and only the kernel says it ran.
-use abi::Receipt;
-use program::{Error, ExecCtx, ProgramId, QueryCtx, invalid, not_found, unauthorized, wrong_state};
+//! that scheduled an entry cancels it and only before it runs, and only the kernel says it ran. A run
+//! refused is told to the program that asked to hear, whose own refusal to hear it changes nothing.
+use abi::{Outcome, Receipt};
+use program::{
+    Error, ExecCtx, ProgramId, QueryCtx, Reply as Wanted, invalid, not_found, unauthorized,
+    wrong_state,
+};
 use programs_contract::renames::ReadRenames as _;
 use programs_contract::renames::Renames;
 
-use crate::state::{DUE, ENTRIES, NAMING, NEXT, TIMED, TIMES};
-use crate::{Entry, EntryId, Reply};
+use crate::state::{DUE, ENTRIES, NAMING, NEXT, TIMED, TIMES, TOLD};
+use crate::{Entry, EntryId, Reply, RunRefused, When};
 
 fn kept(ctx: &QueryCtx, id: EntryId) -> Result<Entry, Error> {
     ENTRIES
@@ -57,7 +61,7 @@ pub(crate) fn schedule(
     height: u64,
     target: ProgramId,
     payload: Vec<u8>,
-) -> Result<(), Error> {
+) -> Result<EntryId, Error> {
     let now = ctx.env().height;
     let later = height > now;
     if !later {
@@ -67,7 +71,7 @@ pub(crate) fn schedule(
     }
     let id = kept_new(ctx, height, target, payload)?;
     DUE.insert(ctx, &(height, id));
-    Ok(())
+    Ok(id)
 }
 
 pub(crate) fn schedule_at(
@@ -75,11 +79,26 @@ pub(crate) fn schedule_at(
     time: u64,
     target: ProgramId,
     payload: Vec<u8>,
-) -> Result<(), Error> {
+) -> Result<EntryId, Error> {
     let next = ctx.env().height.saturating_add(1);
     let id = kept_new(ctx, next, target, payload)?;
     TIMES.put(ctx, &id, &time);
     TIMED.insert(ctx, &(time, id));
+    Ok(id)
+}
+
+pub(crate) fn schedule_told(
+    ctx: &ExecCtx,
+    when: When,
+    target: ProgramId,
+    payload: Vec<u8>,
+    told: Vec<u8>,
+) -> Result<(), Error> {
+    let id = match when {
+        When::Height(height) => schedule(ctx, height, target, payload)?,
+        When::Time(time) => schedule_at(ctx, time, target, payload)?,
+    };
+    TOLD.put(ctx, &id, &told);
     Ok(())
 }
 
@@ -130,6 +149,7 @@ pub(crate) fn cancel(ctx: &ExecCtx, id: EntryId) -> Result<(), Error> {
     unran(&entry)?;
     forgotten(ctx, &entry);
     ENTRIES.remove(ctx, &id);
+    TOLD.remove(ctx, &id);
     undue(ctx, &entry)?;
     Ok(())
 }
@@ -140,6 +160,16 @@ pub(crate) fn ran(ctx: &ExecCtx, id: EntryId, receipt: Receipt) -> Result<(), Er
     unran(&entry)?;
     undue(ctx, &entry)?;
     forgotten(ctx, &entry);
+    let told = TOLD.get(ctx, &id)?;
+    TOLD.remove(ctx, &id);
+    if let (Some(told), Outcome::Rejected(refusal)) = (told, &receipt.outcome) {
+        let refused = RunRefused {
+            entry: id,
+            refusal: refusal.clone(),
+        };
+        let heard = [told, abi::encode(&refused)].concat();
+        ctx.emit_raw(entry.scheduler.clone(), heard, Wanted::Wanted);
+    }
     entry.receipt = Some(receipt);
     ENTRIES.put(ctx, &id, &entry);
     Ok(())

@@ -228,7 +228,6 @@ fn a_node_that_names_a_style_its_table_does_not_hold_is_refused() {
                     tooltip: Some(Tooltip {
                         request: 1,
                         hoverable: false,
-                        delay_ms: 0,
                     }),
                     ..Default::default()
                 },
@@ -389,11 +388,11 @@ fn an_entry_that_is_no_style_is_refused() {
         (&[1, 0, 0, 0, 0, 9][..], "a style entry names no Display"),
         (
             &[0, 0, 0, 0, 0x10][..],
-            "a style entry sets a field this build does not have",
+            "a style entry sets a field its bitmap does not have",
         ),
         (
-            &[0, 0, 0, 0, 0, 0][..],
-            "a style entry runs past its fields",
+            &[0, 0, 0, 0, 0, 40][..],
+            "a style entry ends before its fields do",
         ),
     ] {
         assert_eq!(entry(bytes).read(), Err(refusal), "{bytes:?}");
@@ -411,7 +410,7 @@ fn an_entry_that_is_no_style_is_refused() {
 #[test]
 fn a_style_with_one_field_is_its_bitmap_and_that_field() {
     let style = StyleRefinement::default().opacity(0.5);
-    let fields = view_wire::entry_fields()[0].1;
+    let fields = view_wire::entry_fields()[0].2;
     assert_eq!((fields.len(), fields[32]), (36, "opacity"));
     let mut expected = vec![0xc4, 9, 0, 0, 0, 0, 1];
     expected.extend_from_slice(&0.5f32.to_le_bytes());
@@ -471,7 +470,7 @@ fn a_node_without_interactivity_writes_the_empty_sparse_struct() {
 
 #[test]
 fn a_sparse_struct_steps_over_a_field_this_build_does_not_have() {
-    let read = decode::<Interactivity>(&[0x82, 99, 0x92, 0x01, 0x02, 18, 0x07]).unwrap();
+    let read = decode::<Interactivity>(&[0x82, 18, 0x07, 99, 0x92, 0x01, 0x02]).unwrap();
     assert_eq!(read.on_click, Some(7), "{read:?}");
     assert_eq!(decode::<Aria>(&[0x81, 127, 0xc0]), Ok(Aria::default()));
     assert!(decode::<Interactivity>(&[0x81, 42, 0xc0]).is_ok());

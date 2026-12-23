@@ -1,8 +1,9 @@
-//! One delivery from the Send press to the indexed message. The host owns submission;
-//! only a known non-delivery gives the author another attempt.
+//! One delivery from the Send press to the indexed message. The host owns submission; a post known
+//! not to be sent, or one nothing can tell of any more, gives the author another attempt, which
+//! keeps the post's message id, so it is never there twice.
 use crate::Conversation;
 use crate::compose::Sent;
-use crate::composer::{Draft, Send, Target, Upload, Waiting, pending_row};
+use crate::composer::{Attaching, Draft, Send, Target, Upload, Waiting, pending_row};
 use crate::seals::Seal;
 use conversations_contract::{MsgRow, Op};
 use serde::{Deserialize, Serialize};
@@ -24,6 +25,7 @@ pub(crate) enum Stage {
     Unknown(Option<LastFrame>),
     Failed(String),
     Registered,
+    Lost,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -58,6 +60,7 @@ enum Evidence {
     Receipt(methods::Outcome),
     Pending(u64),
     Expired,
+    Untold,
 }
 
 impl Waiting {
@@ -66,6 +69,22 @@ impl Waiting {
             key: self.target.key(),
             row: self.row.clone(),
             number: self.number,
+        }
+    }
+
+    pub fn row_number(&self) -> Option<u64> {
+        self.row.rsplit('/').next()?.parse().ok()
+    }
+
+    pub fn stopped(&self) -> bool {
+        matches!(self.stage, Stage::Failed(_) | Stage::Lost)
+    }
+
+    fn unsettled(&self) -> Option<Option<LastFrame>> {
+        match self.stage {
+            Stage::Unknown(frame) => Some(frame),
+            Stage::Lost => Some(None),
+            _ => None,
         }
     }
 
@@ -203,7 +222,9 @@ impl Waiting {
                     None => self.lost(),
                 }
             }
-            (Stage::Held, Some(Held::Ended(end))) if end.call == *call => self.adopted(end),
+            (Stage::Held | Stage::Lost, Some(Held::Ended(end))) if end.call == *call => {
+                self.adopted(end)
+            }
             (Stage::Direct(_), Some(Held::Ended(end))) if end.call == *call => {
                 if let Ok(Submitted::Refused { frame, .. }) = &end.answer {
                     self.stage = Stage::Direct(Some(*frame));
@@ -262,6 +283,27 @@ impl Draft {
         unsent.any(|upload| matches!(upload, Upload::Putting { .. } | Upload::Held(_)))
     }
 
+    pub fn is_sending(&self) -> bool {
+        self.waiting.iter().any(|post| !post.stopped())
+            || self.submitted.is_some()
+            || self.queued.is_some()
+            || !self.in_flight.is_empty()
+            || !self.adopted.is_empty()
+            || !self.unsettled.is_empty()
+    }
+
+    pub fn is_busy(&self) -> bool {
+        let is_going_up = |file: &Attaching| file.landed().is_none() & file.failed().is_none();
+        self.is_sending() || self.minting || self.attachments.iter().any(is_going_up)
+    }
+
+    pub fn misses_what_the_host_holds(&mut self) {
+        self.holds_nothing();
+        for post in &mut self.waiting {
+            post.held(None);
+        }
+    }
+
     pub fn delivery(&mut self, attempt: &Attempt) -> Option<&mut Waiting> {
         self.waiting
             .iter_mut()
@@ -294,6 +336,7 @@ impl Conversation {
             call: None,
             checking: false,
             here: true,
+            is_taken_up: false,
         };
         draft.to_channel = false;
         let row = delivery.projection();
@@ -428,26 +471,52 @@ impl Conversation {
 }
 
 impl Conversation {
-    pub(crate) fn retire_indexed(&mut self) -> bool {
+    pub(crate) fn read_refused(&mut self, message_id: Option<String>, cx: &mut Context<Self>) {
+        let Some(message_id) = message_id else {
+            return;
+        };
+        let host = cx.host();
+        let asked = conversations_contract::ask::Refused { message_id };
+        let refused = async move { host.query(asked).await };
+        cx.land(refused, |chat, refused, cx| {
+            let said: Vec<String> = (refused.iter().flatten())
+                .map(crate::words::refused_beside)
+                .collect();
+            if said.is_empty() {
+                return;
+            }
+            chat.notice = said.join(". ");
+            cx.notify();
+        })
+        .detach();
+    }
+
+    pub(crate) fn retire_indexed(&mut self, cx: &mut Context<Self>) -> bool {
         let Some(room) = &mut self.room else {
             return false;
         };
         if room.indexed.is_empty() {
             return false;
         }
-        let mut left = false;
+        let mut landed = Vec::new();
         for draft in self.drafts.values_mut() {
-            let waited = draft.waiting.len();
             draft.waiting.retain(|post| {
                 let seen = post
                     .message_id
                     .as_ref()
                     .is_some_and(|id| room.indexed.contains(id));
-                !(seen && post.here && post.target.channel() == room.id)
+                let gone = seen && post.here && post.target.channel() == room.id;
+                if gone {
+                    landed.push(post.message_id.clone());
+                }
+                !gone
             });
-            left |= draft.waiting.len() != waited;
         }
         room.indexed.clear();
+        let left = !landed.is_empty();
+        for message_id in landed {
+            self.read_refused(message_id, cx);
+        }
         left
     }
 
@@ -470,7 +539,7 @@ impl Conversation {
     }
 
     pub(crate) fn project(&mut self, cx: &mut Context<Self>) {
-        self.retire_indexed();
+        self.retire_indexed(cx);
         for draft in self.drafts.values_mut() {
             for post in &mut draft.waiting {
                 post.here = post.belongs(&self.session);
@@ -513,7 +582,7 @@ impl Conversation {
         control: Control,
         cx: &mut Context<Self>,
     ) {
-        self.retire_indexed();
+        self.retire_indexed(cx);
         let Some(room) = &self.room else {
             return;
         };
@@ -523,9 +592,8 @@ impl Conversation {
         let Some(post) = draft.delivery(attempt) else {
             return;
         };
-        let available = post.belongs(&self.session)
-            && post.target.channel() == room.id
-            && matches!(post.stage, Stage::Failed(_));
+        let available =
+            post.belongs(&self.session) && post.target.channel() == room.id && post.stopped();
         if !available {
             return;
         }
@@ -535,14 +603,13 @@ impl Conversation {
                     return;
                 }
                 post.number += 1;
+                post.checking = false;
+                post.is_taken_up = false;
                 post.stage = Stage::Uploading;
                 let target = post.target.clone();
                 self.advance(&target, cx);
             }
-            Control::Discard => {
-                draft.waiting.retain(|post| post.row != attempt.row);
-                self.project(cx);
-            }
+            Control::Discard => self.drop_post(attempt, cx),
             Control::Replace(id) => {
                 let failed = post
                     .files
@@ -555,6 +622,13 @@ impl Conversation {
                 self.replace_file(attempt, id, cx);
             }
         }
+    }
+
+    fn drop_post(&mut self, attempt: &Attempt, cx: &mut Context<Self>) {
+        if let Some(draft) = self.drafts.get_mut(&attempt.key) {
+            draft.waiting.retain(|post| post.row != attempt.row);
+        }
+        self.project(cx);
     }
 
     pub(crate) fn deliveries_held(&mut self, item: Option<&Held>, cx: &mut Context<Self>) {
@@ -577,7 +651,7 @@ impl Conversation {
     pub(crate) fn settle_deliveries(&mut self, cx: &mut Context<Self>) {
         let unsure: std::collections::BTreeSet<String> = (self.drafts.values())
             .flat_map(|draft| &draft.waiting)
-            .filter(|post| post.here && matches!(post.stage, Stage::Unknown(_)))
+            .filter(|post| post.here && post.unsettled().is_some())
             .filter_map(|post| post.message_id.clone())
             .collect();
         self.unsure.retain(|message, _| unsure.contains(message));
@@ -597,12 +671,12 @@ impl Conversation {
         if !self.session.connected {
             return;
         }
-        if self.retire_indexed() {
+        if self.retire_indexed(cx) {
             cx.notify();
         }
         for draft in self.drafts.values_mut() {
             for post in &mut draft.waiting {
-                let Stage::Unknown(frame) = post.stage else {
+                let Some(frame) = post.unsettled() else {
                     continue;
                 };
                 let wants = post.here && !post.checking;
@@ -642,16 +716,23 @@ impl Conversation {
                                 if !is_the_only_try {
                                     return None;
                                 }
-                                let number = owner.account?;
+                                let Some(number) = owner.account else {
+                                    return Some(Evidence::Untold);
+                                };
                                 let account = host
                                     .query(identity_contract::ask::Get { number })
                                     .await
-                                    .ok()??;
-                                let domestic = !matches!(
-                                    account.control,
-                                    identity_contract::Control::Foreign { .. }
-                                );
-                                return domestic.then_some(Evidence::Expired);
+                                    .ok()?;
+                                let signed_here = account.is_some_and(|account| {
+                                    !matches!(
+                                        account.control,
+                                        identity_contract::Control::Foreign { .. }
+                                    )
+                                });
+                                return Some(match signed_here {
+                                    true => Evidence::Expired,
+                                    false => Evidence::Untold,
+                                });
                             };
                             let receipt = found.tx.receipt?;
                             let ours = found.tx.hash == sent
@@ -669,13 +750,24 @@ impl Conversation {
                         let Ok((row, receipt)) = read else {
                             return;
                         };
-                        let current = post.here && matches!(post.stage, Stage::Unknown(_));
+                        let current = post.here && post.unsettled().is_some();
                         if !current {
                             return;
                         }
                         let missing = matches!(&row, Ok(None));
+                        let looked = row.is_ok();
+                        let receipt = match (receipt, frame) {
+                            (None, None) => Some(Evidence::Untold),
+                            (receipt, _) => receipt,
+                        };
                         let matched = row.ok().flatten().is_some_and(|row| post.matches(&row));
-                        post.stage = match (matched, receipt) {
+                        let was_there_before = matched & post.is_taken_up;
+                        if was_there_before {
+                            let message_id = post.message_id.clone();
+                            chat.read_refused(message_id, cx);
+                            return chat.drop_post(&attempt, cx);
+                        }
+                        let next = match (matched, receipt) {
                             (true, _)
                             | (_, Some(Evidence::Receipt(methods::Outcome::Applied { .. }))) => {
                                 Stage::Registered
@@ -691,8 +783,15 @@ impl Conversation {
                                     Some(chat.due.map_or(looked_at, |due| due.min(looked_at)));
                                 return;
                             }
-                            (false, None | Some(Evidence::Expired)) => return,
+                            (false, Some(Evidence::Expired | Evidence::Untold)) if looked => {
+                                Stage::Lost
+                            }
+                            (false, None | Some(Evidence::Expired | Evidence::Untold)) => return,
                         };
+                        if post.stage == next {
+                            return;
+                        }
+                        post.stage = next;
                         chat.project(cx);
                     },
                 )

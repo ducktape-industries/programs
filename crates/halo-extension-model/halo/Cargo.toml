@@ -27,3 +27,4 @@ serde_json = { workspace = true }
 [dev-dependencies]
 files = { path = "../../app/files" }
 halo = { path = "../../system/halo" }
+store = { path = "../../sdk/store" }

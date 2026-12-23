@@ -406,6 +406,33 @@ fn a_new_rooms_typed_folders_file_it_once_and_its_name_drops_them() {
 }
 
 #[test]
+fn a_new_room_its_typed_folders_do_not_take_says_so_in_the_room() {
+    let (mut cx, pane) = desk(&[]);
+    cx.host().handle::<HostId>(|kind| Ok(format!("{kind}-1")));
+    cx.host().handle::<Submit<hierarchy::Hierarchy>>(|_| {
+        Ok(view::methods::Submitted::Refused {
+            frame: [0; 32],
+            until: 0,
+            refusal: view::host::Error::new("unauthorized", "The folder is kept by its owner"),
+        })
+    });
+    home(&mut cx, &pane);
+    cx.simulate_click("chat-sidebar-new-channel");
+    cx.simulate_input("chat-create-name", "tf / infra-2");
+    cx.simulate_submit("chat-create-name");
+    cx.run_until_parked();
+    let notice = pane.read(|chat| chat.notice.clone());
+    assert!(
+        notice.starts_with("The room was made, but not put in the folders you typed."),
+        "{notice}"
+    );
+    assert!(
+        notice.contains("The folder is kept by its owner"),
+        "{notice}"
+    );
+}
+
+#[test]
 fn a_new_room_named_without_a_slash_is_filed_nowhere() {
     let (mut cx, pane) = desk(&[]);
     cx.host().handle::<HostId>(|kind| Ok(format!("{kind}-1")));

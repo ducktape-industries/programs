@@ -11,7 +11,6 @@ borsh = { workspace = true }
 halo-queue = { path = "../../lib/halo-queue" }
 program = { path = "../../sdk/program" }
 store = { path = "../../sdk/store" }
-serde = { workspace = true }
 
 [dev-dependencies]
 describe = { path = "../../sdk/describe" }

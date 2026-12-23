@@ -23,7 +23,10 @@ row.
   (below). To everyone else, who added it, by the name identity holds for that account
   (identity's `Get`, asked once for each registrant), never its number. When the provider names no
   login, the row says only that, never the node's reason.
-- **Standing.** One short word with its tone: Ready, Limited, Waiting, Signed out or Not running.
+- **Standing.** One short word with its tone: Ready, Limited, Not reached, Waiting, Signed out or
+  Not running. Not reached is an account whose node could not send its last call (model's
+  `Unreached`), with when and why under it; calls still go to it, and the word leaves once its
+  provider answers one.
   The word never carries a time, so it fits its column. Under Limited, the limit its provider said
   was hit (model's `Limits`, named as its meter is), then its end, unless a meter's reset already
   says that time. Model's own reasons for a lapsed sign-in (the
@@ -75,7 +78,8 @@ it, reads the code from what came back and checks its state, trades it at the pl
 itself, checks the grant, and answers the account
 sealed to its own key with its base and kind, or why it failed. The view sends that as `Register`
 (or `Add` on a sign-in again). The verifier and the code never reach the chain, and the app knows
-nothing of any provider.
+nothing of any provider. A key or a code being typed is a secret, so it is in neither the view's
+saved state nor its store: closing the pane loses it, and the rest of the form stays.
 
 ## The sign-in email
 

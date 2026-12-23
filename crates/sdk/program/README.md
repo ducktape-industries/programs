@@ -61,6 +61,11 @@ of a program with no entry, decodes as its `Op` as before. `spoken::<P>()` is
 what founding packs as the `ducktape.protocols` section (`SECTION`), and
 `records::<P>()` (the entry's `records`: each role with the record of each
 version) what it packs as the `ducktape.records` section (`RECORDS_SECTION`).
+`delivered::<P>()` is what it packs as the `ducktape.delivered` section
+(`DELIVERED_SECTION`): the shape of `Delivered`, recorded by the code that hands
+one (`Program::DELIVERS`, crosspond's) and by each that takes one. `Delivered`
+gains a field only at its end, as a `Later`, and `Delivered::read` passes over
+one it does not know; `schema::diff::delivered` says whether two builds read it.
 The `protocol` crate writes the entry.
 
 `since` is the protocol version a program's code runs since. The SDK makes every

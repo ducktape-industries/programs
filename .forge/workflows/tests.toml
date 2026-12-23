@@ -12,7 +12,7 @@ push = ["main"]
 
 [[jobs]]
 id = "crates"
-runs-on = ["pods"]
+runs-on = ["check"]
 image = "rust-1.96.1"
 steps = ["""
 target-used cargo test --workspace --exclude harness --locked --no-fail-fast
@@ -21,7 +21,7 @@ target-used sweep
 
 [[jobs]]
 id = "live"
-runs-on = ["pods"]
+runs-on = ["check"]
 image = "rust-1.96.1"
 steps = ["""
 hits=$(git grep -nIE -e 'https?://[a-z0-9-]+[.]ducktape[.]industries' -- '*tests/*' '*tests.rs' '*_test.rs' '*/e2e/*' '*test*.sh' '*test*.py' '*.test.*' '*.spec.*' || true)
@@ -30,7 +30,7 @@ if [ -n "$hits" ]; then printf '%s\\n' "$hits"; echo 'a test names a hosted node
 
 [[jobs]]
 id = "vendored"
-runs-on = ["pods"]
+runs-on = ["check"]
 image = "rust-1.96.1"
 steps = ["""
 CARGO="target-used cargo" tools/fuzz-corpus.sh
@@ -40,7 +40,7 @@ target-used sweep
 
 [[jobs]]
 id = "reproducible"
-runs-on = ["pods"]
+runs-on = ["check"]
 image = "rust-1.96.1"
 steps = ["""
 git config --global --add safe.directory '*'

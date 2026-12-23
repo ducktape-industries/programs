@@ -5,7 +5,7 @@ use serde::Serialize;
 use serde::ser::{SerializeStructVariant, Serializer};
 
 use crate::Interactivity;
-use crate::node::{Node, NodeDiscriminants};
+use crate::node::{Node, NodeKind};
 
 macro_rules! wrapped {
     ($field:ident) => {
@@ -26,7 +26,7 @@ macro_rules! by_variant {
             node: &Node,
             serializer: S,
         ) -> Result<S::Ok, S::Error> {
-            let index = NodeDiscriminants::from(node) as u32;
+            let index = NodeKind::from(node) as u32;
             match node {
                 $(Node::$unit => serializer.serialize_unit_variant("Node", index, stringify!($unit)),)*
                 $(Node::$newtype(inner) => {
@@ -110,7 +110,7 @@ by_variant! {
             conceal, language,
         },
         Overlay { id, label, style, on_dismiss, children },
-        Sheet { id, label, style, detents, on_dismiss, child },
+        Sheet { id, label, style, detents, on_dismiss, child, docks_below },
         Canvas { style, commands },
         Web { id, url, style, revision, commands, on_state, serves, on_socket, on_open },
         Camera { id, style, device, mirror, object_fit, on_state, publish },

@@ -163,19 +163,25 @@ issues them, `FOREIGN | n`, one per link and remote account (`OfForeign`, `Forei
 the program bound to the crosspond role, acting as itself, issues one or writes its card; a
 message crosspond forwards as an account does neither. `Foreign { link, account, name }` serves
 a packet that carries only its sender's name: it renames the copy and keeps the rest of its
-card. `ForeignCard { link, account, card }` serves one that carries the account's `HomeCard`: its
-name, picture, when it changed there and its `Being`. A card older at home than the one kept
-(`HOMES`: the `Being` and home time of the last card taken) changes nothing; a copy no card
-reached yet takes its first whatever its time. The card's picture must be readable on this
+card. `Crossed { link, account, card, pictured }` serves one that carries the account's `Crossing`:
+its name, picture, when it changed there and its `Nature`. A card older at home than the one kept
+(`CROSSINGS`: the last card taken, in the bytes it came in) changes nothing; a copy no card reached
+yet takes its first whatever its time. A linked network may run a newer identity than this one, so
+the card is read by the fields this build knows and kept with what it doesn't; a `Nature` it has no
+name for is one it says nothing of. `ForeignCard { link, account, card }` takes the `HomeCard` a
+crosspond built before `Crossing` sends, by the same rule. The card's picture must be readable on this
 network: identity holds it on the account's own picture line, named by the account's number,
-and refuses a card naming one it can't read; a card with no picture lets go of the line. The
+and refuses a card sent as `pictured` whose picture it can't read; one sent as not `pictured`
+takes the rest of the card and lets go of the line, as a card with no picture does. The
 copy's `Card.updated_at` stays the time it changed here. The copy is read-only: `SetName` and
 `SetProfile` refuse a foreign account.
 
-`Being { number }` says what an account is: a person, an agent with its standing, or a program's
-own account; for a foreign account, what its network's last card said, null before one came.
-`HomeCard { number }` is the card crosspond gives linked networks for one of this network's own
-accounts, and null for another network's.
+`Crossing { number }` answers what an account is with its card: a person, an agent or a machine with
+its standing, or a program's own account; for one of this network's own accounts it is the card
+crosspond gives linked networks, and for a foreign account the last card its network said, null
+before one came. `Being { number }` and `HomeCard { number }` answer the same in the shapes readers
+built before `Nature` know, where a machine reads as an agent and a nature this build has no name
+for as null; `HomeCard` is null for another network's account.
 
 ## Accounts of listed nodes
 
@@ -185,18 +191,21 @@ as itself, sends `NodeAccount { key, active: true }`: a key that never held an a
 that halo's own account manages, of the `Agent` category with no script, named `machine-` and the
 key's first 8 hex digits, holding the key labelled `halo node`. When the node leaves the list,
 halo sends `active: false` and the account stops acting, its key kept; a later `active: true` lets
-it act again. Only the program bound to the halo role, acting as itself, sends it. It changes
-nothing for a key on an account halo does not manage, a reader key, or a key that held an account
-before, so a removed key or a revoked account stays gone; and the same state twice changes
-nothing, so a node account that suspended itself never makes halo's call refuse. With halo as
+it act again. `Crossing` says such an account is a node's, since halo's account manages it, to linked
+networks and to whoever asks; every other reply says `Agent`, the one word their readers in use
+know. Only the program bound to the halo role, acting as itself, sends it. It changes
+nothing for a key on an account halo does not manage. It refuses to give an account, saying why,
+to a key that is no Ed25519 key, a reader key, or a key that held an account before, so a removed
+key or a revoked account stays gone; and the same state twice changes nothing, so a node account
+that suspended itself never makes halo's call refuse. With halo as
 manager, only a key already on the account adds another, by its own consent. It answers the
 account halo manages for the key, or null.
 
 ## Hearing that an account changed
 
 A reader lets its question stand (`Get`, `List`, `Profile`, `Answers`, `Narrowed`, `Being`,
-`HomeCard`, `Departed`) and hears each answer that moved. The contract's `tables` are for this
-program's own crates: no other names them.
+`HomeCard`, `Crossing`, `Departed`) and hears each answer that moved. The contract's `tables` are
+for this program's own crates: no other names them.
 
 ## Link previews
 

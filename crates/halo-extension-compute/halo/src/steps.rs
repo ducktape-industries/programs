@@ -1,14 +1,12 @@
 //! A run's body read as the Steps its halo runs: its files and blobs placed, each forge input fetched by
 //! its own step through a git line no other step sees, what earlier runs kept (`times`, `sources`) given
-//! to its build line, the requester's command, that kept again, then `out/commits`' commits packed.
+//! to its build line, the requester's command, then that kept again.
 use std::collections::BTreeSet;
+use std::num::NonZeroU32;
 
 use abi::role::halo::{Content, Keep, KeptAs, Line, LineUse, Place, Step, Steps};
-use compute::Offer;
-use program::BlobId;
-use serde_json::Value;
+use compute::{Body, Cache, Forge, Id, Offer, Outputs, Source};
 
-use crate::inputs::blob_of;
 use crate::{sources, times};
 
 pub const OUTPUT: &str = "output";
@@ -18,16 +16,14 @@ pub const NETWORK: &str = "${DUCKTAPE_NETWORK}";
 const URL: &str = "FORGE_URL";
 const WORK: &str = "work";
 const OUT: &str = "out";
-const PACKS: &str = "packs";
 const TIMES: &str = "times";
 const SOURCES: &str = "sources";
 const CACHE: &str = "cache";
 const GIT: &str = "git";
-const HANDED: &str = "handed";
 const OBJECT_ID: &str = "full object id in lowercase hex";
 
 const FETCH: &str = r#"set -eu
-at=$1 commit=$2 depth=$3 store=$4 pack=$5 branch=$6 target=$7 tdepth=$8 url=$FORGE_URL
+at=$1 commit=$2 depth=$3 store=$4 branch=$5 target=$6 tdepth=$7 url=$FORGE_URL
 here=$(pwd)
 fetched() {
   if [ -n "$2" ]; then
@@ -43,42 +39,13 @@ git -C "$store" config remote.origin.url "$url"
 git -C "$store" config uploadpack.allowAnySHA1InWant true
 git init --quiet "$at"
 git -C "$at" remote add origin "$url"
-missing=
-fetched "$commit" "$depth" || missing=yes
+fetched "$commit" "$depth"
 if [ -n "$branch" ]; then
   fetched "$target" "$tdepth"
   git -C "$at" update-ref "refs/remotes/origin/$branch" "$target"
 fi
-if [ -n "$missing" ]; then
-  if [ -z "$pack" ]; then
-    echo "forge input $at: its commit $commit was not fetched, and the run was handed no pack to fill it" >&2
-    exit 1
-  fi
-  git -C "$at" index-pack --stdin --fix-thin < "$pack"
-fi
+git -C "$at" update-ref refs/placed/commit "$commit"
 git -C "$at" -c advice.detachedHead=false checkout --quiet "$commit"
-"#;
-
-const PACK: &str = r#"rm -rf packs && mkdir packs
-list=out/commits
-[ -f "$list" ] && [ ! -L "$list" ] || exit 0
-while read -r repo commit path; do
-  [ -n "$repo" ] || continue
-  case "$repo$commit" in *[!A-Za-z0-9._-]*)
-    echo "not packed: $repo $commit: no repository name and commit"; continue;;
-  esac
-  case "$path" in /*) ;; *)
-    echo "not packed: $repo $commit: its path $path is not absolute"; continue;;
-  esac
-  at="work$path"
-  into="packs/$repo/$commit.pack"
-  mkdir -p "packs/$repo"
-  if ! { echo "$commit"; git -C "$at" for-each-ref --format='^%(objectname)' refs/remotes; } |
-    git -C "$at" pack-objects --revs --stdout -q > "$into"; then
-    rm -f "$into"
-    echo "not packed: $repo $commit"
-  fi
-done < "$list"
 "#;
 
 #[derive(Debug, PartialEq, Eq)]
@@ -89,7 +56,7 @@ pub struct Workload {
     pub workdir: Option<String>,
     pub inputs: Vec<Input>,
     pub outputs: KeptAs,
-    pub cache: Option<(String, bool)>,
+    pub cache: Option<Cache>,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -99,68 +66,27 @@ pub struct Input {
     pub source: Source,
 }
 
-#[derive(Debug, PartialEq, Eq)]
-pub enum Source {
-    Forge(Forge),
-    Chunks(Vec<BlobId>),
-    Blob(BlobId),
-}
-
-#[derive(Debug, PartialEq, Eq)]
-pub struct Forge {
-    pub repo: String,
-    pub commit: String,
-    pub depth: Option<u32>,
-    pub target: Option<Target>,
-    pub pack: Vec<BlobId>,
-}
-
-#[derive(Debug, PartialEq, Eq)]
-pub struct Target {
-    pub branch: String,
-    pub commit: String,
-    pub depth: Option<u32>,
-}
-
 impl Workload {
-    pub fn read(asked: &Value) -> Result<Workload, String> {
-        let env = match &asked["env"] {
-            Value::Null => Vec::new(),
-            Value::Object(named) => named
-                .iter()
-                .map(|(name, value)| env_pair(name, value))
-                .collect::<Result<_, String>>()?,
-            other => return Err(format!("env {other} is no object of texts")),
-        };
-        let inputs = match &asked["inputs"] {
-            Value::Null => Vec::new(),
-            Value::Array(inputs) => inputs.iter().map(input).collect::<Result<_, String>>()?,
-            other => return Err(format!("inputs {other} is no list")),
-        };
+    pub fn read(asked: Body) -> Result<Workload, String> {
+        let env = (asked.env.into_iter().map(env_pair)).collect::<Result<Vec<_>, String>>()?;
+        let inputs = (asked.inputs.into_iter().map(input)).collect::<Result<Vec<_>, String>>()?;
         apart(&inputs)?;
-        let command = texts(&asked["command"]);
-        if command.is_empty() {
-            return Err("the run names no command".into());
-        }
-        let workdir = match optional(&asked["workdir"]) {
-            Some(path) => Some(within(WORK, &path)?),
-            None => None,
-        };
+        let workdir = (asked.workdir.map(|path| within(WORK, &path))).transpose()?;
         Ok(Workload {
-            toolchain: optional(&asked["toolchain"]),
-            command,
+            toolchain: asked.toolchain,
+            command: asked.command,
             env,
             workdir,
             inputs,
-            outputs: outputs(&asked["keep"])?,
-            cache: cache(&asked["cache"])?,
+            outputs: outputs(asked.keep)?,
+            cache: asked.cache,
         })
     }
 }
 
 pub fn steps(name: String, run: &Workload, requester: u64, offer: &Offer) -> Result<Steps, String> {
     let (line, writes) = match &run.cache {
-        Some((line, writes)) => (format!("{requester} {line}"), *writes),
+        Some(Cache { line, writes }) => (format!("{requester} {line}"), *writes),
         None => (requester.to_string(), true),
     };
     let mut lines = vec![Line {
@@ -171,23 +97,16 @@ pub fn steps(name: String, run: &Workload, requester: u64, offer: &Offer) -> Res
     let mut places = Vec::new();
     let mut steps = Vec::new();
     let mut fetched = Vec::new();
-    for (index, input) in run.inputs.iter().enumerate() {
+    for input in &run.inputs {
         let path = input.at.clone();
         match &input.source {
-            Source::Chunks(chunks) => places.push(placed(path, Content::Chunks(chunks.clone()))),
-            Source::Blob(blob) => places.push(placed(path, Content::Blob(*blob))),
+            Source::Files(file) => return Err(format!("{} was not read from files", file.path)),
+            Source::Chunks(chunks) => places.push(placed(path, chunks_of(chunks))),
+            Source::Blob(Id(blob)) => places.push(placed(path, Content::Blob(*blob))),
             Source::Forge(asked) => {
-                let pack = match asked.pack.is_empty() {
-                    true => String::new(),
-                    false => {
-                        let at = format!("{HANDED}/{index}.pack");
-                        places.push(placed(at.clone(), Content::Chunks(asked.pack.clone())));
-                        at
-                    }
-                };
                 let url = forge::repo_link(NETWORK, &asked.repo)
                     .ok_or("forge's id is no link segment")?;
-                steps.push(fetch(&input.at, &url, asked, &pack));
+                steps.push(fetch(&input.at, &url, asked));
                 fetched.push(input.at.clone());
             }
         }
@@ -236,7 +155,6 @@ pub fn steps(name: String, run: &Workload, requester: u64, offer: &Offer) -> Res
     if writes && has_forge_inputs {
         steps.push(by_its_toolchain(sources::KEEP));
     }
-    steps.push(shell(PACK, "pack", Vec::new(), Vec::new()));
     Ok(Steps {
         name,
         read: offer.read.clone(),
@@ -245,33 +163,23 @@ pub fn steps(name: String, run: &Workload, requester: u64, offer: &Offer) -> Res
         lines,
         places,
         steps,
-        keep: vec![
-            Keep {
-                folder: OUT.into(),
-                kept: run.outputs.clone(),
-            },
-            Keep {
-                folder: PACKS.into(),
-                kept: KeptAs::Files,
-            },
-        ],
+        keep: vec![Keep {
+            folder: OUT.into(),
+            kept: run.outputs.clone(),
+        }],
     })
 }
 
-pub fn kept_at(keep: &str, path: &str, passed: bool) -> String {
-    let pack = (path.strip_prefix("packs/"))
-        .filter(|_| passed)
-        .and_then(|rest| rest.split_once('/'));
-    let packed = pack.and_then(|(repo, file)| {
-        let commit = file.strip_suffix(".pack")?;
-        let named = forge::valid_repo_name(repo) && object_id(commit);
-        named.then(|| format!("{}/{repo}/{commit}.pack", compute::PACKS))
-    });
-    packed.unwrap_or_else(|| format!("{}/{path}", keep.trim_end_matches('/')))
+pub fn kept_at(keep: &str, path: &str) -> String {
+    format!("{}/{path}", keep.trim_end_matches('/'))
 }
 
 pub fn output_at(path: &str) -> String {
     path.strip_prefix("out/").unwrap_or(path).to_owned()
+}
+
+fn chunks_of(chunks: &[Id]) -> Content {
+    Content::Chunks(chunks.iter().map(|Id(chunk)| *chunk).collect())
 }
 
 fn placed(path: String, content: Content) -> Place {
@@ -294,15 +202,15 @@ fn shell(script: &str, name: &str, args: Vec<String>, lines: Vec<LineUse>) -> St
     }
 }
 
-fn fetch(at: &str, url: &str, asked: &Forge, pack: &str) -> Step {
-    let count = |depth: Option<u32>| depth.map(|depth| depth.to_string()).unwrap_or_default();
+fn fetch(at: &str, url: &str, asked: &Forge) -> Step {
+    let count =
+        |depth: Option<NonZeroU32>| depth.map(|depth| depth.to_string()).unwrap_or_default();
     let target = asked.target.as_ref();
     let args = vec![
         at.to_owned(),
         asked.commit.clone(),
         count(asked.depth),
         format!("{GIT}/{}.git", asked.repo),
-        pack.to_owned(),
         target
             .map(|target| target.branch.clone())
             .unwrap_or_default(),
@@ -326,19 +234,16 @@ fn repos(inputs: &[Input]) -> String {
         .iter()
         .filter_map(|input| match &input.source {
             Source::Forge(asked) => Some(asked.repo.as_str()),
-            Source::Chunks(_) | Source::Blob(_) => None,
+            Source::Files(_) | Source::Chunks(_) | Source::Blob(_) => None,
         })
         .collect();
     named.into_iter().collect::<Vec<_>>().join(" ")
 }
 
-fn env_pair(name: &str, value: &Value) -> Result<(String, String), String> {
-    let value = value
-        .as_str()
-        .ok_or_else(|| format!("env {name} is no text"))?;
+fn env_pair((name, value): (String, String)) -> Result<(String, String), String> {
     let named = !name.is_empty() && !name.contains(['=', '\0']);
     match named && !value.contains('\0') {
-        true => Ok((name.to_owned(), value.to_owned())),
+        true => Ok((name, value)),
         false => Err(format!(
             "env {name:?} is no NAME=VALUE: a name is not empty and holds no = or NUL, and a \
              value holds no NUL"
@@ -380,122 +285,53 @@ fn apart(inputs: &[Input]) -> Result<(), String> {
     }
 }
 
-fn cache(asked: &Value) -> Result<Option<(String, bool)>, String> {
-    let named = (asked["line"].as_str()).zip(asked["writes"].as_bool());
-    match (asked, named) {
-        (Value::Null, _) => Ok(None),
-        (_, Some((name, writes))) => Ok(Some((name.to_owned(), writes))),
-        (other, None) => Err(format!(
-            "cache {other} is no {{\"line\": text, \"writes\": true or false}}"
-        )),
-    }
-}
-
-fn outputs(keep: &Value) -> Result<KeptAs, String> {
-    let how = match &keep["outputs"] {
-        Value::Null => None,
-        Value::String(how) => Some(how.as_str()),
-        other => return Err(format!("keep.outputs {other} is neither files nor blobs")),
-    };
-    let kind = optional(&keep["kind"]);
-    if !kind.as_deref().is_none_or(blob::is_kind) {
+fn outputs(keep: compute::Keep) -> Result<KeptAs, String> {
+    if !keep.kind.as_deref().is_none_or(blob::is_kind) {
         return Err("keep.kind is a blob kind: one non-empty word without spaces or NUL".into());
     }
-    match (how, kind) {
-        (None | Some("files"), None) => Ok(KeptAs::Files),
-        (None | Some("blobs"), Some(kind)) => Ok(KeptAs::Blobs { kind }),
-        (Some("blobs"), None) => Ok(KeptAs::Blobs {
+    match (keep.outputs, keep.kind) {
+        (None | Some(Outputs::Files), None) => Ok(KeptAs::Files),
+        (None | Some(Outputs::Blobs), Some(kind)) => Ok(KeptAs::Blobs { kind }),
+        (Some(Outputs::Blobs), None) => Ok(KeptAs::Blobs {
             kind: OUTPUT.to_owned(),
         }),
-        (Some("files"), Some(_)) => Err(
+        (Some(Outputs::Files), Some(_)) => Err(
             "keep.kind is the kind each file in out is put as a blob, so it does not go with \
              outputs files"
                 .into(),
         ),
-        (Some(other), _) => Err(format!("keep.outputs {other:?} is neither files nor blobs")),
     }
 }
 
-fn optional(value: &Value) -> Option<String> {
-    value.as_str().map(str::to_owned)
-}
-
-fn texts(value: &Value) -> Vec<String> {
-    let items = value.as_array().map(Vec::as_slice).unwrap_or_default();
-    items.iter().filter_map(optional).collect()
-}
-
-fn text(value: &Value, field: &str) -> Result<String, String> {
-    optional(&value[field]).ok_or_else(|| format!("an input has no {field}"))
-}
-
-fn input(value: &Value) -> Result<Input, String> {
-    let path = text(value, "path")?;
+fn input(asked: compute::Input) -> Result<Input, String> {
+    let compute::Input { path, source } = asked;
+    if let Source::Forge(forge) = &source {
+        fetchable(forge)?;
+    }
     let at = within(WORK, &path)?;
-    let named: Vec<&str> = (["forge", "chunks", "blob"].into_iter())
-        .filter(|source| !value[*source].is_null())
-        .collect();
-    let source = match named.as_slice() {
-        ["forge"] => Source::Forge(forge_of(&value["forge"])?),
-        ["chunks"] => Source::Chunks(blobs_of(&value["chunks"])?),
-        ["blob"] => Source::Blob(blob_of(&value["blob"])?),
-        _ => {
-            return Err(format!(
-                "input {path} names not exactly one of forge, chunks and blob"
-            ));
-        }
-    };
     Ok(Input { path, at, source })
 }
 
-fn forge_of(value: &Value) -> Result<Forge, String> {
-    Ok(Forge {
-        repo: checked(value, "repo", forge::valid_repo_name, "repository name")?,
-        commit: checked(value, "commit", object_id, OBJECT_ID)?,
-        depth: depth_of(&value["depth"])?,
-        target: target_of(&value["target"])?,
-        pack: blobs_of(&value["pack"])?,
-    })
+fn fetchable(asked: &Forge) -> Result<(), String> {
+    let repository = forge::valid_repo_name(&asked.repo);
+    checked("repo", &asked.repo, repository, "repository name")?;
+    checked("commit", &asked.commit, object_id(&asked.commit), OBJECT_ID)?;
+    let Some(target) = &asked.target else {
+        return Ok(());
+    };
+    let branch = branch_name(&target.branch);
+    checked("branch", &target.branch, branch, "branch name git takes")?;
+    checked(
+        "commit",
+        &target.commit,
+        object_id(&target.commit),
+        OBJECT_ID,
+    )
 }
 
-fn blobs_of(value: &Value) -> Result<Vec<BlobId>, String> {
-    match value {
-        Value::Null => Ok(Vec::new()),
-        Value::Array(ids) => ids.iter().map(blob_of).collect(),
-        other => Err(format!("{other} is no list of blob ids")),
-    }
-}
-
-fn depth_of(value: &Value) -> Result<Option<u32>, String> {
-    if value.is_null() {
-        return Ok(None);
-    }
-    let above_zero = value.as_u64().filter(|commits| *commits > 0);
-    (above_zero.and_then(|commits| u32::try_from(commits).ok()))
-        .map(Some)
-        .ok_or_else(|| format!("a forge input's depth {value} is no count of commits above 0"))
-}
-
-fn target_of(value: &Value) -> Result<Option<Target>, String> {
-    if value.is_null() {
-        return Ok(None);
-    }
-    Ok(Some(Target {
-        branch: checked(value, "branch", branch_name, "branch name git takes")?,
-        commit: checked(value, "commit", object_id, OBJECT_ID)?,
-        depth: depth_of(&value["depth"])?,
-    }))
-}
-
-fn checked(
-    value: &Value,
-    field: &str,
-    valid: fn(&str) -> bool,
-    what: &str,
-) -> Result<String, String> {
-    let read = text(value, field)?;
-    match valid(&read) {
-        true => Ok(read),
+fn checked(field: &str, read: &str, valid: bool, what: &str) -> Result<(), String> {
+    match valid {
+        true => Ok(()),
         false => Err(format!("a forge input's {field} {read:?} is no {what}")),
     }
 }

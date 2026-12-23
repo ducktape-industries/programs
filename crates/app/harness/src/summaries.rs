@@ -59,6 +59,7 @@ pub(crate) fn streamed(ctx: &ExecCtx, thread: u64, event: &Event) -> Result<(), 
             SummaryFlow::Open => match serde_json::from_str::<model_wire::SummaryEvent>(&data) {
                 Ok(model_wire::SummaryEvent::Summary(summary)) => answer(200, &summary),
                 Ok(model_wire::SummaryEvent::Failed(failure)) => answer(400, &failure),
+                Ok(model_wire::SummaryEvent::Unknown) => SummaryFlow::Open,
                 Err(error) => SummaryFlow::Broken(format!(
                     "the summary event is not the harness wire: {error}"
                 )),

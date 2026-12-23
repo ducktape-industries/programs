@@ -134,10 +134,16 @@ pub async fn start(
         catalog::connect(port, node, code, &mut batch).await?;
     }
     let outputs = batch.send(port).await?;
-    counted(&outputs, &votes)?;
-    let held = placements(port, node).await?;
-    match hosted.iter().find(|program| on(&held, program).is_none()) {
-        Some(program) => Err(refused(program)),
+    writes(port, node).await?;
+    passed(port, &outputs, votes).await
+}
+
+async fn writes(port: &impl Port, node: &[u8]) -> Result<(), Refused> {
+    let asked = halo::ask::Writes { key: node.to_vec() };
+    match call::asked(port, HALO, asked).await?.and_then(|it| it.why) {
+        Some(why) => Err(format!(
+            "This node is yours now, but it cannot write to the network: {why}"
+        )),
         None => Ok(()),
     }
 }
@@ -149,55 +155,110 @@ pub async fn host(
 ) -> Result<halo::PlacementId, Refused> {
     let mut batch = Batch::default();
     let votes = place(port, node, &[program], &mut batch).await?;
-    counted(&batch.send(port).await?, &votes)?;
+    let outputs = batch.send(port).await?;
+    writes(port, node).await?;
+    passed(port, &outputs, votes).await?;
     placed(port, node, program)
         .await?
-        .ok_or_else(|| refused(program))
-}
-
-fn refused(program: &str) -> Refused {
-    format!("The validators' vote passed, but halo refused to place {program} on this node.")
+        .ok_or_else(|| format!("halo lists no placement of {program} on this node."))
 }
 
 pub struct Vote {
     step: usize,
     about: String,
+    motion: Moved,
 }
 
-pub fn counted(outputs: &[Vec<u8>], votes: &[Vote]) -> Result<(), Refused> {
-    for Vote { step, about } in votes {
-        let output = outputs.get(*step).ok_or("a vote answered nothing")?;
-        let voted = abi::decode(output).map_err(|refusal| refusal.sentence)?;
-        if let valset::Voted::Counted { votes, needed } = voted {
+enum Moved {
+    Known(valset::Motion),
+    Naming {
+        made: usize,
+        motion: fn(u64) -> valset::Motion,
+    },
+}
+
+pub fn cast(step: usize, about: String, motion: valset::Motion) -> Vote {
+    let motion = Moved::Known(motion);
+    Vote {
+        step,
+        about,
+        motion,
+    }
+}
+
+fn answered<T: borsh::BorshDeserialize>(outputs: &[Vec<u8>], step: usize) -> Result<T, Refused> {
+    let output = outputs.get(step).ok_or("a step answered nothing")?;
+    abi::decode(output).map_err(|refusal| refusal.sentence)
+}
+
+pub async fn passed(
+    port: &impl Port,
+    outputs: &[Vec<u8>],
+    votes: impl IntoIterator<Item = Vote>,
+) -> Result<(), Refused> {
+    for Vote {
+        step,
+        about,
+        motion,
+    } in votes
+    {
+        if let valset::Voted::Counted { votes, needed } = answered(outputs, step)? {
             return Err(format!(
                 "Your vote to {about} is counted, {votes} of the {needed} it needs: it holds once the other validators vote for it."
             ));
+        }
+        let motion = match motion {
+            Moved::Known(motion) => motion,
+            Moved::Naming { made, motion } => motion(answered(outputs, made)?),
+        };
+        let its_effect_is_valsets_own = !matches!(motion, valset::Motion::Role { .. });
+        if its_effect_is_valsets_own {
+            continue;
+        }
+        let decision = call::asked(port, VALSET, valset::ask::Decision { motion }).await?;
+        match decision.map(|decision| decision.outcome) {
+            Some(valset::Outcome::Applied) => {}
+            Some(valset::Outcome::Refused { why, .. }) => {
+                return Err(format!(
+                    "The validators' vote to {about} passed, but it was refused: {why}"
+                ));
+            }
+            Some(valset::Outcome::Sent) | None => {
+                return Err(format!(
+                    "The validators' vote to {about} passed, but it has not been answered yet."
+                ));
+            }
         }
     }
     Ok(())
 }
 
-fn vote<O: borsh::BorshSerialize>(role: &str, op: &O) -> valset::Op {
-    valset::Op::Vote(valset::Motion::Role {
+pub fn moved<O: borsh::BorshSerialize>(role: &str, op: &O) -> valset::Motion {
+    valset::Motion::Role {
         role: role.to_owned(),
         op: abi::encode(op),
-    })
+    }
 }
 
 fn voted<O: borsh::BorshSerialize>(batch: &mut Batch, role: &str, op: &O, about: String) -> Vote {
-    let step = batch.add(VALSET, &vote(role, op));
-    Vote { step, about }
+    let motion = moved(role, op);
+    let step = batch.add(VALSET, &valset::Op::Vote(motion.clone()));
+    cast(step, about, motion)
 }
 
-pub fn voted_naming<O: borsh::BorshSerialize>(
+pub fn voted_naming(
     batch: &mut Batch,
     made: usize,
-    role: &str,
-    op: impl Fn(u64) -> O,
+    motion: fn(u64) -> valset::Motion,
     about: String,
 ) -> Vote {
-    let step = batch.add_naming(made, VALSET, |made| vote(role, &op(made)));
-    Vote { step, about }
+    let step = batch.add_naming(made, VALSET, |made| valset::Op::Vote(motion(made)));
+    let motion = Moved::Naming { made, motion };
+    Vote {
+        step,
+        about,
+        motion,
+    }
 }
 
 async fn serve(port: &impl Port, batch: &mut Batch) -> Result<Option<Vote>, Refused> {
@@ -212,14 +273,14 @@ async fn serve(port: &impl Port, batch: &mut Batch) -> Result<Option<Vote>, Refu
     let [archive] = put[..] else {
         return Err("The node put another number of blobs than the pack's one web app.".to_owned());
     };
-    let up = valset::Op::Vote(valset::Motion::Web { archive });
-    let step = batch.add(VALSET, &up);
+    let motion = valset::Motion::Web { archive };
+    let step = batch.add(VALSET, &valset::Op::Vote(motion.clone()));
     let taken = blob::contract::Op::Taken {
         blobs: vec![archive],
     };
     batch.add(BLOBS, &taken);
     let about = "serve the pack's web app".to_owned();
-    Ok(Some(Vote { step, about }))
+    Ok(Some(cast(step, about, motion)))
 }
 
 async fn place(

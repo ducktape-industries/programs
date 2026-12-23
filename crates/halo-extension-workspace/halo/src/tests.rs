@@ -1,12 +1,17 @@
-//! The workspace extension's placed code without a halo: each tool's reading and printing.
+//! The workspace extension's placed code without a halo: each tool's reading and printing, what it
+//! follows, and a background command and a stop against a fake host.
 use abi::BlobId;
 use abi::role::halo::{
-    Ended, Event, FOLLOW, FollowAsk, Found, Heads, PLACEMENT, Placement, Rows, SUBMIT,
+    self, Capability, Ended, Event, FOLLOW, FollowAsk, Found, Heads, PLACEMENT, Placement,
+    ProcessAsk, Rows, SUBMIT, Started, Waited,
 };
+use contract::{Answer, Calling, Delivery, Op, Told, Tool, Want, stream};
+use halo_queue::Call;
 use program::awaiting::{Step, resume, start};
-use program::{MockHost, Placed as _};
+use program::{Called, MockHost, Placed as _};
 use regex::RegexBuilder;
 use serde_json::json;
+use store::{Map, Set};
 
 use crate::answer::{self, Refused, Whole};
 use crate::ask::{self, Asked};
@@ -21,18 +26,11 @@ fn a_whole_answer_streamed_says_ended_or_refused_as_event_stream_lines() {
     let refused = Whole::refused(&Refused::new(404, "gone"));
     assert_eq!(refused.status, 404);
     assert_eq!(refused.body, br#"{"error":"gone"}"#);
-    assert_eq!(
-        answer::said(&refused),
-        ("refused", json!({ "status": 404, "error": "gone" }))
-    );
-    assert_eq!(
-        answer::said(&Whole::text("hi".into())),
-        ("ended", json!("hi"))
-    );
-    assert_eq!(
-        answer::event("alive", &json!({ "id": 3 })),
-        "event: alive\ndata: {\"id\":3}\n"
-    );
+    let gone = br#"{"status":404,"error":"gone"}"#;
+    let told = [b"event: refused\ndata: ".as_slice(), gone, b"\n"].concat();
+    assert_eq!(answer::said(&refused).event(), told);
+    let hi = answer::said(&Whole::text("hi".into()));
+    assert_eq!(hi, Told::Ended(json!("hi")));
 }
 
 #[test]
@@ -165,10 +163,22 @@ fn an_ended_command_says_its_output_and_hex_for_bytes_that_are_not_text() {
         stdout: b"out".to_vec(),
         stderr: vec![0xff],
     };
-    let said = runs::said(3, &ended);
+    let command = runs::Command {
+        call: 3,
+        node: vec![7; 2],
+        started: Started {
+            id: 9,
+            pid: 77,
+            log: None,
+        },
+    };
+    let said = serde_json::to_value(runs::said(&command, ended)).unwrap();
     assert_eq!(
         said,
-        json!({ "id": 3, "exit_code": null, "signal": 9, "stdout": "out", "stderr_hex": "ff" })
+        json!({
+            "id": 3, "node": "0707", "exit_code": null, "signal": 9,
+            "stdout": "out", "stderr_hex": "ff",
+        })
     );
 }
 
@@ -445,30 +455,203 @@ fn a_command_is_stopped_as_the_chain_puts_a_row_to_stop_it_and_at_a_load_while_t
     assert_eq!(stopping(&loaded).unwrap(), Some(vec![(6, 3)]));
 }
 
+const NODE: [u8; 32] = [7; 32];
+const AGENT: u64 = 21;
+
+const CALLS: Map<u64, (Call, u64)> = Map::new("queue/call/");
+const ASSIGNED: Set<(Vec<u8>, u64)> = Set::new("queue/assigned/");
+
+fn call(id: u64, assigned: u64, tool: Tool, delivery: Delivery) -> Call {
+    let calling = Calling {
+        agent: AGENT,
+        call: contract::ToolCall { tool, every: None },
+    };
+    Call {
+        id,
+        node: NODE.to_vec(),
+        requester: "caller".into(),
+        ask: abi::encode(&calling),
+        delivery,
+        assigned,
+    }
+}
+
+struct Computer {
+    calls: Vec<Call>,
+    asked: Vec<ProcessAsk>,
+    said: Vec<Op>,
+}
+
+impl Computer {
+    fn processed(&mut self, ask: ProcessAsk) -> Vec<u8> {
+        let answer = match &ask {
+            ProcessAsk::StartKept { .. } => abi::encode(&Started {
+                id: 9,
+                pid: 77,
+                log: Some("/w/9.log".into()),
+            }),
+            ProcessAsk::Held { .. } => abi::encode(&Some(Started {
+                id: 9,
+                pid: 77,
+                log: None,
+            })),
+            ProcessAsk::NextWithin { .. } => abi::encode(&Waited::Ended(Ended {
+                exit_code: Some(0),
+                signal: None,
+                stdout: Vec::new(),
+                stderr: Vec::new(),
+            })),
+            ProcessAsk::StopWithin { .. } => abi::encode(&Some(halo::Stopped {
+                stopped: true,
+                exit_code: None,
+                signal: Some(9),
+            })),
+            other => panic!("{other:?}"),
+        };
+        self.asked.push(ask);
+        answer
+    }
+
+    fn answered(&mut self, asked: &Called) -> Vec<u8> {
+        match asked.target.as_str() {
+            halo::PROCESS_TAKES => abi::encode(&Vec::<u8>::new()),
+            halo::PROCESS => self.processed(abi::decode(&asked.payload).unwrap()),
+            halo::SUBMIT => {
+                let (_, op): (String, Vec<u8>) = abi::decode(&asked.payload).unwrap();
+                self.said.push(abi::decode(&op).unwrap());
+                Vec::new()
+            }
+            other => panic!("workspace asked {other}"),
+        }
+    }
+
+    fn is_handed(&mut self, id: u64) {
+        let event = Event::Changed {
+            id: halo_queue::FOLLOWED,
+            since: 10,
+            height: 12,
+            writes: vec![(ASSIGNED.key(&(NODE.to_vec(), id)), Some(Vec::new()))],
+        };
+        let host = MockHost::default();
+        let calls = self.calls.clone();
+        let rows = Box::new(move |_, asked: &[u8]| {
+            let asked: abi::Scan = abi::decode(asked).unwrap();
+            let held = calls.iter().find(|call| CALLS.key(&call.id) == asked.lo);
+            let rows = (held.into_iter())
+                .map(|call| halo::Row {
+                    key: asked.lo.clone(),
+                    value: abi::encode(&(call, 1u64)),
+                })
+                .collect();
+            Ok(abi::encode(&halo::Rows { rows, next: None }))
+        });
+        host.borrow_mut()
+            .siblings
+            .insert(contract::PROGRAM.into(), rows);
+        let env = || MockHost::env(contract::PROGRAM);
+        let mut step = start::<WorkspaceHalo>(host.exec(env()), &abi::encode(&event));
+        loop {
+            let parked = match step {
+                Step::Done(done) => return done.unwrap(),
+                Step::Parked(parked) => parked,
+            };
+            let calls = host.take_calls();
+            let [asked] = calls.as_slice() else {
+                panic!("{calls:?}");
+            };
+            let answer = self.answered(asked);
+            step = resume(parked, env(), asked.ticket, Ok(answer));
+        }
+    }
+}
+
+#[test]
+fn a_background_commands_stream_says_where_it_runs_first_and_its_end_once_it_ends() {
+    let build = Tool::Bash {
+        command: "make".into(),
+        background: true,
+    };
+    let streamed = Delivery::Events {
+        deliver: Vec::new(),
+    };
+    let mut computer = Computer {
+        calls: vec![call(4, 11, build, streamed)],
+        asked: Vec::new(),
+        said: Vec::new(),
+    };
+    computer.is_handed(4);
+    let node = abi::hex(&NODE);
+    let [
+        Op::Events(first),
+        Op::Events(last),
+        Op::End {
+            id: 4, events: 2, ..
+        },
+    ] = &computer.said[..]
+    else {
+        panic!("{:?}", computer.said);
+    };
+    let started = json!({
+        "line": format!("command 4 runs on node {node}"),
+        "started": { "id": 4, "node": node, "pid": 77, "log": "/w/9.log" },
+    });
+    assert_eq!(told(&first[0]), (stream::NOTE.to_owned(), started));
+    let ended = json!({
+        "id": 4, "node": node, "log": "/w/9.log", "exit_code": 0, "stdout": "", "stderr": "",
+    });
+    assert_eq!(told(&last[0]), (stream::ENDED.to_owned(), ended));
+}
+
+fn told(event: &contract::Event) -> (String, serde_json::Value) {
+    let (word, data) = stream::read(&event.data);
+    (word, serde_json::from_str(&data).unwrap())
+}
+
+#[test]
+fn stop_ends_the_command_of_the_call_it_names() {
+    let running = Tool::Bash {
+        command: "make".into(),
+        background: true,
+    };
+    let mut computer = Computer {
+        calls: vec![
+            call(4, 9, running, Delivery::Whole),
+            call(5, 11, Tool::Stop { id: 4 }, Delivery::Whole),
+        ],
+        asked: Vec::new(),
+        said: Vec::new(),
+    };
+    computer.is_handed(5);
+    let [
+        ProcessAsk::Held { name },
+        ProcessAsk::StopWithin { id: 9, .. },
+    ] = &computer.asked[..]
+    else {
+        panic!("{:?}", computer.asked);
+    };
+    assert_eq!(name, "4-9");
+    let [
+        Op::Answer {
+            id: 5,
+            answer: Answer::Output(output),
+        },
+    ] = &computer.said[..]
+    else {
+        panic!("{:?}", computer.said);
+    };
+    let response: halo::http::Response = abi::decode(output).unwrap();
+    let said: serde_json::Value = serde_json::from_slice(&response.body).unwrap();
+    assert_eq!(said["id"], json!(4));
+    assert_eq!(said["stopped"], json!(true));
+}
+
 #[test]
 fn a_call_its_slot_takes_no_more_is_refused_before_it_starts() {
-    use abi::role::halo::Capability;
-    use contract::{Calling, Delivery, Tool, ToolCall, Want};
-
     let glob = Tool::Glob {
         pattern: "*".into(),
         path: None,
     };
-    let calling = Calling {
-        agent: 21,
-        call: ToolCall {
-            tool: glob,
-            every: None,
-        },
-    };
-    let row = halo_queue::Call {
-        id: 7,
-        requester: "harness".into(),
-        ask: abi::encode(&calling),
-        node: vec![7; 32],
-        delivery: Delivery::Whole,
-        assigned: 3,
-    };
+    let row = call(7, 3, glob, Delivery::Whole);
     let want = Want { labels: Vec::new() };
     let taking = |callers| halo_queue::Terms {
         callers,

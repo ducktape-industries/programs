@@ -36,18 +36,24 @@ program refuses leaves the request open. `Ran` and `Decline` are refused on a ch
 asker's. Both are total for a key with no open choice: it is already settled or taken back, so
 they write nothing and answer Ok. The asking program's own state then never waits on a row of
 approvals, even after the role is filled by another program or a choice closed by a path the
-program did not take.
+program did not take. When that program is renamed its open choices follow it (`Program::renamed`),
+and when it no longer runs a signer may `Decline`, since nobody is left to settle the choice.
 
 A request is `Open` until its answers are in, then `Closed`, or `Withdrawn` by its asker. A
 request for an op or several closes on its first answer, ran or declined; a vote closes once every signer
-answered, each signer casting their own vote. Every answer is kept on the request as
+answered, each signer casting their own vote, or as soon as the vote passes, whoever carried it.
+The validators role owns that fact: valset sends `Decided { role, op, refused }` once the role's
+program answered the op, and every request for that very vote becomes `Decided`, with the reason
+where the op was refused, even one that had closed on its answers. A request that has not heard it
+is found by its target's sha256, never by a walk. A signer whose own vote carried it still records
+`Ran` on the decided request, since the two go as one bulk. Every answer is kept on the request as
 `Answer { by, height, answered }`, where `answered` is `Ran` (the signer says they ran the op),
 `Approved` (a choice its program settled) or `Declined`. `Sent`, `Applied { height }` and `Failed { why }` are retired: they told what an
 op approvals sent itself did, and approvals no longer sends one.
 
 Each answer is also listed under the account that gave it as it lands, so `History` reads one
 account's answers newest first without walking every request. `IndexHistory` lists the answers
-given before approvals kept that list.
+given before approvals kept that list, and the vote requests open before it listed them by vote.
 
 `Ran` is the signer's own record that their op applied: approvals does not see the op, so the
 asker checks the signer's frame before relying on it. The request's view sends the op and its
@@ -59,8 +65,12 @@ them, the op may run and its record never land: the request then stays open thou
 - `Ask`: any account; the asker is the sender.
 - `Ask` with `Target::Choice`: only `program` itself, as a message it emits; refused
   `unauthorized` from anyone else, and `wrong_state` while that program's choice `key` is open.
-- `Ran { n }`: a signer of `n` who has not answered, while `n` is open; refused on a choice.
-- `Decline { n }`: a signer of `n` who has not answered, while `n` is open; refused on a choice.
+- `Ran { n }`: a signer of `n` who has not answered, while `n` is open or decided; refused on a
+  choice.
+- `Decline { n }`: a signer of `n` who has not answered, while `n` is open; refused on a choice
+  whose program runs.
+- `Decided { role, op, refused }`: the program that fills the `validators` role, as a message it
+  emits. It closes a page of requests a call and books itself for the rest.
 - `Settle { key, by, approved }`: only a program, as a message it emits, for a `by` among the
   signers of its open choice `key` still to answer; with no open choice `key`, nothing and Ok.
 - `WithdrawChoice { key }`: only a program, as a message it emits; with no open choice `key`,
@@ -68,9 +78,10 @@ them, the op may run and its record never land: the request then stays open thou
 - `Withdraw { n }`: `n`'s asker, while `n` is open; answers already given stay.
 - `Approve { n }`: retired, always refused `invalid_input`.
 - `IndexHistory { page }`: anyone. Walks every request in number order, `page.limit` requests a
-  call (20 when null), and lists each answer under the account that gave it. It returns the
-  cursor to pass as `page.after` for the next call, null once every request is walked. It writes
-  only what the requests' answers already say, so walking again changes nothing.
+  call (20 when null), and lists each answer under the account that gave it and each open vote
+  request under its vote. It returns the cursor to pass as `page.after` for the next call, null once
+  every request is walked. It writes only what the requests already say, so walking again changes
+  nothing.
 
 ## What it tells
 
@@ -79,11 +90,16 @@ where a founding seats it; none, and no one is told) as the object `approval/<n>
 strength of an account's addressed act, since a request names its signers: the
 asker as its author, each signer still to answer as mentioned, and, once the request closes on
 its answers, the asker with a `Result` whose detail names every answer in order, each as its
-word and its signer (`ran by 15`; for a vote, `ran by 15, declined by 18`). Each change names as its actor the account whose op made it (the asker for `Ask`
+word and its signer (`ran by 15`; for a vote, `ran by 15, declined by 18`), and once a vote passed
+says so and whether its op applied or why it was refused. An outcome told before another one, a
+vote's signers all answered and then its op refused, is withdrawn as the later one is told, because
+a relation that stands is told once. Each change names as its actor the account whose op made it (the asker for `Ask`
 and `Withdraw`, the signer for `Ran` and `Decline`, the `by` a `Settle` names), so the signers hear an ask and the asker
 hears the outcome from the account that gave it; an agent harness runs is woken by both.
 `Words { change }` words each notice for the role: `<asker> asks you to approve` to a signer,
-`<signer> <answer> what you asked` to the asker, with the request's why, opening the request.
+`<signer> <answer> what you asked` to the asker, with the request's why, opening the request. Once
+the validators' vote is `Decided` the asker's says that the vote passed, or that it passed and its op
+was refused, with the refusal.
 
 ## Answering without the app
 
@@ -120,7 +136,9 @@ that:
   how many and of which programs.
 - `LinkStatus { path }`: how the request stands once answered, as
   `program::preview::LinkStatus { word, tone }`: `Approved` (good) or `Declined`
-  (danger), `Answered` (quiet) for a vote every signer answered, `Withdrawn` (quiet);
+  (danger) for a request for ops or a choice, `Passed` (good) or `Refused` (danger, its op refused)
+  for a vote that passed, `Answered` (quiet) for a vote every signer answered that has not,
+  `Withdrawn` (quiet);
   null while it is open. A reader shows it as a badge.
 - `LinkStandings`: the contract by which a program says how what its links name stands
   (`store::standings`), which a link's card and a thread's foot show. An open request waits on the
@@ -134,7 +152,8 @@ that:
   the one before it applied. For a signer still to answer an open request: Approve, which sends
   the request's op to its program and then `Ran { n }` here, and Decline; for several ops, Approve
   sends one op of `$bulk` whose steps are those ops and then `Ran { n }`; for a choice, Approve sends
-  its `approve` op and Decline its `decline` op, to its program alone, which settles it. Withdraw for its
+  its `approve` op and Decline its `decline` op, to its program alone, which settles it, or Decline
+  alone, recorded here, once that program no longer runs. Withdraw for its
   asker while open. None otherwise.
 
 ## View

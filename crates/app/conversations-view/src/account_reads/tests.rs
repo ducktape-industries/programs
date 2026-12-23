@@ -594,3 +594,38 @@ fn a_row_no_device_of_theirs_sealed_is_passed_over() {
     phone.opens();
     assert_eq!(phone.read(), in_order(&[room("general", 5)]));
 }
+
+#[derive(serde::Serialize)]
+struct PlaceWithOneFieldMore {
+    conversation: String,
+    read_to: u64,
+    threads: Vec<(u64, u64)>,
+    since: u64,
+    until: u64,
+}
+
+#[derive(serde::Serialize)]
+enum MarkOfALaterBuild {
+    Conversation(PlaceWithOneFieldMore),
+}
+
+#[test]
+fn a_mark_a_later_build_sealed_with_a_field_more_reads_as_the_place_it_names() {
+    let later = MarkOfALaterBuild::Conversation(PlaceWithOneFieldMore {
+        conversation: "chat/room/general".into(),
+        read_to: 5,
+        threads: vec![(2, 4)],
+        since: 1,
+        until: 9,
+    });
+    let place = ReadPlace {
+        conversation: "chat/room/general".into(),
+        read_to: 5,
+        threads: vec![(2, 4)],
+        since: 1,
+    };
+    assert_eq!(
+        wire::decode(&wire::encode(&later)),
+        Ok(ReadMark::Conversation(place))
+    );
+}

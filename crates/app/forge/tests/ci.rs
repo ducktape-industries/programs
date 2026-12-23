@@ -129,7 +129,7 @@ impl program::Awaiting for Compute {
                 let accepted = compute::Event {
                     id: asked.len() as u64 + 1,
                     seq: 0,
-                    data: b"event: note\ndata: {}\n".to_vec(),
+                    data: compute::Told::Note(compute::Note::default()).event(),
                 };
                 let payload = [deliver.clone(), abi::encode(&accepted)].concat();
                 ctx.emit_raw(forge::PROGRAM, payload, program::Reply::Wanted);
@@ -567,7 +567,16 @@ fn latest_withdraws_the_run_compute_accepted_even_before_the_node_speaks() {
     let event = compute::Event {
         id: 1,
         seq: 0,
-        data: b"event: ended\ndata: {\"outcome\":\"passed\"}\n".to_vec(),
+        data: compute::Told::Ended(compute::Ended {
+            run: 1,
+            outcome: compute::Outcome::Passed,
+            exit_code: Some(0),
+            line: "run 1 ended".into(),
+            tail: None,
+            kept: None,
+            outputs: None,
+        })
+        .event(),
     };
     let late = Op::Heard {
         check: old.id,

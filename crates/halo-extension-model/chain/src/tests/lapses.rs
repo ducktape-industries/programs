@@ -200,3 +200,28 @@ fn a_login_its_provider_will_not_renew_is_ready_again_only_once_it_is_added_agai
     holds(&chain, FIRST, RENEWED_AT);
     assert_eq!(state(&chain), State::Ready);
 }
+
+#[test]
+fn a_login_its_node_holds_no_more_fails_and_no_later_access_brings_it_back() {
+    let chain = asked_of_a_login(2);
+    renewal_begins(&chain);
+    refuses(&chain, 1, FIRST);
+    assert_eq!(state(&chain), State::Waiting);
+    let why = "this node holds no login".to_owned();
+    let failed = State::Failed(why.clone());
+    let gone = on_attempt(&chain, 2, Report::Unsent { why, gone: true });
+    node_says(&chain, NODE, &gone).unwrap();
+    assert_eq!(state(&chain), failed);
+    let [ended] = answers(&chain, HARNESS).try_into().unwrap();
+    assert!(ended.is_err());
+    assert_eq!(
+        queued(&chain),
+        [1],
+        "a call that arrived waits for the login"
+    );
+    chain.at(12, RENEWED_AT);
+    holds(&chain, LATER, LATER);
+    assert_eq!(state(&chain), failed);
+    login(&chain);
+    assert_eq!(pending(&chain, NODE), on_the_login(&[1]));
+}

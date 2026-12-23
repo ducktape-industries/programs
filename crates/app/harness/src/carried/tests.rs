@@ -12,13 +12,11 @@ const CALL: &str = "toolu_1";
 
 fn routed(tool: Tool) -> Routed {
     let call = ToolCall { tool, every: None };
-    super::routed(
-        Want { labels: Vec::new() },
-        call,
-        Delivery::Whole,
-        THREAD,
-        CALL,
-    )
+    let machine = super::Machine {
+        node: None,
+        want: Want::default(),
+    };
+    super::routed(machine, call, Delivery::Whole, THREAD, CALL)
 }
 
 fn carried(request: CarriedRequest, ask: &str) -> Carried {
@@ -77,7 +75,10 @@ fn a_bash_call_is_routed_with_a_carry_that_reads_back_as_its_conversations_carri
         command: "ducktape query files '\"head\"'".into(),
         background: false,
     };
-    let Routed::RouteCarrying { carry, .. } = routed(bash) else {
+    let Routed::RouteTo {
+        carry: Some(carry), ..
+    } = routed(bash)
+    else {
         panic!("a bash call is routed with a carry");
     };
     let carried = carried(CarriedRequest::Query("\"head\"".into()), "00");
@@ -102,7 +103,7 @@ fn any_other_tool_is_routed_with_no_carry() {
         limit: None,
         pages: None,
     };
-    assert!(matches!(routed(read), Routed::Route { .. }));
+    assert!(matches!(routed(read), Routed::RouteTo { carry: None, .. }));
 }
 
 #[test]

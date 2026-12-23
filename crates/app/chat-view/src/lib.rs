@@ -39,6 +39,7 @@ mod state;
 mod threads_open;
 mod titles;
 mod ui;
+mod unsaved;
 mod watch;
 mod widget;
 mod words;
@@ -81,6 +82,7 @@ impl View for Chat {
 
     fn attach(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.take_touch(window);
+        view::unsent::Records::follow(cx);
         self.room_menu = None;
         self.watch(cx);
         self.follow_huddle(cx);
@@ -115,6 +117,7 @@ impl Render for Chat {
             self.settle(settle::Moved::TOUCH, cx);
         }
         self.frames_stand();
+        self.settle_unsaved(cx);
         if window.touch() {
             ui::phone::render(self, cx)
         } else {

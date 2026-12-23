@@ -18,7 +18,7 @@ fn each_version_grows_only_at_its_end_and_the_newest_is_the_wire() {
         );
         let breaking: Vec<_> = pack::protocol(&old, &new)
             .into_iter()
-            .filter(|difference| difference.change != Change::Appended)
+            .filter(|difference| !matches!(difference.change, Change::Appended | Change::Grown))
             .collect();
         assert!(
             breaking.is_empty(),

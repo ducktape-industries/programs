@@ -1,19 +1,20 @@
-use abi::prove::Found;
 use crosspond_contract::{
-    CertificateKind, Header, Link, LinkId, Op, Packet, Proven, Relay, StateProof, max_packet,
+    CertificateKind, Coordinators, Header, LONGEST_OP_PROOF, Link, LinkId, Op, Packet, Relay, Row,
+    Rows, StateProof, commitment_key, low_key, max_packet, people_key, reads_key,
 };
 
 use std::pin::pin;
 use std::task::{Context, Poll, Waker};
 
-use abi::prove::{Asked, Change, Changes, Proved};
+use abi::prove::{Asked, Change, Changes, Found, Proved};
 use abi::role::halo::KeptPeer;
 use crosspond::placed::Answered;
 use program::Error;
 
 use crate::owed::still;
 use crate::relay::{
-    Row, Trusting, carried, catch_up, delivered, fitted, kept, rotated, undialable, walk,
+    Sought, Trusting, batched, carried, catch_up, delivered, fitted, kept, rotated, undialable,
+    walk,
 };
 use crate::served::landable;
 use crate::wire::{Ask, Frames, Meta, Paired, Told, framed};
@@ -47,10 +48,34 @@ fn proof(location: u64) -> StateProof {
     }
 }
 
+fn row(key: Vec<u8>, value: Vec<u8>, location: u64) -> Row {
+    Row {
+        key,
+        value,
+        proof: proof(location),
+    }
+}
+
 fn written(location: u64) -> Found {
     Found::Written {
         value: Vec::new(),
         proof: proof(location),
+    }
+}
+
+fn owed(seq: u64, op: Vec<u8>) -> Row {
+    row(
+        commitment_key(HOME, seq),
+        abi::encode(&packet(seq, op)),
+        seq,
+    )
+}
+
+fn proven(rows: Vec<Row>) -> Rows {
+    Rows {
+        height: 9,
+        header: None,
+        rows,
     }
 }
 
@@ -82,13 +107,10 @@ fn link(header: Option<u64>) -> Link {
     }
 }
 
-fn deliver(packets: Vec<Proven>) -> Op {
-    Op::DeliverProven {
+fn landing(rows: Vec<Row>) -> Op {
+    Op::Rows {
         link: FAR,
-        height: 9,
-        header: None,
-        low: None,
-        packets,
+        rows: proven(rows),
     }
 }
 
@@ -97,7 +119,7 @@ fn frames_read_back_whole_across_any_split_and_wait_for_the_rest() {
     let asks = [
         Ask::Link,
         Ask::Outbound,
-        Ask::Land(Box::new(deliver(Vec::new()))),
+        Ask::Land(Box::new(landing(Vec::new()))),
         Ask::Opened { after: None },
         Ask::Deliveries {
             theirs: Box::new(link(Some(4))),
@@ -125,7 +147,7 @@ fn frames_read_back_whole_across_any_split_and_wait_for_the_rest() {
     for told in [
         Told::Meeting(None),
         Told::Due(None),
-        Told::Due(Some(Box::new(deliver(Vec::new())))),
+        Told::Due(Some(Box::new(landing(Vec::new())))),
         Told::Changes(Changes {
             changes: vec![change(4, &[1, 2])],
             next: Some(4),
@@ -210,9 +232,25 @@ fn a_frame_longer_than_a_block_is_refused_before_its_body_arrives() {
 
 #[test]
 fn a_relay_lands_only_its_own_links_headers_deliveries_and_acks() {
-    let delivered = deliver(Vec::new());
-    assert!(landable(&delivered, FAR));
-    assert!(!landable(&delivered, HOME));
+    let rows = landing(Vec::new());
+    let reads = Op::PeerReads {
+        link: FAR,
+        height: 9,
+        header: None,
+        level: 1,
+        proof: proof(1),
+    };
+    let meets = Op::Meets {
+        link: FAR,
+        height: 9,
+        header: None,
+        meeting: Coordinators::default(),
+        proof: proof(1),
+    };
+    for told in [&rows, &reads, &meets] {
+        assert!(landable(told, FAR));
+        assert!(!landable(told, HOME));
+    }
     let headed = Op::Header {
         link: FAR,
         header: header(),
@@ -256,28 +294,6 @@ fn a_relay_lands_only_its_own_links_headers_deliveries_and_acks() {
 }
 
 #[test]
-fn the_reads_and_meeting_an_older_relays_letter_carries_are_landed_at_its_own_link_alone() {
-    let reads = Op::PeerReads {
-        link: FAR,
-        height: 9,
-        header: None,
-        level: crosspond_contract::READS_CARDS,
-        proof: proof(1),
-    };
-    let meets = Op::Meets {
-        link: FAR,
-        height: 9,
-        header: None,
-        meeting: crosspond_contract::Coordinators::default(),
-        proof: proof(1),
-    };
-    for op in [reads, meets] {
-        assert!(landable(&op, FAR));
-        assert!(!landable(&op, HOME));
-    }
-}
-
-#[test]
 fn a_letter_tells_what_a_network_stands_as_and_that_it_closed_at_its_own_link_alone() {
     let stands = Op::Stands {
         link: FAR,
@@ -298,13 +314,19 @@ fn a_letter_tells_what_a_network_stands_as_and_that_it_closed_at_its_own_link_al
 }
 
 #[test]
-fn only_the_packets_proven_in_order_are_carried() {
-    let packets = (1..5).map(|seq| packet(seq, Vec::new())).collect();
-    let found = vec![written(10), written(11), Found::Absent, written(13)];
-    let proven = delivered(packets, found);
-    let seqs: Vec<u64> = proven.iter().map(|proven| proven.packet.seq).collect();
-    assert_eq!(seqs, [1, 2]);
-    assert_eq!(proven[1].proof, proof(11));
+fn only_the_packets_proven_in_order_are_carried_each_with_the_rows_beside_it() {
+    let people = row(people_key(HOME, 1), vec![1], 20);
+    let low = row(low_key(HOME, 1), Vec::new(), 30);
+    let rows = vec![
+        owed(1, Vec::new()),
+        people.clone(),
+        owed(2, Vec::new()),
+        owed(4, Vec::new()),
+        row(people_key(HOME, 4), vec![4], 21),
+        low.clone(),
+    ];
+    let packets = vec![vec![owed(1, Vec::new()), people], vec![owed(2, Vec::new())]];
+    assert_eq!(delivered(1, rows), (packets, Some(low)));
 }
 
 #[test]
@@ -316,22 +338,40 @@ fn the_header_goes_along_only_when_the_far_end_holds_an_older_one() {
 
 #[test]
 fn a_delivery_is_cut_to_what_one_frame_to_the_far_network_carries() {
-    let most = max_packet("far");
-    let proven: Vec<Proven> = (1..6)
-        .map(|seq| Proven {
-            packet: packet(seq, vec![0; most / 3]),
-            proof: proof(seq),
-        })
-        .collect();
-    let Op::DeliverProven { packets, .. } = fitted("far", proven, deliver).unwrap() else {
-        panic!("fitted built another op");
+    let third = vec![0; max_packet("far") / 3];
+    let packets: Vec<Vec<Row>> = (1..6).map(|seq| vec![owed(seq, third.clone())]).collect();
+    let low = row(low_key(HOME, 1), Vec::new(), 1);
+    let bare = proven(Vec::new());
+    let fit = fitted("far", &bare, packets.clone(), Some(low.clone())).unwrap();
+    assert_eq!(fit.rows, packets[..3].concat());
+    let small = fitted("far", &bare, packets[..1].to_vec(), Some(low.clone()));
+    assert_eq!(
+        small.unwrap().rows,
+        [packets[0].clone(), vec![low]].concat()
+    );
+}
+
+#[test]
+fn acks_past_one_frame_go_in_as_many_as_carry_them_all() {
+    let third = vec![0; max_packet("far") / 3];
+    let acks: Vec<Vec<Row>> = (1..6).map(|seq| vec![owed(seq, third.clone())]).collect();
+    let batches = batched("far", &proven(Vec::new()), acks.clone()).unwrap();
+    let carried: Vec<usize> = batches.iter().map(|rows| rows.rows.len()).collect();
+    assert_eq!(carried, [3, 2]);
+    let all: Vec<Row> = batches.into_iter().flat_map(|rows| rows.rows).collect();
+    assert_eq!(all, acks.concat());
+}
+
+#[test]
+fn the_longest_packet_a_link_takes_goes_with_the_longest_proof_and_no_longer_one_does() {
+    let bare = abi::encode(&packet(1, Vec::new())).len();
+    let longest = |over: usize| {
+        let mut row = owed(1, vec![0; max_packet("far") - bare + over]);
+        row.proof.proof = vec![7; LONGEST_OP_PROOF];
+        fitted("far", &proven(Vec::new()), vec![vec![row]], None)
     };
-    assert_eq!(packets.len(), 2);
-    let whole = vec![Proven {
-        packet: packet(1, vec![0; most]),
-        proof: proof(1),
-    }];
-    assert!(fitted("far", whole, deliver).is_err());
+    assert!(longest(0).is_ok());
+    assert!(longest(crosspond_contract::ROW_FIELDS).is_err());
 }
 
 fn seats(keys: &[u8]) -> Vec<Vec<u8>> {
@@ -355,13 +395,10 @@ fn trusting(epoch: u64, keys: &[u8]) -> Trusting {
     }
 }
 
-fn under(keys: &[u8]) -> Op {
-    Op::DeliverProven {
-        link: FAR,
-        height: 9,
+fn under(keys: &[u8]) -> Rows {
+    Rows {
         header: Some(change(0, keys).header),
-        low: None,
-        packets: Vec::new(),
+        ..proven(Vec::new())
     }
 }
 
@@ -377,7 +414,7 @@ fn ready<T>(future: impl Future<Output = T>) -> T {
 #[test]
 fn only_a_carried_header_of_another_set_than_the_trusted_one_needs_the_changes_between() {
     let trusted = trusting(3, &[1, 2]);
-    assert!(!rotated(&deliver(Vec::new()), &trusted));
+    assert!(!rotated(&proven(Vec::new()), &trusted));
     assert!(!rotated(&under(&[2, 1]), &trusted));
     assert!(rotated(&under(&[1, 3]), &trusted));
 }
@@ -638,7 +675,8 @@ fn a_letter_names_what_it_wants_and_reads_back_whole() {
     assert!(!wants.is_empty());
     assert!(Wants::default().is_empty());
     let letters = [
-        Letter::Land(Box::new(deliver(Vec::new()))),
+        Letter::Land(Box::new(landing(Vec::new()))),
+        Letter::Carries(vec![proven(vec![row(vec![1], vec![2], 3)])]),
         Letter::Wants(wants),
         Letter::Unspoken {
             role: "crosspond/messaging".to_owned(),
@@ -763,6 +801,130 @@ fn a_letter_is_written_only_in_a_format_that_carries_it() {
 }
 
 #[test]
+fn a_format_older_than_rows_is_written_the_ops_that_said_them_and_told_of_no_row_that_has_grown() {
+    use crate::letters::spelled;
+    use crate::versions::VERSIONS;
+    use crate::wire::Letter;
+    use crosspond_contract::{StandingRow, spoken_key};
+    let [first, .., stands, newest] = VERSIONS else {
+        panic!("a format that carries Rows follows the one that carries Stands");
+    };
+    let letter = |rows| Letter::Land(Box::new(landing(rows)));
+    let role = "crosspond/release".to_owned();
+    let spoken = letter(vec![row(
+        spoken_key(&role),
+        abi::encode(&vec![[3u8; 32]]),
+        1,
+    )]);
+    let told = |version, letter: &Letter| spelled(version, letter.clone()).unwrap();
+    assert_eq!(told(newest, &spoken), std::slice::from_ref(&spoken));
+    let heard = Op::Heard {
+        link: FAR,
+        role,
+        versions: vec![[3; 32]],
+        height: 9,
+        header: None,
+        proof: proof(1),
+    };
+    assert_eq!(told(first, &spoken), [Letter::Land(Box::new(heard))]);
+    let reads = letter(vec![row(reads_key(), vec![2], 1)]);
+    let standing = Op::Stands {
+        link: FAR,
+        height: 9,
+        header: None,
+        rows: vec![StandingRow::Reads {
+            level: 2,
+            proof: proof(1),
+        }],
+    };
+    assert_eq!(told(stands, &reads), [Letter::Land(Box::new(standing))]);
+    assert!(spelled(first, reads).is_err());
+    let grown = letter(vec![row(reads_key(), vec![2, 7], 1)]);
+    assert_eq!(told(newest, &grown), std::slice::from_ref(&grown));
+    assert!(spelled(stands, grown).is_err());
+}
+
+#[test]
+fn a_blob_is_asked_by_its_row_or_beside_the_other_wants_of_a_relay_that_reads_none() {
+    use crate::letters::wanting;
+    use crate::versions::VERSIONS;
+    use crate::wire::{Letter, Wants};
+    use crosspond_contract::{Carriage, Carrying, carriage_key, older};
+    let [first, .., newest] = VERSIONS else {
+        panic!("a format that carries Rows follows the first");
+    };
+    let carriage = Carriage {
+        link: HOME,
+        port: "crosspond/release".to_owned(),
+        blob: abi::BlobId::Sha256([3; 32]),
+        len: 5,
+        program: "release".to_owned(),
+        told: None,
+        state: Carrying::Open,
+    };
+    let blob = proven(vec![row(carriage_key(7), abi::encode(&carriage), 4)]);
+    let (by_row, unsaid) = wanting(newest, Wants::default(), vec![blob.clone()]);
+    assert_eq!(by_row, [Letter::Carries(vec![blob.clone()])]);
+    assert!(unsaid.is_empty());
+    let beside = Wants {
+        carriages: older::asking(&blob).unwrap(),
+        ..Wants::default()
+    };
+    assert_eq!(beside.carriages.len(), 1);
+    let mut value = abi::encode(&carriage);
+    value.push(1);
+    let grown = proven(vec![row(carriage_key(8), value, 5)]);
+    let (asked, unsaid) = wanting(first, Wants::default(), vec![grown, blob]);
+    assert_eq!(asked, [Letter::Wants(beside)]);
+    assert_eq!(unsaid.len(), 1);
+    assert_eq!(
+        wanting(first, Wants::default(), Vec::new()),
+        (Vec::new(), Vec::new())
+    );
+}
+
+#[test]
+fn an_end_no_one_dials_is_told_the_formats_the_other_knows_only_in_one_that_carries_them() {
+    use crate::letters::introducing;
+    use crate::versions::VERSIONS;
+    use crate::wire::Letter;
+    let [.., before, newest] = VERSIONS else {
+        panic!("a format that carries Knows follows the first");
+    };
+    let knows = Letter::Knows(VERSIONS.to_vec());
+    assert_eq!(introducing(newest), Some(knows));
+    assert_eq!(introducing(before), None);
+}
+
+#[test]
+fn a_link_carries_people_only_in_a_format_that_carries_their_row() {
+    use crate::letters::carries;
+    use crate::versions::VERSIONS;
+    use crate::wire::Letter;
+    use crosspond_contract::{Letters, people_key};
+    let people = row(people_key(HOME, 1), vec![0; 4], 1);
+    let letter = Letter::Land(Box::new(landing(vec![people])));
+    for version in VERSIONS {
+        let letters = Letters {
+            known: vec![*version],
+            met: Some(*version),
+        };
+        assert_eq!(letters.carries_rows(), carries(version, &letter));
+    }
+}
+
+#[test]
+fn where_the_other_end_stands_is_read_of_a_row_that_has_grown() {
+    use crate::owed::reported;
+    let mine = taken(3, 1, 9, None);
+    let mut value = abi::encode(&mine);
+    value.push(1);
+    let key = crosspond_contract::taken_key(HOME);
+    assert_eq!(reported(&proven(vec![row(key, value, 1)])), Some(mine));
+    assert_eq!(reported(&proven(Vec::new())), None);
+}
+
+#[test]
 fn speaks_none_is_answered_only_for_a_role_whose_spoken_row_is_absent() {
     use crate::letters::speaks_none;
     use crate::wire::Letter;
@@ -790,7 +952,7 @@ fn each_letter_format_grows_only_at_its_end_and_the_newest_is_the_wire() {
         );
         let breaking: Vec<_> = pack::protocol(&old, &new)
             .into_iter()
-            .filter(|difference| difference.change != Change::Appended)
+            .filter(|difference| !matches!(difference.change, Change::Appended | Change::Grown))
             .collect();
         assert!(
             breaking.is_empty(),
@@ -899,7 +1061,7 @@ fn two_ends_that_owe_each_other_nothing_stop_writing_their_standing() {
     panic!("two ends still write their standing after {letters} letters");
 }
 
-fn found_at(close: u64, row: Row, answers: &[Found]) -> (Found, Vec<Option<u64>>) {
+fn found_at(close: u64, row: Sought, answers: &[Found]) -> (Found, Vec<Option<u64>>) {
     let mut told = answers.iter().cloned();
     let mut before = Vec::new();
     let walked = ready(walk(vec![row], async |asked: Vec<Asked>| {
@@ -921,7 +1083,7 @@ fn found_at(close: u64, row: Row, answers: &[Found]) -> (Found, Vec<Option<u64>>
 
 #[test]
 fn a_row_is_paged_back_only_while_the_close_may_hold_it() {
-    let row = |since| Row::holding(vec![1], Vec::new()).since(since);
+    let row = |since| Sought::holding(vec![1], Vec::new()).since(since);
     let further = [Found::Before(2_048), Found::Before(1_024), written(7)];
     for held in [Some(9), Some(3), None] {
         let (found, before) = found_at(9, row(held), &further);
@@ -937,8 +1099,8 @@ fn a_row_is_paged_back_only_while_the_close_may_hold_it() {
 fn a_row_beside_others_is_paged_back_only_while_the_close_holds_one_of_them() {
     let paged = |sent: u64| {
         let mut pages = 0;
-        let packet = Row::newest(vec![1]).since(Some(sent));
-        let low = Row::newest(vec![2]).beside();
+        let packet = Sought::newest(vec![1]).since(Some(sent));
+        let low = Sought::newest(vec![2]).beside();
         let walked = ready(walk(vec![packet, low], async |asked: Vec<Asked>| {
             pages += 1;
             let rows = asked
@@ -962,7 +1124,7 @@ fn a_row_beside_others_is_paged_back_only_while_the_close_holds_one_of_them() {
 
 #[test]
 fn a_row_the_close_holds_at_another_value_is_not_the_one_asked() {
-    let changed = Row::holding(vec![1], vec![5]);
+    let changed = Sought::holding(vec![1], vec![5]);
     let (found, before) = found_at(9, changed, &[written(7)]);
     assert_eq!(found, Found::Absent);
     assert_eq!(before, [None]);

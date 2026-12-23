@@ -18,7 +18,7 @@ use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use contract::*;
 use halo_queue::claimed_owner;
 use identity_contract::{self as identity, AccountNumber};
-use serde_json::{Value, json};
+use serde_json::json;
 use std::collections::BTreeMap;
 use store::{Map, Set};
 
@@ -29,12 +29,12 @@ pub struct OwnersOffer {
 }
 
 pub const OFFERS: Map<Vec<u8>, OwnersOffer> = Map::new("offers/");
-pub const STOPPING: Set<u64> = Set::new("stopping/");
 pub const AT_ONCE_SAID: Map<Vec<u8>, OwnersAtOnce> = Map::new("at_once/");
 pub const WAITING: Set<(Vec<u8>, u64)> = Set::new("waiting/");
 pub const AHEAD: Set<(Vec<u8>, u64)> = Set::new("ahead/");
 pub const ROOMS: Set<(u64, Vec<u8>)> = Set::new("rooms/");
 pub const ROOM_OF: Map<Vec<u8>, u64> = Map::new("room_of/");
+pub const STOPS: Set<(Vec<u8>, u64, u64)> = Set::new("stops/");
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct OwnersAtOnce {
@@ -46,7 +46,6 @@ pub struct Compute;
 
 const OWN: &[Table] = &[
     OFFERS.table(),
-    STOPPING.table(),
     migrate::OFFERED.table(),
     migrate::UNREPORTED.table(),
     AT_ONCE_SAID.table(),
@@ -54,6 +53,8 @@ const OWN: &[Table] = &[
     ROOMS.table(),
     ROOM_OF.table(),
     AHEAD.table(),
+    migrate::STOPPING.table(),
+    STOPS.table(),
 ];
 
 impl Program for Compute {
@@ -149,6 +150,7 @@ impl Awaiting for Compute {
                         "a run keeps to an absolute files folder, like /shared/jobs/J-1-x/runs/r1, not {keep:?}"
                     )));
                 }
+                let read = Body::read(&body).map_err(invalid)?;
                 let run = Run {
                     account: asker(&ctx)?,
                     body,
@@ -156,7 +158,7 @@ impl Awaiting for Compute {
                     every,
                     keep,
                 };
-                let unheld = match toolchain_of(&run) {
+                let unheld = match read.toolchain {
                     Some(named) if !held_by_an_offer(&ctx, &named)? => Some(named),
                     _ => None,
                 };
@@ -173,9 +175,12 @@ impl Awaiting for Compute {
                     unclaimed: unclaimed.filter(|_| node.is_none()),
                 };
                 let id = halo_queue::queue(&ctx, queue, expiring).await?;
-                let line = format!("compute accepted run {id}");
-                let accepted = json!({ "line": line, "accepted": { "run": id } });
-                halo_queue::tell_queued(&ctx, id, event("note", &accepted.to_string()))?;
+                let note = Note {
+                    line: format!("compute accepted run {id}"),
+                    accepted: Some(Accepted { run: id }),
+                    ..Note::default()
+                };
+                halo_queue::tell_queued(&ctx, id, Told::Note(note).event())?;
                 handed_to(&ctx, id, &run, node).await
             }
             Op::Cancel { id } => cancel(&ctx, id).await,
@@ -205,7 +210,7 @@ impl Awaiting for Compute {
                 halo_queue::hear_lost(&ctx, &lost)
             }
             Op::Migrate { rows, limit } => {
-                let next = migrate::migrate(&ctx, rows, limit)?;
+                let next = migrate::migrate(&ctx, rows, limit).await?;
                 ctx.set_return_data(abi::encode(&next));
                 Ok(())
             }
@@ -214,6 +219,11 @@ impl Awaiting for Compute {
                 fill(&ctx, &node).await
             }
             Op::Fill { node } => fill(&ctx, &node).await,
+            Op::Stopped { id, assigned } => {
+                let node = ctx.env().signer()?;
+                STOPS.remove(&ctx, &(node, id, assigned));
+                Ok(())
+            }
         };
         acted?;
         freed(&ctx, held).await
@@ -251,7 +261,7 @@ fn expired(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
         return Ok(());
     };
     let run = run_of(&queued.ask)?;
-    waiting_line(goes_ahead(&run)).remove(ctx, &(Kind::of(&run).key(), id));
+    waiting_line(runs_ahead(&run)).remove(ctx, &(Kind::of(&run).key(), id));
     halo_queue::expire_saying(ctx, id, last_word)
 }
 
@@ -305,16 +315,8 @@ fn run_of(ask: &[u8]) -> Result<Run, Error> {
     abi::decode(ask).map_err(error_from)
 }
 
-fn body_of(run: &Run) -> Value {
-    serde_json::from_slice(&run.body).unwrap_or_default()
-}
-
-fn toolchain_of(run: &Run) -> Option<String> {
-    body_of(run)["toolchain"].as_str().map(str::to_owned)
-}
-
-fn goes_ahead(run: &Run) -> bool {
-    body_of(run)["ahead"].as_bool().unwrap_or_default()
+fn runs_ahead(run: &Run) -> bool {
+    goes_ahead(&run.body)
 }
 
 fn waiting_line(ahead: bool) -> Set<(Vec<u8>, u64)> {
@@ -340,7 +342,7 @@ impl Kind {
         Kind {
             account: run.account,
             labels: run.want.labels.clone(),
-            toolchain: toolchain_of(run),
+            toolchain: toolchain_of(&run.body),
         }
     }
 
@@ -470,7 +472,7 @@ async fn handed_to(ctx: &Ctx, id: u64, run: &Run, node: Option<Vec<u8>>) -> Resu
             seat(ctx, &node)
         }
         None => {
-            waiting_line(goes_ahead(run)).insert(ctx, &(Kind::of(run).key(), id));
+            waiting_line(runs_ahead(run)).insert(ctx, &(Kind::of(run).key(), id));
             Ok(())
         }
     }
@@ -590,12 +592,6 @@ fn held_by_an_offer(ctx: &QueryCtx, toolchain: &str) -> Result<bool, Error> {
 
 async fn requeue(ctx: &Ctx, id: u64, why: String) -> Result<(), Error> {
     let node = ctx.env().signer()?;
-    if STOPPING.has(ctx, &id) {
-        let cut = End::Cut(format!(
-            "run {id} was cancelled and its node lost it: {why}"
-        ));
-        return halo_queue::end_saying(ctx, id, 0, cut, last_word).await;
-    }
     let hex = abi::hex(&node);
     halo_queue::requeue(ctx, id, requeued(id, &hex, &why)).await?;
     hand_again(ctx, id).await
@@ -614,40 +610,46 @@ async fn lost(ctx: &Ctx, node: Vec<u8>, limit: u64) -> Result<LostRuns, Error> {
     let why = format!("node {hex} holds compute's placement no more");
     for Call { id, .. } in handed.items {
         halo_queue::untimed(ctx, id).await?;
-        if STOPPING.has(ctx, &id) {
-            let cut = format!("run {id} was cancelled and its node lost it: {why}");
-            halo_queue::cut_saying(ctx, id, cut, last_word).await?;
-            continue;
-        }
         halo_queue::put_back(ctx, id, requeued(id, &hex, &why)).await?;
         hand_again(ctx, id).await?;
     }
     seat(ctx, &node)?;
+    let stops = STOPS.range_of(ctx, &node, &page)?;
+    for stop in &stops.items {
+        STOPS.remove(ctx, stop);
+    }
     Ok(LostRuns::Back {
-        left: handed.next.is_some(),
+        left: handed.next.is_some() | stops.next.is_some(),
     })
 }
 
 fn requeued(id: u64, node: &str, why: &str) -> Vec<u8> {
-    let line = format!("run {id} was lost by node {node} ({why}) and is queued again");
-    let told = json!({
-        "line": line,
-        "requeued": { "run": id, "node": node, "why": why },
-    });
-    event("note", &told.to_string())
+    let note = Note {
+        line: format!("run {id} was lost by node {node} ({why}) and is queued again"),
+        requeued: Some(Requeued {
+            run: id,
+            node: node.to_owned(),
+            why: why.to_owned(),
+        }),
+        ..Note::default()
+    };
+    Told::Note(note).event()
 }
 
 fn state(ctx: &QueryCtx, id: u64) -> Result<Option<State>, Error> {
     if let Some(queued) = halo_queue::waiting(ctx, id)? {
         return Ok(Some(State::Queued(queued)));
     }
-    let stopping = STOPPING.has(ctx, &id);
     let timed = halo_queue::row(ctx, id)?.filter(|row| row.expiry != halo_queue::NO_EXPIRY);
     if let Some(row) = timed {
+        let stopping = false;
         return Ok(Some(State::Assigned { row, stopping }));
     }
     let handed = halo_queue::call_of(ctx, id)?;
-    Ok(handed.map(|call| State::Handed { call, stopping }))
+    Ok(handed.map(|call| State::Handed {
+        call,
+        stopping: false,
+    }))
 }
 
 fn theirs(ctx: &ExecCtx, id: u64, ask: &[u8], requester: &ProgramId) -> Result<(), Error> {
@@ -672,23 +674,30 @@ async fn cancel(ctx: &Ctx, id: u64) -> Result<(), Error> {
         None => Err(not_found(format!("no open run {id}"))),
         Some(State::Queued(queued)) => {
             theirs(ctx, id, &queued.ask, &queued.requester)?;
-            STOPPING.insert(ctx, &id);
             let run = run_of(&queued.ask)?;
-            waiting_line(goes_ahead(&run)).remove(ctx, &(Kind::of(&run).key(), id));
-            let reason = format!("run {id} was cancelled");
-            halo_queue::withdraw_saying(ctx, id, reason, last_word).await
+            waiting_line(runs_ahead(&run)).remove(ctx, &(Kind::of(&run).key(), id));
+            halo_queue::withdraw_saying(ctx, id, was_cancelled(id), cancelled_word).await
         }
         Some(State::Assigned { row, .. }) => {
             theirs(ctx, id, &row.ask, &row.requester)?;
-            STOPPING.insert(ctx, &id);
-            Ok(())
+            cancelled(ctx, id).await
         }
         Some(State::Handed { call, .. }) => {
             theirs(ctx, id, &call.ask, &call.requester)?;
-            STOPPING.insert(ctx, &id);
-            Ok(())
+            cancelled(ctx, id).await
         }
     }
+}
+
+fn was_cancelled(id: u64) -> String {
+    format!("run {id} was cancelled")
+}
+
+pub(crate) async fn cancelled(ctx: &Ctx, id: u64) -> Result<(), Error> {
+    if let Some(call) = halo_queue::call_of(ctx, id)? {
+        STOPS.insert(ctx, &(call.node, id, call.assigned));
+    }
+    halo_queue::cut_saying(ctx, id, was_cancelled(id), cancelled_word).await
 }
 
 fn segments(path: &str) -> Option<Vec<&str>> {
@@ -801,31 +810,17 @@ fn puts(files_kept: &[KeptFile]) -> Vec<files_contract::Change> {
     files_kept.iter().map(put).collect()
 }
 
-pub fn blob_json(id: &BlobId) -> Value {
-    match id {
-        BlobId::Sha256(digest) => json!({ "sha256": abi::hex(digest) }),
-        BlobId::Sha1(digest) => json!({ "sha1": abi::hex(digest) }),
-    }
-}
-
-pub fn word(outcome: Outcome) -> &'static str {
-    match outcome {
-        Outcome::Passed => "passed",
-        Outcome::Failed => "failed",
-        Outcome::Errored => "errored",
-        Outcome::Cancelled => "cancelled",
-    }
-}
-
-pub fn ended(id: u64, keep: &str, kept: &KeptFiles, committed: Result<BlobId, Error>) -> Value {
-    let (said, line, outcome) = match committed {
-        Ok(snapshot) => (
-            json!({ "path": keep, "snapshot": blob_json(&snapshot) }),
-            kept.line.clone(),
-            kept.outcome,
-        ),
+pub fn ended(id: u64, keep: &str, kept: &KeptFiles, committed: Result<BlobId, Error>) -> Ended {
+    let (at, line, outcome) = match committed {
+        Ok(snapshot) => {
+            let at = KeptAt {
+                path: keep.to_owned(),
+                snapshot: Id(snapshot),
+            };
+            (Some(at), kept.line.clone(), kept.outcome)
+        }
         Err(error) => (
-            Value::Null,
+            None,
             format!(
                 "{}; its log and out were not kept in {}: {}",
                 kept.line, keep, error.message
@@ -836,23 +831,21 @@ pub fn ended(id: u64, keep: &str, kept: &KeptFiles, committed: Result<BlobId, Er
             },
         ),
     };
-    let outputs: Vec<Value> = (kept.outputs.iter())
-        .map(|output| {
-            json!({ "path": output.path, "blob": blob_json(&output.blob), "size": output.size })
-        })
-        .collect();
-    json!({
-        "run": id,
-        "outcome": word(outcome),
-        "exit_code": kept.exit_code,
-        "line": format!("run {id} ended: {line}"),
-        "tail": kept.tail,
-        "kept": said,
-        "outputs": match outputs.is_empty() {
-            true => Value::Null,
-            false => Value::Array(outputs),
-        },
-    })
+    let put = |output: &Output| Put {
+        path: output.path.clone(),
+        blob: Id(output.blob),
+        size: output.size,
+    };
+    let outputs: Vec<Put> = kept.outputs.iter().map(put).collect();
+    Ended {
+        run: id,
+        outcome,
+        exit_code: kept.exit_code,
+        line: format!("run {id} ended: {line}"),
+        tail: Some(kept.tail.clone()),
+        kept: at,
+        outputs: (!outputs.is_empty()).then_some(outputs),
+    }
 }
 
 async fn keep(
@@ -873,35 +866,44 @@ async fn keep(
         (Err(_), Outcome::Passed) => Outcome::Errored,
         (_, outcome) => outcome,
     };
-    let data = event("ended", &ended(id, &run.keep, &kept, committed).to_string());
+    let data = Told::Ended(ended(id, &run.keep, &kept, committed)).event();
     let line = format!("run {id} ended: {}", kept.line);
     announce_end(ctx, id, Some(run.account), outcome, line);
     let at = events.max(halo_queue::stream_next(ctx, id)?);
     let said = Event { id, seq: at, data };
     halo_queue::events_saying(ctx, vec![said], expire, last_word).await?;
-    let end = End::Complete(stream_end());
+    let end = End::Complete(stream::end());
     halo_queue::end_saying(ctx, id, at + 1, end, last_word).await
 }
 
 fn last_word(ctx: &ExecCtx, id: u64, answer: &Result<Vec<u8>, Error>) -> Option<Vec<u8>> {
-    let cancelled = STOPPING.has(ctx, &id);
-    STOPPING.remove(ctx, &id);
-    let Err(why) = answer else {
-        return None;
-    };
-    let outcome = match cancelled {
-        true => Outcome::Cancelled,
-        false => Outcome::Errored,
-    };
-    let data = event("ended", &unanswered(id, outcome, why).to_string());
-    let asked_by = halo_queue::call_of(ctx, id)
-        .ok()
-        .flatten()
-        .and_then(|row| run_of(&row.ask).ok())
-        .map(|run| run.account);
+    said_last(ctx, id, Outcome::Errored, answer)
+}
+
+fn cancelled_word(ctx: &ExecCtx, id: u64, answer: &Result<Vec<u8>, Error>) -> Option<Vec<u8>> {
+    said_last(ctx, id, Outcome::Cancelled, answer)
+}
+
+fn said_last(
+    ctx: &ExecCtx,
+    id: u64,
+    outcome: Outcome,
+    answer: &Result<Vec<u8>, Error>,
+) -> Option<Vec<u8>> {
+    let why = answer.as_ref().err()?;
+    let data = Told::Ended(unanswered(id, outcome, why)).event();
     let line = format!("run {id} ended: {}", why.message);
-    announce_end(ctx, id, asked_by, outcome, line);
+    announce_end(ctx, id, asker_of(ctx, id), outcome, line);
     Some(data)
+}
+
+fn asker_of(ctx: &ExecCtx, id: u64) -> Option<AccountNumber> {
+    let ask = match state(ctx, id).ok()?? {
+        State::Queued(queued) => queued.ask,
+        State::Assigned { row, .. } => row.ask,
+        State::Handed { call, .. } => call.ask,
+    };
+    run_of(&ask).ok().map(|run| run.account)
 }
 
 fn announce_end(
@@ -918,7 +920,7 @@ fn announce_end(
     let Some(address) = ducklink::path(&ctx.env().program, &["run", &run]) else {
         return;
     };
-    let said = json!({ "run": id, "outcome": word(outcome) });
+    let said = json!({ "run": id, "outcome": outcome });
     let announced = subscriptions_contract::Announced {
         addresses: vec![address],
         kind: "ended".to_owned(),
@@ -928,22 +930,22 @@ fn announce_end(
         asks: matches!(outcome, Outcome::Failed | Outcome::Errored),
         closed: true,
         related: Vec::new(),
-        event: event("ended", &said.to_string()),
+        event: stream::event(stream::ENDED, &said.to_string()),
     };
     let announce = subscriptions_contract::Op::Announce(announced);
     ctx.emit(subscriptions, &announce, ::program::Reply::Wanted);
 }
 
-pub fn unanswered(id: u64, outcome: Outcome, why: &Error) -> Value {
-    json!({
-        "run": id,
-        "outcome": word(outcome),
-        "exit_code": Value::Null,
-        "line": format!("run {id} ended: {}", why.message),
-        "tail": Value::Null,
-        "kept": Value::Null,
-        "outputs": Value::Null,
-    })
+pub fn unanswered(id: u64, outcome: Outcome, why: &Error) -> Ended {
+    Ended {
+        run: id,
+        outcome,
+        exit_code: None,
+        line: format!("run {id} ended: {}", why.message),
+        tail: None,
+        kept: None,
+        outputs: None,
+    }
 }
 
 pub fn describe(op: &Op) -> describe::Description {
@@ -1007,6 +1009,7 @@ pub fn describe(op: &Op) -> describe::Description {
             "Hear from halo each node that stops running compute".to_owned(),
             Vec::new(),
         ),
+        Op::Stopped { id, .. } => run(format!("Say run {id} is stopped on its node"), *id),
         Op::Lost { node, limit } => (
             format!("Queue again up to {limit} runs of node {}", abi::hex(node)),
             vec![field("limit", Value::count(*limit))],

@@ -270,8 +270,8 @@ impl QueryCtx {
         }
     }
 
-    /// `program`'s state root as of the last committed block; `None` for a
-    /// program the chain does not run (and always natively).
+    /// `program`'s state root as of the last committed block; `None` for a program the chain
+    /// does not run. A mock answers a zero root for each program it seats.
     pub fn root(&self, program: impl Into<ProgramId>) -> Option<Root> {
         match self.host(ask!(HostOp::Root(program.into()))) {
             HostReply::Root(root) => root,

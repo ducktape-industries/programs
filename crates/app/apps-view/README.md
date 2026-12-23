@@ -186,8 +186,8 @@ ever among these.
 
 A change the reader scheduled goes back by the reader, the rest by the vote. Where one vote is not
 enough, each app shows how many validators voted to take it back, and their Apps pages vote for the
-same cancel. valset withdraws no vote, so the pane says that votes already cast for an update can
-still pass until its time.
+same cancel. A cancel takes back none of the votes cast for an update (valset's `Unvote` takes back
+only its signer's own), so the pane says that they can still pass until its time.
 
 One press sends one frame: the reader's own cancels, which go at once; then those this vote is only
 counted for; then those it passes. The app whose pane it is goes last in each frame, and where the
@@ -197,7 +197,7 @@ and one set can take more than one press.
 
 Take back cancels changes to what runs, and nothing else. What the update's votes allowed on a node
 stays allowed to the app, on the code it keeps, and such a vote still being counted can still pass,
-since valset withdraws none. The next update needs it anyway; the validators' vote can narrow halo's
+since a cancel takes back no vote. The next update needs it anyway; the validators' vote can narrow halo's
 row before.
 
 Votes for a block that has passed count for nothing, so the page reads the network again as each
@@ -272,6 +272,11 @@ what is missing, halo's `Grants` and `Optional`:
   Allow, which sends the votes (`nodes.rs`). It is there for a network that updated before its page
   knew this, for one whose release channel set the code, and for votes still being counted when the
   code landed.
+
+Nobody can agree to what is not said to them, so where the code asks for a grant this page is too old
+to name, the page sends no vote for that app, whichever of the three codes it is, and says so where
+the button would stand (`Row::votes`, `Row::unnamed`). The app is added or updated all the same, and
+stands under "Not allowed yet" until a newer page allows it.
 
 The lanes that part of an app answers on need no vote: its code opens them itself once a node runs it
 (`halo_contract::placed_opens`).

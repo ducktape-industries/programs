@@ -5,16 +5,17 @@ use std::collections::{BTreeMap, BTreeSet};
 use ::program::{Error, QueryCtx, invalid, unexpected_reply, wrong_state};
 
 use crate::state::{
-    CARDS, CARRIAGES, CLAIMS, DOOR, GENESIS, HALOS, HEARD, HEARING, HOLDER, HOME, LINKED, LINKS,
-    LOWS, LinkRow, OFFERED, OFFERS, OUTBOX, PEER_READS, PERIODS, PORTS, RECEIPTS, RECORDING,
-    RECORDS, RELAYS, SINCE, SPOKEN, STATUSES, STUCK, TO, UNCLAIMED, UNRECORDED, UNSPOKEN,
-    UNWRITTEN, WAITING,
+    AWAITED, CARDS, CARRIAGES, CLAIMS, DOOR, GENESIS, HALOS, HEARD, HEARING, HOLDER, HOME, LINKED,
+    LINKS, LOWS, LinkRow, OFFERED, OFFERS, OUTBOX, PEER_READS, PEOPLE, PERIODS, PORTS, RECEIPTS,
+    RECORDING, RECORDS, RELAYS, SINCE, SPOKEN, STATUSES, STUCK, TO, UNCLAIMED, UNRECORDED,
+    UNSPOKEN, UNWRITTEN,
 };
 use crate::{
-    AccountNumber, Anchor, Cards, Carriage, Door, Genesis, Hears, Holder, HomeCard, Link, LinkId,
+    AccountNumber, Anchor, Cards, Carriage, Crossing, Door, Genesis, Hears, Holder, Link, LinkId,
     MAX_PAGE, NetworkId, Packet, Receipt, Relay, Status, TrustPeriod, Version, Way,
 };
 use abi::BlobId;
+use abi::open::Open;
 
 pub type Relays = (Vec<(LinkId, Vec<Relay>)>, Option<LinkId>);
 pub type Links = (Vec<LinkId>, Option<LinkId>);
@@ -241,7 +242,12 @@ pub(crate) fn peer_reads(ctx: &QueryCtx, link: LinkId) -> Result<Option<u8>, Err
 }
 
 pub(crate) fn cards(ctx: &QueryCtx, to: LinkId, seq: u64) -> Result<Option<Cards>, Error> {
-    CARDS.get(ctx, &(to, seq))
+    let key = (to, seq);
+    let people = PEOPLE.get(ctx, &key)?.map(crate::rows::cards);
+    match people {
+        Some(cards) => Ok(Some(cards)),
+        None => CARDS.get(ctx, &key),
+    }
 }
 
 pub(crate) fn waiting(
@@ -251,15 +257,17 @@ pub(crate) fn waiting(
     limit: Option<u32>,
 ) -> Result<Waits, Error> {
     let limit = page(limit);
-    let mut scan = WAITING.prefix_of(&link);
+    let mut scan = AWAITED.prefix_of(&link);
     if let Some(after) = after {
-        scan = scan.after(WAITING.key(&(link, after)));
+        scan = scan.after(AWAITED.key(&(link, after)));
     }
-    let rows = WAITING.scan(ctx, scan.limit(limit + 1))?;
+    let rows = AWAITED.scan(ctx, scan.limit(limit + 1))?;
     Ok(waits(rows, limit))
 }
 
-pub(crate) fn waits(mut rows: Vec<((LinkId, AccountNumber), HomeCard)>, limit: u64) -> Waits {
+pub(crate) type Awaited = ((LinkId, AccountNumber), Open<Crossing>);
+
+pub(crate) fn waits(mut rows: Vec<Awaited>, limit: u64) -> Waits {
     let more = rows.len() as u64 > limit;
     rows.truncate(usize::try_from(limit).unwrap_or(usize::MAX));
     let next = more
@@ -267,7 +275,7 @@ pub(crate) fn waits(mut rows: Vec<((LinkId, AccountNumber), HomeCard)>, limit: u
         .flatten();
     let waiting = rows
         .into_iter()
-        .filter_map(|((_, account), card)| card.avatar.map(|avatar| (account, avatar)))
+        .filter_map(|((_, account), card)| Some((account, card.read()?.avatar?)))
         .collect();
     (waiting, next)
 }

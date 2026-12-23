@@ -153,7 +153,7 @@ guide-check:
 	@tools/guide-check.py
 
 ## builds every program's code into $(WASM_OUT)/<name>.wasm and its describe
-## module (the `alloc`/`describe` exports over its `describe` fn, no imports) into
+## module (the `alloc`, `tell` and `describe` exports over its `describe` fn, no imports) into
 ## $(WASM_OUT)/<name>.describe.wasm, the same module over `warning` for a program that
 ## holds a warning/ crate into $(WASM_OUT)/<name>.warning.wasm, both ABI-checked, and the
 ## founding procedure (crates/sdk/founding-procedure) into $(WASM_OUT)/founding_procedure.wasm, which a

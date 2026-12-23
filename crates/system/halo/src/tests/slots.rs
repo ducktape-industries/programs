@@ -10,7 +10,7 @@ use super::{
 };
 use crate::{
     Capability, Grants, Halo, Hosting, Migrated, Moved, Op, PROGRAM, Placement, PlacementId,
-    ProgramPlacers, Query, Reply, Terms,
+    ProgramPlacers, Query, Removed, Reply, Terms,
 };
 
 const DEPLOYER: u8 = 30;
@@ -76,12 +76,24 @@ fn attach(chain: &MockChain, by: u8, node: u8, attached: bool) -> Result<(), Err
     chain.submit(as_key(by), PROGRAM, &op).map(drop)
 }
 
-fn allow(chain: &MockChain, by: u8, node: u8, grants: Vec<Capability>) -> Result<(), Error> {
+fn took(chain: &MockChain, by: u8, op: &Op) -> Result<Removed, Error> {
+    let answer = chain.submit(as_key(by), PROGRAM, op)?;
+    Ok(abi::decode(&answer).unwrap())
+}
+
+fn all_of(slots: &[PlacementId]) -> Removed {
+    Removed {
+        slots: slots.to_vec(),
+        more: false,
+    }
+}
+
+fn allow(chain: &MockChain, by: u8, node: u8, grants: Vec<Capability>) -> Result<Removed, Error> {
     let op = Op::Allow {
         node: key(node),
         grants,
     };
-    chain.submit(as_key(by), PROGRAM, &op).map(drop)
+    took(chain, by, &op)
 }
 
 fn place(chain: &MockChain, by: u8, node: u8, program: &str) -> Result<(), Error> {
@@ -449,7 +461,8 @@ fn a_node_takes_only_what_its_owner_allows_within_its_computer_and_its_owner_nar
     assert!(placement(&chain, 1).is_some());
     describe(&chain, 20, Capability::ALL.to_vec()).unwrap();
     assert!(placement(&chain, 0).is_some());
-    allow(&chain, OPERATOR_KEY, 20, vec![Capability::Process]).unwrap();
+    let taken = allow(&chain, OPERATOR_KEY, 20, vec![Capability::Process]).unwrap();
+    assert_eq!(taken, all_of(&[0, 1]));
     assert_eq!(placements_on(&chain, 20, None, 10), (vec![], None));
 }
 
@@ -549,29 +562,43 @@ fn on_an_attached_node_the_placers_rule_a_slots_terms_and_a_second_place_keeps_i
 }
 
 #[test]
-fn migrate_takes_listen_out_of_what_a_computer_told_it_accepts_a_page_at_a_time() {
+fn a_grant_a_later_halo_names_is_kept_and_answered_by_its_byte() {
     let chain = placed();
     registered(&chain, 20);
-    registered(&chain, 21);
+    let told = vec![Capability::Http, Capability::Other(200)];
+    describe(&chain, 20, told.clone()).unwrap();
+    assert_eq!(machine(&chain, 20), Some(told));
+}
+
+#[test]
+fn a_node_is_told_its_rows_as_they_were_written_past_what_this_build_reads() {
+    let chain = placed();
+    registered(&chain, 20);
+    place(&chain, DEPLOYER, 20, "compute").unwrap();
     let store = chain.host(PROGRAM);
-    store
+    let key = (key(20), 0u64);
+    let grown = store
         .attempt(|| {
             let ctx = store.exec(MockHost::env(PROGRAM));
-            let written = crate::placements::ACCEPTS_AS_WRITTEN;
-            written.put(&ctx, &key(20), &vec![0, 4, 7]);
-            written.put(&ctx, &key(21), &vec![7, 2]);
-            Ok::<(), Error>(())
+            let row = crate::placements::SLOTS.key(&key);
+            let mut grown = ctx.get(&row).unwrap();
+            grown.extend_from_slice(b"later");
+            ctx.set(row, grown.clone());
+            Ok::<Vec<u8>, Error>(grown)
         })
         .unwrap();
-    let migrate = Op::Migrate { limit: 1 };
-    for _ in 0..3 {
-        chain.submit(as_key(OUTSIDER), PROGRAM, &migrate).unwrap();
-    }
-    assert_eq!(
-        machine(&chain, 20),
-        Some(vec![Capability::Http, Capability::Submit])
-    );
-    assert_eq!(machine(&chain, 21), Some(vec![Capability::Process]));
+    let asked = halo::Read::Held {
+        node: key.0,
+        after: None,
+        limit: None,
+    };
+    let halo::Answer::Held { slots, next } = read(&chain, asked) else {
+        panic!("halo answered no held slots");
+    };
+    assert_eq!(next, None);
+    assert_eq!(slots.len(), 1);
+    assert_eq!(slots[0].slot.bytes(), grown);
+    assert_eq!(slots[0].slot.read().unwrap().program, "compute");
 }
 
 #[test]
@@ -627,7 +654,7 @@ fn a_leaving_node_takes_its_slots_terms_and_rulings_with_it_and_a_claim_keeps_th
         ],
     )
     .unwrap();
-    chain.submit(as_key(20), PROGRAM, &Op::Leave).unwrap();
+    assert_eq!(took(&chain, 20, &Op::Leave).unwrap(), all_of(&[0, 1]));
     assert_eq!(listed(&chain, 20), None);
     assert_eq!((placement(&chain, 0), placement(&chain, 1)), (None, None));
     assert_eq!(terms(&chain, 1), None);
@@ -653,9 +680,8 @@ fn its_owner_or_the_vote_unlist_a_node_with_its_slots_and_no_one_else_does() {
         assert_eq!(refused.code, code::UNAUTHORIZED);
     }
     assert_eq!(placements_on(&chain, 20, None, 10).0.len(), 2);
-    chain
-        .submit(as_key(OPERATOR_KEY), PROGRAM, &unlist(20))
-        .unwrap();
+    let unlisted = took(&chain, OPERATOR_KEY, &unlist(20)).unwrap();
+    assert_eq!(unlisted, all_of(&[0, 1]));
     assert_eq!(listed(&chain, 20), None);
     assert_eq!((placement(&chain, 0), placement(&chain, 1)), (None, None));
     assert_eq!(terms(&chain, 1), None);
@@ -1199,7 +1225,9 @@ fn a_program_that_named_its_op_hears_each_node_that_stops_running_it_whichever_o
             let unlist = Op::Unlist { node: key(20) };
             enacted(chain, &unlist).map(drop).unwrap();
         },
-        |chain| allow(chain, OPERATOR_KEY, 20, vec![Capability::Http]).unwrap(),
+        |chain| {
+            allow(chain, OPERATOR_KEY, 20, vec![Capability::Http]).unwrap();
+        },
     ];
     for taken in takes {
         let (chain, once) = hosting_a_hearer();

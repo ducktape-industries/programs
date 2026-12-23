@@ -211,7 +211,7 @@ fn received<M: BorshDeserialize>(item: LiveItem) -> Result<Received<M>, Error> {
         } => Received::Object {
             group,
             object,
-            value: borsh::from_slice(&body).map_err(|error| malformed(error.to_string()))?,
+            value: M::deserialize(&mut &body[..]).map_err(|error| malformed(error.to_string()))?,
         },
         LiveItem::GroupEnd { group, complete } => Received::GroupEnd { group, complete },
     })

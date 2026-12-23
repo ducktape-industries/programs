@@ -163,8 +163,11 @@ pub(crate) fn river() -> Query {
     Query::River { page: first_page() }
 }
 
-pub(crate) fn lines() -> Query {
-    Query::Lines { page: first_page() }
+pub(crate) fn candidates() -> Query {
+    Query::Candidates {
+        skip: Some(vec![crate::Status::Done, crate::Status::Cancelled]),
+        page: first_page(),
+    }
 }
 
 pub(crate) fn link_previews() -> Query {

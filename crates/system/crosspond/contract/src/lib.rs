@@ -1,5 +1,7 @@
 //! The crosspond program's interface: packets, their proofs and settlement, links, relays and doors,
 //! the ops and queries, and the room a relay frame keeps for its envelopes.
+pub mod older;
+pub mod rows;
 pub mod tools;
 
 pub use ::program::crosspond::{PROTOCOL_ROLES, Version, is_protocol_role};
@@ -12,19 +14,22 @@ pub use abi::prove::{CertificateKind, Header, LONGEST_OP_PROOF, StateProof};
 pub use abi::role::halo::{Coordinator, Coordinators};
 use abi::{BLOCK_BYTES, BlobId, Refusal};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-pub use identity_contract::{AccountNumber, HomeCard};
+pub use identity_contract::{AccountNumber, Crossing, HomeCard};
+pub use rows::{BEFORE_ROWS, People, Place, ROW_FIELDS, ROWS_HEAD, Row, Rows, people_key};
 use std::collections::BTreeMap;
 
-pub const DELIVER_HEAD: usize =
-    BORSH_TAG + BORSH_U64 + BORSH_U64 + BORSH_TAG + BORSH_TAG + BORSH_LENGTH;
 pub const PROVEN_FIELDS: usize = BORSH_U64 + BORSH_LENGTH;
-pub const DELIVER_FIELDS: usize = DELIVER_HEAD + PROVEN_FIELDS;
+pub const DELIVER_FIELDS: usize = ROWS_HEAD + ROW_FIELDS;
 
 pub const RELAY_FRAME_ROOM: usize =
     BLOCK_ENVELOPE + FRAME_ENVELOPE + PROGRAM_ID + DELIVER_FIELDS + LONGEST_OP_PROOF;
 
 pub fn max_packet(network: &str) -> usize {
     BLOCK_BYTES.saturating_sub(RELAY_FRAME_ROOM.saturating_add(network.len()))
+}
+
+pub fn max_landing(network: &str) -> usize {
+    max_packet(network).saturating_add(DELIVER_FIELDS + LONGEST_OP_PROOF)
 }
 
 pub fn commitment_key(link: LinkId, seq: u64) -> Vec<u8> {
@@ -116,9 +121,8 @@ pub fn cards_key(link: LinkId, seq: u64) -> Vec<u8> {
 
 pub fn cards_room(network: &str, packet: usize) -> usize {
     let carded = packet
-        .saturating_add(PROVEN_FIELDS)
-        .saturating_add(LONGEST_OP_PROOF)
-        .saturating_add(BORSH_LENGTH);
+        .saturating_add(ROW_FIELDS)
+        .saturating_add(LONGEST_OP_PROOF);
     max_packet(network).saturating_sub(carded)
 }
 
@@ -621,6 +625,15 @@ pub enum Op {
         letter: [u8; 32],
         stood: Option<Stood>,
     } = 57,
+    Rows {
+        link: LinkId,
+        rows: Rows,
+    } = 58,
+    ServeRows {
+        link: LinkId,
+        fetcher: Vec<u8>,
+        rows: Rows,
+    } = 59,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]

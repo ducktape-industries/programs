@@ -3,7 +3,8 @@
 //! pressed on, and the width sweep at 360, 390 and 430.
 use super::voting::{sheet_view, submitted};
 use super::*;
-use valset::{Motion, Op, Pending, Voted};
+use abi::open::Open;
+use valset::{Motion, Op, Voted, Waiting};
 use view::methods::Submit;
 use view::testing;
 
@@ -14,10 +15,10 @@ fn phone(cx: &mut TestAppContext) {
 }
 
 fn voter() -> TestAppContext {
-    let waiting = Pending {
-        motion: Motion::Promote {
+    let waiting = Waiting {
+        motion: Open::of(&Motion::Promote {
             key: RESIDENT.to_vec(),
-        },
+        }),
         voters: vec![OTHER.to_vec()],
     };
     let (mut cx, _) = sheet_view(&THIS, 2, vec![waiting], Vec::new());

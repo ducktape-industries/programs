@@ -1,27 +1,34 @@
-//! `schema-diff [--decoded | --sent | --met] OLD NEW`: how NEW's interface differs from OLD's, whole, or
-//! as a caller built against OLD reads (--decoded) or sends (--sent) it; --met: each request of OLD that
-//! NEW reads or answers otherwise. Exits 1 when NEW reads an old byte otherwise, 2 on an error.
+//! `schema-diff [--decoded | --sent | --met] OLD NEW`: how NEW's interface differs from OLD's, whole, or as a caller built against
+//! OLD reads (--decoded) or sends (--sent) it; --met: each request of OLD that NEW reads or answers otherwise. `--delivered HANDS
+//! TAKES`: whether a protocol role's program reads what a crosspond hands it. Exits 1 when it reads otherwise, 2 on an error.
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use pack::{Change, Interface};
+use borsh::schema::BorshSchemaContainer;
+use pack::{Change, Difference, Interface};
+
+type Walked =
+    fn(&BorshSchemaContainer, &BorshSchemaContainer) -> Result<Vec<Difference>, &'static str>;
+
+type Compared = fn(&Path, &Path) -> pack::Result<bool>;
 
 fn main() -> ExitCode {
     let args: Vec<PathBuf> = std::env::args_os().skip(1).map(PathBuf::from).collect();
-    let (walked, paths) = match args.split_first() {
-        Some((flag, rest)) if flag.as_os_str() == "--decoded" => (Walked::Decoded, rest),
-        Some((flag, rest)) if flag.as_os_str() == "--sent" => (Walked::Sent, rest),
-        Some((flag, rest)) if flag.as_os_str() == "--met" => (Walked::Met, rest),
-        _ => (Walked::Whole, args.as_slice()),
+    let (compared, paths): (Compared, _) = match args.split_first() {
+        Some((flag, rest)) if flag.as_os_str() == "--decoded" => (decoded, rest),
+        Some((flag, rest)) if flag.as_os_str() == "--sent" => (sent, rest),
+        Some((flag, rest)) if flag.as_os_str() == "--met" => (met, rest),
+        Some((flag, rest)) if flag.as_os_str() == "--delivered" => (delivered, rest),
+        _ => (whole, args.as_slice()),
     };
     let [old, new] = paths else {
         eprintln!(
-            "usage: schema-diff [--decoded | --sent | --met] OLD NEW (each a program's .wasm or a .schema file)"
+            "usage: schema-diff [--decoded | --sent | --met | --delivered] OLD NEW (each a program's .wasm or what schemas wrote of it)"
         );
         return ExitCode::from(2);
     };
-    match compare(old, new, walked) {
+    match compared(old, new) {
         Ok(breaks) => ExitCode::from(u8::from(breaks)),
         Err(error) => {
             eprintln!("schema-diff: {error}");
@@ -30,14 +37,55 @@ fn main() -> ExitCode {
     }
 }
 
-enum Walked {
-    Whole,
-    Decoded,
-    Sent,
-    Met,
+fn whole(old: &Path, new: &Path) -> pack::Result<bool> {
+    compare(old, new, pack::differences)
 }
 
-fn compare(old: &Path, new: &Path, walked: Walked) -> pack::Result<bool> {
+fn decoded(old: &Path, new: &Path) -> pack::Result<bool> {
+    compare(old, new, pack::decoded)
+}
+
+fn sent(old: &Path, new: &Path) -> pack::Result<bool> {
+    compare(old, new, pack::sent)
+}
+
+fn delivered(hands: &Path, takes: &Path) -> pack::Result<bool> {
+    let read = |path: &Path| -> pack::Result<_> {
+        let bytes = std::fs::read(path).map_err(|error| format!("{}: {error}", path.display()))?;
+        pack::delivered(&bytes).map_err(|error| format!("{}: {error}", path.display()).into())
+    };
+    let (handed, taken) = (read(hands)?, read(takes)?);
+    println!("hands: {}", hands.display());
+    println!("takes: {}", takes.display());
+    if handed.is_none() {
+        println!("! delivered: the code that hands a delivery records no shape of it");
+    }
+    if taken.is_none() {
+        println!("! delivered: the code that takes a delivery records no shape of it");
+    }
+    let (Some(handed), Some(taken)) = (handed, taken) else {
+        return Ok(true);
+    };
+    let found = pack::deliveries(&handed, &taken);
+    for difference in &found {
+        println!("{difference}");
+    }
+    Ok(found
+        .iter()
+        .any(|difference| difference.change == Change::Breaking))
+}
+
+fn met(old: &Path, new: &Path) -> pack::Result<bool> {
+    let (was, is) = both(old, new)?;
+    let met = pack::met(&was.schema, &is.schema, &is.answers)?;
+    for (request, difference) in &met {
+        println!("met {request}: {difference}");
+    }
+    println!("{} requests meet a difference", met.len());
+    Ok(false)
+}
+
+fn both(old: &Path, new: &Path) -> pack::Result<(Interface, Interface)> {
     let read = |path: &Path| -> pack::Result<Interface> {
         let bytes = std::fs::read(path).map_err(|error| format!("{}: {error}", path.display()))?;
         pack::interface(&bytes).map_err(|error| format!("{}: {error}", path.display()).into())
@@ -45,19 +93,12 @@ fn compare(old: &Path, new: &Path, walked: Walked) -> pack::Result<bool> {
     let (was, is) = (read(old)?, read(new)?);
     println!("old: {} ({})", old.display(), built(&was));
     println!("new: {} ({})", new.display(), built(&is));
-    if let Walked::Met = walked {
-        let met = pack::met(&was.schema, &is.schema, &is.answers)?;
-        for (request, difference) in &met {
-            println!("met {request}: {difference}");
-        }
-        println!("{} requests meet a difference", met.len());
-        return Ok(false);
-    }
-    let found = match walked {
-        Walked::Whole | Walked::Met => pack::differences(&was.schema, &is.schema)?,
-        Walked::Decoded => pack::decoded(&was.schema, &is.schema)?,
-        Walked::Sent => pack::sent(&was.schema, &is.schema)?,
-    };
+    Ok((was, is))
+}
+
+fn compare(old: &Path, new: &Path, walked: Walked) -> pack::Result<bool> {
+    let (was, is) = both(old, new)?;
+    let found = walked(&was.schema, &is.schema)?;
     for difference in &found {
         println!("{difference}");
     }

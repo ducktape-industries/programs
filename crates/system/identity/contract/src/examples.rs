@@ -3,7 +3,8 @@
 use ::program::Scheme;
 
 use crate::{
-    Being, Consent, DeviceKind, HomeCard, Op, Ownership, PageRequest, Query, Reference, Script,
+    Being, Consent, Crossing, DeviceKind, HomeCard, Op, Ownership, PageRequest, Query, Reference,
+    Script,
 };
 
 fn key() -> Vec<u8> {
@@ -314,6 +315,27 @@ pub(crate) fn foreign_card() -> Op {
             being: Being::Person,
         },
     }
+}
+
+pub(crate) fn crossed() -> Op {
+    let Op::ForeignCard {
+        link,
+        account,
+        card,
+    } = foreign_card()
+    else {
+        unreachable!("foreign_card is a ForeignCard")
+    };
+    Op::Crossed {
+        link,
+        account,
+        card: Crossing::from(card).into(),
+        pictured: false,
+    }
+}
+
+pub(crate) fn crossing() -> Query {
+    Query::Crossing { number: 18 }
 }
 
 pub(crate) fn node_account() -> Op {

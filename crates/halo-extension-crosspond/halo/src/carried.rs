@@ -8,7 +8,7 @@ use crosspond_contract::{Asking, LinkId, Op, Query, Reply, Version, is_protocol_
 use program::{Ctx, Error};
 
 use crate::hosted;
-use crate::relay::{Row, prove};
+use crate::relay::{Sought, prove};
 use crate::wire::{Speech, Stream, Told};
 
 pub(crate) async fn speak(ctx: &Ctx) -> Result<(), Error> {
@@ -75,7 +75,7 @@ pub(crate) async fn spoken(ctx: &Ctx, role: &str) -> Result<Told, Error> {
     let Some(versions) = placed::spoken(ctx, &hosted::crosspond(ctx)?, role)? else {
         return Ok(Told::Spoken(None));
     };
-    let row = Row::holding(spoken_key(role), abi::encode(&versions));
+    let row = Sought::holding(spoken_key(role), abi::encode(&versions));
     let mut proof = prove(ctx, vec![row]).await?;
     let Some(Found::Written { proof: written, .. }) = proof.found.pop() else {
         return Ok(Told::Spoken(None));

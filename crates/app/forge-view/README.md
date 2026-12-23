@@ -46,8 +46,16 @@ comment anchors remain separate from the document body.
   the change (none for a new one), a new repository under its account; opening
   one takes up what was left there. A draft goes when its op is applied, less
   what was written since it was sent; refused, it stays with its words. Cancel
-  drops one that is not out, and only puts by one that is. A refusal whose
-  screen is not drawn is said in the notice (`Forge::draws`).
+  drops one that is not out, and only puts by one that is. An edit of a change
+  that someone else edited since it began says so before it is saved
+  (`Forge::has_change_moved`). A refusal whose
+  screen is not drawn is said in the notice (`Forge::draws`). A form, a review, a
+  reply and an edited file are kept in the device's store as they are written, a
+  record each (`view::unsent`), so they are there again in any pane and after the
+  app was closed, and gone once sent or thrown away; what is only picked (a new
+  repository's name, a verdict, the settings) is not. One that went out and was
+  not answered in the pane showing it says so and is sent again by its button
+  alone, since it may have landed.
 - `sync.rs` and `queries.rs`: reads are a cache keyed by the query itself; `sync`
   asks what the screen needs and drops what it left.
 - `navigate.rs`, `actions.rs`, `review.rs`, `tree.rs`: what an event changes.
@@ -74,10 +82,10 @@ comment anchors remain separate from the document body.
   edit began at, with a change opened into the browsed one, or straight onto
   the browsed branch while the file there is still the blob the edit began
   from. A branch that moved refuses, and the dialog then offers a new branch;
-  any other refusal shows forge's reason. One edit at a time, on the ref it
-  began on: its tab stays open and Edit elsewhere waits until it is committed
-  or cancelled. Binary and oversize files have no Edit. Its time is the
-  node's (`chain.status`).
+  any other refusal shows forge's reason. Each file edited stands by itself
+  (`Editor::edits`), under its account, repository and the ref it began on: its
+  tab stays open until it is committed or cancelled. Binary and oversize files
+  have no Edit. Its time is the node's (`chain.status`).
 - What the reader may do: `may_write` (connected, with an account); for an item
   ownership has on record, its policy's answer (`may_change_repo` for merge and
   closing another's change, `may_configure` for the settings, by the settings'

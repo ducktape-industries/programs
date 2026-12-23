@@ -85,6 +85,17 @@
       }
     ],
     [
+      "(u64, Open<Crossing>)",
+      {
+        "tuple": {
+          "elements": [
+            "u64",
+            "Open<Crossing>"
+          ]
+        }
+      }
+    ],
+    [
       "(u64, Taken)",
       {
         "tuple": {
@@ -571,6 +582,33 @@
               [
                 "list",
                 "Vec<Coordinator>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Crossing",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "name",
+                "String"
+              ],
+              [
+                "avatar",
+                "Option<BlobId>"
+              ],
+              [
+                "updated_at",
+                "u64"
+              ],
+              [
+                "nature",
+                "Open<Nature>"
               ]
             ]
           }
@@ -1067,6 +1105,82 @@
       }
     ],
     [
+      "Nature",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Person",
+              "Nature__Person"
+            ],
+            [
+              1,
+              "Agent",
+              "Nature__Agent"
+            ],
+            [
+              2,
+              "Program",
+              "Nature__Program"
+            ],
+            [
+              3,
+              "Node",
+              "Nature__Node"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Nature__Agent",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "standing",
+                "Standing"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Nature__Node",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "standing",
+                "Standing"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Nature__Person",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Nature__Program",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "Op",
       {
         "enum": {
@@ -1351,6 +1465,16 @@
               57,
               "Wrote",
               "Op__Wrote"
+            ],
+            [
+              58,
+              "Rows",
+              "Op__Rows"
+            ],
+            [
+              59,
+              "ServeRows",
+              "Op__ServeRows"
             ]
           ]
         }
@@ -2219,6 +2343,25 @@
       }
     ],
     [
+      "Op__Rows",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "link",
+                "u64"
+              ],
+              [
+                "rows",
+                "Rows"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__Said",
       {
         "struct": {
@@ -2359,6 +2502,29 @@
               [
                 "asking",
                 "Asking"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__ServeRows",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "link",
+                "u64"
+              ],
+              [
+                "fetcher",
+                "Vec<u8>"
+              ],
+              [
+                "rows",
+                "Rows"
               ]
             ]
           }
@@ -2606,6 +2772,32 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Open<Crossing>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<Nature>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
         }
       }
     ],
@@ -4718,6 +4910,52 @@
       }
     ],
     [
+      "Row",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "key",
+                "Vec<u8>"
+              ],
+              [
+                "value",
+                "Vec<u8>"
+              ],
+              [
+                "proof",
+                "StateProof"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Rows",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "header",
+                "Option<Header>"
+              ],
+              [
+                "rows",
+                "Vec<Row>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Settled",
       {
         "struct": {
@@ -5288,8 +5526,12 @@
                 "Vec<(u64, HomeCard)>"
               ],
               [
-                "waiting/",
-                "HomeCard"
+                "people/",
+                "Vec<(u64, Open<Crossing>)>"
+              ],
+              [
+                "awaited-pictures/",
+                "Open<Crossing>"
               ],
               [
                 "spoken/",
@@ -5592,6 +5834,19 @@
       }
     ],
     [
+      "Vec<(u64, Open<Crossing>)>",
+      {
+        "sequence": {
+          "elements": "(u64, Open<Crossing>)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<(u64, Vec<Relay>)>",
       {
         "sequence": {
@@ -5739,6 +5994,19 @@
       {
         "sequence": {
           "elements": "Relay",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Row>",
+      {
+        "sequence": {
+          "elements": "Row",
           "length_range": {
             "end": 4294967295,
             "start": 0

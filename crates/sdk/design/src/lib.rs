@@ -2,19 +2,14 @@
 //! palette both the native shell (through the kit's theme) and the WASM
 //! views (through `view::design`) paint with.
 
-/// Font identity: the family names a view writes on the wire. The app does
-/// not draw these two faces: its host (app `crates/host/src/fonts.rs`,
-/// `app_family`) draws [`FAMILY_UI`] as Instrument Sans and [`FAMILY_MONO`]
-/// as IBM Plex Mono, the Expo app's faces, and bundles Regular, Italic,
-/// Medium, Bold and Bold Italic of each. So a weight of 500
-/// (`FontWeight::MEDIUM`) draws Medium.
+/// Font identity. A view names a role, [`FAMILY_UI`] or [`FAMILY_MONO`], and the app alone picks
+/// the face that draws it; any other family name on the wire is that family itself. No family a
+/// device holds starts with a dot, so a role is never taken for one.
 pub mod fonts {
-    /// the UI face — every sans role (default, medium, display). The app
-    /// draws it as Instrument Sans.
-    pub const FAMILY_UI: &str = "Inter";
-    /// the data face — hashes, seqs, diffs, code, the log ring. The app
-    /// draws it as IBM Plex Mono.
-    pub const FAMILY_MONO: &str = "JetBrains Mono";
+    pub const FAMILY_UI: &str = ".interface";
+    pub const FAMILY_MONO: &str = ".code";
+    pub const EARLIER_UI: &str = "Inter";
+    pub const EARLIER_MONO: &str = "JetBrains Mono";
     /// The Hangul face behind [`FAMILY_UI`]: neither Latin family draws
     /// 한글, so every Korean run falls back, and the fallback is named
     /// rather than searched (`app/src/shell.rs`'s chains).
@@ -23,7 +18,7 @@ pub mod fonts {
     /// column grid, and [`FAMILY_UI_HANGUL`] is proportional — Korean in a
     /// terminal or a diff has to land on a monospaced Hangul face.
     pub const FAMILY_MONO_HANGUL: &str = "D2Coding";
-    /// This crate's own files for the two names above, each the vendor's
+    /// This crate's own files, two Latin families and a Hangul one behind each, each the vendor's
     /// own released static face (see `assets/fonts/SOURCES`). The app
     /// bundles its own set instead (`crates/host/src/fonts.rs`
     /// `BUNDLED_FACES`); nothing it draws comes from here. The emoji face
@@ -729,6 +724,10 @@ pub fn badge(
             category: Category::Agent,
             ..
         } => Some(format!("Agent · managed by {}", name_of(*manager))),
+        Kind::Program {
+            category: Category::Other(_),
+            ..
+        } => None,
         Kind::System(program) => Some(format!("Program · {program}")),
         Kind::Foreign { link, .. } => Some(format!("Linked network · link {link}")),
     }
@@ -745,7 +744,7 @@ pub fn runs(kind: &identity_contract::Kind) -> Option<String> {
             Some(script) => script.calls.clone(),
             None => "external".into(),
         }),
-        Kind::User | Kind::System(_) | Kind::Foreign { .. } => None,
+        Kind::User | Kind::Program { .. } | Kind::System(_) | Kind::Foreign { .. } => None,
     }
 }
 
@@ -957,7 +956,7 @@ mod tests {
         let json = kit_theme_json((LIGHT_THEME, &LIGHT), (DARK_THEME, &DARK));
         assert!(json.contains("\"Ducktape Light\""));
         assert!(json.contains("\"Ducktape Dark\""));
-        assert!(json.contains("\"font.family\": \"Inter\""));
+        assert!(json.contains("\"font.family\": \".interface\""));
         assert!(json.contains("\"mode\": \"dark\""));
         let braces = json.matches('{').count();
         assert_eq!(braces, json.matches('}').count());

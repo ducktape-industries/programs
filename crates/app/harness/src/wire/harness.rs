@@ -235,7 +235,7 @@ fn said(block: Block) -> Option<Said> {
         }
         Block::ServerToolUse { id, name, input } => Some(Said::ServerToolUse { id, name, input }),
         Block::ServerToolResult { sealed } => Some(Said::ServerToolResult(sealed)),
-        Block::Summary { .. } | Block::Image { .. } | Block::Kept { .. } => None,
+        Block::Summary { .. } | Block::Image { .. } | Block::Kept { .. } | Block::Unknown => None,
     }
 }
 
@@ -360,9 +360,12 @@ pub(crate) fn answered(response: &Response) -> Answered {
     match failure.class {
         Class::Overflow => Answered::Overflow,
         Class::Pictures => Answered::Pictures(failure.message),
-        Class::Dropped | Class::Provider | Class::Overloaded | Class::Wire | Class::Limited => {
-            Answered::Failed(failure.message)
-        }
+        Class::Dropped
+        | Class::Provider
+        | Class::Overloaded
+        | Class::Wire
+        | Class::Limited
+        | Class::Unknown => Answered::Failed(failure.message),
     }
 }
 
@@ -375,9 +378,12 @@ pub(crate) fn summarized(response: &Response) -> Summarized {
         return match failure.class {
             Class::Overflow => Summarized::Overflow,
             Class::Pictures => Summarized::Pictures(failure.message),
-            Class::Dropped | Class::Provider | Class::Overloaded | Class::Wire | Class::Limited => {
-                Summarized::Failed(failure.message)
-            }
+            Class::Dropped
+            | Class::Provider
+            | Class::Overloaded
+            | Class::Wire
+            | Class::Limited
+            | Class::Unknown => Summarized::Failed(failure.message),
         };
     }
     match serde_json::from_slice::<model_wire::Summarized>(&response.body) {
@@ -439,17 +445,20 @@ pub(crate) fn fold(partial: &mut Partial, data: &str) {
         Event::Delta { index, text } => grew(partial, index, &text),
         Event::End { index } => ended(partial, index),
         Event::Reply(reply) => took(partial, reply),
+        Event::Unknown => {}
         Event::Failed(failure) => {
             partial.flow = match failure.class {
                 Class::Overflow => Flow::Overflowed,
                 Class::Wire => Flow::Broken {
                     reason: failure.message,
                 },
-                Class::Dropped | Class::Provider | Class::Overloaded | Class::Limited => {
-                    Flow::Failed {
-                        text: failure.message,
-                    }
-                }
+                Class::Dropped
+                | Class::Provider
+                | Class::Overloaded
+                | Class::Limited
+                | Class::Unknown => Flow::Failed {
+                    text: failure.message,
+                },
                 Class::Pictures => Flow::Pictures {
                     text: failure.message,
                 },
@@ -485,7 +494,7 @@ pub(crate) fn whole(response: &Response) -> Result<model_wire::Reply, Answered> 
     for data in events.filter_map(|event| model_wire::event_data(event.as_bytes())) {
         match serde_json::from_str::<Event>(&data) {
             Ok(Event::Reply(reply)) => return Ok(reply),
-            Ok(Event::Block { .. } | Event::Delta { .. } | Event::End { .. }) => {}
+            Ok(Event::Block { .. } | Event::Delta { .. } | Event::End { .. } | Event::Unknown) => {}
             Ok(Event::Failed(_)) | Err(_) => {
                 fold(&mut partial, &data);
                 break;
@@ -507,7 +516,7 @@ pub(crate) fn whole_turn(response: &Response) -> Answered {
 
 fn stop(stop: model_wire::Stop) -> crate::Stop {
     match stop {
-        model_wire::Stop::EndTurn => crate::Stop::EndTurn,
+        model_wire::Stop::EndTurn | model_wire::Stop::Unknown => crate::Stop::EndTurn,
         model_wire::Stop::ToolUse => crate::Stop::ToolUse,
         model_wire::Stop::MaxTokens => crate::Stop::MaxTokens,
         model_wire::Stop::StopSequence => crate::Stop::StopSequence,
@@ -516,32 +525,43 @@ fn stop(stop: model_wire::Stop) -> crate::Stop {
     }
 }
 
-fn forming(partial: &Partial, index: u64) -> bool {
-    partial.forming == Forming::Kept { index } && partial.said.len() as u64 == index + 1
+enum Place {
+    Kept,
+    Skipped,
+    NotForming,
+}
+
+fn place(forming: Forming, index: u64) -> Place {
+    match forming {
+        Forming::Kept { index: at } if at == index => Place::Kept,
+        Forming::Skipped { index: at } if at == index => Place::Skipped,
+        Forming::Nothing | Forming::Kept { .. } | Forming::Skipped { .. } => Place::NotForming,
+    }
 }
 
 fn opened(partial: &mut Partial, index: u64, block: Block) {
-    if index != partial.said.len() as u64 {
-        let reason = format!(
-            "block {index} opened where block {} was due",
-            partial.said.len()
-        );
+    let kept = partial.said.len() as u64;
+    if index < kept {
+        let reason = format!("block {index} opened after {kept} blocks were said");
         return broken(partial, reason);
     }
-    let Some(said) = said(block) else {
-        return broken(
-            partial,
-            format!("block {index} is a summary, which no turn says"),
-        );
+    partial.forming = match said(block) {
+        Some(said) => {
+            partial.said.push(said);
+            Forming::Kept { index }
+        }
+        None => Forming::Skipped { index },
     };
-    partial.said.push(said);
-    partial.forming = Forming::Kept { index };
 }
 
 fn grew(partial: &mut Partial, index: u64, piece: &str) {
-    if !forming(partial, index) {
-        let reason = format!("a delta for block {index}, which is not the block forming");
-        return broken(partial, reason);
+    match place(partial.forming, index) {
+        Place::Kept => {}
+        Place::Skipped => return,
+        Place::NotForming => {
+            let reason = format!("a delta for block {index}, which is not the block forming");
+            return broken(partial, reason);
+        }
     }
     let grown = match partial.said.last_mut() {
         Some(
@@ -560,11 +580,14 @@ fn grew(partial: &mut Partial, index: u64, piece: &str) {
 }
 
 fn ended(partial: &mut Partial, index: u64) {
-    if !forming(partial, index) {
-        let reason = format!("block {index} ended, which is not the block forming");
-        return broken(partial, reason);
+    match place(partial.forming, index) {
+        Place::Kept => partial.forming = Forming::Nothing,
+        Place::Skipped => return partial.forming = Forming::Nothing,
+        Place::NotForming => {
+            let reason = format!("block {index} ended, which is not the block forming");
+            return broken(partial, reason);
+        }
     }
-    partial.forming = Forming::Nothing;
     if let Some(Said::ToolUse { name, input, .. }) = partial.said.last_mut() {
         let written = match input.is_empty() {
             true => "{}".to_owned(),

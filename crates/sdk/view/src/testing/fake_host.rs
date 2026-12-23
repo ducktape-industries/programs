@@ -383,6 +383,7 @@ impl FakeHost {
     pub(super) fn reset_connection(&self) {
         let mut state = self.0.borrow_mut();
         state.events.clear();
+        release(&state.store, &self.0, |_| true);
         for watchers in state.standing.values_mut() {
             watchers.clear();
         }
@@ -481,7 +482,7 @@ impl FakeHost {
         state
             .held
             .retain(|request| !frame.cancels.contains(&request.id));
-        let granted = release(&state.store, &self.0, &frame.cancels);
+        let granted = release(&state.store, &self.0, |id| frame.cancels.contains(&id));
         state.events.extend(granted);
         for watchers in state.standing.values_mut() {
             watchers.retain(|watcher| !frame.cancels.contains(&watcher.id));
@@ -664,7 +665,7 @@ fn bulk(state: &mut State, request: &Request) -> Option<Event> {
         let sent = Request {
             id: request.id,
             kind: "op.submit".into(),
-            payload: methods::encode(&call),
+            payload: crate::wire::encode(&call),
         };
         state.requests.push(sent.clone());
         let answer = find(&mut state.asks, "op.submit", Some(&step.target)).unwrap_or_else(|| {
@@ -678,7 +679,7 @@ fn bulk(state: &mut State, request: &Request) -> Option<Event> {
             panic!("an `op.submit` handler answers with a response");
         };
         let submitted = match result {
-            Ok(bytes) => methods::decode::<methods::Submitted>(&bytes).map_err(malformed),
+            Ok(bytes) => crate::wire::decode::<methods::Submitted>(&bytes).map_err(malformed),
             Err(error) => Err(error),
         };
         let step = index as u32;
@@ -745,9 +746,15 @@ fn kept(state: &mut State, request: &Request) -> Option<Event> {
     };
     let payload = &request.payload;
     let result = if request.kind == methods::HostMethods::KIND {
+        let kinds = methods::ALL.iter().map(|kind| (*kind).to_owned());
+        let nodes = crate::wire::NodeKind::ALL.iter().map(|node| node.listed());
+        let commands = crate::wire::WebCommandKind::ALL.iter();
         Ok(methods::HostMethods::encode_reply(&methods::Hosted {
             level: crate::wire::WIRE_LEVEL,
-            kinds: methods::ALL.iter().map(|kind| (*kind).to_owned()).collect(),
+            kinds: kinds
+                .chain(nodes)
+                .chain(commands.map(|command| command.listed()))
+                .collect(),
         }))
     } else if request.kind == methods::LinkPress::KIND {
         Ok(methods::LinkPress::encode_reply(
@@ -827,10 +834,12 @@ fn addressed(sent: &Request) -> (Option<u64>, Request) {
 
 fn target_of(request: &Request) -> Option<String> {
     match request.kind.as_str() {
-        "program.changes" => methods::decode::<String>(&request.payload).ok(),
-        "program.query" | "op.submit" | WATCH => methods::decode::<methods::Call>(&request.payload)
-            .ok()
-            .map(|call| call.target),
+        "program.changes" => crate::wire::decode_asked::<String>(&request.payload).ok(),
+        "program.query" | "op.submit" | WATCH => {
+            crate::wire::decode_asked::<methods::Call>(&request.payload)
+                .ok()
+                .map(|call| call.target)
+        }
         _ => None,
     }
 }
@@ -885,7 +894,8 @@ fn turned(
     };
     let mut store = state.store.borrow_mut();
     let turns = store.turns.entry(key).or_default();
-    if turns.holder.is_some() {
+    let holder_stands = (turns.holder.as_ref()).is_some_and(|held| held.host.strong_count() > 0);
+    if holder_stands {
         turns.waiting.push_back(holder);
         return Some(None);
     }
@@ -901,10 +911,14 @@ fn held(id: u64) -> Event {
     }
 }
 
-fn release(store: &Rc<RefCell<Store>>, me: &Rc<RefCell<State>>, cancels: &[u64]) -> Vec<Event> {
+fn release(
+    store: &Rc<RefCell<Store>>,
+    me: &Rc<RefCell<State>>,
+    lets_go: impl Fn(u64) -> bool,
+) -> Vec<Event> {
     let mine = |holder: &Holder| {
         let this_host = std::ptr::eq(holder.host.as_ptr(), Rc::as_ptr(me));
-        this_host && cancels.contains(&holder.id)
+        this_host && lets_go(holder.id)
     };
     let mut here = Vec::new();
     let mut store = store.borrow_mut();
@@ -1013,9 +1027,7 @@ fn moved(state: &mut State, told: impl Fn(&str) -> bool) -> Vec<Vec<u8>> {
 }
 
 fn pushed_answer(answer: Vec<u8>) -> Vec<u8> {
-    let mut pushed = vec![1];
-    pushed.extend(answer);
-    pushed
+    crate::wire::encode(&methods::Pushed(Some(answer)))
 }
 
 /// The node's side of a program's standing questions in a test: each is answered at once by the program's `Query` handler, and again when the test says a block moved it.
@@ -1050,7 +1062,7 @@ impl<P: methods::Interface> Standings<P> {
         let watchers = state.standing.get(P::NAME).into_iter().flatten();
         let moved = watchers.map(|watcher| Event::Response {
             id: watcher.id,
-            result: Ok(vec![0]),
+            result: Ok(crate::wire::encode(&methods::Pushed(None))),
             done: false,
         });
         state.events.extend(moved.collect::<Vec<_>>());

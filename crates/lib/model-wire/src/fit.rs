@@ -153,7 +153,7 @@ fn fitted(block: &Block, lane: &Lane, reader: &Reader, uses: &BTreeSet<String>) 
             text: text.clone(),
             sealed: None,
         }),
-        Block::Image { .. } | Block::Kept { .. } => None,
+        Block::Image { .. } | Block::Kept { .. } | Block::Unknown => None,
     }
 }
 

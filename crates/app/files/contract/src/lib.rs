@@ -39,6 +39,17 @@ pub struct FileObj {
     pub meta: BTreeMap<String, String>,
 }
 
+pub fn chunk_len(size: u64, index: u64) -> u64 {
+    let start = index.saturating_mul(CHUNK_SIZE);
+    size.saturating_sub(start).min(CHUNK_SIZE)
+}
+
+pub fn chunk_lengths(size: u64, chunks: usize) -> Vec<u64> {
+    (0..chunks as u64)
+        .map(|index| chunk_len(size, index))
+        .collect()
+}
+
 #[derive(
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]

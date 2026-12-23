@@ -927,7 +927,7 @@ fn a_head_names_a_url_or_a_path_and_leaves_framing_and_identity_to_the_node() {
             .collect(),
     };
     for url in [MESSAGES, "http://127.0.0.1:8080/x?y=1"] {
-        assert!(head(Vec::new(), url).check_url().is_ok(), "{url}");
+        assert!(head(Vec::new(), url).check().is_ok(), "{url}");
     }
     for url in [
         "/v1/messages",
@@ -935,7 +935,7 @@ fn a_head_names_a_url_or_a_path_and_leaves_framing_and_identity_to_the_node() {
         "https:///path",
         "https://host/a b",
     ] {
-        assert!(head(Vec::new(), url).check_url().is_err(), "{url}");
+        assert!(head(Vec::new(), url).check().is_err(), "{url}");
     }
     for path in [
         "/",
@@ -963,7 +963,7 @@ fn a_head_names_a_url_or_a_path_and_leaves_framing_and_identity_to_the_node() {
     for name in ["host", "content-length", "connection", "ducktape-program"] {
         assert!(head(vec![(name, "x")], "/").check_path().is_err(), "{name}");
     }
-    assert!(head(vec![("X-Upper", "x")], MESSAGES).check_url().is_err());
+    assert!(head(vec![("X-Upper", "x")], MESSAGES).check().is_err());
 }
 
 #[test]

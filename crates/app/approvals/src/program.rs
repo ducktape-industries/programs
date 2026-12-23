@@ -4,10 +4,10 @@ use ::program::tools::Tools;
 use ::program::{Error, ExecCtx, Program, QueryCtx};
 
 use crate::rules::{
-    actions, approval, approve, ask, asked, decline, history, index_history, label, preview, ran,
-    settle, stands, status, waiting, withdraw, withdraw_choice, words,
+    actions, approval, approve, ask, asked, decided, decline, history, index_history, label,
+    preview, ran, renamed, settle, stands, status, waiting, withdraw, withdraw_choice, words,
 };
-use crate::state::{ANSWERED, APPROVALS, ASKED, CHOICES, MOVED, NEXT, WAITING};
+use crate::state::{ANSWERED, APPROVALS, ASKED, CHOICES, MOVED, NEXT, VOTES, WAITING};
 use crate::{Op, PROGRAM, Query, Reply};
 
 pub struct Approvals;
@@ -32,6 +32,7 @@ impl Program for Approvals {
         ANSWERED.table(),
         CHOICES.table(),
         MOVED.table(),
+        VOTES.table(),
     ];
 
     fn calls() -> Option<::program::schema::Calls> {
@@ -56,7 +57,12 @@ impl Program for Approvals {
             Op::IndexHistory { page } => index_history(ctx, &page),
             Op::Settle { key, by, approved } => settle(ctx, key, by, approved),
             Op::WithdrawChoice { key } => withdraw_choice(ctx, key),
+            Op::Decided { role, op, refused } => decided(ctx, role, op, refused),
         }
+    }
+
+    fn renamed(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> {
+        renamed(ctx, from, to)
     }
 
     fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {

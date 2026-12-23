@@ -88,6 +88,9 @@ pub enum State {
     Closed,
     /// Its asker took it back.
     Withdrawn,
+    /// The vote it asked for passed, whoever cast it, and the role's program applied its op or
+    /// refused it with this reason.
+    Decided { refused: Option<String> },
 }
 
 /// One signer's answer.
@@ -157,9 +160,9 @@ pub enum Op {
     Decline { n: u64 },
     #[tool_op(description = "Take back request n while it is open: its asker only. Answers already given stay.", example = crate::examples::withdraw)]
     Withdraw { n: u64 },
-    #[tool_op(description = "Record that you ran request n's op and it applied: only a signer who has not answered, while it is open. Refused for a choice, which its program settles. approvals does not see the op itself, so the asker checks the signer's frame. The first answer closes a request for an op or several; a vote closes once every signer answered.", example = crate::examples::ran)]
+    #[tool_op(description = "Record that you ran request n's op and it applied: only a signer who has not answered, while it is open. Refused for a choice, which its program settles. approvals does not see the op itself, so the asker checks the signer's frame. The first answer closes a request for an op or several; a vote closes once every signer answered or it passes, and one it passed by still takes its signers' ran.", example = crate::examples::ran)]
     Ran { n: u64 },
-    #[tool_op(description = "List under each account the answers it gave before approvals kept that list, which History reads: a walk over every request in number order, page.limit requests a call (20 when null). Answers the cursor to pass as page.after for the next call, null once every request is walked. Anyone: it writes only what the requests' answers already say, and walking again changes nothing.", returns = Option<Vec<u8>>, example = crate::examples::index_history)]
+    #[tool_op(description = "List what earlier versions of approvals did not: under each account the answers it gave, which History reads, and each open vote request under its op, by which it closes once the vote passes: a walk over every request in number order, page.limit requests a call (20 when null). Answers the cursor to pass as page.after for the next call, null once every request is walked. Anyone: it writes only what the requests already say, and walking again changes nothing.", returns = Option<Vec<u8>>, example = crate::examples::index_history)]
     IndexHistory { page: PageRequest },
     #[tool_op(description = "From the program that asked choice key, in the frame where a signer's own approve or decline op applied to it: record by's answer (approved, or declined), which closes the request. Refused from any other sender, or for a by who is no signer still to answer it. A key with no open choice is already settled: nothing is written and it answers Ok.", example = crate::examples::settle)]
     Settle {
@@ -169,6 +172,12 @@ pub enum Op {
     },
     #[tool_op(description = "From the program that asked choice key: take it back while it is open, as withdraw does for an asker. Refused from any sender but a program. A key with no open choice is already taken back: nothing is written and it answers Ok.", example = crate::examples::withdraw_choice)]
     WithdrawChoice { key: String },
+    #[tool_op(description = "From the program that fills the validators role, once a vote passed and the role's program answered its op: every open request for that vote closes as decided, and its asker hears whether the op applied or why it was refused. Refused from any other sender. It closes a page of requests and books itself for the rest in the next block.", example = crate::examples::decided)]
+    Decided {
+        role: String,
+        op: Vec<u8>,
+        refused: Option<String>,
+    },
 }
 
 #[derive(
@@ -212,7 +221,7 @@ pub enum Query {
         reader: AccountNumber,
     },
     #[ask(Reply::LinkStatus(Option<LinkStatus>))]
-    #[tool_query(description = "How the request a link names [n] stands once answered: Approved (good) or Declined (danger), Answered (quiet) for a vote every signer answered, Withdrawn (quiet); null while it is open or for none.", example = crate::examples::link_status)]
+    #[tool_query(description = "How the request a link names [n] stands once answered: Approved (good) or Declined (danger) for a request for ops or a choice, Passed (good) for a vote that passed and whose op applied, Refused (danger) for one whose op was refused, Answered (quiet) for a vote every signer answered that has not passed, Withdrawn (quiet); null while it is open or for none.", example = crate::examples::link_status)]
     LinkStatus { path: Vec<String> },
     #[ask(Reply::History(PageResponse<AnsweredRequest>))]
     #[tool_query(description = "A page of the answers an account gave, newest first by the block of the answer and then by the greater request number: each with its request's number, asker and why, and the block and kind of that account's own answer. It says what the account recorded, whatever became of the request since; approval reads the request itself, with its op, state and every answer.", example = crate::examples::history)]

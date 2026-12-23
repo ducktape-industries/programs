@@ -1,0 +1,8 @@
+# What a view's wasm module is to the host that runs it: its import and exports, how bytes cross
+# them, and the wasm it may use. Linked by the wire, by the app's runners, and read by the build's
+# own check (`tools/check-view-abi.py`), so the three say one thing.
+[package]
+name = "view-abi"
+version.workspace = true
+license.workspace = true
+edition.workspace = true

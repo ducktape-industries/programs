@@ -52,6 +52,7 @@ pub(crate) struct Doc {
     pub(crate) saving: Saving,
     /// The feed no longer tells how the page moved: it is to be read whole.
     pub(crate) stale: bool,
+    pub(crate) is_recorded: bool,
     moved: Moved,
     laid: OnceCell<Rc<Laid>>,
 }
@@ -113,6 +114,12 @@ impl Row {
         let mut block = self.block.clone();
         block.children = self.children.iter().map(Row::block).collect();
         block
+    }
+
+    fn holds_any_of(&self, blocks: &BTreeSet<BlockId>) -> bool {
+        let in_a_cell = |(_, cells): &(_, Vec<BlockId>)| cells.iter().any(|id| blocks.contains(id));
+        let is_here = blocks.contains(&self.id) | self.lines.iter().any(in_a_cell);
+        is_here || (self.children.iter()).any(|row| row.holds_any_of(blocks))
     }
 
     pub(crate) fn takes_text(&self) -> bool {
@@ -291,6 +298,7 @@ impl Doc {
             by: None,
             saving: Saving::Saved,
             stale: false,
+            is_recorded: false,
             moved: Moved {
                 rows: BTreeSet::new(),
                 shape: true,
@@ -369,10 +377,12 @@ impl Doc {
         event: &Event,
         me: Option<u64>,
     ) -> Result<Vec<WidgetCommand>, Gap> {
-        let heard = self.sync.hear(event, me, self.shown_texts())?;
+        let texts = self.shown_texts();
+        let written = written(&texts, &self.sync.heard);
+        let heard = self.sync.hear(event, me, texts)?;
         let mut commands = Vec::new();
         for shown in heard {
-            commands.extend(self.apply_heard(shown));
+            commands.extend(self.apply_heard(shown, &written));
         }
         Ok(commands)
     }
@@ -420,7 +430,7 @@ impl Doc {
         walk(&self.rows, id)
     }
 
-    fn apply_heard(&mut self, shown: Shown) -> Option<WidgetCommand> {
+    fn apply_heard(&mut self, shown: Shown, written: &BTreeSet<BlockId>) -> Option<WidgetCommand> {
         match shown {
             Shown::Text { block, edits } => match self.row_mut(block) {
                 Some(row) => row.heard_text(&edits),
@@ -437,7 +447,7 @@ impl Doc {
                 None => self.heard_cell(block, &[], Some((start, end, style, on))),
             },
             Shown::Placed(change) => {
-                self.placed(&change);
+                self.placed(&change, written);
                 None
             }
         }
@@ -469,6 +479,7 @@ impl Doc {
         self.reshaped();
         let shown = self.shown_texts();
         let before = std::mem::replace(&mut self.sync, sync).shadow;
+        let written = written(&shown, &before);
         self.page = page;
         let gone: Vec<BlockId> = before
             .nodes
@@ -477,7 +488,7 @@ impl Doc {
             .copied()
             .collect();
         for id in gone {
-            self.removed(id);
+            self.removed(id, &written);
         }
         let mut commands = Vec::new();
         for id in reading_order(&self.sync.heard) {
@@ -505,7 +516,7 @@ impl Doc {
             let (typed, landed) = transform(&typed, &missed);
             if !landed.is_empty() {
                 let edits = landed;
-                commands.extend(self.apply_heard(Shown::Text { block: id, edits }));
+                commands.extend(self.apply_heard(Shown::Text { block: id, edits }, &written));
             }
             if was.marks != now.marks {
                 let mut marks = now.marks.clone();
@@ -518,11 +529,11 @@ impl Doc {
         commands
     }
 
-    fn placed(&mut self, change: &Change) {
+    fn placed(&mut self, change: &Change, written: &BTreeSet<BlockId>) {
         match change {
             Change::Inserted(block) => self.place(block.id, None),
             Change::Moved { block, .. } => self.moved(*block),
-            Change::Removed { block } => self.removed(*block),
+            Change::Removed { block } => self.removed(*block, written),
             Change::Kind { block, .. } | Change::Checked { block, .. } => self.rekind(*block),
             Change::Text { .. } | Change::Marked { .. } => {}
         }
@@ -536,9 +547,11 @@ impl Doc {
         self.place(id, row);
     }
 
-    fn removed(&mut self, id: BlockId) {
+    fn removed(&mut self, id: BlockId, written: &BTreeSet<BlockId>) {
+        let holds_words = self.row(id).is_some_and(|row| row.holds_any_of(written));
         match self.table_holding(id) {
             Some(table) => self.rebuild(table),
+            None if holds_words => {}
             None => {
                 self.remove(id);
             }
@@ -1252,6 +1265,14 @@ impl Doc {
     }
 }
 
+fn written(shown: &BTreeMap<BlockId, String>, heard: &Tree) -> BTreeSet<BlockId> {
+    let ours = shown.iter().filter(|(id, text)| match heard.nodes.get(id) {
+        Some(node) => node.text != **text,
+        None => !text.is_empty(),
+    });
+    ours.map(|(id, _)| *id).collect()
+}
+
 fn reading_order(tree: &Tree) -> Vec<BlockId> {
     let mut out = vec![pages_contract::TITLE];
     let mut stack: Vec<BlockId> = tree.children(None).into_iter().rev().collect();
@@ -1352,6 +1373,7 @@ mod tests {
             by: None,
             saving: Saving::Saved,
             stale: false,
+            is_recorded: false,
             moved: Moved::default(),
             laid: std::cell::OnceCell::new(),
         }

@@ -12,11 +12,12 @@
 //! export notify_tick(ptr: u32, len: u32) -> u64
 //! ```
 //!
-//! `notify_tick` takes the borsh of `Vec<`[`Answer`]`>` (the answers and stream
-//! items owed to it, in order) and answers the borsh of a [`Turn`], packed
-//! as a view's answer is ([`crate::abi::pack`]). Borsh both ways, the codec
-//! a method's data is in: a notifier links neither the tree nor the events
-//! a view's frame codec carries. There is no snapshot: what a notifier keeps
+//! `notify_tick` takes a `Vec<`[`Answer`]`>` (the answers and stream items owed to
+//! it, in order) and answers a [`Turn`], packed as a view's answer is
+//! ([`crate::abi::pack`]), both in the wire's codec ([`crate::encode`]); a
+//! notifier built before [`crate::BODIES_LEVEL`] has them in borsh. It links
+//! neither the tree nor the events a view's frame carries. There is no
+//! snapshot: what a notifier keeps
 //! across runs it keeps in its store (`store.set`), and a new deployment
 //! starts it again.
 //!
@@ -26,15 +27,17 @@
 //! `ducktape.view.manifest`. A host reads both, and runs the view module's
 //! notifier when that module carries the notifier manifest.
 use borsh::{BorshDeserialize, BorshSerialize};
+use serde::{Deserialize, Serialize};
 
 use crate::{Error, Request};
 
 /// One answer the host owes a notifier: to request `id`, or one item of
 /// the subscription `id` (`done` ends it), as a view's `Event::Response`.
-#[derive(Clone, Debug, PartialEq, BorshSerialize, BorshDeserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
 #[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
 pub struct Answer {
     pub id: u64,
+    #[serde(with = "crate::codec::bin")]
     pub result: Result<Vec<u8>, Error>,
     pub done: bool,
 }
@@ -42,7 +45,9 @@ pub struct Answer {
 /// What one tick of a notifier produced: what it asked, what it stopped
 /// waiting on, and whether it ran out of budget with work still ready (a
 /// view's `Frame` with no tree).
-#[derive(Clone, Debug, Default, PartialEq, BorshSerialize, BorshDeserialize)]
+#[derive(
+    Clone, Debug, Default, PartialEq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
 #[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
 pub struct Turn {
     pub requests: Vec<Request>,
@@ -77,13 +82,7 @@ mod tests {
                 done: true,
             },
         ];
-        assert_eq!(
-            borsh::from_slice::<Turn>(&borsh::to_vec(&turn).unwrap()).unwrap(),
-            turn
-        );
-        assert_eq!(
-            borsh::from_slice::<Vec<Answer>>(&borsh::to_vec(&answers).unwrap()).unwrap(),
-            answers
-        );
+        assert_eq!(crate::decode(&crate::encode(&turn)), Ok(turn));
+        assert_eq!(crate::decode(&crate::encode(&answers)), Ok(answers));
     }
 }

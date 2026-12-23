@@ -1,5 +1,5 @@
 name = "stop"
-description = "Stop a command bash_background started on the computer, by the id it answered: its whole process group is killed. Answers {id, stopped, exit_code, signal}; stopped is false when it had already ended."
+description = "Stop a command bash_background started, by the id its started note named, on the node it runs on: its whole process group is killed. Answers {id, stopped, exit_code, signal}, and is refused for a command that ended already."
 
 [input]
 id = { type = "integer", description = "the command's id" }

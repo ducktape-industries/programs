@@ -179,3 +179,30 @@ fn an_entry_booked_for_a_time_runs_in_the_first_block_that_reached_it_however_ma
     chain.at(303, 90_000);
     assert_eq!(noted(&chain, "ring").unwrap().height, 301, "it runs once");
 }
+
+#[test]
+fn a_program_that_asked_to_hear_is_told_why_its_run_was_refused_by_height_or_by_time() {
+    let chain = chain(true);
+    chain.at(1, 1_000);
+    for (when, key) in [
+        (When::Height(2), "by height"),
+        (When::Time(5_000), "by time"),
+    ] {
+        let told = Mark::Told {
+            when,
+            key: key.into(),
+        };
+        let signed = Origin::Signed(KEY.to_vec());
+        let answer = chain.submit(signed, "mark", &told).unwrap();
+        let id: EntryId = abi::decode(&answer).unwrap();
+        assert_eq!(kept::<(bool, RunRefused)>(&chain, key), None);
+        let env = chain.env("mark");
+        chain.at(env.height + 1, 5_000);
+        chain.at(env.height + 2, 5_000);
+        let (from_the_scheduler, refused) = kept::<(bool, RunRefused)>(&chain, key).unwrap();
+        assert!(from_the_scheduler);
+        assert_eq!(refused.entry, id);
+        assert_eq!(refused.refusal.reason, code::INVALID_INPUT);
+        assert_eq!(noted(&chain, &format!("{key} ran")), None);
+    }
+}

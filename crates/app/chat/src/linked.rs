@@ -15,7 +15,7 @@ use protocol::Protocol;
 
 use conversations_contract::foreign::{foreign_profile, issued};
 use conversations_contract::message::{Attachment, every_block};
-use conversations_contract::{Block, Carried, Event, Mark, Notice, Span, Told};
+use conversations_contract::{Block, Carried, Mark, Notice, Span, Writing, Written};
 pub use conversations_contract::{foreign_of, is_foreign};
 
 use crate::delivery::{self, Sent};
@@ -873,16 +873,23 @@ fn record_handed_to(ctx: &ExecCtx, id: &str, owner: &Principal) -> Result<(), Er
     Ok(())
 }
 
-pub(crate) fn told(ctx: &ExecCtx, room: &ChannelRow, told: &Told) -> Result<(), Error> {
-    if !foreign_principal(&told.author) {
-        fenced(ctx, told)?;
+pub(crate) fn send_on(
+    ctx: &ExecCtx,
+    room: &ChannelRow,
+    written: &Written,
+    writing: &Writing,
+) -> Result<(), Error> {
+    let posted = matches!(writing, Writing::Posted { .. });
+    if posted && !foreign_principal(&written.author) {
+        fenced(ctx, written)?;
     }
-    let Some(sending) = sending(ctx, &told.author, &room.id)? else {
+    let Some(sending) = sending(ctx, &written.author, &room.id)? else {
         return Ok(());
     };
-    let message_id = told.message_id.clone();
-    let (write, sent) = match &told.event {
-        Event::Posted {
+    let message_id = written.message_id.clone();
+    let link = sending.peer.link;
+    let (write, sent) = match writing {
+        Writing::Posted {
             thread,
             blocks,
             notice,
@@ -896,6 +903,9 @@ pub(crate) fn told(ctx: &ExecCtx, room: &ChannelRow, told: &Told) -> Result<(), 
                 None => None,
             };
             delivery::owed(ctx, &room.id, &message_id);
+            let Some(blocks) = &blocks.read() else {
+                return unsendable(ctx, room, link, Sent::Post(message_id));
+            };
             let write = match (notice, blocks.first()) {
                 (true, Some(Block::Notice(notice))) => PeerWrite::Notify {
                     message_id: message_id.clone(),
@@ -918,9 +928,13 @@ pub(crate) fn told(ctx: &ExecCtx, room: &ChannelRow, told: &Told) -> Result<(), 
             let post = Sent::Post(message_id);
             return sending.send(ctx, write, files, post, local_mentions(blocks));
         }
-        Event::Edited { blocks, base_rev } => {
-            let Some(message) = sending.named(&told.message_id) else {
+        Writing::Edited { blocks, base_rev } => {
+            let Some(message) = sending.named(&written.message_id) else {
                 return Ok(());
+            };
+            let sent = Sent::Write(SentWrite::Edit { message_id });
+            let Some(blocks) = &blocks.read() else {
+                return unsendable(ctx, room, link, sent);
             };
             let about = local_mentions(blocks);
             let edit = PeerWrite::Edit {
@@ -929,18 +943,17 @@ pub(crate) fn told(ctx: &ExecCtx, room: &ChannelRow, told: &Told) -> Result<(), 
                 base_rev: *base_rev,
             };
             let files = files_of(ctx, blocks)?;
-            let sent = Sent::Write(SentWrite::Edit { message_id });
             return sending.send(ctx, edit, files, sent, about);
         }
-        Event::Deleted => {
-            let Some(message) = sending.named(&told.message_id) else {
+        Writing::Deleted => {
+            let Some(message) = sending.named(&written.message_id) else {
                 return Ok(());
             };
             let deleted = SentWrite::Delete { message_id };
             (PeerWrite::Delete { message }, deleted)
         }
-        Event::Reacted { emoji, on } => {
-            let Some(message) = sending.named(&told.message_id) else {
+        Writing::Reacted { emoji, on } => {
+            let Some(message) = sending.named(&written.message_id) else {
                 return Ok(());
             };
             let reacted = SentWrite::Reaction {
@@ -973,16 +986,20 @@ fn local_mentions(blocks: &[Block]) -> Vec<AccountNumber> {
     about
 }
 
-fn fenced(ctx: &QueryCtx, told: &Told) -> Result<(), Error> {
-    let posted = matches!(told.event, Event::Posted { .. });
-    if !posted {
-        return Ok(());
-    }
+fn unsendable(ctx: &ExecCtx, room: &ChannelRow, link: LinkId, sent: Sent) -> Result<(), Error> {
+    let refusal = Refusal::new(
+        code::UNSUPPORTED,
+        "chat here cannot read a part of this message yet, so it was not sent on",
+    );
+    delivery::became(ctx, &room.id, sent, link, Err(refusal))
+}
+
+fn fenced(ctx: &QueryCtx, written: &Written) -> Result<(), Error> {
     let kept = crate::discussed::kept(ctx)?;
-    match copied(&kept, &told.message_id) {
+    match copied(&kept, &written.message_id) {
         Some(_) => Err(unauthorized(format!(
             "{} names a message another network sent: only a linked channel's peer writes one",
-            told.message_id
+            written.message_id
         ))),
         None => Ok(()),
     }

@@ -8,7 +8,6 @@ use gpui::{
     ClickEvent, ElementId, FileDropEvent, MouseButton, SharedString, StyleRefinement, Styled,
     accesskit,
 };
-use std::time::Duration;
 
 mod bindings;
 use bindings::ButtonBinding;
@@ -100,7 +99,6 @@ pub(crate) struct Interactions {
     on_file_drop_exit: Vec<EventListener<FileDropEvent>>,
     on_file_drop: Vec<EventListener<Vec<wire::methods::Picked>>>,
     tooltip: Option<TooltipBuilder>,
-    tooltip_show_delay: Option<Duration>,
     occlude: bool,
     block_mouse_except_scroll: bool,
     pub(crate) dense: bool,
@@ -823,10 +821,6 @@ pub trait StatefulInteractiveElement: InteractiveElement {
             build: Box::new(build_tooltip),
             hoverable: true,
         });
-        self
-    }
-    fn tooltip_show_delay(mut self, delay: Duration) -> Self {
-        self.interactivity().interactions().tooltip_show_delay = Some(delay);
         self
     }
 }

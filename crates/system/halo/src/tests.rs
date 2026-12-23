@@ -364,35 +364,36 @@ fn a_pinned_lane_is_never_paused_or_closed_and_its_cap_still_moves() {
 }
 
 #[test]
-fn every_id_is_handed_out_once_and_then_no_lane_opens() {
+fn every_id_is_handed_out_once_and_then_lanes_are_reached_by_name() {
     let chain = chain();
     for n in 2..=LaneId::MAX {
         enacted(&chain, &open(&format!("lane-{n}"), Class::Client)).unwrap();
     }
-    let spent = enacted(&chain, &open("one-more", Class::Client)).unwrap_err();
-    assert_eq!(spent.code, code::CAPACITY);
     let close = Op::Close {
         name: "lane-255".into(),
     };
     enacted(&chain, &close).unwrap();
-    let still = enacted(&chain, &open("one-more", Class::Client)).unwrap_err();
-    assert_eq!(
-        still.code,
-        code::CAPACITY,
-        "a closed lane's id is not handed out again"
-    );
+    for name in ["one-more", "another"] {
+        enacted(&chain, &open(name, Class::Client)).unwrap();
+        let held = lanes(&chain).into_iter().find(|lane| lane.name == name);
+        assert_eq!(
+            held.map(|lane| lane.id),
+            Some(LaneId::MAX),
+            "{name} is reached by its name"
+        );
+    }
 }
 
 fn pending_halo_motions(chain: &MockChain) -> Vec<Op> {
-    let asked = valset::Query::Motions {
+    let asked = valset::Query::Waiting {
         page: store::PageRequest::first(16),
     };
-    let valset::Reply::Motions { page, .. } = chain.query(valset::PROGRAM, &asked).unwrap() else {
-        panic!("valset answers Motions with Motions");
+    let valset::Reply::Waiting { page, .. } = chain.query(valset::PROGRAM, &asked).unwrap() else {
+        panic!("valset answers Waiting with Waiting");
     };
     page.items
         .into_iter()
-        .map(|pending| match pending.motion {
+        .map(|row| match row.read().unwrap().motion.read().unwrap() {
             Motion::Role { op, .. } => abi::decode(&op).unwrap(),
             other => panic!("{other:?}"),
         })

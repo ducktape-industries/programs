@@ -53,6 +53,13 @@ InPlace, InChannels and HeldAt read what is live where; LinkPreviews labels
 voice its holder called in, and `words/{account}`, that voice's transcript,
 which everyone seated reads.
 
+`contract/` holds what a call and its voice say to each other, so neither view
+carries a copy: the program the room is lent to (`VOICE`, asked of programs for
+the id it runs as), the place it is lent at (`Lent`, one writer and one reader
+of the route), the tracks, and the transcript (`words`). Each only grows: a
+field goes last on a `Fragment`, a part last on the route, and a reader built
+earlier passes over it; a new kind of message gets a track of its own.
+
 ## Through which node
 
 A person's app is connected to one node, which carries their voice to the
@@ -90,6 +97,15 @@ ring, a knock or a let in is a write its readers hear; none of them reads
 the clock. Ringing, Knocks, Doors and LetIn read these rows. RunOut is this
 program's own scheduled run alone.
 
+## Who holds a place
+
+A call has MAX_PEOPLE places. One is held by each account in `joined` and by
+each whose ring or let in still stands, and by nobody else: a decline, a leave
+and a ring that ran out each give the place back in the op that ends it. So
+Start, Invite, Admit, Join and Knock count who is here or may still come, never
+who was once asked (`invited` keeps them, so they may still join while there is
+room).
+
 ## Who is in a call
 
 Call.joined is who is in a call, and who is in it is who has a live row:
@@ -103,9 +119,13 @@ caller in, Join puts the sender in (sent again, it changes nothing), Leave
 takes them out and the last Leave ends the call, and End ends it for
 everyone. Nothing reads the clock: a call is over once it has ended, and
 Mine, LetIn, PublicRooms, PublicRoom, InPlace, InChannels and LinkPreviews
-count who joined. A crash sends no Leave, so one whose app died stays in
-until they join and leave again or the caller ends the call; while such a
-call is held at a place, the next StartIn there waits for that.
+count who joined. A window closed or an app quit sends Leave: huddle-view
+leaves it with the host (`op.farewell`) for as long as you are in a call, and
+code that replaces the view's takes it over, so a call outlives huddle's Set.
+Leave is the person's, not a device's: it takes them out on every device. A
+crash sends no Leave, so one whose app died stays in until they join and leave
+again or the caller ends the call; while such a call is held at a place, the
+next StartIn there waits for that.
 
 ## Migrate
 

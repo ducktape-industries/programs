@@ -17,6 +17,7 @@ pub mod tools;
 use std::fmt;
 use std::ops::RangeInclusive;
 
+use abi::open;
 use borsh::schema::{BorshSchemaContainer, Declaration, Definition, Fields};
 
 pub use decode::decode;
@@ -255,15 +256,29 @@ enum Kind<'a> {
         tag_width: u8,
         variants: &'a Variants,
     },
+    Open(&'a str),
+    Later(&'a str),
 }
 
-impl Kind<'_> {
-    fn nullable(&self) -> bool {
-        matches!(self, Kind::Unit | Kind::Option(_))
+const VALUE: &str = "$value";
+const LATER: &str = "$later";
+const UNREAD: &str = "$unread";
+
+fn nullable(schema: &BorshSchemaContainer, declaration: &str) -> Result<bool, Fault> {
+    match kind(schema, declaration)? {
+        Kind::Unit | Kind::Option(_) => Ok(true),
+        Kind::Open(inner) | Kind::Later(inner) => nullable(schema, inner),
+        _ => Ok(false),
     }
 }
 
 fn kind<'a>(schema: &'a BorshSchemaContainer, declaration: &'a str) -> Result<Kind<'a>, Fault> {
+    if let Some(held) = open::held(declaration) {
+        return Ok(Kind::Open(held));
+    }
+    if let Some(added) = open::later(declaration) {
+        return Ok(Kind::Later(added));
+    }
     let definition = schema
         .get_definition(declaration)
         .ok_or_else(|| Fault::Undefined {

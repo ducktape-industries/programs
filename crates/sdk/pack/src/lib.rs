@@ -19,6 +19,7 @@ use program::since;
 use program::view::{MANIFEST_SECTION, NOTIFIER_MANIFEST_SECTION};
 
 pub use found::{found, granted, needs};
+pub use program::schema::diff::delivered as deliveries;
 pub use program::schema::diff::{
     Change, Difference, Request, Routes, called, decoded, differences, met, protocol, sent,
 };
@@ -242,6 +243,19 @@ pub fn interface(bytes: &[u8]) -> Result<Interface> {
         source,
         answers,
     })
+}
+
+// The shape of a delivery, read from a program's code or from the part its crate wrote; `None` for
+// one that neither hands nor takes any.
+pub fn delivered(bytes: &[u8]) -> Result<Option<BorshSchemaContainer>> {
+    let recorded = match bytes.starts_with(b"\0asm") {
+        true => section(bytes, parts::DELIVERED.section)?,
+        false => Some(bytes.to_vec()),
+    };
+    let recorded = recorded.filter(|recorded| !recorded.is_empty());
+    Ok(recorded
+        .map(|recorded| BorshSchemaContainer::try_from_slice(&recorded))
+        .transpose()?)
 }
 
 fn embed_section(program: &[u8], name: &str, payload: &[u8]) -> Result<Vec<u8>> {

@@ -294,7 +294,7 @@ async fn commit(host: Host, order: Order) -> Result<Pushed, Error> {
 
 impl Forge {
     pub(crate) fn commit_edit(&mut self, cx: &mut Context<Self>) {
-        let (Some(form), Some(edit)) = (&self.editor.commit, &self.editor.edit) else {
+        let (Some(form), Some(edit)) = (&self.editor.commit, self.open_edit()) else {
             return;
         };
         let (Some(head), Some((info, _)), Some(me)) =
@@ -302,7 +302,7 @@ impl Forge {
         else {
             return;
         };
-        let browsed = edit.rev.clone();
+        let (name, browsed) = (edit.name(), edit.rev.clone());
         let new_branch = form.destination == Destination::NewBranch;
         let head = match new_branch {
             true => edit.head.clone(),
@@ -338,13 +338,14 @@ impl Forge {
         cx.notify();
         let host = cx.host().clone();
         cx.land(commit(host, order), move |forge, pushed, cx| {
-            forge.committed(pushed, target, browsed, message, cx);
+            forge.committed(&name, pushed, target, browsed, message, cx);
         })
         .detach();
     }
 
     pub(crate) fn committed(
         &mut self,
+        name: &str,
         pushed: Result<Pushed, Error>,
         target: Vec<u8>,
         browsed: Vec<u8>,
@@ -374,7 +375,7 @@ impl Forge {
             Ok(Pushed::Landed { blob, .. }) => {
                 self.editor.saving = None;
                 self.editor.commit = None;
-                let path = self.editor.edit.take().map(|edit| edit.path);
+                let path = self.end_edit(name).map(|edit| edit.path);
                 if target == browsed {
                     if let Some(path) = path {
                         self.open_in_tab(&path, &blob, true);

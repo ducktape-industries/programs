@@ -9,7 +9,8 @@ pub use program::view::{MANIFEST_SECTION, NOTIFIER_MANIFEST_SECTION};
 
 /// The manifest's lines, in order: what `export_view!` writes and
 /// [`Manifest::parse`] reads, listed in `tests/golden/schema.txt` so a
-/// line added or moved shows there like any other shape.
+/// line added or moved shows there like any other shape. `targets`, `hosts`, `stills` and `acts`
+/// are places nothing is written in or read from any more: views built earlier wrote there.
 pub const LINES: [&str; 21] = [
     "ducktape.view.manifest",
     "name",
@@ -45,6 +46,7 @@ pub struct Manifest {
     pub wire_id: String,
     pub name: String,
     pub description: String,
+    #[serde(deserialize_with = "crate::codec::kinds")]
     pub capabilities: Vec<Capability>,
     pub min_width: u32,
     // Line 7, read past and meaning nothing: a view addresses any
@@ -52,6 +54,7 @@ pub struct Manifest {
     // built since writes it empty.
     pub targets: Vec<String>,
     pub icon: String,
+    #[serde(default)]
     pub tint: Tint,
     /// The width, in logical px, a desk window holding the view opens at;
     /// none for the app's own share of the desk.
@@ -127,47 +130,6 @@ impl Tint {
     }
 }
 
-pub const fn is_host(host: &str) -> bool {
-    let bytes = host.as_bytes();
-    if bytes.is_empty() || bytes.len() > 253 {
-        return false;
-    }
-    let (mut i, mut label, mut letters) = (0, 0, false);
-    while i < bytes.len() {
-        let byte = bytes[i];
-        let end = i + 1 == bytes.len() || bytes[i + 1] == b'.';
-        match byte {
-            b'.' => label = 0,
-            b'a'..=b'z' | b'0'..=b'9' | b'-' => {
-                let first = label == 0;
-                label += 1;
-                if label > 63 || (byte == b'-' && (first || end)) {
-                    return false;
-                }
-                letters |= byte.is_ascii_lowercase() || byte == b'-';
-            }
-            _ => return false,
-        }
-        if byte == b'.' && (i == 0 || end) {
-            return false;
-        }
-        i += 1;
-    }
-    letters
-}
-
-pub fn hosts(text: &str) -> Vec<String> {
-    let listed = text
-        .split('\n')
-        .nth(10)
-        .and_then(comma_terminated_items)
-        .unwrap_or_default();
-    match listed.iter().all(|host| is_host(host)) {
-        true => listed.into_iter().map(str::to_owned).collect(),
-        false => Vec::new(),
-    }
-}
-
 pub fn sizes_root(text: &str) -> Option<u32> {
     text.split('\n').nth(11).and_then(canonical_positive)
 }
@@ -201,10 +163,6 @@ pub fn order(text: &str) -> Option<u32> {
     text.split('\n').nth(15).and_then(canonical_positive)
 }
 
-pub fn stills(text: &str) -> bool {
-    text.split('\n').nth(16) == Some("1")
-}
-
 pub fn doorless(text: &str) -> bool {
     text.split('\n').nth(20) == Some("1")
 }
@@ -231,18 +189,6 @@ pub const fn is_creates_label(label: &str) -> bool {
         i += 1;
     }
     !bytes.is_empty() && !has_control(label)
-}
-
-pub fn acts(text: &str) -> Vec<String> {
-    let listed = text
-        .split('\n')
-        .nth(19)
-        .and_then(comma_terminated_items)
-        .unwrap_or_default();
-    match listed.iter().all(|label| is_creates_label(label)) {
-        true => listed.into_iter().map(str::to_owned).collect(),
-        false => Vec::new(),
-    }
 }
 
 pub fn takes(text: &str) -> Vec<String> {
@@ -379,11 +325,6 @@ pub fn read_manifest_noting(bytes: &[u8]) -> Option<(Manifest, Vec<String>)> {
 }
 
 #[cfg(feature = "manifest")]
-pub fn read_hosts(bytes: &[u8]) -> Vec<String> {
-    manifest_section_text(bytes).map(hosts).unwrap_or_default()
-}
-
-#[cfg(feature = "manifest")]
 pub fn read_sizes_root(bytes: &[u8]) -> Option<u32> {
     manifest_section_text(bytes).and_then(sizes_root)
 }
@@ -414,18 +355,6 @@ pub fn read_notifier_manifest(bytes: &[u8]) -> Option<Manifest> {
 }
 
 #[cfg(feature = "manifest")]
-pub fn read_notifier_hosts(bytes: &[u8]) -> Vec<String> {
-    section_text(bytes, NOTIFIER_MANIFEST_SECTION)
-        .map(hosts)
-        .unwrap_or_default()
-}
-
-#[cfg(feature = "manifest")]
-pub fn read_stills(bytes: &[u8]) -> bool {
-    manifest_section_text(bytes).is_some_and(stills)
-}
-
-#[cfg(feature = "manifest")]
 pub fn read_creates(bytes: &[u8]) -> Vec<String> {
     manifest_section_text(bytes)
         .map(creates)
@@ -435,11 +364,6 @@ pub fn read_creates(bytes: &[u8]) -> Vec<String> {
 #[cfg(feature = "manifest")]
 pub fn read_takes(bytes: &[u8]) -> Vec<String> {
     manifest_section_text(bytes).map(takes).unwrap_or_default()
-}
-
-#[cfg(feature = "manifest")]
-pub fn read_acts(bytes: &[u8]) -> Vec<String> {
-    manifest_section_text(bytes).map(acts).unwrap_or_default()
 }
 
 #[cfg(feature = "manifest")]
@@ -878,19 +802,6 @@ mod tests {
     }
 
     #[test]
-    fn a_manifest_says_whether_its_view_draws_stills_and_one_built_before_it_says_not() {
-        let base = "ducktape.view.manifest\nApp\n\n\n320\n34\n\n\nnone\n420\n\n13\n\n\n780\n2";
-        assert!(stills(&format!("{base}\n1")));
-        assert!(stills(&format!("{base}\n1\nlater")));
-        assert!(!stills(&format!("{base}\n")));
-        assert!(!stills(base));
-        for unreadable in ["0", "true", "01", " 1"] {
-            assert!(!stills(&format!("{base}\n{unreadable}")), "{unreadable}");
-        }
-        assert_eq!(order(&format!("{base}\n1")), Some(2));
-    }
-
-    #[test]
     fn a_manifest_says_whether_its_view_has_no_door_and_one_built_before_it_has_one() {
         let base =
             "ducktape.view.manifest\nApp\n\n\n320\n90\n\n\nnone\n420\n\n13\n\n\n780\n2\n\n\n\n";
@@ -901,7 +812,6 @@ mod tests {
         for unreadable in ["0", "true", "01", " 1"] {
             assert!(!doorless(&format!("{base}\n{unreadable}")), "{unreadable}");
         }
-        assert!(!stills(&format!("{base}\n1")));
         assert_eq!(order(&format!("{base}\n1")), Some(2));
         assert!(Manifest::parse(&format!("{base}\n1")).is_some());
     }
@@ -919,7 +829,6 @@ mod tests {
                 "{unreadable}"
             );
         }
-        assert!(stills(&format!("{base}1\nChat,")));
         assert!(Manifest::parse(&format!("{base}\nChat,")).is_some());
     }
 
@@ -958,27 +867,6 @@ mod tests {
         );
         assert_eq!(creates(&format!("{base}\nchat/room,")), ["Chat"]);
         assert!(Manifest::parse(&format!("{base}\nchat/room,")).is_some());
-    }
-
-    #[test]
-    fn a_manifest_lists_the_actions_its_view_takes_and_one_built_before_it_lists_none() {
-        let base = "ducktape.view.manifest\nApp\n\n\n320\n76\n\n\nnone\n420\n\n13\n\n\n780\n2\n\nChat,\nchat/room,";
-        assert_eq!(
-            acts(&format!("{base}\nrename,delete,")),
-            ["rename", "delete"]
-        );
-        assert_eq!(acts(&format!("{base}\nrename,\nlater")), ["rename"]);
-        assert!(acts(&format!("{base}\n")).is_empty());
-        assert!(acts(base).is_empty());
-        for unreadable in ["rename", ",", "rename,,", "ren\u{7}ame,"] {
-            assert!(
-                acts(&format!("{base}\n{unreadable}")).is_empty(),
-                "{unreadable}"
-            );
-        }
-        assert_eq!(takes(&format!("{base}\nrename,")), ["chat/room"]);
-        assert_eq!(creates(&format!("{base}\nrename,")), ["Chat"]);
-        assert!(Manifest::parse(&format!("{base}\nrename,")).is_some());
     }
 
     #[test]
@@ -1059,46 +947,6 @@ mod tests {
         let manifest = Manifest::parse(&format!("{base}\n2")).unwrap();
         assert_eq!(height(&format!("{base}\n2")), Some(780));
         assert_eq!((manifest.min_width, manifest.width), (320, Some(420)));
-    }
-
-    #[test]
-    fn a_manifest_lists_its_hosts_and_an_unreadable_line_lists_none() {
-        let text = |hosts: &str| {
-            format!("ducktape.view.manifest\nApp\n\nsocket,\n480\n4\n\n\nnone\n\n{hosts}")
-        };
-        assert_eq!(
-            hosts(&text("venus.web.telegram.org,flora.web.telegram.org,")),
-            ["venus.web.telegram.org", "flora.web.telegram.org"]
-        );
-        assert!(Manifest::parse(&text("venus.web.telegram.org,")).is_some());
-        assert!(hosts(&text("")).is_empty());
-        assert!(hosts("ducktape.view.manifest\nApp\n\n\n480\n4\n\n\nnone\n").is_empty());
-        for unreadable in [
-            "venus.web.telegram.org",
-            "Venus.web.telegram.org,",
-            "venus.web.telegram.org:443,",
-            "*.telegram.org,",
-            "127.0.0.1,",
-            "a..b,",
-            ".a,",
-            "a.,",
-            "-a.b,",
-            "a-.b,",
-            "a b,",
-            "ok.example,bad host,",
-        ] {
-            assert!(hosts(&text(unreadable)).is_empty(), "{unreadable:?}");
-            assert!(
-                Manifest::parse(&text(unreadable)).is_some(),
-                "{unreadable:?}"
-            );
-        }
-        assert!(is_host(&format!("{}.b", "a".repeat(63))));
-        assert!(!is_host(&format!("{}.b", "a".repeat(64))));
-        let long = vec!["a".repeat(63); 4].join(".");
-        assert!(!is_host(&long));
-        assert!(is_host(&long[..253]));
-        assert!(is_host("xn--bcher-kva.example"));
     }
 
     #[test]

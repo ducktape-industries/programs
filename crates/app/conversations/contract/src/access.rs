@@ -1,6 +1,7 @@
 //! What a resource's program tells conversations about a resource (whether it exists, who reads
 //! and posts in its conversation, the group it is sealed to), the hooks it registered (each a variant
 //! tag of its own Op or Query read raw as `[tag] ++ borsh(fields)`), its switches, and what it is told.
+use abi::open::Open;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use serde::{Deserialize, Serialize};
 
@@ -244,6 +245,103 @@ pub struct Told {
     pub message_id: String,
     pub author: Principal,
     pub event: Event,
+}
+
+/// A write at one of a program's resources, as that program hears it: which message, whose, and
+/// what was done. A block or a kind of write its build does not know leaves the rest of it read.
+#[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]
+pub struct Written {
+    pub kind: String,
+    pub id: String,
+    pub seq: u64,
+    pub message_id: String,
+    pub author: Principal,
+    pub writing: Open<Writing>,
+}
+
+/// What a [`Written`] did.
+#[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]
+pub enum Writing {
+    /// A new message.
+    Posted {
+        thread: Option<String>,
+        blocks: Open<Vec<Block>>,
+        notice: bool,
+        mentions: Vec<AccountNumber>,
+    },
+    /// Its blocks written again.
+    Edited {
+        blocks: Open<Vec<Block>>,
+        base_rev: Option<u32>,
+    },
+    /// Taken back.
+    Deleted,
+    /// A reaction put on or taken off.
+    Reacted { emoji: String, on: bool },
+}
+
+impl From<Told> for Written {
+    fn from(told: Told) -> Self {
+        let writing = match told.event {
+            Event::Posted {
+                thread,
+                blocks,
+                notice,
+                mentions,
+            } => Writing::Posted {
+                thread,
+                blocks: blocks.into(),
+                notice,
+                mentions,
+            },
+            Event::Edited { blocks, base_rev } => Writing::Edited {
+                blocks: blocks.into(),
+                base_rev,
+            },
+            Event::Deleted => Writing::Deleted,
+            Event::Reacted { emoji, on } => Writing::Reacted { emoji, on },
+        };
+        Self {
+            kind: told.kind,
+            id: told.id,
+            seq: told.seq,
+            message_id: told.message_id,
+            author: told.author,
+            writing: writing.into(),
+        }
+    }
+}
+
+impl Written {
+    pub fn told(self) -> Option<Told> {
+        let event = match self.writing.read()? {
+            Writing::Posted {
+                thread,
+                blocks,
+                notice,
+                mentions,
+            } => Event::Posted {
+                thread,
+                blocks: blocks.read()?,
+                notice,
+                mentions,
+            },
+            Writing::Edited { blocks, base_rev } => Event::Edited {
+                blocks: blocks.read()?,
+                base_rev,
+            },
+            Writing::Deleted => Event::Deleted,
+            Writing::Reacted { emoji, on } => Event::Reacted { emoji, on },
+        };
+        Some(Told {
+            kind: self.kind,
+            id: self.id,
+            seq: self.seq,
+            message_id: self.message_id,
+            author: self.author,
+            event,
+        })
+    }
 }
 
 /// A post at any resource as a program watching every post is told it: where, which message, who

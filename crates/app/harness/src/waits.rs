@@ -86,12 +86,12 @@ fn with_its_end(ctx: &QueryCtx, mut row: WaitRow) -> Result<WaitRow, Error> {
     let Some(woke) = WAIT_WAKES.get(ctx, &row.id)? else {
         return Ok(row);
     };
-    row.ended = wake_row(ctx, woke)?
-        .and_then(|woke| woke.ended)
-        .map(|ended| Ended {
+    if let Woke::Ended(ended) = self::woke(ctx, woke)? {
+        row.ended = Some(Ended {
             height: ended.height,
-            text: ended.text,
+            text: ended.words(),
         });
+    }
     Ok(row)
 }
 
@@ -326,16 +326,14 @@ pub(crate) async fn unwait(ctx: &Ctx, wait: u64) -> Result<(), Error> {
         )));
     }
     if let Some(woke) = WAIT_WAKES.get(ctx, &wait)? {
-        match wake_row(ctx, woke)? {
-            Some(wake_contract::WakeRow { ended: None, .. }) => {
+        match self::woke(ctx, woke)? {
+            Woke::Open => {
                 let cancel = wake_contract::Op::Cancel { id: woke };
                 ctx.call_raw_as(row.agent, wake_contract::PROGRAM, abi::encode(&cancel))
                     .await?;
             }
-            Some(wake_contract::WakeRow {
-                ended: Some(ended), ..
-            }) => return fire(ctx, wait, ended.text).await,
-            None => {}
+            Woke::Ended(ended) => return fire(ctx, wait, ended.words()).await,
+            Woke::Gone => {}
         }
     }
     gone(ctx, &row)
@@ -349,11 +347,28 @@ fn gone(ctx: &ExecCtx, row: &WaitRow) -> Result<(), Error> {
     Ok(())
 }
 
-pub(crate) fn wake_row(ctx: &QueryCtx, woke: u64) -> Result<Option<wake_contract::WakeRow>, Error> {
-    let asked = wake_contract::Query::Wake { id: woke };
-    match ctx.query(wake_contract::PROGRAM, &asked)? {
-        wake_contract::Reply::Wake(row) => Ok(row),
-        other => Err(unexpected_reply(wake_contract::PROGRAM, "Wake", &other)),
+pub(crate) enum Woke {
+    Open,
+    Ended(wake_contract::Ending),
+    Gone,
+}
+
+pub(crate) fn woke(ctx: &QueryCtx, id: u64) -> Result<Woke, Error> {
+    let alarm = match ctx.query(wake_contract::PROGRAM, &wake_contract::Query::Alarm { id })? {
+        wake_contract::Reply::Alarm(alarm) => alarm,
+        other => return Err(unexpected_reply(wake_contract::PROGRAM, "Alarm", &other)),
+    };
+    let Some(alarm) = alarm else {
+        return Ok(Woke::Gone);
+    };
+    let unread = || {
+        invalid(format!(
+            "wake {id} is answered in a shape harness cannot read"
+        ))
+    };
+    match alarm.read().ok_or_else(unread)?.ended {
+        Some(ended) => Ok(Woke::Ended(ended.read().ok_or_else(unread)?)),
+        None => Ok(Woke::Open),
     }
 }
 
@@ -454,12 +469,10 @@ pub(crate) fn woken(ctx: &ExecCtx, woke: u64, change: &Change) -> Result<Backed,
     let Some(row) = backed_by(ctx, change, woke)? else {
         return Ok(Backed::NoWait);
     };
-    let told = match wake_row(ctx, woke)? {
-        Some(wake_contract::WakeRow {
-            ended: Some(ended), ..
-        }) => end(ctx, row.id, ended.text)?,
-        Some(wake_contract::WakeRow { ended: None, .. }) => None,
-        None => {
+    let told = match self::woke(ctx, woke)? {
+        Woke::Ended(ended) => end(ctx, row.id, ended.words())?,
+        Woke::Open => None,
+        Woke::Gone => {
             gone(ctx, &row)?;
             None
         }

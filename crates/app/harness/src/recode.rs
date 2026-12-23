@@ -34,6 +34,11 @@ pub(crate) enum KeptStreamed {
         want: workspace::Want,
         call: workspace::ToolCall,
     },
+    RoutedTo {
+        node: Option<Vec<u8>>,
+        want: workspace::Want,
+        call: workspace::ToolCall,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -101,6 +106,7 @@ fn watching(row: KeptWatching) -> Watching {
     let request = match row.request {
         KeptStreamed::Egress(request) => Streamed::Egress(request),
         KeptStreamed::Routed { want, call } => Streamed::Routed { want, call },
+        KeptStreamed::RoutedTo { node, want, call } => Streamed::RoutedTo { node, want, call },
         KeptStreamed::Compute {
             body,
             want,
@@ -140,6 +146,7 @@ fn kept(row: Watching) -> KeptWatching {
     let request = match row.request {
         Streamed::Egress(request) => KeptStreamed::Egress(request),
         Streamed::Routed { want, call } => KeptStreamed::Routed { want, call },
+        Streamed::RoutedTo { node, want, call } => KeptStreamed::RoutedTo { node, want, call },
         Streamed::Compute {
             body,
             want,

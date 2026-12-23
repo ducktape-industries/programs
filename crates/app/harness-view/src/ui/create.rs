@@ -30,7 +30,7 @@ pub(super) fn render(
     };
     let sending = draft.sending.is_some();
     let advance = cx.listener(|view: &mut Agents, _: &ClickEvent, _, cx| view.advance(cx));
-    let cancel = cx.listener(|view: &mut Agents, _: &ClickEvent, _, cx| view.back(cx));
+    let cancel = cx.listener(|view: &mut Agents, _: &ClickEvent, _, cx| view.cancel_draft(cx));
     let form = div()
         .flex_1()
         .min_w(px(320.))

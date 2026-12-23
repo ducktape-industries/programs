@@ -414,9 +414,9 @@ impl Explorer {
                         op: abi::encode(&op),
                     };
                     let answer = host
-                        .ask::<Submit<Valset>>(valset_contract::Op::Vote(motion))
+                        .ask::<Submit<Valset>>(valset_contract::Op::Vote(motion.clone()))
                         .await;
-                    vote_view::submitted(&host, answer)
+                    vote_view::submitted(&host, motion, answer)
                         .await
                         .map(|vote| format!("{}: {title}.", vote.message()))
                 }

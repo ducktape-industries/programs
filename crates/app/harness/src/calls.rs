@@ -6,7 +6,6 @@ use ::program::{
 };
 use abi::role::reads;
 use programs_contract::renames::ReadRenames as _;
-use scheduler_contract::Schedule as _;
 use serde_json::Value;
 
 use crate::agents::{running, thread};
@@ -15,7 +14,7 @@ use crate::state::{AWAITED, CALL_POSITIONS, CALLS, LIVE, Live, SHOWN, THREADS, W
 use crate::tools::{self, Resolved, Run, Seat, Show, Undo, Write};
 use crate::turns::{append, converse, say_with};
 use crate::watches;
-use crate::{Asking, Body, CallRow, CallState, Op, Said, ThreadRow};
+use crate::{Asking, Body, CallRow, CallState, OwnRun, Said, ThreadRow};
 
 pub(crate) fn refusal(error: &Error) -> String {
     format!("{}: {}", error.code, error.message)
@@ -699,18 +698,12 @@ async fn book_call(ctx: &Ctx, id: u64, index: u64, call: &str) -> Result<Settled
         .and_then(|row| tools::resolve(ctx, owner.agent, &row.tool).ok().flatten());
     let writes_in_place = resolved.as_ref().is_some_and(in_place);
     if let Some(row) = row.filter(|_| !writes_in_place) {
-        let later = Op::RunCall {
+        let run = OwnRun::Call {
             thread: id,
             call: call.to_owned(),
             made: row.made,
         };
-        let env = ctx.env();
-        let next = env.height.saturating_add(1);
-        if ctx
-            .schedule(next, env.program.clone(), &later)
-            .await
-            .is_ok()
-        {
+        if crate::own_runs::book_next(ctx, run).await.is_ok() {
             return Ok(Settled::default());
         }
     }
@@ -737,15 +730,43 @@ pub(crate) async fn run_booked_call(
             "a tool call runs only as harness's own scheduled run",
         ));
     }
-    let still_booked = CALLS.get(ctx, &(id, call.clone()))?.is_some_and(|row| {
-        let waiting = matches!(row.state, CallState::Relaying | CallState::Voided { .. });
-        waiting && row.made == made
-    });
-    if !still_booked {
+    if !still_booked(ctx, id, &call, made)? {
         return Ok(());
     }
     let index = live_index(ctx, id, &call)?;
     let settled = run_now(ctx, id, index, &call).await?;
+    went_on(ctx, id, settled).await
+}
+
+pub(crate) async fn unran(
+    ctx: &Ctx,
+    id: u64,
+    call: String,
+    made: u64,
+    why: String,
+) -> Result<(), Error> {
+    if !still_booked(ctx, id, &call, made)? {
+        return Ok(());
+    }
+    if is_voided(ctx, id, &call)? {
+        let settled = release(ctx, id)?;
+        return went_on(ctx, id, settled).await;
+    }
+    let index = live_index(ctx, id, &call)?;
+    let text = format!("harness's run of this call was refused, so it did nothing: {why}");
+    let settled = finish(ctx, id, index, &call, text, true).await?;
+    went_on(ctx, id, settled).await
+}
+
+fn still_booked(ctx: &ExecCtx, id: u64, call: &str, made: u64) -> Result<bool, Error> {
+    let row = CALLS.get(ctx, &(id, call.to_owned()))?;
+    Ok(row.is_some_and(|row| {
+        let waiting = matches!(row.state, CallState::Relaying | CallState::Voided { .. });
+        waiting && row.made == made
+    }))
+}
+
+async fn went_on(ctx: &Ctx, id: u64, settled: Settled) -> Result<(), Error> {
     match settled.carry_on {
         true => {
             converse(ctx, id).await;

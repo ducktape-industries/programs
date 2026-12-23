@@ -80,18 +80,16 @@ pub(crate) fn named(
     let same = |program: &str| renames.id(&program.to_owned());
     let target = same(target);
     if target == same(rank::PROGRAM) {
-        let (ask, wait) = match abi::decode::<rank::Op>(payload).ok()? {
-            rank::Op::Rank { ask, wait } | rank::Op::RankNamed { ask, wait, .. } => (ask, wait),
-            _ => return None,
+        let rank::Op::Find { ask, wait, .. } = abi::decode::<rank::Op>(payload).ok()? else {
+            return None;
         };
-        let op = rank::Op::RankNamed { ask, name, wait };
+        let name = Some(name);
+        let op = rank::Op::Find { ask, name, wait };
         return Some((Holder::Rank, abi::encode(&op)));
     }
     if target == same(workspace::PROGRAM) {
         let mut op = abi::decode::<workspace::Op>(payload).ok()?;
-        let (workspace::Op::Route { delivery, .. } | workspace::Op::RouteCarrying { delivery, .. }) =
-            &mut op
-        else {
+        let workspace::Op::RouteTo { delivery, .. } = &mut op else {
             return None;
         };
         *delivery = delivery

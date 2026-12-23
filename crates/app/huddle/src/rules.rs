@@ -1,5 +1,7 @@
 //! Call membership and per-account live seats.
 //! Private invitations and explicit public rooms share lifecycle cleanup.
+use std::collections::BTreeSet;
+
 use ::program::live::{grant, nodes, revoke, through, through_any};
 use ::program::{
     Cause, Error, ExecCtx, QueryCtx, already_exists, capacity, invalid, not_found, unauthorized,
@@ -31,7 +33,7 @@ pub(crate) fn start(
         started: now,
         ended: None,
     };
-    let rung = ask_in(&mut call, invited, now)?;
+    let rung = ask_in(ctx, &id, &mut call, invited, now)?;
     CALLS.put(ctx, &id, &call);
     sit(ctx, &id, &call, me);
     for account in rung {
@@ -93,7 +95,7 @@ pub(crate) fn invite(
     let mut call = open(ctx, &id)?;
     in_the_call(&call, me, "asks people into it")?;
     not_ended(&call, &id)?;
-    let asked = ask_in(&mut call, accounts, now)?;
+    let asked = ask_in(ctx, &id, &mut call, accounts, now)?;
     if asked.is_empty() {
         return Ok(());
     }
@@ -117,12 +119,9 @@ pub(crate) fn join(
         return Err(unauthorized(format!("you may not be in call {id}")));
     }
     not_ended(&call, &id)?;
-    let counted = call.asked(me) || call.joined.contains(&me);
-    if !counted && call.people().count() >= MAX_PEOPLE {
-        return Err(capacity(format!(
-            "a call holds at most {MAX_PEOPLE} people"
-        )));
-    }
+    let mut places = places(ctx, &id, &call)?;
+    places.insert(me);
+    has_room(&places)?;
     let entering = !call.joined.contains(&me);
     if entering {
         call.joined.push(me);
@@ -259,7 +258,7 @@ pub(crate) fn knock(ctx: &ExecCtx, me: u64, id: String, now: u64) -> Result<(), 
         .into_iter()
         .filter(|knocker| knocker.account != me)
         .count();
-    if call.people().count() + waiting >= MAX_PEOPLE {
+    if places(ctx, &id, &call)?.len() + waiting >= MAX_PEOPLE {
         return Err(capacity(format!(
             "a call holds at most {MAX_PEOPLE} people, and as many wait at its door"
         )));
@@ -286,7 +285,7 @@ pub(crate) fn admit(
     in_the_call(&call, me, "lets people into it")?;
     not_ended(&call, &id)?;
     let mut knock = knocking(ctx, &id, account)?;
-    ask_in(&mut call, vec![account], now)?;
+    ask_in(ctx, &id, &mut call, vec![account], now)?;
     knock.answer = Some(Answer::Admitted);
     CALLS.put(ctx, &id, &call);
     expect(ctx, &id, &call, account);
@@ -462,7 +461,13 @@ fn knocking(ctx: &ExecCtx, id: &str, account: u64) -> Result<Knock, Error> {
 /// it already aside, each once: one asked before is rung again from now,
 /// one who declined is asked again. Returns who was asked; refused, past
 /// [`MAX_PEOPLE`], with `call` left half-changed (the caller drops it).
-fn ask_in(call: &mut Call, accounts: Vec<u64>, now: u64) -> Result<Vec<u64>, Error> {
+fn ask_in(
+    ctx: &QueryCtx,
+    id: &str,
+    call: &mut Call,
+    accounts: Vec<u64>,
+    now: u64,
+) -> Result<Vec<u64>, Error> {
     let mut asked = Vec::new();
     for account in accounts {
         if account == call.caller || call.joined.contains(&account) || asked.contains(&account) {
@@ -479,12 +484,28 @@ fn ask_in(call: &mut Call, accounts: Vec<u64>, now: u64) -> Result<Vec<u64>, Err
             None => call.invited.push(Invitee { account, at: now }),
         }
     }
-    if call.people().count() > MAX_PEOPLE {
-        return Err(capacity(format!(
-            "a call holds at most {MAX_PEOPLE} people"
-        )));
-    }
+    let mut places = places(ctx, id, call)?;
+    places.extend(&asked);
+    has_room(&places)?;
     Ok(asked)
+}
+
+/// Who holds one of a call's places: each one in it, and each one rung or let in who may still come.
+pub(crate) fn places(ctx: &QueryCtx, id: &str, call: &Call) -> Result<BTreeSet<u64>, Error> {
+    let asks = ASKS.scan(ctx, ASKS.prefix_of(&id.to_owned()))?;
+    let coming = (asks.into_iter())
+        .filter(|(_, ask)| matches!(ask.asking, Asking::Ring | Asking::LetIn))
+        .map(|((_, account), _)| account);
+    Ok(coming.chain(call.joined.iter().copied()).collect())
+}
+
+fn has_room(places: &BTreeSet<u64>) -> Result<(), Error> {
+    match places.len() <= MAX_PEOPLE {
+        true => Ok(()),
+        false => Err(capacity(format!(
+            "a call holds at most {MAX_PEOPLE} people"
+        ))),
+    }
 }
 
 /// Ends `call` at `now`: every row in its room goes, and its door's.

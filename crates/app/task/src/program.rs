@@ -11,10 +11,10 @@ use crate::discussed::{
 };
 use crate::heard::{announced, hear, subscribe};
 use crate::rules::{
-    Opening, assign, await_on, brief, counts, file_by_status, first_number, hand, involved,
-    kinded_links, kinded_links_of, lines, link, link_kinds, link_stamps, links, newest_in_status,
-    newest_steps, note, number_from, numbered, open, participants, retitle, river, set_brief,
-    set_link_kind, set_now, set_status, steps, task, tasks, unlink,
+    Opening, assign, await_on, brief, candidates, counts, file_by_status, first_number, hand,
+    involved, kinded_links, kinded_links_of, link, link_kinds, link_stamps, links,
+    newest_in_status, newest_steps, note, number_from, numbered, open, participants, retitle,
+    river, set_brief, set_link_kind, set_now, set_status, steps, task, tasks, unlink,
 };
 use crate::{Op, PROGRAM, Query, Reply};
 
@@ -73,7 +73,9 @@ impl Program for Task {
             Query::Links { task, page } => Reply::Links(links(ctx, task, &page)?),
             Query::Steps { task, page } => Reply::Steps(steps(ctx, task, &page)?),
             Query::River { page } => Reply::Tasks(river(ctx, &page)?),
-            Query::Lines { page } => Reply::Lines(lines(ctx, &page)?),
+            Query::Candidates { skip, page } => {
+                Reply::Candidates(candidates(ctx, &skip.unwrap_or_default(), &page)?)
+            }
             Query::LinkPreviews(ask) => {
                 Reply::LinkPreviews(::store::labels::answer(ctx, ask, |path| {
                     crate::kept::link_label(ctx, path)

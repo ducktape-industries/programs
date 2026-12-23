@@ -102,7 +102,7 @@ pub async fn give(port: &impl Port, node: &[u8], team: &Team) -> Result<(), Refu
     loop {
         let tools: Vec<(String, Vec<u8>)> = asked
             .iter()
-            .flat_map(|home| starting_team::working_tools(home))
+            .flat_map(|home| starting_team::working_tools(home, node))
             .collect();
         batch.extend(team::rewriting(port, &tools, team.policy).await?);
         std::mem::take(&mut batch).send(port).await?;

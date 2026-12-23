@@ -1,13 +1,14 @@
 //! Work a program gave an agent (`Give`): the conversation that hears its place carries it until the
-//! program closes it there, and a turn there that ends with nothing left to wake it is told so once,
-//! and again only after the conversation hears something new.
-use ::program::{Error, ExecCtx, QueryCtx};
+//! program closes it there or takes it back (`TakeBack`), and a turn there that ends with nothing left
+//! to wake it is told so once, and again only after the conversation hears something new.
+use ::program::{Error, ExecCtx, QueryCtx, unauthorized};
+use identity_contract::AccountNumber;
 use store::{Map, Set};
 
 use crate::agents::thread;
 use crate::state::THREADS;
 use crate::turns::say;
-use crate::{Asking, Body, HarnessNotice, Op, ThreadRow, Wake};
+use crate::{Asking, Body, HarnessNotice, Op, Place, ThreadRow, Wake};
 
 pub(crate) const GIVEN: Set<(u64, String)> = Set::new("given/");
 pub(crate) const GIVEN_AT: Set<(String, u64)> = Set::new("given-at/");
@@ -27,6 +28,50 @@ pub(crate) fn ended(ctx: &ExecCtx, place: &str) -> Result<(), Error> {
     let place = place.to_owned();
     for (_, conversation) in GIVEN_AT.scan(ctx, GIVEN_AT.prefix_of(&place))? {
         let_go(ctx, conversation, place.clone());
+    }
+    Ok(())
+}
+
+pub(crate) fn taken_back(
+    ctx: &ExecCtx,
+    resource: ::conversations_contract::Resource,
+    agent: AccountNumber,
+    by: AccountNumber,
+) -> Result<(), Error> {
+    if !crate::gate::from_its_program(ctx, &resource)? {
+        return Err(unauthorized(format!(
+            "only {} takes back the work it gave at {}",
+            resource.program,
+            resource.key()
+        )));
+    }
+    let place = Place::Resource {
+        resource,
+        root: None,
+    };
+    let key = place.key();
+    for (_, conversation) in GIVEN_AT.scan(ctx, GIVEN_AT.prefix_of(&key))? {
+        let mut row = thread(ctx, conversation)?;
+        if row.agent != agent {
+            continue;
+        }
+        let_go(ctx, conversation, key.clone());
+        let gave_it_up_itself = by == agent;
+        let runs_elsewhere = crate::external::is_external(ctx, conversation);
+        let nothing_to_tell = gave_it_up_itself || runs_elsewhere;
+        if nothing_to_tell {
+            continue;
+        }
+        let notice = HarnessNotice::TakenBack {
+            place: Some(place.clone()),
+            by,
+        };
+        say(ctx, &mut row, Body::Harness { notice })?;
+        THREADS.put(ctx, &conversation, &row);
+        let resume = Op::Resume {
+            thread: conversation,
+        };
+        ctx.emit(&ctx.env().program, &resume, ::program::Reply::None);
     }
     Ok(())
 }

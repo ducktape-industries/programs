@@ -6,11 +6,13 @@ use ::program::{
     AccountNumber, Error, ExecCtx, Principal, QueryCtx, Reply, Scheme, capacity, code, corrupt,
     invalid, not_found, unauthorized, unexpected_reply, wrong_state,
 };
+use abi::open::Open;
 use identity_contract::{self as identity, Kind, Standing};
-use store::{Item, Map, PageRequest, Set};
+use store::{Item, Map, PageRequest, PageResponse, Set};
 
 use crate::{
-    Genesis, INVITE_NAMESPACE, Invite, Membership, Motion, Op, Pending, QueryPolicy, Role, Voted,
+    Ballot, Decision, Genesis, INVITE_NAMESPACE, Invite, Membership, Motion, Op, Outcome, Pending,
+    QueryPolicy, Role, Voted, Waiting,
 };
 
 pub(crate) const MEMBERS: Map<Vec<u8>, Membership> = Map::new("m/");
@@ -19,6 +21,8 @@ pub(crate) const DOOR: Item<bool> = Item::new("door");
 pub(crate) const QUERIES: Item<QueryPolicy> = Item::new("queries");
 pub(crate) const SPENT: Set<Vec<u8>> = Set::new("spent/");
 pub(crate) const VOTES: Map<Vec<u8>, Vec<Vec<u8>>> = Map::new("votes/");
+pub(crate) const SENT: Map<u64, Motion> = Map::new("sent/");
+pub(crate) const DECIDED: Map<Vec<u8>, Decision> = Map::new("decided/");
 pub(crate) const HALOLESS: Set<Vec<u8>> = Set::new("haloless/");
 pub(crate) const SPEAKS: Map<Vec<u8>, Vec<String>> = Map::new("speaks/");
 
@@ -52,6 +56,7 @@ pub(crate) fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
         } => enroll(ctx, signer, address, halo, invite),
         Op::Leave => leave(ctx, signer),
         Op::Vote(motion) => vote(ctx, signer, motion),
+        Op::Unvote(motion) => unvote(ctx, signer, motion),
         Op::SetHalo { halo } => set_halo(ctx, signer, halo),
         Op::ClearHalo => clear_halo(ctx, signer),
         Op::Declare { speaks } => declare(ctx, signer, speaks),
@@ -243,20 +248,15 @@ fn declare(ctx: &ExecCtx, key: Vec<u8>, mut speaks: Vec<String>) -> Result<(), E
 fn leave(ctx: &ExecCtx, key: Vec<u8>) -> Result<(), Error> {
     let held = member(ctx, &key)?;
     unseatable(ctx, &held)?;
+    let seated = validators(ctx)?.len();
     remove(ctx, key);
-    Ok(())
+    recount(ctx, seated)
 }
 
 fn vote(ctx: &ExecCtx, signer: Vec<u8>, motion: Motion) -> Result<(), Error> {
     admissible(ctx, &motion)?;
     let validators = validators(ctx)?;
-    let sender = ctx.env().sender.as_ref().and_then(Principal::account);
-    let voices = voices(ctx, &validators, &signer, || Ok(sender))?;
-    if voices.is_empty() {
-        return Err(unauthorized(
-            "only a validator, or the manager of one, votes",
-        ));
-    }
+    let voices = own_voices(ctx, &validators, &signer)?;
     let record = abi::encode(&motion);
     let mut voters = VOTES.get(ctx, &record)?.unwrap_or_default();
     voters.retain(|held| validators.contains(held));
@@ -269,17 +269,154 @@ fn vote(ctx: &ExecCtx, signer: Vec<u8>, motion: Motion) -> Result<(), Error> {
     let passed = voters.len() >= needed;
     if !passed {
         VOTES.put(ctx, &record, &voters);
-        let counted = Voted::Counted {
-            votes: voters.len() as u64,
-            needed: needed as u64,
-        };
-        ctx.set_return_data(abi::encode(&counted));
+        counted(ctx, &voters, needed);
         return Ok(());
     }
     VOTES.remove(ctx, &record);
     enact(ctx, motion)?;
+    recount(ctx, validators.len())?;
     ctx.set_return_data(abi::encode(&Voted::Enacted));
     Ok(())
+}
+
+fn unvote(ctx: &ExecCtx, signer: Vec<u8>, motion: Motion) -> Result<(), Error> {
+    let validators = validators(ctx)?;
+    let voices = own_voices(ctx, &validators, &signer)?;
+    let record = abi::encode(&motion);
+    let cast = VOTES.get(ctx, &record)?.unwrap_or_default();
+    let mut left = cast.clone();
+    left.retain(|voter| !voices.contains(voter));
+    if left.len() == cast.len() {
+        return Err(not_found(
+            "you have no vote on this motion: it passed, was taken back or was never cast",
+        ));
+    }
+    left.retain(|voter| validators.contains(voter));
+    keep_votes(ctx, &record, &left);
+    counted(ctx, &left, quorum(validators.len()));
+    Ok(())
+}
+
+fn own_voices(ctx: &ExecCtx, validators: &[Vec<u8>], signer: &[u8]) -> Result<Vec<Vec<u8>>, Error> {
+    let sender = ctx.env().sender.as_ref().and_then(Principal::account);
+    let voices = voices(ctx, validators, signer, || Ok(sender))?;
+    if voices.is_empty() {
+        return Err(unauthorized(
+            "only a validator, or the manager of one, votes",
+        ));
+    }
+    Ok(voices)
+}
+
+fn counted(ctx: &ExecCtx, voters: &[Vec<u8>], needed: usize) {
+    let counted = Voted::Counted {
+        votes: voters.len() as u64,
+        needed: needed as u64,
+    };
+    ctx.set_return_data(abi::encode(&counted));
+}
+
+fn keep_votes(ctx: &ExecCtx, record: &Vec<u8>, voters: &Vec<Vec<u8>>) {
+    match voters.is_empty() {
+        true => VOTES.remove(ctx, record),
+        false => VOTES.put(ctx, record, voters),
+    }
+}
+
+fn recount(ctx: &ExecCtx, seated: usize) -> Result<(), Error> {
+    let none_lost_its_seat = validators(ctx)?.len() >= seated;
+    if none_lost_its_seat {
+        return Ok(());
+    }
+    while let Some(motion) = passed_by_those_left(ctx)? {
+        VOTES.remove(ctx, &abi::encode(&motion));
+        enact(ctx, motion)?;
+    }
+    Ok(())
+}
+
+fn passed_by_those_left(ctx: &ExecCtx) -> Result<Option<Motion>, Error> {
+    let validators = validators(ctx)?;
+    let needed = quorum(validators.len());
+    let mut passed = None;
+    for (record, cast) in VOTES.all(ctx)? {
+        let mut voters = cast.clone();
+        voters.retain(|voter| validators.contains(voter));
+        if voters.len() != cast.len() {
+            keep_votes(ctx, &record, &voters);
+        }
+        let stays_open = passed.is_some() || voters.len() < needed;
+        if stays_open {
+            continue;
+        }
+        let motion = motion_of(&record)?;
+        passed = admissible(ctx, &motion).is_ok().then_some(motion);
+    }
+    Ok(passed)
+}
+
+fn motion_of(record: &[u8]) -> Result<Motion, Error> {
+    abi::decode(record).map_err(|refusal| corrupt("votes/", record, refusal.sentence))
+}
+
+fn sent(ctx: &ExecCtx, role: String, op: Vec<u8>) -> Result<(), Error> {
+    let program = ctx.env().role(&role)?.clone();
+    let message = ctx.emit_raw(program, op.clone(), Reply::Wanted);
+    let motion = Motion::Role { role, op };
+    decide(ctx, &motion, Outcome::Sent);
+    SENT.put(ctx, &message.seq, &motion);
+    Ok(())
+}
+
+pub(crate) fn answered(
+    ctx: &ExecCtx,
+    message: u64,
+    answer: &::program::Outcome,
+) -> Result<(), Error> {
+    let Some(motion) = SENT.get(ctx, &message)? else {
+        return Ok(());
+    };
+    SENT.remove(ctx, &message);
+    let (outcome, refused) = match answer {
+        ::program::Outcome::Applied { .. } => (Outcome::Applied, None),
+        ::program::Outcome::Rejected(refusal) => {
+            let code = refusal.code.clone();
+            let why = refusal.message.clone();
+            let refused = Some(why.clone());
+            (Outcome::Refused { code, why }, refused)
+        }
+    };
+    decide(ctx, &motion, outcome);
+    tell_approvals(ctx, motion, refused);
+    Ok(())
+}
+
+fn decide(ctx: &ExecCtx, motion: &Motion, outcome: Outcome) {
+    let height = ctx.env().height;
+    DECIDED.put(
+        ctx,
+        &decided_key(ctx, motion),
+        &Decision { height, outcome },
+    );
+}
+
+fn decided_key(ctx: &QueryCtx, motion: &Motion) -> Vec<u8> {
+    ctx.sha256(abi::encode(motion)).to_vec()
+}
+
+pub(crate) fn decision(ctx: &QueryCtx, motion: &Motion) -> Result<Option<Decision>, Error> {
+    DECIDED.get(ctx, &decided_key(ctx, motion))
+}
+
+fn tell_approvals(ctx: &ExecCtx, motion: Motion, refused: Option<String>) {
+    let Motion::Role { role, op } = motion else {
+        return;
+    };
+    let Ok(seat) = ctx.env().role(abi::role::APPROVALS).cloned() else {
+        return;
+    };
+    let decided = approvals_contract::Op::Decided { role, op, refused };
+    ctx.emit(seat, &decided, Reply::Wanted);
 }
 
 pub(crate) fn voices(
@@ -335,35 +472,62 @@ pub(crate) fn account_of(ctx: &QueryCtx, key: &[u8]) -> Result<Option<AccountNum
     }
 }
 
-pub(crate) fn ordinary(motion: &Motion) -> bool {
-    !matches!(
-        motion,
-        Motion::ImportProtocol(_) | Motion::Upgrade(_) | Motion::Core(_) | Motion::Web { .. }
-    )
+pub(crate) fn motions(record: &[u8], voters: Vec<Vec<u8>>) -> Option<Pending> {
+    ballots(record, voters).filter(|pending| match pending.motion {
+        Ballot::Promote { .. }
+        | Ballot::Demote { .. }
+        | Ballot::Remove { .. }
+        | Ballot::Door { .. }
+        | Ballot::Role { .. }
+        | Ballot::Queries { .. } => true,
+        Ballot::ImportProtocol(_) | Ballot::Upgrade(_) | Ballot::Core(_) | Ballot::Web { .. } => {
+            false
+        }
+    })
 }
 
-pub(crate) fn motions(
+pub(crate) fn ballots(record: &[u8], voters: Vec<Vec<u8>>) -> Option<Pending> {
+    let motion = abi::decode(record).ok()?;
+    Some(Pending { motion, voters })
+}
+
+pub(crate) fn waits(record: &[u8], voters: Vec<Vec<u8>>) -> Option<Open<Waiting>> {
+    let motion = Open::carried(record.to_vec());
+    Some(Open::of(&Waiting { motion, voters }))
+}
+
+pub(crate) fn waiting<T>(
     ctx: &QueryCtx,
     page: &PageRequest,
-    includes: impl Fn(&Motion) -> bool,
-) -> Result<crate::Reply, Error> {
+    told: impl Fn(&[u8], Vec<Vec<u8>>) -> Option<T>,
+) -> Result<(u64, PageResponse<T>), Error> {
     let validators = validators(ctx)?;
+    let schedule = crate::schedule::Schedule::read(ctx)?;
+    let env = ctx.env();
     let prefix = VOTES.key(&());
     let listing = page.listing(ctx, prefix.clone())?;
     let scan = listing.scan_ahead(&prefix);
     let mut rows = Vec::new();
     for (record, mut voters) in VOTES.scan(ctx, scan)? {
-        let motion: Motion =
-            abi::decode(&record).map_err(|refusal| corrupt("votes/", &record, refusal.sentence))?;
+        let motion = motion_of(&record)?;
         voters.retain(|voter| validators.contains(voter));
-        rows.push((VOTES.key(&record), Pending { motion, voters }));
+        let row = match schedule.permits(&env.chain_id, env.height, &motion) {
+            Ok(()) => told(&record, voters),
+            Err(_) => None,
+        };
+        rows.push((VOTES.key(&record), row));
     }
-    let mut page = listing.reply(rows);
-    page.items.retain(|pending| includes(&pending.motion));
-    Ok(crate::Reply::Motions {
-        needed: quorum(validators.len()) as u64,
-        page,
-    })
+    let PageResponse {
+        height,
+        items,
+        next,
+    } = listing.reply(rows);
+    let page = PageResponse {
+        height,
+        items: items.into_iter().flatten().collect(),
+        next,
+    };
+    Ok((quorum(validators.len()) as u64, page))
 }
 
 fn admissible(ctx: &QueryCtx, motion: &Motion) -> Result<(), Error> {
@@ -395,10 +559,7 @@ fn enact(ctx: &ExecCtx, motion: Motion) -> Result<(), Error> {
             DOOR.put(ctx, &open);
             Ok(())
         }
-        Motion::Role { role, op } => {
-            ctx.emit_raw(ctx.env().role(&role)?.clone(), op, Reply::Wanted);
-            Ok(())
-        }
+        Motion::Role { role, op } => sent(ctx, role, op),
         Motion::ImportProtocol(proposal) => {
             crate::schedule::import(ctx, proposal);
             Ok(())

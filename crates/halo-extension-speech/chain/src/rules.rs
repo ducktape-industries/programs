@@ -21,6 +21,7 @@ pub(crate) const CONFIG: Item<Config> = Item::new("config");
 pub(crate) const SETUP: Item<String> = Item::new("setup");
 pub(crate) const SESSIONS: Map<String, Session> = Map::new("session/");
 pub(crate) const RINGS: Map<String, Ring> = Map::new("ring/");
+pub(crate) const OPEN: Map<AccountNumber, String> = Map::new("open/");
 pub(crate) const BILLED: Map<String, u64> = Map::new("billed/");
 pub(crate) const BILLED_TOTAL: Item<u64> = Item::new("billed");
 pub(crate) const BUDGET: Item<Option<u64>> = Item::new("budget");
@@ -180,31 +181,67 @@ pub(crate) async fn open(ctx: Ctx, opening: Opening) -> Result<(), Error> {
         opened: now(&ctx),
         standing: Standing::Connecting,
     };
-    SESSIONS.put(&ctx, &session, &connecting);
-    let created = relayed(&ctx, node, asked).await;
-    ASKED.remove(&ctx, &session);
-    let standing = match created {
-        Ok(created) => Standing::Answered {
-            live: created.live,
-            sealed: created.sealed,
-        },
-        Err(refused) => Standing::Refused {
-            reason: refused.message,
-        },
+    let before = match OPEN.get(&ctx, &by)? {
+        Some(id) => SESSIONS.get(&ctx, &id)?.map(|row| (id, row)),
+        None => None,
     };
-    let mut row = SESSIONS.get(&ctx, &session)?.ok_or_else(|| {
+    if let Some((id, row)) = before {
+        let why = format!("account {by} opened another session before {id} opened");
+        closed(&ctx, id, row, why).await?;
+    }
+    OPEN.put(&ctx, &by, &session);
+    SESSIONS.put(&ctx, &session, &connecting);
+    let answered = relayed(&ctx, node, asked).await;
+    ASKED.remove(&ctx, &session);
+    let row = SESSIONS.get(&ctx, &session)?.ok_or_else(|| {
         corrupt(
             SESSIONS.prefix(),
             session.as_bytes(),
             "a session opened while connecting is gone",
         )
     })?;
-    let still_connecting = row.standing == Standing::Connecting;
-    if still_connecting {
-        row.standing = standing;
-        SESSIONS.put(&ctx, &session, &row);
+    if row.standing != Standing::Connecting {
+        return Ok(());
     }
+    match answered {
+        Ok(created) => {
+            let standing = Standing::Answered {
+                live: created.live,
+                sealed: created.sealed,
+            };
+            SESSIONS.put(&ctx, &session, &Session { standing, ..row });
+            Ok(())
+        }
+        Err(refused) => {
+            let reason = refused.message;
+            end(&ctx, session, row, Standing::Refused { reason })
+        }
+    }
+}
+
+fn end(ctx: &Ctx, id: String, row: Session, standing: Standing) -> Result<(), Error> {
+    let over = matches!(
+        row.standing,
+        Standing::Refused { .. } | Standing::Closed { .. }
+    );
+    if over {
+        return Ok(());
+    }
+    if OPEN.get(ctx, &row.by)?.as_ref() == Some(&id) {
+        OPEN.remove(ctx, &row.by);
+    }
+    SESSIONS.put(ctx, &id, &Session { standing, ..row });
     Ok(())
+}
+
+async fn closed(ctx: &Ctx, id: String, row: Session, why: String) -> Result<(), Error> {
+    let asked = ASKED.get(ctx, &id)?;
+    ASKED.remove(ctx, &id);
+    end(ctx, id, row, Standing::Closed { at: now(ctx) })?;
+    match asked {
+        Some(asked) => halo_queue::cut(ctx, asked, why).await,
+        None => Ok(()),
+    }
 }
 
 async fn relayed(ctx: &Ctx, node: Vec<u8>, asked: Asked) -> Result<Created, Error> {
@@ -310,7 +347,7 @@ fn ended(ctx: &Ctx, id: String, mut ring: Ring, answer: RingAnswer) -> Result<()
 
 pub(crate) async fn close(ctx: &Ctx, session: String) -> Result<(), Error> {
     let by = ctx.sender_account()?;
-    let mut row = SESSIONS
+    let row = SESSIONS
         .get(ctx, &session)?
         .ok_or_else(|| not_found(format!("no session {session}")))?;
     let in_the_session = [row.by, row.with].contains(&by);
@@ -320,13 +357,8 @@ pub(crate) async fn close(ctx: &Ctx, session: String) -> Result<(), Error> {
             row.by, row.with
         )));
     }
-    row.standing = Standing::Closed { at: now(ctx) };
-    SESSIONS.put(ctx, &session, &row);
-    let Some(id) = ASKED.get(ctx, &session)? else {
-        return Ok(());
-    };
     let why = format!("account {by} closed session {session} before it opened");
-    halo_queue::cut(ctx, id, why).await
+    closed(ctx, session, row, why).await
 }
 
 pub(crate) async fn ring(

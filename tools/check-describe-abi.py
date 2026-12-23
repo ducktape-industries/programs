@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """Check a describe or a warning module's contract: no imports at all, and exactly the
-`alloc` and `describe` functions exported (crates/sdk/describe)."""
+`alloc`, `tell` and `describe` functions exported (crates/sdk/describe)."""
 import pathlib
 import re
 import subprocess
 import sys
 
-expected_exports = {"alloc", "describe"}
+expected_exports = {"alloc", "tell", "describe"}
 failed = False
 for argument in sys.argv[1:]:
     path = pathlib.Path(argument)

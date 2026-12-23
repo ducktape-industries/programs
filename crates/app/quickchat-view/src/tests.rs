@@ -7,7 +7,7 @@ use std::rc::Rc;
 use quickchat::{PageResponse, Query, QuickchatRow, Reply, Stamp, Title, Titler};
 use view::methods::{
     AnswerList, AnswerTitles, HostRandom, HostRoute, HostSession, HostShowing, HostTitle,
-    ListAsked, ListRow, Listing, Session, StoreGet, StoreSet, Submitted, TitleAnswer, TitleAsked,
+    ListAsked, ListRow, Listing, Session, StoreSet, Submitted, TitleAnswer, TitleAsked,
     WatchListAsks, WatchTitleAsks,
 };
 use view::prelude::{Query as Asked, Submit};
@@ -102,11 +102,9 @@ fn agents(cx: &TestAppContext, listed: &[(u64, &str)], kept: Option<u64>) {
             } => Ok(harness::Reply::Askable(listed.clone())),
             other => panic!("unexpected harness query: {other:?}"),
         });
-    cx.host().handle::<StoreGet>(move |key| {
-        assert_eq!(key, AGENT);
-        Ok(kept.map(|kept| view::methods::encode(&kept)))
-    });
-    cx.host().handle::<StoreSet>(|_| Ok(()));
+    if let Some(kept) = kept {
+        cx.host().keep(AGENT, &kept);
+    }
 }
 
 fn routed(held: &Held, route: &str) -> TestAppContext {
@@ -119,13 +117,39 @@ fn routed_as(
     listed: &[(u64, &str)],
     kept: Option<u64>,
 ) -> TestAppContext {
-    let mut cx = TestAppContext::new();
-    named(&cx);
+    let cx = TestAppContext::new();
     agents(&cx, listed, kept);
+    routed_beside(held, route, listed, &cx)
+}
+
+fn routed_beside(
+    held: &Held,
+    route: &str,
+    listed: &[(u64, &str)],
+    other: &TestAppContext,
+) -> TestAppContext {
+    let cx = TestAppContext::new();
+    cx.host().share_store(&other.host());
+    routed_in(cx, held, route, listed, |cx| {
+        cx.open::<Quickchats>();
+    })
+}
+
+fn routed_in(
+    mut cx: TestAppContext,
+    held: &Held,
+    route: &str,
+    listed: &[(u64, &str)],
+    open: impl FnOnce(&mut TestAppContext),
+) -> TestAppContext {
+    named(&cx);
+    agents(&cx, listed, None);
+    cx.host()
+        .handle::<Asked<conversations::Conversations>>(|_| Ok(conversations::Reply::Message(None)));
     let read = held.clone();
     cx.host()
         .handle::<Asked<quickchat::Quickchat>>(move |query| answer(&read, query));
-    cx.open::<Quickchats>();
+    open(&mut cx);
     cx.host().stream::<HostSession>().send(Session {
         account: Some(ORTHORY),
         chain_id: "duckpond-725bcad1".into(),
@@ -292,11 +316,29 @@ fn a_draft_rewritten_after_a_lost_answer_stays_while_the_first_question_is_settl
 }
 
 #[test]
+fn a_question_an_older_view_left_outlives_the_pane_it_was_opened_in_once() {
+    let held: Held = Rc::new(RefCell::new(Vec::new()));
+    let mut older = routed(&held, "");
+    older.simulate_input("quickchat-draft", "why is it slow?");
+    older.run_until_parked();
+    let left = older.snapshot().expect("the view is saved");
+    let listed = [(TECH, "tech")];
+    let once = routed_in(TestAppContext::new(), &held, "", &listed, |cx| {
+        cx.restore_dressed::<Quickchats>(&left, |view| view.records = Default::default())
+            .expect("the view is back");
+    });
+    let cx = routed_beside(&held, "", &listed, &once);
+    let draft = cx.field_text("quickchat-draft");
+    assert_eq!(draft.as_deref(), Some("why is it slow?"));
+}
+
+#[test]
 fn a_question_in_doubt_outlives_its_view_and_is_never_sent_as_another_account() {
     let held: Held = Rc::new(RefCell::new(Vec::new()));
     let old = doubted(&held);
     let kept = old.snapshot().expect("the view is saved");
     let mut cx = TestAppContext::new();
+    cx.host().share_store(&old.host());
     named(&cx);
     agents(&cx, &[(TECH, "tech")], None);
     let read = held.clone();
@@ -322,6 +364,43 @@ fn a_question_in_doubt_outlives_its_view_and_is_never_sent_as_another_account() 
     cx.simulate_submit("quickchat-draft");
     cx.run_until_parked();
     assert_eq!(asks(&cx), []);
+}
+
+#[test]
+fn a_question_not_asked_yet_outlives_the_app_and_goes_once_it_is_posted() {
+    let held: Held = Rc::new(RefCell::new(Vec::new()));
+    let listed = [(TECH, "tech")];
+    let mut cx = routed(&held, "");
+    cx.simulate_input("quickchat-draft", "why is it");
+    cx.run_until_parked();
+
+    let mut cx = routed_beside(&held, "", &listed, &cx);
+    let draft = cx.field_text("quickchat-draft");
+    assert_eq!(draft.as_deref(), Some("why is it"));
+    cx.host()
+        .handle::<HostRandom>(|bytes| Ok(vec![1; bytes as usize]));
+    cx.host()
+        .handle::<Submit<quickchat::Quickchat>>(|_| Ok(view::testing::applied(abi::encode(&9u64))));
+    cx.simulate_submit("quickchat-draft");
+    cx.run_until_parked();
+    assert_eq!(asks(&cx), [ask_op(1, "why is it")]);
+
+    let cx = routed_beside(&held, "", &listed, &cx);
+    assert_eq!(cx.field_text("quickchat-draft").as_deref(), Some(""));
+}
+
+#[test]
+fn a_question_on_its_way_when_the_app_closed_is_asked_again_only_under_its_own_message() {
+    let held: Held = Rc::new(RefCell::new(Vec::new()));
+    let cx = doubted(&held);
+    let mut cx = routed_beside(&held, "", &[(TECH, "tech")], &cx);
+    assert!(cx.has_text(words::IN_DOUBT), "{:?}", cx.texts());
+    assert_eq!(asks(&cx), []);
+    cx.host()
+        .handle::<Submit<quickchat::Quickchat>>(|_| Ok(view::testing::applied(abi::encode(&9u64))));
+    cx.simulate_submit("quickchat-draft");
+    cx.run_until_parked();
+    assert_eq!(asks(&cx), [ask_op(2, "hello")]);
 }
 
 #[test]

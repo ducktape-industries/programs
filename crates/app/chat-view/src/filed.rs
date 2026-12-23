@@ -99,9 +99,10 @@ impl Chat {
         let host = cx.host();
         let op = hierarchy_contract::Op::FileByPath { address, folders };
         let filed = async move { host.ask::<Submit<hierarchy_contract::Contract>>(op).await };
-        cx.land(filed, |_, filed, cx| {
+        cx.land(filed, |chat, filed, cx| {
             if let Some(problem) = design::failure(&filed) {
-                cx.host().log(format!("filing the new room: {problem}"));
+                chat.notice = crate::words::unfiled(&problem);
+                cx.notify();
             }
         })
         .detach();

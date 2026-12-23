@@ -5,7 +5,9 @@ use ::program::{Error, ExecCtx, Origin, Principal, QueryCtx, unauthorized, unexp
 pub(crate) use chat_contract::{ROOM, resource};
 
 use borsh::BorshSerialize;
-use conversations_contract::{Access, Event, Hand, Held, Hooks, Posting, Readers, Tags, Told};
+use conversations_contract::{
+    Access, Event, Hand, Held, Hooks, Posting, Readers, Tags, Told, Writing, Written,
+};
 
 use crate::state::{CHANNELS, MEMBERS};
 use identity_contract as role;
@@ -71,15 +73,23 @@ pub(crate) fn hooks(handing: bool) -> Hooks {
     }
 }
 
-fn told_tag() -> u8 {
-    tag(&Op::Told(Told {
+fn deleted() -> Told {
+    Told {
         kind: String::new(),
         id: String::new(),
         seq: 0,
         message_id: String::new(),
         author: Principal::Account(0),
         event: Event::Deleted,
-    }))
+    }
+}
+
+fn told_tag() -> u8 {
+    tag(&Op::Told(deleted()))
+}
+
+pub(crate) fn written_tag() -> u8 {
+    tag(&Op::Written(deleted().into()))
 }
 
 pub(crate) fn send(ctx: &ExecCtx, op: &conversations_contract::Op) {
@@ -155,6 +165,11 @@ pub(crate) fn register(ctx: &ExecCtx) -> Result<(), Error> {
     );
     let naming = naming_tags();
     send(ctx, &conversations_contract::Op::RegisterNaming { naming });
+    let written = written_tag();
+    send(
+        ctx,
+        &conversations_contract::Op::RegisterWritten { written },
+    );
     Ok(())
 }
 
@@ -292,7 +307,7 @@ pub(crate) fn link(tail: &[String]) -> Option<conversations_contract::Linked> {
     })
 }
 
-pub(crate) fn told(ctx: &ExecCtx, told: Told) -> Result<(), Error> {
+pub(crate) fn written(ctx: &ExecCtx, written: Written) -> Result<(), Error> {
     let from_conversations =
         matches!(&ctx.env().origin, Origin::Program(program) if program.as_str() == CONVERSATIONS);
     if !from_conversations {
@@ -300,25 +315,28 @@ pub(crate) fn told(ctx: &ExecCtx, told: Told) -> Result<(), Error> {
             "only conversations tells chat what was written in a room",
         ));
     }
-    if told.kind != ROOM || !CHANNELS.has(ctx, &told.id) {
+    if written.kind != ROOM || !CHANNELS.has(ctx, &written.id) {
         return Ok(());
     }
-    let room = crate::state::channel(ctx, &told.id)?;
-    if let Event::Posted {
+    let Some(writing) = written.writing.read() else {
+        return Ok(());
+    };
+    let room = crate::state::channel(ctx, &written.id)?;
+    if let Writing::Posted {
         notice, mentions, ..
-    } = &told.event
+    } = &writing
     {
         if rules::seats_by_anyone(&room, true) && !notice {
-            crate::ops::seat(ctx, &room.id, told.author.clone())?;
+            crate::ops::seat(ctx, &room.id, written.author.clone())?;
         }
         if crate::ops::lists_for_involved(ctx, &room.id)? && !room.members_only() {
             for account in mentions {
                 crate::ops::seat(ctx, &room.id, Principal::Account(*account))?;
             }
-            crate::ops::seat(ctx, &room.id, told.author.clone())?;
+            crate::ops::seat(ctx, &room.id, written.author.clone())?;
         }
     }
-    crate::linked::told(ctx, &room, &told)
+    crate::linked::send_on(ctx, &room, &written, &writing)
 }
 
 pub(crate) fn label(

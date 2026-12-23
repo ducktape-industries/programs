@@ -10,11 +10,11 @@ use crate::queries::{
     link_told, linked, low, offered, offers, open_carriages, outbound, peer_reads as peer_reads_of,
     ports, receipts, record, relays, speaking, spoken, status, to, trust_period, waiting,
 };
-use crate::rules::carriage::{Hearing, Requesting};
+use crate::rules::carriage::Requesting;
 use crate::rules::{
-    Opening, Proving, Sending, acked, confirm, deliver, deliver_carded, deliver_pictures, door,
-    halos, hold, init, join, open, open_offered, peer_reads, period as set_period, port,
-    relays as set_relays, repin, replied, send, send_for, take_genesis, take_header,
+    Opening, Sending, confirm, deliver_pictures, door, halos, hold, init, join, open, open_offered,
+    period as set_period, port, relays as set_relays, repin, replied, send, send_for, take_genesis,
+    take_header,
 };
 use crate::{Op, PROGRAM, Query, Reply};
 use abi::carrier;
@@ -32,6 +32,8 @@ impl Program for Crosspond {
     fn calls() -> Option<::program::schema::Calls> {
         ::program::calls!()
     }
+
+    const DELIVERS: bool = true;
 
     const REQUIRES: Requires = Requires {
         programs: &[],
@@ -240,51 +242,18 @@ impl Awaiting for Crosspond {
                 send_for(&ctx, sending, account).await
             }
             Op::Header { link, header } => take_header(&ctx, link, header),
-            Op::DeliverProven {
-                link,
-                height,
-                header,
-                low,
-                packets,
-            } => deliver(
-                &ctx,
-                link,
-                Proving {
-                    height,
-                    header,
-                    low,
-                },
-                packets,
-            ),
-            Op::DeliverCarded {
-                link,
-                height,
-                header,
-                low,
-                packets,
-            } => deliver_carded(
-                &ctx,
-                link,
-                Proving {
-                    height,
-                    header,
-                    low,
-                },
-                packets,
-            ),
+            Op::Rows { link, rows } => crate::rules::proven::rows(&ctx, link, rows),
+            Op::DeliverProven { link, .. }
+            | Op::DeliverCarded { link, .. }
+            | Op::Acked { link, .. }
+            | Op::PeerReads { link, .. }
+            | Op::Heard { link, .. }
+            | Op::Meets { link, .. }
+            | Op::Reported { link, .. }
+            | Op::Stands { link, .. }
+            | Op::Closed { link, .. } => crate::rules::proven::older(&ctx, link, &op),
             Op::DeliverPictures { link, pictures } => deliver_pictures(&ctx, link, pictures),
-            Op::PeerReads {
-                link,
-                height,
-                header,
-                level,
-                proof,
-            } => peer_reads(&ctx, link, height, header, level, proof),
             Op::Hold { holder } => hold(&ctx, holder),
-            Op::Acked {
-                link,
-                acked: answer,
-            } => acked(&ctx, link, answer),
             Op::Relays { link, relays } => set_relays(&ctx, link, relays),
             Op::Join {
                 network,
@@ -333,24 +302,6 @@ impl Awaiting for Crosspond {
             } => crate::rules::introduction::discovered(&ctx, attempt, header, halos, proof),
             Op::Link { network } => open_offered(&ctx, network),
             Op::Spoken { role } => crate::rules::carriage::spoken(&ctx, role),
-            Op::Heard {
-                link,
-                role,
-                versions,
-                height,
-                header,
-                proof,
-            } => {
-                let hearing = Hearing {
-                    link,
-                    role,
-                    versions,
-                    height,
-                    header,
-                    proof,
-                };
-                crate::rules::carriage::heard(&ctx, hearing)
-            }
             Op::Offer { link, port, blobs } => {
                 crate::rules::carriage::offer(&ctx, link, port, blobs)
             }
@@ -378,7 +329,15 @@ impl Awaiting for Crosspond {
                 link,
                 fetcher,
                 asking,
-            } => crate::rules::carriage::serve(&ctx, link, fetcher, asking),
+            } => {
+                let rows = crate::older::asked(&asking);
+                crate::rules::carriage::serve(&ctx, link, &fetcher, rows)
+            }
+            Op::ServeRows {
+                link,
+                fetcher,
+                rows,
+            } => crate::rules::carriage::serve(&ctx, link, &fetcher, rows),
             Op::Received { request } => crate::rules::carriage::received(&ctx, request),
             Op::Failed { request, why } => crate::rules::carriage::failed(&ctx, request, why),
             Op::Cancel { request } => crate::rules::carriage::cancel(&ctx, request),
@@ -388,20 +347,6 @@ impl Awaiting for Crosspond {
             ),
             Op::Unspoken { link, role } => crate::rules::carriage::unspoken(&ctx, link, role),
             Op::Meet => crate::rules::meet(&ctx),
-            Op::Meets {
-                link,
-                height,
-                header,
-                meeting,
-                proof,
-            } => crate::rules::meets(&ctx, link, height, header, meeting, proof),
-            Op::Reported {
-                link,
-                height,
-                header,
-                taken,
-                proof,
-            } => crate::rules::reported(&ctx, link, height, header, taken, proof),
             Op::Written { .. } => crate::rules::carriage::unkept(
                 "Written",
                 "Wrote keeps the letter a halo wrote, and the other end's Closed that it was told",
@@ -423,20 +368,8 @@ impl Awaiting for Crosspond {
             Op::Unrecorded { link, version } => {
                 crate::rules::learning::unrecorded(&ctx, link, version)
             }
-            Op::Stands {
-                link,
-                height,
-                header,
-                rows,
-            } => crate::rules::standing::stands(&ctx, link, height, header, rows),
             Op::Stand { link } => crate::rules::standing::raise(&ctx, link),
             Op::Stuck { link, way, why } => crate::rules::carriage::stuck(&ctx, link, way, why),
-            Op::Closed {
-                link,
-                height,
-                header,
-                proof,
-            } => crate::rules::closing::closed_there(&ctx, link, height, header, proof),
             Op::End { link } => crate::rules::closing::end(&ctx, link),
             Op::Told { link, newest } => crate::rules::carriage::told(&ctx, link, newest),
             Op::Later { message } => crate::rules::later::later(&ctx, message),

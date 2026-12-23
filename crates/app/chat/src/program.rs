@@ -153,7 +153,8 @@ impl Program for Chat {
             Op::CreateForeignDm { counterpart, name } => {
                 open_foreign_dm(ctx, &sender, counterpart, name)
             }
-            Op::Told(told) => crate::discussed::told(ctx, told),
+            Op::Told(told) => crate::discussed::written(ctx, told.into()),
+            Op::Written(written) => crate::discussed::written(ctx, written),
             Op::Discuss => crate::discussed::discuss(ctx),
             Op::Handed { through } => crate::held::handed(ctx, through),
             Op::DeleteMessage { channel_id, seq } => crate::ops::moderate(ctx, &channel_id, seq),

@@ -66,6 +66,7 @@ impl Conversation {
             self.forget_files();
             self.previews = Default::default();
             self.left.clear();
+            self.seat_writer(prev.account);
             for draft in self.drafts.values_mut() {
                 draft.quote_preview = None;
             }
@@ -96,6 +97,7 @@ impl Conversation {
         }
         if self.session.begins_after(&self.began) {
             self.began = self.session.clone();
+            self.records.ask_again();
             self.load_kept(cx);
         }
     }

@@ -130,6 +130,7 @@ fn allows(on: On, asks: &BTreeMap<String, Row>) -> Div {
     let lead = format!("{ON_A_NODE} The new code does more there. {does}");
     let each = asks.iter().map(|(app, row)| {
         let asks = div().flex().flex_col().children(row.asks());
+        let asks = asks.children(row.unnamed());
         design::fact(on.shelf.title(app).to_owned(), asks, ladder, theme)
     });
     group()

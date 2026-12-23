@@ -1,8 +1,10 @@
-//! An agent's reach on a node: confined with nothing opened until the node's owner sets it, and set
-//! or cleared by that owner alone.
+//! An agent's reach on a node: confined with nothing opened until the node's owner sets it, set or
+//! cleared by that owner alone and counted while it owns the node, and what taking it back ends.
 use ::program::{Error, MockChain, Origin, code};
 
-use super::route::{NODE_A, world};
+use super::route::{
+    NODE_A, agent, bash, claimed, codes, streamed, through_harness, to_stop, world,
+};
 use super::{AccountNumber, OTHER_KEY, OWNER_KEY};
 use crate::*;
 
@@ -20,9 +22,18 @@ fn reach_of(chain: &MockChain) -> Reach {
 }
 
 fn set(chain: &MockChain, key: &[u8], reach: Option<Reach>) -> Result<Vec<u8>, Error> {
+    set_for(chain, key, AGENT, reach)
+}
+
+fn set_for(
+    chain: &MockChain,
+    key: &[u8],
+    agent: AccountNumber,
+    reach: Option<Reach>,
+) -> Result<Vec<u8>, Error> {
     let op = Op::Reach {
         node: NODE_A.to_vec(),
-        agent: AGENT,
+        agent,
         reach,
     };
     chain.submit(Origin::Signed(key.to_vec()), PROGRAM, &op)
@@ -57,4 +68,121 @@ fn only_the_nodes_owner_sets_an_agents_reach_on_it() {
     let refused = set(&world.chain, OTHER_KEY, Some(Reach::Unconfined)).unwrap_err();
     assert_eq!(refused.code, code::UNAUTHORIZED, "{}", refused.message);
     assert_eq!(reach_of(&world.chain), nothing_opened());
+}
+
+fn open_to(paths: &[(&str, bool)]) -> Reach {
+    let opened = |(path, writable): &(&str, bool)| Opened {
+        path: (*path).into(),
+        writable: *writable,
+    };
+    Reach::Confined {
+        opened: paths.iter().map(opened).collect(),
+    }
+}
+
+fn listed(chain: &MockChain) -> Vec<Reached> {
+    let asked = Query::Reaches {
+        node: NODE_A.to_vec(),
+        page: PageRequest::first(10),
+    };
+    let Reply::Reaches(page) = chain.query(PROGRAM, &asked).unwrap() else {
+        panic!("Reaches answers a page")
+    };
+    page.items
+}
+
+#[test]
+fn taking_back_reach_ends_the_calls_that_began_with_more_and_their_node_is_asked_to_stop_them() {
+    let world = world();
+    let chain = &world.chain;
+    let scout = agent(chain, "scout");
+    let other = agent(chain, "other");
+    let narrows = |reach| set_for(chain, OWNER_KEY, scout, reach).unwrap();
+    narrows(Some(open_to(&[("/a", false)])));
+    through_harness(chain, scout, streamed(bash(false), 1));
+    through_harness(chain, other, streamed(bash(false), 2));
+    for id in [1, 2] {
+        claimed(chain, &NODE_A, id).unwrap();
+    }
+    narrows(Some(open_to(&[("/a", true), ("/b", false)])));
+    narrows(Some(Reach::Unconfined));
+    assert!(codes(chain).is_empty(), "wider ends nothing");
+    through_harness(chain, scout, streamed(bash(true), 3));
+    claimed(chain, &NODE_A, 3).unwrap();
+    narrows(Some(open_to(&[("/a", false)])));
+    assert_eq!(codes(chain), [halo_queue::WITHDRAWN]);
+    assert_eq!(to_stop(chain), [3]);
+    narrows(None);
+    assert_eq!(codes(chain), [halo_queue::WITHDRAWN; 2]);
+    assert_eq!(to_stop(chain), [1, 3]);
+    let ctx = chain.host(PROGRAM).query(chain.env(PROGRAM));
+    let began_with = RUNS_AS.get(&ctx, &3).unwrap();
+    assert_eq!(
+        began_with,
+        Some(Reach::Unconfined),
+        "kept until its node stopped it, which finds it by the reach it runs with"
+    );
+}
+
+#[test]
+fn a_reach_counts_while_the_account_that_set_it_owns_the_node_and_is_listed_to_be_read() {
+    let world = world();
+    let chain = &world.chain;
+    set(chain, OWNER_KEY, Some(Reach::Unconfined)).unwrap();
+    let reached = Reached {
+        agent: AGENT,
+        reach: Reach::Unconfined,
+    };
+    assert_eq!(listed(chain), std::slice::from_ref(&reached));
+    owned_by(chain, OTHER_KEY);
+    assert_eq!(reach_of(chain), nothing_opened());
+    assert!(listed(chain).is_empty());
+    owned_by(chain, OWNER_KEY);
+    assert_eq!(listed(chain), [reached]);
+}
+
+fn owned_by(chain: &MockChain, key: &[u8]) {
+    let node = NODE_A.to_vec();
+    let of = identity_contract::Query::OfKey { key: key.to_vec() };
+    let reply = chain.query(identity::PROGRAM, &of).unwrap();
+    let identity_contract::Reply::Number(Some(owner)) = reply else {
+        panic!("the key is an account's")
+    };
+    let vote = Origin::Program("valset".into());
+    let unlist = halo::Op::Unlist { node: node.clone() };
+    chain.submit(vote, halo::PROGRAM, &unlist).unwrap();
+    let register = halo::Op::Register { owner };
+    chain
+        .submit(Origin::Signed(node.clone()), halo::PROGRAM, &register)
+        .unwrap();
+    let claim = halo::Op::Claim { node };
+    chain
+        .submit(Origin::Signed(key.to_vec()), halo::PROGRAM, &claim)
+        .unwrap();
+}
+
+#[test]
+fn a_reach_kept_before_owners_were_counts_and_becomes_its_nodes_present_owners() {
+    let world = world();
+    let chain = &world.chain;
+    let gone = vec![9u8; 32];
+    for node in [NODE_A.to_vec(), gone] {
+        let row = (
+            crate::reach::BEFORE.key(&(node, AGENT)),
+            abi::encode(&Reach::Unconfined),
+        );
+        chain.host(PROGRAM).borrow_mut().state.extend([row]);
+    }
+    assert_eq!(reach_of(chain), Reach::Unconfined);
+    let step = || {
+        let op = Op::Migrate { limit: 1 };
+        let answer = chain.submit(Origin::Signed(OTHER_KEY.to_vec()), PROGRAM, &op);
+        abi::decode::<bool>(&answer.unwrap()).unwrap()
+    };
+    assert!(step());
+    assert!(!step());
+    assert_eq!(reach_of(chain), Reach::Unconfined);
+    assert_eq!(listed(chain).len(), 1);
+    owned_by(chain, OTHER_KEY);
+    assert_eq!(reach_of(chain), nothing_opened());
 }

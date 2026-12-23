@@ -51,6 +51,13 @@ pub fn describe(op: &Op) -> describe::Description {
             )
         }
         Op::WithdrawChoice { key } => (format!("Withdraw choice {key}"), Vec::new()),
+        Op::Decided { role, refused, .. } => (
+            format!("Close the requests for a passed vote on the {role} role's program"),
+            refused
+                .iter()
+                .map(|why| field("refused", Value::text(why.clone())))
+                .collect(),
+        ),
     };
     describe::Description { title, fields }
 }

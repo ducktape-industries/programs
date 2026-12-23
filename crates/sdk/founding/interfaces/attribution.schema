@@ -769,6 +769,45 @@
       }
     ],
     [
+      "Open<Notice>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<NoticeWords>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<Told>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Option<(String, String, String)>",
       {
         "enum": {
@@ -883,6 +922,46 @@
               1,
               "Some",
               "NoticeWords"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Open<NoticeWords>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Open<NoticeWords>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Open<Told>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Open<Told>"
             ]
           ]
         }
@@ -1228,6 +1307,11 @@
               15,
               "Reads",
               "Query__Reads"
+            ],
+            [
+              16,
+              "Told",
+              "Query__Told"
             ]
           ]
         }
@@ -1489,6 +1573,21 @@
       }
     ],
     [
+      "Query__Told",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "seq",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Worded",
       {
         "struct": {
@@ -1739,6 +1838,11 @@
               10,
               "Reads",
               "Reply__Reads"
+            ],
+            [
+              11,
+              "Told",
+              "Reply__Told"
             ]
           ]
         }
@@ -1859,6 +1963,18 @@
           "fields": {
             "unnamed_fields": [
               "Vec<u64>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Told",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Open<Told>>"
             ]
           }
         }
@@ -2237,6 +2353,33 @@
               [
                 "read-last/",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Told",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "notice",
+                "Open<Notice>"
+              ],
+              [
+                "stands",
+                "bool"
+              ],
+              [
+                "ends",
+                "Option<u64>"
+              ],
+              [
+                "words",
+                "Option<Open<NoticeWords>>"
               ]
             ]
           }

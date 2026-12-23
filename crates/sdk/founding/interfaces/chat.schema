@@ -701,6 +701,11 @@
               0,
               "Agent",
               "Category__Agent"
+            ],
+            [
+              255,
+              "Other",
+              "Category__Other"
             ]
           ]
         }
@@ -708,6 +713,14 @@
     ],
     [
       "Category__Agent",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Category__Other",
       {
         "struct": {
           "fields": "empty"
@@ -2389,6 +2402,11 @@
               82,
               "WriteDelivered",
               "Op__WriteDelivered"
+            ],
+            [
+              83,
+              "Written",
+              "Op__Written"
             ]
           ]
         }
@@ -2968,6 +2986,44 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Op__Written",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Written"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Open<Vec<Block>>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<Writing>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
         }
       }
     ],
@@ -3915,6 +3971,11 @@
               4,
               "Op",
               "PreviewBody__Op"
+            ],
+            [
+              255,
+              "Other",
+              "PreviewBody__Other"
             ]
           ]
         }
@@ -3963,6 +4024,14 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "PreviewBody__Other",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -6406,6 +6475,144 @@
               [
                 "unopenable",
                 "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Writing",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Posted",
+              "Writing__Posted"
+            ],
+            [
+              1,
+              "Edited",
+              "Writing__Edited"
+            ],
+            [
+              2,
+              "Deleted",
+              "Writing__Deleted"
+            ],
+            [
+              3,
+              "Reacted",
+              "Writing__Reacted"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Writing__Deleted",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Writing__Edited",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "blocks",
+                "Open<Vec<Block>>"
+              ],
+              [
+                "base_rev",
+                "Option<u32>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Writing__Posted",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "thread",
+                "Option<String>"
+              ],
+              [
+                "blocks",
+                "Open<Vec<Block>>"
+              ],
+              [
+                "notice",
+                "bool"
+              ],
+              [
+                "mentions",
+                "Vec<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Writing__Reacted",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "emoji",
+                "String"
+              ],
+              [
+                "on",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Written",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "kind",
+                "String"
+              ],
+              [
+                "id",
+                "String"
+              ],
+              [
+                "seq",
+                "u64"
+              ],
+              [
+                "message_id",
+                "String"
+              ],
+              [
+                "author",
+                "Principal"
+              ],
+              [
+                "writing",
+                "Open<Writing>"
               ]
             ]
           }

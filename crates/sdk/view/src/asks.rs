@@ -12,7 +12,7 @@ use futures::stream::LocalBoxStream;
 
 use crate::context::AppState;
 use crate::host::{Error, Host, malformed};
-use crate::methods::{self, Call, Change, NamedChanges};
+use crate::methods::{self, Call, Change, NamedChanges, Pushed};
 use crate::{App, Task};
 
 type Answer = Result<Vec<u8>, Error>;
@@ -286,7 +286,7 @@ enum Over {
 }
 
 async fn heard(asks: Weak<RefCell<Held>>, host: Host, asked: Asked) {
-    let Ok(call) = methods::decode::<Call>(&asked.1) else {
+    let Ok(call) = crate::wire::decode_asked::<Call>(&asked.1) else {
         return hear(&asks, &asked, Latest::Unread);
     };
     let mut blocks = Blocks::default();
@@ -344,10 +344,10 @@ async fn stood(
 }
 
 fn pushed_answer(pushed: &[u8]) -> Latest {
-    match pushed.split_first() {
-        Some((1, answer)) => Latest::Answered(Ok(answer.to_vec())),
-        Some((0, [])) => Latest::Unread,
-        _ => Latest::Answered(Err(malformed("not a standing answer".to_owned()))),
+    match crate::wire::decode::<Pushed>(pushed) {
+        Ok(Pushed(Some(answer))) => Latest::Answered(Ok(answer)),
+        Ok(Pushed(None)) => Latest::Unread,
+        Err(error) => Latest::Answered(Err(malformed(error))),
     }
 }
 

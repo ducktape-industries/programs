@@ -9,24 +9,46 @@ use ::program::{
     Reply as Wanted, code, corrupt, invalid, not_found, unauthorized, unexpected_reply,
     wrong_state,
 };
+use abi::open::Later;
 use notifications_contract::{Actor, Noted, Object, Reason, Report, Strength};
 use programs_contract::Entry;
 use subscriptions_contract::Announcement;
 
 use crate::state::{
     BY_ACCOUNT, CHANGE_WAKES, CLEAR_BY, CLEAR_COUNT, CLEAR_WAKES, ENTRIES, FILE_COUNT, FILE_WAKES,
-    FIRED, FORGE_COUNT, FileWatch, HEARD_PLACES, LAST, LEFT_TOLD, LISTENERS, LeftKey, LeftTold,
-    MARKS, PATH_WAKES, PODS, PROGRAM_WAKES, PodWatch, REF_WAKES, SCHEDULED, STATUS_WAKES,
+    FIRED, FORGE_COUNT, FileWatch, HEARD_PLACES, How, Kept, LAST, LEFT_TOLD, LISTENERS, LeftKey,
+    LeftTold, MARKS, PATH_WAKES, PODS, PROGRAM_WAKES, PodWatch, REF_WAKES, SCHEDULED, STATUS_WAKES,
     SUBSCRIBING, TELLING, WAKE_REFS, WAKES,
 };
 use crate::{
-    AccountNumber, Ended, Fired, Firing, KIND, Key, Marked, Op, PROGRAM, PageRequest, PageResponse,
-    Seen, Until, WaitFor, WakeRow, announced_as,
+    AccountNumber, Ended, Fired, Firing, KIND, Key, Marked, Op, Outcome as Got, PROGRAM,
+    PageRequest, PageResponse, Seen, Until, WaitFor, WakeRow, announced_as,
 };
 
 type Place = (String, Option<u64>);
 
 const INSTEAD: &str = "wait with the pods service's own wait stream, such as the pod_wait tool where a network offers one";
+
+struct Over {
+    what: String,
+    got: Got,
+}
+
+impl Over {
+    fn met(what: String) -> Self {
+        Self {
+            what,
+            got: Got::Met,
+        }
+    }
+
+    fn unmet(what: String) -> Self {
+        Self {
+            what,
+            got: Got::Unmet,
+        }
+    }
+}
 
 pub(crate) fn what(event: &WaitFor) -> String {
     match event {
@@ -61,13 +83,13 @@ pub(crate) fn what(event: &WaitFor) -> String {
     }
 }
 
-fn kept(ctx: &QueryCtx, id: u64) -> Result<WakeRow, Error> {
+fn kept(ctx: &QueryCtx, id: u64) -> Result<Kept, Error> {
     WAKES
         .get(ctx, &id)?
         .ok_or_else(|| not_found(format!("no wake {id}")))
 }
 
-fn open(ctx: &QueryCtx, id: u64) -> Result<Option<WakeRow>, Error> {
+fn open(ctx: &QueryCtx, id: u64) -> Result<Option<Kept>, Error> {
     Ok(WAKES.get(ctx, &id)?.filter(|row| row.ended.is_none()))
 }
 
@@ -189,12 +211,13 @@ pub(crate) async fn wake_on(
             forge_wakes(ctx, true)?;
         }
     }
-    let row = WakeRow {
+    let row = Kept {
         id,
         account,
         made: ctx.env().height,
         event,
         ended: None,
+        how: Later(None),
     };
     WAKES.put(ctx, &id, &row);
     BY_ACCOUNT.insert(ctx, &(account, id));
@@ -218,7 +241,7 @@ pub(crate) async fn wake_on(
     }
 }
 
-fn moved_already(ctx: &ExecCtx, row: &WakeRow, seen: Seen) -> Result<(), Error> {
+fn moved_already(ctx: &ExecCtx, row: &Kept, seen: Seen) -> Result<(), Error> {
     let moved = match (&row.event, seen) {
         (WaitFor::Ref { repo, reference }, Seen::Ref { commit }) => {
             ref_since(ctx, repo, reference, commit)?
@@ -240,7 +263,11 @@ fn moved_already(ctx: &ExecCtx, row: &WakeRow, seen: Seen) -> Result<(), Error> 
         }
     };
     match moved {
-        Some(moved) => end(ctx, row.id, format!("{moved} before it was armed")),
+        Some(moved) => end(
+            ctx,
+            row.id,
+            Over::met(format!("{moved} before it was armed")),
+        ),
         None => Ok(()),
     }
 }
@@ -364,12 +391,12 @@ fn commit_since(seen: Option<String>, now: Option<String>) -> Result<Option<Stri
     }
 }
 
-fn left_already(ctx: &ExecCtx, row: &WakeRow, repo: &str, n: u64) -> Result<(), Error> {
+fn left_already(ctx: &ExecCtx, row: &Kept, repo: &str, n: u64) -> Result<(), Error> {
     let asked = forge_contract::Query::MergeLeft {
         repo: repo.to_owned(),
         n,
     };
-    let left = match ctx.query(forge_contract::PROGRAM, &asked)? {
+    let leaving = match ctx.query(forge_contract::PROGRAM, &asked)? {
         forge_contract::Reply::MergeLeft { left, .. } => left,
         other => {
             return Err(unexpected_reply(
@@ -379,26 +406,33 @@ fn left_already(ctx: &ExecCtx, row: &WakeRow, repo: &str, n: u64) -> Result<(), 
             ));
         }
     };
-    let Some(left) = left else {
+    let Some(leaving) = leaving else {
         return Ok(());
     };
-    let how = left_words(&left.into, &left.reason);
+    let how = left_words(&leaving.into, &leaving.reason);
     let told = LEFT_TOLD.get(ctx, &left_key(ctx, row, repo, n)?)?;
-    let told_already = told.is_some_and(|told| told.height >= left.height && told.how == how);
+    let told_already = told.is_some_and(|told| told.height >= leaving.height && told.how == how);
     if told_already {
         return Ok(());
     }
     let what = format!("change {n} in {repo} {how}");
     left_told(ctx, row, repo, n, how)?;
-    end(ctx, row.id, what)
+    end(ctx, row.id, left(&row.event, what))
 }
 
-fn left_key(ctx: &QueryCtx, row: &WakeRow, repo: &str, n: u64) -> Result<LeftKey, Error> {
+fn left(event: &WaitFor, what: String) -> Over {
+    match event {
+        WaitFor::Settled { .. } => Over::unmet(what),
+        _ => Over::met(what),
+    }
+}
+
+fn left_key(ctx: &QueryCtx, row: &Kept, repo: &str, n: u64) -> Result<LeftKey, Error> {
     let listener = LISTENERS.get(ctx, &row.id)?;
     Ok((row.account, listener, repo.to_owned(), n))
 }
 
-fn left_told(ctx: &ExecCtx, row: &WakeRow, repo: &str, n: u64, how: String) -> Result<(), Error> {
+fn left_told(ctx: &ExecCtx, row: &Kept, repo: &str, n: u64, how: String) -> Result<(), Error> {
     let told = LeftTold {
         height: ctx.env().height,
         how,
@@ -475,7 +509,7 @@ fn pending(ctx: &QueryCtx, entry: u64) -> Result<bool, Error> {
     }
 }
 
-fn disarm(ctx: &ExecCtx, row: &WakeRow) -> Result<(), Error> {
+fn disarm(ctx: &ExecCtx, row: &Kept) -> Result<(), Error> {
     if let Some(entry) = SCHEDULED.get(ctx, &row.id)? {
         ENTRIES.remove(ctx, &entry);
         SCHEDULED.remove(ctx, &row.id);
@@ -519,21 +553,25 @@ fn disarm(ctx: &ExecCtx, row: &WakeRow) -> Result<(), Error> {
     }
 }
 
-fn end(ctx: &ExecCtx, id: u64, what: String) -> Result<(), Error> {
+fn end(ctx: &ExecCtx, id: u64, Over { what, got }: Over) -> Result<(), Error> {
     let Some(mut row) = open(ctx, id)? else {
         return Ok(());
     };
     let stop = if what.contains('\n') { "" } else { "." };
     let detail = format!("Wake {id} is over: {what}{stop}");
     let seat = notifications_contract::seated(ctx.env());
-    let text = match &seat {
-        Some(_) => what,
-        None => format!("{what}; not told: no program fills the notifications role"),
+    let untold = match &seat {
+        Some(_) => None,
+        None => Some("no program fills the notifications role".to_owned()),
     };
     row.ended = Some(Ended {
         height: ctx.env().height,
-        text,
+        text: what,
     });
+    row.how = Later(Some(How {
+        outcome: got,
+        untold,
+    }));
     WAKES.put(ctx, &id, &row);
     disarm(ctx, &row)?;
     let Some(seat) = seat else {
@@ -550,7 +588,7 @@ fn itself() -> Actor {
 }
 
 fn told(
-    row: &WakeRow,
+    row: &Kept,
     detail: String,
     strength: Option<Strength>,
 ) -> Result<notifications_contract::Op, Error> {
@@ -580,8 +618,8 @@ pub(crate) fn replied(ctx: &ExecCtx, message: &MessageId, outcome: &Outcome) -> 
     let Outcome::Rejected(refused) = outcome else {
         return Ok(());
     };
-    if let Some(ended) = &mut row.ended {
-        ended.text = format!("{}; not told: {}", ended.text, refused.message);
+    if let Some(how) = &mut row.how.0 {
+        how.untold = Some(refused.message.clone());
     }
     WAKES.put(ctx, &id, &row);
     Ok(())
@@ -603,7 +641,7 @@ pub(crate) async fn due(ctx: &Ctx) -> Result<(), Error> {
     let height = ctx.env().height;
     match &row.event {
         WaitFor::Program { program } => program_due(ctx, id, program).await,
-        _ => end(ctx, id, format!("block {height} has come")),
+        _ => end(ctx, id, Over::met(format!("block {height} has come"))),
     }
 }
 
@@ -619,7 +657,7 @@ async fn program_due(ctx: &Ctx, id: u64, program: &str) -> Result<(), Error> {
     let now = running(ctx, program)?;
     let height = ctx.env().height;
     if let Some(words) = changed(program, before.as_ref(), now.as_ref(), height) {
-        return end(ctx, id, words);
+        return end(ctx, id, Over::met(words));
     }
     if let Some(entry) = SCHEDULED.get(ctx, &id)? {
         ENTRIES.remove(ctx, &entry);
@@ -630,9 +668,9 @@ async fn program_due(ctx: &Ctx, id: u64, program: &str) -> Result<(), Error> {
         None => end(
             ctx,
             id,
-            format!(
+            Over::unmet(format!(
                 "program {program}'s change for block {height} did not land, and none is scheduled now"
-            ),
+            )),
         ),
     }
 }
@@ -799,11 +837,11 @@ fn reviewed_words(by: &Principal, id: u64, verdict: &forge_contract::Verdict) ->
     format!("was reviewed by {} (review {id}: {said})", who(Some(by)))
 }
 
-fn settled_words(until: Until, ending: Until, words: String) -> String {
+fn settled(until: Until, ending: Until, words: String) -> Over {
     match (until, ending) {
-        (Until::Merged, Until::Closed) => format!("{words}, so it will not be merged"),
-        (Until::Closed, Until::Merged) => format!("{words}, so it will not be closed"),
-        _ => words,
+        (Until::Merged, Until::Closed) => Over::unmet(format!("{words}, so it will not be merged")),
+        (Until::Closed, Until::Merged) => Over::unmet(format!("{words}, so it will not be closed")),
+        _ => Over::met(words),
     }
 }
 
@@ -1187,8 +1225,8 @@ fn first_in(ctx: &QueryCtx, key: &Key, lo: u64, hi: u64) -> Result<Option<u64>, 
     Ok(found.filter(|id| *id <= hi))
 }
 
-fn fired_words(ctx: &QueryCtx, row: &WakeRow, fired: &Fired) -> Result<String, Error> {
-    Ok(match fired {
+fn over(ctx: &QueryCtx, row: &Kept, fired: &Fired) -> Result<Over, Error> {
+    Ok(Over::met(match fired {
         Fired::Moved {
             repo,
             reference,
@@ -1207,7 +1245,7 @@ fn fired_words(ctx: &QueryCtx, row: &WakeRow, fired: &Fired) -> Result<String, E
         } => {
             let words = format!("change {n} in {repo} {how}");
             match row.event {
-                WaitFor::Settled { until, .. } => settled_words(until, *ending, words),
+                WaitFor::Settled { until, .. } => return Ok(settled(until, *ending, words)),
                 _ => words,
             }
         }
@@ -1231,14 +1269,15 @@ fn fired_words(ctx: &QueryCtx, row: &WakeRow, fired: &Fired) -> Result<String, E
         Fired::Cleared { channel_id, thread } => {
             format!("{} is clear", place_words(channel_id, *thread))
         }
-        Fired::LeftQueue { repo, n, how } | Fired::Reviewed { repo, n, how } => {
-            format!("change {n} in {repo} {how}")
+        Fired::LeftQueue { repo, n, how } => {
+            return Ok(left(&row.event, format!("change {n} in {repo} {how}")));
         }
+        Fired::Reviewed { repo, n, how } => format!("change {n} in {repo} {how}"),
         Fired::Status { how, .. } => how.clone(),
-    })
+    }))
 }
 
-fn hears(row: &WakeRow, fired: &Fired) -> bool {
+fn hears(row: &Kept, fired: &Fired) -> bool {
     match fired {
         Fired::Reviewed { .. } => matches!(row.event, WaitFor::Change { .. }),
         Fired::Moved { .. }
@@ -1256,11 +1295,11 @@ fn fan(ctx: &ExecCtx, firing: Firing) -> Result<(), Error> {
     };
     let heard = open(ctx, id)?.filter(|row| hears(row, &firing.fired));
     if let Some(row) = heard {
-        let what = fired_words(ctx, &row, &firing.fired)?;
+        let over = over(ctx, &row, &firing.fired)?;
         if let Fired::LeftQueue { repo, n, how } = &firing.fired {
             left_told(ctx, &row, repo, *n, how.clone())?;
         }
-        end(ctx, id, what)?;
+        end(ctx, id, over)?;
     }
     let mid = id + (firing.hi - id) / 2;
     for (lo, hi) in [(id, mid), (mid, firing.hi)] {
@@ -1511,7 +1550,7 @@ fn pod_wake_moved(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
     };
     let words =
         format!("{PROGRAM} no longer follows pods, so it stopped waiting on pod {name}: {INSTEAD}");
-    end(ctx, id, words)
+    end(ctx, id, Over::unmet(words))
 }
 
 pub(crate) fn pod_wait(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
@@ -1536,7 +1575,7 @@ pub(crate) fn wakes(
     ctx: &QueryCtx,
     account: AccountNumber,
     page: &PageRequest,
-) -> Result<PageResponse<WakeRow>, Error> {
+) -> Result<PageResponse<Kept>, Error> {
     BY_ACCOUNT
         .range_of(ctx, &account, page)?
         .try_map(|(_, id)| {
@@ -1563,7 +1602,7 @@ pub(crate) fn overdue(
             .ok_or_else(|| corrupt("scheduled", &id.to_be_bytes(), "names a wake that is gone"))?;
         let late = matches!(row.event, WaitFor::Height { height: due } if due.saturating_add(blocks) < height);
         if late {
-            items.push(row);
+            items.push(row.in_words());
         }
     }
     Ok(PageResponse {
@@ -1573,7 +1612,7 @@ pub(crate) fn overdue(
     })
 }
 
-pub(crate) fn wake_row(ctx: &QueryCtx, id: u64) -> Result<Option<WakeRow>, Error> {
+pub(crate) fn wake(ctx: &QueryCtx, id: u64) -> Result<Option<Kept>, Error> {
     WAKES.get(ctx, &id)
 }
 

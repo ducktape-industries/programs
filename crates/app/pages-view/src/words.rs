@@ -55,6 +55,8 @@ pub(crate) const TABLE_CELL: &str = "Table cell";
 pub(crate) const RESIZE_COLUMN: &str = "Resize the column";
 pub(crate) const GONE: &str = "This page no longer exists";
 pub(crate) const NEVER_LANDED: &str = "The last edit never reached the network";
+pub(crate) const MAY_HAVE_LANDED: &str =
+    "Someone changed the same words before it was known whether yours were saved, so look first";
 pub(crate) const MAKE_IN_DOUBT: &str =
     "No answer from the node yet: the page may still appear in the list";
 

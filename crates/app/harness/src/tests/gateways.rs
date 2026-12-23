@@ -64,7 +64,7 @@ fn gateway_answers(chain: &MockChain, body: &[u8], height: u64) {
         panic!("a gateway ask is an HTTP request")
     };
     chain.at(height, 0);
-    let asked = (head.method, path(&head));
+    let asked = (head.method.clone(), path(&head));
     assert_eq!(asked, (http::Method::Post, model_wire::SEALED_TURN));
     let usage = json!({ "input": 10, "output": 5, "cache_read": 0, "cache_write": 0 });
     let response = http::Response {

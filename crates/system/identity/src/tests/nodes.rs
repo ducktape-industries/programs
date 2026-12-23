@@ -29,6 +29,14 @@ fn told(store: &MockHost, halo: &Env, key: &[u8], active: bool) -> Option<u64> {
     abi::decode(&store.take_output()).unwrap()
 }
 
+fn refused_an_account(store: &MockHost, halo: &Env, key: &[u8]) -> ::program::Error {
+    let op = Op::NodeAccount {
+        key: key.to_vec(),
+        active: true,
+    };
+    refused(store, halo, op)
+}
+
 #[test]
 fn halo_gives_a_node_key_that_never_held_an_account_one_it_manages() {
     let store = memory();
@@ -83,7 +91,7 @@ fn halo_stops_the_node_account_and_lets_it_act_again_whatever_state_it_finds() {
 }
 
 #[test]
-fn a_key_that_holds_or_held_an_account_or_only_reads_gets_none_from_halo() {
+fn a_key_that_holds_an_account_keeps_it_and_one_that_held_one_or_only_reads_is_refused() {
     let store = memory();
     let halo = as_halo(&store);
     let person = create(&store, &NODE, "Nadia");
@@ -107,7 +115,9 @@ fn a_key_that_holds_or_held_an_account_or_only_reads_gets_none_from_halo() {
         key: REMOVED.to_vec(),
     };
     run(&store, &signed(&store, ALICE), removal).unwrap();
-    assert_eq!(told(&store, &halo, &REMOVED, true), None);
+    let held_before = refused_an_account(&store, &halo, &REMOVED);
+    assert_eq!(held_before.code, code::WRONG_STATE);
+    assert_eq!(told(&store, &halo, &REMOVED, false), None);
     assert_eq!(signed(&store, &REMOVED).sender, None);
     let reader = Op::AddReaderKey {
         account: alice,
@@ -116,8 +126,10 @@ fn a_key_that_holds_or_held_an_account_or_only_reads_gets_none_from_halo() {
         label: None,
     };
     run(&store, &signed(&store, ALICE), reader).unwrap();
-    assert_eq!(told(&store, &halo, &READER, true), None);
-    assert_eq!(told(&store, &halo, &NOT_ED25519, true), None);
+    let only_reads = refused_an_account(&store, &halo, &READER);
+    assert_eq!(only_reads.code, code::WRONG_STATE);
+    let no_node_key = refused_an_account(&store, &halo, &NOT_ED25519);
+    assert_eq!(no_node_key.code, code::INVALID_INPUT);
     assert_eq!(told(&store, &halo, &FRESH, false), None);
     assert_eq!(signed(&store, &FRESH).sender, None);
 }
@@ -128,7 +140,8 @@ fn a_node_account_revoked_never_comes_back() {
     let halo = as_halo(&store);
     let machine = told(&store, &halo, &NODE, true).unwrap();
     run(&store, &halo, Op::Revoke { account: machine }).unwrap();
-    assert_eq!(told(&store, &halo, &NODE, true), None);
+    let revoked = refused_an_account(&store, &halo, &NODE);
+    assert_eq!(revoked.code, code::WRONG_STATE);
     assert_eq!(signed(&store, &NODE).sender, None);
 }
 

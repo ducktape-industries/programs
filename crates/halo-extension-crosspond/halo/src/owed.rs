@@ -1,20 +1,19 @@
 //! What this end owes the other end of a link, read from its own rows, and the letter that tells it:
 //! each row proven under the newest close and only what that close held counted as told, so no halo
 //! writes the same letter twice in an epoch of this network.
-use abi::prove::Found;
 use abi::role::halo::Lock;
 use abi::{AccountNumber, BlobId};
 use crosspond::placed::{self, Answered};
 use crosspond_contract::{
-    Asking, Carriage, Link, LinkId, Op, Packet, READS_CARDS, StandingRow, StateProof, Stood, Taken,
-    Version, carriage_key, halos_key, meeting_key, reads_key, spoken_key, taken_key,
+    Link, LinkId, Op, Packet, Place, READS_CARDS, Row, Rows, Stood, Taken, Version, carriage_key,
+    halos_key, meeting_key, reads_key, spoken_key, taken_key,
 };
 use program::{Ctx, Error};
 
-use crate::letters::{says_a_letter_once, tells_a_standing, trusted};
-use crate::relay::{Row, acks, answered, carried, delivery, prove, unsent};
-use crate::wire::{Letter, Speech, Told, Wants};
-use crate::{carried as speech, hosted};
+use crate::hosted;
+use crate::letters::{says_a_letter_once, tells_a_standing, trusted, wanting};
+use crate::relay::{Owing, Sought, acks, answered, delivery, proven, unsent};
+use crate::wire::{Letter, Wants};
 
 #[derive(Default)]
 pub(crate) struct Owed {
@@ -33,14 +32,16 @@ pub(crate) struct Owed {
 pub(crate) struct Wanted {
     pub(crate) pictures: Vec<(AccountNumber, BlobId)>,
     pub(crate) hearing: Vec<String>,
-    pub(crate) carriages: Vec<(u64, Carriage)>,
+    pub(crate) carriages: Vec<u64>,
 }
 
 #[derive(Default)]
 pub(crate) struct Letters {
-    pub(crate) due: Vec<Op>,
+    pub(crate) due: Vec<Rows>,
+    pub(crate) pictures: Vec<Op>,
     pub(crate) after: Vec<Letter>,
-    standing: Option<Op>,
+    pub(crate) unsaid: Vec<String>,
+    standing: Option<Rows>,
     counted: Option<([u8; 32], Option<Stood>)>,
     answers_a_repeat: bool,
 }
@@ -95,8 +96,6 @@ impl Owed {
         let standing = self.standing.as_ref().map(|mine| (mine.at, mine.reported));
         let packets: Vec<u64> = self.packets.iter().map(|packet| packet.seq).collect();
         let acks: Vec<u64> = self.acks.iter().map(|ack| ack.seq).collect();
-        let carriages = self.wanted.carriages.iter();
-        let carriages: Vec<u64> = carriages.map(|(request, _)| *request).collect();
         let told = (
             self.format,
             theirs,
@@ -106,7 +105,7 @@ impl Owed {
             &self.roles,
             &self.wanted.pictures,
             &self.wanted.hearing,
-            carriages,
+            &self.wanted.carriages,
             &self.records,
         );
         ctx.sha256(abi::encode(&told))
@@ -128,14 +127,12 @@ impl Owed {
         mut self,
         ctx: &Ctx,
         link: LinkId,
-        peer: LinkId,
         ours: &Link,
     ) -> Result<Letters, Error> {
-        let theirs = self.theirs.clone();
-        let held = theirs.as_ref().and_then(|taken| taken.header);
+        let held = self.theirs.as_ref().and_then(|taken| taken.header);
         let mut letters = Letters::default();
         let standing = match self.standing.take() {
-            Some(_) => self.stood(ctx, link, peer).await?,
+            Some(said) => self.stood(ctx, link, said.at).await?,
             None => None,
         };
         if let Some(Standing { first, last, mine }) = standing {
@@ -144,37 +141,41 @@ impl Owed {
             letters.answers_a_repeat = self.answers_a_repeat;
             self.standing = Some(mine);
         }
-        let packets = self.packets.clone();
-        let delivery = delivery(ctx, link, peer, ours, held, packets).await?;
+        let owing = Owing {
+            link,
+            network: &ours.name,
+            held,
+        };
+        let delivery = delivery(ctx, &owing, &self.packets).await?;
         if let Some(unheld) = delivery.unheld {
             self.packets.retain(|packet| packet.seq < unheld);
         }
-        letters.due.extend(delivery.op);
-        let acks = acks(ctx, link, peer, ours, held, &self.acks).await?;
+        letters.due.extend(delivery.rows);
+        let acks = acks(ctx, &owing, &self.acks).await?;
         self.acks.retain(|ack| acks.seqs.contains(&ack.seq));
-        letters.due.extend(acks.ops);
+        letters.due.extend(acks.rows);
         let told = self.standing.as_ref().map(|mine| mine.at);
         for (role, at) in std::mem::take(&mut self.roles) {
             let told_with_it = told.is_some_and(|told| at <= told);
             if !told_with_it {
                 continue;
             }
-            if let Some(op) = heard(ctx, peer, held, &role).await? {
-                letters.due.push(op);
+            if let Some(rows) = heard(ctx, held, &role).await? {
+                letters.due.push(rows);
                 self.roles.push((role, at));
             }
         }
-        let carriages = asking(ctx, held, &self.wanted.carriages).await?;
-        let asked = |request| carriages.iter().any(|asking| asking.request == request);
-        self.wanted.carriages.retain(|(request, _)| asked(*request));
+        let blobs = asking(ctx, held, &self.wanted.carriages).await?;
+        let asked: Vec<u64> = blobs.iter().filter_map(blob_asked).collect();
+        self.wanted
+            .carriages
+            .retain(|request| asked.contains(request));
         let wants = Wants {
             pictures: self.wanted.pictures.clone(),
             hearing: self.wanted.hearing.clone(),
-            carriages,
+            carriages: Vec::new(),
         };
-        if !wants.is_empty() {
-            letters.after.push(Letter::Wants(wants));
-        }
+        (letters.after, letters.unsaid) = wanting(&self.format, wants, blobs);
         if !self.records.is_empty() {
             letters.after.push(Letter::Records(self.records.clone()));
         }
@@ -188,16 +189,13 @@ impl Owed {
         Ok(letters)
     }
 
-    async fn stood(
-        &self,
-        ctx: &Ctx,
-        link: LinkId,
-        peer: LinkId,
-    ) -> Result<Option<Standing>, Error> {
+    async fn stood(&self, ctx: &Ctx, link: LinkId, said: u64) -> Result<Option<Standing>, Error> {
         let crosspond = hosted::crosspond(ctx)?;
         let theirs = self.theirs.as_ref();
         let held = theirs.and_then(|taken| taken.header);
-        let Some((last, mine)) = reported(ctx, link, peer, held).await? else {
+        let row = Sought::newest(taken_key(link)).since(Some(said));
+        let last = proven(ctx, held, vec![row]).await?;
+        let Some(mine) = reported(&last) else {
             return Ok(None);
         };
         let since = placed::since(ctx, &crosspond, link, &mine)?.min(mine.at);
@@ -209,7 +207,7 @@ impl Owed {
         let from = placed::stands(ctx, &crosspond, link)?;
         let tells = tells_a_standing(&self.format) && told_anew(theirs, from);
         let first = match tells {
-            true => stands(ctx, peer, held, from).await?,
+            true => stands(ctx, held, from).await?,
             false => None,
         };
         let waits_for_its_close = tells && first.is_none();
@@ -239,8 +237,11 @@ impl Letters {
     }
 
     pub(crate) fn says(&self, role: &str) -> bool {
-        let of = |op: &Op| matches!(op, Op::Heard { role: said, .. } if said == role);
-        self.due.iter().any(of)
+        let of = |row: &Row| match Place::of(&row.key) {
+            Some(Place::Spoken { role: said }) => said == role,
+            _ => false,
+        };
+        self.due.iter().flat_map(|rows| &rows.rows).any(of)
     }
 
     pub(crate) async fn told(
@@ -249,10 +250,13 @@ impl Letters {
         peer: LinkId,
         theirs: Option<&Taken>,
     ) -> Result<Vec<Letter>, Error> {
-        let mut due = std::mem::take(&mut self.due);
-        due.extend(self.standing.take());
-        let mut told = trusted(ctx, peer, theirs, &due).await?;
-        told.extend(due.into_iter().map(|op| Letter::Land(Box::new(op))));
+        let due = std::mem::take(&mut self.due);
+        let standing = self.standing.take();
+        let mut told = trusted(ctx, peer, theirs, due.iter().chain(&standing)).await?;
+        let rows = |rows| Letter::rows(peer, rows);
+        told.extend(due.into_iter().map(rows));
+        told.extend(self.pictures.drain(..).map(Letter::land));
+        told.extend(standing.map(rows));
         told.append(&mut self.after);
         Ok(told)
     }
@@ -271,8 +275,8 @@ impl Letters {
 }
 
 struct Standing {
-    first: Option<Op>,
-    last: Op,
+    first: Option<Rows>,
+    last: Rows,
     mine: Taken,
 }
 
@@ -318,113 +322,39 @@ pub fn still(mut answered: Vec<Answered>, theirs: &Taken) -> Vec<Answered> {
     answered
 }
 
-async fn reported(
-    ctx: &Ctx,
-    link: LinkId,
-    peer: LinkId,
-    held: Option<u64>,
-) -> Result<Option<(Op, Taken)>, Error> {
-    let said = placed::taken(ctx, &hosted::crosspond(ctx)?, link)?.map(|mine| mine.at);
-    let row = Row::newest(taken_key(link)).since(said);
-    let mut proof = prove(ctx, vec![row]).await?;
-    let Some(Found::Written {
-        value,
-        proof: written,
-    }) = proof.found.pop()
-    else {
-        return Ok(None);
-    };
-    let taken: Taken = abi::decode(&value).map_err(program::kernel::error_from)?;
-    let op = Op::Reported {
-        link: peer,
-        height: proof.height,
-        header: carried(held, proof.height, proof.header),
-        taken: taken.clone(),
-        proof: written,
-    };
-    Ok(Some((op, taken)))
+pub fn reported(rows: &Rows) -> Option<Taken> {
+    let taken = |row: &&Row| matches!(Place::of(&row.key), Some(Place::Taken { .. }));
+    abi::open::read(&rows.rows.iter().find(taken)?.value)
 }
 
 pub(crate) async fn stands(
     ctx: &Ctx,
-    peer: LinkId,
     held: Option<u64>,
     from: Option<u64>,
-) -> Result<Option<Op>, Error> {
+) -> Result<Option<Rows>, Error> {
     let crosspond = hosted::crosspond(ctx)?;
-    let mut keys = Vec::new();
+    let mut keys = vec![reads_key(), meeting_key()];
+    if !placed::halos(ctx, &crosspond)?.is_empty() {
+        keys.push(halos_key());
+    }
     let mut rows = Vec::new();
-    let mut row = |key: Vec<u8>, value: Vec<u8>| {
-        keys.push(key.clone());
-        rows.push(Row::holding(key, value).since(from));
-    };
-    if let Some(level) = placed::reads(ctx, &crosspond)? {
-        row(reads_key(), abi::encode(&level));
+    for key in keys {
+        let stood = placed::row(ctx, &crosspond, key.clone())?;
+        rows.extend(stood.map(|value| Sought::holding(key, value).since(from)));
     }
-    if let Some(meeting) = placed::meeting(ctx, &crosspond)? {
-        row(meeting_key(), abi::encode(&meeting));
-    }
-    let halos = placed::halos(ctx, &crosspond)?;
-    if !halos.is_empty() {
-        row(halos_key(), abi::encode(&halos));
-    }
-    let proof = prove(ctx, rows).await?;
-    let mut standing = Vec::new();
-    for (key, found) in keys.iter().zip(proof.found) {
-        let Found::Written {
-            value,
-            proof: written,
-        } = found
-        else {
-            return Ok(None);
-        };
-        standing.push(standing_of(key, &value, written)?);
-    }
-    Ok(Some(Op::Stands {
-        link: peer,
-        height: proof.height,
-        header: carried(held, proof.height, proof.header),
-        rows: standing,
-    }))
+    let told = rows.len();
+    let proven = proven(ctx, held, rows).await?;
+    let whole = proven.rows.len() == told;
+    Ok(whole.then_some(proven))
 }
 
-fn standing_of(key: &[u8], value: &[u8], proof: StateProof) -> Result<StandingRow, Error> {
-    let error = program::kernel::error_from;
-    if key == reads_key() {
-        let level = abi::decode(value).map_err(error)?;
-        return Ok(StandingRow::Reads { level, proof });
-    }
-    if key == meeting_key() {
-        let meeting = abi::decode(value).map_err(error)?;
-        return Ok(StandingRow::Meeting { meeting, proof });
-    }
-    let halos = abi::decode(value).map_err(error)?;
-    Ok(StandingRow::Halos { halos, proof })
-}
-
-pub(crate) async fn heard(
-    ctx: &Ctx,
-    peer: LinkId,
-    held: Option<u64>,
-    role: &str,
-) -> Result<Option<Op>, Error> {
-    let Told::Spoken(Some(speech)) = speech::spoken(ctx, role).await? else {
+pub(crate) async fn heard(ctx: &Ctx, held: Option<u64>, role: &str) -> Result<Option<Rows>, Error> {
+    let key = spoken_key(role);
+    let Some(stood) = placed::row(ctx, &hosted::crosspond(ctx)?, key.clone())? else {
         return Ok(None);
     };
-    let Speech {
-        height,
-        header,
-        versions,
-        proof,
-    } = *speech;
-    Ok(Some(Op::Heard {
-        link: peer,
-        role: role.to_owned(),
-        versions,
-        height,
-        header: carried(held, height, header),
-        proof,
-    }))
+    let spoken = proven(ctx, held, vec![Sought::holding(key, stood)]).await?;
+    Ok((!spoken.rows.is_empty()).then_some(spoken))
 }
 
 pub(crate) async fn wanted(ctx: &Ctx, link: LinkId) -> Result<Wanted, Error> {
@@ -452,36 +382,60 @@ pub(crate) async fn wanted(ctx: &Ctx, link: LinkId) -> Result<Wanted, Error> {
             continue;
         }
         hosted::unlock(ctx, name).await?;
-        wanted.carriages.push((request, carriage));
+        wanted.carriages.push(request);
     }
     Ok(wanted)
+}
+
+fn blob_asked(rows: &Rows) -> Option<u64> {
+    let request = |row: &Row| match Place::of(&row.key) {
+        Some(Place::Carriage { request }) => Some(request),
+        _ => None,
+    };
+    rows.rows.iter().find_map(request)
+}
+
+pub(crate) fn asks_anything(ctx: &Ctx, crosspond: &str, link: LinkId) -> Result<bool, Error> {
+    let hears = !placed::hearing(ctx, crosspond, link)?.is_empty();
+    let records = !placed::recording(ctx, crosspond, link)?.is_empty();
+    if hears || records {
+        return Ok(true);
+    }
+    for halo in placed::named(ctx, crosspond)? {
+        for request in placed::claims(ctx, crosspond, &halo.key)? {
+            let carriage = placed::carriage(ctx, crosspond, request)?;
+            if carriage.is_some_and(|carriage| carriage.link == link) {
+                return Ok(true);
+            }
+        }
+    }
+    Ok(false)
 }
 
 pub(crate) async fn asking(
     ctx: &Ctx,
     held: Option<u64>,
-    carriages: &[(u64, Carriage)],
-) -> Result<Vec<Asking>, Error> {
-    if carriages.is_empty() {
+    requests: &[u64],
+) -> Result<Vec<Rows>, Error> {
+    if requests.is_empty() {
         return Ok(Vec::new());
     }
-    let rows = carriages
-        .iter()
-        .map(|(request, carriage)| Row::holding(carriage_key(*request), abi::encode(carriage)))
-        .collect();
-    let proof = prove(ctx, rows).await?;
-    let header = carried(held, proof.height, proof.header);
-    let mut asking = Vec::new();
-    for ((request, carriage), found) in carriages.iter().zip(proof.found) {
-        if let Found::Written { proof: written, .. } = found {
-            asking.push(Asking {
-                request: *request,
-                carriage: carriage.clone(),
-                height: proof.height,
-                header: header.clone(),
-                proof: written,
-            });
-        }
+    let crosspond = hosted::crosspond(ctx)?;
+    let mut rows = Vec::new();
+    for request in requests {
+        let key = carriage_key(*request);
+        let stood = placed::row(ctx, &crosspond, key.clone())?;
+        rows.extend(stood.map(|value| Sought::holding(key, value)));
     }
-    Ok(asking)
+    let Rows {
+        height,
+        header,
+        rows,
+    } = proven(ctx, held, rows).await?;
+    let alone = |row| Rows {
+        height,
+        header: header.clone(),
+        rows: vec![row],
+    };
+    Ok(rows.into_iter().map(alone).collect())
 }

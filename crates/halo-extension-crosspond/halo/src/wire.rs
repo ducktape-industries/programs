@@ -4,7 +4,9 @@ use abi::prove::Changes;
 use abi::role::halo::StreamId;
 use abi::{AccountNumber, BLOCK_BYTES, BlobId, NetworkId, Refusal};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use crosspond_contract::{Asking, Coordinators, Header, Link, LinkId, Op, StateProof, Version};
+use crosspond_contract::{
+    Asking, Coordinators, Header, Link, LinkId, Op, Rows, StateProof, Version,
+};
 use program::{Ctx, Error};
 
 use crate::hosted;
@@ -59,6 +61,18 @@ pub enum Letter {
     Unrecorded {
         version: Version,
     },
+    Carries(Vec<Rows>),
+    Knows(Vec<Version>),
+}
+
+impl Letter {
+    pub fn land(op: Op) -> Letter {
+        Letter::Land(Box::new(op))
+    }
+
+    pub fn rows(link: LinkId, rows: Rows) -> Letter {
+        Letter::land(Op::Rows { link, rows })
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]

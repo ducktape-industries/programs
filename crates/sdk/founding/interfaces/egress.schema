@@ -219,6 +219,11 @@
               9,
               "Input",
               "Capability__Input"
+            ],
+            [
+              255,
+              "Other",
+              "Capability__Other"
             ]
           ]
         }
@@ -242,6 +247,14 @@
     ],
     [
       "Capability__Lane",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Capability__Other",
       {
         "struct": {
           "fields": "empty"
@@ -577,6 +590,11 @@
               4,
               "Delete",
               "Method__Delete"
+            ],
+            [
+              5,
+              "Named",
+              "Method__Named"
             ]
           ]
         }
@@ -595,6 +613,18 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Method__Named",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
         }
       }
     ],

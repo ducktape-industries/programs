@@ -17,6 +17,7 @@ ducklink = { path = "../../sdk/ducklink" }
 speech-contract = { package = "halo-extension-speech-contract", path = "../../halo-extension-speech/contract" }
 chat-contract = { path = "../chat/contract" }
 conversations-contract = { path = "../conversations/contract" }
+# the room a huddle lends, and the transcript its track carries
 huddle-contract = { path = "../huddle/contract" }
 harness-contract = { path = "../harness/contract" }
 identity-contract = { path = "../../system/identity/contract" }
@@ -28,7 +29,6 @@ serde_json.workspace = true
 speech = { path = "../../halo-extension-speech/chain" }
 chat = { path = "../chat" }
 conversations = { path = "../conversations" }
-huddle = { path = "../huddle" }
 harness = { path = "../harness" }
 identity = { path = "../../system/identity" }
 programs = { path = "../../system/programs" }

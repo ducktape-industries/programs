@@ -14,7 +14,7 @@ use view::{
 
 use crate::block::{Kind, Shape};
 use crate::byline::Byline;
-use crate::columns::{self, Sizing};
+use crate::columns::{self, Sizing, Slide, Slides};
 use crate::doc::{Row, cell_id, field_id};
 use crate::edit::Choice;
 use crate::find::Place;
@@ -396,7 +396,7 @@ struct RowSeen {
     picture: Option<crate::store::Picture>,
     found: Vec<(Place, TextRange, bool)>,
     widths: Vec<f32>,
-    slid: f32,
+    slide: Slide,
     embed: Option<(bool, Option<String>)>,
     fence: u64,
 }
@@ -431,6 +431,7 @@ fn seen(view: &Pages, row: &Row, marks: &Marks, ladder: &design::Ladder, cx: &Ap
             .flat_map(|section| section.editing.iter().copied()),
     );
     named.extend(live);
+    let widths = drawn_widths(view, row, ladder, cx);
     RowSeen {
         block: row.block.clone(),
         field: row.field.detached(),
@@ -451,8 +452,8 @@ fn seen(view: &Pages, row: &Row, marks: &Marks, ladder: &design::Ladder, cx: &Ap
             Kind::Image { url } => loaded(view, url),
             _ => None,
         },
-        widths: drawn_widths(view, row, ladder, cx),
-        slid: slid_of(view, row.id),
+        slide: slide_of(view, id, &widths, ladder, cx),
+        widths,
         embed: embed_seen(view, row),
         fence: fence_seen(view, row),
     }
@@ -837,7 +838,7 @@ struct WordsLook {
     picture: Option<crate::store::Picture>,
     found: Vec<(Place, TextRange, bool)>,
     widths: Vec<f32>,
-    slid: f32,
+    slide: Slide,
     embed: Option<(bool, Option<String>)>,
     fence: u64,
 }
@@ -884,6 +885,7 @@ fn kept_words(view: &Pages, row: &Row, cx: Cx, k: &Kit) -> AnyElement {
         Kind::Image { url } => loaded(view, url),
         _ => None,
     };
+    let widths = drawn_widths(view, row, &k.ladder, cx);
     let look = WordsLook {
         block: row.block.clone(),
         field: row.field.detached(),
@@ -894,8 +896,8 @@ fn kept_words(view: &Pages, row: &Row, cx: Cx, k: &Kit) -> AnyElement {
         menu_open: view.menu.as_ref().is_some_and(|menu| menu.row == id),
         picture,
         found: view.found_on(row),
-        widths: drawn_widths(view, row, &k.ladder, cx),
-        slid: slid_of(view, id),
+        slide: slide_of(view, id, &widths, &k.ladder, cx),
+        widths,
         embed: embed_seen(view, row),
         fence: fence_seen(view, row),
     };
@@ -1167,12 +1169,9 @@ fn table(view: &Pages, row: &Row, cx: Cx, k: &Kit) -> AnyElement {
     table_line(view, row, 0, (&widths, edges), cx, k)
 }
 
-fn slide_room(view: &Pages, widths: &[f32], ladder: &design::Ladder, cx: &App) -> f32 {
-    (widths.iter().sum::<f32>() - table_room(view, ladder, cx)).max(0.)
-}
-
-fn slid_of(view: &Pages, table: u64) -> f32 {
-    view.table_x.get(&table).copied().unwrap_or_default()
+fn slide_of(view: &Pages, table: u64, widths: &[f32], ladder: &design::Ladder, cx: &App) -> Slide {
+    let rems = view.table_x.get(&table).copied().unwrap_or_default();
+    Slide::of(rems, widths, table_room(view, ladder, cx))
 }
 
 fn table_line(
@@ -1186,14 +1185,13 @@ fn table_line(
     let id = row.id;
     let theme = k.theme;
     let last = line + 1 >= row.cells.len();
-    let most = slide_room(view, widths, &k.ladder, cx);
-    let slid = slid_of(view, id).min(most);
+    let slide = slide_of(view, id, widths, &k.ladder, cx);
     let line_h = k.ladder.body.line.unwrap_or(k.ladder.body.size).0;
-    let slide = cx.listener(
+    let panned = cx.listener(
         move |view: &mut Pages, event: &view::ScrollEvent, window, cx| {
             let rem = f32::from(window.rem_size());
             let moved = event.delta.pixel_delta(px(line_h * rem));
-            view.slide_table(id, -f32::from(moved.x) / rem, most, cx)
+            view.slide_table(id, -f32::from(moved.x) / rem, slide.most, cx)
         },
     );
     let cells = (row.cells.get(line).into_iter().flatten())
@@ -1236,7 +1234,7 @@ fn table_line(
         .when(line == 0, |head| {
             head.font_weight(FontWeight::SEMIBOLD).bg(theme.surface)
         })
-        .ml(view::Rems(-slid))
+        .ml(view::Rems(-slide.rems))
         .text_size(k.ladder.body.size)
         .children(cells)
         .children(dividers);
@@ -1245,7 +1243,11 @@ fn table_line(
         .w_full()
         .flex()
         .overflow_hidden()
-        .on_scroll_wheel(slide)
+        .map(|line| match slide.slides() {
+            Slides::Nowhere => line,
+            Slides::OneWay(way) => line.on_scroll_wheel(panned).pans(way),
+            Slides::EitherWay => line.on_scroll_wheel(panned),
+        })
         .child(grid)
         .into_any_element()
 }
@@ -1275,7 +1277,7 @@ struct LineLook {
     cells: Vec<view::TextField>,
     widths: Vec<f32>,
     found: Vec<(Place, TextRange, bool)>,
-    slid: f32,
+    slide: Slide,
     last: bool,
     selected: bool,
     count: usize,
@@ -1295,15 +1297,16 @@ fn kept_table_line(
 ) -> AnyElement {
     let id = row.id;
     let count = marks.comments.get(&id).copied().unwrap_or_default();
+    let widths = drawn_widths(view, row, &k.ladder, cx);
     let look = LineLook {
         cells: (row.cells.get(line).into_iter().flatten())
             .map(view::TextField::detached)
             .collect(),
-        widths: drawn_widths(view, row, &k.ladder, cx),
         found: (view.found_on(row).into_iter())
             .filter(|(place, _, _)| matches!(place, Place::Cell(_, at, _) if *at == line))
             .collect(),
-        slid: slid_of(view, id),
+        slide: slide_of(view, id, &widths, &k.ladder, cx),
+        widths,
         last: line + 1 >= row.cells.len(),
         selected: view.selected.contains(&id),
         count,
@@ -2075,6 +2078,7 @@ mod row_tests {
         host.never::<view::methods::Query<identity::Identity>>();
         host.never::<view::methods::Query<chat::Chat>>();
         host.never::<view::methods::Submit<pages::Pages>>();
+        host.handle::<view::methods::HostRandom>(|len| Ok(vec![14; len as usize]));
         let pages = cx.open::<Pages>();
         cx.simulate_resize(1800., 1000.);
         cx.update(&pages, |view, _, cx| {
@@ -2175,6 +2179,7 @@ mod row_tests {
         host.never::<view::methods::Query<identity::Identity>>();
         host.never::<view::methods::Query<chat::Chat>>();
         host.never::<view::methods::Submit<pages::Pages>>();
+        host.handle::<view::methods::HostRandom>(|len| Ok(vec![14; len as usize]));
         let pages = cx.open::<Pages>();
         cx.simulate_resize(1800., 1000.);
         cx.update(&pages, |view, _, cx| {
@@ -2212,6 +2217,61 @@ mod row_tests {
         assert!(
             (kept - (second - step_px)).abs() < 0.2,
             "{kept} after {second}"
+        );
+    }
+
+    #[test]
+    fn a_table_takes_a_sideways_swipe_only_the_ways_it_still_slides() {
+        use view::wire::Pans;
+        let mut cx = TestAppContext::new();
+        let host = cx.host();
+        host.never::<view::methods::Query<pages::Pages>>();
+        host.never::<view::methods::Query<identity::Identity>>();
+        host.never::<view::methods::Query<chat::Chat>>();
+        let pages = cx.open::<Pages>();
+        cx.simulate_resize(390., 844.);
+        let drawn = |cx: &mut TestAppContext, columns: usize| {
+            let line = vec!["cell"; columns];
+            let tree = table_of(&[&line, &line]);
+            cx.update(&pages, |view, _, cx| {
+                view.me = Some(15);
+                view.doc = Some(Doc::of(page(), Sync::of(1, 0, tree), 100));
+                cx.notify();
+            });
+            cx.run_until_parked();
+        };
+        let swiped = |cx: &mut TestAppContext, by: f32| {
+            let (x, y) = (view::px(by), view::px(0.));
+            let event = view::ScrollEvent {
+                delta: view::ScrollDelta::Pixels(view::Point { x, y }),
+                touch_phase: view::TouchPhase::Moved,
+                source: view::ScrollSource::Touch,
+                ..Default::default()
+            };
+            cx.simulate_scroll_wheel("pages-table-6-0", event);
+            cx.run_until_parked();
+        };
+        let takes = |cx: &TestAppContext| {
+            [0, 1].map(|line| {
+                let line = cx.interactivity(&format!("pages-table-6-{line}"));
+                (line.on_scroll_wheel.is_some(), line.pans)
+            })
+        };
+        for columns in [2, 3, 7] {
+            drawn(&mut cx, columns);
+            assert_eq!(takes(&cx), [(false, None); 2], "{columns} columns fit");
+        }
+        drawn(&mut cx, 60);
+        assert_eq!(takes(&cx), [(true, Some(Pans::Left)); 2], "at its start");
+        swiped(&mut cx, -40.);
+        assert_eq!(takes(&cx), [(true, None); 2], "in its middle");
+        swiped(&mut cx, -40_000.);
+        assert_eq!(takes(&cx), [(true, Some(Pans::Right)); 2], "at its end");
+        swiped(&mut cx, 40_000.);
+        assert_eq!(
+            takes(&cx),
+            [(true, Some(Pans::Left)); 2],
+            "back at its start"
         );
     }
 

@@ -6,7 +6,6 @@ use std::rc::Rc;
 use fence_view::Key;
 use futures::future::OptionFuture;
 use program::preview::{Preview, PreviewBody};
-use serde_json::json;
 use view::Task;
 use view::design::Ladder;
 use view::methods::Pressed;
@@ -83,7 +82,8 @@ impl Conversation {
                 let said: OptionFuture<_> = message
                     .map(|source| read_message(message_host, source))
                     .into();
-                let (preview, said) = futures::join!(read(host, parsed, lines), said);
+                let preview = view::preview::read(&host, &parsed, lines);
+                let (preview, said) = futures::join!(preview, said);
                 Ok((preview, said.flatten()))
             },
             move |chat, answered, cx| {
@@ -163,16 +163,6 @@ fn web_host(link: &str) -> &str {
     address
         .and_then(|rest| rest.split('/').next())
         .unwrap_or(link)
-}
-
-async fn read(host: view::Host, link: ducklink::Link, lines: u64) -> Option<Preview> {
-    let query = json!({"link_preview": {"path": link.tail, "lines": lines}});
-    let asked = crate::program_schema::ask(&host, &link.program, &query);
-    let reply = asked.await.ok()??;
-    let preview = reply.get("link_preview")?.clone();
-    serde_json::from_value::<Option<Preview>>(preview)
-        .ok()
-        .flatten()
 }
 
 async fn read_message(host: view::Host, source: (String, u64)) -> Option<Said> {
@@ -325,7 +315,7 @@ fn shown_body(
     ladder: &Ladder,
 ) -> Option<AnyElement> {
     match body {
-        PreviewBody::Nothing | PreviewBody::Op { .. } => None,
+        PreviewBody::Nothing | PreviewBody::Op { .. } | PreviewBody::Other => None,
         PreviewBody::Words(said) => {
             Some(framed(div().child(said.clone()).into_any_element(), theme))
         }

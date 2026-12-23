@@ -236,6 +236,11 @@ pub fn describe(op: &Op) -> Description {
             &told.id,
             vec![field("message", Value::text(&told.message_id))],
         ),
+        Op::Written(written) => (
+            "Hear a write in a room",
+            &written.id,
+            vec![field("message", Value::text(&written.message_id))],
+        ),
         Op::DeleteMessage { channel_id, .. } => (
             "Delete a message as the room's moderator",
             channel_id,

@@ -59,8 +59,9 @@ sequence if one was sent: a peer still holds a revoked key until the revocation 
 for this network where `link` is null: what a relay asks, in the bytes `sender_query` and
 `sender_reply` hold. `Outbound` is the key and path the home sender signs with. `Devices` pages an
 account's registrations still active for the home sender: its keys hold, at the generation enrolled,
-and the sender is the route's. `Registration` is one device's row as kept, by which a device sees that
-its enrollment no longer stands. All are public and answer ciphertext.
+and the sender is the route's. `Registered` is one device's row as kept, by which a device sees that
+its enrollment no longer stands. `Registration` answers the same bare, to an app installed before
+`Registered`, which asks it before it leaves. All are public and answer ciphertext.
 
 ## What a device enrolls, and what it is told
 
@@ -74,7 +75,8 @@ the device's networks and accounts it is, the number of the notice's change at t
 and what to do:
 
 - `Notice`: show it. The device reads its words from its own network (the notifications role's
-  `Worded`), so the words are the programs' and change with them, never with the app.
+  `Told`), so the words are the programs' and change with them, never with the app. A device that opens a
+  letter asks nothing older, so a network Sets the program in that role before this one.
 - `Ring { by }`: someone is waiting now. `by` names the caller, because a phone must name one before it
   can ask anything.
 - `Over { added }`: the notice or ring that change `added` told is over. Take it down.
@@ -82,6 +84,13 @@ and what to do:
 `Letter::open` answers none where the letter is another key's, and `Unread` where it is this device's
 but in a shape it does not know, so a phone says that something came from that network rather than
 nothing.
+
+A phone reads and writes these for as long as the app is installed, and its network, the relay and the
+app each change on their own day. So an `Enrollment`, a `Token` and a `Letter` are each sealed as an
+`Open`, and `Routed` and `Registered` answer one: a field added last is passed over by an end built
+before it. The relay also opens a token sealed bare, as apps installed before that seal it:
+its first length is its network name's, and so never that of all that follows, as an `Open`'s is. A new
+kind of letter or of `what` reads as `Unread` on such a phone.
 
 The relay learns the class alone, in the clear: `alert`, `ring`, `ring over` or `withdraw`. It picks the
 provider request from it.

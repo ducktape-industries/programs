@@ -146,6 +146,10 @@ its inline text or files path. File-backed instructions display their resolved c
 Changes reach harness agents before the next eligible input from that room, not as an
 immediate broadcast to idle or off agents. Guidance is delivered, not enforced.
 
+What someone is writing in either is kept in the device's store until it is saved or blanked, a
+record a room and text (`unsaved.rs`, over the view crate's `Records`), so it is there when the
+details are next opened, in another pane or after the app was closed.
+
 ## Sealed rooms
 A direct room between two people, or a members-only channel of people, can be sealed: conversations keeps only MLS (RFC 9420) messages, and plaintext exists only on its readers' devices (`sealing.rs`, on the device side in `crates/sdk/mls-view` and its member in `crates/lib/mls-member` over the vendored openmls). A room's readers are a DM's two people, or a channel's owner and seated accounts (`Channel`, `Members`), read fresh each time the room is read, sealed or committed. The protocol: [docs/sealed-rooms.md](../../../docs/sealed-rooms.md).
 - **This device.** One MLS member per device, which the app host holds for chat in chat's own

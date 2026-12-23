@@ -9,9 +9,9 @@ use abi::{AccountNumber, BlobId, NetworkId};
 use crosspond::Genesis;
 use crosspond::placed::{self, Answered};
 use crosspond_contract::{
-    Acked, Carded, Cards, Header, Link, LinkId, Op, Packet, Picture, Proven, ProvenAck, ProvenLow,
-    READS_CARDS, Relay, Settled, Taken, Way, cards_key, commitment_key, halos_key, low_key,
-    max_packet, opened_key, settled_key,
+    Header, Link, LinkId, Op, Packet, Picture, Place, READS_CARDS, Relay, Row, Rows, Taken, Way,
+    cards_key, commitment_key, halos_key, low_key, max_landing, max_packet, opened_key, people_key,
+    settled_key,
 };
 use program::awaiting::all;
 use program::{Ctx, Error};
@@ -168,69 +168,8 @@ fn seated(validators: &[Vec<u8>]) -> Vec<Vec<u8>> {
     seated
 }
 
-fn carried_header(op: &Op) -> Option<&Header> {
-    match op {
-        Op::DeliverProven { header, .. } => header.as_ref(),
-        Op::Acked { acked, .. } => acked.header.as_ref(),
-        Op::DeliverCarded { header, .. }
-        | Op::PeerReads { header, .. }
-        | Op::Heard { header, .. }
-        | Op::Meets { header, .. }
-        | Op::Reported { header, .. }
-        | Op::Stands { header, .. }
-        | Op::Closed { header, .. } => header.as_ref(),
-        Op::Open { .. }
-        | Op::Repin { .. }
-        | Op::Close { .. }
-        | Op::Port { .. }
-        | Op::Send { .. }
-        | Op::SendFor { .. }
-        | Op::Header { .. }
-        | Op::Hold { .. }
-        | Op::Relays { .. }
-        | Op::Join { .. }
-        | Op::Door { .. }
-        | Op::Confirm { .. }
-        | Op::Halos { .. }
-        | Op::Genesis { .. }
-        | Op::Link { .. }
-        | Op::Introduce { .. }
-        | Op::Connect { .. }
-        | Op::Discovered { .. }
-        | Op::DiscoveryFailed { .. }
-        | Op::Period { .. }
-        | Op::SendAbout { .. }
-        | Op::DeliverPictures { .. }
-        | Op::Spoken { .. }
-        | Op::Offer { .. }
-        | Op::Withdraw { .. }
-        | Op::Request { .. }
-        | Op::Claim { .. }
-        | Op::Serve { .. }
-        | Op::Received { .. }
-        | Op::Failed { .. }
-        | Op::Cancel { .. }
-        | Op::Said { .. }
-        | Op::Unspoken { .. }
-        | Op::Meet
-        | Op::Letters { .. }
-        | Op::Written { .. }
-        | Op::Learn { .. }
-        | Op::Recorded { .. }
-        | Op::Unrecorded { .. }
-        | Op::Stand { .. }
-        | Op::Stuck { .. }
-        | Op::End { .. }
-        | Op::Later { .. }
-        | Op::Settle { .. }
-        | Op::Watch { .. }
-        | Op::Wrote { .. }
-        | Op::Told { .. } => None,
-    }
-}
-
-pub fn rotated(op: &Op, trusting: &Trusting) -> bool {
-    carried_header(op).is_some_and(|header| seated(&header.validators) != trusting.validators)
+pub fn rotated(rows: &Rows, trusting: &Trusting) -> bool {
+    (rows.header.as_ref()).is_some_and(|header| seated(&header.validators) != trusting.validators)
 }
 
 pub async fn catch_up<T>(
@@ -258,6 +197,15 @@ pub async fn catch_up<T>(
     }
 }
 
+fn older(peer: LinkId, rows: Option<Rows>) -> Result<Option<Op>, Error> {
+    let Some(rows) = rows else {
+        return Ok(None);
+    };
+    Ok(crosspond_contract::older::ops(peer, &rows)?
+        .into_iter()
+        .next())
+}
+
 pub(crate) async fn due_deliveries(
     ctx: &Ctx,
     link: LinkId,
@@ -267,9 +215,13 @@ pub(crate) async fn due_deliveries(
     let Some(peer) = ours.peer else {
         return Ok(None);
     };
+    let owing = Owing {
+        link,
+        network: &ours.name,
+        held: theirs.header,
+    };
     let unsent = unsent(ctx, link, theirs.next_in)?;
-    let delivery = delivery(ctx, link, peer, &ours, theirs.header, unsent).await?;
-    Ok(delivery.op)
+    older(peer, delivery(ctx, &owing, &unsent).await?.rows)
 }
 
 pub(crate) async fn due_pictures(
@@ -299,8 +251,13 @@ pub(crate) async fn due_acks(
     };
     let mut asked = answered(ctx, link)?;
     asked.retain(|answered| still.contains(&answered.seq));
-    let acks = acks(ctx, link, peer, &ours, theirs.header, &asked).await?;
-    Ok(acks.ops.into_iter().next())
+    let owing = Owing {
+        link,
+        network: &ours.name,
+        held: theirs.header,
+    };
+    let acks = acks(ctx, &owing, &asked).await?;
+    older(peer, acks.rows.into_iter().next())
 }
 
 async fn confirm(ctx: &Ctx, link: LinkId, ours: &Link, relays: &[Relay]) -> Result<Went, Error> {
@@ -395,8 +352,8 @@ async fn join(
         ));
     }
     let rows = vec![
-        Row::holding(opened_key(link), abi::encode(&opened)),
-        Row::holding(halos_key(), abi::encode(&halos)).beside(),
+        Sought::holding(opened_key(link), abi::encode(&opened)),
+        Sought::holding(halos_key(), abi::encode(&halos)).beside(),
     ];
     let Proof { header, found, .. } = prove(ctx, rows).await?;
     let Ok(
@@ -430,140 +387,110 @@ async fn join(
     }
 }
 
+/// One link as this end writes over it: its handle here, the other network's name and the newest
+/// height it holds a header of.
+pub(crate) struct Owing<'a> {
+    pub(crate) link: LinkId,
+    pub(crate) network: &'a str,
+    pub(crate) held: Option<u64>,
+}
+
+pub(crate) async fn proven(ctx: &Ctx, held: Option<u64>, rows: Vec<Sought>) -> Result<Rows, Error> {
+    let keys: Vec<Vec<u8>> = rows.iter().map(|row| row.key.clone()).collect();
+    let Proof {
+        height,
+        header,
+        found,
+    } = prove(ctx, rows).await?;
+    let row = |(key, found): (Vec<u8>, Found)| match found {
+        Found::Written { value, proof } => Some(Row { key, value, proof }),
+        Found::Absent | Found::Before(_) | Found::Unheld => None,
+    };
+    Ok(Rows {
+        height,
+        header: carried(held, height, header),
+        rows: keys.into_iter().zip(found).filter_map(row).collect(),
+    })
+}
+
 #[derive(Default)]
 pub(crate) struct Delivery {
-    pub(crate) op: Option<Op>,
+    pub(crate) rows: Option<Rows>,
     pub(crate) unheld: Option<u64>,
 }
 
 pub(crate) async fn delivery(
     ctx: &Ctx,
-    link: LinkId,
-    peer: LinkId,
-    ours: &Link,
-    held: Option<u64>,
-    mut unsent: Vec<Packet>,
+    owing: &Owing<'_>,
+    unsent: &[Packet],
 ) -> Result<Delivery, Error> {
-    if unsent.is_empty() {
+    let link = owing.link;
+    let Some(first) = unsent.first().map(|packet| packet.seq) else {
         return Ok(Delivery::default());
-    }
+    };
     let crosspond = hosted::crosspond(ctx)?;
     let reads_cards =
         placed::peer_reads(ctx, &crosspond, link)?.is_some_and(|level| level >= READS_CARDS);
-    let mut carded = Vec::new();
-    if reads_cards {
-        for packet in &unsent {
-            carded.push(placed::cards(ctx, &crosspond, link, packet.seq)?);
+    let mut rows = Vec::new();
+    for Packet { seq, .. } in unsent {
+        let committed = commitment_key(link, *seq);
+        let sent = placed::written_at(ctx, &crosspond, &committed)?;
+        rows.push(Sought::newest(committed));
+        if !reads_cards {
+            continue;
+        }
+        for key in [cards_key(link, *seq), people_key(link, *seq)] {
+            let stands = placed::row(ctx, &crosspond, key.clone())?.is_some();
+            rows.extend(stands.then(|| Sought::newest(key).since(sent)));
         }
     }
-    let first_carries_cards = carded.first().is_some_and(Option::is_some);
-    if first_carries_cards {
-        let cards: Vec<Cards> = carded.into_iter().map_while(|cards| cards).collect();
-        unsent.truncate(cards.len());
-        return carded_delivery(ctx, link, peer, ours, held, unsent, cards).await;
+    if let Some(n) = placed::low(ctx, &crosspond, link)? {
+        rows.push(Sought::newest(low_key(link, n)).beside());
     }
-    let without_cards = carded.iter().take_while(|cards| cards.is_none()).count();
-    if reads_cards {
-        unsent.truncate(without_cards);
-    }
-    let rows = unsent
-        .iter()
-        .map(|packet| Row::holding(commitment_key(link, packet.seq), abi::encode(packet)))
-        .collect();
-    let (proof, proven_low) = prove_with_low(ctx, &crosspond, link, rows).await?;
-    let seqs: Vec<u64> = unsent.iter().map(|packet| packet.seq).collect();
-    let packets = delivered(unsent, proof.found);
-    let unheld = seqs.get(packets.len()).copied();
+    let Rows {
+        height,
+        header,
+        rows,
+    } = proven(ctx, owing.held, rows).await?;
+    let (packets, low) = delivered(first, rows);
+    let unheld = unsent.get(packets.len()).map(|packet| packet.seq);
     if packets.is_empty() {
-        return Ok(Delivery { op: None, unheld });
+        return Ok(Delivery { rows: None, unheld });
     }
-    let header = carried(held, proof.height, proof.header);
-    let deliver = |packets: Vec<Proven>| Op::DeliverProven {
-        link: peer,
-        height: proof.height,
-        header: header.clone(),
-        low: proven_low.clone(),
-        packets,
+    let bare = Rows {
+        height,
+        header,
+        rows: Vec::new(),
     };
-    let op = fitted(&ours.name, packets, deliver)?;
+    let rows = fitted(owing.network, &bare, packets, low)?;
     Ok(Delivery {
-        op: Some(op),
+        rows: Some(rows),
         unheld,
     })
 }
 
-async fn prove_with_low(
-    ctx: &Ctx,
-    crosspond: &str,
-    link: LinkId,
-    mut rows: Vec<Row>,
-) -> Result<(Proof, Option<ProvenLow>), Error> {
-    let Some(n) = placed::low(ctx, crosspond, link)? else {
-        return Ok((prove(ctx, rows).await?, None));
-    };
-    rows.push(Row::newest(low_key(link, n)).beside());
-    let mut proof = prove(ctx, rows).await?;
-    let low = match proof.found.pop() {
-        Some(Found::Written { proof, .. }) => Some(ProvenLow { n, proof }),
-        _ => None,
-    };
-    Ok((proof, low))
-}
-
-async fn carded_delivery(
-    ctx: &Ctx,
-    link: LinkId,
-    peer: LinkId,
-    ours: &Link,
-    held: Option<u64>,
-    unsent: Vec<Packet>,
-    cards: Vec<Cards>,
-) -> Result<Delivery, Error> {
-    let crosspond = hosted::crosspond(ctx)?;
-    let mut rows = Vec::new();
-    for (packet, carried) in unsent.iter().zip(&cards) {
-        let committed = commitment_key(link, packet.seq);
-        let sent = placed::written_at(ctx, &crosspond, &committed)?;
-        let carded = Row::holding(cards_key(link, packet.seq), abi::encode(carried));
-        rows.push(Row::holding(committed, abi::encode(packet)));
-        rows.push(carded.since(sent));
+pub fn delivered(first: u64, rows: Vec<Row>) -> (Vec<Vec<Row>>, Option<Row>) {
+    let mut packets: Vec<Vec<Row>> = Vec::new();
+    let mut low = None;
+    let mut next = first;
+    for row in rows {
+        match Place::of(&row.key) {
+            Some(Place::Packet { seq, .. }) if seq == next => {
+                next = next.saturating_add(1);
+                packets.push(vec![row]);
+            }
+            Some(Place::Cards { seq, .. } | Place::People { seq, .. })
+                if seq.saturating_add(1) == next =>
+            {
+                if let Some(packet) = packets.last_mut() {
+                    packet.push(row);
+                }
+            }
+            Some(Place::Low { .. }) => low = Some(row),
+            _ => {}
+        }
     }
-    let (proof, proven_low) = prove_with_low(ctx, &crosspond, link, rows).await?;
-    let seqs: Vec<u64> = unsent.iter().map(|packet| packet.seq).collect();
-    let mut found = proof.found.into_iter();
-    let mut packets = Vec::new();
-    for (packet, carried) in unsent.into_iter().zip(cards) {
-        let (Some(Found::Written { proof: held, .. }), Some(Found::Written { proof: cards, .. })) =
-            (found.next(), found.next())
-        else {
-            break;
-        };
-        packets.push(Carded {
-            proven: Proven {
-                packet,
-                proof: held,
-            },
-            cards: carried,
-            proof: cards,
-        });
-    }
-    let unheld = seqs.get(packets.len()).copied();
-    if packets.is_empty() {
-        return Ok(Delivery { op: None, unheld });
-    }
-    let header = carried(held, proof.height, proof.header);
-    let deliver = |packets: Vec<Carded>| Op::DeliverCarded {
-        link: peer,
-        height: proof.height,
-        header: header.clone(),
-        low: proven_low.clone(),
-        packets,
-    };
-    let op = fitted(&ours.name, packets, deliver)?;
-    Ok(Delivery {
-        op: Some(op),
-        unheld,
-    })
+    (packets, low)
 }
 
 pub(crate) async fn pictures(
@@ -640,39 +567,32 @@ async fn our_picture(
 
 #[derive(Default)]
 pub(crate) struct Acks {
-    pub(crate) ops: Vec<Op>,
+    pub(crate) rows: Vec<Rows>,
     pub(crate) seqs: Vec<u64>,
 }
 
 pub(crate) async fn acks(
     ctx: &Ctx,
-    link: LinkId,
-    peer: LinkId,
-    ours: &Link,
-    held: Option<u64>,
+    owing: &Owing<'_>,
     answered: &[Answered],
 ) -> Result<Acks, Error> {
     if answered.is_empty() {
         return Ok(Acks::default());
     }
-    let rows = answered
-        .iter()
-        .map(|ack| Row::newest(settled_key(link, ack.seq)).since(ack.at))
+    let rows = (answered.iter())
+        .map(|ack| Sought::newest(settled_key(owing.link, ack.seq)).since(ack.at))
         .collect();
-    let proof = prove(ctx, rows).await?;
-    let acks = settled(proof.found)?;
-    let seqs = acks.iter().map(|ack| ack.settled.seq).collect();
-    let header = carried(held, proof.height, proof.header);
-    let acked = |acks: Vec<ProvenAck>| Op::Acked {
-        link: peer,
-        acked: Acked {
-            height: proof.height,
-            header: header.clone(),
-            acks,
-        },
+    let mut settled = proven(ctx, owing.held, rows).await?;
+    let seq = |row: &Row| match Place::of(&row.key) {
+        Some(Place::Settled { seq, .. }) => Some(seq),
+        _ => None,
     };
-    let ops = batched(&ours.name, acks, acked)?;
-    Ok(Acks { ops, seqs })
+    let seqs = settled.rows.iter().filter_map(seq).collect();
+    let acks = (settled.rows.drain(..)).map(|ack| vec![ack]).collect();
+    Ok(Acks {
+        rows: batched(owing.network, &settled, acks)?,
+        seqs,
+    })
 }
 
 pub(crate) async fn reach(
@@ -701,17 +621,19 @@ pub(crate) async fn reach(
     )))
 }
 
+/// A row to be proven under the newest close: the value it has to hold there, the height it was
+/// written at, and whether it is worth looking for only beside another.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Row {
+pub struct Sought {
     key: Vec<u8>,
     value: Option<Vec<u8>>,
     since: Option<u64>,
     beside: bool,
 }
 
-impl Row {
-    pub fn newest(key: Vec<u8>) -> Row {
-        Row {
+impl Sought {
+    pub fn newest(key: Vec<u8>) -> Sought {
+        Sought {
             key,
             value: None,
             since: None,
@@ -719,19 +641,19 @@ impl Row {
         }
     }
 
-    pub fn holding(key: Vec<u8>, value: Vec<u8>) -> Row {
-        Row {
+    pub fn holding(key: Vec<u8>, value: Vec<u8>) -> Sought {
+        Sought {
             value: Some(value),
-            ..Row::newest(key)
+            ..Sought::newest(key)
         }
     }
 
-    pub fn since(self, since: Option<u64>) -> Row {
-        Row { since, ..self }
+    pub fn since(self, since: Option<u64>) -> Sought {
+        Sought { since, ..self }
     }
 
-    pub fn beside(self) -> Row {
-        Row {
+    pub fn beside(self) -> Sought {
+        Sought {
             beside: true,
             ..self
         }
@@ -761,7 +683,7 @@ impl Row {
     }
 }
 
-pub(crate) async fn prove(ctx: &Ctx, mut rows: Vec<Row>) -> Result<Proof, Error> {
+pub(crate) async fn prove(ctx: &Ctx, mut rows: Vec<Sought>) -> Result<Proof, Error> {
     let program = hosted::crosspond(ctx)?;
     for row in &mut rows {
         if row.since.is_none() {
@@ -791,7 +713,7 @@ pub struct Walked {
 }
 
 pub async fn walk(
-    rows: Vec<Row>,
+    rows: Vec<Sought>,
     mut page: impl AsyncFnMut(Vec<Asked>) -> Result<(u64, Proved), Error>,
 ) -> Result<Walked, Error> {
     let mut found: Vec<Option<Found>> = vec![None; rows.len()];
@@ -866,68 +788,58 @@ pub(crate) fn unsent(ctx: &Ctx, link: LinkId, next_in: u64) -> Result<Vec<Packet
     outbound(ctx, link, next_in.saturating_sub(1))
 }
 
-pub fn delivered(packets: Vec<Packet>, found: Vec<Found>) -> Vec<Proven> {
-    packets
-        .into_iter()
-        .zip(found)
-        .map_while(|(packet, found)| match found {
-            Found::Written { proof, .. } => Some(Proven { packet, proof }),
-            Found::Absent | Found::Before(_) | Found::Unheld => None,
-        })
-        .collect()
-}
-
-pub fn settled(found: Vec<Found>) -> Result<Vec<ProvenAck>, Error> {
-    let mut acks = Vec::new();
-    for found in found {
-        let Found::Written { value, proof } = found else {
-            continue;
-        };
-        let settled: Settled = abi::decode(&value).map_err(program::kernel::error_from)?;
-        acks.push(ProvenAck { settled, proof });
-    }
-    Ok(acks)
-}
-
 pub fn carried(held: Option<u64>, height: u64, header: Header) -> Option<Header> {
     let behind = held.is_none_or(|held| held < height);
     behind.then_some(header)
 }
 
-fn fitting<T: Clone>(
+fn fitting(
     network: &str,
-    items: &[T],
-    op: &impl Fn(Vec<T>) -> Op,
-) -> Result<(Op, usize), Error> {
-    let most = max_packet(network);
-    (1..=items.len())
-        .rev()
-        .map(|count| (op(items[..count].to_vec()), count))
-        .find(|(built, _)| abi::encode(built).len() <= most)
-        .ok_or_else(|| {
-            program::wrong_state("one proof is past what a frame to the linked network carries")
-        })
+    bare: &Rows,
+    groups: impl IntoIterator<Item = Vec<Row>>,
+) -> Result<(Rows, usize), Error> {
+    let size = |rows: &[Row]| rows.iter().map(|row| abi::encode(row).len()).sum::<usize>();
+    let most = max_landing(network);
+    let mut rows = bare.clone();
+    let mut count = 0;
+    let mut used = abi::encode(&Op::Rows {
+        link: 0,
+        rows: rows.clone(),
+    })
+    .len();
+    for group in groups {
+        used = used.saturating_add(size(&group));
+        if used > most {
+            break;
+        }
+        rows.rows.extend(group);
+        count += 1;
+    }
+    match count {
+        0 => Err(program::wrong_state(
+            "one proof is past what a frame to the linked network carries",
+        )),
+        _ => Ok((rows, count)),
+    }
 }
 
-pub fn fitted<T: Clone>(
+pub fn fitted(
     network: &str,
-    items: Vec<T>,
-    op: impl Fn(Vec<T>) -> Op,
-) -> Result<Op, Error> {
-    Ok(fitting(network, &items, &op)?.0)
+    bare: &Rows,
+    groups: Vec<Vec<Row>>,
+    low: Option<Row>,
+) -> Result<Rows, Error> {
+    let groups = groups.into_iter().chain(low.map(|low| vec![low]));
+    Ok(fitting(network, bare, groups)?.0)
 }
 
-pub fn batched<T: Clone>(
-    network: &str,
-    items: Vec<T>,
-    op: impl Fn(Vec<T>) -> Op,
-) -> Result<Vec<Op>, Error> {
+pub fn batched(network: &str, bare: &Rows, groups: Vec<Vec<Row>>) -> Result<Vec<Rows>, Error> {
     let mut batches = Vec::new();
-    let mut rest = items.as_slice();
+    let mut rest = groups.as_slice();
     while !rest.is_empty() {
-        let (built, count) = fitting(network, rest, &op)?;
-        batches.push(built);
-        rest = &rest[count..];
+        let (rows, count) = fitting(network, bare, rest.iter().cloned())?;
+        batches.push(rows);
+        rest = rest.split_at(count).1;
     }
     Ok(batches)
 }

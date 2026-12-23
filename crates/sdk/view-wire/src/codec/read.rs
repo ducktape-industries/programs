@@ -1,23 +1,38 @@
-//! The wire's reader: what `write.rs` writes, read through serde, tolerant
-//! of what a later build appends (`codec.rs`, "Appends"): trailing fields,
-//! a sparse struct's unknown keys, a variant this build does not know.
+//! The wire's reader: what `write.rs` writes, read through serde, past what a
+//! later build added (`codec.rs`, "Growing").
 
+use serde::de::value::SeqDeserializer;
 use serde::de::{self, DeserializeSeed, IntoDeserializer, Visitor};
 
-use super::{FALLBACKS, FELL};
+use super::{FALLBACKS, FELL, KNOWN};
+
+/// Why a value did not read.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Fault {
+    /// The bytes are not this value's.
+    Broken,
+    /// A variant this build does not know, in the value or in a field it cannot be without.
+    Unknown,
+    /// A struct ended before a field it cannot be without.
+    Short,
+}
 
 #[derive(Debug)]
 pub(crate) struct Error {
     message: String,
-    unknown: bool,
+    fault: Fault,
 }
 
 impl Error {
     fn new(message: impl Into<String>) -> Self {
         Self {
             message: message.into(),
-            unknown: false,
+            fault: Fault::Broken,
         }
+    }
+
+    pub(crate) fn is_unknown(&self) -> bool {
+        self.fault == Fault::Unknown
     }
 }
 
@@ -33,6 +48,13 @@ impl de::Error for Error {
     fn custom<T: std::fmt::Display>(message: T) -> Self {
         Self::new(message.to_string())
     }
+
+    fn invalid_length(len: usize, expected: &dyn de::Expected) -> Self {
+        Self {
+            message: format!("invalid length {len}, expected {expected}"),
+            fault: Fault::Short,
+        }
+    }
 }
 
 const CUT: &str = "the bytes end inside a value";
@@ -40,11 +62,23 @@ const CUT: &str = "the bytes end inside a value";
 pub(crate) struct Reader<'de> {
     bytes: &'de [u8],
     at: usize,
+    passes_unknown: bool,
 }
 
 impl<'de> Reader<'de> {
     pub(crate) fn new(bytes: &'de [u8]) -> Self {
-        Self { bytes, at: 0 }
+        Self {
+            bytes,
+            at: 0,
+            passes_unknown: true,
+        }
+    }
+
+    pub(crate) fn refusing_unknown(bytes: &'de [u8]) -> Self {
+        Self {
+            passes_unknown: false,
+            ..Self::new(bytes)
+        }
     }
 
     pub(crate) fn rest(&self) -> usize {
@@ -185,6 +219,130 @@ impl<'de> Reader<'de> {
         }
         Ok(value)
     }
+
+    fn visit_fields<V: Visitor<'de>>(
+        &mut self,
+        count: u64,
+        keyed: bool,
+        visitor: V,
+    ) -> Result<V::Value, Error> {
+        let each = 1 + u64::from(keyed);
+        if count * each > self.rest() as u64 {
+            return Err(Error::new(CUT));
+        }
+        let mut fields = Fields {
+            reader: self,
+            left: count,
+            index: 0,
+            keyed,
+            next: None,
+            passed: None,
+        };
+        let read = visitor.visit_seq(&mut fields);
+        let owed = fields.left * each + u64::from(fields.next.is_some());
+        let value = match (read, fields.passed) {
+            (Err(short), Some(unknown)) if short.fault == Fault::Short => return Err(unknown),
+            (read, _) => read?,
+        };
+        for _ in 0..owed {
+            self.skip()?;
+        }
+        Ok(value)
+    }
+
+    fn starts_integer(&self) -> Result<bool, Error> {
+        Ok(matches!(self.peek()?, 0x00..=0x7f | 0xcc..=0xcf))
+    }
+
+    fn read_struct<V: Visitor<'de>>(&mut self, visitor: V) -> Result<V::Value, Error> {
+        let marker = self.byte()?;
+        match self.container(marker)? {
+            Some((count, 1)) => self.visit_fields(count, false, visitor),
+            Some((count, _)) if count > 0 && self.starts_integer()? => {
+                self.visit_fields(count, true, visitor)
+            }
+            Some((count, each)) => self.visit_items(count, each, visitor),
+            None => Err(Error::new(format!("a struct, not {marker:#04x}"))),
+        }
+    }
+
+    fn read_seq<V: Visitor<'de>>(&mut self, visitor: V) -> Result<V::Value, Error> {
+        let start = self.at;
+        let marker = self.byte()?;
+        let Some(bytes) = self.bin(marker)? else {
+            self.at = start;
+            return de::Deserializer::deserialize_any(self, visitor);
+        };
+        let mut bytes = SeqDeserializer::<_, Error>::new(bytes.iter().copied());
+        let value = visitor.visit_seq(&mut bytes)?;
+        bytes.end()?;
+        Ok(value)
+    }
+
+    fn past(&mut self, start: usize) -> Result<(), Error> {
+        self.at = start;
+        self.skip()
+    }
+}
+
+struct Fields<'a, 'de> {
+    reader: &'a mut Reader<'de>,
+    left: u64,
+    index: u64,
+    keyed: bool,
+    next: Option<u64>,
+    passed: Option<Error>,
+}
+
+impl Fields<'_, '_> {
+    fn holds(&mut self, index: u64) -> Result<bool, Error> {
+        if self.next.is_none() {
+            if self.left == 0 {
+                return Ok(false);
+            }
+            self.left -= 1;
+            if !self.keyed {
+                return Ok(true);
+            }
+            let marker = self.reader.byte()?;
+            let Some(Integer::Unsigned(key)) = self.reader.integer(marker)? else {
+                return Err(Error::new("a sparse struct's key is a field's index"));
+            };
+            self.next = Some(key);
+        }
+        match self.next {
+            Some(key) if key < index => Err(Error::new("a sparse struct's keys are in order")),
+            Some(key) if key == index => {
+                self.next = None;
+                Ok(true)
+            }
+            _ => Ok(false),
+        }
+    }
+}
+
+impl<'de> de::SeqAccess<'de> for Fields<'_, 'de> {
+    type Error = Error;
+
+    fn next_element_seed<T: DeserializeSeed<'de>>(
+        &mut self,
+        seed: T,
+    ) -> Result<Option<T::Value>, Error> {
+        let index = self.index;
+        self.index += 1;
+        if !self.holds(index)? {
+            return Ok(None);
+        }
+        let start = self.reader.at;
+        match seed.deserialize(&mut *self.reader) {
+            Err(error) if error.is_unknown() && self.reader.passes_unknown => {
+                self.reader.past(start)?;
+                self.passed = Some(error);
+                Ok(None)
+            }
+            read => read.map(Some),
+        }
+    }
 }
 
 enum Integer {
@@ -284,6 +442,9 @@ impl<'de> de::Deserializer<'de> for &mut Reader<'de> {
     }
 
     fn deserialize_unit<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Error> {
+        if self.rest() == 0 {
+            return visitor.visit_unit();
+        }
         match self.byte()? {
             0xc0 | 0x90 => visitor.visit_unit(),
             marker => Err(Error::new(format!("a unit, not {marker:#04x}"))),
@@ -300,10 +461,37 @@ impl<'de> de::Deserializer<'de> for &mut Reader<'de> {
 
     fn deserialize_newtype_struct<V: Visitor<'de>>(
         self,
-        _: &'static str,
+        name: &'static str,
         visitor: V,
     ) -> Result<V::Value, Error> {
-        visitor.visit_newtype_struct(self)
+        if name != KNOWN {
+            return visitor.visit_newtype_struct(self);
+        }
+        let start = self.at;
+        match visitor.visit_newtype_struct(&mut *self) {
+            Err(error) if error.is_unknown() && self.passes_unknown => {
+                self.past(start)?;
+                Err(Error::new(format!("{FELL}{}", error.message)))
+            }
+            read => read,
+        }
+    }
+
+    fn deserialize_struct<V: Visitor<'de>>(
+        self,
+        _: &'static str,
+        _: &'static [&'static str],
+        visitor: V,
+    ) -> Result<V::Value, Error> {
+        self.read_struct(visitor)
+    }
+
+    fn deserialize_seq<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Error> {
+        self.read_seq(visitor)
+    }
+
+    fn deserialize_tuple<V: Visitor<'de>>(self, _: usize, visitor: V) -> Result<V::Value, Error> {
+        self.read_seq(visitor)
     }
 
     fn deserialize_enum<V: Visitor<'de>>(
@@ -317,12 +505,20 @@ impl<'de> de::Deserializer<'de> for &mut Reader<'de> {
         }
         let start = self.at;
         match self.read_enum(visitor) {
-            Err(error) if error.unknown => {
-                self.at = start;
-                self.skip()?;
+            Err(error) if error.is_unknown() => {
+                self.past(start)?;
                 Err(Error::new(format!("{FELL}{name}: {}", error.message)))
             }
             answer => answer,
+        }
+    }
+
+    fn deserialize_u128<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Error> {
+        let marker = self.byte()?;
+        let bytes = self.bin(marker)?.and_then(|bytes| bytes.try_into().ok());
+        match bytes {
+            Some(bytes) => visitor.visit_u128(u128::from_le_bytes(bytes)),
+            None => Err(Error::new("a 128-bit number is a bin of 16 bytes")),
         }
     }
 
@@ -332,8 +528,8 @@ impl<'de> de::Deserializer<'de> for &mut Reader<'de> {
     }
 
     serde::forward_to_deserialize_any! {
-        bool i8 i16 i32 i64 i128 u8 u16 u32 u64 u128 f32 f64 char str string
-        bytes byte_buf seq tuple tuple_struct map struct identifier
+        bool i8 i16 i32 i64 i128 u8 u16 u32 u64 f32 f64 char str string
+        bytes byte_buf tuple_struct map identifier
     }
 }
 
@@ -391,10 +587,10 @@ impl<'de> de::EnumAccess<'de> for Variant<'_, 'de> {
         };
         match read {
             Ok(value) => Ok((value, self)),
-            Err(mut error) => {
-                error.unknown = true;
-                Err(error)
-            }
+            Err(error) => Err(Error {
+                fault: Fault::Unknown,
+                ..error
+            }),
         }
     }
 }
@@ -425,7 +621,7 @@ impl<'de> de::VariantAccess<'de> for Variant<'_, 'de> {
         visitor: V,
     ) -> Result<V::Value, Error> {
         self.carried()?;
-        de::Deserializer::deserialize_any(self.reader, visitor)
+        self.reader.read_struct(visitor)
     }
 }
 

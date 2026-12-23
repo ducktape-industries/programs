@@ -55,6 +55,7 @@ mod notices;
 mod opens_with;
 mod oversize;
 mod owed;
+mod own_runs;
 mod owned;
 mod pairing;
 mod passed;
@@ -890,7 +891,7 @@ fn path(head: &http::Head) -> &str {
 fn learn(chain: &MockChain, window: Option<u64>) {
     let (request, head) = open_request(chain);
     assert_eq!(
-        (head.method, path(&head)),
+        (head.method.clone(), path(&head)),
         (http::Method::Get, model_wire::model_path(MODEL).as_str())
     );
     let info = json!({ "type": "model", "id": "claude-test", "max_input_tokens": window });
@@ -1217,7 +1218,7 @@ fn a_mention_by_its_manager_asks_the_model_in_the_agents_conversation() {
     let thread = world.opened("m1", "note that the network is up", Some(WINDOW));
     let (request, head) = open_request(chain);
     assert_eq!(
-        (head.method, path(&head)),
+        (head.method.clone(), path(&head)),
         (http::Method::Post, model_wire::TURN)
     );
     head.check_path().unwrap();

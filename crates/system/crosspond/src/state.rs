@@ -20,6 +20,7 @@
 //! other end has not said it closed too, the programs to tell when a link closes, the height each
 //! row a link waits for was written at, and the halos the holder named, of which this network's own
 //! halos are those that run crosspond.
+use abi::open::Open;
 use abi::{BlobId, Refusal};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use store::{Item, Map, Set};
@@ -127,7 +128,9 @@ pub(crate) const INTRODUCTION: Item<crate::Introduction> = Item::new("introducti
 pub(crate) const READS: Item<u8> = Item::new("reads");
 pub(crate) const PEER_READS: Map<LinkId, u8> = Map::new("peer-reads/");
 pub(crate) const CARDS: Map<(LinkId, u64), crate::Cards> = Map::new("cards/");
-pub(crate) const WAITING: Map<(LinkId, abi::AccountNumber), crate::HomeCard> = Map::new("waiting/");
+pub(crate) const PEOPLE: Map<(LinkId, u64), crate::People> = Map::new("people/");
+pub(crate) const AWAITED: Map<(LinkId, abi::AccountNumber), Open<crate::Crossing>> =
+    Map::new("awaited-pictures/");
 pub(crate) const SPOKEN: Map<String, Vec<Version>> = Map::new("spoken/");
 pub(crate) const SAID: Map<(LinkId, String), Vec<Version>> = Map::new("said/");
 pub(crate) const HEARD: Map<(LinkId, String), Heard> = Map::new("heard/");

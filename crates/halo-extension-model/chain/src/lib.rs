@@ -20,6 +20,7 @@ use ::program::{
 };
 use abi::role::halo::{Capability as Grant, MAX_PAGE};
 pub use attempts::{ASSIGNMENTS, Assignment, AttemptState};
+use attempts::{UNREACHED, UNSENT};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use contract::*;
 pub use lapses::{ACCESS, LAPSES, Lapse};
@@ -196,6 +197,8 @@ const OWN: &[Table] = &[
     RENEWALS.table(),
     LAPSES.table(),
     ACCESS.table(),
+    UNSENT.table(),
+    UNREACHED.table(),
 ];
 
 impl Program for Model {
@@ -266,6 +269,7 @@ impl Program for Model {
     Call(ctx, request) => halo_queue::row(ctx, request.id),
     Usage(ctx, request) => usage_of(ctx, &request.page),
     Limits(ctx, request) => limits_of(ctx, &request.page),
+    Unreached(ctx, request) => unreached_of(ctx, &request.page),
     Answerers(ctx, request) => answerers(ctx, &request.page),
     Opener(ctx, _) => opener_key(ctx),
     Order(ctx, request) => Ok(names(&ordered(ctx, &request.provider)?)),
@@ -653,6 +657,7 @@ fn register(
         ACCESS.remove(ctx, &key);
         LIMITS.remove(ctx, &key);
         REASONS.remove(ctx, &key);
+        UNREACHED.remove(ctx, &key);
         WINDOWS.remove(ctx, &key);
         USAGE.remove(ctx, &key);
         VERIFIED.remove(ctx, &key);
@@ -707,6 +712,7 @@ fn remove(ctx: &ExecCtx, key: Key) -> Result<(), Error> {
     WAITING.remove(ctx, &(kept.node, key.clone()));
     LIMITS.remove(ctx, &key);
     REASONS.remove(ctx, &key);
+    UNREACHED.remove(ctx, &key);
     WINDOWS.remove(ctx, &key);
     USED.remove(ctx, &key);
     USAGE.remove(ctx, &key);
@@ -1044,35 +1050,14 @@ impl Destinations {
         }
     }
 
-    fn taken(&self, returner: Option<&str>) -> Option<Destination> {
-        let another = |(key, _): &&Destination| returner != Some(key.1.as_str());
-        let unlimited = self.unlimited.iter().find(another);
-        let may_be_limited = returner.is_none() && self.unlimited.is_empty();
-        let soonest = self.soonest.as_ref().filter(|_| may_be_limited);
-        unlimited.or(soonest.map(|(_, seat)| seat)).cloned()
+    fn taken(&self) -> Option<Destination> {
+        let soonest = self.soonest.as_ref().map(|(_, seat)| seat);
+        self.unlimited.first().or(soonest).cloned()
     }
 
-    fn stranded(&self, provider: &str) -> Option<Range> {
-        if self.checking {
-            return None;
-        }
-        match self.unlimited.as_slice() {
-            [] => Some(RETURNED.prefix_of(&provider.to_owned())),
-            [(only, _)] => Some(RETURNED.prefix_of(only)),
-            _ => None,
-        }
-    }
-
-    fn stranded_for(&self, provider: &str, capability: Capability) -> Option<Range> {
-        if self.checking {
-            return None;
-        }
-        let tag = capability as u8;
-        match self.unlimited.as_slice() {
-            [] => Some(RETURNED_FOR.prefix_of(&(provider.to_owned(), tag))),
-            [(only, _)] => Some(RETURNED_FOR.prefix_of(&(only.0.clone(), tag, only.1.clone()))),
-            _ => None,
-        }
+    fn another(&self, passed: &[String]) -> Option<Destination> {
+        let mut unlimited = self.unlimited.iter();
+        unlimited.find(|(key, _)| !passed.contains(&key.1)).cloned()
     }
 }
 
@@ -1235,7 +1220,7 @@ async fn requested(
     if let Some(capability) = need {
         REQUIREMENTS.put(ctx, &id, &capability);
     }
-    match pool.taken(None) {
+    match pool.taken() {
         Some(destination) => assigned(ctx, id, ask, destination).await,
         None => {
             enqueue_arrived(ctx, provider, need, id);
@@ -1343,29 +1328,29 @@ async fn swept_plain(ctx: &Ctx, provider: &str) -> Result<(bool, bool), Error> {
     let page = u64::from(MAX_PAGE);
     let pool = routed(ctx, provider, None)?;
     let prefix = provider.to_owned();
-    let mut moved = 0;
-    if let Some(destination) = pool.taken(None) {
+    let mut arrived_moved = 0;
+    if let Some(destination) = pool.taken() {
         let arrived = ARRIVED.scan(ctx, ARRIVED.prefix_of(&prefix).limit(page))?;
         for (_, id) in arrived {
-            moved += 1;
+            arrived_moved += 1;
             waited(ctx, id, destination.clone()).await?;
         }
     }
     let returned = RETURNED.scan(ctx, RETURNED.prefix_of(&prefix).limit(page))?;
-    for (_, returner, id) in returned {
-        let Some(destination) = pool.taken(Some(returner.as_str())) else {
-            continue;
-        };
-        moved += 1;
-        waited(ctx, id, destination).await?;
-    }
-    let returned_failed = match pool.stranded(provider) {
-        Some(stranded) => {
-            let why = none_other_for(provider, None, pool.soonest.is_some());
-            failed(ctx, RETURNED, stranded, |key| key.2, why).await?
+    let mut returned_over = 0;
+    for key in returned {
+        let passed = attempts::passed(ctx, key.2, &key.1)?;
+        match pool.another(&passed) {
+            Some(destination) => waited(ctx, key.2, destination).await?,
+            None if pool.checking => continue,
+            None => {
+                RETURNED.remove(ctx, &key);
+                let why = none_other_for(provider, None, pool.soonest.is_some());
+                unanswered(ctx, key.2, why).await?;
+            }
         }
-        None => 0,
-    };
+        returned_over += 1;
+    }
     let arrived_failed = match pool.takes_calls() {
         false => {
             let all = ARRIVED.prefix_of(&prefix);
@@ -1374,9 +1359,8 @@ async fn swept_plain(ctx: &Ctx, provider: &str) -> Result<(bool, bool), Error> {
         }
         true => 0,
     };
-    let changed = moved + returned_failed + arrived_failed != 0;
-    let more = moved.max(returned_failed).max(arrived_failed) == page;
-    Ok((changed, more))
+    let over = [arrived_moved, returned_over, arrived_failed];
+    Ok((over != [0; 3], over.contains(&page)))
 }
 
 async fn swept_for(
@@ -1387,29 +1371,29 @@ async fn swept_for(
     let page = u64::from(MAX_PAGE);
     let pool = routed(ctx, provider, Some(capability))?;
     let prefix = (provider.to_owned(), capability as u8);
-    let mut moved = 0;
-    if let Some(destination) = pool.taken(None) {
+    let mut arrived_moved = 0;
+    if let Some(destination) = pool.taken() {
         let arrived = ARRIVED_FOR.scan(ctx, ARRIVED_FOR.prefix_of(&prefix).limit(page))?;
         for (_, _, id) in arrived {
-            moved += 1;
+            arrived_moved += 1;
             waited(ctx, id, destination.clone()).await?;
         }
     }
     let returned = RETURNED_FOR.scan(ctx, RETURNED_FOR.prefix_of(&prefix).limit(page))?;
-    for (_, _, returner, id) in returned {
-        let Some(destination) = pool.taken(Some(returner.as_str())) else {
-            continue;
-        };
-        moved += 1;
-        waited(ctx, id, destination).await?;
-    }
-    let returned_failed = match pool.stranded_for(provider, capability) {
-        Some(stranded) => {
-            let why = none_other_for(provider, Some(capability), pool.soonest.is_some());
-            failed(ctx, RETURNED_FOR, stranded, |key| key.3, why).await?
+    let mut returned_over = 0;
+    for key in returned {
+        let passed = attempts::passed(ctx, key.3, &key.2)?;
+        match pool.another(&passed) {
+            Some(destination) => waited(ctx, key.3, destination).await?,
+            None if pool.checking => continue,
+            None => {
+                RETURNED_FOR.remove(ctx, &key);
+                let why = none_other_for(provider, Some(capability), pool.soonest.is_some());
+                unanswered(ctx, key.3, why).await?;
+            }
         }
-        None => 0,
-    };
+        returned_over += 1;
+    }
     let arrived_failed = match pool.takes_calls() {
         false => {
             let all = ARRIVED_FOR.prefix_of(&prefix);
@@ -1418,9 +1402,13 @@ async fn swept_for(
         }
         true => 0,
     };
-    let changed = moved + returned_failed + arrived_failed != 0;
-    let more = moved.max(returned_failed).max(arrived_failed) == page;
-    Ok((changed, more))
+    let over = [arrived_moved, returned_over, arrived_failed];
+    Ok((over != [0; 3], over.contains(&page)))
+}
+
+async fn unanswered(ctx: &Ctx, call: u64, why: String) -> Result<(), Error> {
+    attempts::forgotten(ctx, call);
+    halo_queue::fail_queued(ctx, call, why).await
 }
 
 async fn failed<K: KeyCodec>(
@@ -1433,10 +1421,7 @@ async fn failed<K: KeyCodec>(
     let waiting = index.scan(ctx, calls.limit(u64::from(MAX_PAGE)))?;
     let count = waiting.len() as u64;
     for key in waiting {
-        let call = id(&key);
-        ASSIGNMENTS.remove(ctx, &call);
-        REQUIREMENTS.remove(ctx, &call);
-        halo_queue::fail_queued(ctx, call, why.clone()).await?;
+        unanswered(ctx, id(&key), why.clone()).await?;
         index.remove(ctx, &key);
     }
     Ok(count)
@@ -1513,10 +1498,10 @@ fn heard_usage(ctx: &ExecCtx, read: Vec<Used>) -> Result<(), Error> {
 async fn given_back(ctx: &Ctx, id: u64, ask: Ask, failing: String) -> Result<(), Error> {
     let need = REQUIREMENTS.get(ctx, &id)?;
     let others = destinations(ctx, &ask.provider, Purpose::HandOn(&ask.account), need)?;
-    let next = match (others.unlimited.first().cloned(), others.checking) {
+    let passed = attempts::passed(ctx, id, &ask.account)?;
+    let next = match (others.another(&passed), others.checking) {
         (None, false) => {
-            ASSIGNMENTS.remove(ctx, &id);
-            REQUIREMENTS.remove(ctx, &id);
+            attempts::forgotten(ctx, id);
             return halo_queue::answer(ctx, id, Answer::Failed(failing)).await;
         }
         (next, _) => next,
@@ -1544,18 +1529,14 @@ async fn withdrawn(ctx: &Ctx, delivery: Delivery) -> Result<(), Error> {
     for id in ids {
         let why = format!("{sender} withdrew call {id}");
         attempts::interrupted(ctx, id)?;
-        ASSIGNMENTS.remove(ctx, &id);
         match halo_queue::waiting(ctx, id)? {
             Some(waiting) => {
                 unlisted(ctx, &waiting.ask, id)?;
-                REQUIREMENTS.remove(ctx, &id);
                 halo_queue::withdraw(ctx, id, why).await?;
             }
-            None => {
-                REQUIREMENTS.remove(ctx, &id);
-                halo_queue::cut(ctx, id, why).await?;
-            }
+            None => halo_queue::cut(ctx, id, why).await?,
         }
+        attempts::forgotten(ctx, id);
     }
     Ok(())
 }
@@ -1590,8 +1571,7 @@ async fn lost(ctx: &Ctx, node: Vec<u8>, limit: u64) -> Result<(), Error> {
             continue;
         }
         let why = format!("node {hex} holds model's placement no more");
-        ASSIGNMENTS.remove(ctx, &call.id);
-        REQUIREMENTS.remove(ctx, &call.id);
+        attempts::forgotten(ctx, call.id);
         halo_queue::lose(ctx, call.id, why).await?;
     }
     for provider in Provider::ALL {
@@ -1619,6 +1599,19 @@ async fn refused(ctx: &Ctx, id: u64, ask: Ask, why: String) -> Result<(), Error>
     let provider = ask.provider.clone();
     let none_ready = format!(
         "{REFUSED}: {} refused account {} ({why}) and no other is ready",
+        ask.provider, ask.account
+    );
+    given_back(ctx, id, ask, none_ready).await?;
+    unroutable(ctx, &provider).await
+}
+
+async fn unsent(ctx: &Ctx, id: u64, ask: Ask, why: String) -> Result<(), Error> {
+    let provider = ask.provider.clone();
+    let mut unsent = UNSENT.get(ctx, &id)?.unwrap_or_default();
+    unsent.push(ask.account.clone());
+    UNSENT.put(ctx, &id, &unsent);
+    let none_ready = format!(
+        "nothing was sent to {} as account {} ({why}) and no other is ready",
         ask.provider, ask.account
     );
     given_back(ctx, id, ask, none_ready).await?;
@@ -1683,6 +1676,19 @@ fn limits_of(ctx: &QueryCtx, page: &PageRequest) -> Result<PageResponse<LimitRea
             name,
             until,
             limit,
+        })
+    })
+}
+
+fn unreached_of(ctx: &QueryCtx, page: &PageRequest) -> Result<PageResponse<Unreached>, Error> {
+    let page = page.bounded(u64::from(MAX_PAGE));
+    UNREACHED.range(ctx, &page)?.try_map(|(key, (at, why))| {
+        let (provider, name) = key;
+        Ok(Unreached {
+            provider,
+            name,
+            at,
+            why,
         })
     })
 }

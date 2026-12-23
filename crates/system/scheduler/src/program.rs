@@ -1,10 +1,12 @@
 //! The program: every op and every query, each handed to its rule.
 
 use ::program::tools::Tools;
-use ::program::{Error, ExecCtx, Program, QueryCtx};
+use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
 use abi::kernel;
 
-use crate::rules::{cancel, due, entry, index, migrate, ran, renamed, schedule, schedule_at};
+use crate::rules::{
+    cancel, due, entry, index, migrate, ran, renamed, schedule, schedule_at, schedule_told,
+};
 use crate::{Op, PROGRAM, Query, Reply};
 
 pub struct Scheduler;
@@ -35,7 +37,7 @@ impl Program for Scheduler {
                 height,
                 target,
                 payload,
-            } => schedule(ctx, height, target, payload),
+            } => schedule(ctx, height, target, payload).map(drop),
             Op::Cancel { entry: id } => cancel(ctx, id),
             Op::Migrate {
                 height,
@@ -47,8 +49,18 @@ impl Program for Scheduler {
                 time,
                 target,
                 payload,
-            } => schedule_at(ctx, time, target, payload),
+            } => schedule_at(ctx, time, target, payload).map(drop),
+            Op::ScheduleTold {
+                when,
+                target,
+                payload,
+                told,
+            } => schedule_told(ctx, when, target, payload, told),
         }
+    }
+
+    fn reply(_: &ExecCtx, _: &MessageId, _: &Outcome) -> Result<(), Error> {
+        Ok(())
     }
 
     fn renamed(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> {

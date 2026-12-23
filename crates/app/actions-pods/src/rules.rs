@@ -2,12 +2,13 @@
 //! and asked of compute as one run whose events `heard` takes alone: it keeps the run's progress,
 //! stops a run whose check no longer runs, and finishes the check at its end.
 use ::program::{
-    BlobId, Cause, Ctx, Error, QueryCtx, code, decoded, invalid, unauthorized, unexpected_reply,
+    Cause, Ctx, Error, QueryCtx, code, decoded, invalid, unauthorized, unexpected_reply,
     wrong_state,
 };
+use std::num::NonZeroU32;
+
 use actions_contract::{CheckRow, Output, PageRequest, State};
 use scheduler_contract::Schedule as _;
-use serde_json::{Value, json};
 use store::Map;
 
 use crate::{Config, Event, LogRead, Op, PROGRAM, PodRow, Progress, RunRow};
@@ -122,10 +123,9 @@ fn asked_run(ctx: &QueryCtx, check: &CheckRow) -> Result<compute::Op, String> {
         holds(ctx, check, line)
     });
     let body = run_body(check, needed, cache);
-    let body = serde_json::to_vec(&body).map_err(|error| error.to_string())?;
     let want = config.want_for(&check.job.runs_on);
     Ok(compute::Op::Run {
-        body,
+        body: body.written(),
         want,
         every: 0,
         keep: kept_at(ctx, check),
@@ -291,25 +291,22 @@ fn checks_of_commit(ctx: &QueryCtx, check: &CheckRow) -> Result<Vec<CheckRow>, E
     }
 }
 
-async fn ended(ctx: &Ctx, check: u64, ended: &Value) -> Ending {
+async fn ended(ctx: &Ctx, check: u64, said: compute::Ended) -> Ending {
     let row = match check_row(ctx, check) {
         Ok(row) => row,
         Err(refused) => return Ending::errored(refused.message),
     };
-    let mut state = match ended["outcome"].as_str() {
-        Some("passed") => State::Passed,
-        Some("failed") => State::Failed,
-        _ => State::Errored,
+    let mut state = match said.outcome {
+        compute::Outcome::Passed => State::Passed,
+        compute::Outcome::Failed => State::Failed,
+        compute::Outcome::Errored | compute::Outcome::Cancelled => State::Errored,
     };
-    let mut summary = ended["line"].as_str().unwrap_or_default().to_owned();
-    let log = (!ended["kept"].is_null()).then(|| log_at(ctx, &row));
+    let mut summary = said.line;
+    let log = (said.kept.is_some()).then(|| log_at(ctx, &row));
     if log.is_none() && state == State::Passed {
         state = State::Errored;
     }
-    let outputs = ended["outputs"]
-        .as_array()
-        .map(Vec::as_slice)
-        .unwrap_or_default();
+    let outputs = said.outputs.unwrap_or_default();
     if !outputs.is_empty()
         && let Err(why) = record(ctx, check, outputs).await
     {
@@ -325,37 +322,60 @@ async fn ended(ctx: &Ctx, check: u64, ended: &Value) -> Ending {
     }
 }
 
-fn run_body(check: &CheckRow, needed: Vec<Value>, cache: Value) -> Value {
-    let mut inputs = vec![json!({
-        "path": check.repo,
-        "forge": {"repo": check.repo, "commit": check.commit, "depth": 1},
-    })];
+fn run_body(
+    check: &CheckRow,
+    needed: Vec<compute::Input>,
+    cache: Option<compute::Cache>,
+) -> compute::Body {
+    let checkout = compute::Forge {
+        repo: check.repo.clone(),
+        commit: check.commit.clone(),
+        depth: Some(NonZeroU32::MIN),
+        target: None,
+    };
+    let mut inputs = vec![compute::Input {
+        path: check.repo.clone(),
+        source: compute::Source::Forge(checkout),
+    }];
     for input in &check.job.inputs {
-        inputs.push(json!({"path": input.path, "files": {"path": input.files}}));
+        let file = compute::File {
+            path: input.files.clone(),
+            snapshot: None,
+        };
+        inputs.push(compute::Input {
+            path: input.path.clone(),
+            source: compute::Source::Files(file),
+        });
     }
     inputs.extend(needed);
-    let mut env = serde_json::Map::new();
-    for (name, value) in &check.job.env {
-        env.insert(name.clone(), Value::from(value.as_str()));
+    let script = script(&check.repo, &check.job.steps);
+    compute::Body {
+        label: Some(label(check)),
+        toolchain: Some(check.job.image.clone()).filter(|image| !image.is_empty()),
+        command: vec!["sh".to_owned(), "-c".to_owned(), script],
+        env: check.job.env.iter().cloned().collect(),
+        workdir: None,
+        inputs,
+        keep: compute::Keep {
+            outputs: Some(compute::Outputs::Blobs),
+            kind: None,
+        },
+        cache,
+        ahead: None,
     }
-    let toolchain = (!check.job.image.is_empty()).then_some(check.job.image.as_str());
-    json!({
-        "toolchain": toolchain,
-        "command": ["sh", "-c", script(&check.repo, &check.job.steps)],
-        "env": env,
-        "inputs": inputs,
-        "keep": {"outputs": "blobs"},
-        "label": label(check),
-        "cache": cache,
-    })
 }
 
-pub(crate) fn line_for(job: &str, lines: &[String], holds: impl Fn(&str) -> bool) -> Value {
+pub(crate) fn line_for(
+    job: &str,
+    lines: &[String],
+    holds: impl Fn(&str) -> bool,
+) -> Option<compute::Cache> {
     let holding = lines.iter().find(|line| holds(line.as_str()));
-    let Some(line) = holding.or(lines.first()) else {
-        return Value::Null;
-    };
-    json!({"line": format!("{job} {line}"), "writes": holding.is_some()})
+    let line = holding.or(lines.first())?;
+    Some(compute::Cache {
+        line: format!("{job} {line}"),
+        writes: holding.is_some(),
+    })
 }
 
 fn holds(ctx: &QueryCtx, check: &CheckRow, reference: &str) -> bool {
@@ -410,20 +430,13 @@ fn log_at(ctx: &QueryCtx, check: &CheckRow) -> String {
 
 // Every output the run put as a blob, recorded on the check by its path under `$OUT`, its blob
 // and its size, where a check that needs this job finds it (`actions_contract::Query::Outputs`).
-async fn record(ctx: &Ctx, check: u64, outputs: &[Value]) -> Result<(), String> {
-    let mut files = Vec::new();
-    for output in outputs {
-        let path = output["path"].as_str();
-        let id = output["blob"]["sha256"].as_str().and_then(blob_of);
-        let (Some(path), Some(id), Some(size)) = (path, id, output["size"].as_u64()) else {
-            return Err(format!("the run answered {output} for an output"));
-        };
-        files.push(Output {
-            path: path.to_owned(),
-            blob: id,
-            size,
-        });
-    }
+async fn record(ctx: &Ctx, check: u64, outputs: Vec<compute::Put>) -> Result<(), String> {
+    let kept = outputs.into_iter().map(|output| Output {
+        path: output.path,
+        blob: output.blob.0,
+        size: output.size,
+    });
+    let files = kept.collect();
     let said = actions_contract::Op::Outputs { check, files };
     ctx.call_raw(actions_contract::PROGRAM, abi::encode(&said))
         .await
@@ -433,7 +446,7 @@ async fn record(ctx: &Ctx, check: u64, outputs: &[Value]) -> Result<(), String> 
 
 // What the jobs a check needs produced, each a blob input at `needs/<job>/<path>` of its run's
 // work tree.
-fn needed(ctx: &QueryCtx, check: u64) -> Result<Vec<Value>, String> {
+fn needed(ctx: &QueryCtx, check: u64) -> Result<Vec<compute::Input>, String> {
     let asked = actions_contract::Query::Needs { check };
     let needs = match ctx.query::<actions_contract::Query, actions_contract::Reply>(
         actions_contract::PROGRAM,
@@ -465,7 +478,8 @@ fn needed(ctx: &QueryCtx, check: u64) -> Result<Vec<Value>, String> {
         };
         for file in files {
             let path = placed(&need.job, &file.path)?;
-            inputs.push(json!({"path": path, "blob": blob_value(&file.blob)}));
+            let source = compute::Source::Blob(compute::Id(file.blob));
+            inputs.push(compute::Input { path, source });
         }
     }
     Ok(inputs)
@@ -483,25 +497,6 @@ fn placed(job: &str, path: &str) -> Result<String, String> {
     }
 }
 
-// A sha256 blob id from its 64 hex digits, as a run's end writes them.
-fn blob_of(hex: &str) -> Option<BlobId> {
-    if hex.len() != 64 || !hex.bytes().all(|byte| byte.is_ascii_hexdigit()) {
-        return None;
-    }
-    let mut digest = [0; 32];
-    for (byte, pair) in digest.iter_mut().zip(hex.as_bytes().chunks(2)) {
-        *byte = u8::from_str_radix(std::str::from_utf8(pair).ok()?, 16).ok()?;
-    }
-    Some(BlobId::Sha256(digest))
-}
-
-fn blob_value(blob: &BlobId) -> Value {
-    match blob {
-        BlobId::Sha256(digest) => json!({"sha256": abi::hex(digest)}),
-        BlobId::Sha1(digest) => json!({"sha1": abi::hex(digest)}),
-    }
-}
-
 async fn report(ctx: &Ctx, check: u64, ending: Ending) {
     let report = actions_contract::Op::Report {
         check,
@@ -514,40 +509,13 @@ async fn report(ctx: &Ctx, check: u64, ending: Ending) {
         .await;
 }
 
-fn said(raw: &[u8]) -> (String, Value) {
-    let text = String::from_utf8_lossy(raw);
-    let name = text
-        .lines()
-        .find_map(|line| line.strip_prefix("event:"))
-        .map(|name| name.trim().to_owned())
-        .unwrap_or_default();
-    let data = text
-        .lines()
-        .find_map(data_field)
-        .and_then(|data| serde_json::from_str(data).ok())
-        .unwrap_or(Value::Null);
-    (name, data)
-}
-
-fn data_field(line: &str) -> Option<&str> {
-    let value = line.strip_prefix("data:")?;
-    Some(value.strip_prefix(' ').unwrap_or(value))
-}
-
-fn alive_log(said: &Value) -> Option<LogRead> {
-    let log = said.get("log")?;
-    if let Some(why) = log["error"].as_str() {
-        return Some(LogRead::Unread(why.to_owned()));
-    }
-    let bytes = log["bytes"].as_u64()?;
-    let line = log["line"].as_str()?.to_owned();
-    Some(LogRead::Read { bytes, line })
-}
-
 pub(crate) async fn heard(ctx: &Ctx, check: u64, event: Event) -> Result<(), Error> {
     ctx.sent_by(compute::PROGRAM)?;
-    let (name, data) = said(&event.data);
-    let ends = name == "ended" || name == "refused";
+    let told = compute::Told::read(&event.data);
+    let ends = matches!(
+        told,
+        Ok(Some(compute::Told::Ended(_) | compute::Told::Refused(_)))
+    );
     let held = PODS.get(ctx, &check)?;
     let Some(mut held) = held.filter(|held| held.run.is_none_or(|run| run == event.id)) else {
         if !ends {
@@ -563,26 +531,34 @@ pub(crate) async fn heard(ctx: &Ctx, check: u64, event: Event) -> Result<(), Err
             RUNS.put(ctx, &check, &row);
         }
     }
-    let off_a_machine = ["accepted", "requeued", "evicted"]
-        .into_iter()
-        .any(|key| data.get(key).is_some());
+    let off_a_machine = match &told {
+        Ok(Some(compute::Told::Note(note))) => note.accepted.is_some() || note.requeued.is_some(),
+        _ => false,
+    };
     if off_a_machine {
         ON_A_MACHINE.remove(ctx, &check);
     } else if ON_A_MACHINE.get(ctx, &check)?.is_none() {
         ON_A_MACHINE.put(ctx, &check, &event.id);
     }
-    match name.as_str() {
-        "ended" => {
-            let ending = ended(ctx, check, &data).await;
+    match told {
+        Ok(Some(compute::Told::Ended(said))) => {
+            let ending = ended(ctx, check, said).await;
             finish(ctx, check, ending).await;
         }
-        "refused" => {
-            let why = data["error"].as_str().unwrap_or("its run was refused");
-            finish(ctx, check, Ending::errored(why.to_owned())).await;
+        Ok(Some(compute::Told::Refused(said))) => {
+            finish(ctx, check, Ending::errored(said.error)).await;
         }
-        _ => {
-            if let Some(log) = alive_log(&data) {
+        Err(why) => {
+            stop(ctx, &held).await;
+            finish(ctx, check, Ending::errored(why)).await;
+        }
+        Ok(told) => {
+            if let Some(compute::Told::Alive(compute::Alive { log: Some(log), .. })) = told {
                 let (height, time) = (ctx.env().height, ctx.env().time);
+                let log = LogRead::Read {
+                    bytes: log.bytes,
+                    line: log.line,
+                };
                 PROGRESS.put(ctx, &check, &Progress { height, time, log });
             }
             let running = check_row(ctx, check).is_ok_and(|row| row.state == State::Running);

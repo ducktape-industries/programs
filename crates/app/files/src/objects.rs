@@ -11,7 +11,7 @@ use ::program::{
 use borsh::{BorshDeserialize, BorshSerialize};
 
 pub(crate) use crate::{CHUNK, FILE, FileObj};
-use crate::{CHUNK_SIZE, Node, Span, Spans};
+use crate::{CHUNK_SIZE, Node, Span, Spans, chunk_len};
 
 pub(crate) const TREE: &str = "tree";
 pub(crate) const SNAPSHOT: &str = "snapshot";
@@ -170,11 +170,6 @@ pub(crate) fn tree(ctx: &QueryCtx, id: &BlobId) -> Result<Tree, Error> {
 
 pub(crate) fn chunk_count(size: u64) -> u64 {
     size.div_ceil(CHUNK_SIZE)
-}
-
-pub(crate) fn chunk_len(size: u64, index: u64) -> u64 {
-    let start = index * CHUNK_SIZE;
-    size.saturating_sub(start).min(CHUNK_SIZE)
 }
 
 pub(crate) fn check_chunks(ctx: &QueryCtx, size: u64, chunks: &[BlobId]) -> Result<(), Error> {

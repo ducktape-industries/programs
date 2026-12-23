@@ -58,11 +58,6 @@ impl Interactions {
             wire::Tooltip {
                 request,
                 hoverable: tooltip.hoverable,
-                delay_ms: self
-                    .tooltip_show_delay
-                    .unwrap_or(Duration::from_millis(500))
-                    .as_millis()
-                    .min(u64::MAX as u128) as u64,
             }
         });
         Box::new(wire::Interactivity {

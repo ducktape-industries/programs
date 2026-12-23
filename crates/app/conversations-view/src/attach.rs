@@ -79,7 +79,7 @@ pub(crate) enum Unread {
 #[derive(Debug, PartialEq)]
 pub(crate) enum Tile<'a> {
     Picture(&'a Picture),
-    Video(SaveFile),
+    Video(VideoFile),
     Opening,
     Missing,
     Failed,
@@ -109,7 +109,7 @@ pub(crate) struct Playing {
 
 pub(crate) struct Watching {
     pub(crate) key: FileKey,
-    pub(crate) file: SaveFile,
+    pub(crate) file: VideoFile,
     pub(crate) paused: bool,
     pub(crate) at: Place,
 }
@@ -610,13 +610,10 @@ impl Conversation {
             .collect()
     }
 
-    pub(crate) fn filed_for(&self, pane: Pane, seq: u64) -> Vec<Attachment> {
+    pub(crate) fn message_id_at(&self, pane: Pane, seq: u64) -> Option<String> {
         let messages = self.messages(pane);
-        let Some(message) = messages.iter().find(|message| message.seq == seq) else {
-            return Vec::new();
-        };
-        let held = self.kept_files(pane, seq);
-        crate::composer::attachments::filed_for(&self.room_id(), &message.id, &held)
+        let message = messages.iter().find(|message| message.seq == seq)?;
+        Some(message.id.clone())
     }
 
     pub(crate) fn settle_files(&mut self, cx: &mut Context<Self>) {
@@ -823,8 +820,9 @@ impl Conversation {
     pub(crate) fn unwatched(&self, file: &Attachment, at: Place) -> Option<Watching> {
         let key = (file.path.clone(), file.snapshot);
         let blobs = self.shown_files.get(&key)?.chunks.clone()?;
-        let file = SaveFile {
+        let file = VideoFile {
             name: file.name.clone(),
+            lengths: files_contract::chunk_lengths(file.size, blobs.len()),
             blobs,
         };
         Some(Watching {

@@ -21,6 +21,7 @@ mod page;
 mod page_lines;
 mod places;
 mod pointer;
+mod records;
 mod search;
 mod sections;
 mod store;
@@ -129,6 +130,8 @@ pub struct Pages {
     pub(crate) left: unsent::Left,
     #[serde(default)]
     pub(crate) unmade: sub_page::Unmade,
+    #[serde(skip)]
+    pub(crate) slots: view::unsent::Slots,
     #[serde(skip)]
     pub(crate) outbox: Option<Task<()>>,
     #[serde(skip)]
@@ -243,6 +246,7 @@ impl Default for Pages {
             doc: None,
             left: BTreeMap::new(),
             unmade: BTreeSet::new(),
+            slots: Default::default(),
             outbox: None,
             heads: None,
             reading: None,
@@ -340,6 +344,7 @@ impl Render for Pages {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.find_fresh();
         self.rem = window.rem_size().into();
+        view::unsent::Slots::settle(self, cx);
         self.lane_shown = ui::blocks::lane_fits(self, cx);
         self.touch = window.touch();
         self.settle_since();

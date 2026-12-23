@@ -123,6 +123,11 @@
               5,
               "ScheduleAt",
               "Op__ScheduleAt"
+            ],
+            [
+              6,
+              "ScheduleTold",
+              "Op__ScheduleTold"
             ]
           ]
         }
@@ -220,6 +225,33 @@
               ],
               [
                 "payload",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__ScheduleTold",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "when",
+                "When"
+              ],
+              [
+                "target",
+                "String"
+              ],
+              [
+                "payload",
+                "Vec<u8>"
+              ],
+              [
+                "told",
                 "Vec<u8>"
               ]
             ]
@@ -546,6 +578,10 @@
               [
                 "ScheduleAt",
                 "u64"
+              ],
+              [
+                "ScheduleTold",
+                "u64"
               ]
             ]
           }
@@ -633,6 +669,10 @@
               [
                 "named-walk",
                 "MentionsWalk"
+              ],
+              [
+                "told/",
+                "Vec<u8>"
               ]
             ]
           }
@@ -688,6 +728,50 @@
             "start": 0
           },
           "length_width": 4
+        }
+      }
+    ],
+    [
+      "When",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Height",
+              "When__Height"
+            ],
+            [
+              1,
+              "Time",
+              "When__Time"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "When__Height",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "u64"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "When__Time",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "u64"
+            ]
+          }
         }
       }
     ],

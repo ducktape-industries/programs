@@ -67,6 +67,44 @@ fn only_the_vote_revokes_a_user_and_its_number_and_name_stay() {
 }
 
 #[test]
+fn the_vote_resumes_and_hands_on_an_account_whose_manager_is_revoked() {
+    let store = memory();
+    let alice = create(&store, ALICE, "Alice");
+    let bob = create(&store, BOB, "Bob");
+    let validators = MockHost::role(abi::role::VALIDATORS);
+    account_of(&store, &validators);
+    let vote = from_program(&store, &validators);
+    let agent = create_agent(&store, ALICE, "Scout");
+    let suspend = || Op::Suspend { account: agent };
+    let resume = || Op::Resume { account: agent };
+    let to_bob = || Op::SetManager {
+        account: agent,
+        manager: bob,
+    };
+    run(&store, &signed(&store, ALICE), suspend()).unwrap();
+    assert_eq!(
+        refused(&store, &vote, resume()).code,
+        code::UNAUTHORIZED,
+        "a manager that acts rules its own agent"
+    );
+
+    run(&store, &vote, Op::Revoke { account: alice }).unwrap();
+    for by_bob in [resume(), to_bob()] {
+        let refusal = refused(&store, &signed(&store, BOB), by_bob);
+        assert_eq!(refusal.code, code::UNAUTHORIZED);
+    }
+    let writes = writers(&store, agent);
+    assert!(writes.allows(&[Party::Program(validators.clone())]));
+    assert!(!writes.allows(&[Party::Account(alice)]));
+    run(&store, &vote, resume()).unwrap();
+    run(&store, &vote, to_bob()).unwrap();
+
+    run(&store, &signed(&store, BOB), suspend()).unwrap();
+    assert_eq!(refused(&store, &vote, resume()).code, code::UNAUTHORIZED);
+    run(&store, &signed(&store, BOB), resume()).unwrap();
+}
+
+#[test]
 fn one_vote_revokes_users_and_agents_all_or_none() {
     let store = memory();
     create(&store, ALICE, "Alice");

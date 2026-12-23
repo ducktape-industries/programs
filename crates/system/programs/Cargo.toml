@@ -5,6 +5,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+awaits-contract = { path = "../awaits/contract" }
 scheduler-contract = { path = "../scheduler/contract" }
 programs-contract = { path = "contract" }
 identity-contract = { path = "../identity/contract" }

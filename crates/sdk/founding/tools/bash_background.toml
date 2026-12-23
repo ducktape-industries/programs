@@ -1,5 +1,5 @@
 name = "bash_background"
-description = "Start a shell command (bash -c) on the computer that runs on in the background. Answers at once with {id, pid, log}: its stdout and stderr go to the log file, which read reads, and stop ends it by its id."
+description = "Start a shell command (bash -c) on the computer that runs on in the background, as a server or a watcher does. The call answers at once and streams: the conversation hears a note whose started names the command's {id, node, pid, log}, then hears once more when it ends, with its exit code. Its stdout and stderr go to the log file, which read reads, and stop ends it by its id. It sends no op as you."
 
 [input]
 command = { type = "string", description = "the shell text, run with bash -c" }
@@ -7,4 +7,4 @@ command = { type = "string", description = "the shell text, run with bash -c" }
 [[step]]
 tool = "bash"
 body = { command = "$command", background = true }
-as = "started"
+stream = true

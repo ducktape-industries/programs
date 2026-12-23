@@ -2,11 +2,10 @@
 //! and panes' heads, the pulse, the epoch, the vote's labels and captions, and why cells are empty.
 //! What a motion does in words is `voting.rs`'s, a validator's status word `row.rs`'s.
 use programs_contract::Pending as Scheduled;
-use valset_contract::Pending;
 use view::prelude::*;
 
 use crate::Unheard;
-use crate::queries::Schedule;
+use crate::queries::{Schedule, Waiting};
 use crate::voting::{self, Voting};
 
 pub(crate) const NODES: &str = "Nodes";
@@ -52,6 +51,7 @@ pub(crate) const NOT_VOTING: &str =
 
 pub(crate) const MOTIONS: &str = "Motions";
 pub(crate) const WAITING: &str = "waiting for votes";
+pub(crate) const UNREAD_MOTION: &str = "A vote this screen can't read";
 pub(crate) const READING_MOTIONS: &str = "Reading the motions";
 pub(crate) const NO_MOTION: &str = "No motion waits for votes.";
 pub(crate) const VOTE: &str = "Vote";
@@ -68,6 +68,7 @@ pub(crate) const WEB_IS_OFF: &str = "Agents here can’t open public web address
 pub(crate) const NEEDS_NODE: &str = "Needs a node";
 pub(crate) const WEB_NEEDS_NODE: &str = "Web access is on, but no node here answers for it yet.";
 pub(crate) const WEB_NEEDS_UPDATE: &str = "egress, which opens web addresses for agents here, is too old for this. Update it in Apps first.";
+pub(crate) const WEB_PAGE_TOO_OLD: &str = "egress asks for something this page is too old to name, so it can’t be turned on from here. Update Nodes in Apps first.";
 pub(crate) const TURN_ON: &str = "Turn on";
 pub(crate) const TURN_OFF: &str = "Turn off";
 pub(crate) const WEB_TURNS_ON: &str = "Turn web access on: agents here can open public web addresses, through every node that runs egress with the web permission, other people’s computers among them";
@@ -189,11 +190,12 @@ impl EpochPlace {
     }
 }
 
-pub(crate) fn pending_caption(voting: &Voting, pending: &Pending, needed: u64) -> String {
-    let cast = voting.voices.len() - voting.uncast(&pending.motion);
+pub(crate) fn waiting_caption(voting: &Voting, waiting: &Waiting, needed: u64) -> String {
+    let voted = |voice: &&Vec<u8>| waiting.voters.contains(voice);
+    let cast = voting.voices.iter().filter(voted).count();
     format!(
         "{} of {needed} · {}",
-        pending.voters.len(),
+        waiting.voters.len(),
         yours(cast, voting.voices.len())
     )
 }

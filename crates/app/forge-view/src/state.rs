@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use view::Paged;
 use view::prelude::*;
 
-use crate::drafts::DraftKey;
+use crate::drafts::{DraftKey, Thing};
 use forge_contract::{CommitInfo, LineComment, Query, Reply, ReviewDraft, Revision, Side, Verdict};
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -42,6 +42,8 @@ pub struct Forge {
     pub(crate) repo_settings: Option<SettingsForm>,
     #[serde(default)]
     pub(crate) replies: BTreeMap<DraftKey, TextField>,
+    #[serde(default)]
+    pub(crate) records: view::unsent::Records,
     pub(crate) notice: String,
     #[serde(skip)]
     pub(crate) fences: fence_view::Fences,
@@ -503,6 +505,39 @@ pub(crate) struct PendingComment {
     pub body: TextField,
 }
 
+impl ReviewSession {
+    pub(crate) fn is_written(&self) -> bool {
+        let is_open = self.open.as_ref().is_some_and(|open| !open.body.is_blank());
+        !self.comments.is_empty() | is_open | !self.body.is_blank()
+    }
+
+    fn with_fields(&self, of: fn(&TextField) -> TextField) -> Self {
+        let comment = |comment: &PendingComment| PendingComment {
+            body: of(&comment.body),
+            ..comment.clone()
+        };
+        Self {
+            comments: self.comments.iter().map(comment).collect(),
+            open: self.open.as_ref().map(comment),
+            body: of(&self.body),
+            ..self.clone()
+        }
+    }
+
+    pub(crate) fn still(&self) -> Self {
+        Self {
+            verdict: None,
+            finishing: false,
+            refused: None,
+            ..self.with_fields(TextField::still)
+        }
+    }
+
+    pub(crate) fn fresh(&self) -> Self {
+        self.with_fields(TextField::fresh)
+    }
+}
+
 impl PendingComment {
     pub fn anchors(&self, other: &Self) -> bool {
         self.path == other.path && self.new_side == other.new_side && self.line == other.line
@@ -551,6 +586,73 @@ pub(crate) struct ChangeForm {
     /// closed while it was out: opening it again takes it up
     #[serde(default)]
     pub away: bool,
+    /// taken up from its record, so written in though its fields are new
+    #[serde(default)]
+    pub kept: bool,
+    /// what an edit started from
+    #[serde(default)]
+    pub began: Option<Said>,
+}
+
+/// What a change says of itself, and whom it asks.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct Said {
+    pub title: String,
+    pub body: String,
+    pub reviewers: Vec<forge_contract::Principal>,
+}
+
+impl Said {
+    pub(crate) fn of(change: &forge_contract::Change) -> Self {
+        Self {
+            title: change.title.clone(),
+            body: change.body.clone(),
+            reviewers: change.reviewers.clone(),
+        }
+    }
+}
+
+impl ChangeForm {
+    pub(crate) fn says(&self) -> Said {
+        Said {
+            title: self.title.text(),
+            body: self.body.text(),
+            reviewers: self.reviewers.clone(),
+        }
+    }
+
+    pub(crate) fn is_written(&self) -> bool {
+        let is_typed = self.kept | self.title.is_typed() | self.body.is_typed();
+        let is_blank = self.edit.is_none() & self.title.is_blank() & self.body.is_blank();
+        is_typed & !is_blank
+    }
+
+    pub(crate) fn still(&self) -> Self {
+        Self {
+            title: self.title.still(),
+            body: self.body.still(),
+            error: String::new(),
+            sent: None,
+            away: false,
+            kept: true,
+            ..self.clone()
+        }
+    }
+
+    pub(crate) fn fresh(&self) -> Self {
+        Self {
+            title: self.title.fresh(),
+            body: self.body.fresh(),
+            ..self.clone()
+        }
+    }
+
+    pub(crate) fn sending_as(&self) -> String {
+        match self.edit {
+            Some(_) => "Saving the change".to_owned(),
+            None => format!("Opening “{}”", self.title.text().trim()),
+        }
+    }
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -582,12 +684,16 @@ pub(crate) struct Pending {
     pub scope: String,
     pub label: String,
     pub progress: Progress,
+    /// the draft it carries
+    pub of: Option<Thing>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Progress {
     Submitting,
     Refused(Answer),
+    /// sent from a pane that is no longer here, or from another one
+    Unanswered,
 }
 
 pub(crate) type Answer = Result<view::methods::Submitted, view::host::Error>;

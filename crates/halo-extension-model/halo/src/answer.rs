@@ -1,16 +1,16 @@
 //! One call answered: harness's ask read from its parts, spelled in the provider's wire with
 //! model-wire's adapt steps, sent as the account model named, and its answer read back, a streamed
-//! one's events sent as they fold; a limited or refused account, or access of a login, goes back to model.
+//! one's events sent as they fold; a call limited, refused or never sent goes back to model to hand on.
 use abi::role::halo::http::{Head, Method, Opened, Response};
 use abi::{Blob, BlobId};
 use contract::{Ask, Evidence, Limit, Report, UsageWindow, Use};
 use model_wire::adapt::{self, Ask as Asked, Credential, Folding, Provider, Summarizing};
-use model_wire::budget::Budget;
+use model_wire::budget::ACCOUNT;
 use model_wire::{
     Class, Event, Failure, LISTED, MODELS, Request, SUMMARY, Summarized, SummaryEvent, TURN,
     Target, event_data, sse, summary_sse,
 };
-use program::{Ctx, Error};
+use program::{Ctx, Error, code};
 
 use crate::accounts::{self, Account, Auth, Reached};
 use crate::hosted;
@@ -22,6 +22,7 @@ const EVENT_STREAM: &str = "text/event-stream";
 const JSON: &str = "application/json";
 const UNAUTHORIZED: u16 = 401;
 const LIMITED: u16 = 429;
+const NEVER_OPENED: [&str; 2] = [code::NOT_FOUND, code::INVALID_INPUT];
 const UNRELAYED: [&str; 5] = [
     "content-length",
     "content-type",
@@ -174,7 +175,7 @@ pub(crate) async fn answer(
             "this node holds no {} account {} in its accounts secret",
             ask.provider, ask.account
         );
-        return replying.failed(ctx, why).await;
+        return unsent(ctx, replying, why, true).await;
     };
     let credential = account.credential();
     if let Some(body) = adapt::known(asking.provider, credential, &asking.ask) {
@@ -217,10 +218,7 @@ pub(crate) async fn answer(
                 .await
                 .map(drop);
         }
-        Sent::Expired(why) => {
-            replying.evidence = Evidence::default();
-            return replying.failed(ctx, why).await;
-        }
+        Sent::Unsent(why) => return unsent(ctx, replying, why, false).await,
     };
     replying.evidence.at = now_ms;
     replying.evidence.windows = periods(asking.provider, &opened.headers);
@@ -287,7 +285,12 @@ pub(crate) fn refusal(sent_as: &Account, status: u16, why: String) -> Report {
 enum Sent {
     Opened(Opened),
     Refused(String),
-    Expired(String),
+    Unsent(String),
+}
+
+async fn unsent(ctx: &Ctx, replying: &Replying, why: String, gone: bool) -> Result<(), Error> {
+    let unsent = replying.report(Report::Unsent { why, gone });
+    hosted::land(ctx, &unsent).await.map(drop)
 }
 
 async fn sent(
@@ -299,7 +302,7 @@ async fn sent(
     let credential = match accounts::reached(account, now_ms) {
         Reached::Credential(credential) => credential,
         Reached::Refused(why) => return Ok(Sent::Refused(why)),
-        Reached::Expired(why) => return Ok(Sent::Expired(why)),
+        Reached::Expired(why) => return Ok(Sent::Unsent(why)),
     };
     let method = match spelled.head.method.as_str() {
         "GET" => Method::Get,
@@ -321,9 +324,11 @@ async fn sent(
         target,
         headers,
     };
-    hosted::open(ctx, &head, spelled.body.clone())
-        .await
-        .map(Sent::Opened)
+    match hosted::open(ctx, &head, spelled.body.clone()).await {
+        Ok(opened) => Ok(Sent::Opened(opened)),
+        Err(error) if NEVER_OPENED.contains(&&*error.code) => Ok(Sent::Unsent(error.message)),
+        Err(error) => Err(error),
+    }
 }
 
 pub(crate) fn merged_into(
@@ -352,10 +357,6 @@ async fn answered(
     read: Option<Vec<u8>>,
 ) -> Result<(), Error> {
     let credential = account.credential();
-    let budget = Budget {
-        account: Some(account.name.clone()),
-        ..Budget::default()
-    };
     let headers: Vec<(String, String)> = opened
         .headers
         .iter()
@@ -365,7 +366,7 @@ async fn answered(
                 .any(|unrelayed| name.eq_ignore_ascii_case(unrelayed))
         })
         .cloned()
-        .chain(budget.headers())
+        .chain([(ACCOUNT.to_owned(), account.name.clone())])
         .collect();
     let streamed = opened.status == 200 && streams;
     if !streamed {

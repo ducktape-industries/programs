@@ -1,47 +1,65 @@
-//! `bash` and `stop`: a command run by bash as far as the agent's shell reaches, kept under its
-//! call's name and answered once it ends or left running in the background with its log; `stop` ends
-//! one, as does the chain's row to stop it, which this node takes away once it is stopped.
+//! `bash` and `stop`: a command run by bash as far as its call reaches, kept under the call's name and
+//! answered once it ends, a background one's stream saying first where its log is; `stop` ends one by
+//! its call, as does the chain's row to stop it, which this node takes away once it is stopped.
 use abi::role::halo::{Ended, Event, FollowAsk, ProcessAsk, Started, Stopped, Waited};
-use contract::Op;
+use contract::{Begun, Note, Op, Ran};
 use halo_queue::Call;
 use program::{Ctx, Error, wrong_state};
-use serde_json::{Map, Value, json};
 
-use crate::Outcome;
 use crate::answer::{Refused, Whole};
 use crate::ask::{self, Asking};
 use crate::hosted::{self, Shell};
 
-fn text(bytes: &[u8], name: &str, said: &mut Map<String, Value>) {
-    match std::str::from_utf8(bytes) {
-        Ok(text) => said.insert(name.to_owned(), json!(text)),
-        Err(_) => {
-            let hex: String = bytes.iter().map(|byte| format!("{byte:02x}")).collect();
-            said.insert(format!("{name}_hex"), json!(hex))
-        }
-    };
+fn text(bytes: Vec<u8>) -> (Option<String>, Option<String>) {
+    match String::from_utf8(bytes) {
+        Ok(text) => (Some(text), None),
+        Err(fault) => (None, Some(abi::hex(fault.as_bytes()))),
+    }
 }
 
-pub(crate) fn said(id: u64, ended: &Ended) -> Value {
-    let mut said = Map::new();
-    said.insert("id".into(), json!(id));
-    said.insert("exit_code".into(), json!(ended.exit_code));
-    if let Some(signal) = ended.signal {
-        said.insert("signal".into(), json!(signal));
+pub(crate) struct Command {
+    pub(crate) call: u64,
+    pub(crate) node: Vec<u8>,
+    pub(crate) started: Started,
+}
+
+pub(crate) fn begun(command: &Command) -> Note {
+    let node = abi::hex(&command.node);
+    Note {
+        line: format!("command {} runs on node {node}", command.call),
+        started: Some(Begun {
+            id: command.call,
+            node,
+            pid: command.started.pid,
+            log: command.started.log.clone(),
+        }),
     }
-    text(&ended.stdout, "stdout", &mut said);
-    text(&ended.stderr, "stderr", &mut said);
-    Value::Object(said)
+}
+
+pub(crate) fn said(command: &Command, ended: Ended) -> Ran {
+    let (stdout, stdout_hex) = text(ended.stdout);
+    let (stderr, stderr_hex) = text(ended.stderr);
+    Ran {
+        id: command.call,
+        node: abi::hex(&command.node),
+        log: command.started.log.clone(),
+        exit_code: ended.exit_code,
+        signal: ended.signal,
+        stdout,
+        stdout_hex,
+        stderr,
+        stderr_hex,
+    }
 }
 
 pub(crate) const STOPPING_FOLLOWED: u32 = 4;
 
-fn command(call: u64, assigned: u64) -> String {
+fn name_of(call: u64, assigned: u64) -> String {
     format!("{call}-{assigned}")
 }
 
 pub(crate) fn named(row: &Call) -> String {
-    command(row.id, row.assigned)
+    name_of(row.id, row.assigned)
 }
 
 pub(crate) enum Start {
@@ -52,6 +70,7 @@ pub(crate) enum Start {
 pub(crate) struct Kept {
     pub(crate) name: String,
     pub(crate) call: u64,
+    pub(crate) node: Vec<u8>,
     pub(crate) start: Start,
 }
 
@@ -64,6 +83,7 @@ pub(crate) fn kept(ctx: &Ctx, row: &Call) -> Result<Kept, Refused> {
     Ok(Kept {
         name: named(row),
         call: row.id,
+        node: row.node.clone(),
         start,
     })
 }
@@ -78,44 +98,39 @@ pub(crate) async fn bash(
     kept: Kept,
     command: &str,
     background: bool,
-) -> Result<Outcome, Refused> {
+) -> Result<Command, Refused> {
     let argv = vec!["bash".to_owned(), "-c".to_owned(), command.to_owned()];
     let start = match (kept.start, background) {
         (Start::Asking, false) => shell.asking(kept.name, argv),
         (Start::Asking, true) | (Start::Kept, _) => shell.kept(kept.name, argv, background),
     };
     let started: Started = hosted::process(ctx, &start).await?;
-    let id = started.id;
     let withdrawn = (halo_queue::placed_call(ctx, kept.call).map_err(Refused::of)?).is_none();
     if withdrawn {
-        stop(ctx, shell, id).await?;
+        let _: Option<Stopped> = hosted::process(ctx, &shell.stop(started.id)).await?;
     }
-    if background {
-        return Ok(Outcome::Whole(in_background(&started)));
-    }
-    Ok(Outcome::Whole(answered(ctx, shell, kept.call, id).await?))
-}
-
-pub(crate) fn in_background(started: &Started) -> Whole {
-    let said = json!({ "id": started.id, "pid": started.pid, "log": started.log });
-    Whole::json(&said)
+    Ok(Command {
+        call: kept.call,
+        node: kept.node,
+        started,
+    })
 }
 
 pub(crate) async fn answered(
     ctx: &Ctx,
     shell: &Shell,
-    call: u64,
-    id: u64,
+    command: &Command,
 ) -> Result<Whole, Refused> {
+    let id = command.started.id;
     let next = shell.next(id);
     let asking = Asking {
         shell,
-        call,
+        call: command.call,
         command: id,
     };
     loop {
         match hosted::process(ctx, &next).await? {
-            Waited::Ended(ended) => return Ok(Whole::json(&said(id, &ended))),
+            Waited::Ended(ended) => return Ok(Whole::json(&said(command, ended))),
             Waited::Asked { ask, body } => ask::answered(ctx, &asking, ask, &body).await?,
             Waited::Beat => return Err(Refused::new(500, format!("command {id} beat unasked"))),
             Waited::Phase(_) | Waited::Kept(_) | Waited::KeptFiles(_) | Waited::Logged { .. } => {
@@ -155,32 +170,38 @@ pub(crate) async fn stopped(
     let Some(agent) = workspace::STOPPING.row_of(ctx, program, &row)? else {
         return Ok(());
     };
-    let refused = |refused: Refused| wrong_state(refused.error);
-    let name = command(call, assigned);
-    let held = hosted::process(ctx, &ProcessAsk::Held { name }).await;
-    let held: Option<Started> = held.map_err(refused)?;
-    if let Some(started) = held {
-        let reach = workspace::REACHES.row_of(ctx, program, &(node.to_vec(), agent))?;
-        let shell = Shell::of(agent, reach, hosted::halo(ctx).await).map_err(refused)?;
-        stop(ctx, &shell, started.id).await.map_err(refused)?;
-    }
+    let stopped = stop_kept(ctx, node, (call, assigned), agent).await;
+    stopped.map_err(|refused| wrong_state(refused.error))?;
     let told = Op::Stopped { call, assigned };
     hosted::land(ctx, &told).await.map(drop)
 }
 
-pub(crate) async fn stop(ctx: &Ctx, shell: &Shell, id: u64) -> Result<Whole, Refused> {
-    let stopped: Option<Stopped> = hosted::process(ctx, &shell.stop(id)).await?;
-    let Some(stopped) = stopped else {
-        return Err(Refused::new(
-            404,
-            format!("no command {id} on this computer"),
-        ));
+async fn stop_kept(
+    ctx: &Ctx,
+    node: &[u8],
+    (call, assigned): (u64, u64),
+    agent: u64,
+) -> Result<Option<Stopped>, Refused> {
+    let name = name_of(call, assigned);
+    let held: Option<Started> = hosted::process(ctx, &ProcessAsk::Held { name }).await?;
+    let Some(started) = held else {
+        return Ok(None);
     };
-    let said = json!({
-        "id": id,
-        "stopped": stopped.stopped,
-        "exit_code": stopped.exit_code,
-        "signal": stopped.signal,
-    });
-    Ok(Whole::json(&said))
+    let reach = workspace::placed_reach(ctx, call, node, agent).map_err(Refused::of)?;
+    let shell = Shell::of(agent, Some(reach), hosted::halo(ctx).await)?;
+    hosted::process(ctx, &shell.stop(started.id)).await
+}
+
+pub(crate) async fn stop(ctx: &Ctx, node: &[u8], call: u64, agent: u64) -> Result<Whole, Refused> {
+    let ended = || Refused::new(404, format!("command {call} ended before it was stopped"));
+    let row = halo_queue::placed_call(ctx, call).map_err(Refused::of)?;
+    let row = row.filter(|row| row.node == node).ok_or_else(ended)?;
+    let stopped = stop_kept(ctx, node, (call, row.assigned), agent).await?;
+    let stopped = stopped.ok_or_else(ended)?;
+    Ok(Whole::json(&contract::Stopped {
+        id: call,
+        stopped: stopped.stopped,
+        exit_code: stopped.exit_code,
+        signal: stopped.signal,
+    }))
 }

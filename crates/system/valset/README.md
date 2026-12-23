@@ -7,6 +7,18 @@ leave, and the validators' vote on members, the door, and an op of the program t
 fills a role (`Motion::Role`: programs changes, which include publishing a program with
 the roles it fills, and halo's lanes).
 
+A vote stands until its motion passes, its voter takes it back (`Unvote`) or its validator loses
+its seat. An op that unseats a validator (`Leave`, a passed `Demote` or `Remove`) drops that
+validator's votes and counts every open motion again among those left: a motion with no vote is
+gone, and one that now has enough is enacted in the same op. That count walks the open motions,
+which only a validator can add.
+
+A passed `Role` motion's op is sent to the program that fills the role, and what it answers is kept
+(`Decision { motion }`, one row per motion, the last time it passed) and told to the program that
+fills the `approvals` role as `approvals_contract::Op::Decided`. Neither a refused op nor a refusal by
+approvals undoes the vote. A reader asks `Decision`; nothing reads it off the order of the receipts
+under the vote, so valset may send more messages.
+
 `HaloCleared` names members with no direct halo address in key order for node and
 egress seating. A founding validator and a member that enrolls may have no address, as a
 computer behind a router has none: an empty `halo` in genesis or in `Enroll` says so, and
@@ -43,10 +55,14 @@ The vote changes neither program code nor a machine's local contract stamp.
 Anyone can read `ProtocolStart` and page through `Upgrades` in activation order.
 `ProtocolAt { height }` answers the version in force at one block, as enacted so far.
 The start is immutable; each new adoption occupies its own first-block key.
-`Ballots` pages through pending votes including these motions. `Motions` omits
-protocol votes to keep old readers working; follow its cursor even on an empty page.
-A competing decision or a closed activation window takes a protocol motion off
-`Ballots`. Pages advance over examined votes, so a page can be empty with a cursor.
+`Waiting` pages through every pending vote, each motion in its own bytes with its
+voters, so a reader built before a new kind of motion passes over that row alone and
+reads the rest. A competing decision or a closed activation window takes a protocol
+motion off it. Pages advance over examined votes, so a page can be empty with a cursor.
+`Ballots` and `Motions` answer the same votes typed, so one row of a kind their reader
+does not know would cost it the page: they are kept for readers built before `Waiting`,
+`Motions` for the first six kinds and `Ballots` for the first ten. The kinds they tell
+are a type of their own, `Ballot`, so a kind added to `Motion` is told by `Waiting` alone.
 
 `Core` names, for the latest adopted protocol version only, each platform's node and halo
 binaries: a blob held on this network, by its sha256 id and length. A motion naming another
@@ -56,7 +72,8 @@ anyone votes. Enacting it holds every binary (line `core/<version>/`) and keeps 
 answers it. Nodes and the app take a version's binaries from this record, never from a file
 outside the chain. A followed network's core release arrives through release
 (`crates/app/release`), which fetches its binaries, and release's ring account asks the
-validators for this vote. `Motions` omits it, as it omits protocol votes.
+validators for this vote. `Motions` omits it, as it omits protocol votes; `Waiting` lists every
+kind.
 
 ## The web app
 

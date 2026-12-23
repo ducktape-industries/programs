@@ -1,6 +1,6 @@
-//! The wire's writer: MessagePack with no names in it. Both sides are one
-//! build of this crate, so a name tells the reader nothing its
-//! own types do not.
+//! The wire's writer: MessagePack with no names in it. Both sides hold this
+//! crate's types, of one build or of two, so a name tells the reader nothing
+//! its own types do not.
 //!
 //! - A struct is the array of its fields, in declaration order.
 //! - A sparse struct ([`sparse!`](crate::sparse)) is a map from a field's
@@ -8,13 +8,10 @@
 //!   something.
 //! - An enum's variant is its declaration index: alone for a unit variant,
 //!   as the one key of a map for a variant that carries data.
-//! - Bytes are a `bin`, the bytes as they are, where the field says so
-//!   ([`bin`](super::bin)): serde has no way to tell a `Vec<u8>` from any
-//!   other sequence.
-//!
-//! `rmp-serde` reads the first three: a derived `Deserialize` takes a struct from
-//! an array or a map, and a field or a variant by its index. A `bin` is read
-//! by [`bin`](super::bin)'s own visitor.
+//! - Bytes are a `bin`, the bytes as they are. serde says a `Vec<u8>` as any
+//!   other sequence, so a list whose elements are `u8`s is written as one
+//!   when its first element is; a field that carries much says so itself
+//!   ([`bin`](super::bin)), and is copied at once.
 
 use serde::Serialize;
 use serde::ser;
@@ -43,11 +40,16 @@ fn refuse<T>(what: &'static str) -> Result<T, Refused> {
 pub(crate) struct Writer<'a> {
     out: &'a mut Vec<u8>,
     sparse: bool,
+    byte: Option<&'a mut bool>,
 }
 
 impl<'a> Writer<'a> {
     pub(crate) fn new(out: &'a mut Vec<u8>) -> Self {
-        Self { out, sparse: false }
+        Self {
+            out,
+            sparse: false,
+            byte: None,
+        }
     }
 }
 
@@ -116,6 +118,14 @@ fn array(out: &mut Vec<u8>, len: usize) -> Result<(), Refused> {
     write_length_header(out, len, 0x90, 16, 0xdc)
 }
 
+fn bin(out: &mut Vec<u8>, len: usize) -> Result<(), Refused> {
+    match len {
+        len if len <= 0xff => out.extend_from_slice(&[0xc4, len as u8]),
+        len => write_length_header(out, len, 0, 0, 0xc5)?,
+    }
+    Ok(())
+}
+
 fn map(out: &mut Vec<u8>, len: usize) -> Result<(), Refused> {
     write_length_header(out, len, 0x80, 16, 0xde)
 }
@@ -158,7 +168,12 @@ impl<'a> ser::Serializer for Writer<'a> {
         Ok(())
     }
     fn serialize_u8(self, value: u8) -> Result<(), Refused> {
-        self.serialize_u64(u64::from(value))
+        let Some(byte) = self.byte else {
+            return self.serialize_u64(u64::from(value));
+        };
+        *byte = true;
+        self.out.push(value);
+        Ok(())
     }
     fn serialize_u16(self, value: u16) -> Result<(), Refused> {
         self.serialize_u64(u64::from(value))
@@ -169,6 +184,9 @@ impl<'a> ser::Serializer for Writer<'a> {
     fn serialize_u64(self, value: u64) -> Result<(), Refused> {
         uint(self.out, value);
         Ok(())
+    }
+    fn serialize_u128(self, value: u128) -> Result<(), Refused> {
+        self.serialize_bytes(&value.to_le_bytes())
     }
     fn serialize_f32(self, value: f32) -> Result<(), Refused> {
         self.out.push(0xca);
@@ -193,10 +211,7 @@ impl<'a> ser::Serializer for Writer<'a> {
         Ok(())
     }
     fn serialize_bytes(self, value: &[u8]) -> Result<(), Refused> {
-        match value.len() {
-            len if len <= 0xff => self.out.extend_from_slice(&[0xc4, len as u8]),
-            len => write_length_header(self.out, len, 0, 0, 0xc5)?,
-        }
+        bin(self.out, value.len())?;
         self.out.extend_from_slice(value);
         Ok(())
     }
@@ -228,8 +243,8 @@ impl<'a> ser::Serializer for Writer<'a> {
         value: &T,
     ) -> Result<(), Refused> {
         value.serialize(Writer {
-            out: self.out,
             sparse: name == SPARSE,
+            ..Writer::new(self.out)
         })
     }
     fn serialize_newtype_variant<T: ?Sized + Serialize>(
@@ -249,10 +264,16 @@ impl<'a> ser::Serializer for Writer<'a> {
         }
     }
     fn serialize_tuple(self, len: usize) -> Result<Elements<'a>, Refused> {
+        let at = self.out.len();
         array(self.out, len)?;
         Ok(Elements {
             out: self.out,
             counted: None,
+            perhaps_bytes: Some(Bytes {
+                at,
+                len,
+                written: 0,
+            }),
         })
     }
     fn serialize_tuple_struct(self, _: &'static str, len: usize) -> Result<Elements<'a>, Refused> {
@@ -276,6 +297,7 @@ impl<'a> ser::Serializer for Writer<'a> {
         Ok(Elements {
             out: self.out,
             counted: None,
+            perhaps_bytes: None,
         })
     }
     fn serialize_struct(self, _: &'static str, len: usize) -> Result<Fields<'a>, Refused> {
@@ -304,6 +326,13 @@ impl<'a> ser::Serializer for Writer<'a> {
 pub(crate) struct Elements<'a> {
     out: &'a mut Vec<u8>,
     counted: Option<(usize, u32)>,
+    perhaps_bytes: Option<Bytes>,
+}
+
+struct Bytes {
+    at: usize,
+    len: usize,
+    written: usize,
 }
 
 impl<'a> Elements<'a> {
@@ -314,6 +343,7 @@ impl<'a> Elements<'a> {
         Self {
             out,
             counted: Some((at, 0)),
+            perhaps_bytes: None,
         }
     }
 
@@ -321,7 +351,41 @@ impl<'a> Elements<'a> {
         if let Some((_, count)) = &mut self.counted {
             *count += counts;
         }
-        value.serialize(Writer::new(self.out))
+        let Some(bytes) = self.perhaps_bytes.take() else {
+            return value.serialize(Writer::new(self.out));
+        };
+        let start = self.out.len();
+        let mut byte = false;
+        value.serialize(Writer {
+            byte: Some(&mut byte),
+            ..Writer::new(self.out)
+        })?;
+        match (byte, bytes.written) {
+            (true, 0) => {
+                self.out.truncate(bytes.at);
+                bin(self.out, bytes.len)?;
+                value.serialize(Writer {
+                    byte: Some(&mut byte),
+                    ..Writer::new(self.out)
+                })?;
+            }
+            (true, _) | (false, 0) => {}
+            (false, written) => {
+                let value = self.out.split_off(start);
+                let before = self.out.split_off(start - written);
+                self.out.truncate(bytes.at);
+                array(self.out, bytes.len)?;
+                before
+                    .into_iter()
+                    .for_each(|byte| uint(self.out, u64::from(byte)));
+                self.out.extend(value);
+            }
+        }
+        self.perhaps_bytes = byte.then_some(Bytes {
+            written: bytes.written + 1,
+            ..bytes
+        });
+        Ok(())
     }
 
     fn end(self) {

@@ -182,9 +182,18 @@ impl Replying {
             .await
     }
 
-    pub(crate) async fn lost(&mut self, ctx: &Ctx, reason: String) -> Result<(), Error> {
+    fn unconfirmed(&mut self, ctx: &Ctx) {
         self.evidence.outcome = Use::Unconfirmed;
         self.evidence.at = ctx.env().time;
+    }
+
+    pub(crate) async fn broke(&mut self, ctx: &Ctx, reason: String) -> Result<(), Error> {
+        self.unconfirmed(ctx);
+        self.failed(ctx, reason).await
+    }
+
+    pub(crate) async fn lost(&mut self, ctx: &Ctx, reason: String) -> Result<(), Error> {
+        self.unconfirmed(ctx);
         self.unanswered(ctx, Answer::Lost(reason.clone()), End::Lost(reason))
             .await
     }

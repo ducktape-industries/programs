@@ -159,30 +159,90 @@ macro_rules! sparse {
 }
 pub(crate) use sparse;
 
-// Reads what `encode` wrote, from this build or a later one (the
-// appends below). The reader works over the slice itself: a string or a
-// `bin` is lent from `bytes` and copied once, into the value that keeps it.
+// Reads what `encode` wrote, from this build or a later one (the growing
+// below). The reader works over the slice itself: a string or a `bin` is lent
+// from `bytes` and copied once, into the value that keeps it.
 //
-// APPENDS. A later build of this crate only appends: a field at its
-// struct's end, with `#[serde(default)]`; a variant at its enum's end. So
-// this reader takes a struct's fields it knows and steps over the rest, a
-// sparse struct's keys it knows and steps over the rest, and fills a field
-// it was not sent with its default. A variant this build does not know
-// fails the value it is in, up to the nearest fallback ([`fallback`]):
-// [`Node`] and [`Event`], which stand in `Unknown` for the value and say
-// what was not known. A host or a view of an earlier build reads a later
-// one's frame with no tree node or event lost but those.
+// GROWING. The two sides of the wire are built at different times, so a later
+// build of this crate only appends: a field at its struct's end, with
+// `#[serde(default)]`; a variant at its enum's end. This reader is what lets
+// it: it steps over the fields past the ones it knows, fills one it was not
+// sent with its default, and where it meets a variant it does not know, loses
+// as little as the types allow:
+//
+// - a field with a default reads as its default;
+// - an element of a list read by [`kinds`] is left out of it;
+// - a value that cannot be without what was not known is not known itself, so
+//   the two rules above are asked again of what holds it.
+//
+// [`Node`] and [`Event`] end that walk: each stands in `Unknown` for the value
+// and says what was not known. A subscription's item that is not known whole is
+// passed over ([`decode_item`]), and a reply that is not is an error. A list
+// whose places mean something (one answer per question, in order) holds a
+// variant only inside an `Option` with a default, never through `kinds`.
+//
+// A request is the other way round ([`decode_asked`]): what a view asks for
+// and this host does not know is refused, never left out, so nothing runs as
+// less than was asked. A field added to a request may therefore only refine
+// it: a host built before reads past it.
 pub fn decode<'a, T: Deserialize<'a>>(bytes: &'a [u8]) -> Result<T, String> {
-    let mut reader = read::Reader::new(bytes);
-    let value = T::deserialize(&mut reader).map_err(|error| error.to_string())?;
-    if reader.rest() != 0 {
-        return Err("trailing MessagePack bytes".into());
+    read_whole(read::Reader::new(bytes)).map_err(|error| error.to_string())
+}
+
+pub fn decode_item<'a, T: Deserialize<'a>>(bytes: &'a [u8]) -> Result<Option<T>, String> {
+    match read_whole(read::Reader::new(bytes)) {
+        Err(error) if error.is_unknown() => Ok(None),
+        read => read.map(Some).map_err(|error| error.to_string()),
     }
-    Ok(value)
+}
+
+pub fn decode_asked<'a, T: Deserialize<'a>>(bytes: &'a [u8]) -> Result<T, String> {
+    read_whole(read::Reader::refusing_unknown(bytes)).map_err(|error| error.to_string())
+}
+
+fn read_whole<'a, T: Deserialize<'a>>(mut reader: read::Reader<'a>) -> Result<T, read::Error> {
+    let value = T::deserialize(&mut reader)?;
+    match reader.rest() {
+        0 => Ok(value),
+        _ => Err(serde::de::Error::custom("trailing MessagePack bytes")),
+    }
+}
+
+pub(crate) fn kinds<'de, D, T>(deserializer: D) -> Result<Vec<T>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    struct Known<T>(Option<T>);
+    struct Value<T>(std::marker::PhantomData<T>);
+    impl<'de, T: Deserialize<'de>> serde::de::Visitor<'de> for Value<T> {
+        type Value = T;
+        fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            formatter.write_str("an element")
+        }
+        fn visit_newtype_struct<D: serde::Deserializer<'de>>(
+            self,
+            deserializer: D,
+        ) -> Result<T, D::Error> {
+            T::deserialize(deserializer)
+        }
+    }
+    impl<'de, T: Deserialize<'de>> Deserialize<'de> for Known<T> {
+        fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+            let value = Value(std::marker::PhantomData);
+            match deserializer.deserialize_newtype_struct(KNOWN, value) {
+                Err(error) if fell(&error).is_some() => Ok(Self(None)),
+                read => read.map(|value| Self(Some(value))),
+            }
+        }
+    }
+    let read = Vec::<Known<T>>::deserialize(deserializer)?;
+    Ok(read.into_iter().filter_map(|known| known.0).collect())
 }
 
 pub(crate) const FALLBACKS: [&str; 2] = ["Node", "Event"];
 pub(crate) const FELL: &str = "$view_wire::fell: ";
+pub(crate) const KNOWN: &str = "$view_wire::known";
 
 pub(crate) fn fell(error: &impl std::fmt::Display) -> Option<String> {
     error.to_string().strip_prefix(FELL).map(str::to_owned)
@@ -228,6 +288,111 @@ mod tests {
         for kind in [pair, Kind::Plain, Kind::One("a".into())] {
             assert_eq!(super::decode::<Kind>(&super::encode(&kind)).unwrap(), kind);
         }
+    }
+
+    #[derive(serde::Serialize, serde::Deserialize, PartialEq, Debug)]
+    enum Shade {
+        Light,
+        Dark,
+    }
+
+    #[derive(serde::Serialize, serde::Deserialize, PartialEq, Debug)]
+    struct Row {
+        name: String,
+        shade: Shade,
+    }
+
+    #[derive(serde::Serialize, serde::Deserialize, PartialEq, Debug)]
+    struct Page {
+        #[serde(deserialize_with = "super::kinds")]
+        rows: Vec<Row>,
+        #[serde(default)]
+        shade: Option<Shade>,
+        last: u8,
+    }
+
+    const LATER: u8 = 0x7f;
+
+    fn row(name: &str, shade: Shade) -> Row {
+        let name = name.into();
+        Row { name, shade }
+    }
+
+    fn page() -> (Page, Vec<u8>, Vec<usize>) {
+        let page = Page {
+            rows: vec![row("a", Shade::Light), row("b", Shade::Dark)],
+            shade: Some(Shade::Dark),
+            last: 9,
+        };
+        let bytes = super::encode(&page);
+        let row = |name, shade| [0x92, 0xa1, name, shade];
+        let written = [&[0x93, 0x92][..], &row(b'a', 0), &row(b'b', 1), &[1, 9]].concat();
+        assert_eq!(bytes, written);
+        (page, bytes, vec![5, 9, 10])
+    }
+
+    #[test]
+    fn a_variant_added_later_costs_the_element_or_the_field_it_is_in_and_no_more() {
+        let (_, bytes, shades) = page();
+        let read = |at: usize| {
+            let mut later = bytes.clone();
+            later[at] = LATER;
+            super::decode::<Page>(&later).unwrap()
+        };
+        let [first, second, own] = shades[..] else {
+            unreachable!()
+        };
+        assert_eq!(read(first).rows, [row("b", Shade::Dark)]);
+        assert_eq!(read(second).rows, [row("a", Shade::Light)]);
+        let without = read(own);
+        assert_eq!((without.shade, without.last), (None, 9));
+        assert_eq!(without.rows.len(), 2);
+    }
+
+    #[test]
+    fn a_value_unknown_whole_is_no_item_and_no_reply_and_broken_bytes_are_neither() {
+        let mut later = super::encode(&row("a", Shade::Light));
+        *later.last_mut().unwrap() = LATER;
+        assert_eq!(super::decode_item::<Row>(&later), Ok(None));
+        assert!(super::decode::<Row>(&later).is_err());
+        let known = super::encode(&row("a", Shade::Dark));
+        let read = super::decode_item::<Row>(&known).unwrap();
+        assert_eq!(read, Some(row("a", Shade::Dark)));
+        assert!(super::decode_item::<Row>(&known[..known.len() - 1]).is_err());
+    }
+
+    #[test]
+    fn a_request_holding_a_variant_added_later_is_refused_and_a_later_field_is_read_past() {
+        let (page, bytes, shades) = page();
+        for at in shades {
+            let mut later = bytes.clone();
+            later[at] = LATER;
+            assert!(super::decode_asked::<Page>(&later).is_err());
+        }
+        let mut longer = bytes;
+        longer[0] += 1;
+        longer.extend([0x92, 1, 2]);
+        assert_eq!(super::decode_asked::<Page>(&longer), Ok(page));
+    }
+
+    #[test]
+    fn bytes_cross_as_a_bin_however_they_are_declared() {
+        assert_eq!(super::encode(&vec![7u8, 200]), [0xc4, 2, 7, 200]);
+        assert_eq!(super::encode(&[200u8; 2]), [0xc4, 2, 200, 200]);
+        assert_eq!(super::encode(&Vec::<u8>::new()), [0x90]);
+        assert_eq!(super::encode(&(200u8, "a")), [0x92, 0xcc, 200, 0xa1, b'a']);
+        assert_eq!(super::encode(&vec![200u16]), [0x91, 0xcc, 200]);
+        for len in [0usize, 1, 255, 256, 70_000] {
+            let bytes: Vec<u8> = (0..len).map(|at| at as u8).collect();
+            let list = vec![bytes.clone(), Vec::new()];
+            assert_eq!(super::decode(&super::encode(&bytes)), Ok(bytes));
+            assert_eq!(super::decode(&super::encode(&list)), Ok(list));
+        }
+        let digest = [9u8; 32];
+        assert_eq!(super::decode(&super::encode(&digest)), Ok(digest));
+        let mixed = (200u8, 3u8, String::from("a"));
+        assert_eq!(super::decode(&super::encode(&mixed)), Ok(mixed));
+        assert!(super::decode::<[u8; 31]>(&super::encode(&digest)).is_err());
     }
 
     #[test]

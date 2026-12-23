@@ -5,6 +5,7 @@ use std::collections::BTreeSet;
 use view::methods::{SlotPane, SlotShowing, SlotUnread, SlotUnreadItem, SlotWindow, SlotWindows};
 
 use abi::BlobId;
+use abi::open::Open;
 use programs::Programs;
 use view::methods::{
     BlobManifest, CarriedView, Manifested, SlotRail, SlotRow, SlotShowingFrom, WatchSlotRail,
@@ -125,21 +126,22 @@ fn notified(program: &str, item: &str) -> Filed {
     }
 }
 
-fn worded(notice: attribution::Notice) -> attribution::Reply {
+fn in_words(notice: attribution::Notice, filed: bool) -> attribution::Reply {
     let object = &notice.change.source.object;
     let item = notified(&notice.change.source.program, object.id());
-    attribution::Reply::Worded(Some(Box::new(attribution::Worded {
-        words: Some(attribution::Words {
-            title: item.title.clone(),
-            body: notice.change.reason.said(),
-            link: None,
-            filed: Some(item),
-            leave: None,
-            waits: false,
-        }),
+    let words = attribution::Words {
+        title: item.title.clone(),
+        body: notice.change.reason.said(),
+        link: None,
+        filed: filed.then_some(item),
+        leave: None,
+        waits: false,
+    };
+    attribution::Reply::Told(Some(Open::from(attribution::Told {
+        words: Some(Open::from(words)),
         stands: true,
         ends: None,
-        notice,
+        notice: Open::from(notice),
     })))
 }
 
@@ -1463,16 +1465,11 @@ fn desk_starts_at_the_newest_notice_then_raises_a_row_for_each_notice_that_told_
                     .collect(),
                 next: None,
             }),
-            attribution::Query::Worded { seq } => {
+            attribution::Query::Told { seq } => {
                 let asked = answering.borrow();
                 let notice = asked.iter().find(|notice| notice.change.seq == seq);
-                match worded(notice.cloned().expect("a notice Desk read")) {
-                    attribution::Reply::Worded(Some(mut worded)) if seq == FILED_NOWHERE => {
-                        worded.words.as_mut().unwrap().filed = None;
-                        attribution::Reply::Worded(Some(worded))
-                    }
-                    worded => worded,
-                }
+                let filed = seq != FILED_NOWHERE;
+                in_words(notice.cloned().expect("a notice Desk read"), filed)
             }
             other => panic!("Desk asked attribution {other:?}"),
         })
@@ -1582,7 +1579,9 @@ fn desk_catching_up_raises_a_row_only_for_a_notice_that_still_stands() {
                 recipient: READER,
                 seqs,
             } => attribution::Reply::Standing(seqs.into_iter().filter(|seq| *seq == 4).collect()),
-            attribution::Query::Worded { seq } => worded(notice(seq, Strength::Alert, Kind::Added)),
+            attribution::Query::Told { seq } => {
+                in_words(notice(seq, Strength::Alert, Kind::Added), true)
+            }
             other => panic!("Desk asked attribution {other:?}"),
         })
     });
@@ -4649,10 +4648,10 @@ fn pressing_tidy_opens_nothing_and_its_quickchat_raises_no_desk_row_while_tidy_h
                     .collect(),
                 next: None,
             }),
-            attribution::Query::Worded { seq } => {
+            attribution::Query::Told { seq } => {
                 let asked = answering.borrow();
                 let notice = asked.iter().find(|notice| notice.change.seq == seq);
-                worded(notice.cloned().expect("a notice Desk read"))
+                in_words(notice.cloned().expect("a notice Desk read"), true)
             }
             other => panic!("Desk asked attribution {other:?}"),
         })

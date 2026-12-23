@@ -1,4 +1,5 @@
 //! The home network's sealed registrations. The frame owns the device identity, and identity owns its current membership.
+use abi::open::Open;
 use identity_contract::{Query as Identity, Reply as Answer};
 pub use push_contract::devices::*;
 pub use push_contract::{Enrollment, Holder, Registration, Sealed};
@@ -37,7 +38,11 @@ fn signing(ctx: &ExecCtx) -> Result<(AccountNumber, Vec<u8>), Error> {
     }
 }
 
-pub(crate) fn enroll(ctx: &ExecCtx, sender: Key, sealed: Sealed<Enrollment>) -> Result<(), Error> {
+pub(crate) fn enroll(
+    ctx: &ExecCtx,
+    sender: Key,
+    sealed: Sealed<Open<Enrollment>>,
+) -> Result<(), Error> {
     let sealed = sealed.bytes;
     let device = signing(ctx)?;
     if ROUTED.get(ctx)?.map(|route| route.key) != Some(sender) {

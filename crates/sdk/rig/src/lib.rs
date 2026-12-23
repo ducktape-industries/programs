@@ -566,19 +566,19 @@ impl Network {
         match kind {
             "program.query" => {
                 let call: methods::Call =
-                    methods::decode(payload).map_err(|error| malformed(&error))?;
+                    view::wire::decode_asked(payload).map_err(|error| malformed(&error))?;
                 let origin = Origin::Signed(signer);
                 (self.0.borrow().chain).query_bytes_as(origin, &call.target, &call.body)
             }
             "op.submit" => {
                 let call: methods::Call =
-                    methods::decode(payload).map_err(|error| malformed(&error))?;
+                    view::wire::decode_asked(payload).map_err(|error| malformed(&error))?;
                 let receipt = self.run(Origin::Signed(signer), call.target, call.body);
                 let state = self.0.borrow();
                 let tx = state.blocks.last().and_then(|block| block.txs.last());
                 let tx = tx.expect("the block just landed holds its tx");
                 let (frame, until) = (tx.hash, tx.anchor.height + ANCHOR_WINDOW);
-                Ok(methods::encode(&match receipt.outcome {
+                Ok(view::wire::encode(&match receipt.outcome {
                     methods::Outcome::Applied { output } => methods::Submitted::Applied {
                         frame,
                         until,
@@ -591,7 +591,7 @@ impl Network {
                     },
                 }))
             }
-            "chain.status" => Ok(methods::encode(&self.status())),
+            "chain.status" => Ok(view::wire::encode(&self.status())),
             "chain.network" => {
                 let members = match self.query(valset::PROGRAM, &valset::Query::Members)? {
                     valset::Reply::Members(members) => members,
@@ -604,7 +604,7 @@ impl Network {
                     }
                 };
                 let height = self.height();
-                Ok(methods::encode(&methods::NetworkStatus {
+                Ok(view::wire::encode(&methods::NetworkStatus {
                     height,
                     members: members
                         .into_iter()
@@ -617,7 +617,7 @@ impl Network {
             }
             "chain.blocks" => {
                 let page: methods::BlockPage =
-                    methods::decode(payload).map_err(|error| malformed(&error))?;
+                    view::wire::decode_asked(payload).map_err(|error| malformed(&error))?;
                 let state = self.0.borrow();
                 let before = page.before.unwrap_or(u64::MAX);
                 let blocks = state
@@ -629,42 +629,44 @@ impl Network {
                     .map(|block| listed(block, page.most))
                     .collect();
                 let listed_from = state.blocks.first().map(|block| block.height);
-                Ok(methods::encode(&methods::BlockList {
+                Ok(view::wire::encode(&methods::BlockList {
                     blocks,
                     listed_from,
                 }))
             }
             "chain.facts" => {
                 let ask: methods::FactsAsk =
-                    methods::decode(payload).map_err(|error| malformed(&error))?;
+                    view::wire::decode_asked(payload).map_err(|error| malformed(&error))?;
                 let state = self.0.borrow();
-                Ok(methods::encode(&view::ranges::facts_page(
+                Ok(view::wire::encode(&view::ranges::facts_page(
                     &state.blocks,
                     &ask,
                 )))
             }
             "chain.txs" => {
                 let range: methods::TxRange =
-                    methods::decode(payload).map_err(|error| malformed(&error))?;
+                    view::wire::decode_asked(payload).map_err(|error| malformed(&error))?;
                 let state = self.0.borrow();
-                Ok(methods::encode(&view::ranges::tx_page(
+                Ok(view::wire::encode(&view::ranges::tx_page(
                     &state.blocks,
                     &range,
                 )))
             }
             "chain.block" => {
                 let ask: methods::BlockAsk =
-                    methods::decode(payload).map_err(|error| malformed(&error))?;
+                    view::wire::decode_asked(payload).map_err(|error| malformed(&error))?;
                 let state = self.0.borrow();
                 let block = state.blocks.iter().find(|block| match &ask.by {
                     methods::BlockRef::Height(height) => block.height == *height,
                     methods::BlockRef::Id(id) => block.id == *id,
                 });
-                Ok(methods::encode(&block.map(|block| listed(block, ask.most))))
+                Ok(view::wire::encode(
+                    &block.map(|block| listed(block, ask.most)),
+                ))
             }
             "chain.tx" => {
                 let ask: methods::TxAsk =
-                    methods::decode(payload).map_err(|error| malformed(&error))?;
+                    view::wire::decode_asked(payload).map_err(|error| malformed(&error))?;
                 let state = self.0.borrow();
                 let found = state.blocks.iter().find_map(|block| {
                     let position = match &ask.tx {
@@ -683,11 +685,11 @@ impl Network {
                         tx: capped(tx, ask.most),
                     })
                 });
-                Ok(methods::encode(&found))
+                Ok(view::wire::encode(&found))
             }
             "file.pick" => {
                 let ask: methods::Pick =
-                    methods::decode(payload).map_err(|error| malformed(&error))?;
+                    view::wire::decode_asked(payload).map_err(|error| malformed(&error))?;
                 let mut state = self.0.borrow_mut();
                 let most = if ask.multiple { usize::MAX } else { 1 };
                 let files: Vec<_> = state.device.iter().take(most).cloned().collect();
@@ -704,31 +706,31 @@ impl Network {
                         file,
                     })
                     .collect();
-                Ok(methods::encode(&picked))
+                Ok(view::wire::encode(&picked))
             }
             "file.read" => {
                 let ask: methods::ReadFile =
-                    methods::decode(payload).map_err(|error| malformed(&error))?;
+                    view::wire::decode_asked(payload).map_err(|error| malformed(&error))?;
                 let bytes = self.picked(ask.file, ask.offset, ask.len).ok_or_else(|| {
                     Error::new(
                         methods::refusal::MALFORMED_REQUEST,
                         "no file the view holds holds that range",
                     )
                 })?;
-                Ok(methods::encode(&bytes))
+                Ok(view::wire::encode(&bytes))
             }
             "file.release" => {
                 let handles: Vec<u64> =
-                    methods::decode(payload).map_err(|error| malformed(&error))?;
+                    view::wire::decode_asked(payload).map_err(|error| malformed(&error))?;
                 let mut state = self.0.borrow_mut();
                 state.pick.retain(|(handle, _)| !handles.contains(handle));
-                Ok(methods::encode(&()))
+                Ok(view::wire::encode(&()))
             }
             "op.put" => {
                 let malformed =
                     |sentence: &str| Error::new(methods::refusal::MALFORMED_REQUEST, sentence);
                 let ask: methods::PutBlobs =
-                    methods::decode(payload).map_err(|error| malformed(&error))?;
+                    view::wire::decode_asked(payload).map_err(|error| malformed(&error))?;
                 if ask.blobs.is_empty() {
                     return Err(malformed("an op.put names at least one blob"));
                 }
@@ -749,13 +751,13 @@ impl Network {
                     };
                     ids.push(digest);
                 }
-                Ok(methods::encode(&methods::Putting::Held(ids)))
+                Ok(view::wire::encode(&methods::Putting::Held(ids)))
             }
             "blob.get" => {
                 let body = self
                     .blob(&blob_id(payload)?)
                     .map(|framed| unframe(&framed).unwrap_or_default().to_vec());
-                Ok(methods::encode(&body))
+                Ok(view::wire::encode(&body))
             }
             "blob.manifest" => {
                 use view_wire::manifest::{MANIFEST_SECTION, Manifest};
@@ -773,22 +775,22 @@ impl Network {
                         view,
                     }
                 });
-                Ok(methods::encode(&blob))
+                Ok(view::wire::encode(&blob))
             }
             "invite.create" => {
                 let invite: methods::CreateInvite =
-                    methods::decode(payload).map_err(|error| malformed(&error))?;
+                    view::wire::decode_asked(payload).map_err(|error| malformed(&error))?;
                 if invite.ttl_days == 0 {
                     return Err(malformed("ttl_days must be a positive integer"));
                 }
                 let mut state = self.0.borrow_mut();
                 state.invites += 1;
-                Ok(methods::encode(&methods::Invite {
+                Ok(view::wire::encode(&methods::Invite {
                     invite: format!("live-invite-{}", state.invites),
                     notes: Vec::new(),
                 }))
             }
-            "program.describe" => Ok(methods::encode(&None::<methods::Description>)),
+            "program.describe" => Ok(view::wire::encode(&None::<methods::Description>)),
             other => Err(Error::new(
                 methods::refusal::UNKNOWN_REQUEST,
                 format!("the fake node does not answer `{other}`"),
@@ -958,7 +960,7 @@ impl Network {
                 height: change.height,
                 keys: change.writes.into_iter().map(|(key, _)| key).collect(),
             });
-            let item = methods::encode(&item);
+            let item = view::wire::encode(&item);
             for host in &hosts {
                 host.send_raw("program.changes", Some(&program), item.clone());
             }
@@ -1120,7 +1122,7 @@ fn capped(tx: &methods::Tx, most: u32) -> methods::Tx {
 
 fn target_of(kind: &str, payload: &[u8]) -> Option<String> {
     match kind {
-        "program.query" | "op.submit" => methods::decode::<methods::Call>(payload)
+        "program.query" | "op.submit" => view::wire::decode_asked::<methods::Call>(payload)
             .ok()
             .map(|call| call.target),
         _ => None,
@@ -1129,7 +1131,7 @@ fn target_of(kind: &str, payload: &[u8]) -> Option<String> {
 
 fn blob_id(payload: &[u8]) -> Result<abi::BlobId, Error> {
     let malformed = |error: &str| view::host::malformed(error.to_owned());
-    let id: String = methods::decode(payload).map_err(|error| malformed(&error))?;
+    let id: String = view::wire::decode_asked(payload).map_err(|error| malformed(&error))?;
     let (kind, hex) = id
         .split_once(':')
         .ok_or_else(|| malformed("id is `sha256:<hex>` or `sha1:<hex>`"))?;

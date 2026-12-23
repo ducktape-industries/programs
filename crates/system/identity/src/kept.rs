@@ -11,8 +11,8 @@ use crate::rules::{
 };
 use ::program::schema::{Table, joined};
 use identity_contract::tables::{
-    ACCOUNT_MLS_KEYS, ACCOUNTS, ANSWERS, DEPARTED, DEVICE_GROUP_CHAINS, DEVICE_GROUP_GENERATIONS,
-    DEVICE_OFFERS, DEVICES, HOMES, INVITES, OF_KEY,
+    ACCOUNT_MLS_KEYS, ACCOUNTS, ANSWERS, CROSSINGS, DEPARTED, DEVICE_GROUP_CHAINS,
+    DEVICE_GROUP_GENERATIONS, DEVICE_OFFERS, DEVICES, INVITES, OF_KEY,
 };
 
 pub(crate) const TABLES: &[Table] =
@@ -21,7 +21,7 @@ pub(crate) const TABLES: &[Table] =
 const OWN: &[Table] = &[
     ACCOUNTS.table(),
     ANSWERS.table(),
-    HOMES.table(),
+    CROSSINGS.table(),
     DEPARTED.table(),
     DEVICE_GROUP_GENERATIONS.table(),
     DEVICE_GROUP_CHAINS.table(),

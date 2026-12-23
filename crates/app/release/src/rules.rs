@@ -1262,15 +1262,14 @@ fn move_to(
     arrived.state = state;
     arrived.revision += 1;
     ARRIVALS.put(ctx, &arrived.n, arrived);
-    let strength = strength(&arrived.state);
-    let told = ring.filter(|_| strength.is_some());
-    let relations = told
+    let relations = ring
+        .zip(reads(arrived))
         .into_iter()
-        .map(|recipient| Noted {
+        .map(|(recipient, (title, body))| Noted {
             recipient,
             reason: Reason::Result,
-            detail: format!("{} {:?}", arrived.released.what.subject(), arrived.state).into_bytes(),
-            strength,
+            detail: format!("{title}. {body}").into_bytes(),
+            strength: strength(&arrived.state),
         })
         .collect();
     let report = Report {
@@ -1298,9 +1297,19 @@ pub(crate) fn words(ctx: &QueryCtx, change: &Told) -> Result<Option<Words>, Erro
     let Some(n) = named.filter(|_| object.kind() == OBJECT) else {
         return Ok(None);
     };
-    let Some(arrived) = ARRIVALS.get(ctx, &n)? else {
-        return Ok(None);
-    };
+    let arrived = ARRIVALS.get(ctx, &n)?;
+    let reads = arrived.as_ref().and_then(reads);
+    Ok(reads.map(|(title, body)| Words {
+        title,
+        body,
+        link: None,
+        filed: None,
+        leave: None,
+        waits: false,
+    }))
+}
+
+fn reads(arrived: &Arrival) -> Option<(String, String)> {
     let what = match &arrived.released.what {
         What::Program { name, .. } => name.clone(),
         What::View { name, .. } => format!("{name}'s view"),
@@ -1316,16 +1325,9 @@ pub(crate) fn words(ctx: &QueryCtx, change: &Told) -> Result<Option<Words>, Erro
         State::SetRefused { why } => format!("It could not be applied: {why}"),
         State::NotLanded { why } => format!("It was scheduled and did not land: {why}"),
         State::Failed { why } => format!("It could not be fetched: {why}"),
-        State::Requesting | State::Held | State::Withdrawn | State::Superseded => return Ok(None),
+        State::Requesting | State::Held | State::Withdrawn | State::Superseded => return None,
     };
-    Ok(Some(Words {
-        title: format!("A new release of {what}"),
-        body: waits,
-        link: None,
-        filed: None,
-        leave: None,
-        waits: false,
-    }))
+    Some((format!("A new release of {what}"), waits))
 }
 
 pub(crate) fn published(

@@ -4,7 +4,23 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 fn details(touch: bool, owner: u64) -> (TestAppContext, Entity<Chat>, Rc<RefCell<ChannelInfo>>) {
-    let mut cx = TestAppContext::new();
+    details_in(TestAppContext::new(), touch, owner)
+}
+
+fn details_after(
+    quit: &TestAppContext,
+    touch: bool,
+) -> (TestAppContext, Entity<Chat>, Rc<RefCell<ChannelInfo>>) {
+    let cx = TestAppContext::new();
+    cx.host().share_store(&quit.host());
+    details_in(cx, touch, 7)
+}
+
+fn details_in(
+    mut cx: TestAppContext,
+    touch: bool,
+    owner: u64,
+) -> (TestAppContext, Entity<Chat>, Rc<RefCell<ChannelInfo>>) {
     configure(&mut cx);
     let mut info = channel("general", "General", 3);
     info.channel.owner = Principal::Account(owner);
@@ -125,6 +141,52 @@ fn a_refused_save_keeps_the_draft_and_says_why() {
         assert!(cx.has_text("That didn’t go through: Not permitted"));
         assert!(cx.has_text("Keep this draft"));
     }
+}
+
+#[test]
+fn a_rooms_unsaved_text_outlives_its_details_and_the_app_until_it_is_saved() {
+    let written = "Answer in Korean.";
+    for touch in [false, true] {
+        let (mut cx, _view, _held) = details(touch, 7);
+        cx.simulate_input("chat-details-rules", written);
+        cx.run_until_parked();
+        if !touch {
+            cx.simulate_click("chat-room-details");
+            cx.run_until_parked();
+            assert!(!cx.has_text(written));
+            cx.simulate_click("chat-room-details");
+            cx.run_until_parked();
+            assert!(cx.has_text(written));
+        }
+
+        let (mut later, _view, held) = details_after(&cx, touch);
+        assert!(later.has_text(written));
+        later.simulate_click("chat-details-set-rules");
+        later.run_until_parked();
+        assert_eq!(
+            held.borrow().meta.get("rules").map(String::as_str),
+            Some(written)
+        );
+
+        let (last, _view, _held) = details_after(&later, touch);
+        assert!(!last.has_text(written));
+    }
+}
+
+#[test]
+fn a_rooms_text_an_older_view_left_outlives_the_pane_it_was_opened_in_once() {
+    let written = "Answer in Korean.";
+    let (mut older, _view, _held) = details(false, 7);
+    older.simulate_input("chat-details-rules", written);
+    older.run_until_parked();
+    let left = older.snapshot().unwrap();
+    let mut once = TestAppContext::new();
+    configure(&mut once);
+    once.restore_dressed::<Chat>(&left, |chat| chat.unsaved = Default::default())
+        .unwrap();
+    once.run_until_parked();
+    let (cx, _view, _held) = details_after(&once, false);
+    assert!(cx.has_text(written));
 }
 
 #[test]

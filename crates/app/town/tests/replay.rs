@@ -222,14 +222,11 @@ fn malformed_or_wrong_watermark_fails_before_motion_write() {
     let valid = source.query(env(98)).get(replay::key(98, A)).unwrap();
     let mut unknown = valid.clone();
     unknown[0] = 9;
-    let mut trailing = valid.clone();
-    trailing.push(0);
     for bytes in [
         vec![],
         vec![255],
         valid[..valid.len() - 1].to_vec(),
         unknown,
-        trailing,
     ] {
         let h = host();
         h.exec(env(98)).set(replay::key(98, A), bytes);
@@ -250,6 +247,21 @@ fn malformed_or_wrong_watermark_fails_before_motion_write() {
             program::code::CORRUPT
         );
     }
+}
+
+#[test]
+fn a_watermark_with_a_field_added_later_still_holds_its_sequence() {
+    let h = host();
+    run(&h, 98, 1, sent(A, 0, Intent::STOP)).unwrap();
+    let row = h.query(env(98)).get(replay::key(98, A)).unwrap();
+    let grown = [&row[..], b"a field added later"].concat();
+    h.exec(env(98)).set(replay::key(98, A), grown);
+    assert_eq!(
+        run(&h, 98, 2, sent(A, 0, right())).unwrap_err().code,
+        program::code::STALE
+    );
+    run(&h, 98, 2, sent(A, 1, right())).unwrap();
+    assert_eq!(seq(&h, 98, A), Some(1));
 }
 
 #[test]

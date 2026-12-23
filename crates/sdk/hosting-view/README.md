@@ -25,6 +25,9 @@ An app whose grants hold the shell (workspace) is never started from here, whate
 node takes: a slot placed by the vote answers every caller, and one that runs any command would hand
 the computer to everyone. The section says so in place of the button; stopping it stays.
 
+An app that asks for a grant halo learned after this page was built is listed with the grants the page
+can name, and is neither allowed nor run from here: nobody can agree to what is not said to them.
+
 A node that does not take a grant the app needs gets no button: the section names what it does not
 take, which its owner's `Allow` changes.
 
@@ -36,6 +39,8 @@ founded without the row gets it whole, one whose row is from before the code nee
 grant, and one voted while the other still waited is sent on the next try. A halo older than
 `Optional` keeps no such grants, so none is missing there. apps-view sends the votes before the
 change that adds an app and in the frame of an update, and asks the same of the code that runs
-already, since no Set completes a row. A view that shows what a running program's
-grants let a person do reads `row` (what halo keeps, and what the code states and halo lacks) and
+already, since no Set completes a row. `Row::votes` is what a view may send of them: all, or none
+where one grant among them is unknown to the build, for which `Row::unnamed` gives the words. A view
+that shows what a running program's grants let a person do reads `row` (what halo keeps, and what
+the code states and halo lacks) and
 votes the missing part from there, as Nodes does for egress's `http`.

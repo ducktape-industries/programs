@@ -4,6 +4,7 @@ mod discussed;
 mod examples;
 
 pub use ::program::AccountNumber;
+use abi::open::Open;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use discussed::{TASK, resource};
 pub use store::{PageRequest, PageResponse};
@@ -34,6 +35,16 @@ impl Status {
 
     pub fn tag(self) -> u8 {
         abi::encode(&self)[0]
+    }
+
+    pub fn word(self) -> &'static str {
+        match self {
+            Status::Todo => "todo",
+            Status::Active => "active",
+            Status::Waiting => "waiting",
+            Status::Done => "done",
+            Status::Cancelled => "cancelled",
+        }
     }
 }
 
@@ -169,13 +180,12 @@ pub enum WaitState {
     Unwoken,
 }
 
-/// What a ranker reads of a task, in rank's item shape: its number, title, status, and its NOW as the note.
+/// A task as one of many to choose from: its number, its title with its status, and its NOW.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct TaskLine {
-    pub id: TaskId,
-    pub title: String,
-    pub status: Status,
-    pub note: String,
+pub struct Candidate {
+    pub key: String,
+    pub name: String,
+    pub text: String,
 }
 
 #[derive(
@@ -289,6 +299,8 @@ pub enum Op {
     ::program::Described,
 )]
 #[ask(Contract)]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
 pub enum Query {
     #[ask(Reply::Task(Option<TaskRow>))]
     #[tool_query(description = "One task by number; null for none.", example = crate::examples::task)]
@@ -305,12 +317,9 @@ pub enum Query {
     #[ask(Reply::Tasks(PageResponse<TaskRow>))]
     #[tool_query(description = "The river: a page of every task, newest first, each with when it was opened and finished.", example = crate::examples::river)]
     River { page: PageRequest },
-    #[ask(Reply::Lines(PageResponse<TaskLine>))]
-    #[tool_query(description = "What a ranker reads of each task, a page at a time by number, in rank's item shape: id, title, status, and the NOW as note.", example = crate::examples::lines)]
-    Lines { page: PageRequest },
     #[ask(Reply::LinkPreviews(::store::labels::Labels))]
     #[tool_query(description = "Labels of task links, a page at a time: a link [n] reads as task n's title; null for a task that does not exist. An omitted limit returns one reference.", example = crate::examples::link_previews)]
-    LinkPreviews(::store::labels::LinkPreviews),
+    LinkPreviews(::store::labels::LinkPreviews) = 6,
     #[ask(Reply::Discussable(Option<conversations_contract::Access>))]
     #[tool_query(description = "For conversations: a task's access, open to anyone and closed to posts once it is finished; none where there is no such task. A task kept in a Personal Workspace is open to its keeper alone, and answers none to any reader but its keeper, conversations and the chain.", example = crate::examples::discussable)]
     Discussable { kind: String, id: String },
@@ -394,16 +403,23 @@ pub enum Query {
         account: AccountNumber,
         page: PageRequest,
     },
+    #[ask(Reply::Candidates(PageResponse<Open<Candidate>>))]
+    #[tool_query(description = "The tasks as a ranker takes them, a page at a time by number, those whose status skip names left out: key is the number, name the title with the status, and text the NOW. A page may hold few tasks or none and still have next.", example = crate::examples::candidates)]
+    Candidates {
+        skip: Option<Vec<Status>>,
+        page: PageRequest,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
 pub enum Reply {
     Task(Option<TaskRow>),
     Tasks(PageResponse<TaskRow>),
     Links(PageResponse<String>),
     Steps(PageResponse<Step>),
-    Lines(PageResponse<TaskLine>),
-    LinkPreviews(::store::labels::Labels),
+    LinkPreviews(::store::labels::Labels) = 5,
     Discussable(Option<conversations_contract::Access>),
     Label(Option<conversations_contract::Label>),
     Brief(Option<BriefRow>),
@@ -418,6 +434,7 @@ pub enum Reply {
     LinkStandings(::store::standings::Standings),
     Link(Option<conversations_contract::Linked>),
     Waits(PageResponse<(TaskId, Wait)>),
+    Candidates(PageResponse<Open<Candidate>>),
 }
 
 #[test]
@@ -463,7 +480,7 @@ fn query_and_reply_variants_only_append() {
             "Links",
             "Steps",
             "River",
-            "Lines",
+            "-",
             "LinkPreviews",
             "Discussable",
             "Label",
@@ -484,7 +501,8 @@ fn query_and_reply_variants_only_append() {
             "LinkStandings",
             "Link",
             "Waits",
-            "AwaitedBy"
+            "AwaitedBy",
+            "Candidates"
         ]
     );
     assert_eq!(
@@ -494,7 +512,7 @@ fn query_and_reply_variants_only_append() {
             "Tasks",
             "Links",
             "Steps",
-            "Lines",
+            "-",
             "LinkPreviews",
             "Discussable",
             "Label",
@@ -509,7 +527,8 @@ fn query_and_reply_variants_only_append() {
             "MayPost",
             "LinkStandings",
             "Link",
-            "Waits"
+            "Waits",
+            "Candidates"
         ]
     );
 }

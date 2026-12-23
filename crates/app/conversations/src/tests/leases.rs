@@ -8,6 +8,7 @@ use proptest::prelude::*;
 use proptest::test_runner::{Config, TestCaseError, TestRng, TestRunner};
 
 use super::*;
+use crate::refused::ASKED;
 use crate::state::{LEASES, PLACE_WATCHERS};
 use crate::{Holder, Holding, PlaceEvent};
 
@@ -586,7 +587,7 @@ fn plain(steps: &[Step]) -> Talk {
 }
 
 fn kept(chat: &Talk) -> BTreeMap<Vec<u8>, Vec<u8>> {
-    let held = [LEASES.key(&()), PLACE_WATCHERS.key(&())];
+    let held = [LEASES.key(&()), PLACE_WATCHERS.key(&()), ASKED.key(&())];
     let state = chat.store.borrow().state.clone();
     let others = state.into_iter();
     (others.filter(|(key, _)| !held.iter().any(|prefix| key.starts_with(prefix)))).collect()

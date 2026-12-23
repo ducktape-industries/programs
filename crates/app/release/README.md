@@ -127,7 +127,8 @@ stateDiagram-v2
   notifications role, as object `arrival/<n>`: `Announced`, `Failed`, `SetRefused`, `NotLanded`,
   `Review` and `ReadyToSet` alert, and `Scheduled` and `Landed` are present. None rings: nobody is waiting on the other end.
   `Words { change }` words each for the role by where the arrival stands now; it opens nothing, since
-  release shows its arrivals nowhere itself.
+  release shows its arrivals nowhere itself. The report's detail is the same words, as an agent hears
+  them.
 - Each state is reported before release sends the message whose answer moves the arrival on (a
   `Request`, a `ScheduleOverIn`), since that answer runs before anything release emits after the
   message and attribution refuses a revision no later than the last it took.

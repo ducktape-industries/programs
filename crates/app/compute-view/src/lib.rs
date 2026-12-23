@@ -3,7 +3,6 @@
 use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 use view::Task;
 use view::prelude::*;
 
@@ -98,43 +97,29 @@ pub struct What {
     pub unread: Option<String>,
 }
 
-pub fn what_of(body: &[u8]) -> What {
-    let body: Value = match serde_json::from_slice(body) {
-        Ok(body) => body,
-        Err(error) => {
-            return What {
-                unread: Some(error.to_string()),
-                ..What::default()
-            };
-        }
-    };
-    let words = |value: &Value| -> Vec<String> {
-        value
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(|word| word.as_str().map(str::to_owned))
-            .collect()
-    };
-    let text = |value: &Value| value.as_str().map(str::to_owned);
-    What {
-        label: text(&body["label"]),
-        toolchain: text(&body["toolchain"]),
-        command: words(&body["command"]),
-        inputs: (body["inputs"].as_array().into_iter().flatten())
-            .filter_map(|input| text(&input["path"]))
-            .collect(),
-        env: (body["env"].as_object().into_iter().flatten())
-            .map(|(name, _)| name.clone())
-            .collect(),
-        kept: text(&body["keep"]["to"]),
-        unread: None,
+pub fn what_of(run: compute_contract::Run) -> What {
+    let kept = Some(run.keep);
+    match compute_contract::Body::read(&run.body) {
+        Ok(body) => What {
+            label: body.label,
+            toolchain: body.toolchain,
+            command: body.command,
+            inputs: body.inputs.into_iter().map(|input| input.path).collect(),
+            env: body.env.into_keys().collect(),
+            kept,
+            unread: None,
+        },
+        Err(why) => What {
+            kept,
+            unread: Some(why),
+            ..What::default()
+        },
     }
 }
 
 pub fn run_of(id: u64, requester: String, ask: &[u8], placed: Placed, since: u64) -> Run {
     let (account, what) = match abi::decode::<compute_contract::Run>(ask) {
-        Ok(run) => (Some(run.account), what_of(&run.body)),
+        Ok(run) => (Some(run.account), what_of(run)),
         Err(fault) => {
             let what = What {
                 unread: Some(fault.sentence),

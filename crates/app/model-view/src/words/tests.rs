@@ -46,7 +46,7 @@ fn seen(name: &str, used: u64, revision: u64) -> Observation {
 
 #[test]
 fn an_account_is_called_what_its_registrant_named_it_and_says_who_added_it_by_name() {
-    let mut held = Told::of(status(State::Ready), None);
+    let mut held = Told::of(status(State::Ready), None, None);
     let names = BTreeMap::from([(18, "eddy".to_owned())]);
     assert_eq!(title(&held), "claude-18-1");
     assert_eq!(key_name(&held), None);
@@ -126,14 +126,32 @@ fn a_reading_says_when_it_was_read_and_whether_the_account_was_used_since() {
 }
 
 #[test]
+fn an_account_whose_last_call_was_not_sent_says_when_and_why_unless_it_is_limited() {
+    let mut held = status(State::Ready);
+    let last = Unreached {
+        provider: "anthropic".into(),
+        name: "work".into(),
+        at: NOON - HOUR,
+        why: "the sign-in server did not answer".into(),
+    };
+    let unsent = standing(&held, None, Some(&last));
+    assert_eq!((unsent.word, unsent.tone), ("Not reached", Tone::Warning));
+    let at = when(NOON - HOUR, NOON);
+    let note = format!("A call at {at} was not sent: the sign-in server did not answer");
+    assert_eq!(unsent.note, Some(note));
+    held.restricted_until = Some(NOON + HOUR);
+    assert_eq!(standing(&held, None, Some(&last)).word, "Limited");
+}
+
+#[test]
 fn a_standing_is_one_short_word_and_a_limits_end_is_said_once() {
     let words = ["Ready", "Limited", "Waiting", "Signed out", "Not running"];
     let mut held = status(State::Ready);
-    let ready = standing(&held, None);
+    let ready = standing(&held, None, None);
     assert_eq!((ready.word, ready.tone), ("Ready", Tone::Good));
     held.restricted_until = Some(NOON + HOUR);
     held.refusal_until = Some(NOON + HOUR);
-    let limited = standing(&held, None);
+    let limited = standing(&held, None, None);
     assert_eq!((limited.word, limited.tone), ("Limited", Tone::Warning));
     let until = format!("Until {}", when(NOON + HOUR, NOON));
     assert_eq!(limited.note, Some(until.clone()));
@@ -141,21 +159,21 @@ fn a_standing_is_one_short_word_and_a_limits_end_is_said_once() {
         item: Some("seven_day".into()),
         said: "the model answered 429, rate_limit_error: limited".into(),
     };
-    let named = standing(&held, Some(&hit)).note;
+    let named = standing(&held, Some(&hit), None).note;
     assert_eq!(named, Some(format!("7 days limit reached · {until}")));
     held.observations.periods = vec![seen("seven_day", FULL, 3)];
-    assert_eq!(standing(&held, None).note, None);
-    let on_its_bar = standing(&held, Some(&hit)).note;
+    assert_eq!(standing(&held, None, None).note, None);
+    let on_its_bar = standing(&held, Some(&hit), None).note;
     assert_eq!(on_its_bar.as_deref(), Some("7 days limit reached"));
     held.restricted_until = Some(u64::MAX);
-    assert_eq!(standing(&held, None).word, "Limited");
-    assert!(standing(&held, None).note.is_some());
+    assert_eq!(standing(&held, None, None).word, "Limited");
+    assert!(standing(&held, None, None).note.is_some());
     let revoked = "the model answered 401, authentication_error";
-    let lapsed = standing(&status(State::Lapsed(revoked.into())), None);
+    let lapsed = standing(&status(State::Lapsed(revoked.into())), None, None);
     assert_eq!(lapsed.word, "Signed out");
     assert!(!lapsed.note.unwrap_or_default().contains("401"));
-    let failed = standing(&status(State::Failed("no slot".into())), None);
-    let waiting = standing(&status(State::Waiting), None);
+    let failed = standing(&status(State::Failed("no slot".into())), None, None);
+    let waiting = standing(&status(State::Waiting), None, None);
     for word in [lapsed.word, failed.word, waiting.word, limited.word] {
         assert!(words.contains(&word), "{word}");
     }

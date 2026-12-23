@@ -33,11 +33,6 @@ impl Program for WorkspaceHalo {
     }
 }
 
-pub(crate) enum Outcome {
-    Whole(Whole),
-    Shown(desktop::Shown),
-}
-
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Left {
     Held(Started),
@@ -59,32 +54,50 @@ pub(crate) fn resumes(tool: &Tool) -> Option<bool> {
     }
 }
 
-async fn routed(
-    ctx: &Ctx,
-    shell: &Shell,
+struct Called {
+    agent: u64,
+    shell: Shell,
     tool: Tool,
     bound: Vec<u8>,
+}
+
+async fn routed(
+    ctx: &Ctx,
+    called: Called,
     kept: runs::Kept,
-) -> Result<Outcome, Refused> {
-    let whole = match tool {
+    answering: Answering,
+) -> Result<(), Error> {
+    let Called {
+        agent,
+        shell,
+        tool,
+        bound,
+    } = called;
+    let shell = &shell;
+    let answered = match tool {
         Tool::Bash {
             command,
             background,
-        } => return runs::bash(ctx, shell, kept, &command, background).await,
-        Tool::Stop { id } => runs::stop(ctx, shell, id).await?,
+        } => {
+            return match runs::bash(ctx, shell, kept, &command, background).await {
+                Ok(command) => waited(ctx, shell, &command, background, answering).await,
+                Err(refused) => answering.whole(ctx, &Whole::refused(&refused)).await,
+            };
+        }
+        Tool::Stop { id } => runs::stop(ctx, &kept.node, id, agent).await,
         Tool::Read {
             path,
             offset,
             limit,
             pages,
-        } => files::read(ctx, shell, path, offset, limit, pages).await?,
-        Tool::Write { path, content } => files::write(ctx, shell, path, content).await?,
+        } => files::read(ctx, shell, path, offset, limit, pages).await,
+        Tool::Write { path, content } => files::write(ctx, shell, path, content).await,
         Tool::Edit {
             path,
             old,
             new,
             all,
-        } => files::edit(ctx, shell, path, &old, &new, all.unwrap_or(false)).await?,
+        } => files::edit(ctx, shell, path, &old, &new, all.unwrap_or(false)).await,
         Tool::Grep {
             pattern,
             path,
@@ -107,33 +120,59 @@ async fn routed(
                 context,
                 multiline: multiline.unwrap_or(false),
             };
-            search::grep(ctx, shell, asked).await?
+            search::grep(ctx, shell, asked).await
         }
-        Tool::Glob { pattern, path } => search::glob(ctx, shell, pattern, path).await?,
+        Tool::Glob { pattern, path } => search::glob(ctx, shell, pattern, path).await,
         Tool::Screenshot { longest } => {
-            return Ok(Outcome::Shown(
-                desktop::screenshot(ctx, longest, bound).await?,
-            ));
+            return match desktop::screenshot(ctx, longest, bound).await {
+                Ok(shown) => {
+                    let answered = answering.whole(ctx, &shown.whole).await;
+                    let released = desktop::let_go(ctx, shown.bundle).await;
+                    answered.and(released)
+                }
+                Err(refused) => answering.whole(ctx, &Whole::refused(&refused)).await,
+            };
         }
         tool @ (Tool::Move { .. }
         | Tool::Click { .. }
         | Tool::Drag { .. }
         | Tool::Scroll { .. }
         | Tool::Type { .. }
-        | Tool::Key { .. }) => desktop::input(ctx, tool).await?,
+        | Tool::Key { .. }) => desktop::input(ctx, tool).await,
     };
-    Ok(Outcome::Whole(whole))
+    let whole = answered.unwrap_or_else(|refused| Whole::refused(&refused));
+    answering.whole(ctx, &whole).await
 }
 
-async fn called(ctx: &Ctx, row: &halo_queue::Call) -> Result<(Shell, Tool, Vec<u8>), Refused> {
+async fn waited(
+    ctx: &Ctx,
+    shell: &Shell,
+    command: &runs::Command,
+    background: bool,
+    mut answering: Answering,
+) -> Result<(), Error> {
+    if background {
+        answering.noted_first(ctx, runs::begun(command)).await?;
+    }
+    let answered = runs::answered(ctx, shell, command).await;
+    let whole = answered.unwrap_or_else(|refused| Whole::refused(&refused));
+    answering.whole(ctx, &whole).await
+}
+
+async fn called(ctx: &Ctx, row: &halo_queue::Call) -> Result<Called, Refused> {
     let Calling { agent, call } = abi::decode(&row.ask).map_err(|fault| {
         Refused::new(400, format!("the call did not decode: {}", fault.sentence))
     })?;
-    let reached = workspace::REACHES.row_of(ctx, &ctx.env().program, &(row.node.clone(), agent));
+    let reach = workspace::placed_reach(ctx, row.id, &row.node, agent).map_err(Refused::of)?;
     let halo = hosted::halo(ctx).await;
-    let shell = Shell::of(agent, reached.map_err(Refused::of)?, halo)?;
+    let shell = Shell::of(agent, Some(reach), halo)?;
     let bound = model_wire::unseal::bound(&row.requester, agent, &abi::hex(&row.node));
-    Ok((shell, call.tool, bound))
+    Ok(Called {
+        agent,
+        shell,
+        tool: call.tool,
+        bound,
+    })
 }
 
 pub(crate) fn untaken(
@@ -170,7 +209,7 @@ async fn handled(ctx: &Ctx, row: halo_queue::Call) -> Result<(), Error> {
     if let Err(refused) = still_taken(ctx, &row).await {
         return answering.whole(ctx, &Whole::refused(&refused)).await;
     }
-    let (shell, tool, bound) = match called(ctx, &row).await {
+    let called = match called(ctx, &row).await {
         Ok(called) => called,
         Err(refused) => return answering.whole(ctx, &Whole::refused(&refused)).await,
     };
@@ -178,20 +217,12 @@ async fn handled(ctx: &Ctx, row: halo_queue::Call) -> Result<(), Error> {
         Ok(kept) => kept,
         Err(refused) => return answering.whole(ctx, &Whole::refused(&refused)).await,
     };
-    match routed(ctx, &shell, tool, bound, kept).await {
-        Ok(Outcome::Whole(whole)) => answering.whole(ctx, &whole).await,
-        Ok(Outcome::Shown(shown)) => {
-            let answered = answering.whole(ctx, &shown.whole).await;
-            let released = desktop::let_go(ctx, shown.bundle).await;
-            answered.and(released)
-        }
-        Err(refused) => answering.whole(ctx, &Whole::refused(&refused)).await,
-    }
+    routed(ctx, called, kept, answering).await
 }
 
 async fn resumed(ctx: &Ctx, row: halo_queue::Call, refused: Option<String>) -> Result<(), Error> {
     let streamed = !row.delivery.whole();
-    let (shell, tool, _) = match called(ctx, &row).await {
+    let Called { shell, tool, .. } = match called(ctx, &row).await {
         Ok(called) => called,
         Err(refused) => return cut(ctx, row, refused.error).await,
     };
@@ -206,12 +237,12 @@ async fn resumed(ctx: &Ctx, row: halo_queue::Call, refused: Option<String>) -> R
     };
     let at = halo_queue::placed_stream_at(ctx, row.id)?;
     let answering = Answering::resumed(row.id, streamed, at.next);
-    if background {
-        return answering.whole(ctx, &runs::in_background(&started)).await;
-    }
-    let answered = runs::answered(ctx, &shell, row.id, started.id).await;
-    let whole = answered.unwrap_or_else(|refused| Whole::refused(&refused));
-    answering.whole(ctx, &whole).await
+    let command = runs::Command {
+        call: row.id,
+        node: row.node,
+        started,
+    };
+    waited(ctx, &shell, &command, background, answering).await
 }
 
 async fn cut(ctx: &Ctx, row: halo_queue::Call, reason: String) -> Result<(), Error> {

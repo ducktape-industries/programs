@@ -5,13 +5,13 @@ mod red;
 pub(crate) mod workflow;
 
 use std::collections::BTreeMap;
+use std::num::NonZeroU32;
 
 use ::program::{
-    BlobId, Cause, Ctx, Error, ExecCtx, QueryCtx, Reply, code, corrupt, invalid, not_found,
-    unauthorized, unexpected_reply, wrong_state,
+    Cause, Ctx, Error, ExecCtx, QueryCtx, Reply, code, corrupt, invalid, not_found, unauthorized,
+    unexpected_reply, wrong_state,
 };
 use gitcore::walk::ReadOnce;
-use serde_json::{Value, json};
 use store::{Item, Listing};
 
 use crate::checks::Report;
@@ -787,8 +787,7 @@ fn compute_run(ctx: &ExecCtx, check: &CiCheck) -> Result<compute::Op, String> {
         compute_keep(in_files, kept_as),
     );
     let every_change_behind_waits_on_it = matches!(run.event, CiEvent::Merge { .. });
-    body["ahead"] = json!(every_change_behind_waits_on_it);
-    let body = serde_json::to_vec(&body).map_err(|error| error.to_string())?;
+    body.ahead = Some(every_change_behind_waits_on_it);
     let labels = check
         .job
         .runs_on
@@ -797,7 +796,7 @@ fn compute_run(ctx: &ExecCtx, check: &CiCheck) -> Result<compute::Op, String> {
         .cloned()
         .collect();
     Ok(compute::Op::Run {
-        body,
+        body: body.written(),
         want: compute::Want { labels },
         every: 0,
         keep: kept_at(ctx, check),
@@ -811,23 +810,44 @@ pub(crate) fn heard_as(check: u64) -> Vec<u8> {
     [vec![HEARD_TAG], check.to_le_bytes().to_vec()].concat()
 }
 
-fn checkout(ctx: &ExecCtx, check: &CiCheck, histories: &Histories<'_>) -> Result<Value, String> {
+fn one_deep(repo: &str, commit: &str) -> compute::Forge {
+    compute::Forge {
+        repo: repo.to_owned(),
+        commit: commit.to_owned(),
+        depth: Some(NonZeroU32::MIN),
+        target: None,
+    }
+}
+
+fn past(commits: u64) -> Option<NonZeroU32> {
+    let commits = u32::try_from(commits).unwrap_or(u32::MAX);
+    NonZeroU32::new(commits.saturating_add(1))
+}
+
+fn checkout(
+    ctx: &ExecCtx,
+    check: &CiCheck,
+    histories: &Histories<'_>,
+) -> Result<compute::Input, String> {
     let target = CI_TARGETS
         .get(ctx, &check.run)
         .map_err(|refused| refused.message)?;
-    let mut forge = json!({"repo": check.repo, "commit": check.commit, "depth": 1});
+    let mut forge = one_deep(&check.repo, &check.commit);
     if let Some(target) = target {
         let (ahead, behind) = histories
             .apart(&check.commit, &target.commit)
             .unwrap_or((0, 0));
-        forge["depth"] = json!(ahead.saturating_add(1));
-        forge["target"] = json!({
-            "branch": target.branch,
-            "commit": target.commit,
-            "depth": behind.saturating_add(1),
+        forge.depth = past(ahead);
+        forge.target = Some(compute::Target {
+            branch: target.branch,
+            commit: target.commit,
+            depth: past(behind),
         });
     }
-    Ok(json!({"path": check.repo, "forge": forge}))
+    Ok(compute::Input {
+        path: check.repo.clone(),
+        source: compute::Source::Forge(forge),
+    })
 }
 
 struct Histories<'a> {
@@ -864,51 +884,62 @@ impl<'a> Histories<'a> {
     }
 }
 
-fn placed_forge_inputs(ctx: &ExecCtx, check: &CiCheck) -> Result<Vec<Value>, String> {
+fn placed_forge_inputs(ctx: &ExecCtx, check: &CiCheck) -> Result<Vec<compute::Input>, String> {
     let pinned = CI_FORGE_INPUTS
         .get(ctx, &(check.run, check.job.id.clone()))
         .map_err(|refused| refused.message)?;
     let placed = pinned.unwrap_or_default().into_iter().map(|input| {
-        json!({
-            "path": input.path,
-            "forge": {"repo": input.repo, "commit": input.commit, "depth": 1},
-        })
+        let forge = one_deep(&input.repo, &input.commit);
+        compute::Input {
+            path: input.path,
+            source: compute::Source::Forge(forge),
+        }
     });
     Ok(placed.collect())
 }
 
 fn run_body(
     check: &CiCheck,
-    mut inputs: Vec<Value>,
-    needed: Vec<Value>,
-    cache: Value,
-    keep: Value,
-) -> Value {
+    mut inputs: Vec<compute::Input>,
+    needed: Vec<compute::Input>,
+    cache: compute::Cache,
+    keep: compute::Keep,
+) -> compute::Body {
     for input in &check.job.inputs {
-        inputs.push(json!({"path": input.path, "files": {"path": input.files}}));
+        let file = compute::File {
+            path: input.files.clone(),
+            snapshot: None,
+        };
+        inputs.push(compute::Input {
+            path: input.path.clone(),
+            source: compute::Source::Files(file),
+        });
     }
     inputs.extend(needed);
-    let mut env = serde_json::Map::new();
-    for (name, value) in &check.job.env {
-        env.insert(name.clone(), Value::from(value.as_str()));
+    let script = script(&check.repo, &check.job.steps);
+    compute::Body {
+        label: Some(label(check)),
+        toolchain: Some(check.job.image.clone()).filter(|image| !image.is_empty()),
+        command: vec!["sh".to_owned(), "-c".to_owned(), script],
+        env: check.job.env.iter().cloned().collect(),
+        workdir: None,
+        inputs,
+        keep,
+        cache: Some(cache),
+        ahead: None,
     }
-    let toolchain = (!check.job.image.is_empty()).then_some(check.job.image.as_str());
-    json!({
-        "toolchain": toolchain,
-        "command": ["sh", "-c", script(&check.repo, &check.job.steps)],
-        "env": env,
-        "inputs": inputs,
-        "keep": keep,
-        "label": label(check),
-        "cache": cache,
-    })
 }
 
-fn compute_keep(in_files: bool, kept_as: Option<String>) -> Value {
-    match (in_files, kept_as) {
-        (true, _) => json!({"outputs": "files"}),
-        (false, Some(kind)) => json!({"outputs": "blobs", "kind": kind}),
-        (false, None) => json!({"outputs": "blobs"}),
+fn compute_keep(in_files: bool, kept_as: Option<String>) -> compute::Keep {
+    match in_files {
+        true => compute::Keep {
+            outputs: Some(compute::Outputs::Files),
+            kind: None,
+        },
+        false => compute::Keep {
+            outputs: Some(compute::Outputs::Blobs),
+            kind: kept_as,
+        },
     }
 }
 
@@ -917,11 +948,14 @@ fn cache_line(
     check: &CiCheck,
     run: &CiRun,
     histories: &Histories<'_>,
-) -> Result<Value, Error> {
+) -> Result<compute::Cache, Error> {
     let repo = load_repo(ctx, &check.repo)?;
     let line = |branch: &[u8], writes: bool| {
         let branch = String::from_utf8_lossy(branch).into_owned();
-        json!({"line": format!("{} {branch}", job_name(check)), "writes": writes})
+        compute::Cache {
+            line: format!("{} {branch}", job_name(check)),
+            writes,
+        }
     };
     let target = match &run.event {
         CiEvent::Merge { n } | CiEvent::Opened { n } | CiEvent::Updated { n } => {
@@ -988,7 +1022,7 @@ fn kept_at(ctx: &QueryCtx, check: &CiCheck) -> String {
     )
 }
 
-fn needed(ctx: &QueryCtx, id: u64) -> Result<Vec<Value>, String> {
+fn needed(ctx: &QueryCtx, id: u64) -> Result<Vec<compute::Input>, String> {
     let met = CI_MET
         .get(ctx, &id)
         .map_err(|refused| refused.message)?
@@ -1017,7 +1051,8 @@ fn needed(ctx: &QueryCtx, id: u64) -> Result<Vec<Value>, String> {
             .unwrap_or_default();
         for file in files {
             let path = placed(&need.job, &file.path)?;
-            inputs.push(json!({"path": path, "blob": blob_value(&file.blob)}));
+            let source = compute::Source::Blob(compute::Id(file.blob));
+            inputs.push(compute::Input { path, source });
         }
     }
     Ok(inputs)
@@ -1035,31 +1070,15 @@ fn placed(job: &str, path: &str) -> Result<String, String> {
     }
 }
 
-fn blob_value(blob: &BlobId) -> Value {
-    match blob {
-        BlobId::Sha256(digest) => json!({"sha256": abi::hex(digest)}),
-        BlobId::Sha1(digest) => json!({"sha1": abi::hex(digest)}),
-    }
-}
-
-fn blob_of(hex: &str) -> Option<BlobId> {
-    let is_sha256_hex = hex.len() == 64 && hex.bytes().all(|byte| byte.is_ascii_hexdigit());
-    if !is_sha256_hex {
-        return None;
-    }
-    let mut digest = [0; 32];
-    for (byte, pair) in digest.iter_mut().zip(hex.as_bytes().chunks(2)) {
-        *byte = u8::from_str_radix(std::str::from_utf8(pair).ok()?, 16).ok()?;
-    }
-    Some(BlobId::Sha256(digest))
-}
-
 pub(crate) fn heard_event(ctx: &ExecCtx, id: u64, event: compute::Event) -> Result<(), Error> {
     ctx.sent_by(compute::PROGRAM)?;
-    let (name, data) = said(&event.data);
+    let told = compute::Told::read(&event.data);
     let mut check = load(ctx, id)?;
     if check.state != CiState::Running {
-        let terminal = matches!(name.as_str(), "ended" | "refused");
+        let terminal = matches!(
+            told,
+            Ok(Some(compute::Told::Ended(_) | compute::Told::Refused(_)))
+        );
         if !terminal {
             cancel(ctx, event.id);
         }
@@ -1076,56 +1095,34 @@ pub(crate) fn heard_event(ctx: &ExecCtx, id: u64, event: compute::Event) -> Resu
         check.run_at = ducklink::path(compute::PROGRAM, &["run", run.as_str()]);
         CI_CHECKS.put(ctx, &id, &check);
     }
-    match name.as_str() {
-        "ended" => {
-            let ending = ended(ctx, &check, &data)?;
+    match told {
+        Ok(Some(compute::Told::Ended(said))) => {
+            let ending = ended(ctx, &check, said)?;
             finish(ctx, check, ending)
         }
-        "refused" => {
-            let why = data["error"].as_str().unwrap_or("its run was refused");
-            finish(ctx, check, Ending::errored(why.to_owned()))
+        Ok(Some(compute::Told::Refused(said))) => finish(ctx, check, Ending::errored(said.error)),
+        Ok(Some(compute::Told::Alive(_) | compute::Told::Note(_)) | None) => Ok(()),
+        Err(why) => {
+            cancel(ctx, event.id);
+            finish(ctx, check, Ending::errored(why))
         }
-        _ => Ok(()),
     }
 }
 
-fn said(raw: &[u8]) -> (String, Value) {
-    let text = String::from_utf8_lossy(raw);
-    let name = text
-        .lines()
-        .find_map(|line| line.strip_prefix("event:"))
-        .map(|name| name.trim().to_owned())
-        .unwrap_or_default();
-    let data = text
-        .lines()
-        .find_map(data_field)
-        .and_then(|data| serde_json::from_str(data).ok())
-        .unwrap_or(Value::Null);
-    (name, data)
-}
-
-fn data_field(line: &str) -> Option<&str> {
-    let value = line.strip_prefix("data:")?;
-    Some(value.strip_prefix(' ').unwrap_or(value))
-}
-
-fn ended(ctx: &ExecCtx, check: &CiCheck, data: &Value) -> Result<Ending, Error> {
-    let mut state = match data["outcome"].as_str() {
-        Some("passed") => CiState::Passed,
-        Some("failed") => CiState::Failed,
-        _ => CiState::Errored,
+fn ended(ctx: &ExecCtx, check: &CiCheck, said: compute::Ended) -> Result<Ending, Error> {
+    let mut state = match said.outcome {
+        compute::Outcome::Passed => CiState::Passed,
+        compute::Outcome::Failed => CiState::Failed,
+        compute::Outcome::Errored | compute::Outcome::Cancelled => CiState::Errored,
     };
-    let mut summary = data["line"].as_str().unwrap_or_default().to_owned();
-    let log = (!data["kept"].is_null()).then(|| format!("{}/log", kept_at(ctx, check)));
+    let mut summary = said.line;
+    let log = (said.kept.is_some()).then(|| format!("{}/log", kept_at(ctx, check)));
     let unkept_pass = log.is_none() && state == CiState::Passed;
     if unkept_pass {
         state = CiState::Errored;
         summary.push_str("; its log and outputs were not kept");
     }
-    let outputs = data["outputs"]
-        .as_array()
-        .map(Vec::as_slice)
-        .unwrap_or_default();
+    let outputs = said.outputs.unwrap_or_default();
     let recorded = match outputs.is_empty() {
         true => Ok(()),
         false => record_outputs(ctx, check, outputs),
@@ -1145,22 +1142,18 @@ fn ended(ctx: &ExecCtx, check: &CiCheck, data: &Value) -> Result<Ending, Error> 
     })
 }
 
-fn record_outputs(ctx: &ExecCtx, check: &CiCheck, outputs: &[Value]) -> Result<(), String> {
-    let mut files = Vec::new();
-    for output in outputs {
-        let path = output["path"].as_str();
-        let id = output["blob"]["sha256"].as_str().and_then(blob_of);
-        let (Some(path), Some(blob), Some(size)) = (path, id, output["size"].as_u64()) else {
-            return Err(format!("the run answered {output} for an output"));
-        };
-        files.push(CiOutput {
-            path: path.to_owned(),
-            blob,
-            size,
-        });
-    }
+fn record_outputs(
+    ctx: &ExecCtx,
+    check: &CiCheck,
+    outputs: Vec<compute::Put>,
+) -> Result<(), String> {
+    let kept = outputs.into_iter().map(|output| CiOutput {
+        path: output.path,
+        blob: output.blob.0,
+        size: output.size,
+    });
     let by = own(ctx).map_err(|refused| refused.message)?;
-    hold_outputs(ctx, check, by, files).map_err(|refused| refused.message)
+    hold_outputs(ctx, check, by, kept.collect()).map_err(|refused| refused.message)
 }
 
 fn hold_outputs(
@@ -2267,12 +2260,12 @@ steps = ["true"]
         let parsed = workflow::parse(text).expect("parses");
         assert!(parsed.in_files.contains("build"));
         assert!(!parsed.in_files.contains("pack"));
-        assert_eq!(compute_keep(true, None), json!({"outputs": "files"}));
-        assert_eq!(
-            compute_keep(false, Some("program".into())),
-            json!({"outputs": "blobs", "kind": "program"})
-        );
-        assert_eq!(compute_keep(false, None), json!({"outputs": "blobs"}));
+        let files = compute_keep(true, None);
+        assert_eq!(files.outputs, Some(compute::Outputs::Files));
+        let program = compute_keep(false, Some("program".into()));
+        assert_eq!(program.outputs, Some(compute::Outputs::Blobs));
+        assert_eq!(program.kind.as_deref(), Some("program"));
+        assert_eq!(compute_keep(false, None).kind, None);
         let both = text.replace(
             "keep = \"files\"",
             "keep = \"files\"\noutputs = \"program\"",

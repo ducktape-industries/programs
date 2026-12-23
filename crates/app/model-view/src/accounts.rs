@@ -77,7 +77,9 @@ pub(crate) struct AccountsDraft {
     pub chosen: Chosen,
     pub node: Option<Vec<u8>>,
     pub label: TextField,
+    #[serde(skip)]
     pub key: TextField,
+    #[serde(skip)]
     pub pasted: TextField,
     pub shown: bool,
     pub again: Option<To>,
@@ -570,13 +572,13 @@ pub(crate) async fn held(host: Host, me: Option<u64>) -> Result<Held, Error> {
         Err(refusal) if refusal.code == program::code::UNKNOWN_PROGRAM => Vec::new(),
         read => read?,
     };
-    let limits = match rows.is_empty() {
-        true => BTreeMap::new(),
-        false => limits(&host).await?,
+    let (limits, unreached) = match rows.is_empty() {
+        true => Default::default(),
+        false => (limits(&host).await?, unreached(&host).await?),
     };
     let told = rows.into_iter().map(|status| {
         let named = (status.account.provider.clone(), status.account.name.clone());
-        Told::of(status, limits.get(&named))
+        Told::of(status, limits.get(&named), unreached.get(&named))
     });
     let told: Vec<Told> = told.collect();
     let mut accounts = Vec::with_capacity(told.len());
@@ -599,6 +601,18 @@ async fn limits(host: &Host) -> Result<BTreeMap<(String, String), model_contract
     let named = rows
         .into_iter()
         .filter_map(|row| Some(((row.provider, row.name), row.limit?)));
+    Ok(named.collect())
+}
+
+async fn unreached(
+    host: &Host,
+) -> Result<BTreeMap<(String, String), model_contract::Unreached>, Error> {
+    let rows = host
+        .query_all(|after| model_contract::ask::Unreached { page: page(after) })
+        .await?;
+    let named = rows
+        .into_iter()
+        .map(|row| ((row.provider.clone(), row.name.clone()), row));
     Ok(named.collect())
 }
 

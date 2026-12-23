@@ -1,7 +1,8 @@
 //! A working value of each compute op, as `#[tool_op]` names them: what an agent edits rather than
 //! build one from the schema.
 use crate::{
-    End, Event, Kept, KeptFile, KeptFiles, Migrating, Offer, Op, Outcome, Want, stream_end,
+    Alive, Body, End, Event, Kept, KeptFile, KeptFiles, Migrating, Offer, Op, Outcome, Told, Want,
+    stream,
 };
 
 const NODE: [u8; 32] = [0xab; 32];
@@ -20,8 +21,12 @@ pub(crate) fn offer() -> Op {
 }
 
 pub(crate) fn run() -> Op {
+    let body = Body {
+        command: vec!["true".into()],
+        ..Body::default()
+    };
     Op::Run {
-        body: br#"{"command":["true"],"keep":{"outputs":"files"}}"#.to_vec(),
+        body: body.written(),
         want: Want::default(),
         every: 32_000,
         keep: "/shared/jobs/J-1-x/runs/r1".into(),
@@ -39,7 +44,11 @@ pub(crate) fn events() -> Op {
     Op::Events(vec![Event {
         id: RUN,
         seq: 0,
-        data: b"event: alive\ndata: {\"run\": 7}\n".to_vec(),
+        data: Told::Alive(Alive {
+            run: RUN,
+            log: None,
+        })
+        .event(),
     }])
 }
 
@@ -85,7 +94,7 @@ pub(crate) fn end() -> Op {
     Op::End {
         id: RUN,
         events: 1,
-        end: End::Complete(stream_end()),
+        end: End::Complete(stream::end()),
     }
 }
 
@@ -122,6 +131,13 @@ pub(crate) fn fill() -> Op {
 
 pub(crate) fn hear() -> Op {
     Op::Hear
+}
+
+pub(crate) fn stopped() -> Op {
+    Op::Stopped {
+        id: RUN,
+        assigned: 4_096,
+    }
 }
 
 pub(crate) fn lost() -> Op {

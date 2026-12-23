@@ -350,6 +350,21 @@ fn an_ask_reads_its_provider_path_and_accept() {
     assert!(elsewhere.is_err());
 }
 
+#[test]
+fn an_ask_for_a_tool_this_build_was_not_built_for_is_refused_by_its_name() {
+    let body = br#"{"model":"m","max_tokens":8,"messages":[],"server_tools":["code_run"]}"#;
+    let turn = head("/turn", "text/event-stream");
+    let Err(failure) = Asking::of("anthropic", &turn, body) else {
+        panic!("a tool nobody runs here was taken as asked");
+    };
+    assert_eq!(failure.class, model_wire::Class::Wire);
+    assert!(
+        failure.message.contains("`code_run`"),
+        "{}",
+        failure.message
+    );
+}
+
 fn account(provider: &str, name: &str) -> Account {
     let base = match provider {
         "openai" => "https://api.openai.com",
@@ -900,14 +915,11 @@ fn a_halo_ends_only_the_calls_still_named_to_its_node() {
         left: vec![call(3, 7), call(4, 9)],
         refused: vec![refused(call(5, 7)), refused(call(6, 9))],
     };
-    let (lost, due) = crate::named_to(&[7; 32], assigned);
-    let due: Vec<u64> = due.iter().map(|row| row.id).collect();
-    assert_eq!(due, vec![1]);
-    let lost: Vec<(u64, &str)> = lost
-        .iter()
-        .map(|(row, why)| (row.id, why.as_str()))
-        .collect();
-    assert_eq!(lost, vec![(3, crate::RESTARTED), (5, "refused")]);
+    let here = crate::named_to(&[7; 32], assigned);
+    let ids = |rows: &[Call]| rows.iter().map(|row| row.id).collect::<Vec<u64>>();
+    assert_eq!(ids(&here.due), [1]);
+    assert_eq!(ids(&here.left), [3]);
+    assert_eq!(here.refused, [refused(call(5, 7))]);
 }
 
 #[test]

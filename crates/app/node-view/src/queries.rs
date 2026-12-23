@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use identity_contract::{Account, Control, Life};
 use programs_contract::Entry;
 use serde::{Deserialize, Serialize};
-use valset_contract::{Membership, PageRequest, Pending, Role, ask};
+use valset_contract::{Membership, Motion, PageRequest, Role, ask};
 use view::prelude::*;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -124,7 +124,13 @@ fn operator(accounts: &[Account], key: &[u8]) -> Option<String> {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Motions {
     pub(crate) needed: u64,
-    pub(crate) pending: Vec<Pending>,
+    pub(crate) waiting: Vec<Waiting>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Waiting {
+    pub(crate) motion: Option<Motion>,
+    pub(crate) voters: Vec<Vec<u8>>,
 }
 
 pub(crate) type Names = BTreeMap<u64, String>;
@@ -161,13 +167,18 @@ pub(crate) async fn voices(host: Host, key: Vec<u8>) -> Result<Vec<Vec<u8>>, Err
 
 pub(crate) async fn motions(host: Host) -> Result<Motions, Error> {
     let (needed, page) = host
-        .query(ask::Ballots {
+        .query(ask::Waiting {
             page: PageRequest::every(),
         })
         .await?;
+    let rows = page.items.iter().filter_map(|row| row.read());
+    let waiting = rows.map(|row| Waiting {
+        motion: row.motion.read(),
+        voters: row.voters,
+    });
     Ok(Motions {
         needed,
-        pending: page.items,
+        waiting: waiting.collect(),
     })
 }
 

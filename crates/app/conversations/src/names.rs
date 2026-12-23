@@ -171,6 +171,7 @@ pub(crate) fn op_in(ctx: &QueryCtx, op: &mut Op) -> Result<(), Error> {
         | Op::RegisterHearing { .. }
         | Op::RegisterMembers { .. }
         | Op::RegisterNaming { .. }
+        | Op::RegisterWritten { .. }
         | Op::Switch { .. }
         | Op::WatchPosts { .. }
         | Op::RegisterPartLabel { .. }
@@ -250,6 +251,7 @@ pub(crate) fn query_in(ctx: &QueryCtx, query: &mut Query) -> Result<(), Error> {
         | Query::PoolUploads { program, .. }
         | Query::LeafKeys { program, .. } => names.program(program),
         Query::MessageById { .. }
+        | Query::Refused { .. }
         | Query::Listening { .. }
         | Query::Notices { .. }
         | Query::Watching { .. }
@@ -297,6 +299,9 @@ pub(crate) fn reply_out(ctx: &QueryCtx, reply: &mut Reply) -> Result<(), Error> 
         }
         Reply::Linked(linked) => names.resources(linked.iter_mut().map(|(at, _)| at)),
         Reply::Newest(newest) => names.resources(newest.iter_mut().map(|(at, _, _)| at)),
+        Reply::Refused(refused) => {
+            (refused.iter_mut()).try_for_each(|one| names.program(&mut one.program))
+        }
         Reply::Place(at) => at.iter_mut().try_for_each(|at| names.address(at)),
         Reply::Quoted(page) => page.items.iter_mut().try_for_each(|((at, _), row)| {
             names.resource(at)?;

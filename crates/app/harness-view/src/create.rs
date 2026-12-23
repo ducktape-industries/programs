@@ -505,6 +505,7 @@ fn for_agent(
 impl Agents {
     pub(crate) fn start_create(&mut self, cx: &mut Context<Self>) {
         self.draft = Draft::default();
+        self.show_unsent_prompt();
         self.go(Screen::Create, cx);
     }
 
@@ -514,6 +515,7 @@ impl Agents {
             created: Some(agent),
             ..Draft::default()
         };
+        self.show_unsent_prompt();
         self.go(Screen::Create, cx);
     }
 
@@ -527,6 +529,7 @@ impl Agents {
             return;
         };
         self.draft = draft;
+        self.show_unsent_prompt();
         self.go(Screen::Create, cx);
     }
 
@@ -607,6 +610,7 @@ impl Agents {
     }
 
     fn finish(&mut self, agent: Option<u64>, cx: &mut Context<Self>) {
+        self.end_prompt();
         self.draft = Draft::default();
         match agent {
             Some(agent) => self.go(Screen::Agent(agent), cx),

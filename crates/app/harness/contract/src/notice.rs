@@ -1,9 +1,10 @@
 //! What harness itself tells a conversation, kept as the facts of each kind: a wait or wake over, a
 //! booked run, a work conversation closed, a room's rules, the network's context, the system prompt,
-//! text another conversation of the same agent handed it.
+//! text another conversation of the same agent handed it, a tag no one took, work taken back.
 use crate::{ContextPiece, ModelKept, Place, Spot};
 use ::program::Principal;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+use identity_contract::{AccountNumber, Standing};
 
 /// One notice of harness's own, by kind.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -74,6 +75,19 @@ pub enum HarnessNotice {
     Unanswered { calls: Vec<UnansweredCall> },
     /// A conversation given work ended its turn with nothing left to wake it: the places it was given.
     Resting { given: Vec<String> },
+    /// An agent this one tagged is suspended or revoked, so it never heard the message that tagged it.
+    NotTaken {
+        agent: AccountNumber,
+        name: String,
+        standing: Standing,
+        place: Option<Place>,
+        seq: u64,
+    },
+    /// Work a program gave this conversation is no longer its agent's, by the act of the account by.
+    TakenBack {
+        place: Option<Place>,
+        by: AccountNumber,
+    },
 }
 
 /// A message owed an answer where it was said: its line, who said it and where.
@@ -152,6 +166,8 @@ impl HarnessNotice {
             HarnessNotice::Handed { .. } => "handed",
             HarnessNotice::Unanswered { .. } => "unanswered",
             HarnessNotice::Resting { .. } => "resting",
+            HarnessNotice::NotTaken { .. } => "not-taken",
+            HarnessNotice::TakenBack { .. } => "taken-back",
         }
     }
 

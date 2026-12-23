@@ -327,6 +327,50 @@ fn a_node_failure_is_kept_with_its_words() {
         panic!("a failed ask refuses the session");
     };
     assert!(reason.ends_with(words), "{reason}");
+    let close = Op::Close {
+        session: "talk".into(),
+    };
+    world.send(EDDY, &close).unwrap();
+    let after = world.session("talk").unwrap().standing;
+    assert_eq!(after, Standing::Refused { reason });
+}
+
+#[test]
+fn a_persons_next_session_closes_the_one_before_and_an_ended_one_ends_once() {
+    let mut world = world();
+    world.open(EDDY, "one", None).unwrap();
+    let (row, _) = world.sent();
+    world.after(1);
+    world.reply(&row, Ok(opened())).unwrap();
+    world.after(1);
+    world.open(EDDY, "two", None).unwrap();
+    let closed = Standing::Closed {
+        at: seconds(world.time),
+    };
+    assert_eq!(world.session("one").unwrap().standing, closed);
+    assert_eq!(world.session("two").unwrap().standing, Standing::Connecting);
+    world.after(3);
+    let close = Op::Close {
+        session: "one".into(),
+    };
+    world.send(EDDY, &close).unwrap();
+    assert_eq!(world.session("one").unwrap().standing, closed);
+    assert_eq!(world.session("two").unwrap().standing, Standing::Connecting);
+}
+
+#[test]
+fn a_session_still_connecting_as_its_person_opens_the_next_takes_its_ask_back() {
+    let mut world = world();
+    world.open(EDDY, "one", None).unwrap();
+    world.after(1);
+    world.open(EDDY, "two", None).unwrap();
+    let one = world.session("one").unwrap().standing;
+    assert!(matches!(one, Standing::Closed { .. }), "{one:?}");
+    assert_eq!(
+        world.in_flight().len(),
+        1,
+        "the node is asked for one alone"
+    );
 }
 
 #[test]

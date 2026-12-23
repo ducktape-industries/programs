@@ -17,12 +17,12 @@ abi = { workspace = true }
 compute-contract = { package = "halo-extension-compute-contract", path = "../../halo-extension-compute/contract" }
 identity-contract = { path = "../../system/identity/contract" }
 serde.workspace = true
+
+[dev-dependencies]
+compute = { path = "../../halo-extension-compute/chain" }
+identity = { path = "../../system/identity" }
 serde_json.workspace = true
 
 [package.metadata.ducktape]
 ships = true
 rides = "compute"
-
-[dev-dependencies]
-compute = { path = "../../halo-extension-compute/chain" }
-identity = { path = "../../system/identity" }

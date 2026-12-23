@@ -5,8 +5,8 @@ use ::program::{Error, ExecCtx, MessageId, Need, Outcome, Program, QueryCtx};
 use abi::{carrier, kernel};
 
 use crate::rules::{
-    MEMBERS, account_of, execute, halo_cleared, memberships, motions, query_policy, speaking,
-    speaks, validators, voices,
+    MEMBERS, account_of, answered, decision, execute, halo_cleared, memberships, query_policy,
+    speaking, speaks, validators, voices, waiting,
 };
 use crate::{Membership, Op, PROGRAM, Query, Reply};
 
@@ -36,11 +36,11 @@ impl Program for Valset {
         execute(ctx, op)
     }
 
-    /// The only message this program sends with a reply wanted is a passed `Role` motion's
-    /// op. Its refusal is taken, not passed on: the role's program wrote nothing, and the
-    /// motion stays gone from the pending set, so a vote never enacts it again.
-    fn reply(_ctx: &ExecCtx, _id: &MessageId, _outcome: &Outcome) -> Result<(), Error> {
-        Ok(())
+    /// What the role's program did with a passed `Role` motion's op: recorded and told to
+    /// approvals. A refusal is taken, not passed on, so the vote stands; approvals' own answer
+    /// belongs to no motion and changes nothing.
+    fn reply(ctx: &ExecCtx, id: &MessageId, outcome: &Outcome) -> Result<(), Error> {
+        answered(ctx, id.seq, outcome)
     }
 
     fn carrier(ctx: &ExecCtx, act: carrier::Act) -> Result<(), Error> {
@@ -111,13 +111,17 @@ impl Program for Valset {
                 Reply::Memberships(MEMBERS.range(ctx, &page)?.map(|(_, membership)| membership))
             }
             Query::Membership { key } => Reply::Membership(MEMBERS.get(ctx, &key)?),
-            Query::Motions { page } => motions(ctx, &page, crate::rules::ordinary)?,
+            Query::Motions { page } => {
+                let (needed, page) = waiting(ctx, &page, crate::rules::motions)?;
+                Reply::Motions { needed, page }
+            }
             Query::Ballots { page } => {
-                let schedule = crate::schedule::Schedule::read(ctx)?;
-                let env = ctx.env();
-                motions(ctx, &page, |motion| {
-                    schedule.permits(&env.chain_id, env.height, motion).is_ok()
-                })?
+                let (needed, page) = waiting(ctx, &page, crate::rules::ballots)?;
+                Reply::Motions { needed, page }
+            }
+            Query::Waiting { page } => {
+                let (needed, page) = waiting(ctx, &page, crate::rules::waits)?;
+                Reply::Waiting { needed, page }
             }
             Query::Voices { key } => {
                 let voices = voices(ctx, &validators(ctx)?, &key, || account_of(ctx, &key))?;
@@ -135,6 +139,7 @@ impl Program for Valset {
             Query::ProtocolAt { height } => {
                 Reply::ProtocolAt(crate::schedule::in_force(ctx, height)?)
             }
+            Query::Decision { motion } => Reply::Decision(decision(ctx, &motion)?),
             Query::Core { version } => Reply::Core(crate::protocol::CORES.get(ctx, &version)?),
             Query::Web => Reply::Web(crate::web::WEB.get(ctx)?),
         })

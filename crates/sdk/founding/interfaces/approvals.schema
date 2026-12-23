@@ -1037,6 +1037,11 @@
               7,
               "WithdrawChoice",
               "Op__WithdrawChoice"
+            ],
+            [
+              8,
+              "Decided",
+              "Op__Decided"
             ]
           ]
         }
@@ -1074,6 +1079,29 @@
               [
                 "signers",
                 "Vec<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Decided",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "role",
+                "String"
+              ],
+              [
+                "op",
+                "Vec<u8>"
+              ],
+              [
+                "refused",
+                "Option<String>"
               ]
             ]
           }
@@ -1522,6 +1550,11 @@
               4,
               "Op",
               "PreviewBody__Op"
+            ],
+            [
+              255,
+              "Other",
+              "PreviewBody__Other"
             ]
           ]
         }
@@ -1570,6 +1603,14 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "PreviewBody__Other",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -2144,6 +2185,11 @@
               2,
               "Withdrawn",
               "State__Withdrawn"
+            ],
+            [
+              3,
+              "Decided",
+              "State__Decided"
             ]
           ]
         }
@@ -2154,6 +2200,21 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "State__Decided",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "refused",
+                "Option<String>"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -2254,6 +2315,10 @@
               [
                 "moved/",
                 "u64"
+              ],
+              [
+                "vote/",
+                "()"
               ]
             ]
           }

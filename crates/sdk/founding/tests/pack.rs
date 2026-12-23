@@ -4,7 +4,7 @@ use std::fs;
 use std::path::Path;
 
 use abi::began::FIRST;
-use borsh_json::parts::{CALLS, GUIDE, PROTOCOLS, RECORDS, REQUIRES};
+use borsh_json::parts::{CALLS, DELIVERED, GUIDE, PROTOCOLS, RECORDS, REQUIRES};
 use program::crosspond::{Records, Spoken, records_in};
 use program::requires;
 use program::schema::{Callee, Calls};
@@ -69,6 +69,20 @@ fn a_packed_program_names_each_program_its_crate_calls() {
     }
     assert!(!called.contains(&Callee::Program(chat::PROGRAM.into())));
     assert!(!called.contains(&role("chat")), "{called:?}");
+}
+
+#[test]
+fn a_packed_program_records_the_shape_of_a_delivery_it_is_an_end_of() {
+    let dir = tempfile::tempdir().unwrap();
+    let taken = pack::delivered(&chat(dir.path())).unwrap().unwrap();
+    founding::write_schemas(dir.path(), &["crosspond", "wake"]).unwrap();
+    let recorded = |program: &str| {
+        let written = dir.path().join(format!("{program}.{}", DELIVERED.name));
+        pack::delivered(&fs::read(written).unwrap()).unwrap()
+    };
+    let handed = recorded("crosspond").unwrap();
+    assert!(pack::deliveries(&handed, &taken).is_empty());
+    assert_eq!(recorded("wake"), None);
 }
 
 #[test]

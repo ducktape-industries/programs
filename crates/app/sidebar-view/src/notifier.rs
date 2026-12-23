@@ -685,6 +685,7 @@ async fn notice_of(
 /// What a change says now, as the notifications role answers it; none where its program has nothing
 /// left to say of it.
 pub(crate) async fn words_of(host: &Host, change: &Change) -> Result<Option<Words>, Error> {
-    let asked = notifications_contract::ask::Worded { seq: change.seq };
-    Ok(host.query(asked).await?.and_then(|worded| worded.words))
+    let asked = notifications_contract::ask::Told { seq: change.seq };
+    let told = host.query(asked).await?.and_then(|told| told.read());
+    Ok(told.and_then(|told| told.words?.read()))
 }

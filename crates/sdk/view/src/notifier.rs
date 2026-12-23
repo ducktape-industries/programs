@@ -64,9 +64,6 @@ pub trait Notifier: 'static + Sized {
     /// or `web`: what runs with no one looking signs nothing and opens
     /// nothing.
     const CAPABILITIES: &'static [Capability] = &[];
-    /// The hosts its `socket.open` reaches, as a view's [`View::HOSTS`](crate::View::HOSTS):
-    /// only those the person already allowed in the program's view, since no one is there to ask.
-    const HOSTS: &'static [&'static str] = &[];
     /// Starts it: its state, and every follower and read it keeps running.
     /// Called once per run; a new deployment, a reconnect or a relaunch
     /// starts a new one, which finds what it kept in its store.
@@ -253,10 +250,8 @@ mod tests {
             text.ends_with("\nnone\n\n\n13\n\n\n\n\n\n\n\n\n\n"),
             "{text:?}"
         );
-        assert!(!crate::wire::manifest::stills(text));
         assert!(crate::wire::manifest::creates(text).is_empty());
         assert!(crate::wire::manifest::takes(text).is_empty());
-        assert!(crate::wire::manifest::acts(text).is_empty());
         assert!(!crate::wire::manifest::doorless(text));
         assert_eq!(manifest.tint, crate::Tint::None);
         assert_eq!(manifest.width, None);

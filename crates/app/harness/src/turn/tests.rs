@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use ::program::Error;
 
-use identity_contract::AccountNumber;
+use identity_contract::{AccountNumber, Standing};
 
 use super::{Answering, Hears, Place, Said, Turn, Who, passed};
 
@@ -212,6 +212,27 @@ fn a_tag_passes_to_the_first_tagged_agent_past_people_the_author_and_agents_off(
         ..reply(PERSON)
     };
     assert_eq!(turn(said, &place), Turn::Tagged(TECH));
+}
+
+#[test]
+fn a_suspended_or_revoked_agent_takes_no_turn_by_a_tag_or_by_having_answered_last() {
+    for standing in [Standing::Suspended, Standing::Revoked] {
+        let mut place = Fake::new().answered_last(GRACE);
+        place.who.insert(GRACE, Who::Stopped(standing));
+        let both = [GRACE, REVIEWER];
+        let said = Said {
+            tags: &both,
+            ..top(TECH)
+        };
+        assert_eq!(turn(said, &place), Turn::Tagged(REVIEWER));
+        let only_stopped = [GRACE];
+        let said = Said {
+            tags: &only_stopped,
+            ..top(TECH)
+        };
+        assert_eq!(turn(said, &place), Turn::Nobody);
+        assert_eq!(turn(reply(PERSON), &place), Turn::Nobody);
+    }
 }
 
 #[test]

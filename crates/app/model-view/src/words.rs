@@ -1,9 +1,11 @@
-//! What a Models row says of one account, worded as model's Status and Limits are read, so both
-//! layouts say the same and a call it answers draws nothing: its name, who added it, one short standing word with the limit its provider said
-//! was hit, every usage item model holds named as its provider named it, and when it was read.
+//! What a Models row says of one account, worded as model's Status, Limits and Unreached are read, so
+//! both layouts say the same and a call it answers draws nothing: who it is, one standing word with the
+//! limit it hit or why a call was not sent, each usage item as its provider named it, and when read.
 use std::collections::BTreeMap;
 
-use model_contract::{Account, AccountStatus, Kind, Limit, Reading, SinceReading, State};
+use model_contract::{
+    Account, AccountStatus, Kind, Limit, Reading, SinceReading, State, Unreached,
+};
 use view::design::Tone;
 use view::prelude::*;
 
@@ -31,9 +33,13 @@ pub(crate) struct Told {
 }
 
 impl Told {
-    pub(crate) fn of(status: AccountStatus, limit: Option<&Limit>) -> Told {
+    pub(crate) fn of(
+        status: AccountStatus,
+        limit: Option<&Limit>,
+        unreached: Option<&Unreached>,
+    ) -> Told {
         Told {
-            standing: standing(&status, limit),
+            standing: standing(&status, limit, unreached),
             bars: bars(&status),
             read_at: read_at(&status),
             unread: unread(&status),
@@ -152,7 +158,16 @@ fn turned_away(status: &AccountStatus) -> Option<String> {
     })
 }
 
-fn standing(status: &AccountStatus, limit: Option<&Limit>) -> Standing {
+fn unsent(status: &AccountStatus, unreached: &Unreached) -> String {
+    let at = when(unreached.at, status.as_of);
+    format!("A call at {at} was not sent: {}", unreached.why)
+}
+
+fn standing(
+    status: &AccountStatus,
+    limit: Option<&Limit>,
+    unreached: Option<&Unreached>,
+) -> Standing {
     let reached = reached(limit);
     match (&status.account.state, status.restricted_until) {
         (State::Waiting, _) => said("Waiting", Tone::Quiet, Some(WAITING.to_owned())),
@@ -169,7 +184,10 @@ fn standing(status: &AccountStatus, limit: Option<&Limit>) -> Standing {
             let note = joined(reached, format!("Until {}", when(until, status.as_of)));
             said("Limited", Tone::Warning, Some(note))
         }
-        (State::Ready, None) => said("Ready", Tone::Good, turned_away(status)),
+        (State::Ready, None) => match unreached {
+            Some(last) => said("Not reached", Tone::Warning, Some(unsent(status, last))),
+            None => said("Ready", Tone::Good, turned_away(status)),
+        },
     }
 }
 

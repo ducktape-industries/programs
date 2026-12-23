@@ -70,6 +70,10 @@ pub(crate) const COMPARING_BRANCHES: &str = "Comparing branches";
 
 pub(crate) const SUBMITTING: &str = "Submitting";
 pub(crate) const REPLYING: &str = "Replying";
+pub(crate) const REVIEWING: &str = "Submitting this review";
+pub(crate) const CHANGE_MOVED: &str = "The change was edited after you began. Saving puts your title, text and reviewers in place of what it says now.";
+pub(crate) const UNANSWERED: &str =
+    "Not answered yet: check whether it landed before you send it again";
 
 pub(crate) const NO_REPOSITORIES_YET: &str = "No repositories yet";
 pub(crate) const CREATE_ONE: &str = "Create one with New repository, then push to it.";

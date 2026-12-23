@@ -89,7 +89,7 @@ whether it was the same place as an earlier row named under the same key.
 
 A notice's words are its reporter's, asked for when the notice is read. A program that words its
 notices reports with `ReportWorded { report, ask }`: `ask` is the tag of its own query that takes one
-`Change` and the tag of its reply that answers `Option<Words>` (`WordsAsk::of`). `Worded { seq }`
+`Change` and the tag of its reply that answers `Option<Words>` (`WordsAsk::of`). `Told { seq }`
 then answers the whole notice, asking that program, under the name it runs by now, each time: its
 title and body, the `duck://` path it opens without the network, for a ring the path that leaves what
 was answered, whether someone waits for what the recipient alone can do (`waits`), and the program and
@@ -99,6 +99,10 @@ It says too whether the notice still stands and, of a change that took one back,
 notice it ends (`ends/<seq>`), so a reader that showed a notice by its number knows which to take
 down. The words are answered to the role alone (`for_the_seat`), which answers whoever may read the
 notice, so a program's Set changes the words of every notice it ever reported, on every reader.
+
+An app on a phone reads `Told` for as long as it is installed, so the answer, the notice and the words
+each stand in an `Open`: a field added last to any of them, or a kind of notice an app does not know,
+leaves it the rest. `Worded` is the same answer without them, kept for readers built before `Told`.
 
 Every notice reads finished. Where its program gives no words (it reports with a plain `Report`, or it
 does not answer), the role gives them: the program's name, the reason and the object
@@ -125,7 +129,7 @@ withdrawal joins as `quiet`.
   asks for an agent), or the chain (`Reading`, `crates/system/identity/contract/src/lib.rs`):
   - by recipient, `Notices`, `LiveNotices`, `Standing`, `Received`, `Reads`, `ChangesTo`, `LiveTo`
     and `ChangesToAfter` refuse anyone else;
-  - `Notice`, `Worded` and `Change` answer the recipient and the program whose object it is about,
+  - `Notice`, `Told`, `Worded` and `Change` answer the recipient and the program whose object it is about,
     and refuse anyone else;
   - `Changes` and `ChangesOf` leave out every row the reader may not read;
   - `Relations` answers the object's program whole, and anyone else their own relations alone.

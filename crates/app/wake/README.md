@@ -44,15 +44,21 @@ A network that ran wake before the subscriptions role sends `Subscribe { limit }
 
 The deliver prefixes are borsh's tags of these ops: `PodEvent` is `[4] ++ id u64 LE`, `Announced` `[12]` (`announced_as`).
 
-A told end is a message wake wants answered: if the program at the `notifications` role (attribution, where a founding seats it) refuses it, or no program fills the role, the wake's ended text keeps `; not told: <why>`.
+A told end is a message wake wants answered: if the program at the `notifications` role (attribution, where a founding seats it) refuses it, or no program fills the role, the wake keeps why (`untold`), and `Wake` and `Wakes` add `; not told: <why>` to its words.
 
 ## Queries
-Answered for anyone: `Wake { id }` (the row, `null` for a cancelled or unknown wake) `Wakes { account, page }` (an account's wakes, open and ended, oldest first) and `Overdue { blocks, page }` (the open height wakes whose block is more than `blocks` before the height it answers at, by id: their `Due` ran, or went elsewhere, without ending them. It reads `scheduled/`, the wakes still booked, so a page looks at `limit` of them and can hold none and still have `next`). `Marked { id }` answers a wake's `{ listener, mark }`: open, ended, or cancelled and still being told. A row is `{ id, account, made, event, ended: { height, text } }`.
+Answered for anyone. `Alarm { id }` is one wake (`null` for a cancelled or unknown one) and `Alarms { account, page }` an account's, open and ended, oldest first: `{ id, account, made, event, ended: { height, text, outcome, untold } }`. `outcome` says whether what it waited for happened (`Met`) or the wake is over without it (`Unmet`: a change closed that was to be merged, one that left its merge line, a program change that did not land, a pod wake), so no reader takes it from the words; it is `null` for a wake that ended before wake kept it. `untold` is why the account was not told, `null` where it was. Each stands in an `Open`, so a field or a kind of event added later leaves an earlier reader reading.
+
+`Overdue { blocks, page }` is the open height wakes whose block is more than `blocks` before the height it answers at, by id: their `Due` ran, or went elsewhere, without ending them. It reads `scheduled/`, the wakes still booked, so a page looks at `limit` of them and can hold none and still have `next`.
+
+`Wake { id }` and `Wakes { account, page }` answer the same wakes in the fixed row readers had before `Alarm`: `{ id, account, made, event, ended: { height, text } }`. The day a kind of event is added, that row's `event` takes a type of its own with today's kinds (the programs guide, section 2).
+
+`Marked { id }` answers whom a wake was armed for, `{ listener, mark }`: open, ended, or cancelled and still being told.
 
 ## Rows
 | table | key | what |
 |---|---|---|
-| `wake/` | id | `WakeRow` |
+| `wake/` | id | the wake (`state::Kept`); how it ended stands last in the row, so rows kept before it read as they are |
 | `account/` | (account, id) | index: an account's wakes |
 | `last` | | the last id |
 | `entry/`, `scheduled/` | scheduler entry ↔ id | a height or program wake's booked `Due` |

@@ -1,6 +1,7 @@
 use abi::session::{Call, Event, Input, Sent};
 use std::collections::BTreeMap;
 use town::{Facing, Intent, Player, Position, Vector, model, replay, wire};
+use town_session_client::Mirror;
 use town_session_client::controller::{Controller, Error, Send};
 use view_wire::methods::{
     Queued, SessionEntry, SessionEvent as E, SessionInput as I, SessionItem, SessionWrite,
@@ -59,12 +60,30 @@ fn sent(account: u64, seq: u64, body: Vec<u8>) -> I {
         },
     }
 }
+fn mark(account: u64, key: &[u8], seq: u64) -> (Vec<u8>, Vec<u8>) {
+    let key = replay::key(account, key);
+    let mut value = vec![0];
+    value.extend(&key[replay::PREFIX.len()..]);
+    value.extend(seq.to_le_bytes());
+    (key, value)
+}
+fn held(m: &Mirror, inputs: &[I]) -> BTreeMap<Vec<u8>, Vec<u8>> {
+    let players = m.players().map(|p| {
+        (
+            wire::player_key(p.account),
+            wire::encode_player(*p).unwrap(),
+        )
+    });
+    let marks = inputs.iter().filter_map(|input| {
+        let E::Sent { key, .. } = &input.event else {
+            return None;
+        };
+        Some(mark(input.account, key, m.watermark(input.account, key)?))
+    });
+    players.chain(marks).collect()
+}
 fn tick(c: &Controller, at: u64, inputs: Vec<I>, receipt: u64) -> SessionItem {
-    let mut state: BTreeMap<_, _> = c
-        .mirror()
-        .entries()
-        .map(|(k, v)| (k.to_vec(), v.to_vec()))
-        .collect();
+    let mut state = held(c.mirror(), &inputs);
     let mut writes = BTreeMap::new();
     for i in &inputs {
         let event = match &i.event {

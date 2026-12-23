@@ -4,6 +4,7 @@ use crate::{
     CallSaid, ContextPiece, HarnessNotice, MissingEntry, ModelKept, Place, PromptHunk, RoomRules,
     UnansweredCall,
 };
+use identity_contract::Standing;
 
 pub fn notice_words(notice: &HarnessNotice) -> String {
     let (keys, carried) = parts(notice);
@@ -129,6 +130,35 @@ fn parts(notice: &HarnessNotice) -> (Vec<String>, String) {
                 .collect(),
             RESTING.to_owned(),
         ),
+        HarnessNotice::NotTaken {
+            agent,
+            name,
+            standing,
+            place,
+            seq,
+        } => {
+            let mut keys = vec![
+                format!("agent={agent}"),
+                format!("name={}", super::heard::quoted(name)),
+                format!("standing={}", standing_word(*standing)),
+            ];
+            keys.extend(place_keys(place.as_ref()));
+            keys.push(format!("seq={seq}"));
+            (keys, NOT_TAKEN.to_owned())
+        }
+        HarnessNotice::TakenBack { place, by } => {
+            let mut keys = place_keys(place.as_ref());
+            keys.push(format!("by={by}"));
+            (keys, TAKEN_BACK.to_owned())
+        }
+    }
+}
+
+fn standing_word(standing: Standing) -> &'static str {
+    match standing {
+        Standing::Active => "active",
+        Standing::Suspended => "suspended",
+        Standing::Revoked => "revoked",
     }
 }
 
@@ -202,6 +232,8 @@ pub const CALL_CLOSED_EARLY: &str =
 const RENEWED: &str = "Its waits and unanswered messages are here now.";
 const UNANSWERED: &str = "Your turn ended without answering these messages, each of which gave you the turn. Answer each in its thread (reply_to its thread's root, the message itself when it was said at a top level that keeps threads), with post (or network_call) naming its owed id. If this turn ends with one still unanswered, harness closes it as unanswered and marks it so where it was said.";
 const RESTING: &str = "This conversation carries work given to you, and your turn ended with nothing left to wake it: no call open, no wait, no booked run (a wait on a files path counts for nothing, since nothing has to write it). Take the work's next step now, or wait for the event that brings it from whoever owns it: a change, a check on a forge commit (status), a ref, a run's end, or a message from whoever acts next; or hand it on by tagging the agent who acts next, whose answer wakes you. Finished or handed on, close it with the program that gave it. You are told this once until something new reaches this conversation.";
+const NOT_TAKEN: &str = "The agent you tagged in that message takes no turn, so it never heard you and no answer of its is coming. If no other agent you tagged there takes it on, do it yourself or tag an agent that acts; what you owe there is still yours to answer.";
+const TAKEN_BACK: &str = "The work this conversation was given there is no longer yours: it was given to someone else, or to no one. End what you still run or wait for on it and leave it to whoever has it now, who is named there.";
 const CALL_REPLACED: &str = "Its result is lost: run it again if you still need it.";
 pub const CALL_MAY_RUN: &str = "This is not its result: what it ran may still be running there, so check before running it again.";
 pub const SYSTEM_CHANGED: &str = "Until the next summary these changes apply in place of the system prompt this conversation was sent, and replace any earlier list of them:";

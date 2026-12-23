@@ -14,8 +14,7 @@ mod vault;
 #[cfg(test)]
 mod vault_tests;
 
-use crate::state::{ASKS, HELD_BY, SECRETS, STORED_FOR};
-use ::program::{Error, QueryCtx};
+use crate::state::{ASKS, DELETING, HELD_BY, SECRETS, STORED_FOR};
 pub use program::Secrets;
 pub use secrets_contract::*;
 
@@ -42,8 +41,9 @@ pub fn asks_of(key: &[u8]) -> Vec<u8> {
     ASKS.key(&key.to_vec())
 }
 
-pub fn ask_written(raw: &[u8]) -> Option<(Vec<u8>, u64)> {
-    ASKS.owns(raw).then(|| ASKS.key_of(raw).ok()).flatten()
+pub fn ask_written(raw: &[u8]) -> Option<u64> {
+    let written = ASKS.owns(raw).then(|| ASKS.key_of(raw).ok()).flatten();
+    written.map(|(_, id)| id)
 }
 
 pub fn asks_all() -> Vec<u8> {
@@ -58,18 +58,16 @@ pub fn held_by_of(node: &[u8]) -> Vec<u8> {
     HELD_BY.key(&node.to_vec())
 }
 
-pub fn held_written(raw: &[u8]) -> Option<(AccountNumber, String)> {
-    (HELD_BY.owns(raw).then(|| HELD_BY.key_of(raw).ok()))
-        .flatten()
-        .map(|(_, owner, name)| (owner, name))
+pub fn deleting_of(node: &[u8]) -> Vec<u8> {
+    DELETING.key(&node.to_vec())
 }
 
-pub fn placed_ask(ctx: &QueryCtx, key: &[u8], id: u64) -> Result<Option<AskRow>, Error> {
-    ASKS.row_of(ctx, PROGRAM, &(key.to_vec(), id))
-}
+/// The number of a value stored before values had numbers.
+pub const UNNUMBERED: u64 = 0;
 
 pub fn describe(op: &Op) -> describe::Description {
     use describe::{Value, field};
+    let counted = |values: usize| vec![field("values", Value::count(values as u64))];
     let (title, fields) = match op {
         Op::Create { name, label, .. } => (
             format!("Make secret {name}"),
@@ -115,6 +113,14 @@ pub fn describe(op: &Op) -> describe::Description {
             "Ask the owners of asks that waited before choices".to_owned(),
             Vec::new(),
         ),
+        Op::HeldValues { values, .. } => ("Hold values".to_owned(), counted(values.len())),
+        Op::LostValues { values } => ("Lost values".to_owned(), counted(values.len())),
+        Op::UntakenValues { values } => ("Could not take values".to_owned(), counted(values.len())),
+        Op::Unanswerable { id, why } => (
+            format!("Could not answer ask {id}"),
+            vec![field("why", Value::text(why.clone()))],
+        ),
+        Op::Deleted { values, .. } => ("Deleted values".to_owned(), counted(values.len())),
     };
     describe::Description { title, fields }
 }

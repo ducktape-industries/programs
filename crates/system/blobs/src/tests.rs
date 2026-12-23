@@ -161,6 +161,18 @@ fn a_receipt_from_a_key_no_longer_seated_does_not_count_toward_the_quorum() {
 }
 
 #[test]
+fn a_bundle_whose_receipts_suffice_once_validators_left_is_held_by_a_receipt_sent_again() {
+    let host = host(&[1, 2, 3, 4]);
+    let n = put(&host, vec![entry("pack", b"PACK")]).unwrap();
+    receipt(&host, 1, n).unwrap();
+    receipt(&host, 2, n).unwrap();
+    assert_eq!(receipt(&host, 1, n).unwrap_err().code, code::ALREADY_EXISTS);
+    host.sibling::<Valset>(valset::PROGRAM, &seated(&[1, 2]));
+    receipt(&host, 1, n).unwrap();
+    assert!(bundle(&host, n).unwrap().held());
+}
+
+#[test]
 fn a_blob_put_twice_is_held_by_whichever_bundle_reached_its_quorum() {
     let host = host(&[1]);
     let pack = entry("pack", b"PACK");

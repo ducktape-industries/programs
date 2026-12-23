@@ -7,6 +7,7 @@ license.workspace = true
 [dependencies]
 approvals-contract = { path = "../../app/approvals/contract" }
 halo-contract = { path = "../halo/contract" }
+light = { workspace = true }
 crosspond-contract = { path = "contract" }
 valset-contract = { path = "../valset/contract" }
 identity-contract = { path = "../identity/contract" }
@@ -30,7 +31,7 @@ commonware-runtime = { workspace = true }
 commonware-utils = { workspace = true, features = ["std"] }
 identity = { path = "../identity" }
 keyscheme = { workspace = true }
-light = { workspace = true }
+light = { workspace = true, features = ["local"] }
 node = { workspace = true }
 scheduler = { path = "../scheduler" }
 state = { workspace = true }

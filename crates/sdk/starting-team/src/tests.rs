@@ -159,16 +159,19 @@ fn each_member_starts_with_the_providers_own_web_tools() {
 }
 
 #[test]
-fn every_step_of_a_tool_over_the_folder_names_a_node_that_takes_it() {
-    let tools: Vec<(String, Vec<u8>)> = working_tools("/home/tech-21").collect();
+fn every_step_of_a_tool_over_the_folder_names_the_node_the_folder_is_on() {
+    let node = [3; 32];
+    let there = step_on(&node);
+    assert!(there.contains(&abi::hex(&node)), "{there}");
+    let tools: Vec<(String, Vec<u8>)> = working_tools("/home/tech-21", &node).collect();
     assert_eq!(tools.len(), ONBOARDING.tools.len());
     for (path, bytes) in tools {
         assert!(path.starts_with("/home/tech-21/tools/"), "{path}");
         let text = std::str::from_utf8(&bytes).unwrap();
-        assert!(text.contains(STEP_ON_A_NODE), "{path}");
+        assert!(text.contains(&there), "{path}");
         assert_eq!(
             text.matches(STEP).count(),
-            text.matches(STEP_ON_A_NODE).count(),
+            text.matches(&there).count(),
             "{path}"
         );
     }
@@ -182,7 +185,7 @@ fn the_bulk_that_makes_the_team_writes_in_no_home_since_no_member_has_a_number_y
 
 #[test]
 fn a_file_first_written_on_a_resume_is_chiefs_to_write_too() {
-    let files: Vec<(String, Vec<u8>)> = working_tools("/home/chief").collect();
+    let files: Vec<(String, Vec<u8>)> = working_tools("/home/chief", &[3; 32]).collect();
     let ids = (0..chunks(&files).len()).map(|nth| BlobId::Sha256([nth as u8; 32]));
     let unguarded = vec!["/home/chief/tools/bash.toml".to_owned()];
     let steps = rewriting(&files, ids.collect(), None, &unguarded, TEAM).unwrap();

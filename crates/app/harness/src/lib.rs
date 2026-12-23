@@ -39,6 +39,7 @@ mod network_context;
 mod network_list;
 mod optional_compaction;
 mod owed;
+mod own_runs;
 mod pairing;
 mod payloads;
 mod pictures;
@@ -496,6 +497,24 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::LookBack { wait, seen } => (
             format!("Look back for wait {wait}"),
             vec![field("seen", Value::count(*seen))],
+        ),
+        Op::Unran { refused, .. } => (
+            format!("Harness's own run {} was refused", refused.entry),
+            vec![field("why", Value::text(&refused.refusal.sentence))],
+        ),
+        Op::TakeBack {
+            resource,
+            agent,
+            by,
+        } => (
+            format!(
+                "Take back from agent {agent} the work given at {} for account {by}",
+                resource.key()
+            ),
+            vec![
+                field("agent", Value::count(*agent)),
+                field("by", Value::count(*by)),
+            ],
         ),
         Op::FillWaitsNotOver { limit } => (
             "Fill the waits not over".to_owned(),

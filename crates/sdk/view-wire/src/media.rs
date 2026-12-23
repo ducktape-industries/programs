@@ -140,10 +140,66 @@ pub enum TrackState {
     Ended { code: String },
 }
 
-/// The file a [`crate::Node::Video`] plays: its name and its blobs, in order.
+/// The file a [`crate::Node::Video`] plays: its name, its blobs in order, and how many bytes each
+/// holds.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct VideoFile {
     pub name: String,
     #[serde(with = "crate::codec::bin")]
     pub blobs: Vec<[u8; 32]>,
+    #[serde(default)]
+    pub lengths: Vec<u64>,
+}
+
+const UNNAMED_LENGTH: u64 = 1 << 20;
+
+impl VideoFile {
+    pub fn starts(&self) -> Vec<u64> {
+        let length = |at: usize| match self.lengths.is_empty() {
+            true => UNNAMED_LENGTH,
+            false => self.lengths.get(at).copied().unwrap_or(0),
+        };
+        (0..self.blobs.len())
+            .scan(0u64, |end, at| {
+                let start = *end;
+                *end = end.saturating_add(length(at));
+                Some(start)
+            })
+            .collect()
+    }
+
+    pub fn length(&self) -> Option<u64> {
+        let named = !self.lengths.is_empty() | self.blobs.is_empty();
+        named.then(|| {
+            self.lengths
+                .iter()
+                .fold(0, |sum: u64, one| sum.saturating_add(*one))
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn file(lengths: &[u64]) -> VideoFile {
+        VideoFile {
+            name: "a.mov".into(),
+            blobs: vec![[1; 32], [2; 32], [3; 32]],
+            lengths: lengths.to_vec(),
+        }
+    }
+
+    #[test]
+    fn a_blob_starts_where_the_lengths_before_it_end() {
+        let named = file(&[4 << 20, 5, 6]);
+        assert_eq!(named.starts(), [0, 4 << 20, (4 << 20) + 5]);
+        assert_eq!(named.length(), Some((4 << 20) + 11));
+    }
+
+    #[test]
+    fn a_file_that_names_no_lengths_is_one_an_earlier_view_named() {
+        assert_eq!(file(&[]).starts(), [0, 1 << 20, 2 << 20]);
+        assert_eq!(file(&[]).length(), None);
+    }
 }

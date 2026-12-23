@@ -9,7 +9,7 @@ use abi::{BlobId, NetworkId};
 use borsh::{BorshDeserialize, BorshSerialize};
 use crosspond::Crosspond;
 use crosspond_contract::{
-    CertificateKind, Link, LinkId, Op, Query, Relay, Reply, Status, Taken, Version,
+    CertificateKind, Link, LinkId, Op, Place, Query, Relay, Reply, Status, Taken, Version, older,
 };
 use crosspond_rig::{Clocked, Context, Network, Runner as _, Writes, seat_keys};
 use program::awaiting::{Step, Suspended, resume, start};
@@ -18,7 +18,7 @@ use program::{
     Scheme, Ticket,
 };
 
-use crate::wire::{Frames, Letter, Meta};
+use crate::wire::{Ask, Frames, Letter, Meta, Told};
 
 const CROSSPOND: &str = "crosspond";
 const BOARD: &str = "board";
@@ -165,6 +165,7 @@ struct Side {
     refused: Vec<(Op, Error)>,
     landed: Vec<Op>,
     older: Option<Older>,
+    predates_letters: bool,
     speaks: BTreeMap<String, Vec<Version>>,
 }
 
@@ -287,6 +288,9 @@ impl Side {
     }
 
     fn opening(&mut self, meta: &[u8]) -> Opening {
+        if self.predates_letters {
+            return Opening::Drops;
+        }
         let oldest = crate::versions::VERSIONS[BEFORE_LETTERS_WERE_SAID_ONCE];
         match (&mut self.older, abi::decode(meta)) {
             (Some(_), Ok(Meta::Letters { .. })) => Opening::Drops,
@@ -332,6 +336,16 @@ impl Side {
         crosspond_rig::halo::place(&self.chain, key);
         self.vote(&Op::Halos {
             halos: vec![relay(key)],
+        });
+    }
+
+    fn names_no_address(&self) {
+        let halos = self.nodes().into_iter().map(|key| Relay {
+            key,
+            at: String::new(),
+        });
+        self.vote(&Op::Halos {
+            halos: halos.collect(),
         });
     }
 
@@ -404,8 +418,15 @@ impl Side {
     }
 }
 
+fn places(op: &Op) -> Vec<Place> {
+    let rows = older::rows(op, LINK).map(|(_, rows)| rows.rows);
+    let rows = rows.unwrap_or_default();
+    rows.iter().filter_map(|row| Place::of(&row.key)).collect()
+}
+
 fn delivers(op: &Op) -> bool {
-    matches!(op, Op::DeliverProven { .. } | Op::DeliverCarded { .. })
+    let packet = |place: &Place| matches!(place, Place::Packet { .. });
+    places(op).iter().any(packet)
 }
 
 fn relay(key: &[u8]) -> Relay {
@@ -437,6 +458,7 @@ struct Rig {
     runs: Vec<Run>,
     silent: BTreeSet<Vec<u8>>,
     cut: BTreeSet<Vec<u8>>,
+    undialled: BTreeSet<Vec<u8>>,
     loses: BTreeSet<usize>,
     breaks: BTreeSet<usize>,
     wrote: Vec<(usize, Letter)>,
@@ -458,6 +480,7 @@ impl Rig {
             runs: Vec::new(),
             silent: BTreeSet::new(),
             cut: BTreeSet::new(),
+            undialled: BTreeSet::new(),
             loses: BTreeSet::new(),
             breaks: BTreeSet::new(),
             wrote: Vec::new(),
@@ -494,6 +517,7 @@ impl Rig {
             refused: Vec::new(),
             landed: Vec::new(),
             older: None,
+            predates_letters: false,
             speaks: BTreeMap::new(),
         };
         side.halos(&[0x40 + number; 32]);
@@ -566,6 +590,9 @@ impl Rig {
         };
         self.sides[side].as_older();
         self.opened = 0;
+        if self.sides[side].predates_letters {
+            return;
+        }
         let head = halo::Event::Head {
             since: height - 1,
             height,
@@ -831,7 +858,8 @@ impl Rig {
                 let from = self.runs[at].side;
                 let node = self.runs[at].node.clone();
                 let reached = (self.sides.iter()).position(|side| side.nodes().contains(&to));
-                let side = match reached.filter(|_| !self.cut.contains(&node)) {
+                let unreached = self.cut.contains(&node) || self.undialled.contains(&to);
+                let side = match reached.filter(|_| !unreached) {
                     Some(side) => side,
                     None => return Some(Err(program::wrong_state("no node answers at that key"))),
                 };
@@ -925,6 +953,35 @@ impl Rig {
         self.arrives(mine, to, node, lane, by, abi::encode(&meta));
         self.pump().await;
         mine
+    }
+
+    async fn asks(&mut self, from: usize, to: usize, ask: &Ask) -> Told {
+        let mine = self.ends(from, to, false);
+        let theirs = self.other(mine);
+        theirs.inbox.push_back(crate::wire::framed(ask));
+        theirs.finished = true;
+        let (node, by) = (self.sides[to].key.clone(), self.sides[from].key.clone());
+        let lane = crate::LANE.to_owned();
+        self.arrives(mine, to, node, lane, by, abi::encode(&Meta::Link(LINK)));
+        self.pump().await;
+        let mut frames = Frames::default();
+        for bytes in self.ends[mine as usize].inbox.drain(..) {
+            frames.push(&bytes);
+        }
+        frames.next::<Told>().unwrap().unwrap()
+    }
+
+    async fn predates_letters(&mut self) {
+        let formats = store::Map::<LinkId, crosspond_contract::Letters>::new("letters/");
+        self.sides[HERE].forgets(&formats.key(&LINK));
+        let there = &mut self.sides[THERE];
+        there.predates_letters = true;
+        let kept_since = [b"formats-told/".as_slice(), b"letters/", b"wrote/"];
+        let predates = |key: &Vec<u8>| !kept_since.iter().any(|row| key.starts_with(row));
+        let crosspond = there.chain.host(CROSSPOND).clone();
+        crosspond.borrow_mut().state.retain(|key, _| predates(key));
+        self.asks(THERE, HERE, &Ask::Link).await;
+        self.round().await;
     }
 
     fn reads(&mut self, by: usize, bytes: &[u8]) {
@@ -1107,11 +1164,17 @@ fn every_op_a_letter_carries_is_one_the_other_end_takes() {
         rig.rounds(3).await;
         rig.sides[HERE].halos(&[0x51; 32]);
         rig.rounds(4).await;
-        let mut kinds = BTreeSet::new();
+        let mut kinds: Vec<Place> = Vec::new();
         for (_, letter) in &rig.wrote {
             if let Letter::Land(op) = letter {
                 assert!(crate::served::landable(op, LINK), "{op:.80?}");
-                kinds.insert(abi::encode(op.as_ref())[0]);
+                let kind = |place: &Place| std::mem::discriminant(place);
+                for place in places(op) {
+                    let known = kinds.iter().any(|known| kind(known) == kind(&place));
+                    if !known {
+                        kinds.push(place);
+                    }
+                }
             }
         }
         assert!(kinds.len() > 3, "{kinds:?}");
@@ -1254,7 +1317,7 @@ fn an_op_refused_in_the_middle_of_a_letter_is_named_until_it_is_taken() {
         assert!(written.contains(&true));
         assert_eq!(written.last(), Some(&false));
         let refused = rig.sides[THERE].link(LINK).refused;
-        assert!(refused.is_some_and(|why| why.contains("Deliver")));
+        assert!(refused.is_some_and(|why| why.contains("packet 1 refused")));
         rig.sides[THERE].refuses = |_| false;
         rig.rounds(2).await;
         assert_eq!(rig.sides[THERE].posts(), ["taken in the end"]);
@@ -1634,6 +1697,25 @@ fn two_ends_that_read_the_newest_format_meet_in_it_whichever_holds_the_other_at_
 }
 
 #[test]
+fn an_end_no_one_can_dial_takes_up_the_newest_format_by_the_answer_to_its_own_letter() {
+    run(async |mut rig: Rig| {
+        rig.sides[HERE].names_no_address();
+        rig.settles().await;
+        let here = rig.sides[HERE].key.clone();
+        rig.sides[HERE].reads_only(crate::versions::VERSIONS[BEFORE_LETTERS_WERE_SAID_ONCE]);
+        rig.undialled.insert(here);
+        rig.sides[HERE].post(LINK, "in the format it began in");
+        rig.settles().await;
+        let newest = crate::versions::VERSIONS.last().copied();
+        for side in &rig.sides {
+            assert_eq!(side.formats().met, newest, "{}", side.name);
+        }
+        assert_eq!(rig.sides[THERE].posts(), ["in the format it began in"]);
+        rig.unrefused();
+    });
+}
+
+#[test]
 fn an_end_that_named_no_format_is_written_to_in_an_opening_every_end_reads() {
     run(async |mut rig: Rig| {
         rig.rounds(6).await;
@@ -1646,6 +1728,84 @@ fn an_end_that_named_no_format_is_written_to_in_an_opening_every_end_reads() {
         rig.head(HERE).await;
         assert_eq!(rig.sides[THERE].posts(), ["to an end not heard of"]);
     });
+}
+
+#[test]
+fn an_end_that_predates_letters_is_written_none_and_has_what_it_asks_for_until_it_writes() {
+    run(async |mut rig: Rig| {
+        rig.rounds(4).await;
+        rig.predates_letters().await;
+        rig.forgets_what_was_said();
+        for _ in 0..4 {
+            rig.round().await;
+            rig.asks(THERE, HERE, &Ask::Link).await;
+        }
+        rig.says_nothing();
+        assert_eq!(rig.sides[HERE].link(LINK).refused, None);
+        let seq = rig.sides[HERE].post(LINK, "to an end that asks");
+        rig.rounds(4).await;
+        assert_eq!(rig.letters(HERE), 0);
+        let refused = rig.sides[HERE].link(LINK).refused;
+        assert!(refused.is_some_and(|why| why.contains("reads no letter")));
+        let stuck = |op: &&Op| matches!(op, Op::Stuck { .. });
+        assert_eq!(rig.sides[HERE].landed.iter().filter(stuck).count(), 1);
+        let theirs = Box::new(rig.sides[THERE].link(LINK));
+        let told = rig.asks(THERE, HERE, &Ask::Deliveries { theirs }).await;
+        let Told::Due(Some(due)) = told else {
+            panic!("an end that asks is owed its packet, not {told:?}");
+        };
+        let relay = Origin::Signed(rig.sides[THERE].key.clone());
+        rig.sides[THERE]
+            .chain
+            .submit(relay, CROSSPOND, &*due)
+            .unwrap();
+        assert_eq!(rig.sides[THERE].posts(), ["to an end that asks"]);
+        rig.sides[THERE].predates_letters = false;
+        rig.rounds(6).await;
+        let status = rig.sides[HERE].status(LINK, seq);
+        assert!(matches!(status, Some(Status::Done(Ok(_)))), "{status:?}");
+        let newest = crate::versions::VERSIONS.last().copied();
+        assert_eq!(rig.sides[HERE].formats().met, newest);
+        assert_eq!(rig.sides[HERE].link(LINK).refused, None);
+        rig.stays_silent().await;
+        rig.unrefused();
+    });
+}
+
+#[test]
+fn what_is_asked_of_an_end_that_predates_letters_is_named_as_waiting_until_it_writes() {
+    let asks_a_blob = |side: &Side| {
+        side.asks(LINK, BlobId::Sha256([9; 32]), 9);
+    };
+    let asks_what_it_speaks = |side: &Side| {
+        let learn = Op::Learn {
+            link: LINK,
+            role: "crosspond/asked".into(),
+        };
+        let user = Origin::Signed(USER.to_vec());
+        side.chain.submit(user, CROSSPOND, &learn).unwrap();
+    };
+    for asks in [asks_a_blob as fn(&Side), asks_what_it_speaks] {
+        run(async |mut rig: Rig| {
+            rig.rounds(3).await;
+            rig.sides[HERE].joined_by(&[0x4a; 32]);
+            rig.rounds(3).await;
+            rig.predates_letters().await;
+            assert_eq!(rig.sides[HERE].link(LINK).refused, None);
+            asks(&rig.sides[HERE]);
+            rig.forgets_what_was_said();
+            rig.rounds(4).await;
+            assert_eq!(rig.letters(HERE), 0);
+            let refused = rig.sides[HERE].link(LINK).refused;
+            let named = refused
+                .as_ref()
+                .is_some_and(|why| why.contains("asked of it waits"));
+            assert!(named, "{refused:?}");
+            rig.sides[THERE].predates_letters = false;
+            rig.rounds(6).await;
+            assert_eq!(rig.sides[HERE].link(LINK).refused, None);
+        });
+    }
 }
 
 #[test]

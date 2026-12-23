@@ -119,6 +119,26 @@ fn lacking_random_at(cx: &TestAppContext, level: u32) {
 }
 
 #[test]
+fn a_body_the_host_could_not_read_is_the_apps_age_only_on_a_host_built_before_the_view() {
+    for (level, older) in [(wire::BODIES_LEVEL - 1, true), (wire::WIRE_LEVEL, false)] {
+        let mut cx = TestAppContext::new();
+        cx.host().handle::<HostMethods>(move |_| {
+            Ok(Hosted {
+                level,
+                ..hosting_without("")
+            })
+        });
+        cx.host().refuse::<HostRandom>(
+            methods::refusal::MALFORMED_REQUEST,
+            "the bytes end inside a value",
+        );
+        cx.open::<Draws>();
+        cx.simulate_click("Draw");
+        assert_eq!(cx.has_text(OLDER), older, "{level}: {:?}", cx.texts());
+    }
+}
+
+#[test]
 fn the_person_closes_the_line_and_the_same_app_and_view_keep_it_closed() {
     let mut cx = TestAppContext::new();
     lacking_random_at(&cx, wire::WIRE_LEVEL - 1);

@@ -39,7 +39,7 @@ pub const KNOCK_MS: u64 = 60 * 1000;
 
 pub const LET_IN_MS: u64 = 600 * 1000;
 
-/// The most people a call holds, its caller among them.
+/// The most people a call holds: those in it and those rung or let in who may still come.
 pub const MAX_PEOPLE: usize = 16;
 
 /// The longest call id, in bytes.

@@ -50,7 +50,8 @@ the time of the block that took it in, the name it landed under, the change itse
 its verb, code and names read from it) and the code it replaced, who scheduled it (null for the vote) and in which block and at what time, and what its
 code says it was built from. A change is listed once a fold takes it in: each schedule books
 `Op::Fold` (anyone) with the scheduler at the change's height, so the fold runs in the block the
-change lands in and its time is that block's. A cancelled change is never listed. Changes that
+change lands in and its time is that block's. A fold that takes in a removal tells the awaits role
+(`Stopped`), which refuses the calls the removed program still owed. A cancelled change is never listed. Changes that
 landed before this record was kept are not listed.
 
 # Writing a program
@@ -277,6 +278,9 @@ role speaking versions that do not begin with those it speaks now is
 refused, since another network may send in any of them. The record of each of those versions is
 the part `<program>.records`, the `ducktape.records` section; crosspond reads it to hand a
 linked network that asks the records it writes an adapter from (`Record`).
+The third, `<program>.delivered`, the `ducktape.delivered` section, is the shape of what crosspond hands such a program:
+crosspond's own code records it too, and the schema check compares the two
+before either is Set (crosspond README, "Protocol roles and carrying blobs").
 
 Code that names a host op younger than protocol 2 carries the version it needs
 as the `ducktape.since` section, which `pack` writes from marks the SDK leaves in
@@ -413,6 +417,23 @@ A field added to an existing variant changes its bytes too; that is a new
 variant. `Query` and `Reply` follow the same rule: the app, other
 programs and views built at other commits read them by tag, and the
 `interfaces` gate holds all three.
+
+**What an answer holds grows inside an `Open`.** An app already installed, a node
+or a linked network reads your answers with the contract it was built with, and
+no Set updates it. Borsh reads the whole of a value or none of it, so one row
+with a field or a kind such a reader has no name for costs it the page. What may
+grow stands in an `abi::open::Open`: a field is added last, as a `Later`; a list
+whose rows may gain kinds is a `Vec<Open<Kind>>`; and an enum of names alone is
+written with `abi::words!`. Core's `docs/growing-shapes.md` gives each form and
+what a reader built earlier sees. `schema-diff` marks `!` a field or a kind added
+to what an answer holds outside one.
+
+An answer that was live before it had one keeps its bytes, and the growing answer
+is a new query beside it. The two may share a type only until that type grows: a
+kind added to it would reach the kept answer's readers too, and `schema-diff`
+refuses it there. From then on the kept answer has a type of its own, with the
+kinds it always told at the tags they always had, and leaves a row of a later kind
+out: valset's `Ballot`, beside `Motion`.
 
 Every list a client asks for takes a `store::PageRequest` and answers a
 `store::PageResponse` (section 3); the row types (`PollRow`) live beside
@@ -956,7 +977,9 @@ submission. A target that cannot answer yet calls `ctx.defer()`, keeps the
 ticket, and later sends `ctx.resolve(ticket, answer)`; until then your frame
 is parked, and it resumes in the submission that carries the resolve, with
 `ctx.env()` reading that block. A call waits until its target answers; the
-awaits role puts no deadline on it.
+awaits role puts no deadline on it, and refuses it once the target no longer
+runs. An answer resolved before the caller waits, in the run that deferred it
+or in what that run sent, fails the caller's frame: return it instead.
 Each run between two awaits is its own transaction: a refusal undoes only
 the run it ends, never what an earlier block kept. `program::all(futures)`
 awaits several calls together and answers their results in order; each

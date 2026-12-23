@@ -144,8 +144,7 @@ pub(crate) fn report(
         &crate::Reply::Words(None),
     )?;
     let op = notifications_contract::Op::ReportWorded { report, ask };
-    ctx.emit(&seat, &op, Reply::Wanted);
-    Ok(())
+    crate::refused::ask(ctx, &row.message_id, &seat, Vec::new(), &op)
 }
 
 fn noted(told: Relation, actor: &Actor) -> Noted {
@@ -241,7 +240,7 @@ fn held(ctx: &QueryCtx, seat: &ProgramId, row: &MsgRow) -> Result<bool, Error> {
             Ok(held.is_some_and(|held| !held.relations.is_empty()))
         }
         Ok(other) => Err(unexpected_reply(seat, "Relations", &other)),
-        Err(_) => Ok(false),
+        Err(_) => Ok(true),
     }
 }
 

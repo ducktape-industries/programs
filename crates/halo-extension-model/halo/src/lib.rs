@@ -1,6 +1,6 @@
-//! The model extension's placed code: it answers the calls model assigns to this node as its
-//! accounts, landing each op that moves one (a call it cannot end is lost), takes added accounts,
-//! renews grants, names a login to its registrant, makes a signed-in account, keeps the opener secret.
+//! The model extension's placed code: it answers the calls model assigns to this node as its accounts
+//! (one a restart left is lost, one whose run broke fails with why), takes added accounts, renews
+//! grants, names a login to its registrant, makes a signed-in account, keeps the opener secret.
 mod accounts;
 mod answer;
 mod hosted;
@@ -69,6 +69,15 @@ async fn ended_lost(ctx: &Ctx, row: &Call, why: String) -> Result<(), Error> {
     }
 }
 
+async fn ended_broken(ctx: &Ctx, row: &Call, why: String) -> Result<(), Error> {
+    match replying(ctx, row)? {
+        Some(mut delivery) => delivery.broke(ctx, why).await,
+        None => hosted::land(ctx, &lost_without_attempt(row, why))
+            .await
+            .map(drop),
+    }
+}
+
 async fn handled(ctx: &Ctx, row: Call) -> Result<(), Error> {
     let Some(mut replying) = replying(ctx, &row)? else {
         let ended = lost_without_attempt(&row, NO_ATTEMPT.to_owned());
@@ -116,24 +125,23 @@ async fn followed(ctx: &Ctx) -> Result<(), Error> {
     halo_queue::placed_hears(ctx, &lost, &contract::Op::Hear).await
 }
 
-pub(crate) type Named = (Vec<(Call, String)>, Vec<Call>);
-
-pub(crate) fn named_to(node: &[u8], mut assigned: Assigned) -> Named {
-    let lost = assigned.lost(RESTARTED).into_iter();
-    let lost = lost.filter(|(row, _)| row.node == node).collect();
-    let due = assigned.due.into_iter().filter(|row| row.node == node);
-    (lost, due.collect())
+pub(crate) fn named_to(node: &[u8], mut assigned: Assigned) -> Assigned {
+    assigned.due.retain(|row| row.node == node);
+    assigned.left.retain(|row| row.node == node);
+    assigned.refused.retain(|(row, _)| row.node == node);
+    assigned
 }
 
 async fn answered(ctx: &Ctx, assigned: Assigned) -> Result<(), Error> {
     let placement = hosted::placement(ctx).await?;
-    let (lost, due) = named_to(&placement.node, assigned);
-    let lost = lost
-        .iter()
-        .map(|(row, why)| ended_lost(ctx, row, why.clone()));
-    let lost = program::all(lost).await;
-    let ran = program::all(due.into_iter().map(|row| handled(ctx, row))).await;
-    first_refusal([lost, ran].concat())
+    let here = named_to(&placement.node, assigned);
+    let left = here.left.iter();
+    let lost = program::all(left.map(|row| ended_lost(ctx, row, RESTARTED.to_owned()))).await;
+    let broken = here.refused.iter();
+    let broken = broken.map(|(row, why)| ended_broken(ctx, row, why.clone()));
+    let broken = program::all(broken).await;
+    let ran = program::all(here.due.into_iter().map(|row| handled(ctx, row))).await;
+    first_refusal([lost, broken, ran].concat())
 }
 
 impl Placed for ModelHalo {
@@ -222,5 +230,7 @@ impl Awaiting for ModelHalo {
     }
 }
 
+#[cfg(test)]
+mod answering_tests;
 #[cfg(test)]
 mod tests;

@@ -21,6 +21,7 @@ pub(crate) enum State {
     NeedsNode,
     Off,
     NeedsUpdate,
+    PageTooOld,
 }
 
 struct Found {
@@ -62,20 +63,23 @@ impl Found {
     fn web(self) -> Web {
         let offered = self.row.holds(Grant::Http);
         let offers = self.row.completed().holds(Grant::Http);
+        let sayable = self.row.unnamed().is_none();
         let state = match (self.served, self.named && offered, offers) {
             (true, _, _) => State::On,
             (false, true, _) => State::NeedsNode,
-            (false, false, true) => State::Off,
+            (false, false, true) if sayable => State::Off,
+            (false, false, true) => State::PageTooOld,
             (false, false, false) => State::NeedsUpdate,
         };
         let turn = match state {
             State::On | State::NeedsNode => vec![switched(Servers::Nobody)],
             State::Off => {
                 let named = (!self.named).then(|| switched(Servers::Anyone));
-                let rows = self.row.lacks.iter().map(hosting_view::motion);
+                let rows = self.row.votes().into_iter();
+                let rows = rows.map(|op| hosting_view::motion(&op));
                 rows.chain(named).collect()
             }
-            State::NeedsUpdate => Vec::new(),
+            State::NeedsUpdate | State::PageTooOld => Vec::new(),
         };
         Web { state, turn }
     }

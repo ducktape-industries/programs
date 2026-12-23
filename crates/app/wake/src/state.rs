@@ -2,11 +2,68 @@
 //! while it is open (a scheduler entry, a pod's stream, a ref, change, commit check or path, a
 //! program's code), and for each such key the last wake an event of it reached.
 use ::program::{AccountNumber, EntryId};
+use abi::open::{Later, Open};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use programs_contract::Entry;
 use store::{Item, Map, Set};
 
-use crate::WakeRow;
+use crate::{Alarm, Ended, Ending, Outcome, WaitFor, WakeRow};
+
+/// A wake as wake keeps it.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSchema, BorshSerialize, BorshDeserialize)]
+pub struct Kept {
+    pub id: u64,
+    pub account: AccountNumber,
+    pub made: u64,
+    pub event: WaitFor,
+    pub ended: Option<Ended>,
+    pub how: Later<Option<How>>,
+}
+
+/// What an end was, beside its words.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSchema, BorshSerialize, BorshDeserialize)]
+pub struct How {
+    pub outcome: Outcome,
+    pub untold: Option<String>,
+}
+
+impl Kept {
+    fn ending(&self) -> Option<Ending> {
+        let ended = self.ended.clone()?;
+        let how = self.how.0.clone();
+        Some(Ending {
+            height: ended.height,
+            text: ended.text,
+            outcome: how.as_ref().map(|how| how.outcome),
+            untold: how.and_then(|how| how.untold),
+        })
+    }
+
+    pub fn whole(self) -> Open<Alarm> {
+        let ended = self.ending().map(Open::from);
+        Open::from(Alarm {
+            id: self.id,
+            account: self.account,
+            made: self.made,
+            event: Open::from(self.event),
+            ended,
+        })
+    }
+
+    pub fn in_words(self) -> WakeRow {
+        let ended = self.ending().map(|ending| Ended {
+            height: ending.height,
+            text: ending.words(),
+        });
+        WakeRow {
+            id: self.id,
+            account: self.account,
+            made: self.made,
+            event: self.event,
+            ended,
+        }
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSchema, BorshSerialize, BorshDeserialize)]
 pub struct PodWatch {
@@ -28,7 +85,7 @@ pub struct LeftTold {
     pub how: String,
 }
 
-pub const WAKES: Map<u64, WakeRow> = Map::new("wake/");
+pub const WAKES: Map<u64, Kept> = Map::new("wake/");
 pub const BY_ACCOUNT: Set<(AccountNumber, u64)> = Set::new("account/");
 pub const LAST: Item<u64> = Item::new("last");
 pub const ENTRIES: Map<EntryId, u64> = Map::new("entry/");

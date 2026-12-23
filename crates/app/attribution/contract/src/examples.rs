@@ -207,3 +207,7 @@ pub(crate) fn report_worded() -> Op {
 pub(crate) fn worded() -> Query {
     Query::Worded { seq: 1 }
 }
+
+pub(crate) fn told() -> Query {
+    Query::Told { seq: 1 }
+}

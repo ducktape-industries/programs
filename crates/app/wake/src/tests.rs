@@ -476,6 +476,19 @@ impl World {
         row
     }
 
+    fn ending(&self, id: u64) -> Ending {
+        let Reply::Alarm(alarm) = self.chain.query(PROGRAM, &Query::Alarm { id }).unwrap() else {
+            panic!("Alarm answers Alarm");
+        };
+        let alarm = alarm.expect("the wake is kept").read().expect("an alarm");
+        assert_eq!(alarm.id, id);
+        alarm
+            .ended
+            .expect("the wake is over")
+            .read()
+            .expect("an ending")
+    }
+
     fn told(&self, account: AccountNumber) -> Vec<String> {
         let asked = attribution::Query::ChangesTo {
             recipient: account,
@@ -1140,12 +1153,13 @@ fn left_open_on_a_pod(world: &World, name: &str) -> u64 {
     let ctx = host.exec(world.chain.env(PROGRAM));
     let id = crate::state::LAST.get(&ctx).unwrap().unwrap_or(0) + 1;
     crate::state::LAST.put(&ctx, &id);
-    let row = WakeRow {
+    let row = crate::state::Kept {
         id,
         account: world.ada,
         made: world.height,
         event: WaitFor::Pod { name: name.into() },
         ended: None,
+        how: abi::open::Later(None),
     };
     crate::state::WAKES.put(&ctx, &id, &row);
     crate::state::BY_ACCOUNT.insert(&ctx, &(world.ada, id));
@@ -1569,6 +1583,81 @@ fn a_change_leaving_its_merge_line_ends_its_change_and_settled_wakes_saying_why(
         [format!("Wake {either} is over: {words}.")]
     );
     assert_eq!(world.told(bo), [format!("Wake {moved} is over: {words}.")]);
+    let got = |id: u64| world.ending(id).outcome;
+    assert_eq!(
+        (got(either), got(moved)),
+        (Some(Outcome::Unmet), Some(Outcome::Met))
+    );
+}
+
+#[test]
+fn a_change_closed_leaves_the_wait_for_its_merge_unmet_and_meets_the_wait_for_its_close() {
+    let mut world = world();
+    let create = forge::Op::Create {
+        repo: "notes".into(),
+        hash: HashKind::Sha1,
+    };
+    world.forge_op(&create);
+    let open = forge::Op::ChangeOpen {
+        repo: "notes".into(),
+        from: forge::Revision::Ref(b"refs/heads/dev".to_vec()),
+        into: b"refs/heads/main".to_vec(),
+        title: "dev".into(),
+        body: String::new(),
+        reviewers: Vec::new(),
+    };
+    world.forge_op(&open);
+    let until = |until| WaitFor::Settled {
+        repo: "notes".into(),
+        n: 1,
+        until,
+    };
+    let merged = world.wake_on(ADA, until(Until::Merged)).unwrap();
+    let closed = world.wake_on(BO, until(Until::Closed)).unwrap();
+    let close = forge::Watched::Closed {
+        repo: "notes".into(),
+        n: 1,
+        by: Principal::Account(world.bo),
+    };
+    world.forged(close);
+    world.after(1_000);
+    world.after(0);
+    let words = format!("change 1 in notes was closed by account {}", world.bo);
+    let ending = |id: u64| {
+        let ending = world.ending(id);
+        (ending.text, ending.outcome, ending.untold)
+    };
+    let unmet = format!("{words}, so it will not be merged");
+    assert_eq!(ending(merged), (unmet, Some(Outcome::Unmet), None));
+    assert_eq!(ending(closed), (words, Some(Outcome::Met), None));
+}
+
+#[test]
+fn why_an_end_was_not_told_stands_beside_its_words_and_in_the_row_kept_for_readers_before() {
+    let kept = crate::state::Kept {
+        id: 1,
+        account: 4,
+        made: 2,
+        event: WaitFor::Height { height: 5 },
+        ended: Some(Ended {
+            height: 5,
+            text: "block 5 has come".into(),
+        }),
+        how: abi::open::Later(Some(crate::state::How {
+            outcome: Outcome::Met,
+            untold: Some("no such account".into()),
+        })),
+    };
+    let ending = kept.clone().whole().read().unwrap().ended.unwrap();
+    let ending = ending.read().unwrap();
+    assert_eq!(ending.text, "block 5 has come");
+    assert_eq!(ending.untold.as_deref(), Some("no such account"));
+    let row = kept.in_words();
+    let words = "block 5 has come; not told: no such account";
+    assert_eq!(row.ended.as_ref().unwrap().text, words);
+    let before: crate::state::Kept = abi::decode(&abi::encode(&row)).unwrap();
+    assert_eq!(before.how.0, None);
+    assert_eq!(before.in_words(), row);
 }
 
 #[test]

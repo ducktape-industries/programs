@@ -104,6 +104,8 @@ pub struct Conversation {
     pub(crate) titles: crate::titles::Titles,
     #[serde(serialize_with = "crate::kept_drafts::in_the_snapshot")]
     pub(crate) drafts: BTreeMap<String, Draft>,
+    #[serde(default)]
+    pub(crate) writer: Option<u64>,
     #[serde(skip)]
     pub(crate) records: crate::kept_drafts::Records,
     #[serde(default)]

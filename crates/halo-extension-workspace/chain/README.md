@@ -8,8 +8,11 @@ node holds workspace's placement and the machine grants the tool.
 
 ## Which computer takes a call
 
-A call names the labels it wants (`Want { labels }`, none for any computer) and one `Tool`. A node
-takes it when all three hold:
+A call names the labels it wants (`Want { labels }`, none for any computer), the node it is for if it
+is for one, and one `Tool`. A file or a command is on the node it was made on alone, so a call that
+goes on where another left off names that node; `stop` names its command by that command's call, and
+goes to the node it runs on. A node takes a call when it is the one named, if one is, and all three
+hold:
 
 - halo places workspace on it;
 - the placement's halo terms carry every label wanted and take the agent's account;
@@ -46,7 +49,10 @@ placement's terms carry; `host=<name>` is the custom for one computer.
 | `Full { opened, connect }` | the same folder and paths, run as a compute run is: no other process of the computer in sight, and only its node and the TCP ports in `connect` reachable. A node whose halo cannot confine so refuses the call |
 | `Unconfined` | whatever the user the halo runs as reaches |
 
-`Reach { reach: None }` takes an agent back to the default.
+`Reach { reach: None }` takes an agent back to the default. A reach counts while the account that set
+it owns the node, so a node's next owner starts with nothing given, and `Reaches` lists what its owner
+gave. An open call runs with the reach it was claimed with; once its agent has less, it ends and its
+node stops it.
 
 ## Who may call each op
 
@@ -54,6 +60,7 @@ placement's terms carry; `host=<name>` is the custom for one computer.
 |---|---|
 | `Route { want, call, delivery, wait }` | the program the sending agent's script calls. Makes one call; answered as the call ends |
 | `RouteCarrying { want, call, delivery, wait, carry }` | the same, for a call whose command may send ops and ask queries as the agent while it runs; `carry` is the prefix the caller hears each under |
+| `RouteTo { node, want, call, delivery, wait, carry }` | the same, either way, and for one node where it names one |
 | `Rejoin { delivery }` | the program that made the open call `delivery` names. It waits on the call from this run on; the run that waited before is answered that it was rejoined |
 | `Withdraw { delivery }` | the program that made the open call `delivery` names. The call ends for it at once, and its node stops the command |
 | `Claim { id }` | a node whose placement takes the queued call |
@@ -65,8 +72,9 @@ placement's terms carry; `host=<name>` is the custom for one computer.
 | `Lost { node, limit }` | halo's scheduled run, or anyone once the node holds the placement no more. Ends the calls that node had |
 | `Unroutable { after, limit }` | anyone, and as `Lost` goes on to. Refuses the queued calls no slot takes any more |
 | `Reach { node, agent, reach }` | the account that owns the node |
+| `Migrate { limit }` | anyone: gives the reaches kept before workspace kept who set them to the nodes' present owners |
 
-`Pending`, `Request` and `Reach` are answered for anyone.
+`Pending`, `Request`, `Reach` and `Reaches` are answered for anyone.
 
 ## When a call ends
 
@@ -77,9 +85,12 @@ of these:
 - the program that made it withdraws it, which is how a caller stops waiting for a computer that is
   asleep or dead;
 - halo says its node stopped running workspace: the call is refused `queue_node_lost`;
+- its node's owner takes back a reach it runs with;
 - it is still queued and no node's slot takes it any more: it is refused as `Route` would refuse it.
 
-A caller that wants a deadline names one in `wait`, in blocks; what the node sends starts it again.
+A caller that wants a deadline names one in `wait`, in blocks; what the node sends starts it again. A
+command whose call ended before it did leaves a row that asks its node to stop it, which the node takes
+away with `Stopped`.
 
 ## The crates
 

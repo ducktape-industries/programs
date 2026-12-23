@@ -19,8 +19,8 @@ struct Kept {
 }
 
 #[derive(Default, BorshSerialize, BorshDeserialize)]
-struct Unsent {
-    place: Place,
+pub(crate) struct Unsent {
+    pub(crate) place: Place,
     drafts: Vec<Draft>,
     allocated: u64,
     rejected: Vec<(Draft, String)>,
@@ -54,7 +54,7 @@ impl Editor {
             || self.editing.is_some()
             || self.question.unsent()
     }
-    fn kept(&self) -> Option<Unsent> {
+    pub(crate) fn kept(&self) -> Option<Unsent> {
         let place = self.place.filter(|_| self.unsent())?;
         let q = &self.question;
         Some(Unsent {
@@ -108,6 +108,9 @@ impl From<Unsent> for Editor {
 }
 
 impl Sketches {
+    pub(crate) fn editors(&self) -> impl Iterator<Item = &Editor> {
+        std::iter::once(&self.editor).chain(self.left.values())
+    }
     /// The editor of `place`, shown or not.
     pub(crate) fn at(&mut self, place: Place) -> Option<&mut Editor> {
         if self.editor.place == Some(place) {
@@ -172,9 +175,9 @@ impl Sketches {
 
 impl Serialize for Sketches {
     fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
-        let editors = std::iter::once(&self.editor).chain(self.left.values());
+        let unrecorded = self.editors().filter(|e| !e.is_recorded);
         Kept {
-            boards: editors.filter_map(Editor::kept).collect(),
+            boards: unrecorded.filter_map(Editor::kept).collect(),
             elsewhere: self.elsewhere.clone(),
         }
         .serialize(s)

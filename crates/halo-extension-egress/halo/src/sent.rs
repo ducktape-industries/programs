@@ -80,7 +80,7 @@ fn prepared(
     };
     let head = match service.as_str() {
         HTTP => {
-            head.check_url().map_err(|refusal| refusal.sentence)?;
+            head.check().map_err(|refusal| refusal.sentence)?;
             head.clone()
         }
         named => {

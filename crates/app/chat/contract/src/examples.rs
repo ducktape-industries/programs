@@ -307,8 +307,8 @@ pub(crate) fn delivered_over() -> Query {
     }
 }
 
-pub(crate) fn told() -> Op {
-    Op::Told(conversations_contract::Told {
+fn reacted() -> conversations_contract::Told {
+    conversations_contract::Told {
         kind: crate::discussed::ROOM.into(),
         id: room(),
         seq: 7,
@@ -318,7 +318,15 @@ pub(crate) fn told() -> Op {
             emoji: "👍".into(),
             on: true,
         },
-    })
+    }
+}
+
+pub(crate) fn told() -> Op {
+    Op::Told(reacted())
+}
+
+pub(crate) fn written() -> Op {
+    Op::Written(reacted().into())
 }
 
 pub(crate) fn discuss() -> Op {

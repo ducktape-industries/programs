@@ -150,6 +150,7 @@ fn island(t: &Theme) -> Div {
 }
 impl Render for Sketches {
     fn render(&mut self, w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        view::unsent::Slots::settle(self, cx);
         self.showing(cx);
         let fills_a_phone = w.touch() && !self.session.inline;
         if !fills_a_phone {

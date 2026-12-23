@@ -53,7 +53,7 @@ impl Described for Ops {
             ),
             op(
                 "Receipt",
-                "A current validator's node key says its node holds every blob of bundle, once per key; the receipt that brings the current validators' receipts to a quorum marks the bundle held from this height.",
+                "A current validator's node key says its node holds every blob of bundle, once per key; the receipt that brings the current validators' receipts to a quorum marks the bundle held from this height. A key that receipted it already is taken again only when validators left since and the receipts of those who stay are a quorum, which marks it held.",
                 Op::Receipt { bundle: 0 },
             ),
             op(

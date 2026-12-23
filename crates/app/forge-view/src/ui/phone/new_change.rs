@@ -32,6 +32,7 @@ pub(super) fn render(
         None => (words::NEW_CHANGE.to_owned(), "Open", "changes".to_owned()),
     };
     let back = cx.listener(|forge, _: &ClickEvent, _, cx| forge.cancel_change(cx));
+    let moved = || parts::caption(words::CHANGE_MOVED, ladder, theme);
     let body = div()
         .id(id("forge-change-form"))
         .flex_1()
@@ -42,6 +43,7 @@ pub(super) fn render(
         .gap(design::space::XL)
         .p(design::space::BLOCK)
         .child(endpoints(forge, form, cx, ladder, theme))
+        .children((forge.has_change_moved(form)).then(moved))
         .child(title_field(forge, form, cx, ladder, theme))
         .child(body_field(forge, form, ladder, theme))
         .child(reviewers(forge, form, cx, ladder, theme));

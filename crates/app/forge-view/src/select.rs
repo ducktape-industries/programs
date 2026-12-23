@@ -671,7 +671,11 @@ impl Forge {
     }
 
     pub(crate) fn pending_in(&self, scope: &str) -> Vec<&state::Pending> {
-        self.pending.iter().filter(|op| op.scope == scope).collect()
+        let by = self.my_account();
+        let is_theirs =
+            |op: &&state::Pending| op.of.as_ref().is_some_and(|thing| thing.key().by != by);
+        let here = self.pending.iter().filter(|op| op.scope == scope);
+        here.filter(|op| !is_theirs(op)).collect()
     }
 
     /// Whether a write of `scope` is still on its way: a second built from
@@ -680,7 +684,7 @@ impl Forge {
     pub(crate) fn busy(&self, scope: &str) -> bool {
         self.pending_in(scope)
             .iter()
-            .any(|op| !matches!(op.progress, Progress::Refused(_)))
+            .any(|op| op.progress == Progress::Submitting)
     }
 
     /// Whether the op a form went out as is still unanswered.

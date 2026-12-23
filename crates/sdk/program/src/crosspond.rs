@@ -1,11 +1,15 @@
 //! The one door a program opens to other networks: the entry crosspond's deliveries take in
 //! place of the program's own `Op`, and the protocol versions the program speaks there with the
 //! record each version is the sha256 of.
+use borsh::schema::BorshSchemaContainer;
+
 use crate::{AccountNumber, Env, Error, ExecCtx, Need, Origin, Principal, Program, QueryCtx};
 
 pub const SECTION: &str = "ducktape.protocols";
 
 pub const RECORDS_SECTION: &str = "ducktape.records";
+
+pub const DELIVERED_SECTION: &str = "ducktape.delivered";
 
 pub type Version = [u8; 32];
 
@@ -31,10 +35,24 @@ pub struct Entry {
 }
 
 /// A packet crosspond hands a protocol role: the role it came through there (none: a plain Send).
-#[derive(Clone, Debug, PartialEq, Eq, borsh::BorshSerialize, borsh::BorshDeserialize)]
+/// It may only gain a field at its end, as an `abi::open::Later`: [`Delivered::read`] passes over one.
+#[derive(
+    Clone, Debug, PartialEq, Eq, borsh::BorshSerialize, borsh::BorshDeserialize, borsh::BorshSchema,
+)]
 pub struct Delivered {
     pub via: Option<String>,
     pub op: Vec<u8>,
+}
+
+impl Delivered {
+    pub fn read(bytes: &[u8]) -> Option<Delivered> {
+        abi::open::read(bytes)
+    }
+}
+
+pub fn delivered<P: Program>() -> Option<BorshSchemaContainer> {
+    let an_end_of_it = P::DELIVERS || P::CROSSPOND.is_some();
+    an_end_of_it.then(BorshSchemaContainer::for_type::<Delivered>)
 }
 
 pub type Spoken = Vec<(String, Vec<Version>)>;
@@ -95,6 +113,67 @@ impl Env {
 mod tests {
     use super::*;
     use crate::{MockHost, access, code, execute};
+
+    mod before {
+        #[derive(borsh::BorshSerialize, borsh::BorshSchema)]
+        pub struct Envelope {
+            pub version: [u8; 32],
+            pub op: Vec<u8>,
+        }
+    }
+
+    mod later {
+        #[derive(borsh::BorshSerialize, borsh::BorshSchema)]
+        pub struct Delivered {
+            pub via: Option<String>,
+            pub op: Vec<u8>,
+            pub at: abi::open::Later<u64>,
+        }
+    }
+
+    mod cut {
+        #[derive(borsh::BorshSerialize, borsh::BorshSchema)]
+        pub struct Delivered {
+            pub via: Option<String>,
+            pub op: Vec<u8>,
+            pub at: u64,
+        }
+    }
+
+    fn breaks(hands: &BorshSchemaContainer, takes: &BorshSchemaContainer) -> bool {
+        crate::schema::diff::delivered(hands, takes)
+            .iter()
+            .any(|found| found.change == crate::schema::diff::Change::Breaking)
+    }
+
+    #[test]
+    fn a_crosspond_and_a_role_program_built_of_two_shapes_are_told_apart() {
+        let shape = BorshSchemaContainer::for_type::<Delivered>();
+        let bare = BorshSchemaContainer::for_type::<before::Envelope>();
+        assert!(breaks(&shape, &bare));
+        assert!(breaks(&bare, &shape));
+        assert!(crate::schema::diff::delivered(&shape, &shape).is_empty());
+    }
+
+    #[test]
+    fn a_field_added_last_reads_in_a_build_before_it_and_the_other_way_round() {
+        let shape = BorshSchemaContainer::for_type::<Delivered>();
+        let grown = BorshSchemaContainer::for_type::<later::Delivered>();
+        assert!(!breaks(&grown, &shape));
+        assert!(!breaks(&shape, &grown));
+        let cut = BorshSchemaContainer::for_type::<cut::Delivered>();
+        assert!(breaks(&cut, &shape));
+        assert!(breaks(&shape, &cut));
+
+        let handed = abi::encode(&later::Delivered {
+            via: Some("crosspond/door".to_owned()),
+            op: vec![7],
+            at: abi::open::Later(9),
+        });
+        let read = Delivered::read(&handed).unwrap();
+        assert_eq!(read.via.as_deref(), Some("crosspond/door"));
+        assert_eq!(read.op, [7]);
+    }
 
     struct Door;
 

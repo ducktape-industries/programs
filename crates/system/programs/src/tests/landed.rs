@@ -1,5 +1,5 @@
 // Landed: a fold lists each change it takes in, newest first, and scheduling a change books the fold.
-use ::program::{Env, MockHost, Origin, Program};
+use ::program::{Env, Error, MessageId, MockHost, Origin, Outcome, Program, code};
 use store::PageRequest;
 
 use super::{entry, env, fold_to, founded, schedule};
@@ -66,6 +66,33 @@ fn scheduling_a_change_books_the_fold_at_its_height() {
         payload: abi::encode(&Op::Fold),
     };
     assert_eq!(booked, [(MockHost::role(abi::role::SCHEDULER), fold)]);
+}
+
+#[test]
+fn a_fold_that_takes_in_a_removal_tells_awaits_what_stopped() {
+    let (store, code) = founded();
+    schedule(&store, 10, Change::Set(entry(APP, code))).unwrap();
+    schedule(&store, 20, Change::Remove(APP.into())).unwrap();
+    store.take_emissions();
+    fold_to(&store, 19);
+    assert!(store.take_emissions().is_empty());
+    fold_to(&store, 20);
+    let told = store.take_emissions();
+    let [message] = told.as_slice() else {
+        panic!("a fold told {told:?}");
+    };
+    let stopped = awaits_contract::Op::Stopped {
+        program: APP.into(),
+    };
+    assert_eq!(message.target, MockHost::role(abi::role::AWAITS));
+    assert_eq!(message.payload, abi::encode(&stopped));
+    assert!(message.reply);
+    let id = MessageId {
+        program: crate::PROGRAM.into(),
+        seq: 0,
+    };
+    let refused = Outcome::Rejected(Error::new(code::INVALID_INPUT, "awaits reads no such op"));
+    Programs::reply(&store.exec(env(20, Origin::Root)), &id, &refused).unwrap();
 }
 
 #[test]

@@ -165,7 +165,7 @@ fn bytes_after_the_value_are_refused() {
 }
 
 #[test]
-fn a_text_transform_reads_absent_from_an_older_text_and_refused_unknown() {
+fn a_text_transform_reads_absent_from_an_older_text_and_unknown() {
     #[derive(serde::Serialize)]
     struct Before {
         id: Option<ElementIdWire>,
@@ -202,6 +202,10 @@ fn a_text_transform_reads_absent_from_an_older_text_and_refused_unknown() {
         ..plain
     };
     assert_eq!(decode::<TextNode>(&encode(&drawn)), Ok(drawn.clone()));
+    let undrawn = TextNode {
+        transform: None,
+        ..drawn.clone()
+    };
     let later = |transform| After {
         id: None,
         style: StyleId(0),
@@ -212,5 +216,8 @@ fn a_text_transform_reads_absent_from_an_older_text_and_refused_unknown() {
         decode::<TextNode>(&encode(&later(Later::Uppercase))),
         Ok(drawn)
     );
-    assert!(decode::<TextNode>(&encode(&later(Later::Sideways))).is_err());
+    assert_eq!(
+        decode::<TextNode>(&encode(&later(Later::Sideways))),
+        Ok(undrawn)
+    );
 }

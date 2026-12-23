@@ -1,6 +1,7 @@
 //! What chat answers conversations about its rooms, and what it tells conversations as a room
 //! changes or a write lands in one.
 use ::program::code;
+use abi::open::Open;
 use conversations::{Access, Carried, Event, Posting, Readers, Told};
 
 use super::{ADA, BO, CONVERSATIONS, CY, Chat};
@@ -163,6 +164,27 @@ fn only_conversations_tells_chat_of_a_write_and_its_author_takes_a_seat() {
 }
 
 #[test]
+fn a_post_of_blocks_chat_does_not_know_seats_its_author_and_a_write_of_a_later_kind_does_nothing() {
+    let mut chat = Chat::with_channel(PostPolicy::Open);
+    let written = |writing| {
+        Op::Written(conversations::Written {
+            writing,
+            ..posted(&BO, &[], false).into()
+        })
+    };
+    chat.ok(&CONVERSATIONS, written(Open::carried(vec![200, 1])));
+    assert!(!seated(&chat, &BO));
+    let post = conversations::Writing::Posted {
+        thread: None,
+        blocks: Open::carried(vec![1, 0, 0, 0, 250, 7]),
+        notice: false,
+        mentions: Vec::new(),
+    };
+    chat.ok(&CONVERSATIONS, written(post.into()));
+    assert!(seated(&chat, &BO));
+}
+
+#[test]
 fn a_notice_seats_no_one() {
     let mut chat = Chat::with_channel(PostPolicy::Open);
     chat.ok(&CONVERSATIONS, Op::Told(posted(&BO, &[], true)));
@@ -241,7 +263,11 @@ fn chat_registers_its_hooks_with_conversations_as_it_is_founded() {
     let naming = conversations::Op::RegisterNaming {
         naming: crate::discussed::naming_tags(),
     };
-    assert_eq!(chat.sent(), vec![register, hearing, members, naming]);
+    let written = conversations::Op::RegisterWritten {
+        written: crate::discussed::written_tag(),
+    };
+    let sent = vec![register, hearing, members, naming, written];
+    assert_eq!(chat.sent(), sent);
 }
 
 #[test]
@@ -260,7 +286,11 @@ fn discuss_tells_conversations_the_hooks_chat_answers() {
     let naming = conversations::Op::RegisterNaming {
         naming: crate::discussed::naming_tags(),
     };
-    assert_eq!(chat.sent(), vec![register, hearing, members, naming]);
+    let written = conversations::Op::RegisterWritten {
+        written: crate::discussed::written_tag(),
+    };
+    let sent = vec![register, hearing, members, naming, written];
+    assert_eq!(chat.sent(), sent);
     let hooks = crate::discussed::hooks(true);
     let discussable = Query::Discussable {
         kind: String::new(),
@@ -271,6 +301,8 @@ fn discuss_tells_conversations_the_hooks_chat_answers() {
         hooks.told,
         Some(abi::encode(&Op::Told(posted(&BO, &[], false)))[0])
     );
+    let written = Op::Written(posted(&BO, &[], false).into());
+    assert_eq!(crate::discussed::written_tag(), abi::encode(&written)[0]);
 }
 
 #[test]

@@ -440,6 +440,11 @@ fn exactly(key: Vec<u8>) -> Range {
     Range::new(key, Some(end)).limit(1)
 }
 
+pub fn placed_row(ctx: &QueryCtx, program: &str, key: Vec<u8>) -> Result<Option<Vec<u8>>, Error> {
+    let rows = placed_rows(ctx, program, exactly(key))?;
+    Ok(rows.into_iter().next().map(|row| row.value))
+}
+
 fn placed_rows(
     ctx: &QueryCtx,
     program: &str,

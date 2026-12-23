@@ -73,6 +73,20 @@ pub(crate) fn wakes() -> Query {
     }
 }
 
+pub(crate) fn alarm() -> Query {
+    Query::Alarm { id: 7 }
+}
+
+pub(crate) fn alarms() -> Query {
+    Query::Alarms {
+        account: 21,
+        page: PageRequest {
+            after: None,
+            limit: Some(20),
+        },
+    }
+}
+
 pub(crate) fn overdue() -> Query {
     Query::Overdue {
         blocks: 60,

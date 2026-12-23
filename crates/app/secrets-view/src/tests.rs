@@ -3,7 +3,7 @@
 //! opens.
 use secrets::{
     Access, AskEntry, AskRow, AskState, For, PageResponse, Query, RefRow, Reply, SecretKind,
-    SecretRow, To,
+    SecretRow, To, ValueStanding,
 };
 use view::methods::{HostNavigate, HostRoute, Navigation, Session};
 use view::prelude::{Query as Asked, Submit};
@@ -92,7 +92,11 @@ fn answer(query: Query) -> Result<Reply, view::prelude::Error> {
     Ok(match query {
         Query::Refs { .. } => Reply::Refs(page(vec![github()])),
         Query::Ref { .. } => Reply::Ref(Some(github().secret)),
-        Query::Holder { .. } => Reply::Holder(None),
+        Query::Value { .. } => Reply::Value(ValueStanding {
+            held: None,
+            waiting: None,
+            untaken: None,
+        }),
         Query::Asks { .. } => Reply::Asks(page(vec![device_ask()])),
         other => panic!("unexpected secrets query: {other:?}"),
     })

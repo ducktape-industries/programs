@@ -3,6 +3,7 @@
 //! node, and its answer, its events in order and their end, its node's placement going, a withdrawal, or
 //! the wait its caller named resolves it: with no wait named, no number of blocks ends it.
 mod state;
+pub mod stream;
 #[cfg(test)]
 mod tests;
 
@@ -660,6 +661,12 @@ fn calls_assigned(ctx: &QueryCtx, keys: Vec<Vec<u8>>) -> Result<Vec<Call>, Error
     let ids = assigned_ids(keys)?.into_iter();
     ids.filter_map(|id| placed_call(ctx, id).transpose())
         .collect()
+}
+
+/// Whether a node's work on a call still answers it: false once the call ended or was handed on.
+pub fn placed_still_mine(ctx: &QueryCtx, id: u64, assigned: u64) -> Result<bool, Error> {
+    let call = placed_call(ctx, id)?;
+    Ok(call.is_some_and(|call| call.assigned == assigned))
 }
 
 pub fn placed_queued(ctx: &QueryCtx) -> Result<Vec<Queued>, Error> {

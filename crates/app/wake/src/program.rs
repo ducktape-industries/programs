@@ -7,9 +7,10 @@ use ::program::{
 };
 
 use crate::rules::{
-    announced, cancel, due, fanned, marked, overdue, pod_event, pod_wait, replied, subscribe,
-    wake_on, wake_row, wakes,
+    announced, cancel, due, fanned, marked, overdue, pod_event, pod_wait, replied, subscribe, wake,
+    wake_on, wakes,
 };
+use crate::state::Kept;
 use crate::{Marked, Op, PROGRAM, Query, Reply};
 
 pub struct Wake;
@@ -46,10 +47,16 @@ impl Program for Wake {
 
     fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
         Ok(match query {
-            Query::Wake { id } => Reply::Wake(wake_row(ctx, id)?),
-            Query::Wakes { account, page } => Reply::Wakes(wakes(ctx, account, &page)?),
+            Query::Wake { id } => Reply::Wake(wake(ctx, id)?.map(Kept::in_words)),
+            Query::Wakes { account, page } => {
+                Reply::Wakes(wakes(ctx, account, &page)?.map(Kept::in_words))
+            }
             Query::Overdue { blocks, page } => Reply::Overdue(overdue(ctx, blocks, &page)?),
             Query::Marked { id } => Reply::Marked(marked(ctx, id)?),
+            Query::Alarm { id } => Reply::Alarm(wake(ctx, id)?.map(Kept::whole)),
+            Query::Alarms { account, page } => {
+                Reply::Alarms(wakes(ctx, account, &page)?.map(Kept::whole))
+            }
         })
     }
 }

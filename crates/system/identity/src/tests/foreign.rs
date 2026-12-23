@@ -1,5 +1,6 @@
 use ::program::{BlobId, HashKind, Roles};
-use identity_contract::{Being, Card, FOREIGN, HomeCard};
+use abi::open::Open;
+use identity_contract::{Being, Card, Crossing, FOREIGN, HomeCard, Nature};
 
 use super::*;
 
@@ -364,4 +365,66 @@ fn an_own_account_is_a_person_or_an_agent_and_its_home_card_says_so() {
     let eddy = issue(&store, 1, 18, "eddy");
     assert_eq!(being_of(&store, eddy), None);
     assert_eq!(being_of(&store, FOREIGN | 99), None);
+}
+
+fn crossing_of(store: &MockHost, number: u64) -> Option<Open<Crossing>> {
+    match asked(store, Query::Crossing { number }) {
+        Reply::Crossing(card) => card,
+        other => panic!("{other:?}"),
+    }
+}
+
+fn crossed(store: &MockHost, card: &Open<Crossing>, pictured: bool) -> u64 {
+    let op = Op::Crossed {
+        link: 1,
+        account: 40,
+        card: card.clone(),
+        pictured,
+    };
+    run(store, &as_crosspond(store), op).unwrap()
+}
+
+#[test]
+fn a_node_reads_as_a_machine_to_whoever_asks_its_crossing_and_as_an_agent_to_an_older_reader() {
+    let store = memory();
+    let halo = account_of(&store, "halo");
+    let as_halo = env(
+        Origin::Program("halo".into()),
+        Some(Principal::Account(halo)),
+        100,
+    );
+    let claimed = Op::NodeAccount {
+        key: vec![0x35; 32],
+        active: true,
+    };
+    Identity::execute(&store.exec(as_halo), claimed).unwrap();
+    let machine: Option<u64> = abi::decode(&store.take_output()).unwrap();
+    let machine = machine.expect("the node's key gets an account");
+    let standing = Standing::Active;
+    let card = crossing_of(&store, machine).and_then(|card| card.read());
+    let nature = card.and_then(|card| card.nature.read());
+    assert_eq!(nature, Some(Nature::Node { standing }));
+    assert_eq!(being_of(&store, machine), Some(Being::Agent { standing }));
+}
+
+#[test]
+fn a_card_from_a_newer_network_is_answered_in_its_own_bytes_and_shows_its_picture_once_held() {
+    let store = memory();
+    let face = picture(&store, b"a face");
+    let mut bytes = abi::encode(&Crossing {
+        name: "scout".into(),
+        avatar: Some(face),
+        updated_at: 50,
+        nature: Open::carried(vec![200, 7]),
+    });
+    bytes.extend([1, 2, 3]);
+    let card = Open::carried(bytes);
+    let scout = crossed(&store, &card, false);
+    assert_eq!(get(&store, scout).card.name, "scout");
+    assert_eq!(get(&store, scout).card.avatar, None);
+    assert_eq!(crossing_of(&store, scout), Some(card.clone()));
+    assert_eq!(being_of(&store, scout), None);
+    assert_eq!(crossed(&store, &card, true), scout);
+    assert_eq!(get(&store, scout).card.avatar, Some(face));
+    assert_eq!(picture_on_line(&store, scout), Some(face));
 }

@@ -8,8 +8,11 @@ use ::program::{
 
 use crate::state::{
     ACCESS, FOLLOWED, FOLLOWING, HANDING, HOOKS, MESSAGE_IDS, PART_LABELS, PLACES_OF, SWITCHES,
+    WRITTEN,
 };
-use crate::{Access, AccountNumber, Address, Hooks, Posted, Posting, Resource, Switch, Tags, Told};
+use crate::{
+    Access, AccountNumber, Address, Hooks, Posted, Posting, Resource, Switch, Tags, Written,
+};
 
 fn access_key(root_key: &str) -> String {
     crate::address::resource_key(root_key).to_owned()
@@ -364,7 +367,17 @@ pub(crate) fn announce_post(
     crate::watchers::announce(ctx, said)
 }
 
-pub(crate) fn tell_program(ctx: &ExecCtx, root_key: &str, told: Told) -> Result<(), Error> {
+pub(crate) fn register_written(ctx: &ExecCtx, written: u8) -> Result<(), Error> {
+    let Some(program) = program_of(ctx)? else {
+        return Err(unauthorized(
+            "RegisterWritten comes from a program, as itself",
+        ));
+    };
+    WRITTEN.put(ctx, &program.to_string(), &written);
+    Ok(())
+}
+
+pub(crate) fn tell_program(ctx: &ExecCtx, root_key: &str, written: Written) -> Result<(), Error> {
     let Some(access) = ACCESS.get(ctx, &access_key(root_key))? else {
         return Ok(());
     };
@@ -374,17 +387,28 @@ pub(crate) fn tell_program(ctx: &ExecCtx, root_key: &str, told: Told) -> Result<
     let Some(resource) = Resource::of_key(root_key) else {
         return Ok(());
     };
-    let Some(tag) = hooks(ctx, &resource.program)?.told else {
+    let Some(payload) = heard_as(ctx, &resource.program, written)? else {
         return Ok(());
     };
-    let mut payload = vec![tag];
-    payload.extend(abi::encode(&told));
     ctx.emit_raw(
         crate::names::current(ctx, &resource.program)?,
         payload,
         Answer::None,
     );
     Ok(())
+}
+
+fn heard_as(ctx: &QueryCtx, program: &str, written: Written) -> Result<Option<Vec<u8>>, Error> {
+    let (tag, heard) = match WRITTEN.get(ctx, &program.to_owned())? {
+        Some(tag) => (Some(tag), Some(abi::encode(&written))),
+        None => (
+            hooks(ctx, program)?.told,
+            written.told().map(|told| abi::encode(&told)),
+        ),
+    };
+    Ok(tag
+        .zip(heard)
+        .map(|(tag, heard)| [vec![tag], heard].concat()))
 }
 
 pub(crate) fn follow(

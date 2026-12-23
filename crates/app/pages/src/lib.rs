@@ -39,8 +39,6 @@ pub use notes::mentioned_in_order;
 pub use pages_contract::*;
 pub use program::Pages;
 
-pub const KEPT_FOR_THE_FRAME_ANCHOR_WINDOW: u64 = 256;
-
 /// A comment thread on one block: who opened it and how many notes it holds.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Thread {

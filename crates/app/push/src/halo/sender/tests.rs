@@ -3,6 +3,7 @@
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 
+use abi::open::Open;
 use abi::role::halo::{
     BLOBS_PUT, BlobsAsk, BlobsPut, Event, LAND, PLACEMENT, Placement, QUERY, QueryAsk, Row as Held,
     Rows, SECRETS, Seeding,
@@ -102,7 +103,7 @@ impl Node {
     fn query(&self, QueryAsk { program, query }: QueryAsk) -> Vec<u8> {
         match program.as_str() {
             crate::PROGRAM => abi::encode(&match told(&query) {
-                Query::Routed => Reply::Routed(Some(route())),
+                Query::Routed => Reply::Routed(Some(Open::from(route()))),
                 Query::Outbound => Reply::Authority(Some(Authority {
                     path: Path::Local {
                         network: b"net".to_vec(),
@@ -142,7 +143,7 @@ impl Node {
         let (_, letters) = self.bodies.iter().find(|(id, _)| *id == body).unwrap();
         let letters: Vec<Wake> = told(letters);
         for (retired, wake) in wakes.into_iter().zip(letters) {
-            let Letter::Told(letter) = told(&wake.letter);
+            let Letter::Told(letter) = told::<Open<Letter>>(&wake.letter).read().unwrap();
             self.sent.push((retired.key, letter.change, letter.what));
         }
         Vec::new()
@@ -312,7 +313,7 @@ fn phone(key: u8, order: u64) -> (Vec<u8>, Vec<u8>) {
         generation: 0,
         sender: NODE,
         order,
-        sealed: abi::encode(&enrollment),
+        sealed: abi::encode(&Open::of(&enrollment)),
     };
     let row = (DEVICES.key(&(ADA, vec![key])), abi::encode(&registration));
     let device = Device {

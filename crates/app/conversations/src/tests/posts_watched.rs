@@ -95,3 +95,48 @@ fn a_link_names_the_resource_and_any_seq_its_program_says_on_this_network_alone(
     assert_eq!(linked(&chat, &format!("{here}/elsewhere/general")), None);
     assert_eq!(linked(&chat, "not a link"), None);
 }
+
+#[test]
+fn a_program_that_registers_written_hears_each_write_so_in_place_of_told() {
+    let mut chat = Talk::default();
+    let hearing = crate::Access {
+        hears_posts: true,
+        ..super::open(Posting::Anyone)
+    };
+    chat.set_room(GENERAL, hearing, ADA);
+    let heard = |chat: &Talk| -> Vec<Vec<u8>> {
+        let emitted = chat.store.take_emissions().into_iter();
+        emitted
+            .filter(|heard| heard.target == rooms::ROOMS)
+            .map(|heard| heard.payload)
+            .collect()
+    };
+    let hooks = crate::Hooks {
+        told: Some(100),
+        ..rooms::hooks()
+    };
+    chat.ok(&ROOM_PROGRAM, Op::Register { hooks });
+    heard(&chat);
+    chat.post(&ADA, "first", "hello", None);
+    let told: Vec<crate::Told> = heard(&chat)
+        .iter()
+        .map(|payload| borsh::from_slice(&payload[1..]).expect("a Told follows its tag"))
+        .collect();
+    let [first] = told.as_slice() else {
+        panic!("one post is told once: {told:?}");
+    };
+
+    let written = Op::RegisterWritten { written: 200 };
+    chat.refused(&ADA, written.clone());
+    chat.ok(&ROOM_PROGRAM, written);
+    chat.post(&ADA, "second", "hello", None);
+    let [payload] = heard(&chat).try_into().expect("one post is told once");
+    assert_eq!(payload[0], 200);
+    let second: crate::Written = borsh::from_slice(&payload[1..]).expect("a Written follows");
+    let same = crate::Told {
+        seq: 2,
+        message_id: "second".into(),
+        ..first.clone()
+    };
+    assert_eq!(second.told(), Some(same));
+}

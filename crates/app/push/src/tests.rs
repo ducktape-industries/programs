@@ -286,7 +286,7 @@ fn an_app_that_reads_no_letter_finds_no_sender_and_cannot_register() {
     assert_eq!(Push::query(&ctx, Query::Route).unwrap(), Reply::Route(None));
     assert_eq!(
         Push::query(&ctx, Query::Routed).unwrap(),
-        Reply::Routed(Some(route))
+        Reply::Routed(Some(Open::from(route)))
     );
     let mut chain = MockChain::founded(MockHost::roles());
     chain.seat_awaiting::<Push>(PROGRAM);

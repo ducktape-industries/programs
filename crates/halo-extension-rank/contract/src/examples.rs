@@ -1,6 +1,6 @@
 //! A working value of each rank op and query, as `#[tool_op]` and `#[tool_query]` name them: what
 //! an agent edits rather than build one from the schema.
-use crate::{Answer, Ask, Item, Op, PageRequest, Query, State};
+use crate::{Answer, Candidate, Op, PageRequest, Query, Search, Service, State, Wire};
 
 const NODE: [u8; 32] = [0xab; 32];
 const ASK: u64 = 7;
@@ -12,33 +12,27 @@ fn first_page() -> PageRequest {
     }
 }
 
-fn ask() -> Ask {
-    let item = |id: u64, title: &str| Item {
-        id,
-        title: title.into(),
-        status: "working".into(),
-        note: String::new(),
+pub(crate) fn find() -> Op {
+    let item = |task: u64, name: &str, text: &str| {
+        let candidate = Candidate {
+            key: format!("duck://example-0a1b2c3d/@ducktape-industries/task/{task}"),
+            name: name.into(),
+            text: text.into(),
+        };
+        candidate.into()
     };
-    Ask {
-        question: "which job moves the rank service onto halo?".into(),
+    let ask = Search {
+        question: "which task moves the rank service onto halo?".into(),
         limit: 5,
         ranker: None,
-        skip_status: Some(vec!["parked".into()]),
-        items: vec![item(928, "Halo final state"), item(938, "rank extension")],
-    }
-}
-
-pub(crate) fn rank() -> Op {
-    Op::Rank {
-        ask: ask(),
-        wait: None,
-    }
-}
-
-pub(crate) fn rank_named() -> Op {
-    Op::RankNamed {
-        ask: ask(),
-        name: b"related-tasks".to_vec(),
+        items: vec![
+            item(928, "Halo final state", "the last slot moved today"),
+            item(938, "rank extension", "scores on the node"),
+        ],
+    };
+    Op::Find {
+        ask: ask.into(),
+        name: Some(b"related-tasks".to_vec()),
         wait: None,
     }
 }
@@ -61,12 +55,16 @@ pub(crate) fn expire() -> Op {
 }
 
 pub(crate) fn add() -> Op {
-    Op::Add {
-        node: NODE.to_vec(),
-        name: "jev".into(),
+    let service = Service {
+        wire: Wire::Jev,
         url: "https://jev.example/v1/systemone".into(),
         model: "jev-latest".into(),
         sealed: Vec::new(),
+    };
+    Op::AddRanker {
+        node: NODE.to_vec(),
+        name: "jev".into(),
+        service: service.into(),
     }
 }
 
@@ -84,10 +82,6 @@ pub(crate) fn ranker() -> Op {
 
 pub(crate) fn serving() -> Op {
     Op::Serving
-}
-
-pub(crate) fn migrate() -> Op {
-    Op::Migrate { limit: 20 }
 }
 
 pub(crate) fn refused() -> Op {
@@ -108,13 +102,9 @@ pub(crate) fn request() -> Query {
     Query::Request { id: ASK }
 }
 
-pub(crate) fn pool() -> Query {
-    Query::Pool { page: first_page() }
-}
-
-pub(crate) fn node() -> Query {
-    Query::Node {
-        node: NODE.to_vec(),
+pub(crate) fn rankers() -> Query {
+    Query::Rankers {
+        node: None,
         page: first_page(),
     }
 }

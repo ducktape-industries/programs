@@ -322,7 +322,7 @@ impl Pages {
         cx.notify();
     }
 
-    fn show(&mut self, mut doc: Doc, cx: &mut Context<Self>) {
+    pub(crate) fn show(&mut self, mut doc: Doc, cx: &mut Context<Self>) {
         let page = doc.page.id;
         let landing = (self.landing).take_if(|landing| landing.target.page() == page);
         if let Some(landing) = landing {
@@ -625,6 +625,37 @@ mod tests {
             (view.side, view.talk.open)
         });
         assert_eq!(seen, (Side::Discussion, None));
+    }
+
+    #[test]
+    fn a_version_pages_refuses_keeps_its_note_and_says_why() {
+        let mut cx = TestAppContext::new();
+        answer(&cx, Rc::new(Cell::new(true)));
+        cx.host().handle::<Submit<pages::Pages>>(|_| {
+            Ok(Submitted::Refused {
+                frame: FRAME,
+                until: UNTIL,
+                refusal: view::host::Error::new("unauthorized", "Only its owner freezes it"),
+            })
+        });
+        let pages = cx.open::<Pages>();
+        cx.run_until_parked();
+        cx.update(&pages, |view, _, cx| {
+            view.me = Some(18);
+            view.open(7, cx);
+        });
+        cx.run_until_parked();
+        cx.update(&pages, |view, _, cx| view.show_history(cx));
+        cx.run_until_parked();
+        cx.simulate_input("pages-freeze-note", "for the board");
+        cx.simulate_click("pages-freeze");
+        cx.run_until_parked();
+        let (kept, said) = cx.update(&pages, |view, _, _| {
+            (view.history.note.text().to_owned(), view.note.clone())
+        });
+        assert_eq!(kept, "for the board");
+        let said = said.unwrap_or_default();
+        assert!(said.contains("Only its owner freezes it"), "{said}");
     }
 
     #[test]

@@ -26,11 +26,15 @@ Shapes: `src/lib.rs`; the call's words and open work: `src/talk.rs`; screen:
   session, room, with: agent, node, offer, to, answers }`. The session id is
   `<account>.<random hex>`. The view follows the session's row and hands its
   sealed answer to `voice.accept`, which the host opens with that key. A row
-  opened before sealing ends the call.
+  opened before sealing ends the call. The host answers `Open` with the last
+  block that may hold it, and a session still missing past that block ends the
+  call: it never reached the network.
 - **Connected:** the view posts a call header in the room, which tells the
   agent once how to answer (in the thread, first paragraph spoken; speech
   `Close` and `Ring` for a call-back), and each ask goes into that header's
-  thread.
+  thread. The header, each ask and the ending tag the agent (`<@N>`), which is
+  how a post hands an agent the turn wherever it stands: without the tag a
+  huddle's thread gives it to whichever agent answered there last, or to none.
 - **Delegation:** Responses delegation is the only path, and no ask carries
   the transcript. The setup names a backend model and a function
   with `question`, `intent` and `opinion`, under any name; the backend calls it inside
@@ -70,24 +74,30 @@ Shapes: `src/lib.rs`; the call's words and open work: `src/talk.rs`; screen:
   `crates/halo-extension-speech/chain/README.md`, "The setup".
 - **Billing:** each `session.usage.updated` records speech `Bill` with the
   service's cumulative seconds, and the call's end records the last.
-- **Failures:** every refused post, read, bill or close is a Problem row on
-  the call's timeline, not only a log line. A speech changes feed that ends
-  ends a call still connecting with why (its answer can no longer arrive);
-  on a live one the view follows speech again and reads the session, so a
-  close made meanwhile still ends the call; a chat feed that ends is a Problem row
-  (the agent's replies won't arrive). The next Talk follows each again.
+- **Failures:** every post, read, bill or close refused, or left with no answer, is a Problem row
+  on the call's timeline, not only a log line. The session, the agent's replies and what voice spent
+  are questions that stand, so a refused one says why once and is answered again by itself: a call
+  still connecting connects once its session answers, and a close made meanwhile still ends a live one.
 - **Reconnecting:** a live call whose network drops shows Reconnecting… and
   goes on; the host's `Connected` brings it back to Live (the host ends it
   once the path has been gone for RFC 7675's 30 s consent window).
 - **Ending:** Hang up, the model's `session.closed`, or the speech session's
   row reading `Closed` all end the call. The agent may close the session (it
   is the session's `with`) when the person asked it to end the call, and
-  then rings them back with speech `Ring`.
+  then rings them back with speech `Ring`. A call is the view instance's own: one
+  restored from a snapshot mid-call (its code was updated, or the app started
+  again) holds no connection for it, so it ends the call as it attaches, billing
+  and closing its session. A window closed mid-call runs none of this: the view
+  leaves the host speech `Close` before it asks `Open` (`op.farewell`, sent as
+  the view goes) and takes it back once it closed the session itself, so only
+  the seconds since the last `Bill` go unrecorded. A crash sends nothing, and
+  the person's next `Open` closes the session it left.
 
 ## In a huddle
 
-- **Where:** the route `huddle/<call>/<channel>[/<thread>]`, which the huddle
-  view opens when someone in a call presses its voice button. Until Talk here
+- **Where:** the route huddle's contract gives a lent room (`huddle_contract::Lent`:
+  `huddle/<call>/<channel>[/<thread>]`), which the huddle view opens when someone in a
+  call presses its voice button. Until Talk here
   takes the lent room, the huddle's line says to pick the agent here, with Open
   Speech to bring this pane back; a pane or lend the host refuses ends that
   line, saying why. The agent is
@@ -112,7 +122,7 @@ Shapes: `src/lib.rs`; the call's words and open work: `src/talk.rs`; screen:
   who was in the huddle.
 - **Shared transcript:** once connected, the call publishes its fragments on
   the seat's `words/{me}` track (lent beside `voice/{me}`) in stream mode, one
-  object each, and the whole transcript in a new group whenever a listener
+  `huddle_contract::words::Fragment` an object, and the whole transcript in a new group whenever a listener
   comes or the host cut a group, so everyone seated reads it from the start.
 - **Thread:** the call header is a reply in the huddle's thread (the thread
   the huddle is in, or its start post's), and the asks follow it there; with

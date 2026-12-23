@@ -194,6 +194,20 @@ pub struct Hosting {
     pub takes: Vec<Capability>,
 }
 
+/// The account a listed node's key writes as, or why it has none; neither until its owner claims it.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Writes {
+    pub account: Option<AccountNumber>,
+    pub why: Option<String>,
+}
+
+/// The slots an op took off a node, and whether more are left for the same op sent again.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Removed {
+    pub slots: Vec<PlacementId>,
+    pub more: bool,
+}
+
 /// The policy whose admitted accounts place one program on chain-placed nodes.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct ProgramPlacers {
@@ -294,6 +308,9 @@ pub enum Query {
     /// The coordinators the network's nodes meet at, with the list's sequence.
     #[ask(Reply::Coordinators(Coordinators))]
     Coordinators,
+    /// The account `key` writes as, or why it has none; none for an unlisted key.
+    #[ask(Reply::Writes(Option<Writes>))]
+    Writes { key: Vec<u8> },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -336,6 +353,7 @@ pub enum Reply {
     },
     SlotOf(Option<Placement>),
     Coordinators(Coordinators),
+    Writes(Option<Writes>),
 }
 
 /// The halo program as its callers speak to it.
@@ -347,8 +365,12 @@ impl program::Interface for Contract {
     type Query = Query;
     type Reply = Reply;
     const ROLE: Option<&'static str> = Some(::program::abi::role::HALO);
-    const RETURNS: &'static [::program::schema::Return] =
-        &[::program::schema::returns::<Vec<Migrated>>("Migrate")];
+    const RETURNS: &'static [::program::schema::Return] = &[
+        ::program::schema::returns::<Vec<Migrated>>("Migrate"),
+        ::program::schema::returns::<Removed>("Leave"),
+        ::program::schema::returns::<Removed>("Allow"),
+        ::program::schema::returns::<Removed>("Unlist"),
+    ];
 }
 
 /// A lane the network is founded with.

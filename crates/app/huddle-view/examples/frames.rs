@@ -136,7 +136,7 @@ fn line(touch: bool, dark: bool) -> Line {
     let route = cx.host().stream::<HostRoute>();
     let (width, height) = if touch { PHONE } else { DESK };
     cx.simulate_resize(width, height);
-    cx.host().runs(&[speech::PROGRAM]);
+    cx.host().runs(&[huddle_contract::VOICE]);
     cx.open::<Huddle>();
     if touch {
         cx.simulate_touch(true);

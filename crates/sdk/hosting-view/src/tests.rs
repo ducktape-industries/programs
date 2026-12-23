@@ -1,9 +1,11 @@
-//! The rows a vote gives halo for a program: what its code states and the kept row lacks.
+//! The rows a vote gives halo for a program: what its code states and the kept row lacks. And what
+//! is never run from a page that cannot name all of it.
 use halo::Capability::{Http, Lane, Process, Secrets, Submit};
 use halo::{Capability, Grants, Op};
 use program::requires::StatedHalo;
 
-use crate::{Row, lacking};
+use crate::ui::never_run;
+use crate::{Hosted, Row, lacking};
 
 const MODEL: &str = "ducktape-industries/model";
 
@@ -149,4 +151,52 @@ fn a_row_that_holds_all_its_code_states_is_not_voted_again() {
         Some(vec![Secrets]),
     );
     assert!(offers.is_empty(), "{offers:?}");
+}
+
+fn hosted(asks: Vec<Capability>, optional: Vec<Capability>) -> Hosted {
+    Hosted {
+        asks,
+        optional,
+        allowed: true,
+        runs_on: Vec::new(),
+        more: false,
+        mine: Vec::new(),
+    }
+}
+
+#[test]
+fn an_app_that_asks_for_what_this_page_cannot_name_is_not_run_from_here() {
+    let later = Capability::Other(200);
+    let refused = never_run(&hosted(vec![Submit, later], Vec::new()));
+    assert!(refused.unwrap().contains("too old to name"));
+    assert_eq!(
+        never_run(&hosted(vec![Submit], vec![later])),
+        refused,
+        "nor where its owner alone would grant it"
+    );
+    assert_eq!(never_run(&hosted(vec![Submit], vec![Process])), None);
+}
+
+#[test]
+fn a_view_votes_for_a_row_only_where_it_can_name_all_the_row_gains() {
+    let later = Capability::Other(200);
+    let gains = |kept: Vec<Capability>| {
+        let kept = row(kept, &["identity"]);
+        let stated = StatedHalo {
+            grants: vec![Submit, Lane, later],
+            ..stated(Vec::new())
+        };
+        Row {
+            lacks: lacking(MODEL, stated, Some(kept.clone()), Some(Vec::new())),
+            kept: Some(kept),
+            optional: Vec::new(),
+        }
+    };
+    let unnamed = gains(vec![Submit]);
+    assert_eq!(unnamed.lacks.len(), 1);
+    assert!(unnamed.votes().is_empty());
+    assert!(unnamed.unnamed().unwrap().contains("too old to name"));
+    let held_already = gains(vec![Submit, later]);
+    assert_eq!(held_already.votes(), held_already.lacks);
+    assert_eq!(held_already.unnamed(), None);
 }

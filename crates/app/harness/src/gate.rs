@@ -312,6 +312,8 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         | Op::Give { .. }
         | Op::Announced(_)
         | Op::Tell { .. }
+        | Op::TakeBack { .. }
+        | Op::Unran { .. }
         | Op::BindFor { .. } => Vec::new(),
     })
 }

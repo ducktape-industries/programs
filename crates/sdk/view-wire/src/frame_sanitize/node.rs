@@ -140,9 +140,17 @@ fn sanitize_fields(
             walk.style(*style)?;
             cut_children(children, 2, walk);
         }
-        Node::Sheet { style, detents, .. } => {
+        Node::Sheet {
+            style,
+            detents,
+            docks_below,
+            ..
+        } => {
             walk.style(*style)?;
             ascending_sheet_detents(detents)?;
+            if docks_below.is_some_and(|width| !width.is_finite()) {
+                return Err("a sheet docks below a finite width".into());
+            }
         }
         Node::Canvas { style, commands } => {
             walk.style(*style)?;

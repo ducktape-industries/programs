@@ -38,6 +38,9 @@ fn waits(on: On, app: &str, cx: &mut Context<Apps>) -> Option<Div> {
         .child(heading(NOT_ON_A_NODE, on))
         .child(design::quiet(lead, theme))
         .children(asks.map(|words| hosting_view::asked(words, ladder)));
+    if let Some(why) = row.unnamed() {
+        return Some(waits.child(design::quiet(why, theme)));
+    }
     if nodes.voices.is_empty() {
         return Some(waits.child(design::quiet(UNTIL_OTHERS_ALLOW, theme)));
     }

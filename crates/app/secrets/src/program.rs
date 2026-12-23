@@ -4,17 +4,27 @@ use ::program::tools::Tools;
 use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
 use abi::role::halo::Capability;
 
-use crate::asks::{answer, approve, ask, ask_row, asks, asks_of, close, decline, index_choices};
+use crate::asks::{
+    answer, approve, ask, ask_row, asks, asks_of, close, decline, index_choices, unanswerable,
+};
 use crate::noticed::{label, register};
 use crate::rules::{
     create, offer, offered, offered_to, refs, relabel, remove, secret, set_access, withdraw,
 };
 use crate::vault::{
-    dropped, held, held_by, holder, store, stored_for, unplaced, unplaced_holders, vault,
+    deleted, deleting, dropped, held, held_by, holder, store, stored_for, unplaced,
+    unplaced_holders, untaken, value, values_of, vault, waiting_for,
 };
-use crate::{Op, PROGRAM, Query, Reply};
+use crate::{Op, PROGRAM, Query, Reply, SecretRef, UNNUMBERED, ValueRef};
 
 pub struct Secrets;
+
+fn unnumbered(secrets: Vec<SecretRef>) -> Vec<ValueRef> {
+    let value = UNNUMBERED;
+    (secrets.into_iter())
+        .map(|SecretRef { owner, name }| ValueRef { owner, name, value })
+        .collect()
+}
 
 impl Program for Secrets {
     const NAME: &'static str = PROGRAM;
@@ -74,8 +84,8 @@ impl Program for Secrets {
             Op::Store { name, node, sealed } => {
                 store(ctx, (ctx.sender_account()?, name), node, sealed)
             }
-            Op::Held { secrets, from } => held(ctx, secrets, from),
-            Op::Dropped { secrets } => dropped(ctx, secrets),
+            Op::Held { secrets, from } => held(ctx, unnumbered(secrets), from),
+            Op::Dropped { secrets } => dropped(ctx, unnumbered(secrets)),
             Op::Ask {
                 owner,
                 name,
@@ -89,6 +99,11 @@ impl Program for Secrets {
             Op::Register => register(ctx),
             Op::Unplaced { node, secrets } => unplaced(ctx, node, secrets),
             Op::IndexChoices { page } => index_choices(ctx, &page),
+            Op::HeldValues { values, from } => held(ctx, values, from),
+            Op::LostValues { values } => dropped(ctx, values),
+            Op::UntakenValues { values } => untaken(ctx, values),
+            Op::Unanswerable { id, why } => unanswerable(ctx, id, why),
+            Op::Deleted { node, values } => deleted(ctx, node, values),
         }
     }
 
@@ -110,6 +125,10 @@ impl Program for Secrets {
             Query::Discussable { .. } => Reply::Discussable(None),
             Query::Label { kind, id } => Reply::Label(label(ctx, &kind, &id)?),
             Query::Unplaced { page } => Reply::Unplaced(unplaced_holders(ctx, &page)?),
+            Query::Waiting { node, page } => Reply::Waiting(waiting_for(ctx, node, &page)?),
+            Query::Values { node, page } => Reply::Values(values_of(ctx, node, &page)?),
+            Query::Deleting { node, page } => Reply::Values(deleting(ctx, node, &page)?),
+            Query::Value { owner, name } => Reply::Value(value(ctx, &(owner, name))?),
         })
     }
 }

@@ -10,7 +10,7 @@ use ::program::{Cause, Env, MockHost, Program};
 use huddle::{Huddle as Calls, Op};
 use view::methods::{
     HostId, HostRoute, HostSession, HostUnfloat, LiveAnnounce, LiveMode, LiveTrack, LiveTracks,
-    Query as Ask, Session, Submit, Watching,
+    OpFarewell, Query as Ask, Session, Submit, Watching,
 };
 use view::testing::{Relay, Standings, StreamSender, TestAppContext};
 use view::wire::{MediaState, MediaStatus, Node, RemoteMedia, TrackState};
@@ -138,6 +138,23 @@ fn peers_hold(channel: &str, principal: &chat::Principal) -> bool {
     })
 }
 
+const VOICE_RUNS_AS: &str = "ducktape-industries/voices";
+
+fn voice(query: programs::Query, runs_as: Option<&str>) -> programs::Reply {
+    assert_eq!(
+        query,
+        programs::Query::Program(huddle_contract::VOICE.into())
+    );
+    programs::Reply::Program {
+        height: 1,
+        entry: runs_as.map(|program| programs::Entry {
+            program: program.to_owned(),
+            code: abi::BlobId::Sha256([41; 32]),
+            params: Vec::new(),
+        }),
+    }
+}
+
 /// The view open as account `me`, over `chain` at `now`.
 fn seated(me: u64, chain: MockHost, now: Rc<Cell<u64>>, touch: bool) -> Line {
     let (mut cx, ticks) = hosted();
@@ -198,10 +215,11 @@ fn seated(me: u64, chain: MockHost, now: Rc<Cell<u64>>, touch: bool) -> Line {
         })
     });
     cx.host().handle::<HostId>(|_| Ok(MINTED.into()));
+    cx.host()
+        .handle::<Ask<programs::Programs>>(|query| Ok(voice(query, Some(VOICE_RUNS_AS))));
     let sessions = cx.host().stream::<HostSession>();
     let moves = cx.host().stand::<Calls>();
     let route = cx.host().stream::<HostRoute>();
-    cx.host().runs(&[speech::PROGRAM]);
     let view = cx.open::<Huddle>();
     cx.update(&view, |view, _, cx| {
         view.prepare_entry(crate::entry::Intent::Private, cx)
@@ -1198,7 +1216,36 @@ fn a_call_ended_under_you_unfloats_and_says_leave() {
             .borrow()
             .contains(&Op::Leave { call: ADAS.into() });
         assert_eq!(left, says_leave, "{code}");
+        assert_eq!(farewell(&line), None, "{code}: nothing left to leave");
     }
+}
+
+/// What the host holds to send for the view once its instance ends.
+fn farewell(line: &Line) -> Option<Op> {
+    let left = line.cx.host().requests::<OpFarewell>().pop()??;
+    assert_eq!(left.target, huddle::PROGRAM);
+    Some(view::methods::decode(&left.body).expect("the farewell is one of huddle's ops"))
+}
+
+/// Nothing of the view runs as its window closes, so the host holds your Leave from the moment
+/// you are in a call until you are out of it.
+#[test]
+fn the_host_holds_your_leave_as_long_as_you_are_in_a_call() {
+    let mut line = line(false);
+    line.block(
+        ADA,
+        Op::Start {
+            call: ADAS.into(),
+            invited: vec![ME],
+        },
+    );
+    assert_eq!(farewell(&line), None, "a ring is no call you are in");
+    line.cx.simulate_click(&format!("huddle-answer-{ADAS}"));
+    line.cx.run_until_parked();
+    assert_eq!(farewell(&line), Some(Op::Leave { call: ADAS.into() }));
+    line.cx.simulate_click("huddle-leave");
+    line.cx.run_until_parked();
+    assert_eq!(farewell(&line), None, "you left it yourself");
 }
 
 /// You leave the room before the Start of your call lands: the call is
@@ -1216,8 +1263,14 @@ fn a_start_landing_after_you_left_says_leave() {
         }
         line.cx.tick(Vec::new());
     }
+    let leave = Op::Leave {
+        call: MINTED.into(),
+    };
+    let held = farewell(&line);
+    assert_eq!(held.as_ref(), Some(&leave), "it is held before Start lands");
     line.cx.update(&view, |view, _, cx| view.leave(cx));
     line.cx.run_until_parked();
+    assert_eq!(farewell(&line), None, "taken back once the Leave landed");
     let start = Op::StartIn {
         call: MINTED.into(),
         place: huddle::Place {
@@ -1225,9 +1278,6 @@ fn a_start_landing_after_you_left_says_leave() {
             thread: None,
         },
         invited: vec![ADA],
-    };
-    let leave = Op::Leave {
-        call: MINTED.into(),
     };
     assert_eq!(line.sent.borrow().as_slice(), [start, leave]);
     let call = Calls::query(
@@ -2240,6 +2290,8 @@ fn one_in_a_call_as_the_view_is_replaced_names_their_node_as_they_return() {
         endpoint: String::new(),
     });
     line.cx.run_until_parked();
+    let left = line.cx.host().requests::<OpFarewell>();
+    assert!(left.is_empty(), "the Leave the code before it left stands");
     line.cx.simulate_click(&format!("huddle-return-{ADAS}"));
     line.cx.run_until_parked();
     line.cx.simulate_click("huddle-join");
@@ -2295,14 +2347,14 @@ fn calling_an_agent_lends_the_room_and_opens_the_speech_view_at_the_place() {
         [view::methods::VoiceLend {
             room: MINTED.into(),
             track: "voice/1".into(),
-            to: speech::PROGRAM.into(),
+            to: VOICE_RUNS_AS.into(),
             hears: vec!["mic/".into()],
             tracks: vec!["words/1".into()],
         }]
     );
     let speech_view = ducklink::mint(
         "lab-0a1b2c3d",
-        speech::PROGRAM,
+        VOICE_RUNS_AS,
         &["huddle", MINTED, "lobby", "7"],
     );
     assert_eq!(opened.borrow().first().cloned(), speech_view);
@@ -2407,7 +2459,7 @@ fn an_agent_called_into_a_channels_call_asks_in_its_start_posts_thread() {
     line.cx.run_until_parked();
     let speech_view = ducklink::mint(
         "lab-0a1b2c3d",
-        speech::PROGRAM,
+        VOICE_RUNS_AS,
         &["huddle", ADAS, "lobby", "42"],
     );
     assert_eq!(opened.borrow().first().cloned(), speech_view);
@@ -2493,7 +2545,7 @@ fn an_agent_someone_else_called_plays_and_says_who_called_it() {
 }
 
 #[test]
-fn an_agent_someone_else_called_shows_its_transcript_from_the_latest_whole_group() {
+fn an_agents_transcript_reads_from_the_latest_whole_group_past_what_a_later_voice_adds() {
     let mut line = line(false);
     line.route.send("place/lobby".into());
     line.cx.run_until_parked();
@@ -2505,16 +2557,18 @@ fn an_agent_someone_else_called_shows_its_transcript_from_the_latest_whole_group
     let words = line.cx.host().stream::<view::methods::LiveSubscribeTrack>();
     line.announce(&tracks, huddle::words_track(ADA), ADA, true);
     let said = |group: u64, who: u64, start_ms: u64, text: &str| {
-        let fragment = speech::words::Fragment {
+        let fragment = huddle_contract::words::Fragment {
             who: vec![who],
             start_ms,
             end_ms: start_ms + 100,
             text: text.into(),
         };
+        let mut body = borsh::to_vec(&fragment).unwrap();
+        body.extend(b"a field added later");
         view::methods::LiveItem::Object {
             group,
             object: 0,
-            body: borsh::to_vec(&fragment).unwrap(),
+            body,
         }
     };
     words.send(said(0, ADA, 0, "stale"));
