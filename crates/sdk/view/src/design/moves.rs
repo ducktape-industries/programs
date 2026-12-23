@@ -5,7 +5,8 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::hash::Hash;
 
-use crate::motion::{Leg, Motion, Pose};
+use super::motion::comes_from;
+use crate::motion::{Motion, Pose};
 use crate::prelude::*;
 use crate::wire::{Curve, Timing};
 use crate::{Div, Stateful};
@@ -96,17 +97,11 @@ impl<Id: Clone + Eq + Hash, Shown: Clone + PartialEq> Moves<Id, Shown> {
 }
 
 pub fn clears_from(lit: StyleRefinement, timing: Timing) -> Motion {
-    Motion {
-        enter: Some(Leg {
-            pose: Pose {
-                style: Some(lit),
-                ..Default::default()
-            },
-            timing,
-            alternate: false,
-        }),
+    let lit = Pose {
+        style: Some(lit),
         ..Default::default()
-    }
+    };
+    comes_from(lit, timing)
 }
 
 pub fn lit(
@@ -176,19 +171,11 @@ pub(super) fn turned_over(was: AnyElement, now: AnyElement, times: u64) -> AnyEl
         translate: Some([0., TURNED_BY]),
         ..Default::default()
     };
-    let comes = Motion {
-        enter: Some(Leg {
-            pose: below,
-            timing: COMES,
-            alternate: false,
-        }),
-        ..Default::default()
-    };
     let comes = div()
         .id(ElementId::Name(format!("now-{times}").into()))
         .w_full()
         .min_w_0()
-        .motion(comes)
+        .motion(comes_from(below, COMES))
         .child(now);
     div()
         .relative()

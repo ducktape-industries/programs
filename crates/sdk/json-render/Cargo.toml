@@ -18,4 +18,5 @@ regex = "1"
 sha2.workspace = true
 
 [dev-dependencies]
+identity-contract = { path = "../../system/identity/contract" }
 serde.workspace = true

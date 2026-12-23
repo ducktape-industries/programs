@@ -45,3 +45,5 @@ ownership = { path = "../../system/ownership" }
 programs = { path = "../../system/programs" }
 chat = { path = "../chat" }
 conversations = { path = "../conversations" }
+# the fake network's forge, whose own labels a wait on a change reads as
+forge = { path = "../forge" }

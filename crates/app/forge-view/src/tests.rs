@@ -226,6 +226,15 @@ fn answer(query: &Query, mode: &str) -> Reply {
         Query::ReviewRequests { .. } if mode == "judgment-empty" => reply("review-requests-empty"),
         Query::ReviewRequests { .. } => reply("review-requests"),
         Query::Statuses { .. } => reply("statuses"),
+        Query::MergeLine { .. } => Reply::MergeLine {
+            height: 1,
+            staged: None,
+            page: forge::PageResponse {
+                height: 1,
+                items: Vec::new(),
+                next: None,
+            },
+        },
         other => panic!("no fixture for {other:?}"),
     }
 }
@@ -2167,6 +2176,9 @@ pub(crate) fn change_screen_as(
 
 #[path = "change_tests.rs"]
 mod change_tests;
+
+#[path = "line_tests.rs"]
+mod line_tests;
 
 #[path = "screen_tests.rs"]
 mod screen_tests;

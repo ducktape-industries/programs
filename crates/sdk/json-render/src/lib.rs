@@ -5,6 +5,7 @@ mod checks;
 mod directives;
 mod draw;
 mod expr;
+mod faces;
 mod send;
 mod settled;
 mod surface;

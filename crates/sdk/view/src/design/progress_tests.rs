@@ -165,3 +165,34 @@ fn an_icon_whose_press_is_done_is_a_check() {
     assert_eq!(path(false), "icons/copy.svg");
     assert_eq!(path(true), "icons/check.svg");
 }
+
+fn repeats(node: &wire::Node) -> usize {
+    let interactivity = node.interactivity();
+    let motion = interactivity.and_then(|interactivity| interactivity.motion.as_ref());
+    let own = motion.is_some_and(|motion| motion.repeat.is_some());
+    usize::from(own) + node.children().iter().map(repeats).sum::<usize>()
+}
+
+#[test]
+fn a_chart_breathes_in_its_place_until_its_data_comes_and_then_rests() {
+    let theme = Theme::light();
+    let (coming, _, _) = crate::testing::lower(|_: &mut Context<()>| {
+        chart_to_come("rate", "Hit rate", "Reading the hit rate", &POINTER, &theme)
+    });
+    let span = Span {
+        from: 0,
+        to: 2,
+        picked: None,
+    };
+    let (came, _, _) = crate::testing::lower(|_: &mut Context<()>| {
+        chart(
+            "rate",
+            "Hit rate",
+            Series::default(),
+            span,
+            &POINTER,
+            &theme,
+        )
+    });
+    assert_eq!([repeats(&coming), repeats(&came)], [1, 0]);
+}

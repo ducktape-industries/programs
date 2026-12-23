@@ -30,6 +30,7 @@ pub(crate) const ACTIVITY_PLACES: Map<(String, u64), Place> = Map::new("activity
 pub(crate) const ACTIVITY_CALLS: Set<(u64, String)> = Set::new("activity-call/");
 pub(crate) const ACTIVITY_TURNS: Map<u64, crate::public_activity::TurnSoFar> =
     Map::new("activity-turn/");
+pub(crate) const ACTIVITY_KINDS: Map<u64, crate::ToolKind> = Map::new("activity-kind/");
 pub(crate) const ACTIVITY_CHANNELS: Set<(u64, String)> = Set::new("activity-channel/");
 pub(crate) const ACTIVITY_PARTS: Set<(String, String, u64)> = Set::new("activity-part/");
 pub const PROVIDER_WINDOWS: Map<(String, String), Window> = Map::new("provider-window/");
@@ -297,6 +298,7 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     ACTIVITY_PLACES.table(),
     ACTIVITY_PARTS.table(),
     ACTIVITY_TURNS.table(),
+    ACTIVITY_KINDS.table(),
     CONVERSATIONS.table(),
     crate::retired::PROVIDER_ROUTES.table(),
     crate::retired::PREFERRED_SERVICES.table(),

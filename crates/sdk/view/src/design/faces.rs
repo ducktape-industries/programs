@@ -1,6 +1,7 @@
 //! An account's face, drawn in one place for every view: its picture, or what stands for it
-//! where it has none. A person wears the pattern of their name, an agent its tinted letter and
-//! a program its letter on a square, and an agent that no longer acts wears its own faded.
+//! where it has none. A person wears the pattern of their name, an agent the duck and a program
+//! its letter on a square, and an agent that no longer acts wears its own faded.
+use super::stirring::awake;
 use super::{Face, fonts, initial, pattern, rem, space};
 use crate::faces::{Known, Picture, Wearer};
 use crate::prelude::*;
@@ -83,7 +84,7 @@ fn stand_in(being: Known, name: &str, size: Face, theme: &Theme) -> Div {
         Known::Coming => ground(size, theme.surface_raised),
         Known::Unsaid => initialed(name, size, theme),
         Known::Is(Being::Person) => patterned(name, size),
-        Known::Is(Being::Agent { .. }) => agent_mark(name, size, theme),
+        Known::Is(Being::Agent { .. }) => ground(size, theme.agent_soft).child(awake(size)),
         Known::Is(Being::Program) => initialed(name, size, theme).font_family(fonts::FAMILY_MONO),
     }
 }
@@ -99,12 +100,18 @@ fn patterned(name: &str, size: Face) -> Div {
     ground(size, pale).child(shapes)
 }
 
-fn tone([r, g, b, a]: ::design::Color) -> Hsla {
-    Hsla::from(Rgba { r, g, b, a })
+pub(super) fn wears_the_duck(wearer: &Wearer) -> bool {
+    let acts = Known::Is(Being::Agent {
+        standing: Standing::Active,
+    });
+    match &wearer.picture {
+        Picture::Unset => wearer.being == acts && !wearer.name.trim().is_empty(),
+        Picture::Coming | Picture::Drawn(_) => false,
+    }
 }
 
-fn agent_mark(name: &str, size: Face, theme: &Theme) -> Div {
-    lettered(name, size, theme.agent_soft, theme.agent)
+fn tone([r, g, b, a]: ::design::Color) -> Hsla {
+    Hsla::from(Rgba { r, g, b, a })
 }
 
 fn lettered(name: &str, size: Face, fill: Hsla, ink: Hsla) -> Div {
@@ -115,7 +122,7 @@ fn lettered(name: &str, size: Face, fill: Hsla, ink: Hsla) -> Div {
         .child(initial(name))
 }
 
-fn ground(size: Face, fill: Hsla) -> Div {
+pub(super) fn ground(size: Face, fill: Hsla) -> Div {
     cornered(div(), size)
         .size(size.side)
         .flex_shrink_0()
@@ -125,7 +132,7 @@ fn ground(size: Face, fill: Hsla) -> Div {
         .bg(fill)
 }
 
-fn cornered<E: Styled>(element: E, size: Face) -> E {
+pub(super) fn cornered<E: Styled>(element: E, size: Face) -> E {
     match size.corner {
         Some(radius) => element.rounded(radius),
         None => element.rounded_full(),
@@ -198,12 +205,14 @@ mod tests {
     }
 
     #[test]
-    fn an_agent_and_a_program_keep_their_letters() {
-        for being in [AGENT, Being::Program] {
-            let node = drawn(being, "tech", Picture::Unset);
-            assert_eq!(words(&node), ["T"]);
-            assert_eq!(pattern_of(&node), None);
-        }
+    fn a_program_keeps_its_letter_and_every_agent_with_no_picture_wears_one_duck() {
+        let program = drawn(Being::Program, "tech", Picture::Unset);
+        assert_eq!(words(&program), ["T"]);
+        assert_eq!(pattern_of(&program), None);
+        let ducks = ["tech", "ada"].map(|name| drawn(AGENT, name, Picture::Unset));
+        assert_eq!(ducks[0], ducks[1]);
+        assert!(words(&ducks[0]).is_empty());
+        assert!(matches!(ducks[0].children(), [Node::Image { .. }]));
     }
 
     #[test]

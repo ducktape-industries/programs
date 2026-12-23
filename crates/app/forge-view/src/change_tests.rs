@@ -383,11 +383,35 @@ fn a_review_pinned_before_a_push_reads_as_outdated() {
     assert!(cx.has_text("outdated"), "{:?}", cx.texts());
 }
 
+fn counted(cx: &view::testing::TestAppContext, at: &str) -> String {
+    let label = cx.interactivity(at).aria.label.clone();
+    label.map(String::from).unwrap_or_default()
+}
+
+fn counts_up(node: &Node) -> bool {
+    let motion = (node.interactivity()).and_then(|own| own.motion.as_ref());
+    let up = motion.is_some_and(|motion| motion.enter.is_some());
+    up || node.children().iter().any(counts_up)
+}
+
+#[test]
+fn the_first_files_count_up_as_the_diff_lands_and_one_reached_by_scrolling_stands() {
+    let (mut cx, _view) = change_screen("wide", ChangeTab::Files);
+    let first = "forge-file-src/gen/file_000.rs-added";
+    for counting in ["forge-files-added", "forge-files-share", first] {
+        assert!(counts_up(cx.node(counting)), "{counting}");
+    }
+    cx.simulate_range("forge-file-tree-rows", 100..120);
+    cx.simulate_range("forge-file-tree-rows", 0..20);
+    assert!(!counts_up(cx.node(first)), "scrolled back to, it stands");
+}
+
 #[test]
 fn the_files_tab_marks_comments_and_viewed_files_and_can_show_one() {
     let (mut cx, view) = change_screen("reviewed", ChangeTab::Files);
     assert!(cx.has_text("src/lib.rs"), "{:?}", cx.texts());
-    assert!(cx.has_text("+2") && cx.has_text("−1"));
+    assert_eq!(counted(&cx, "forge-file-src/lib.rs-added"), "+2");
+    assert_eq!(counted(&cx, "forge-file-src/lib.rs-removed"), "−1");
     assert!(
         cx.find("forge-file-comments-src/lib.rs").is_some(),
         "published line comments mark the file"
@@ -446,7 +470,9 @@ fn the_files_tab_marks_comments_and_viewed_files_and_can_show_one() {
 #[test]
 fn a_release_sized_diff_opens_with_its_files_and_first_lines() {
     let (mut cx, _view) = change_screen("release", ChangeTab::Files);
-    assert!(cx.has_text("100 files · +100000 −0"), "{:?}", cx.texts());
+    assert!(cx.has_text("100 files"), "{:?}", cx.texts());
+    assert_eq!(counted(&cx, "forge-files-added"), "+100000");
+    assert!(cx.find("forge-files-removed").is_none(), "nothing removed");
     assert!(cx.has_text("src/gen/file_000.rs · added · +1000 −0"));
     assert!(cx.has_text("pub fn f0_0(x: u64) -> u64 { x ^ 0 }"));
     let Some(wire::Node::UniformList { count, .. }) = cx.find("forge-diff") else {
@@ -494,7 +520,8 @@ fn file_rows_drawn(cx: &view::testing::TestAppContext) -> usize {
 #[test]
 fn a_264_file_change_lists_the_files_on_screen_and_opens_one_by_keyboard() {
     let (mut cx, view) = change_screen("wide", ChangeTab::Files);
-    assert!(cx.has_text("264 files · +792 −0"), "{:?}", cx.texts());
+    assert!(cx.has_text("264 files"), "{:?}", cx.texts());
+    assert_eq!(counted(&cx, "forge-files-added"), "+792");
     let drawn = file_rows_drawn(&cx);
     assert!(drawn > 0 && drawn < 64, "{drawn} of 264 files drawn");
     assert!(

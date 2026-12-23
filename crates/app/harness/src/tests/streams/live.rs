@@ -814,6 +814,69 @@ fn posting(chain: &MockChain) -> Vec<Option<String>> {
     page.items.into_iter().map(|work| work.posting).collect()
 }
 
+fn unheld(chain: &MockChain, conversation: u64, message: &str, held: &str) -> Vec<(u64, String)> {
+    let asked = Query::Drafts {
+        held: vec![DraftHeld {
+            conversation,
+            message: Some(message.into()),
+            bytes: held.len() as u64,
+        }],
+    };
+    let Reply::Drafts(drafts) = chain.query(PROGRAM, &asked).unwrap() else {
+        panic!("Drafts answers Drafts")
+    };
+    (drafts.iter())
+        .filter_map(abi::open::Open::read)
+        .inspect(|draft| {
+            assert_eq!(draft.message, format!("harness-{conversation}-toolu_p"));
+            assert_eq!(
+                draft.place,
+                Place::Channel {
+                    channel: "general".into(),
+                }
+            );
+        })
+        .map(|draft| (draft.from, draft.text))
+        .collect()
+}
+
+#[test]
+fn a_reader_of_a_forming_post_is_told_only_the_text_it_lacks_until_the_post_lands() {
+    let world = world();
+    super::super::public_activity::bind(&world);
+    let chain = &world.chain;
+    let (thread, request) = asked(&world);
+    let events = post_events(
+        "toolu_p",
+        &[
+            r#"{"at":{"resource":{"program":"ducktape-industries/chat","kind":"room","id":"general"}}"#,
+            r#","text":"가나"#,
+            r#"다 world"}"#,
+        ],
+    );
+    let message = format!("harness-{thread}-toolu_p");
+    through(chain, &request, &events, 6);
+    assert_eq!(unheld(chain, thread, &message, ""), [(0, "가나".into())]);
+    from(chain, &request, &events, 6);
+    end(chain, &request, events.len() as u64);
+    assert_eq!(
+        unheld(chain, thread, &message, "가나"),
+        [(6, "다 world".into())]
+    );
+    assert_eq!(
+        unheld(chain, thread, "harness-1-another", "가나"),
+        [(0, "가나다 world".into())],
+        "another post's bytes are none of this one's"
+    );
+    assert_eq!(
+        unheld(chain, thread, &message, "abcd"),
+        [(0, "가나다 world".into())],
+        "bytes that end inside a letter are not this text's"
+    );
+    ran(chain, "toolu_p");
+    assert!(unheld(chain, thread, &message, "가나").is_empty());
+}
+
 // each draft in #general: the thread root it answers under, and its text
 fn placed(chain: &MockChain) -> Vec<(Option<u64>, String)> {
     let Reply::Activity(page) = chain

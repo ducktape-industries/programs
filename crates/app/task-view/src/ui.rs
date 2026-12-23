@@ -5,9 +5,10 @@ use view::design::{Ladder, Nav, Page, Tone};
 use view::prelude::*;
 use view::{Div, Stateful, relative};
 
+use crate::faces::People;
 use crate::panes::Panes;
 use crate::read::status_word;
-use crate::river::{Axis, Period, axis};
+use crate::river::{Axis, Bar, Period, axis};
 use crate::sections::ORDER;
 use crate::words::task_title;
 use crate::{Held, Row, Tasks, Word, detail, waits};
@@ -114,7 +115,10 @@ fn reads_otherwise(view: &Tasks, across: f32, drawn: u64, later: u64) -> bool {
 }
 
 impl Tasks {
-    pub(crate) fn ticked(&mut self, time: u64, cx: &mut Context<Self>) {
+    pub(crate) fn ticked(&mut self, height: u64, time: u64, cx: &mut Context<Self>) {
+        if self.sessions.a_wait_moved(height, time) {
+            cx.notify();
+        }
         let panes = Panes::of(self);
         let across = cx.measure(move |size| panes.list_across(size.width));
         let waits = self.opened_waits_since();
@@ -142,9 +146,44 @@ fn when(time: u64, axis: &Axis) -> String {
     }
 }
 
-fn river_track(row: &Row, axis: &Axis, theme: &Theme) -> Div {
+/// All a row of the list is drawn from: a row that would show the same is kept, not drawn again.
+#[derive(Clone, PartialEq)]
+struct Shown {
+    row: Row,
+    waits_on: Option<String>,
+    people: People,
+    spread: bool,
+    ago: String,
+    bar: Option<Bar>,
+    picked: bool,
+    turn: Option<usize>,
+}
+
+impl Shown {
+    fn of(
+        view: &mut Tasks,
+        row: &Row,
+        axis: &Axis,
+        now: u64,
+        turn: Option<usize>,
+        cx: &mut Context<Tasks>,
+    ) -> Self {
+        Self {
+            row: row.clone(),
+            waits_on: waits::on(view, row, cx),
+            people: People::of(view, row, cx),
+            spread: view.spread == Some(row.id),
+            ago: design::ago(now, row.updated),
+            bar: axis.bar(row.opened, row.finished),
+            picked: view.opened == Some(row.id),
+            turn,
+        }
+    }
+}
+
+fn river_track(row: &Row, bar: Option<Bar>, theme: &Theme) -> Div {
     let track = div().relative().w_full().h(design::space::SM);
-    let Some(bar) = axis.bar(row.opened, row.finished) else {
+    let Some(bar) = bar else {
         return track;
     };
     let width = (bar.end - bar.start).max(0.005);
@@ -207,18 +246,11 @@ fn axis_head(
         .child(ticks)
 }
 
-fn item(
-    view: &mut Tasks,
-    row: &Row,
-    now: u64,
-    ladder: &Ladder,
-    theme: &Theme,
-    cx: &mut Context<Tasks>,
-) -> Div {
-    let writer = view.face(row.updated_by, cx);
-    let state = waits::state(view, row, theme, cx);
+fn item(shown: &Shown, ladder: &Ladder, theme: &Theme, cx: &mut Context<Tasks>) -> Div {
+    let row = &shown.row;
+    let state = waits::state(row, shown.waits_on.clone(), theme);
     let title = design::row_title(task_title(row.id, &row.title), ladder, theme);
-    let ago = caption(design::ago(now, row.updated), ladder, theme);
+    let ago = caption(shown.ago.clone(), ladder, theme);
     let first = div()
         .flex()
         .items_center()
@@ -232,8 +264,7 @@ fn item(
         .gap(design::space::SM)
         .min_w(px(0.))
         .child(state)
-        .child(design::face(writer, ladder.icon_row, theme))
-        .child(caption(row.now.clone(), ladder, theme).truncate());
+        .child(shown.people.line(row, shown.spread, ladder, theme, cx));
     div()
         .flex()
         .flex_col()
@@ -244,22 +275,19 @@ fn item(
 }
 
 fn task_row(
-    view: &mut Tasks,
-    row: &Row,
-    axis: &Axis,
-    now: u64,
+    id: String,
+    shown: &Shown,
     ladder: &Ladder,
     theme: &Theme,
     cx: &mut Context<Tasks>,
 ) -> Stateful<Div> {
-    let id = row.id;
-    let picked = view.opened == Some(id);
+    let (task, picked) = (shown.row.id, shown.picked);
     let pressed = cx.listener(move |view: &mut Tasks, click: &ClickEvent, window, cx| {
         let in_a_new_window = window.secondary_held(click.modifiers());
-        view.pick(id, in_a_new_window, cx)
+        view.pick(task, in_a_new_window, cx)
     });
-    let item = item(view, row, now, ladder, theme, cx);
-    let element = design::row(format!("task-{id}"), ladder, theme)
+    let item = item(shown, ladder, theme, cx);
+    let element = design::row(id, ladder, theme)
         .min_h(ladder.row_tall)
         .flex_none()
         .py(design::space::MD)
@@ -268,13 +296,14 @@ fn task_row(
         .gap(design::space::SM)
         .when(picked, |element| element.bg(theme.accent_soft))
         .child(item)
-        .child(river_track(row, axis, theme));
+        .child(river_track(&shown.row, shown.bar, theme));
     design::pressed(element, ladder)
         .role(Role::ListBoxOption)
-        .aria_label(format!("Open task {id}"))
+        .aria_label(format!("Open task {task}"))
         .aria_selected(picked)
         .focusable()
         .on_click(pressed)
+        .motion(design::appears_in_turn(shown.turn, design::reorders()))
 }
 
 fn section_head(
@@ -378,8 +407,11 @@ fn list(
         let came = view.listed.entry(word).or_default().turns(listed, cx);
         for row in &rows.rows {
             let turn = came.get(&row.id).copied();
-            let row = task_row(view, row, &axis, now, ladder, theme, cx);
-            options = options.child(row.motion(design::appears_in_turn(turn, design::reorders())));
+            let shown = Shown::of(view, row, &axis, now, turn, cx);
+            let (id, ladder, theme) = (format!("task-{}", row.id), *ladder, *theme);
+            options = options.child(cx.memo(id.clone(), shown.clone(), move |_, _, cx| {
+                task_row(id, &shown, &ladder, &theme, cx)
+            }));
         }
         grid = grid.child(options);
         if rows.more {

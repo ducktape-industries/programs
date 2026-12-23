@@ -21,8 +21,10 @@ post beside it, never under it, so nothing below moves while the mark comes and 
 post is under way (sent, its files uploading, or its outcome still being checked) the view SDK's
 three dots (`design::dots`, someone's work under way that holds nothing of the reader's) sit beside its time, or in the face column of a post
 that continues its author's run, where an embedder's own delivery mark sits. Its words stay grey
-(`design::unconfirmed`) until the network has them, and a file going up fills a bar on its chip,
-which stops in red with the reason where the upload failed. A failed post stays
+(`design::unconfirmed`) until the network has them. A picture stands in the composer as itself from
+the moment it is picked, read from the device (`attach.rs`), under a cover whose ring fills as it goes
+up and closes into a check once files keeps it; any other file is a chip whose bar fills. One that
+failed shows its edge or its bar in red with the reason beside it. A failed post stays
 in the list and opens a run of its own (`mark_message_groups`), so the post after it opens another: beside its time it says Not sent, with the reason as its hint, and
 offers Send again (or Attach the file again) and Discard.
 Retry reuses the original post, and Discard removes only the local row. A missing upload must be
@@ -300,6 +302,17 @@ place is settled in all of them, and stays on this device as a mark, never its w
 diagram's zoom and source switch belong to each drawing (`Whose::fence_at`), since a room, its
 thread, a quote and a peek are each as wide as their own column.
 
+## Where an agent wrote from
+
+After an agent's name stand a few words for the place the conversation that wrote the post is bound to
+(`origins.rs`, from harness's `PostDetails`): `inbox` for the agent's current conversation, a room or
+its thread by the title its program gives it, a direct room by its peer, any other resource as
+conversations' `view::called` calls it (`task 1952`, or `page` where its id is a number nobody
+counted), and `conversation N` for one bound nowhere. A room whose title is not read yet draws no
+words, and one that has none for this reader is `a room`. A pointer over the words reads the
+resource's title, the conversation's topic and its number, a line each. The place's key and harness's
+`Place::words`, which agents read, are never drawn.
+
 ## Debug mode
 
 The view follows the host’s debug setting (`HostDebug`). Only in debug mode does it show a
@@ -321,10 +334,12 @@ While an agent works in the conversation, a small mark under the text of the mes
 says `<name> · thinking…`, the tool it called last in words with how many tools its turn has
 called (`<name> · searching code · tool 9`), `<name> · writing…`, or `waiting…`, `retrying…` or
 `stopped`; `<name> · received, waiting its turn` stands beside each message an agent holds while
-its turn elsewhere runs; one answering no message, or one not loaded, stands at the end. Pressing it opens the
+its turn elsewhere runs; one answering no message, or one not loaded, stands at the end. A tool's
+words follow a picture of its kind, which looks, writes or runs something as harness says, and each
+new line pushes the one before it up and out. Pressing it opens the
 agent's conversation, by its number, in a pane beside it. The view reads harness's `Marks` for
 the whole conversation as one standing question (`working.rs`), and the turns of the
-conversations it holds (`WorkingTurns`) as another; where a mark stands, what it
+conversations it holds (`TurnsNow`) as another; where a mark stands, what it
 says and how it is drawn is `working-view`'s, shared with chat-view.
 
 ## What someone is up to
@@ -334,17 +349,32 @@ its posts, after the name and the time, on every width. One that changes while i
 rolls up out of the way of the next (`design::rolls`), and a post that scrolls into view shows what
 stands. A network whose identity does not answer `Statuses` yet shows none (`statuses.rs`).
 
+## An answer as it is written, and the face beside it
+
+An answer an agent writes to a public place stands in its place in the list as it is written
+(`forming.rs`): its words come in a few at a time as they are told, and the post that lands takes
+over the same row. The view asks harness's `Drafts` for the text after what it holds,
+for the conversations whose mark says they write and for no other, so a mark's own question stays
+free of text. A draft that never posts goes with its mark.
+
+The newest face of an agent in a list says whether the agent is at work there (`worn.rs`,
+`design::stirring`): asleep while the marks hold none of its own, startled awake where its row
+stands as it is called, asleep again once its work is over. The older faces only say who wrote, and
+so do those of an agent whose marks are not all read, whose turn stopped here, or whom another
+network runs.
+
 ## What a linked thing stands at
 
 A link's card says under its title how what it links stands, in place of the link: the agent at work
 there and what it does, what it waits on, `Stopped` where nothing says what it waits on, or its
-program's word once it is over (`linked.rs`). A thread's foot, over its reply field, lists the
+program's word once it is over (`linked.rs`). What it waits on is worded by `working-view`'s `Hold`, the same
+on every screen. A thread's foot, over its reply field, lists the
 work its messages link that is not finished (`ui/foot.rs`): one line, the work waiting on the reader first,
 else the one that moved last, with the rest counted beside it and unfolded by pressing the count;
 pressing a line opens its work, and the foot goes once all of it is over. The view keeps none of it and
 nobody writes it: whether a thing is over is its program's (`link_standings`, read by
 `view::labels::Standings`), who is there is harness's (`StandingAt` over every link shown, one standing
-question, with `WorkingTurns` for the ones at work), and which links a thread's messages write, loaded
+question, with `TurnsNow` for the ones at work), and which links a thread's messages write, loaded
 here or not, is conversations' (`ThreadLinks`). How they compose is `working-view`'s `Stood`. Until harness has
 answered for a link, one its program says is under way shows its address and is left out of the foot. A link to a
 message keeps the message under its title, and a sealed conversation's threads have no foot, since the
@@ -393,12 +423,12 @@ what conversations could not have done: no one was told, or a file is still ther
 
 The composer stands in the share of the pane a thread's replies leave: the replies open at most
 seven tenths of the viewport height the host tells the view, and the composer
-(`threads_open::composer_tallest`) at most the three tenths left. Its text and the files staged
-under it are one column that stands at most that share and scrolls inside it, so the messages
-above stay in sight however many files a draft holds: in a room, a thread below its message or
-alone, a frame, an edit and on a phone. The field and the files each keep their own height in
-that column and are never squeezed to fit it (`composer::text_and_files`), so the text never
-runs under a staged file's card.
+(`threads_open::composer_tallest`) at most the three tenths left. The files staged stand over the
+text in one row that scrolls sideways, and the text is a column that stands at most that share and
+scrolls inside it, so the messages above stay in sight however many files a draft holds: in a room,
+a thread below its message or alone, a frame, an edit and on a phone. The field and the files each
+keep their own height and are never squeezed (`composer::text_and_files`), so the text never runs
+under a staged file.
 
 **A voice is said into the draft it was started in.** The microphone stands beside the paperclip; on a
 phone it takes the place of Send while there is nothing to send, and a press there answers for the

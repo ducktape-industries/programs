@@ -14,7 +14,7 @@
 //   the open file's lines, text and blocks, read once for either design (the SDK's `markdown`
 //   crate parses and draws them); `labels`: the labels of the bare duck:// links a document
 //   draws; `sources`: the texts the host colours a line per row;
-//   `list`: a list as one Tab stop.
+//   `line`: the merge line the open change waits in; `list`: a list as one Tab stop.
 // - `ui`: the desktop's screens; `ui::phone`: the phone's (the Expo app's).
 //
 // What becomes a notice is attribution's, in forge's words (`crates/app/forge/src/told.rs`);
@@ -31,6 +31,7 @@ mod commit;
 mod drafts;
 mod editor;
 mod labels;
+mod line;
 mod list;
 mod markdown;
 mod queries;

@@ -2,10 +2,14 @@
 //! `/chat/<channel>/<message>/<name>`, another place's `/chat/at/<its address>/<message>/<name>`),
 //! put as chunk blobs and committed to files with the meta that says where it came from.
 use std::collections::BTreeMap;
+use std::rc::Rc;
+use std::sync::Arc;
 
 use conversations_contract::message::Attachment;
 use serde::{Deserialize, Serialize};
 use unicode_normalization::UnicodeNormalization;
+use view::Image;
+use view::design::{Moves, Sent};
 use view::methods::{BlobBody, NewBlob, Picked};
 
 use super::{Draft, Send, Target};
@@ -72,8 +76,26 @@ pub struct Attaching {
     // how far the upload was when it failed
     #[serde(skip)]
     pub stopped: Option<(u64, u64)>,
+    #[serde(skip)]
+    pub photo: Option<Arc<Image>>,
     #[serde(default)]
     pub voice: Option<Voice>,
+}
+
+/// How much of each picture was up when it was last drawn.
+#[derive(Clone, Default)]
+pub struct Went(Rc<Moves<u64, Sent>>);
+
+impl std::fmt::Debug for Went {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        out.write_str("Went")
+    }
+}
+
+impl Went {
+    pub fn before(&self, file: &Attaching, cx: &view::App) -> Option<Sent> {
+        Some(self.0.row(file.id, file.went(), cx)?.from)
+    }
 }
 
 impl Attaching {
@@ -106,6 +128,17 @@ impl Attaching {
             Upload::Putting { sent } => Some((sent, framed(self.size))),
             Upload::Failed(_) => self.stopped,
             _ => None,
+        }
+    }
+
+    pub fn went(&self) -> Sent {
+        let up = |(sent, all): (u64, u64)| Sent::Share(sent as f32 / all.max(1) as f32);
+        match &self.upload {
+            Upload::Landed(_) => Sent::Whole,
+            Upload::Held(_) | Upload::Committing => Sent::Share(1.),
+            Upload::Putting { .. } | Upload::Failed(_) => {
+                self.progress().map_or(Sent::Share(0.), up)
+            }
         }
     }
 
@@ -150,6 +183,7 @@ impl Draft {
             sent: false,
             stopped: None,
             voice,
+            photo: None,
         });
         (self.attached, picked.file, picked.size)
     }
@@ -219,6 +253,7 @@ impl Draft {
                         sent: false,
                         stopped: None,
                         voice: None,
+                        photo: None,
                     });
                 }
             }

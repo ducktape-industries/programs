@@ -23,6 +23,7 @@ impl Tool for Gather {
     const DOING: &'static str = "running tools together";
     const DESCRIPTION: &'static str = "Run independent tool calls concurrently and receive all their success or failure outcomes together, in input order. Choose gather when every call's result should land in one model input rather than trigger intermediate replies. Each call uses the normal tool authorization and execution; writes are not atomic and successful effects remain if another call fails. Streaming tools and wait_for return here only that they started; what comes of them wakes this conversation later as a message of its own, and a gather of nothing else rests the turn until then, unless one of them has detach: true.";
     const WRITES: bool = true;
+    const KIND: Option<crate::ToolKind> = None;
     type Args = Args;
 
     fn schema() -> Value {

@@ -7,7 +7,7 @@ use harness_contract::BoundConversation;
 use view::AppContext;
 use view::labels::Standings;
 use view::prelude::*;
-use working_view::{Hold, Line, Names, Stands, Stood, Turns};
+use working_view::{Hold, Line, Names, SaysWaits, Stood, Turns, Waits};
 
 use crate::room::thread_of;
 use crate::{Conversation, links, place};
@@ -19,6 +19,7 @@ pub(crate) struct Linked {
     there_limit: Option<u64>,
     asked: Vec<String>,
     turns: Turns,
+    waits: Waits,
     now: Option<u64>,
     moves: design::Moves<String, Drawn>,
 }
@@ -36,6 +37,12 @@ impl PartialEq for Drawn {
 impl Linked {
     pub(crate) fn asked(&self) -> &[String] {
         &self.asked
+    }
+}
+
+impl SaysWaits for Conversation {
+    fn waits(&mut self) -> &mut Waits {
+        &mut self.linked.waits
     }
 }
 
@@ -107,7 +114,7 @@ impl Conversation {
         );
         self.linked.asked = asked.into_iter().collect();
         self.follow_there(cx);
-        self.follow_waited_places(cx);
+        self.follow_holds(cx);
         self.settle_offers(cx);
     }
 
@@ -235,7 +242,8 @@ impl Conversation {
     fn stood(&self, link: &str) -> Option<Stood> {
         let there = (self.linked.there.ready()).and_then(|there| there.at(link));
         let owner = self.linked.owners.answer(link);
-        Stood::of(owner, there.as_deref(), &self.linked.turns)
+        let chain = &self.session.chain_id;
+        Stood::of(owner, there.as_deref(), &self.linked.turns, chain)
     }
 
     fn line(&self, stood: &Stood, cx: &mut impl AppContext) -> Line {
@@ -244,6 +252,7 @@ impl Conversation {
                 crate::ui::answering::name(self, &chat_contract::Principal::Account(account))
             },
             place: &|channel| self.waited_place(channel),
+            waits: &self.linked.waits,
         };
         let face = |agent| self.faces.of(agent, cx);
         Line::of(stood, &mut names, face, self.linked.now)
@@ -276,16 +285,21 @@ impl Conversation {
         })
     }
 
-    fn follow_waited_places(&mut self, cx: &mut Context<Self>) {
-        let waited: Vec<String> = (self.linked.asked.iter())
-            .filter_map(|link| match self.stood(link)?.stands {
-                Stands::Held(Hold::Message { channel, .. }) => waited_at(&channel),
+    fn follow_holds(&mut self, cx: &mut Context<Self>) {
+        let holds: Vec<Hold> = (self.linked.asked.iter())
+            .filter_map(|link| self.stood(link)?.hold().cloned())
+            .collect();
+        let places: Vec<String> = (holds.iter())
+            .filter_map(|hold| match hold {
+                Hold::Message { channel, .. } => waited_at(channel),
                 _ => None,
             })
             .collect();
-        for at in waited {
+        for at in places {
             self.follow_place_name(&at, cx);
         }
+        let chain = self.session.chain_id.clone();
+        working_view::follow_waits(self, &chain, holds, cx);
     }
 
     pub(crate) fn unfinished(&self, root: u64, cx: &mut impl AppContext) -> Vec<Unfinished> {
@@ -314,6 +328,13 @@ impl Conversation {
                 link,
             })
             .collect()
+    }
+
+    pub(crate) fn waits_ticked(&mut self, height: u64, time: u64, cx: &mut Context<Self>) {
+        if self.linked.waits.ticked(height, time) {
+            self.linked.now = Some(time);
+            cx.notify();
+        }
     }
 
     pub(crate) fn linked_ticked(&mut self, time: u64, cx: &mut Context<Self>) {

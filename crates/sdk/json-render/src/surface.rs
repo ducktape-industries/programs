@@ -5,7 +5,8 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::rc::Rc;
 
 use serde_json::{Map, Value, json};
-use view::design::Ladder;
+use view::design::{Ladder, Moves, Once};
+use view::faces::Wearer;
 use view::prelude::*;
 use view::{Host, TextField};
 
@@ -13,6 +14,7 @@ use crate::catalog::{OP_ACTION, follow_ups};
 use crate::checks;
 use crate::draw::{OpRequest, render};
 use crate::expr::{self, Scope};
+use crate::faces::Faces;
 use crate::pointer::{self, Write};
 use crate::send::sending;
 use crate::settled::{self, Mark, Settled, SettledOps, mark};
@@ -33,15 +35,17 @@ struct Drawn {
     settled: SettledOps,
     kept_at: Option<String>,
     kept_is_read: bool,
+    faces: Faces,
 }
 
 impl Drawn {
     fn surface(&mut self, key: &str) -> &Surface {
-        let settled = &self.settled;
+        let (settled, faces) = (&self.settled, &self.faces);
         self.surfaces.entry(key.to_owned()).or_insert_with(|| {
             let kept = Kept {
                 screen: key.to_owned(),
                 settled: settled.clone(),
+                faces: faces.clone(),
                 ..Kept::default()
             };
             Surface(Rc::new(RefCell::new(kept)))
@@ -51,6 +55,7 @@ impl Drawn {
     fn start_over(&mut self, kept_at: Option<String>) {
         let drawn = std::mem::take(self);
         self.kept_at = kept_at;
+        self.faces = drawn.faces;
         for (key, before) in &drawn.surfaces {
             let surface = self.surface(key);
             surface.0.borrow_mut().revision = before.revision() + 1;
@@ -83,7 +88,19 @@ impl Surfaces {
         cx: &mut Context<V>,
     ) -> AnyElement {
         let hooks = sending(self, key, cx);
-        render(&self.get(key), key, source, ladder, theme, &hooks, cx)
+        let drawn = render(&self.get(key), key, source, ladder, theme, &hooks, cx);
+        self.read_the_named(cx);
+        drawn
+    }
+
+    pub(crate) fn faces(&self) -> Faces {
+        self.0.borrow().faces.clone()
+    }
+
+    pub(crate) fn draw_again(&self) {
+        for surface in self.0.borrow().surfaces.values() {
+            surface.0.borrow_mut().revision += 1;
+        }
     }
 
     pub fn keep_at<V: View>(&self, key: Option<String>, cx: &mut Context<V>) {
@@ -118,10 +135,8 @@ impl Surfaces {
         for (mark, settled) in kept {
             drawn.settled.borrow_mut().entry(mark).or_insert(settled);
         }
-        for surface in drawn.surfaces.values() {
-            surface.0.borrow_mut().revision += 1;
-        }
         drop(drawn);
+        self.draw_again();
         if settled_since {
             self.save(host);
         }
@@ -176,10 +191,13 @@ struct Kept {
     touched: BTreeSet<String>,
     pending: Option<Pending>,
     settled: SettledOps,
+    faces: Faces,
     following: BTreeMap<Mark, (Value, Scope)>,
     notice: Option<String>,
     minted: u64,
     revision: u64,
+    once: Once<String>,
+    came: Moves<String, bool>,
 }
 
 fn fill_missing(state: &mut Value, seed: &Value) {
@@ -499,6 +517,19 @@ impl Surface {
         let issues = json_render_spec::check(source).into_iter();
         let why = issues.map(|issue| issue.message).next();
         Some(why.unwrap_or_else(|| "it names no root".to_owned()))
+    }
+
+    pub(crate) fn plays(&self, part: String, app: &App) -> bool {
+        self.0.borrow().once.plays(part, app)
+    }
+
+    pub(crate) fn waited(&self, id: &str, came: bool, app: &App) -> bool {
+        let moved = self.0.borrow().came.row(id.to_owned(), came, app);
+        came & moved.is_some_and(|moved| !moved.from)
+    }
+
+    pub(crate) fn wearer(&self, account: u64) -> Wearer {
+        self.0.borrow().faces.borrow_mut().of(account)
     }
 
     pub fn state(&self) -> Value {

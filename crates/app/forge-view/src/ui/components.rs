@@ -22,6 +22,14 @@ pub(crate) use crate::id;
 pub(crate) use crate::list::{cursor, list, walked, window};
 pub(crate) use crate::words::{path_text, ref_label};
 
+pub(crate) fn step_of(state: &CheckState) -> Option<Step> {
+    match state {
+        CheckState::Pending => Some(Step::Going),
+        CheckState::Passed => Some(Step::Done),
+        CheckState::Failed | CheckState::Errored | CheckState::Superseded { .. } => None,
+    }
+}
+
 pub(crate) fn check_mark(
     forge: &Forge,
     commit: &str,
@@ -31,11 +39,7 @@ pub(crate) fn check_mark(
     theme: &Theme,
     cx: &App,
 ) -> AnyElement {
-    let now = match state {
-        CheckState::Pending => Some(Step::Going),
-        CheckState::Passed => Some(Step::Done),
-        CheckState::Failed | CheckState::Errored | CheckState::Superseded { .. } => None,
-    };
+    let now = step_of(state);
     let moved = forge.checks.row(format!("{commit}/{row}"), now, cx);
     let was = moved.and_then(|moved| moved.from);
     let key = id(format!("{row}-mark"));

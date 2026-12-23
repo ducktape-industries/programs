@@ -119,23 +119,21 @@ fn figures(stats: &Stats, view: &Agents, theme: &Theme, ladder: &Ladder) -> Div 
         }))
 }
 
+const HIT_RATE: &str = "stats-cache-chart";
+
 fn hit_rate(view: &Agents, cx: &mut Context<Agents>, theme: &Theme, ladder: &Ladder) -> AnyElement {
     let state = &view.tokens;
     let hours = state.data.ready().filter(|hours| {
         let length = hours.to.saturating_sub(hours.from);
         hours.agent == state.agent && length == state.range.hours() * HOUR
     });
-    let Some(hours) = hours else {
-        return design::waiting(
-            "harness-hit-rate-reading",
-            "Reading the cache hit rate",
-            theme,
-        )
-        .into_any_element();
-    };
     let title = match state.agent {
         Some(agent) => format!("Cache hit rate per hour · {}", view.agent_name(agent)),
         None => "Cache hit rate per hour".to_owned(),
+    };
+    let Some(hours) = hours else {
+        let reads = "Reading the cache hit rate";
+        return design::chart_to_come(HIT_RATE, title, reads, ladder, theme).into_any_element();
     };
     let mut by_hour: BTreeMap<u64, (u64, u64)> = BTreeMap::new();
     for row in &hours.rows {
@@ -184,7 +182,7 @@ fn hit_rate(view: &Agents, cx: &mut Context<Agents>, theme: &Theme, ladder: &Lad
     };
     let grid = [(0., "0%"), (0.5, "50%"), (1., "100%")]
         .map(|(value, label)| (value, SharedString::from(label)));
-    design::chart("stats-cache-chart", title, series, span, ladder, theme)
+    design::chart(HIT_RATE, title, series, span, ladder, theme)
         .reading(percent(hit, read), aside)
         .tip(picked.as_ref().map(words).unwrap_or_default())
         .grid(grid)
@@ -500,8 +498,8 @@ fn failing_row(
 ) -> Stateful<Div> {
     let thread = failing.error.thread;
     let roster = view.roster.ready();
-    let place = match &failing.channel {
-        Some(channel) => place_label(failing.agent, &format!("chat/{channel}"), roster),
+    let place = match failing.place() {
+        Some(place) => place_label(failing.agent, &place, roster),
         None => "its agent's inbox".to_owned(),
     };
     let title = format!(

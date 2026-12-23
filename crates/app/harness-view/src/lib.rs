@@ -3,9 +3,12 @@
 //! who may act (`policies`); `read` reads, `ui` draws, `look` sets apart the views built on this.
 mod context;
 mod create;
+mod day;
 mod entries;
+mod lately;
 mod links;
 mod look;
+mod places;
 mod policies;
 mod prompts;
 mod read;
@@ -19,6 +22,7 @@ mod tokens;
 mod turns;
 mod ui;
 mod usage;
+mod waits;
 mod words;
 mod work;
 
@@ -49,7 +53,17 @@ pub struct Agents {
     #[serde(skip)]
     work: work::State,
     #[serde(skip)]
+    waits: working_view::Waits,
+    #[serde(skip)]
     record: record::State,
+    #[serde(skip)]
+    day: day::State,
+    #[serde(skip)]
+    went: design::Moves<(u64, u64), ui::steps::Went>,
+    #[serde(skip)]
+    states: design::Moves<u64, State>,
+    #[serde(skip)]
+    dozes: design::Moves<u64, bool>,
     #[serde(skip)]
     desktop: bool,
     draft: Draft,
@@ -84,6 +98,8 @@ pub struct Agents {
     tokens: tokens::State,
     #[serde(skip)]
     stats: stats::State,
+    #[serde(skip)]
+    lately: lately::State,
     #[serde(skip)]
     context: context::State,
     #[serde(skip)]
@@ -297,6 +313,57 @@ pub(crate) fn agent_state(card: &read::Card) -> State {
     }
 }
 
+impl Agents {
+    pub(crate) fn at_work(
+        &self,
+        card: &read::Card,
+        at: usize,
+        roster: &Roster,
+        cx: &App,
+    ) -> (Option<design::Rim>, Option<design::Stirs>) {
+        let state = agent_state(card);
+        let moved = self.states.row(card.setup.agent, state, cx);
+        let from = moved.as_ref().map(|moved| moved.from);
+        match state {
+            State::Working => {
+                let rim = match runs_a_tool(card) {
+                    true => design::Rim::Runs,
+                    false => design::Rim::Thinks,
+                };
+                let called = from == Some(State::Idle);
+                (Some(rim), Some(design::Stirs::AtWork { called }))
+            }
+            State::Idle if work::waits_for_a_person(card, roster, &self.chain) => {
+                (Some(design::Rim::AsksAPerson), None)
+            }
+            State::Idle => {
+                let finished = moved.filter(|moved| moved.from == State::Working);
+                let nods_off = match &finished {
+                    Some(_) => Some(0),
+                    None => self.dozes_as_the_list_opens(card.setup.agent, at, cx),
+                };
+                (
+                    finished.map(|moved| design::Rim::Finished(moved.times)),
+                    Some(design::Stirs::Asleep { nods_off }),
+                )
+            }
+            State::Stuck | State::NoNode | State::Unconfigured => (None, None),
+        }
+    }
+}
+
+impl Agents {
+    fn dozes_as_the_list_opens(&self, agent: u64, at: usize, cx: &App) -> Option<u32> {
+        let turn = design::nods_off_in_turn(at);
+        let came_up_later = self.dozes.row(agent, turn.is_some(), cx).is_some();
+        turn.filter(|_| !came_up_later)
+    }
+}
+
+fn runs_a_tool(card: &read::Card) -> bool {
+    (card.asking.iter()).any(|said| !said.thread.closed && said.thread.asking == Asking::Running)
+}
+
 fn shown_mut(slot: &mut Loadable<Option<Transcript>>) -> Option<&mut Transcript> {
     match slot {
         Loadable::Ready(Some(shown)) | Loadable::Reloading(Some(shown), _) => Some(shown),
@@ -375,7 +442,7 @@ impl View for Agents {
         })
         .detach();
         cx.follow::<ChainHeads>((), |view, head, cx| match head {
-            Ok(head) => view.ticked(head.time, cx),
+            Ok(head) => view.ticked(head.height, head.time, cx),
             Err(refusal) => cx.log_refused("the chain's heads", &refusal),
         })
         .detach();
@@ -397,6 +464,7 @@ impl Render for Agents {
         self.settle_policies(cx);
         self.settle_work(cx);
         self.settle_record(cx);
+        self.settle_waits(cx);
         match self.desktop {
             true => ui::render(self, cx),
             false => ui::phone::render(self, cx),
@@ -418,14 +486,18 @@ impl Agents {
     }
 
     // a new head: its time is now, which says how long ago each conversation moved
-    fn ticked(&mut self, time: u64, cx: &mut Context<Self>) {
+    fn ticked(&mut self, height: u64, time: u64, cx: &mut Context<Self>) {
         self.now = time;
+        if self.waits.ticked(height, time) {
+            cx.notify();
+        }
         if self.usage.interval.is_none() {
             self.read_usage(cx);
         }
         self.tokens_ticked(cx);
         self.stats_ticked(cx);
         self.work_due(cx);
+        self.lately_due(cx);
         self.age(cx);
     }
 
@@ -480,6 +552,7 @@ impl Agents {
             cx.notify();
         }
         self.work_due(cx);
+        self.lately_due(cx);
         self.age(cx);
     }
 
@@ -535,6 +608,7 @@ impl Agents {
     fn read_screen(&mut self, cx: &mut Context<Self>) {
         self.rest_unseen();
         self.read_work(cx);
+        self.lately_due(cx);
         match self.active_screen() {
             Screen::List | Screen::Work | Screen::Subject => {}
             Screen::Stats => {
@@ -571,6 +645,7 @@ impl Agents {
         if self.work_of().is_none() {
             self.work.rest();
         }
+        self.rest_lately();
         if screen != Screen::Create {
             self.models.rest();
             self.providers.rest();
@@ -1008,7 +1083,10 @@ impl Agents {
                     view.go(Screen::Agent(agent), cx);
                     let roster = view.roster.ready();
                     let name = roster.map_or_else(|| format!("Agent {agent}"), |r| r.name(agent));
-                    let place = words::place_label(agent, &place, roster);
+                    let place = harness_contract::Place::of_key(&place).map_or_else(
+                        || "that place".to_owned(),
+                        |place| words::place_label(agent, &place, roster),
+                    );
                     view.notice = Some(format!("{name} has no conversation in {place} yet."));
                 }
                 Err(refusal) => {

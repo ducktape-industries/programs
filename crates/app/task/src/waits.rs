@@ -100,14 +100,6 @@ fn mark(ctx: &ExecCtx, id: TaskId, state: WaitState) -> Result<(), Error> {
     Ok(())
 }
 
-pub(crate) fn words(link: &str) -> String {
-    let Ok(named) = ducklink::Link::parse(link) else {
-        return link.to_owned();
-    };
-    let program = named.program.rsplit('/').next().unwrap_or_default();
-    format!("{program} {}", named.tail.join("/"))
-}
-
 pub(crate) fn waits_on(ctx: &ExecCtx, id: TaskId, wait: &Wait) {
     WAITS.put(ctx, &id, wait);
     if let Some(account) = wait.awaited {

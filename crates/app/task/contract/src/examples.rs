@@ -266,6 +266,14 @@ pub(crate) fn participants() -> Query {
     }
 }
 
+pub(crate) fn participants_of() -> Query {
+    Query::ParticipantsOf {
+        tasks: vec![1104, 1105],
+        each: 5,
+        page: first_page(),
+    }
+}
+
 pub(crate) fn set_link_kind() -> Op {
     Op::SetLinkKind {
         task: 1104,

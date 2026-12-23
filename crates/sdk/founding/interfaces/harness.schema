@@ -2708,6 +2708,60 @@
       }
     ],
     [
+      "Draft",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "conversation",
+                "u64"
+              ],
+              [
+                "place",
+                "Place"
+              ],
+              [
+                "message",
+                "String"
+              ],
+              [
+                "from",
+                "u64"
+              ],
+              [
+                "text",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "DraftHeld",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "conversation",
+                "u64"
+              ],
+              [
+                "message",
+                "Option<String>"
+              ],
+              [
+                "bytes",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Ended",
       {
         "struct": {
@@ -6813,6 +6867,32 @@
       }
     ],
     [
+      "Open<Draft>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<TurnNow>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Option<(BlobId, u64)>",
       {
         "enum": {
@@ -7607,6 +7687,26 @@
               1,
               "Some",
               "ThreadRow"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<ToolKind>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "ToolKind"
             ]
           ]
         }
@@ -10311,6 +10411,16 @@
               104,
               "UsageNames",
               "Query__UsageNames"
+            ],
+            [
+              105,
+              "TurnsNow",
+              "Query__TurnsNow"
+            ],
+            [
+              106,
+              "Drafts",
+              "Query__Drafts"
             ]
           ]
         }
@@ -10795,6 +10905,21 @@
               [
                 "page",
                 "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Drafts",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "held",
+                "Vec<DraftHeld>"
               ]
             ]
           }
@@ -11567,6 +11692,21 @@
               [
                 "thread",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__TurnsNow",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "conversations",
+                "Vec<u64>"
               ]
             ]
           }
@@ -12647,6 +12787,16 @@
               88,
               "UsageNames",
               "Reply__UsageNames"
+            ],
+            [
+              89,
+              "TurnsNow",
+              "Reply__TurnsNow"
+            ],
+            [
+              90,
+              "Drafts",
+              "Reply__Drafts"
             ]
           ]
         }
@@ -12911,6 +13061,18 @@
           "fields": {
             "unnamed_fields": [
               "Conversing"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Drafts",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<Open<Draft>>"
             ]
           }
         }
@@ -13343,6 +13505,18 @@
           "fields": {
             "unnamed_fields": [
               "Option<String>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__TurnsNow",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<Open<TurnNow>>"
             ]
           }
         }
@@ -15209,6 +15383,10 @@
                 "TurnSoFar"
               ],
               [
+                "activity-kind/",
+                "ToolKind"
+              ],
+              [
                 "conversations/",
                 "Conversations"
               ],
@@ -16556,6 +16734,68 @@
       }
     ],
     [
+      "ToolKind",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Looks",
+              "ToolKind__Looks"
+            ],
+            [
+              1,
+              "Writes",
+              "ToolKind__Writes"
+            ],
+            [
+              2,
+              "Runs",
+              "ToolKind__Runs"
+            ],
+            [
+              255,
+              "Other",
+              "ToolKind__Other"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "ToolKind__Looks",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "ToolKind__Other",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "ToolKind__Runs",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "ToolKind__Writes",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "ToolRead",
       {
         "enum": {
@@ -17043,6 +17283,33 @@
               [
                 "content",
                 "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "TurnNow",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "conversation",
+                "u64"
+              ],
+              [
+                "tools",
+                "u64"
+              ],
+              [
+                "latest",
+                "String"
+              ],
+              [
+                "kind",
+                "Option<ToolKind>"
               ]
             ]
           }
@@ -18364,6 +18631,19 @@
       }
     ],
     [
+      "Vec<DraftHeld>",
+      {
+        "sequence": {
+          "elements": "DraftHeld",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<Event>",
       {
         "sequence": {
@@ -18511,6 +18791,32 @@
       {
         "sequence": {
           "elements": "MissingEntry",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Open<Draft>>",
+      {
+        "sequence": {
+          "elements": "Open<Draft>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Open<TurnNow>>",
+      {
+        "sequence": {
+          "elements": "Open<TurnNow>",
           "length_range": {
             "end": 4294967295,
             "start": 0

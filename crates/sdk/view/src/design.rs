@@ -37,16 +37,24 @@ pub use ::design::*;
 mod arrivals;
 mod blocks;
 mod chart;
+mod counted;
+mod covered;
+mod curve;
 mod disc;
 mod faces;
+mod flight;
 mod format;
 #[cfg(test)]
 mod gallery_tests;
+mod light;
+mod lines;
+mod looks;
 mod motion;
 #[cfg(test)]
 mod motion_tests;
 mod moves;
 mod nod;
+mod once;
 mod opening;
 mod pages;
 mod parts;
@@ -55,11 +63,13 @@ pub mod placeholder;
 mod progress;
 #[cfg(test)]
 mod progress_tests;
+mod rim;
 mod ring;
 mod rolling;
 mod rolls;
 mod side_pane;
 mod steps;
+mod stirring;
 mod swaps;
 mod timeline;
 mod unfold;
@@ -73,21 +83,29 @@ pub use blocks::{
     share_track, status_line, table_head, table_row, widths,
 };
 pub use chart::{
-    Chart, Series, Span, Stacks, chart, column_at, nearest, plot, shade, stacked, time_at, trace,
+    Chart, Series, Span, Stacks, chart, chart_to_come, column_at, nearest, plot, shade, stacked,
+    time_at, trace,
 };
+pub use counted::counted;
+pub use covered::{Sent, covered};
 pub use disc::disc_button;
 pub use faces::{NAME_TAG_H, face, initialed, name_tag};
+pub use flight::{FLIGHT, bumps, flies};
 pub(crate) use format::set_utc_offset;
 pub use format::{
     ago, byte_size, clock, date, day, first_day_of_its_year, grouped, initial, local, plural,
 };
+pub use light::reads_over;
+pub use lines::{DRAWS, Ink, SPARK_STAGGER_MS, SPARKS, bent, spark, trail};
 pub use motion::{
-    ARRIVE, CARRY, CHANGE, LEAVE, PULSE, SINK, STAGGER_MS, STROKE, TAP, TURN, appears,
-    appears_in_turn, arrives, arrives_from, carried, changes, eases, gives, pulses, reorders,
-    sinks, sinks_from, slides, stands, turns,
+    ARRIVE, CARRY, CHANGE, GROW, LEAVE, POP, PULSE, SINK, STAGGER_MS, STROKE, TAP, TURN, appears,
+    appears_in_turn, arrives, arrives_from, carried, changes, comes_from, eases, fades_from, gives,
+    grows_in_turn, pops_in, pulses, reorders, rolled_line, rolls_from, sinks, sinks_from, slides,
+    slides_after, stands, turns,
 };
 pub use moves::{LIT, Moved, Moves, a_step_a_shade, clears_from, lit};
 pub use nod::Nods;
+pub use once::Once;
 pub use opening::Opening;
 pub(crate) use pages::FLOATED_CONTROLS;
 pub use pages::{
@@ -101,11 +119,13 @@ pub use progress::{
     DONE, DOT_STEP_MS, FAILED, LOADING_CIRCLE, breathing, done_icon, dots, dots_after, dots_toned,
     spinner, spinner_after, spinner_sized, spinner_toned, top_bar, unconfirmed, waiting,
 };
-pub use ring::done_ring;
-pub use rolling::rolling;
+pub use rim::{Rim, goes_round, rimmed};
+pub use ring::{Arc, ROUND, Ring, arc, done_ring, shares};
+pub use rolling::{COUNT, rolling, rolling_up};
 pub use rolls::{ROLL, rolls};
 pub use side_pane::SidePane;
 pub use steps::{Step, step};
+pub use stirring::{Stirs, nods_off_in_turn, snores, stirring};
 pub use swaps::{struck_icon, swapped_icon, tick};
 pub use timeline::{UNDER_NAME, reply_box, timeline_body, timeline_event, timeline_head};
 pub use wipes::{STRIKE, wipes_in, wipes_off};

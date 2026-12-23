@@ -117,7 +117,10 @@ pub trait InteractiveElement: Sized {
         Stateful { element: self }
     }
 
-    fn motion(mut self, motion: crate::motion::Motion) -> Self {
+    fn motion(mut self, motion: crate::motion::Motion) -> Self
+    where
+        Self: Movable,
+    {
         self.interactivity().interactions().motion = Some(Box::new(motion));
         self
     }
@@ -503,6 +506,13 @@ impl Div {
         self
     }
 }
+
+/// A box. The host moves nothing else, so a picture, a drawing or a list moves in one around it.
+pub trait Movable {}
+
+impl Movable for Div {}
+
+impl<E: Movable> Movable for Stateful<E> {}
 
 impl InteractiveElement for Div {
     fn interactivity(&mut self) -> &mut Interactivity {

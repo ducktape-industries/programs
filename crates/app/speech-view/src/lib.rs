@@ -19,6 +19,7 @@ use view::methods::{
 };
 use view::prelude::*;
 
+mod orb;
 pub mod talk;
 #[cfg(test)]
 mod tests;

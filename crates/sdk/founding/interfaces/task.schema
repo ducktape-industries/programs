@@ -85,6 +85,17 @@
       }
     ],
     [
+      "(u32, Vec<u64>)",
+      {
+        "tuple": {
+          "elements": [
+            "u32",
+            "Vec<u64>"
+          ]
+        }
+      }
+    ],
+    [
       "(u32, Wait)",
       {
         "tuple": {
@@ -864,6 +875,11 @@
               2,
               "Accounts",
               "On__Accounts"
+            ],
+            [
+              3,
+              "Link",
+              "On__Link"
             ]
           ]
         }
@@ -888,6 +904,18 @@
           "fields": {
             "unnamed_fields": [
               "Vec<u64>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "On__Link",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
             ]
           }
         }
@@ -2173,6 +2201,29 @@
       }
     ],
     [
+      "PageResponse<(u32, Vec<u64>)>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<(u32, Vec<u64>)>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PageResponse<(u32, Wait)>",
       {
         "struct": {
@@ -2855,6 +2906,11 @@
               31,
               "Finished",
               "Query__Finished"
+            ],
+            [
+              32,
+              "ParticipantsOf",
+              "Query__ParticipantsOf"
             ]
           ]
         }
@@ -3301,6 +3357,29 @@
       }
     ],
     [
+      "Query__ParticipantsOf",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "tasks",
+                "Vec<u32>"
+              ],
+              [
+                "each",
+                "u32"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__River",
       {
         "struct": {
@@ -3562,6 +3641,11 @@
               23,
               "LinkProgress",
               "Reply__LinkProgress"
+            ],
+            [
+              24,
+              "AccountsOf",
+              "Reply__AccountsOf"
             ]
           ]
         }
@@ -3574,6 +3658,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<u64>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__AccountsOf",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<(u32, Vec<u64>)>"
             ]
           }
         }
@@ -4621,6 +4717,19 @@
       {
         "sequence": {
           "elements": "(Vec<String>, Option<String>)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<(u32, Vec<u64>)>",
+      {
+        "sequence": {
+          "elements": "(u32, Vec<u64>)",
           "length_range": {
             "end": 4294967295,
             "start": 0

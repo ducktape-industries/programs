@@ -85,11 +85,17 @@ fn an_agent_is_stuck_only_while_harness_lists_one_of_its_conversations_in_final_
 
 #[test]
 fn a_stuck_agents_row_says_where_and_why() {
-    let net = Net {
-        failing: vec![failing(7, 2)],
-        ..Net::default()
-    };
-    let (cx, _) = seated(net, EDDY);
-    let row = "stuck in #general · invalid_request_error: prompt is too long";
-    assert!(cx.has_text(row), "{row}: {:?}", cx.texts());
+    for (place, called) in [
+        ("chat/general", "#general"),
+        ("ducktape-industries/task task 1952", "task 1952"),
+    ] {
+        let mut net = Net {
+            failing: vec![failing(7, 2)],
+            ..Net::default()
+        };
+        net.threads[0].place = place.to_owned();
+        let (cx, _) = seated(net, EDDY);
+        let row = format!("stuck in {called} · invalid_request_error: prompt is too long");
+        assert!(cx.has_text(&row), "{row}: {:?}", cx.texts());
+    }
 }

@@ -8,7 +8,9 @@ program answers for its own duck:// paths: `LinkPreviews { paths, page }` asked,
 of `(path, label)`) answered, `answer(ctx, ask, label)` the one handler, which answers a blank
 label as none so a reader keeps the link's address. `standings` is the link_standings contract a program
 whose links name things that get finished answers for the same paths: a `Standing` each (how far the
-thing has got, `Stage`, and since when), none for a path that names nothing finishable; with feature `json`,
+thing has got, `Stage`, and since when), none for a path that names nothing finishable. A thing held says by
+what (`On`): an account's or several accounts' next move, words of the program's own, or a duck:// link, which
+a reader names by that link's own `link_previews`, so no program words another's things. With feature `json`,
 `query` writes a reader's ask and `page` reads its answer. `progress` is the link_progress contract a
 program whose links name things that move on their way to an end answers for the same paths: a
 `Progress` each (title, who does it, its line now, its stages and the one under way, how it ended),

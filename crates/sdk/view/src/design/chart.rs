@@ -1,6 +1,7 @@
 //! A time series on the canvas: its line over a time axis, the grid under it, a dashed limit and
-//! the moment picked, drawn at the size layout gave its plot.
-use super::{Ladder, rem, space};
+//! the moment picked, drawn at the size layout gave its plot; before its data comes, its place.
+use super::{Ladder, STROKE, fades_from, pulses, rem, space};
+use crate::motion::Motion;
 use crate::prelude::*;
 use crate::{Canvas, Div, FontWeight, Rems, Stateful};
 use gpui::{Size, point, relative, size};
@@ -19,6 +20,9 @@ const TICKS: u64 = 4;
 const DAY: u64 = 86_400_000;
 const SHADES: [f32; 6] = [1., 0.72, 0.52, 0.38, 0.26, 0.14];
 const BESIDE: f32 = 0.45;
+const TO_COME: [f32; 12] = [
+    0.55, 0.85, 0.45, 0.7, 0.35, 0.6, 0.5, 0.8, 0.4, 0.65, 0.3, 0.55,
+];
 
 /// A series over time: each point a time in milliseconds and its value, drawn from 0 up to `top`.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -288,9 +292,45 @@ pub fn chart(
         on_pick: None,
         on_press: None,
         tip: SharedString::default(),
+        reads: None,
         ladder: *ladder,
         theme: *theme,
     }
+}
+
+pub fn chart_to_come(
+    id: impl Into<SharedString>,
+    title: impl Into<SharedString>,
+    reads: impl Into<SharedString>,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Chart {
+    let span = Span {
+        from: 0,
+        to: 0,
+        picked: None,
+    };
+    Chart {
+        reads: Some(reads.into()),
+        ..chart(id, title, Series::default(), span, ladder, theme)
+    }
+}
+
+fn to_come(theme: &Theme) -> Stateful<Div> {
+    let bar = |share| div().flex_1().h(relative(share)).bg(theme.border_strong);
+    let breathes = Motion {
+        exit: fades_from(0., STROKE).enter,
+        ..pulses()
+    };
+    div()
+        .id("to-come")
+        .absolute()
+        .inset_0()
+        .flex()
+        .items_end()
+        .gap(space::XS)
+        .children(TO_COME.map(bar))
+        .motion(breathes)
 }
 
 type Picked = Rc<dyn Fn(&Option<u64>, &mut Window, &mut App)>;
@@ -316,6 +356,7 @@ pub struct Chart {
     on_pick: Option<Picked>,
     on_press: Option<Picked>,
     tip: SharedString,
+    reads: Option<SharedString>,
     ladder: Ladder,
     theme: Theme,
 }
@@ -396,7 +437,11 @@ impl IntoElement for Chart {
     type Element = Stateful<Div>;
     fn into_element(self) -> Self::Element {
         let (ladder, theme, span) = (self.ladder, self.theme, self.span);
-        let described = format!("{}: {} {}", self.title, self.now, self.aside);
+        let described = match &self.reads {
+            Some(reads) => reads.to_string(),
+            None => format!("{}: {} {}", self.title, self.now, self.aside),
+        };
+        let coming = self.reads.is_some();
         let top = self
             .stacks
             .as_ref()
@@ -483,7 +528,8 @@ impl IntoElement for Chart {
                         }
                     }
                 };
-                div().id(id).size_full().child(lines)
+                let shown = div().id(id).size_full().child(lines);
+                shown.motion(fades_from(0., STROKE))
             })
         });
         let marked = self
@@ -536,6 +582,8 @@ impl IntoElement for Chart {
             .h(PLOT)
             .role(Role::Image)
             .aria_label(described)
+            .aria_busy(coming)
+            .children(coming.then(|| to_come(&theme)))
             .children(shaded)
             .children(drawn)
             .children(marked)
@@ -587,7 +635,7 @@ impl IntoElement for Chart {
             sensed = sensed.on_bounds(move |bounds, window, cx| listener(bounds, window, cx));
         }
         let length = span.to.saturating_sub(span.from);
-        let ticks = (1..TICKS).map(|index| {
+        let ticks = (1..TICKS).filter(|_| !coming).map(|index| {
             let time = span.from + length * index / TICKS;
             let words = match self.ticks {
                 Some(ticks) => ticks(time),

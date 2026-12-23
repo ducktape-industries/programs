@@ -2,16 +2,20 @@
 //! a context and its usage. Each takes what the reads hold and gives a sentence or a few words;
 //! the screens decide where they go.
 use access_contract::Writers;
+use conversations_contract::view::called;
 use harness_contract::Awaited;
 use harness_contract::{
-    AgentSetup, Asking, Body, Configured, Flow, Frame, Partial, ServerTool, Spoken, Stop, Thinking,
-    ThreadRow, Usage, Window,
+    AgentSetup, Asking, Body, Configured, Flow, Frame, Partial, Place, ServerTool, Spoken, Stop,
+    Thinking, ThreadRow, Usage, Window,
 };
 use identity_contract::{Ownership, Party};
 use view::prelude::*;
+use working_view::Waits;
 
+use crate::places::Opening;
 use crate::read::{Card, Detail, Roster, Transcript, Wait};
-use crate::{Agents, State, agent_state, links, thread_state};
+use crate::waits::newest_words;
+use crate::{Agents, State, agent_state, thread_state};
 
 pub(crate) fn asking(asking: Asking) -> String {
     match asking {
@@ -55,27 +59,32 @@ pub(crate) fn stop_words(stop: Stop) -> &'static str {
 }
 
 pub(crate) fn conversation_label(thread: &ThreadRow, roster: Option<&Roster>) -> String {
-    match thread.place.is_empty() {
-        true => format!("Conversation {}", thread.id),
-        false => format!(
-            "{} · {}",
-            place_label(thread.agent, &thread.place, roster),
-            thread.id
-        ),
+    match Place::of_key(&thread.place) {
+        None => format!("Conversation {}", thread.id),
+        Some(place) => {
+            let place = place_label(thread.agent, &place, roster);
+            format!("{} · {}", upper_first(&place), thread.id)
+        }
     }
 }
 
 fn conversation_place(thread: &ThreadRow, roster: &Roster) -> String {
-    match thread.place.is_empty() {
-        true => conversation_label(thread, Some(roster)),
-        false => place_label(thread.agent, &thread.place, Some(roster)),
+    match Place::of_key(&thread.place) {
+        None => conversation_label(thread, Some(roster)),
+        Some(place) => place_label(thread.agent, &place, Some(roster)),
     }
 }
 
-pub(crate) fn place_label(agent: u64, place: &str, roster: Option<&Roster>) -> String {
-    let Some(channel) = place.strip_prefix("chat/") else {
-        return place.to_owned();
-    };
+pub(crate) fn place_label(agent: u64, place: &Place, roster: Option<&Roster>) -> String {
+    match place {
+        Place::Channel { channel } | Place::Thread { channel, .. } => {
+            room_label(agent, channel, roster)
+        }
+        Place::Resource { .. } | Place::Part { .. } => called(&place.resource()),
+    }
+}
+
+fn room_label(agent: u64, channel: &str, roster: Option<&Roster>) -> String {
     match chat_contract::dm_peers(channel) {
         Some((a, b)) => {
             let other = if a == agent { b } else { a };
@@ -88,15 +97,15 @@ pub(crate) fn place_label(agent: u64, place: &str, roster: Option<&Roster>) -> S
     }
 }
 
-pub(crate) fn agent_sentence(card: &Card, roster: &Roster) -> String {
-    sentence(card, roster, false)
+pub(crate) fn agent_sentence(card: &Card, roster: &Roster, waits: &Waits) -> String {
+    sentence(card, roster, waits, false)
 }
 
-pub(crate) fn agent_sentence_topic(card: &Card, roster: &Roster) -> String {
-    sentence(card, roster, true)
+pub(crate) fn agent_sentence_topic(card: &Card, roster: &Roster, waits: &Waits) -> String {
+    sentence(card, roster, waits, true)
 }
 
-fn sentence(card: &Card, roster: &Roster, with_topic: bool) -> String {
+fn sentence(card: &Card, roster: &Roster, waits: &Waits, with_topic: bool) -> String {
     let configured = &card.setup.configured;
     let (doing, reason) = match (agent_state(card), configured.reached()) {
         (State::Unconfigured, _) => {
@@ -119,7 +128,8 @@ fn sentence(card: &Card, roster: &Roster, with_topic: bool) -> String {
         .and_then(|said| said.topic.as_deref())
         .filter(|_| with_topic)
         .map(quoted);
-    let parts = [Some(doing), topic, waits_words(card), reason];
+    let waiting = newest_words(card, roster, waits);
+    let parts = [Some(doing), topic, waiting, reason];
     let parts: Vec<String> = parts.into_iter().flatten().collect();
     parts.join(" · ")
 }
@@ -141,9 +151,8 @@ fn doing_words(card: &Card, roster: &Roster) -> String {
 }
 
 fn stuck_words(failing: &crate::stats::Failing, roster: &Roster) -> String {
-    match &failing.channel {
-        Some(channel) => {
-            let place = format!("chat/{channel}");
+    match failing.place() {
+        Some(place) => {
             let label = place_label(failing.agent, &place, Some(roster));
             format!("stuck in {label}")
         }
@@ -162,15 +171,6 @@ fn spoken_of(card: &Card) -> Option<&Spoken> {
     };
     let mut spoken = card.asking.iter().chain(card.newest.as_ref());
     spoken.find(|said| said.thread.id == failing.error.thread)
-}
-
-fn waits_words(card: &Card) -> Option<String> {
-    let newest = card.waits.newest.as_ref()?;
-    let what = wait_for_words(&newest.event);
-    Some(match card.waits.count {
-        1 => format!("waits for {what}"),
-        more => format!("waits for {what} and {} more", more - 1),
-    })
 }
 
 pub(crate) fn quoted(topic: &str) -> String {
@@ -320,24 +320,19 @@ pub(crate) fn usage_words(usage: &Usage) -> String {
 }
 
 pub(crate) struct Reach {
-    pub chat: Option<String>,
-    pub dm: Option<String>,
+    pub place: Option<(String, String)>,
+    pub dm: Option<(String, String)>,
 }
 
 pub(crate) fn reach(view: &Agents, detail: &Detail, agent: u64) -> Reach {
-    let place = detail
-        .current
-        .as_ref()
-        .map(|thread| thread.place.as_str())
-        .filter(|place| !place.is_empty());
-    let link = |place: &str| links::place_link(&view.chain, place).map(|(_, link)| link);
-    let dm = view.me.filter(|me| *me != agent).map(|me| {
-        let channel = chat_contract::dm_channel_id(me, agent);
-        harness_contract::Place::Channel { channel }.key()
+    let place = detail.opening.as_ref();
+    let dm = view.me.filter(|me| *me != agent).and_then(|me| {
+        let room = Opening::room(&chat_contract::dm_channel_id(me, agent), None);
+        Some(("Send a DM".to_owned(), room.link(&view.chain)?))
     });
     Reach {
-        chat: place.and_then(link),
-        dm: dm.as_deref().and_then(link),
+        place: place.and_then(|opening| opening.offered(&view.chain)),
+        dm,
     }
 }
 
@@ -727,13 +722,6 @@ pub(crate) fn size_words(text: &str) -> String {
     )
 }
 
-pub(crate) fn open_label(program: &str) -> String {
-    match program == chat_contract::PROGRAM {
-        true => "Open in chat".to_owned(),
-        false => format!("Open in {program}"),
-    }
-}
-
 pub(crate) fn serving_words(serving: usize, theme: &Theme) -> (String, Hsla) {
     match serving {
         0 => ("no account is ready".to_owned(), theme.danger),
@@ -827,40 +815,6 @@ pub(crate) fn waiting_words(shown: &Transcript) -> Option<(String, bool)> {
     })
 }
 
-pub(crate) fn armed_words(shown: &Transcript) -> Option<String> {
-    if shown.thread.closed || shown.armed.is_empty() {
-        return None;
-    }
-    let each: Vec<String> = shown
-        .armed
-        .iter()
-        .map(|row| {
-            let what = wait_for_words(&row.event);
-            format!("{what} (since block {})", design::grouped(row.made))
-        })
-        .collect();
-    Some(format!("Waits for {}", each.join(" · ")))
-}
-
-fn wait_for_words(event: &harness_contract::WaitFor) -> String {
-    match event {
-        harness_contract::WaitFor::Height { height } => {
-            format!("block {}", design::grouped(*height))
-        }
-        harness_contract::WaitFor::Pod { name } => format!("pod {name} to end"),
-        harness_contract::WaitFor::Message { channel, .. } => {
-            format!("a message in chat channel {channel}")
-        }
-        harness_contract::WaitFor::Change { repo, n } => format!("change {n} in {repo}"),
-        harness_contract::WaitFor::Ref { repo, reference } => format!("{reference} in {repo}"),
-        harness_contract::WaitFor::File { path } => format!("{path} in files"),
-        harness_contract::WaitFor::Settled { repo, n, .. } => format!("change {n} in {repo}"),
-        harness_contract::WaitFor::Status { repo, commit, .. } => {
-            format!("a check on {commit} in {repo}")
-        }
-    }
-}
-
 pub(crate) fn compacts_words(threshold: Option<u64>) -> String {
     match threshold {
         Some(tokens) => format!("{} tokens", design::grouped(tokens)),
@@ -890,4 +844,12 @@ pub(crate) fn failing_words(failing: &harness_contract::FinalError) -> String {
             failing.since, failing.height, failing.text
         ),
     }
+}
+
+pub(crate) fn called_lately(calls: u64, days: u64) -> String {
+    let calls = match calls {
+        1 => "1 call".to_owned(),
+        calls => format!("{} calls", design::grouped(calls)),
+    };
+    format!("{calls} in the last {days} days")
 }

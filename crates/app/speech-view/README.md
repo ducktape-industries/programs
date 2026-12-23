@@ -58,6 +58,11 @@ Shapes: `src/lib.rs`; the call's words and open work: `src/talk.rs`; screen:
   named by who said it: the caller and the agent, or in a huddle whoever the
   room said was speaking at the fragment's `start_ms`. The timeline's lines
   are made from them by `words::lines`, merged by time with the call's steps.
+- **Orb:** a live call shows what its voice is at (`orb.rs`). It speaks while
+  its last words reach further into the call than anything heard since, thinks
+  while an ask of it is open or its agent works, and listens otherwise. It
+  moves at a pace of its own, since a view is told no sound level, and is not
+  drawn while the call connects or once it ends.
 - **Cost:** the call's status line reads Live · time billed · its cost, beside
   the cost figures; the figure is the service's billed voice audio, which
   does not count a Responses backend's tokens.

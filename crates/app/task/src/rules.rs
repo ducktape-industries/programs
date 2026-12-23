@@ -725,6 +725,30 @@ pub(crate) fn participants(
         .map(|(_, account)| account))
 }
 
+pub(crate) fn participants_of(
+    ctx: &QueryCtx,
+    tasks: &[TaskId],
+    each: u32,
+    page: &PageRequest,
+) -> Result<PageResponse<(TaskId, Vec<AccountNumber>)>, Error> {
+    let first = PageRequest {
+        after: None,
+        limit: Some(each.into()),
+    };
+    let asked = page
+        .listing(ctx, PageRequest::scope_of(&(tasks, each)))?
+        .slice(tasks)?;
+    let mut people = Vec::new();
+    for id in asked.items {
+        people.push((id, participants(ctx, id, &first)?.items));
+    }
+    Ok(PageResponse {
+        height: asked.height,
+        items: people,
+        next: asked.next,
+    })
+}
+
 pub(crate) fn steps(
     ctx: &QueryCtx,
     id: TaskId,
@@ -839,7 +863,7 @@ fn waiting(ctx: &QueryCtx, task: &TaskRow) -> Result<(Stage, u64), Error> {
             on: On::Account(account),
         },
         (_, None) => Stage::Waiting {
-            on: On::Words(crate::waits::words(&wait.link)),
+            on: On::Link(wait.link),
         },
     };
     Ok((stage, wait.at.time))

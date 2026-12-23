@@ -17,6 +17,7 @@ mod emoji;
 mod fences;
 mod find;
 mod folds;
+mod forming;
 mod hosted;
 mod kept;
 mod kept_drafts;
@@ -61,6 +62,7 @@ mod voice;
 mod watch;
 mod words;
 mod working;
+mod worn;
 
 pub use state::*;
 

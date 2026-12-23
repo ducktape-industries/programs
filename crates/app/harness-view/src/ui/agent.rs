@@ -76,7 +76,7 @@ fn detail(
     let manages = view.me == Some(setup.manager);
     let card = roster.card(agent);
     let state = card.map_or(State::Idle, agent_state);
-    let sentence = card.map(|card| upper_first(&agent_sentence(card, roster)));
+    let sentence = card.map(|card| upper_first(&agent_sentence(card, roster, &view.waits)));
     let reach = reach(view, detail, agent);
     let edit_name = name.clone();
     let edit =
@@ -85,8 +85,8 @@ fn detail(
     let edits = runs_here(&setup.configured);
     let rename =
         cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| view.begin_rename(agent, cx));
-    let opens = |id: &'static str, label: &'static str, link: Option<String>| {
-        link.map(|link| {
+    let opens = |id: &'static str, opened: Option<(String, String)>| {
+        opened.map(|(label, link)| {
             design::button(id, label, ladder, theme, move |_, _, cx: &mut App| {
                 cx.host().open_link(&link)
             })
@@ -126,8 +126,8 @@ fn detail(
                 .flex()
                 .items_center()
                 .gap(space::SM)
-                .children(opens("agent-open", "Open in chat", reach.chat))
-                .children(opens("agent-dm", "Send a DM", reach.dm))
+                .children(opens("agent-open", reach.place))
+                .children(opens("agent-dm", reach.dm))
                 .when(manages, |actions| {
                     actions
                         .when(acts, |actions| {

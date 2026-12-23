@@ -10,7 +10,9 @@ use view::{Div, Stateful};
 use crate::panes::{Panes, Placement};
 use crate::ui::{caption, reading_line};
 use crate::words::task_title;
-use crate::{Head, Tasks, held, waits};
+use crate::{Head, Tasks, handover, held, waits};
+
+const NOW_RISES: f32 = 12.;
 
 fn section(title: &'static str, ladder: &Ladder, theme: &Theme) -> Div {
     div()
@@ -125,29 +127,12 @@ fn people(
     theme: &Theme,
     cx: &mut Context<Tasks>,
 ) -> Div {
-    let owner = view.who(task.owner, cx);
     let requester = view.who(task.requester, cx);
     let opened = stamp(view, task.opened.by, task.opened.time, cx);
-    let people = held(view.people.as_ref());
-    let mut stack = div()
-        .id("participants")
-        .flex()
-        .flex_wrap()
-        .items_center()
-        .gap(design::space::XS);
-    for account in &people.rows {
-        let name = view.who(Some(*account), cx);
-        stack = stack.child(
-            design::face(view.face(*account, cx), ladder.icon_row, theme)
-                .id(format!("person-{account}"))
-                .role(Role::Image)
-                .aria_label(name),
-        );
-    }
-    if people.more {
-        let more = cx.listener(|view: &mut Tasks, _: &ClickEvent, _, cx| view.more_people(cx));
-        stack = stack.child(design::button("more-people", "More", ladder, theme, more).small());
-    }
+    let asked = format!("· asked by {requester} · opened by {opened}");
+    let handed = view.owners.row(task.id, task.owner, cx);
+    let whose = handover::whose(view, task, &handed, asked, ladder, theme, cx);
+    let faces = handover::faces(view, task, &handed, ladder, theme, cx);
     div()
         .flex()
         .flex_col()
@@ -156,12 +141,8 @@ fn people(
         .py(design::space::MD)
         .border_b_1()
         .border_color(theme.border)
-        .child(design::row_caption(
-            format!("owner {owner} · asked by {requester} · opened by {opened}"),
-            ladder,
-            theme,
-        ))
-        .child(stack)
+        .child(whose)
+        .child(faces)
 }
 
 fn brief_now(
@@ -183,7 +164,17 @@ fn brief_now(
     };
     let now = match task.now.is_empty() {
         true => section("NOW", ladder, theme).child(design::quiet("Nothing said yet.", theme)),
-        false => section("NOW", ladder, theme).child(div().id("task-now").child(task.now.clone())),
+        false => {
+            let said = div().child(task.now.clone());
+            let said = match view.nows.row(task.id, task.now.clone(), cx) {
+                Some(moved) => said
+                    .id(("said", moved.times))
+                    .motion(design::arrives_from(NOW_RISES))
+                    .into_any_element(),
+                None => said.into_any_element(),
+            };
+            section("NOW", ladder, theme).child(div().id("task-now").child(said))
+        }
     };
     div()
         .flex()

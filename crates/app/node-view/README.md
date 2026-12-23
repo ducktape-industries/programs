@@ -28,7 +28,7 @@ navigable with Older, Newer and Latest; Refresh reconnects and rereads. The page
 The charts are the design charts Compute draws, on a block-height axis: a value now, the peak (or
 the value at the block pointed at), a 0/half/top grid, a dashed cadence line, and a pointer that
 picks one block on every chart. The block picked and Previous/Next block give its full timestamp
-and measurements.
+and measurements. Until the first range is read each chart stands as a faint frame in its place.
 
 The heart by the network's name beats once for each block, its height rolls to the next, and a strip
 of the newest 26 intervals slides on by one (`ui/pulse.rs`). Nothing moves between blocks, and an

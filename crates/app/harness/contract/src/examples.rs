@@ -566,6 +566,22 @@ pub(crate) fn working_turns() -> Query {
     }
 }
 
+pub(crate) fn turns_now() -> Query {
+    Query::TurnsNow {
+        conversations: vec![11],
+    }
+}
+
+pub(crate) fn drafts() -> Query {
+    Query::Drafts {
+        held: vec![crate::DraftHeld {
+            conversation: 11,
+            message: Some("harness-11-call_1".into()),
+            bytes: 120,
+        }],
+    }
+}
+
 pub(crate) fn askable() -> Query {
     Query::Askable {
         account: 15,

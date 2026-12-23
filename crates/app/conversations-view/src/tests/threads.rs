@@ -203,7 +203,13 @@ pub(super) fn stage_pictures(cx: &mut TestAppContext, chat_view: &Entity<Convers
         cx.notify();
     });
     cx.run_until_parked();
-    assert!(cx.has_text("shot-11.png"), "{:?}", cx.texts());
+    let last = chat_view.read(|chat| chat.drafts[key].attachments.last().map(|file| file.id));
+    let last = format!(
+        "{key}/file/{}/picture",
+        last.expect("the last picture staged")
+    );
+    let named = cx.interactivity(&last).aria.label.as_deref();
+    assert!(named.is_some_and(|named| named.starts_with("shot-11.png")));
 }
 
 pub(super) fn text_and_files_scroll_in_the_composers_share(cx: &TestAppContext, key: &str) {
@@ -223,17 +229,24 @@ pub(super) fn text_and_files_scroll_in_the_composers_share(cx: &TestAppContext, 
     let children = cx.node(&format!("{key}/text")).children();
     assert_eq!(
         children.len(),
-        3,
-        "the field, the strip a voice is said into, then its staged files"
+        2,
+        "the field and the strip a voice is said into: the files stand over them"
     );
-    for child in children {
-        let shrinks = child.style().and_then(|id| cx.styles()[id].flex_shrink);
-        assert_eq!(
-            shrinks,
-            Some(0.),
-            "the field and the files keep their own heights and the column scrolls, so the text never runs under a file"
-        );
-    }
+    let files = cx.style(&format!("{key}/files"));
+    assert_eq!(
+        format!("{:?}", files.overflow.x),
+        "Some(Scroll)",
+        "the files stand in one row however many there are"
+    );
+    let shrinks = children
+        .iter()
+        .map(|child| child.style().and_then(|id| cx.styles()[id].flex_shrink));
+    assert!(
+        shrinks
+            .chain([files.flex_shrink])
+            .all(|shrinks| shrinks == Some(0.)),
+        "each keeps its own height and the column scrolls, so the text never runs under a file"
+    );
 }
 
 pub(super) fn room_of(chat_view: &Entity<Conversation>) -> String {

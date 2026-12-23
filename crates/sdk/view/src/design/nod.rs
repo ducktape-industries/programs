@@ -2,12 +2,14 @@
 //! before. Only an entrance plays by itself and it ends at rest, so a nod is two, one in the other:
 //! the outer cancels the inner's lowered head until it has gone, the way down; then the inner goes.
 use std::cell::Cell;
-use std::sync::{Arc, LazyLock};
+use std::sync::Arc;
 
-use ::design::duck::{Look, NOD, picture};
+use ::design::duck::NOD;
 
-use super::{CHANGE, ROOT, Stood};
-use crate::motion::{Leg, Motion, Pose};
+use super::looks::{AWAKE, Drawn, SHUT};
+use super::motion::comes_from;
+use super::{CHANGE, ROOT, Stood, clears_from};
+use crate::motion::Pose;
 use crate::prelude::*;
 use crate::wire::Timing;
 use crate::{Div, Img, Rems, Stateful};
@@ -16,15 +18,6 @@ use gpui::StyleRefinement;
 const DOWN_MS: u32 = 260;
 const HELD_MS: u32 = 200;
 const UP_MS: u32 = 340;
-
-type Drawn = LazyLock<Arc<Image>>;
-
-static AWAKE: Drawn = LazyLock::new(|| held(const { picture(Look::Awake) }));
-static SHUT: Drawn = LazyLock::new(|| held(const { picture(Look::Shut) }));
-
-fn held(bytes: &[u8]) -> Arc<Image> {
-    Arc::new(Image::from_bytes(ImageFormat::Webp, bytes.to_vec()))
-}
 
 #[derive(Default)]
 pub struct Nods {
@@ -64,17 +57,10 @@ fn nodding(nth: u32, side: Rems) -> Stateful<Div> {
         translate: Some(by.map(|share| share * side)),
         ..Pose::default()
     };
-    let goes_down = enters(posed(NOD.undone()), DOWN_MS, 0);
-    let comes_up = enters(
-        posed(nod_turned_about_the_pictures_middle()),
-        UP_MS,
-        DOWN_MS + HELD_MS,
-    );
-    let closed = Pose {
-        style: Some(StyleRefinement::default().opacity(1.)),
-        ..Pose::default()
-    };
-    let opens = enters(closed, UP_MS, DOWN_MS + HELD_MS);
+    let goes_down = comes_from(posed(NOD.undone()), takes(DOWN_MS, 0));
+    let goes_back = || takes(UP_MS, DOWN_MS + HELD_MS);
+    let comes_up = comes_from(posed(nod_turned_about_the_pictures_middle()), goes_back());
+    let opens = clears_from(StyleRefinement::default().opacity(1.), goes_back());
     let shut = div()
         .id("shut")
         .absolute()
@@ -96,18 +82,11 @@ fn nodding(nth: u32, side: Rems) -> Stateful<Div> {
         .child(head)
 }
 
-fn enters(pose: Pose, duration_ms: u32, delay_ms: u32) -> Motion {
-    Motion {
-        enter: Some(Leg {
-            pose,
-            timing: Timing {
-                duration_ms,
-                delay_ms,
-                ..CHANGE
-            },
-            alternate: false,
-        }),
-        ..Motion::default()
+fn takes(duration_ms: u32, delay_ms: u32) -> Timing {
+    Timing {
+        duration_ms,
+        delay_ms,
+        ..CHANGE
     }
 }
 

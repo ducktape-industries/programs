@@ -1,6 +1,6 @@
 //! What a conversation's frames come to for a person: each ask its agent heard, the words it answered
 //! with, what it did on the way and what was refused. One frame at a time, so what was read is kept.
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 use harness_contract::{Body, Frame, HeardInput, Principal, Said};
 use serde_json::Value;
@@ -22,13 +22,13 @@ pub(crate) struct Asked {
     pub at: Option<At>,
 }
 
-/// What a call did: harness's own tools are known by name, and any other is a tool called.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+/// What a call did: harness's own tools are known by name, and any other is this tool called.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Act {
     /// Sent an op to this program.
     Sent(String),
     Wrote,
-    Called,
+    Called(String),
 }
 
 /// One call of a turn: the id its result comes under, and which of a gather's calls it is.
@@ -42,8 +42,29 @@ struct Call {
 pub(crate) struct Step {
     call: Call,
     pub act: Act,
-    pub tool: String,
+    over: bool,
     pub refused: Option<String>,
+}
+
+impl Step {
+    fn again(&self, next: &Step) -> bool {
+        let alike = self.act == next.act;
+        let went_through = self.refused.is_none() && next.refused.is_none();
+        alike && went_through
+    }
+}
+
+/// A step, and the times it was made again right after.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Did<'a> {
+    pub step: &'a Step,
+    pub times: u64,
+}
+
+impl Did<'_> {
+    pub(crate) fn words(&self) -> String {
+        self.step.act.words(self.times)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -85,13 +106,22 @@ impl Entry {
     fn refuse(&mut self, call: Call, tool: &str, problem: String) {
         self.posted.retain(|posted| posted.call != call);
         match self.steps.iter_mut().find(|step| step.call == call) {
-            Some(step) => step.refused = Some(problem),
+            Some(step) => {
+                step.over = true;
+                step.refused = Some(problem);
+            }
             None => self.steps.push(Step {
                 call,
-                act: Act::Called,
-                tool: tool.to_owned(),
+                act: Act::Called(tool.to_owned()),
+                over: true,
                 refused: Some(problem),
             }),
+        }
+    }
+
+    fn came_back(&mut self, call: &str) {
+        for step in self.steps.iter_mut().filter(|step| step.call.id == call) {
+            step.over = true;
         }
     }
 
@@ -112,16 +142,20 @@ impl Entry {
         !self.asked.is_empty() || self.answer().is_some() || !self.steps.is_empty()
     }
 
-    pub(crate) fn did(&self) -> Option<String> {
-        let mut counts: BTreeMap<&Act, u64> = BTreeMap::new();
-        for step in self.steps.iter().filter(|step| step.refused.is_none()) {
-            *counts.entry(&step.act).or_default() += 1;
+    pub(crate) fn did(&self, live: bool) -> Vec<Did<'_>> {
+        let mut did: Vec<Did> = Vec::new();
+        for step in self.steps.iter().filter(|step| step.over || !live) {
+            match did.last_mut().filter(|last| last.step.again(step)) {
+                Some(last) => last.times += 1,
+                None => did.push(Did { step, times: 1 }),
+            }
         }
-        let each: Vec<String> = counts
-            .into_iter()
-            .map(|(act, count)| act.counted(count))
-            .collect();
-        (!each.is_empty()).then(|| crate::words::upper_first(&each.join(" · ")))
+        did
+    }
+
+    pub(crate) fn took(&self) -> Option<u64> {
+        let asked = self.asked.first()?;
+        Some(self.until.saturating_sub(asked.time))
     }
 }
 
@@ -132,23 +166,29 @@ impl Act {
             let name = program.rsplit('/').next().unwrap_or(program);
             Some(name.to_owned())
         };
+        let called = || Act::Called(tool.to_owned());
         Some(match tool {
             "post" | "thread_topic" | "wait_for" | "wait_list" | "wait_cancel" | "schedule_run"
             | "schedule_list" | "schedule_cancel" | "chat_react" => return None,
-            "network_call" => program().map_or(Act::Called, Act::Sent),
+            "network_call" => program().map_or_else(called, Act::Sent),
             "files_write" | "files_edit" | "files_move" | "files_remove" => Act::Wrote,
-            _ => Act::Called,
+            _ => called(),
         })
     }
 
-    pub(crate) fn counted(&self, count: u64) -> String {
-        let some = |one: &str, many: &str| design::plural(count, one, many);
-        match self {
-            Act::Sent(program) => format!("sent {} to {program}", some("op", "ops")),
-            Act::Wrote => format!("made {} to files", some("change", "changes")),
-            Act::Called => format!("called {}", some("tool", "tools")),
+    fn words(&self, times: u64) -> String {
+        let some = |one: &str, many: &str| design::plural(times, one, many);
+        match (self, times) {
+            (Act::Sent(program), _) => format!("Sent {} to {program}", some("op", "ops")),
+            (Act::Wrote, _) => format!("Made {} to files", some("change", "changes")),
+            (Act::Called(tool), 1) => named(tool),
+            (Act::Called(tool), _) => format!("{}, {times} times", named(tool)),
         }
     }
+}
+
+fn named(tool: &str) -> String {
+    crate::words::upper_first(&tool.replace('_', " "))
 }
 
 /// The entries of the frames folded so far, and the seq of the frame to fold next.
@@ -201,11 +241,14 @@ impl Entries {
                 tool,
                 text,
                 failed: true,
-            } => self.refused(frame, call, tool, text),
-            Body::Result { .. }
-            | Body::Arrived { .. }
-            | Body::Read { .. }
-            | Body::Receipt { .. }
+            } => {
+                self.came_back(frame, call);
+                self.refused(frame, call, tool, text);
+            }
+            Body::Result { call, .. } | Body::Arrived { call, .. } | Body::Read { call, .. } => {
+                self.came_back(frame, call)
+            }
+            Body::Receipt { .. }
             | Body::Notice { .. }
             | Body::Compaction { .. }
             | Body::Harness { .. } => {}
@@ -248,7 +291,10 @@ impl Entries {
                     let input = serde_json::from_str(input).unwrap_or(Value::Null);
                     use_tool(entry, id, name, &input);
                 }
-                Said::ServerToolUse { id, name, .. } => use_tool(entry, id, name, &Value::Null),
+                Said::ServerToolUse { id, name, .. } => {
+                    use_tool(entry, id, name, &Value::Null);
+                    entry.came_back(id);
+                }
                 _ => {}
             }
         }
@@ -259,12 +305,21 @@ impl Entries {
         }
     }
 
+    fn made(&self, call: &str) -> Option<usize> {
+        let made_it = |entry: &Entry| !entry.nths(call).is_empty();
+        self.all.iter().rposition(made_it)
+    }
+
+    fn came_back(&mut self, frame: &Frame, call: &str) {
+        if let Some(at) = self.made(call) {
+            let entry = &mut self.all[at];
+            entry.came_back(call);
+            entry.until = entry.until.max(frame.time);
+        }
+    }
+
     fn refused(&mut self, frame: &Frame, call: &str, tool: &str, problem: &str) {
-        let made_it = self
-            .all
-            .iter()
-            .rposition(|entry| !entry.nths(call).is_empty());
-        let entry = match made_it {
+        let entry = match self.made(call) {
             Some(at) => &mut self.all[at],
             None => self.current(frame),
         };
@@ -329,7 +384,7 @@ fn use_one(entry: &mut Entry, id: &str, nth: usize, name: &str, input: &Value) {
         entry.steps.push(Step {
             call,
             act,
-            tool: name.to_owned(),
+            over: false,
             refused: None,
         });
     }
@@ -398,6 +453,10 @@ mod tests {
         }
     }
 
+    fn done(entry: &Entry, live: bool) -> Vec<String> {
+        entry.did(live).iter().map(Did::words).collect()
+    }
+
     fn folded(frames: &[Frame]) -> Vec<Entry> {
         let mut entries = Entries::default();
         entries.fold(frames);
@@ -430,9 +489,33 @@ mod tests {
         assert_eq!(entries[0].asked[0].text, "Relink the three repos");
         assert_eq!(entries[0].answer(), Some("All three are sent."));
         assert_eq!(
-            entries[0].did().as_deref(),
-            Some("Sent 2 ops to ownership · called 1 tool")
+            done(&entries[0], false),
+            ["Network query", "Sent 2 ops to ownership"]
         );
+    }
+
+    #[test]
+    fn a_step_is_done_once_its_result_is_back_and_the_same_one_again_is_counted() {
+        let read = |id: &str| tool(id, "forge_read", "{}");
+        let back = |seq: u64, call: &str| {
+            let body = Body::Result {
+                call: call.into(),
+                tool: "forge_read".into(),
+                text: "ok".into(),
+                failed: false,
+            };
+            frame(seq, body)
+        };
+        let mut entries = Entries::default();
+        entries.fold(&[
+            asked(1, "Read them"),
+            turn(2, vec![read("a"), read("b")]),
+            back(3, "a"),
+        ]);
+        assert_eq!(done(&entries.all[0], true), ["Forge read"]);
+        entries.fold(&[back(4, "b")]);
+        assert_eq!(done(&entries.all[0], true), ["Forge read, 2 times"]);
+        assert_eq!(entries.all[0].took(), Some(3_000));
     }
 
     #[test]
@@ -449,10 +532,9 @@ mod tests {
             ),
         ]);
         assert_eq!(
-            entries[0].did().as_deref(),
-            Some("Made 1 change to files · called 2 tools")
+            done(&entries[0], false),
+            ["Weather read", "Bash garage", "Made 1 change to files"]
         );
-        assert_eq!(entries[0].steps[0].tool, "weather_read");
     }
 
     #[test]
@@ -500,7 +582,21 @@ mod tests {
         ]);
         assert_eq!(entries[0].refused(), 1);
         assert_eq!(entries[0].steps[0].refused.as_deref(), Some("unauthorized"));
-        assert_eq!(entries[0].did(), None);
+        assert_eq!(done(&entries[0], false), ["Sent 1 op to pages"]);
+    }
+
+    #[test]
+    fn a_call_refused_before_it_ran_is_over_while_its_ask_is_still_worked_on() {
+        let sent = |id: &str| tool(id, "network_call", r#"{"program":"x/pages"}"#);
+        let entries = folded(&[
+            asked(1, "go"),
+            turn(2, vec![sent("a"), sent("b")]),
+            refused(3, "a", "network_call", "unauthorized"),
+        ]);
+        let live = entries[0].did(true);
+        let live: Vec<_> = live.iter().map(|did| did.step.refused.as_deref()).collect();
+        assert_eq!(live, [Some("unauthorized")]);
+        assert_eq!(entries[0].did(false).len(), 2);
     }
 
     fn refused(seq: u64, call: &str, tool: &str, problem: &str) -> Frame {
@@ -559,7 +655,7 @@ mod tests {
             ),
         ]);
         assert_eq!(entries[0].answer(), Some("One."));
-        assert_eq!(entries[0].did().as_deref(), Some("Sent 1 op to chat"));
+        assert_eq!(done(&entries[0], false), ["Sent 1 op to chat", "Post"]);
         assert_eq!(entries[0].refused(), 1);
     }
 

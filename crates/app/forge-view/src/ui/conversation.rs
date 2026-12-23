@@ -8,7 +8,7 @@ use crate::ci;
 use crate::select::{ChangeEvent, CheckGroup};
 use crate::state::verdict_verb;
 use crate::ui::components::{badge, button, check_mark, empty_state, id, quiet, waiting};
-use crate::ui::scroller;
+use crate::ui::{scroller, segments};
 use crate::words;
 use forge_contract::{CheckState, CommitStatus, Reply};
 use view::design::{Ladder, UNDER_NAME, timeline_head};
@@ -26,7 +26,11 @@ pub(crate) fn render(
     let mut column = scroller("forge-conversation")
         .px(crate::ui::PAGE_X)
         .py(design::space::BLOCK)
-        .gap(design::space::LG);
+        .gap(design::space::LG)
+        .children(
+            crate::ui::line::render(forge, ladder, theme, cx)
+                .map(|line| line.pb(design::space::SM)),
+        );
     if !change.body.trim().is_empty() {
         column = column.child(
             div()
@@ -362,11 +366,15 @@ fn check_group(
             let none = unsaid.then(|| quiet(words::NO_CHECKS, theme));
             none.into_iter().collect()
         }
-        Stage::Ready(Reply::Statuses { page, .. }) => page
-            .items
-            .iter()
-            .map(|status| check_row(forge, (key, &group.commit), status, theme, ladder, cx))
-            .collect(),
+        Stage::Ready(Reply::Statuses { page, .. }) => {
+            let segments = segments::render(forge, &group.commit, &page.items, ladder, theme, cx)
+                .py(design::space::SM);
+            let checks = (page.items.iter())
+                .map(|status| check_row(forge, (key, &group.commit), status, theme, ladder, cx));
+            std::iter::once(segments.into_any_element())
+                .chain(checks)
+                .collect()
+        }
         Stage::Ready(_) => Vec::new(),
     };
     column.children(rows).into_any_element()

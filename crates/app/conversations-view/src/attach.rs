@@ -4,6 +4,7 @@
 pub(crate) mod gallery;
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 pub(crate) use view::pictures::Picture;
 
@@ -325,6 +326,7 @@ impl Conversation {
             .map(|(file, voice)| draft.attach(file, voice))
             .collect();
         for (id, file, size) in attached {
+            self.read_photo(target, id, file, size, cx);
             self.put(target, id, file, size, cx);
         }
         self.post_what_waited(&target.key(), cx);
@@ -344,6 +346,39 @@ impl Conversation {
             draft.give_back_what_waits();
         }
         self.say(target, why.to_owned(), cx);
+    }
+
+    fn read_photo(
+        &mut self,
+        target: &Target,
+        id: u64,
+        file: u64,
+        size: u64,
+        cx: &mut Context<Self>,
+    ) {
+        let shows = self.shows.unwrap_or_default();
+        let key = target.key();
+        let draft = self.drafts.get_mut(&key);
+        let file_of_it = draft.and_then(|draft| draft.file_mut(id));
+        if !file_of_it.is_some_and(|attached| attached.is_picture(shows)) {
+            return;
+        }
+        let read = cx.host().ask::<FileRead>(ReadFile {
+            file,
+            offset: 0,
+            len: size,
+        });
+        cx.land(read, move |chat, read, cx| {
+            let bytes = read.unwrap_or_default();
+            let draft = chat.drafts.get_mut(&key);
+            let Some(attached) = draft.and_then(|draft| draft.file_mut(id)) else {
+                return;
+            };
+            attached.photo = view::picture::format_of(&bytes)
+                .map(|format| Arc::new(Image::from_bytes(format, bytes)));
+            cx.notify();
+        })
+        .detach();
     }
 
     pub(crate) fn put(

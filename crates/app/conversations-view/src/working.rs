@@ -54,8 +54,13 @@ impl Conversation {
             |chat| &mut crate::room::room_of(chat).working,
             question,
             Work::from,
-            Self::follow_turns,
+            Self::follow_marks,
         );
+    }
+
+    fn follow_marks(&mut self, cx: &mut Context<Self>) {
+        self.follow_turns(cx);
+        self.follow_forming(cx);
     }
 
     fn follow_turns(&mut self, cx: &mut Context<Self>) {
@@ -78,9 +83,21 @@ impl Conversation {
     }
 }
 
-fn works(chat: &Conversation) -> &[Mark] {
+pub(crate) fn works(chat: &Conversation) -> &[Mark] {
     let page = chat.room.as_ref().and_then(|room| room.working.ready());
     page.map_or(&[], |work| &work.marks)
+}
+
+pub(crate) fn at_work(chat: &Conversation, agent: u64) -> Option<bool> {
+    let work = chat.room.as_ref()?.working.ready()?;
+    let own = work.marks.iter().filter(|mark| mark.agent == agent);
+    let under_way: Vec<bool> = own
+        .map(|mark| Doing::of(&mark.state, None).under_way())
+        .collect();
+    match under_way.is_empty() {
+        true => (!work.more).then_some(false),
+        false => under_way.contains(&true).then_some(true),
+    }
 }
 
 fn doings(chat: &Conversation) -> Vec<Doing> {
@@ -95,18 +112,17 @@ fn more(chat: &Conversation) -> bool {
     page.is_some_and(|work| work.more)
 }
 
-fn shown(chat: &Conversation, work: &Mark) -> Shown {
+fn shown(chat: &Conversation, work: &Mark, cx: &App) -> Shown {
     let name = crate::ui::answering::name(chat, &chat_contract::Principal::Account(work.agent));
-    let turn = (chat.room.as_ref()).and_then(|room| room.turns.of(work.conversation));
-    Shown::of(work, turn, name)
+    let none = working_view::Turns::default();
+    let turns = chat.room.as_ref().map_or(&none, |room| &room.turns);
+    Shown::of(work, turns, name, cx)
 }
 
-pub(crate) fn beside(chat: &Conversation, pane: Pane, seq: u64) -> Vec<Shown> {
-    standing_at(chat, pane, Spot::Beside(seq))
-}
-
-fn at_end(chat: &Conversation, pane: Pane) -> Vec<Shown> {
-    standing_at(chat, pane, Spot::End)
+pub(crate) fn beside(chat: &Conversation, pane: Pane, seq: u64, cx: &App) -> Vec<Shown> {
+    (standing_at(chat, pane, Spot::Beside(seq)))
+        .map(|work| shown(chat, work, cx))
+        .collect()
 }
 
 fn drawn(chat: &Conversation, pane: Pane) -> impl Fn(u64) -> bool {
@@ -114,17 +130,14 @@ fn drawn(chat: &Conversation, pane: Pane) -> impl Fn(u64) -> bool {
     move |seq| (messages.iter()).any(|message| message.seq == seq && !message.deleted)
 }
 
-fn standing_at(chat: &Conversation, pane: Pane, at: Spot) -> Vec<Shown> {
+fn standing_at(chat: &Conversation, pane: Pane, at: Spot) -> impl Iterator<Item = &Mark> {
     let drawn = drawn(chat, pane);
-    works(chat)
-        .iter()
-        .filter(|work| working_view::spot(work, pane.root(), &drawn) == Some(at))
-        .map(|work| shown(chat, work))
-        .collect()
+    (works(chat).iter())
+        .filter(move |work| working_view::spot(work, pane.root(), &drawn) == Some(at))
 }
 
 pub(crate) fn ends(chat: &Conversation, pane: Pane) -> bool {
-    more(chat) || !at_end(chat, pane).is_empty()
+    more(chat) || standing_at(chat, pane, Spot::End).next().is_some()
 }
 
 pub(crate) fn pressable(
@@ -153,7 +166,9 @@ pub(crate) fn draw_end(
     cx: &mut Context<Conversation>,
     frame: impl Fn(view::Stateful<view::Div>) -> view::Stateful<view::Div>,
 ) -> AnyElement {
-    let marks = at_end(chat, pane);
+    let marks: Vec<Shown> = (standing_at(chat, pane, Spot::End))
+        .map(|work| shown(chat, work, cx))
+        .collect();
     let more = more(chat);
     let faces: Vec<_> = (marks.iter())
         .map(|shown| {

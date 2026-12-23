@@ -62,7 +62,7 @@ fn faces(touch: bool) -> TestAppContext {
 }
 
 fn holds_picture(node: &Node) -> bool {
-    matches!(node, Node::Image { .. }) || node.children().iter().any(holds_picture)
+    matches!(node, Node::Image { fallback: true, .. }) || node.children().iter().any(holds_picture)
 }
 
 fn pictured_at(cx: &TestAppContext, key: &str) -> bool {

@@ -1,11 +1,13 @@
 //! The root: the reader's agents, the rest of the network's, then the revoked in a closed fold,
-//! each a row with its state and what it is doing; then the create form. The first team's page.
+//! each a row with its state, what it is doing and how much it worked lately; then the create form.
+//! The first team's page.
 use view::design::{Ladder, Orientation};
-use view::faces::Wearer;
 use view::prelude::*;
+use working_view::Waits;
 
 use super::parts::{badged, glyph, opening_row, scroller, section};
-use crate::read::{Card, Roster};
+use crate::lately::Listed;
+use crate::read::Roster;
 use crate::ui::{Groups, REVOKED, fold, groups, opened, state_badge, waiting};
 use crate::words::{agent_sentence_topic, last_moved, network};
 use crate::{Agents, Look, Screen, agent_state};
@@ -168,16 +170,17 @@ fn rows(view: &Agents, cx: &mut Context<Agents>, theme: &Theme, ladder: &Ladder)
         others,
         revoked,
     } = groups(roster, view.me);
+    let standing = mine.len() + others.len();
     let mut list = div().flex().flex_col();
     if !mine.is_empty() {
         let count = mine.len();
         list = list
             .child(section("agents-mine", "My agents", count, theme, ladder))
-            .children(mine.iter().map(|card| {
+            .children(mine.iter().enumerate().map(|(place, card)| {
                 row(
-                    card,
-                    view.faces.of(card.setup.agent, cx),
+                    view.listed(card, place, ladder.avatar, roster, theme, cx),
                     roster,
+                    &view.waits,
                     cx,
                     theme,
                     ladder,
@@ -191,11 +194,11 @@ fn rows(view: &Agents, cx: &mut Context<Agents>, theme: &Theme, ladder: &Ladder)
         };
         list = list
             .child(section("agents-others", label, others.len(), theme, ladder))
-            .children(others.iter().map(|card| {
+            .children(others.iter().zip(mine.len()..).map(|(card, place)| {
                 row(
-                    card,
-                    view.faces.of(card.setup.agent, cx),
+                    view.listed(card, place, ladder.avatar, roster, theme, cx),
                     roster,
+                    &view.waits,
                     cx,
                     theme,
                     ladder,
@@ -217,11 +220,11 @@ fn rows(view: &Agents, cx: &mut Context<Agents>, theme: &Theme, ladder: &Ladder)
         .px(design::space::BLOCK);
         list = list.child(head);
         if open {
-            list = list.children(revoked.iter().map(|card| {
+            list = list.children(revoked.iter().zip(standing..).map(|(card, place)| {
                 row(
-                    card,
-                    view.faces.of(card.setup.agent, cx),
+                    view.listed(card, place, ladder.avatar, roster, theme, cx),
                     roster,
+                    &view.waits,
                     cx,
                     theme,
                     ladder,
@@ -242,13 +245,14 @@ fn rows(view: &Agents, cx: &mut Context<Agents>, theme: &Theme, ladder: &Ladder)
 }
 
 fn row(
-    card: &Card,
-    wearer: Wearer,
+    listed: Listed<'_>,
     roster: &Roster,
+    waits: &Waits,
     cx: &mut Context<Agents>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> impl IntoElement + use<> {
+    let Listed { card, face, lately } = listed;
     let agent = card.setup.agent;
     let open = cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| {
         view.go(Screen::Agent(agent), cx)
@@ -262,14 +266,22 @@ fn row(
     let words = badged(
         design::row_title(card.name.clone(), ladder, theme),
         Some(badge),
-        Some(agent_sentence_topic(card, roster)),
+        Some(agent_sentence_topic(card, roster, waits)),
         theme,
         ladder,
     );
+    let words = div()
+        .flex_1()
+        .min_w_0()
+        .flex()
+        .items_center()
+        .gap(design::space::SM)
+        .child(words)
+        .children(lately);
     let moved = last_moved(card).map(|time| design::ago(roster.now, time));
     opening_row(
         crate::ui::agent_row_id(card),
-        design::face(wearer, ladder.avatar, theme),
+        face,
         words,
         moved,
         theme,

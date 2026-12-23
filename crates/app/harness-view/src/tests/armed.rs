@@ -2,7 +2,12 @@
 //! desktop and phone, read again when a block writes its armed waits.
 use super::*;
 
-const WAITS: &str = "Waits for pod duckpond-7 to end (since block 9,002)";
+const WAITS: &str = "Waits on the pod duckpond-7";
+const COMES: u64 = 12_000;
+
+fn until() -> String {
+    format!("until about {}", TIP.at(COMES))
+}
 
 fn waiting(id: u64, made: u64, event: harness::WaitFor) -> harness::WaitRow {
     harness::WaitRow {
@@ -33,12 +38,12 @@ fn a_conversation_says_what_its_agent_waits_for_and_reads_it_again_when_it_chang
         cx.run_until_parked();
     }
     assert!(cx.has_text(WAITS), "{:?}", cx.texts());
-    let height = harness::WaitFor::Height { height: 12_000 };
+    let height = harness::WaitFor::Height { height: COMES };
     shared.borrow_mut().armed.push(waiting(2, 9003, height));
     let changes = cx.host().stand::<harness::Harness>();
     changes.moved();
     cx.run_until_parked();
-    let both = format!("{WAITS} · block 12,000 (since block 9,003)");
+    let both = format!("{WAITS} · {}", until());
     assert!(cx.has_text(&both), "{:?}", cx.texts());
     shared.borrow_mut().armed.clear();
     changes.moved();
@@ -77,14 +82,14 @@ fn an_agents_row_says_what_it_waits_for_and_follows_a_new_wait() {
     };
     let (mut cx, shared) = seated(net, EDDY);
     let working = format!("in #general · waiting for the model {}", since());
-    let row = format!("{working} · waits for pod duckpond-7 to end");
+    let row = format!("{working} · waits on the pod duckpond-7");
     assert!(cx.has_text(&row), "{row}: {:?}", cx.texts());
-    let height = harness::WaitFor::Height { height: 12_000 };
+    let height = harness::WaitFor::Height { height: COMES };
     shared.borrow_mut().armed.push(waiting(2, 9003, height));
     let changes = cx.host().stand::<harness::Harness>();
     changes.moved();
     cx.run_until_parked();
-    let both = format!("{working} · waits for block 12,000 and 1 more");
+    let both = format!("{working} · waits {} · 1 more wait", until());
     assert!(cx.has_text(&both), "{both}: {:?}", cx.texts());
 }
 
@@ -101,6 +106,60 @@ fn an_agents_row_counts_only_the_waits_not_over() {
     };
     let (cx, _) = seated(net, EDDY);
     let working = format!("in #general · waiting for the model {}", since());
-    let row = format!("{working} · waits for pod duckpond-7 to end");
+    let row = format!("{working} · waits on the pod duckpond-7");
     assert!(cx.has_text(&row), "{row}: {:?}", cx.texts());
+}
+
+#[test]
+fn a_wait_for_a_persons_answer_names_them_and_the_room() {
+    let answer = harness::WaitFor::Message {
+        channel: "general".into(),
+        from: Some(ADA),
+        mentions_me: false,
+    };
+    let net = Net {
+        armed: vec![waiting(1, 9002, answer)],
+        ..Net::default()
+    };
+    let (mut cx, _) = seated(net, EDDY);
+    let working = format!("in #general · waiting for the model {}", since());
+    let row = format!("{working} · waits on Ada’s answer in #general");
+    assert!(cx.has_text(&row), "{row}: {:?}", cx.texts());
+    for key in ["agent-12", "agent-tab-conversations", "thread-7"] {
+        cx.simulate_click(key);
+        cx.run_until_parked();
+    }
+    let strip = "Waits on Ada’s answer in #general";
+    assert!(cx.has_text(strip), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_wait_for_a_message_names_its_place_as_a_person_knows_it() {
+    const ROOM: &str = "channel-18df5a416a71b5fa-1792250406982472";
+    for (channel, called) in [
+        (ROOM, "#payments"),
+        ("dm-7-12", "DM · Eddy"),
+        ("/ducktape-industries/task task 1952", "task 1952"),
+    ] {
+        let message = harness::WaitFor::Message {
+            channel: channel.into(),
+            from: None,
+            mentions_me: true,
+        };
+        let mut net = Net {
+            armed: vec![waiting(1, 9002, message)],
+            ..Net::default()
+        };
+        net.rooms.push((ROOM.to_owned(), "payments".to_owned()));
+        let (mut cx, _) = seated(net, EDDY);
+        let working = format!("in #general · waiting for the model {}", since());
+        let row = format!("{working} · waits on a message in {called}");
+        assert!(cx.has_text(&row), "{row}: {:?}", cx.texts());
+        for key in ["agent-12", "agent-tab-conversations", "thread-7"] {
+            cx.simulate_click(key);
+            cx.run_until_parked();
+        }
+        let strip = format!("Waits on a message in {called}");
+        assert!(cx.has_text(&strip), "{strip}: {:?}", cx.texts());
+    }
 }

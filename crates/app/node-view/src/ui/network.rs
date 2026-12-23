@@ -13,6 +13,12 @@ use crate::{Nodes, motions};
 
 const SECOND: f64 = 1_000.;
 
+type History = (&'static str, &'static str);
+
+const INTERVAL: History = ("interval", "Block interval");
+const COUNT: History = ("count", "Transactions per block");
+const THROUGHPUT: History = ("throughput", "Transactions per second");
+
 pub(super) fn render(view: &Nodes, ladder: &Ladder, theme: &Theme, cx: &mut Context<Nodes>) -> Div {
     let pane = div().id("nodes-network-pane").flex().flex_col();
     let pane = match view.status.ready().cloned() {
@@ -308,11 +314,14 @@ fn history(
             format!("History unavailable: {}", design::sentence(refusal)),
             theme,
         )),
-        _ => block.child(design::waiting(
-            "nodes-history-loading",
-            words::READING_HISTORY,
-            theme,
-        )),
+        _ => {
+            let coming = [INTERVAL, COUNT, THROUGHPUT].map(|(id, title)| {
+                let id = format!("history-{id}");
+                design::chart_to_come(id, title, words::READING_HISTORY, ladder, theme)
+                    .into_any_element()
+            });
+            placed(block, coming.into(), ladder)
+        }
     }
 }
 
@@ -349,58 +358,28 @@ fn charts(
         step: false,
     };
     let interval_top = interval.top;
-    let interval = drawn(
-        view,
-        "interval",
-        "Block interval",
-        interval,
-        span,
-        millis,
-        ladder,
-        theme,
-        cx,
-    )
-    .grid(grid(interval_top, scale))
-    .limit(cadence, format!("Cadence {}", millis(cadence)))
-    .gaps(unknown.clone());
+    let interval = drawn(view, INTERVAL, interval, span, millis, ladder, theme, cx)
+        .grid(grid(interval_top, scale))
+        .limit(cadence, format!("Cadence {}", millis(cadence)))
+        .gaps(unknown.clone());
     let count = Series {
         points: measured(points, |point| Some(f64::from(point.transactions))),
         top: ceiling(peak(points, |point| Some(f64::from(point.transactions))).max(2.)),
         step: true,
     };
     let count_top = count.top;
-    let count = drawn(
-        view,
-        "count",
-        "Transactions per block",
-        count,
-        span,
-        whole,
-        ladder,
-        theme,
-        cx,
-    )
-    .grid(grid(count_top, whole))
-    .gaps(missing);
+    let count = drawn(view, COUNT, count, span, whole, ladder, theme, cx)
+        .grid(grid(count_top, whole))
+        .gaps(missing);
     let rate = Series {
         points: measured(points, Sample::transactions_per_second),
         top: ceiling(peak(points, Sample::transactions_per_second).max(1.)),
         step: false,
     };
     let rate_top = rate.top;
-    let rate = drawn(
-        view,
-        "throughput",
-        "Transactions per second",
-        rate,
-        span,
-        tenths,
-        ladder,
-        theme,
-        cx,
-    )
-    .grid(grid(rate_top, tenths))
-    .gaps(unknown);
+    let rate = drawn(view, THROUGHPUT, rate, span, tenths, ladder, theme, cx)
+        .grid(grid(rate_top, tenths))
+        .gaps(unknown);
     let mut shown = vec![
         interval.into_any_element(),
         count.into_any_element(),
@@ -409,7 +388,14 @@ fn charts(
     if let Some(processing) = processing::chart(view, window, span, cadence, ladder, theme, cx) {
         shown.push(processing.into_any_element());
     }
-    let block = match ladder.touch {
+    placed(block, shown, ladder)
+        .child(design::quiet(words::CHART_NOTE, theme))
+        .child(selected(view, points, ladder, theme, cx))
+        .child(processing::details(view, window, theme))
+}
+
+fn placed(block: Stateful<Div>, shown: Vec<AnyElement>, ladder: &Ladder) -> Stateful<Div> {
+    match ladder.touch {
         true => block.children(shown),
         false => {
             let mut rows = div().flex().flex_col().gap(design::space::LG);
@@ -426,11 +412,7 @@ fn charts(
             }
             block.child(rows)
         }
-    };
-    block
-        .child(design::quiet(words::CHART_NOTE, theme))
-        .child(selected(view, points, ladder, theme, cx))
-        .child(processing::details(view, window, theme))
+    }
 }
 
 fn absent(points: &[Sample], first: u64, last: u64) -> Vec<(u64, u64)> {
@@ -492,8 +474,7 @@ fn tenths(value: f64) -> String {
 #[allow(clippy::too_many_arguments)]
 pub(super) fn drawn(
     view: &Nodes,
-    id: &'static str,
-    title: &'static str,
+    (id, title): History,
     series: Series,
     span: Span,
     words: fn(f64) -> String,

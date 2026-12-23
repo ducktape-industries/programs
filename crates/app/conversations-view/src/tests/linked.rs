@@ -2,6 +2,7 @@
 //! reply field, read from the programs' own answers and harness's, on a wide pane and a phone.
 use super::*;
 use ::store::standings::{LinkStandings, On, Stage, Standing, Standings, Tone};
+use abi::open::Open;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use conversations::{Block, Mark, Span};
 use harness::{Asking, BoundConversation, WaitFor};
@@ -54,7 +55,7 @@ pub(super) struct Works {
     offers: Rc<RefCell<Vec<u64>>>,
     offers_refused: Rc<std::cell::Cell<bool>>,
     there: Rc<RefCell<Vec<(u64, BoundConversation)>>>,
-    turns: Rc<RefCell<Vec<harness::WorkingTurn>>>,
+    turns: Rc<RefCell<Vec<harness::TurnNow>>>,
     harness_refuses: Rc<std::cell::Cell<bool>>,
 }
 
@@ -178,8 +179,9 @@ impl Works {
             .handle::<Ask<harness::Harness>>(move |asked| match asked {
                 harness::Query::PostDetails { .. } => Ok(harness::Reply::PostDetails(empty())),
                 harness::Query::Marks { .. } => Ok(harness::Reply::Marks(empty())),
-                harness::Query::WorkingTurns { .. } => {
-                    Ok(harness::Reply::WorkingTurns(turns.borrow().clone()))
+                harness::Query::TurnsNow { .. } => {
+                    let turns = turns.borrow().iter().map(Open::of).collect();
+                    Ok(harness::Reply::TurnsNow(turns))
                 }
                 harness::Query::StandingAt { .. } if refuses.get() => Err(view::host::Error::new(
                     "unsupported",
@@ -261,7 +263,8 @@ fn foot_says(cx: &TestAppContext) -> Vec<String> {
 
 fn foot_shows_a_photo(cx: &TestAppContext) -> bool {
     fn shows(node: &view::wire::Node) -> bool {
-        matches!(node, view::wire::Node::Image { .. }) || node.children().iter().any(shows)
+        matches!(node, view::wire::Node::Image { fallback: true, .. })
+            || node.children().iter().any(shows)
     }
     shows(cx.node(FOOT))
 }
@@ -295,10 +298,11 @@ fn a_count_the_foot_does_not_say_draws_nothing_and_the_next_tool_does() {
         .replace(vec![(7, standing(Stage::UnderWay, 30))]);
     works.there.replace(vec![(7, bound(Asking::Running, None))]);
     let used = |tools, latest: &str| {
-        vec![harness::WorkingTurn {
+        vec![harness::TurnNow {
             conversation: 41,
             tools,
             latest: latest.into(),
+            kind: None,
         }]
     };
     works.turns.replace(used(1, "reading code"));
@@ -341,10 +345,11 @@ fn a_card_washes_when_its_task_stands_another_way_and_at_no_tool_its_agent_takes
     let (mut cx, _view, _talk) = a_thread_linking(&[7], &works);
     assert_eq!(washes(&cx).len(), 0, "a card first shown stands still");
     let node = cx.host().stand::<harness::Harness>();
-    works.turns.replace(vec![harness::WorkingTurn {
+    works.turns.replace(vec![harness::TurnNow {
         conversation: 41,
         tools: 1,
         latest: "committing code".into(),
+        kind: None,
     }]);
     node.moved();
     cx.run_until_parked();
@@ -412,6 +417,53 @@ fn an_idle_agents_wait_for_a_persons_answer_names_the_person() {
     let (cx, _view, _talk) = a_thread_linking(&[7], &works);
     let said = foot_says(&cx);
     assert!(said.contains(&"eddy’s answer".to_owned()), "{said:?}");
+}
+
+#[test]
+fn a_task_that_waits_on_a_link_is_said_by_what_that_link_is_called() {
+    let works = Works::default();
+    let on = On::Link(task(8));
+    works
+        .standings
+        .replace(vec![(7, standing(Stage::Waiting { on }, 5))]);
+    let (mut cx, view, _talk) = a_thread_linking(&[7], &works);
+    let line = cx.update(&view, |chat, _, cx| {
+        chat.linked_line(&task(7), cx).expect("a standing")
+    });
+    assert_eq!(line.words(), "Waiting on Task 8");
+    let said = foot_says(&cx);
+    assert!(said.contains(&"Task 8".to_owned()), "{said:?}");
+}
+
+#[test]
+fn an_idle_agents_wait_for_a_block_is_said_by_the_time_it_comes() {
+    let works = Works::default();
+    works
+        .standings
+        .replace(vec![(7, standing(Stage::UnderWay, 5))]);
+    let wait = WaitFor::Height { height: 5_713_500 };
+    works
+        .there
+        .replace(vec![(7, bound(Asking::Idle, Some(wait)))]);
+    let (mut cx, view, _talk) = a_thread_linking(&[7], &works);
+    let words = |cx: &mut TestAppContext| {
+        cx.update(&view, |chat, _, cx| {
+            chat.linked_line(&task(7), cx).expect("a standing").words()
+        })
+    };
+    let comes = design::clock(NOW);
+    assert_eq!(words(&mut cx), format!("Waiting until about {comes}"));
+
+    let later = NOW + 2 * MINUTE;
+    cx.host()
+        .stream::<view::methods::ChainHeads>()
+        .send(view::methods::Head {
+            time: later,
+            ..Default::default()
+        });
+    cx.run_until_parked();
+    let comes = design::clock(later);
+    assert_eq!(words(&mut cx), format!("Waiting until about {comes}"));
 }
 
 #[test]

@@ -1,0 +1,79 @@
+//! The words after an agent's name say the place it wrote from as a person knows it, and never the
+//! address its conversation is kept under, on a wide window and on a phone.
+use super::*;
+use harness::{PostDetails, PostFacts};
+
+const ROOM: &str = "chat/channel-18df5a416a71b5fa-1792250406982472";
+const ROOMS_THREAD: &str = "chat/channel-18df5a416a71b5fa-1792250406982472/12";
+const TASK: &str = "ducktape-industries/task task 1952";
+const BLOCK: &str = "ducktape-industries/pages page 1796724416\0block:5";
+
+fn written_from(place: &str) -> PostDetails {
+    PostDetails {
+        facts: PostFacts {
+            message: "m2".into(),
+            conversation: 12,
+            bound: harness::Place::of_key(place),
+            current: false,
+            topic: None,
+            turn: None,
+        },
+        thinking: None,
+    }
+}
+
+fn texts_under(place: &'static str, room: Option<&'static str>, phone: bool) -> Vec<String> {
+    let talk = Talk::new();
+    let answering = talk.clone();
+    let (mut cx, _view, _) = open_on(talk, move |cx| {
+        debug::with_agent(cx);
+        cx.host()
+            .handle::<Ask<harness::Harness>>(move |asked| match asked {
+                harness::Query::PostDetails { .. } => {
+                    Ok(harness::Reply::PostDetails(page(vec![written_from(place)])))
+                }
+                harness::Query::Marks { .. } => Ok(harness::Reply::Marks(empty())),
+                harness::Query::StandingAt { .. } => Ok(harness::Reply::StandingAt(empty())),
+                _ => panic!("unexpected harness question"),
+            });
+        cx.host()
+            .handle::<Ask<::conversations::Conversations>>(move |query| match query {
+                conversations::Query::Label { resource } if resource.kind == ::chat::ROOM => {
+                    let named = room.map(|title| conversations::Label {
+                        title: title.into(),
+                        path: vec![resource.id],
+                    });
+                    Ok(conversations::Reply::Label(named))
+                }
+                query => Ok(answering.answer(query)),
+            });
+    });
+    if phone {
+        cx.simulate_touch(true);
+        cx.simulate_resize(390., 640.);
+        cx.run_until_parked();
+    }
+    assert!(cx.find("chat-message-m2-conversation").is_some());
+    cx.texts()
+}
+
+#[test]
+fn an_agents_name_is_followed_by_its_place_as_a_person_knows_it() {
+    let payments = Some("payments");
+    for (place, room, words) in [
+        (TASK, None, "· task 1952"),
+        (BLOCK, None, "· page"),
+        (ROOM, payments, "· payments"),
+        (ROOMS_THREAD, payments, "· payments thread"),
+        (ROOM, None, "· a room"),
+    ] {
+        for phone in [false, true] {
+            let texts = texts_under(place, room, phone);
+            assert!(texts.iter().any(|text| text == words), "{words}: {texts:?}");
+            for address in ["ducktape-industries/", "channel-18df", "1796724416"] {
+                let kept_out = texts.iter().all(|text| !text.contains(address));
+                assert!(kept_out, "{address}: {texts:?}");
+            }
+        }
+    }
+}

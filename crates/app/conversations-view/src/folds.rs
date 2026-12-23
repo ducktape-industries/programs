@@ -28,6 +28,12 @@ pub(crate) struct Fold {
     found: bool,
 }
 
+impl Folds {
+    pub(crate) fn stays_open(&mut self, pane: Pane, id: &str) {
+        self.open.insert(key(pane, id));
+    }
+}
+
 impl Fold {
     fn shut(&self) -> bool {
         self.on && !self.open && !self.found

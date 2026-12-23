@@ -1,11 +1,11 @@
 //! The sessions of the opened task: each agent conversation bound to its seat (harness BoundHere)
 //! or linked to it by its harness link (StandingOf), how it stands, and what a working one's turn
-//! is doing (WorkingTurns).
-use harness_contract::{ActivityState, Asking, BoundConversation, PageRequest, WorkingTurn};
+//! is doing (TurnsNow).
+use harness_contract::{ActivityState, Asking, BoundConversation, PageRequest, TurnNow};
 use view::Div;
 use view::design::Ladder;
 use view::prelude::*;
-use working_view::{Doing, Hold, Names, Turns};
+use working_view::{Doing, Hold, Names, SaysWaits, Turns, Waits};
 
 use crate::ui::caption;
 use crate::{PAGE, Tasks};
@@ -15,11 +15,22 @@ pub(crate) struct Sessions {
     here: Reread<Vec<BoundConversation>>,
     linked: Reread<Vec<BoundConversation>>,
     turns: Turns,
+    waits: Waits,
+}
+
+impl SaysWaits for Tasks {
+    fn waits(&mut self) -> &mut Waits {
+        &mut self.sessions.waits
+    }
 }
 
 impl Sessions {
     pub(crate) fn count(&self) -> usize {
         self.rows().len()
+    }
+
+    pub(crate) fn a_wait_moved(&mut self, height: u64, time: u64) -> bool {
+        self.waits.ticked(height, time)
     }
 
     fn rows(&self) -> Vec<BoundConversation> {
@@ -36,7 +47,7 @@ impl Sessions {
     }
 }
 
-fn doing(turn: Option<&WorkingTurn>) -> Doing {
+fn doing(turn: Option<&TurnNow>) -> Doing {
     let state = match turn {
         Some(_) => ActivityState::Tools,
         None => ActivityState::Preparing,
@@ -53,8 +64,9 @@ enum Standing {
 impl Standing {
     fn of(
         row: &BoundConversation,
-        turn: Option<&WorkingTurn>,
+        turn: Option<&TurnNow>,
         account: &mut dyn FnMut(u64) -> String,
+        waits: &Waits,
     ) -> Standing {
         let asking = row.asking != Asking::Idle;
         if asking {
@@ -65,9 +77,10 @@ impl Standing {
                 let mut names = Names {
                     account,
                     place: &|_| None,
+                    waits,
                 };
-                let hold = Hold::of(wait).said(&mut names);
-                Standing::Waiting(format!("waiting on {hold}"))
+                let held = Hold::of(wait, waits.chain()).said(&mut names);
+                Standing::Waiting(format!("waiting {held}"))
             }
             None => Standing::Resting,
         }
@@ -159,6 +172,15 @@ fn doings(view: &Tasks) -> Vec<Doing> {
         .collect()
 }
 
+fn follow_holds(view: &mut Tasks, rows: &[BoundConversation], cx: &mut Context<Tasks>) {
+    let chain = view.chain.clone().unwrap_or_default();
+    let holds = (rows.iter())
+        .filter(|row| row.asking == Asking::Idle)
+        .filter_map(|row| Some(Hold::of(row.waiting.as_ref()?, &chain)))
+        .collect();
+    working_view::follow_waits(view, &chain, holds, cx);
+}
+
 pub(crate) fn section(
     view: &mut Tasks,
     ladder: &Ladder,
@@ -169,14 +191,20 @@ pub(crate) fn section(
     if rows.is_empty() {
         return None;
     }
+    follow_holds(view, &rows, cx);
+    let waits = std::mem::take(&mut view.sessions.waits);
+    let standings: Vec<Standing> = (rows.iter())
+        .map(|row| {
+            let turn = view.sessions.turns.of(row.conversation).cloned();
+            let mut account = |account| view.who(Some(account), cx);
+            Standing::of(row, turn.as_ref(), &mut account, &waits)
+        })
+        .collect();
+    view.sessions.waits = waits;
     let mut list = div().flex().flex_col().gap(design::space::SM);
-    for row in rows {
+    for (row, standing) in rows.into_iter().zip(standings) {
         let name = view.who(Some(row.agent), cx);
         let wearer = view.face(row.agent, cx);
-        let turn = view.sessions.turns.of(row.conversation).cloned();
-        let standing = Standing::of(&row, turn.as_ref(), &mut |account| {
-            view.who(Some(account), cx)
-        });
         let model = (row.kept.as_ref())
             .map_or_else(|| "no model yet".to_owned(), |kept| kept.model.clone());
         let meta = format!(

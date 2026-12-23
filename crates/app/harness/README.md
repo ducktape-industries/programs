@@ -73,7 +73,8 @@ segment; a path that holds no file refuses the post.
 (`crates/sdk/fence-view`) draws as a screen in its place, as it draws a `mermaid` block's diagram. Harness reads each such block with `json_render_spec::check`, the reading and
 the catalog the view draws by, and a block that does not read whole, or names what the catalog
 lacks, refuses the post, naming each issue. The description of `text` names the catalog's
-components from `CATALOG`, so an agent learns what a spec may hold where it writes one.
+components from `CATALOG` and gives in full the props of those that take more than json-render's own
+(`json_render_spec::EXTENDED`), so an agent learns what a spec may hold where it writes one.
 
 `PostFacts { messages, page }` reads public diagnostics for the requested chat message IDs,
 a bounded page at a time; anyone may query it. Unknown IDs are omitted. A successful chat
@@ -85,7 +86,9 @@ returns no prompt, transcript, tool arguments or results, and does not guess ori
 posts made before these facts were recorded. Each post also names the place its conversation
 is bound to (none for an unbound one, such as its agent's inbox), whether that conversation is
 its agent's current one (as `Agent` answers it), and its topic: read as they stand, not as
-they were at the post.
+they were at the post. A view says that place to a person by a room's title or by
+conversations' `view::called`; `Place::words` is the sentence an agent reads in a prompt or a
+refusal, and no view draws it or a place's key.
 
 `PostDetails { messages, page }` returns those same facts with the thinking effort sent
 in the answering request. Harness keeps that setting with the ask, then records it with
@@ -1177,6 +1180,15 @@ conversation's link by its number is `<agent>/~<conversation>` (`conversation_pa
 `conversation_of`), beside the place links `<agent>/<place>`; `LinkPreviews` labels it as it
 labels a conversation at a place.
 
+`TurnsNow { conversations }` answers the same with the kind of act the last tool's call is
+(`ToolKind`), so a reader draws one picture for all that only read (`Looks`), one for all that change
+something (`Writes`) and one for all that run work on a computer (`Runs`). The kind is read off what
+the tool sends and never named by its file, so a tool file a network writes tomorrow has one without
+saying it: a tool file's is the strongest of its steps (a query or a `GET` looks, an op or any other
+request writes, a workspace or compute step runs), a built-in tool's its `KIND`, which follows `WRITES`
+unless the tool says otherwise, and `gather` and the waits have none. It is kept beside the count
+(`activity-kind/`) and goes with it.
+
 A turn woken by an object that is not a chat message (a block's mention, say) works where the
 object's program places it: harness asks conversations `PlaceOf` for the object, read as the
 agent, and with no answer it works as a placeless input does. `WorkingInParts { resource, page }` answers every
@@ -1197,6 +1209,13 @@ conversations whose own rows it wrote, and whether it wrote a binding; a reader 
 `MarksInParts` asks `MarksOf` at each part for those conversations alone. A draft growing
 (partial, piece and frame keys) moves no mark, so a block that only grows an agent's post asks
 these readers nothing.
+
+`Drafts { held }` is what the growing of a post does ask: a view that draws the post as it is written
+names, for each conversation its marks say is answering, the message and how many bytes of its text it
+holds, and is answered the text after them, from byte `from`, 0 when the post is another one or nothing
+is held. Each draft carries the place it answers, which is the place `Working` shows it at, and the id
+its message has once posted (`harness-<thread>-<call>`), so a reader that keys its row by that id keeps
+the row when the message lands. Only a `post` has a draft: no thought, model text or tool input is in it.
 
 ## The settings file
 

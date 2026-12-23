@@ -1,14 +1,14 @@
 //! One agent: who it is and what it is doing, where to talk to it, its conversations, and its
 //! setup as rows that each open a page of it (the model's edits the front matter); the writes on
 //! it open as a sheet from the title row, taking it back asking a second press there.
-use harness_contract::AgentSetup;
+use harness_contract::{AgentSetup, Place};
 use view::design::{Ladder, space};
 use view::prelude::*;
 use view::{FontWeight, Stateful};
 
 use super::parts::{actions, badged, fact, glyph, notice, opening_row, scroller, section};
 use crate::policies::{CLAIM, CLAIM_HINT};
-use crate::read::{Detail, Roster};
+use crate::read::{Detail, Roster, room_of};
 use crate::setup::Press;
 use crate::ui::setup::editor;
 use crate::ui::{
@@ -78,7 +78,7 @@ fn detail(
     let name = roster.name(agent);
     let card = roster.card(agent);
     let state = card.map_or(State::Idle, agent_state);
-    let sentence = card.map(|card| upper_first(&agent_sentence(card, roster)));
+    let sentence = card.map(|card| upper_first(&agent_sentence(card, roster, &view.waits)));
     let mut about = Vec::new();
     if let Some((_, config)) = setup.configured.config() {
         about.push(config.model.clone());
@@ -185,11 +185,11 @@ fn reach_row(
     ladder: &Ladder,
 ) -> Option<impl IntoElement + use<>> {
     let reach = reach(view, detail, agent);
-    if reach.chat.is_none() && reach.dm.is_none() {
+    if reach.place.is_none() && reach.dm.is_none() {
         return None;
     }
-    let opens = |id: &'static str, label: &'static str, link: Option<String>| {
-        link.map(|link| {
+    let opens = |id: &'static str, opened: Option<(String, String)>| {
+        opened.map(|(label, link)| {
             div().flex_1().flex().flex_col().child(
                 design::button(id, label, ladder, theme, move |_, _, cx: &mut App| {
                     cx.host().open_link(&link)
@@ -205,8 +205,8 @@ fn reach_row(
             .p(space::BLOCK)
             .border_b_1()
             .border_color(theme.border)
-            .children(opens("agent-open", "Open in chat", reach.chat))
-            .children(opens("agent-dm", "Send a DM", reach.dm)),
+            .children(opens("agent-open", reach.place))
+            .children(opens("agent-dm", reach.dm)),
     )
 }
 
@@ -228,9 +228,10 @@ fn threads(
         let open = cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| {
             view.go(Screen::Thread(id), cx)
         });
-        let lead = match chat_contract::dm_peers(thread.place.strip_prefix("chat/").unwrap_or("")) {
-            Some(_) => "message-square",
-            None => "hash",
+        let room = Place::of_key(&thread.place).and_then(room_of);
+        let lead = match room.is_some_and(|room| !chat_contract::is_direct(&room)) {
+            true => "hash",
+            false => "message-square",
         };
         let title = div()
             .flex()

@@ -1,12 +1,12 @@
 //! One step of a job that takes several, as a ring beside its words: it waits empty, an arc goes
 //! round it while the step is under way, and it closes into a check as the step ends. Nobody knows
 //! how far a step has come, so the arc keeps its length until then.
+use super::Ladder;
+use super::rim::{ARC, goes_round_on};
 use super::ring::{Arc, Ring, arc, closed_ring, swept};
-use super::{Ladder, turns};
 use crate::prelude::*;
 use crate::{Div, Stateful};
 
-const GOING: f32 = 0.3;
 const LINE: f32 = 2.;
 const UNDER_A_POINTER: f32 = 15.;
 const UNDER_A_FINGER: f32 = 18.;
@@ -44,21 +44,8 @@ pub fn step(
     let (tone, ground) = (theme.foreground, theme.surface_raised);
     let stood = match (step, was) {
         (Step::Waits, _) => return drawn.child(whole(theme.border_strong)),
-        (Step::Going, _) => {
-            let going = arc(
-                Arc {
-                    from: 0.,
-                    to: GOING,
-                },
-                ring,
-                tone,
-            );
-            let round = div().id("going").absolute().inset_0().motion(turns());
-            return drawn
-                .child(whole(ground).absolute().inset_0())
-                .child(round.child(going));
-        }
-        (Step::Done, Some(Step::Going)) => Some(GOING),
+        (Step::Going, _) => return drawn.child(goes_round_on(ring, tone, ground)),
+        (Step::Done, Some(Step::Going)) => Some(ARC.to),
         (Step::Done, Some(Step::Waits)) => Some(0.),
         (Step::Done, _) => None,
     };

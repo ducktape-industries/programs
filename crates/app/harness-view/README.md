@@ -19,22 +19,59 @@ A look decides only what is drawn. The reads, their bounds and the folds are sha
 of them reaches every look: a look that needs a read of its own belongs in this library, not in its
 crate.
 
+## Places
+
+Wherever a conversation's place is shown (its title, an agent's line, a wait, a failure), it is read
+with `harness_contract::Place` and worded by `words::place_label`: a room by the name chat gives it, a
+direct room by its peer, any other resource as conversations' `view::called` calls it (`task 1952`, or
+`page` where its id is a number nobody counted). A place's key and `Place::words`, which agents read,
+are never drawn.
+
+`src/places.rs` answers where a place opens, for the Work page, a conversation and an agent's page
+alike: a room in chat, any other place at the path its own program gives, from conversations'
+`PlaceLabel`. A place its program names no way to, or whose answer was refused, is still called the
+same and offers no button.
+
 ## Work
 
 `src/work.rs` reads which conversations moved in the last day (`UsageThreadHours`), where each is
 bound (`ThreadPlaces`) and how each stands (`StandingOf`). Conversations
 bound to one resource are one piece of work, whoever holds them; one bound to a room, or to nothing,
-is its own, called by the topic its agent set. Work with no title is drawn all the same, by its
-room, its resource's kind and id, or its conversation's number. How a resource stands is its
+is its own, called by the topic its agent set. Work with no title is drawn all the same, by the place
+it is bound to, or by its conversation's number. A row speaks for one conversation, its lead: the one
+that stopped, is asking or waits, when that is what the row says, else the newest. The name, the face
+and the side of a direct room are the lead's. How a resource stands is its
 program's to say, through its link's standing. A piece of work waits on a person when harness's own
 record, or its program's standing, names an account identity says is a user. A question an agent
 only asked in words is recorded nowhere, so the page says it lists recorded waits alone, and a shelf
 with nothing in it is not drawn.
 
+What an agent waits for, on its row, on its open conversation's strip and on a piece of work, is worded by
+`working-view`'s `Hold` (`src/waits.rs`), as the cards in chat word it. The place of a message it waits
+for is called as every place here is, by `words::place_label`.
+
 `src/record.rs` reads the last frames of the newest conversations of a screen, and `src/entries.rs`
 folds them into asks and answers. Nothing here is summed up by a model: a line is what was said, what
 was done, or the topic the agent wrote. Of the tools an agent calls it knows harness's own by name;
-any other is the network's, so it is counted as a tool called and shown by its name.
+any other is the network's, and its step is called by the tool's own name.
+
+An ask under way lists what its agent has done so far, each step checked, and under them the one it
+is at with a ring going round, so the list only grows at its foot; four rows of it stand and the rest
+is a press away (`src/ui/steps.rs`). The same step taken again straight after is one row with how many
+times. Once the answer is given the steps fold into one line, how many there were and how long they
+took, which opens to all of them. An ask begun before the frames read says how many steps it shows and
+no time, since neither is known.
+
+An agent's Work begins with its last 24 hours as one track, the hours it moved in filled in one tone
+(`src/day.rs`, `src/ui/day.rs`), and a hand that stands at now, where the track ends. Dragged back, or
+stepped with the arrows from one whole hour to the next, the hand puts the page at that time: in place of
+the shelves and the record stand the pieces of work that had moved by then, newest first. The hand holds a
+time and not a place on the track, so it says the time it was put at whatever the track is drawn at.
+
+A face in the list of agents says what its agent is at: thinking, running something, waiting on
+a person, or just finished while the reader watched (`design::rimmed`). The face of one with no work
+falls asleep and starts awake when it is called (`design::stirring`); one a person owes an answer does
+not sleep.
 
 ## Home
 
@@ -63,6 +100,13 @@ account is ready; else the page leads to Models. A network that runs no bulk yet
 makes no part of the team, and the page says so. If agents appeared meanwhile, the press goes back to
 the list. "Create an agent…" stays beside it.
 
+Each agent's row of the list draws its calls of the last seven days as a small line, one point a
+day, faint until the agent works. The days are counted in whole hours that are over, so a line is
+read again once an hour and never because its agent called its model (`lately.rs`).
+
+A chart whose hours are still being read stands as a faint frame in its place, so nothing under it
+moves when it comes.
+
 ## What it follows
 
 Every screen stands the questions it is drawn from and reads again when one of their answers moves
@@ -71,8 +115,8 @@ named here. An answer that moves crosses whole, so what moves alone is asked alo
 the numbers in it and one question for each row drawn:
 
 - The list asks `Agents`, then each agent's `Card`, `Conversing`, `ConversationsOpened` and
-  `WaitsNotOver`, and `SessionRows` for each conversation the row names. Whether a node serves it is
-  model's to say (`Ready` of its provider).
+  `WaitsNotOver`, and `SessionRows` for each conversation the row names, and one `UsageSums` for the
+  lines of every row. Whether a node serves it is model's to say (`Ready` of its provider).
 - An agent's conversations are `SessionNumbers` and one `SessionRows` for each. More asks for more
   numbers, so every row shown is followed.
 - An open conversation asks its own parts (`read::parts`) and the reply forming from after the pieces

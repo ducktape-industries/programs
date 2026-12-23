@@ -1,9 +1,9 @@
-//! What a conversation is called: the title its program gives the resource (conversations
-//! `Label`), and what a place a message link names is called, with its own link (`PlaceLabel`);
-//! each stands while it shows here.
+//! What a conversation is called, the open one and those the agent posts here were written from:
+//! the title its program gives the resource (conversations `Label`), and what a place a message
+//! link names is called, with its own link (`PlaceLabel`); each stands while it shows here.
 use std::collections::BTreeMap;
 
-use conversations_contract::Address;
+use conversations_contract::{Address, Resource};
 use view::prelude::*;
 
 use crate::{Conversation, words};
@@ -36,12 +36,18 @@ impl Conversation {
     }
 
     pub(crate) fn named(&self, place: &str) -> Option<&str> {
-        let key = crate::place::resource(place).key();
-        self.titles.by_resource.get(&key)?.ready()?.as_deref()
+        self.title_of(&crate::place::resource(place))?.as_deref()
+    }
+
+    pub(crate) fn title_of(&self, resource: &Resource) -> Option<&Option<String>> {
+        self.titles.by_resource.get(&resource.key())?.ready()
     }
 
     pub(crate) fn follow_place_title(&mut self, place: &str, cx: &mut Context<Self>) {
-        let resource = crate::place::resource(place);
+        self.follow_title(crate::place::resource(place), cx);
+    }
+
+    pub(crate) fn follow_title(&mut self, resource: Resource, cx: &mut Context<Self>) {
         let (key, landed) = (resource.key(), resource.key());
         cx.stand(
             self,

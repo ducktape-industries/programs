@@ -443,6 +443,8 @@ The pages view (`crates/app/pages-view`) and its sidebar notifier keep each plac
 number and title (`Titles`), an answer an edit to a page's blocks leaves as it was, to the byte, so
 nothing is sent or drawn for an edit of another page. Of the open
 page the view keeps its editors (`Editing`), its comment counts (conversations `Parts`) and who
-works for each block (harness `MarksInParts`). Each stands on the node, which answers again as
+works for each block (harness `MarksInParts`). While an agent's mark at
+a block runs a tool of the kind that looks, a soft light passes over the block: it says that the block
+is read, never which line. Each stands on the node, which answers again as
 a block moves the answer, wherever the answering program keeps it: the view names no table. A
 block's commenters are read again whole when that block's comments move.

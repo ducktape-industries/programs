@@ -1,6 +1,6 @@
 //! The catalog: json-render 0.24.0's shadcn components (`@json-render/shadcn/catalog`) and the
-//! json-render.dev playground's `Metric`, `Icon`, `Rating`, `BarGraph` and `LineGraph`, their
-//! props, events and children; and the check of a spec against it.
+//! json-render.dev playground's `Metric`, `Icon`, `Rating`, `BarGraph` and `LineGraph`, with
+//! `DonutGraph` and `HeatMap` of our own; their props, events and children; and the check of a spec.
 use serde_json::Value;
 
 use crate::extent::overrun;
@@ -23,6 +23,10 @@ pub enum PropKind {
     Rows,
     /// a list of objects with these fields
     Records(&'static [&'static str]),
+    /// a list of numbers
+    Numbers,
+    /// a list of numbers under each name
+    Figures,
     /// a list of form checks
     Checks,
     /// a string or a number
@@ -47,6 +51,17 @@ pub struct Component {
     pub description: &'static str,
 }
 
+impl Component {
+    pub fn signature(&self) -> String {
+        let props = self.props.iter().map(|prop| {
+            let mark = if prop.required { "" } else { "?" };
+            format!("{}{mark}: {}", prop.name, describe(prop.kind))
+        });
+        let props: Vec<String> = props.collect();
+        format!("{} ({}). {}", self.name, props.join("; "), self.description)
+    }
+}
+
 const fn needs(name: &'static str, kind: PropKind) -> Prop {
     Prop {
         name,
@@ -63,7 +78,9 @@ const fn may(name: &'static str, kind: PropKind) -> Prop {
     }
 }
 
-use PropKind::{Checks, Choice, Flag, Number, Records, Rows, Scalar, Text, Texts};
+use PropKind::{
+    Checks, Choice, Figures, Flag, Number, Numbers, Records, Rows, Scalar, Text, Texts,
+};
 
 const VALIDATE_ON: PropKind = Choice(&["change", "blur", "submit"]);
 const OPTIONS: PropKind = Records(&["label", "value"]);
@@ -179,10 +196,12 @@ pub static CATALOG: &[Component] = &[
             needs("columns", Texts),
             needs("rows", Rows),
             may("caption", Text),
+            may("bars", Figures),
+            may("accounts", Numbers),
         ],
         events: &[],
         children: false,
-        description: "Data table. columns: header labels. rows: 2D array of cell strings, e.g. [[\"Alice\",\"admin\"],[\"Bob\",\"user\"]].",
+        description: "Data table. columns: header labels. rows: 2D array of cell strings, e.g. [[\"Alice\",\"admin\"],[\"Bob\",\"user\"]]. bars: the numbers behind the columns that are drawn as bars, one a row under the column's label, e.g. {\"Hours\":[61,48.5]}; the cells stay the words you write (\"61h\", \"1.2M\"), and the bar and the order come from the number alone. With bars, pressing a label orders the rows: by the numbers given, or by the words of a column that has none. accounts: one account number a row, whose face leads it.",
     },
     Component {
         name: "Heading",
@@ -515,22 +534,51 @@ pub static CATALOG: &[Component] = &[
         props: &[
             may("title", Text),
             needs("data", Records(&["label", "value"])),
+            may("direction", Choice(&["vertical", "horizontal"])),
         ],
         events: &[],
         children: false,
-        description: "Vertical bar chart",
+        description: "Bar chart, one bar a record. direction horizontal lays the bars down with each label in full before its bar: use it to compare people or anything with a long name. A record may add account, an account number, whose face leads a lying bar.",
+    },
+    Component {
+        name: "DonutGraph",
+        props: &[
+            may("title", Text),
+            needs("data", Records(&["label", "value"])),
+            may("total", Scalar),
+            may("caption", Text),
+        ],
+        events: &[],
+        children: false,
+        description: "Shares of a whole around a ring, each record's label and percent beside it. total: what stands in the middle, as it should read, e.g. \"61h\". caption: the line under it.",
     },
     Component {
         name: "LineGraph",
         props: &[
             may("title", Text),
             needs("data", Records(&["label", "value"])),
+            may("series", Texts),
         ],
         events: &[],
         children: false,
-        description: "Line chart with points",
+        description: "Line chart with points. series lays several lines over one plot to compare them: each record then holds a number under each of these names in place of value, e.g. data [{\"label\":\"Mon\",\"tech\":4,\"grace\":5}] with series [\"tech\",\"grace\"].",
+    },
+    Component {
+        name: "HeatMap",
+        props: &[
+            may("title", Text),
+            needs("rows", Texts),
+            needs("columns", Texts),
+            needs("values", Rows),
+            may("peak", Text),
+        ],
+        events: &[],
+        children: false,
+        description: "How much falls on each row and column, by depth, e.g. weekdays by hours. rows and columns: their labels. values: one list of numbers a row. The deepest cell is outlined and named; peak names it in your words.",
     },
 ];
+
+pub const EXTENDED: [&str; 5] = ["Table", "BarGraph", "DonutGraph", "LineGraph", "HeatMap"];
 
 pub const CHECKS: [&str; 14] = [
     "required",
@@ -575,6 +623,7 @@ fn fits(kind: PropKind, value: &Value) -> bool {
         return true;
     }
     let strings = |items: &Vec<Value>| items.iter().all(Value::is_string);
+    let numbers = |items: &Vec<Value>| items.iter().all(|item| item.is_number() | item.is_null());
     match (kind, value) {
         (_, Value::Null) => true,
         (Text, Value::String(_)) => true,
@@ -583,6 +632,10 @@ fn fits(kind: PropKind, value: &Value) -> bool {
         (Scalar, Value::String(_) | Value::Number(_)) => true,
         (Choice(words), Value::String(word)) => words.contains(&word.as_str()),
         (Texts, Value::Array(items)) => strings(items),
+        (Numbers, Value::Array(items)) => numbers(items),
+        (Figures, Value::Object(named)) => named
+            .values()
+            .all(|list| is_expression(list) | list.as_array().is_some_and(numbers)),
         (Rows, Value::Array(rows)) => rows.iter().all(|row| {
             row.as_array()
                 .is_some_and(|cells| cells.iter().all(|cell| !cell.is_object()))
@@ -607,6 +660,8 @@ fn describe(kind: PropKind) -> String {
         Scalar => "a string or a number".to_owned(),
         Choice(words) => format!("one of {}", words.join(", ")),
         Texts => "a list of strings".to_owned(),
+        Numbers => "a list of numbers".to_owned(),
+        Figures => "an object with a list of numbers under each name".to_owned(),
         Rows => "a list of rows of strings".to_owned(),
         Records(fields) => format!("a list of objects with {}", fields.join(", ")),
         Checks => format!("a list of checks, each of type {}", CHECKS.join(", ")),

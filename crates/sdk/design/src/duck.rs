@@ -1,16 +1,22 @@
-//! The app's duck, a whole picture per look. The looks differ in the eyes and the bill alone, so one
-//! laid over another changes nothing else.
+//! The duck of the launch poster, which an agent with no picture of its own wears: a whole picture
+//! per look. The looks differ in the eyes and the bill alone, so one laid over another changes
+//! nothing else, but for `Asleep`, whose head is down.
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Look {
     Awake,
     Shut,
+    Startled,
+    /// [`Look::Shut`] with its head down by [`NOD`].
+    Asleep,
 }
 
 pub const fn picture(look: Look) -> &'static [u8] {
     match look {
         Look::Awake => include_bytes!("../assets/duck/awake.webp"),
         Look::Shut => include_bytes!("../assets/duck/shut.webp"),
+        Look::Startled => include_bytes!("../assets/duck/startled.webp"),
+        Look::Asleep => include_bytes!("../assets/duck/asleep.webp"),
     }
 }
 

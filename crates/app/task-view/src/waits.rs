@@ -74,14 +74,17 @@ pub(crate) fn stands(status: Word, wait: Option<&Wait>) -> (&'static str, Tone) 
     }
 }
 
-pub(crate) fn state(view: &mut Tasks, row: &Row, theme: &Theme, cx: &mut Context<Tasks>) -> Div {
-    let (word, tone) = stands(row.status, row.wait.as_ref());
-    let on = row.wait.as_ref().map(|wait| match wait.awaited {
+pub(crate) fn on(view: &mut Tasks, row: &Row, cx: &mut Context<Tasks>) -> Option<String> {
+    row.wait.as_ref().map(|wait| match wait.awaited {
         Some(account) if !wait.unwoken => {
             format!("· {}’s answer", view.who(Some(account), cx))
         }
         _ => format!("· {}", view.place(&wait.link)),
-    });
+    })
+}
+
+pub(crate) fn state(row: &Row, on: Option<String>, theme: &Theme) -> Div {
+    let (word, tone) = stands(row.status, row.wait.as_ref());
     let on = on.map(|on| div().min_w(px(0.)).truncate().child(on));
     let id = format!("status-{}", row.id);
     div()

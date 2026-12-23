@@ -98,7 +98,7 @@ pub(crate) fn paper(view: &Pages, cx: Cx, k: &Kit) -> Stateful<Div> {
             &view.history.changed,
             &view.talk.commenters,
         ),
-        working: view.working_marks(),
+        working: view.working_marks(cx),
         agents: agents.iter().map(|agent| (agent.block, agent.by)).collect(),
         here: view.people_here(),
         still: false,
@@ -388,6 +388,11 @@ fn block(view: &Pages, row: &Row, depth: usize, marks: &Marks, cx: Cx, k: &Kit) 
         .when(holds_caret(view, id), |line| hears_presses_off(line, cx))
         .when_some(ground, |line, ground| line.bg(ground))
         .children(edited.map(|edited| fresh::light(edited, &theme)));
+    let read_now = (marks.working.get(&id)).is_some_and(|at| at.iter().any(Shown::reads));
+    if read_now {
+        let light = ElementId::Name(format!("pages-row-{id}-read").into());
+        line = line.child(design::reads_over(light, theme.agent));
+    }
     let framed = matches!(&row.block.kind, Kind::Embed { link, .. } if view.embed_open(id, link));
     line = if framed {
         line.child(
@@ -2663,7 +2668,8 @@ mod row_tests {
     }
 
     fn holds_picture(node: &Node) -> bool {
-        matches!(node, Node::Image { .. }) || node.children().iter().any(holds_picture)
+        matches!(node, Node::Image { fallback: true, .. })
+            || node.children().iter().any(holds_picture)
     }
 
     #[test]
@@ -3288,6 +3294,14 @@ mod row_tests {
     }
 
     fn discussed_on(width: f32, touch: bool, set: impl FnOnce(&mut Pages)) -> TestAppContext {
+        paged(width, touch, set).0
+    }
+
+    fn paged(
+        width: f32,
+        touch: bool,
+        set: impl FnOnce(&mut Pages),
+    ) -> (TestAppContext, view::Entity<Pages>) {
         let mut cx = TestAppContext::new();
         let host = cx.host();
         host.never::<view::methods::Query<pages::Pages>>();
@@ -3311,7 +3325,7 @@ mod row_tests {
             cx.notify();
         });
         cx.run_until_parked();
-        cx
+        (cx, pages)
     }
 
     fn conversation(block: u64) -> Option<String> {
@@ -3715,6 +3729,42 @@ mod row_tests {
         assert!(cx.find("pages-row-5-lane").is_none());
         cx.simulate_resize(1064., 1000.);
         assert!(cx.find("pages-row-5-lane").is_some());
+    }
+
+    #[test]
+    fn a_light_passes_over_a_block_only_while_an_agent_there_reads() {
+        for (kind, read) in [
+            (harness::ToolKind::Looks, true),
+            (harness::ToolKind::Writes, false),
+        ] {
+            let (mut cx, pages) = paged(2000., false, |view| {
+                let state = harness::ActivityState::Tools;
+                let works = at_work(5, 17);
+                view.roster = agent_named();
+                view.working = Loadable::Ready(vec![harness::Mark { state, ..works }]).into();
+            });
+            assert!(cx.find("pages-row-5-read").is_none(), "no turn is read yet");
+            cx.host()
+                .handle::<view::methods::Query<harness::Harness>>(move |query| match query {
+                    harness::Query::TurnsNow { conversations } => {
+                        let turn = |conversation| {
+                            abi::open::Open::of(&harness::TurnNow {
+                                conversation,
+                                tools: 1,
+                                latest: "pages".into(),
+                                kind: Some(kind),
+                            })
+                        };
+                        let turns = conversations.into_iter().map(turn).collect();
+                        Ok(harness::Reply::TurnsNow(turns))
+                    }
+                    query => panic!("unexpected harness query: {query:?}"),
+                });
+            cx.update(&pages, |view, _, cx| view.follow_turns(cx));
+            cx.run_until_parked();
+            assert_eq!(cx.find("pages-row-5-read").is_some(), read);
+            assert!(cx.find("pages-row-6-read").is_none(), "no one is there");
+        }
     }
 
     #[test]

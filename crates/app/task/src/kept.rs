@@ -46,6 +46,7 @@ pub(crate) fn query_reads(ctx: &QueryCtx, query: &Query) -> Result<(), Error> {
         | Query::Numbered { .. }
         | Query::Waits { .. }
         | Query::AwaitedBy { .. }
+        | Query::ParticipantsOf { .. }
         | Query::Counts => return Ok(()),
         Query::LinkPreviews(_)
         | Query::LinkStandings(_)
@@ -66,6 +67,9 @@ pub(crate) fn reply_shown(ctx: &QueryCtx, reply: Reply) -> Result<Reply, Error> 
         Reply::Tasks(listed) => Reply::Tasks(shown_of(ctx, listed)?),
         Reply::Waits(waits) => {
             Reply::Waits(KEEPERS.only_shown(ctx, waits, |(task, _)| (*task).into())?)
+        }
+        Reply::AccountsOf(people) => {
+            Reply::AccountsOf(KEEPERS.only_shown(ctx, people, |(task, _)| (*task).into())?)
         }
         other => other,
     })

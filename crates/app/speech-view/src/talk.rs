@@ -115,6 +115,10 @@ pub struct Talk {
     pub billed_ms: u64,
     now_ms: u64,
     #[serde(default)]
+    voiced_until: u64,
+    #[serde(default)]
+    reached: u64,
+    #[serde(default)]
     pub voices: Voices,
     #[serde(default)]
     cues: Vec<Cue>,
@@ -215,7 +219,16 @@ impl Talk {
         let seconds = event["usage"]["seconds"].as_f64();
         if let Some(seconds) = seconds.filter(|seconds| seconds.is_finite()) {
             self.billed_ms = (seconds.max(0.) * 1000.).round() as u64;
+            self.reaches(self.billed_ms);
         }
+    }
+
+    fn reaches(&mut self, at_ms: u64) {
+        self.reached = self.reached.max(at_ms);
+    }
+
+    pub fn voice_speaks(&self) -> bool {
+        self.voiced_until > self.reached
     }
 
     fn said(&mut self, speaker: Speaker, event: &Value) -> Heard {
@@ -225,6 +238,10 @@ impl Talk {
         self.now_ms = self.now_ms.max(end_ms);
         if text.is_empty() {
             return Heard::Nothing;
+        }
+        match speaker {
+            Speaker::Person => self.reaches(end_ms),
+            Speaker::Model => self.voiced_until = end_ms,
         }
         self.fragments.push(Fragment {
             who: self.who(speaker, start_ms),
@@ -248,6 +265,7 @@ impl Talk {
     }
 
     pub fn cue(&mut self, at_ms: u64, speaking: Vec<u64>) {
+        self.reaches(at_ms);
         if speaking.is_empty() {
             return;
         }
@@ -683,6 +701,24 @@ mod tests {
     fn drafted(talk: &mut Talk, call: &str, draft: &str) -> Vec<String> {
         let (events, _) = talk.drafted(post_of(call), draft);
         spoken_words(events)
+    }
+
+    #[test]
+    fn the_voice_speaks_until_the_call_is_heard_to_have_got_past_its_words() {
+        let mut talk = Talk::default();
+        assert!(!talk.voice_speaks());
+        talk.heard(&said("output", 1000, "Two things."));
+        assert!(talk.voice_speaks());
+        talk.heard(r#"{"type":"session.usage.updated","usage":{"seconds":1.05}}"#);
+        assert!(talk.voice_speaks(), "billed only into the words");
+        talk.heard(r#"{"type":"session.usage.updated","usage":{"seconds":2}}"#);
+        assert!(!talk.voice_speaks(), "billed past them");
+        talk.heard(&said("output", 3000, "By tonight."));
+        talk.heard(&said("input", 3400, "Thanks"));
+        assert!(!talk.voice_speaks(), "a person speaks after them");
+        talk.heard(&said("output", 4000, "Sure."));
+        talk.cue(4300, Vec::new());
+        assert!(!talk.voice_speaks(), "the room is past them");
     }
 
     #[test]

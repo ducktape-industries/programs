@@ -135,6 +135,8 @@ impl Forge {
         self.land_goto();
         self.land_reveal();
         self.seat_reply();
+        self.settle_line();
+        self.ask_what_became_of_it(cx);
         let needed = self.needed();
         let keys: BTreeSet<&Query> = needed.iter().collect();
         self.data.retain(|query, _| keys.contains(query));
@@ -260,6 +262,7 @@ impl Forge {
         wanted.extend(self.compare_query());
         if self.shows_checks() {
             wanted.extend(self.check_reads());
+            wanted.extend(self.line_reads());
         }
         if self.nav.change_tab == ChangeTab::Commits {
             wanted.extend(self.shown_log());

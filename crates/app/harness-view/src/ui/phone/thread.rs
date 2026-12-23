@@ -8,10 +8,11 @@ use super::agent::confirm_card;
 use super::parts::{actions, fact, notice, scroller};
 use crate::read::Transcript;
 use crate::ui::{closed_badge, meter, state_badge, thread_gone, timeline as drawn, waiting};
+use crate::waits::armed_words;
 use crate::words::{
-    all_tokens, armed_words, closes, context_words, conversation_label, first_line, frame_meta,
-    full, held_author, mentions, no_node_words, open_label, quoted, snapshot_words, status,
-    usage_words, waiting_words,
+    all_tokens, closes, context_words, conversation_label, first_line, frame_meta, full,
+    held_author, mentions, no_node_words, quoted, snapshot_words, status, usage_words,
+    waiting_words,
 };
 use crate::{Agents, Arm, Screen, Sheet, links};
 
@@ -140,7 +141,8 @@ fn thread(
         )
         .when(details, |page| {
             page.children(
-                armed_words(shown).map(|words| notice("thread-armed", words, false, theme, ladder)),
+                armed_words(shown, view.roster.ready(), &view.waits)
+                    .map(|words| notice("thread-armed", words, false, theme, ladder)),
             )
         })
         .children(stopped.map(|words| notice("thread-no-node", words, true, theme, ladder)))
@@ -384,7 +386,8 @@ fn actions_sheet(
             .into_any_element()
         }
         false => {
-            let opened = links::place_link(&view.chain, &row.place);
+            let opening = shown.opening.as_ref();
+            let opened = opening.and_then(|opening| opening.offered(&view.chain));
             let link = links::work_link(&view.chain, row.agent, &row.place);
             let usage = cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| {
                 view.go(Screen::Usage(id), cx)
@@ -397,10 +400,10 @@ fn actions_sheet(
             div()
                 .flex()
                 .flex_col()
-                .children(opened.map(|(program, link)| {
+                .children(opened.map(|(label, link)| {
                     design::sheet_row(
                         "thread-sheet-open",
-                        open_label(&program),
+                        label,
                         ladder,
                         theme,
                         move |_, _, cx: &mut App| cx.host().open_link(&link),

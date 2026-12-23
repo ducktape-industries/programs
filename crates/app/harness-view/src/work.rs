@@ -9,7 +9,9 @@ use view::labels::Standings;
 use view::prelude::*;
 use working_view::{Hold, Turns};
 
-use crate::read::{Card, Rooms, Roster, name_rooms, page};
+use crate::day::Past;
+use crate::places::Opening;
+use crate::read::{Card, Rooms, Roster, name_rooms, page, waited_at};
 use crate::record::Run;
 use crate::tokens::{HOUR, Range, window};
 use crate::usage::DAY;
@@ -17,8 +19,8 @@ use crate::{Agents, Look, Screen};
 
 pub(crate) const ROUTE: &str = "work";
 
-const DRAWN: usize = 5;
-const MORE: usize = 10;
+pub(crate) const DRAWN: usize = 5;
+pub(crate) const MORE: usize = 10;
 
 /// What a conversation is about: the resource it is bound to, else, in a room or nowhere, itself.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -53,25 +55,31 @@ pub(crate) struct Seat {
     pub conversation: u64,
     pub agent: u64,
     pub place: Option<Place>,
-    about: About,
-    moved: u64,
+    pub about: About,
+    pub hours: BTreeSet<u64>,
     pub open: Option<BoundConversation>,
 }
 
 impl Seat {
-    pub(crate) fn about(&self) -> &About {
-        &self.about
+    pub(crate) fn last_moved(&self) -> u64 {
+        let newest = || self.hours.last().copied().unwrap_or_default();
+        self.open.as_ref().map_or_else(newest, |row| row.last_time)
     }
 
-    pub(crate) fn last_moved(&self) -> u64 {
-        self.open.as_ref().map_or(self.moved, |row| row.last_time)
+    pub(crate) fn moved_by(&self, by: u64) -> Option<u64> {
+        let hour = *self.hours.range(..=by).next_back()?;
+        let last = self.last_moved();
+        Some(match (hour..=by).contains(&last) {
+            true => last,
+            false => hour,
+        })
     }
 }
 
 /// The day's work. `asked` is what its read took from the roster and the clock, which no answer says.
 #[derive(Default)]
 pub(crate) struct State {
-    hours: BTreeMap<Hours, Part<BTreeMap<u64, u64>>>,
+    hours: BTreeMap<Hours, Part<Moved>>,
     blocks: BTreeMap<u64, Block>,
     pub opened: Loadable<()>,
     pub shelves: BTreeMap<Shelf, Vec<Work>>,
@@ -138,22 +146,25 @@ impl<T> Part<T> {
     }
 }
 
+/// The hours each conversation moved in.
+type Moved = BTreeMap<u64, BTreeSet<u64>>;
+
 #[derive(Default)]
 struct Block {
-    moved: BTreeMap<u64, u64>,
+    moved: Moved,
     seats: Part<Vec<Seat>>,
 }
 
 impl Block {
     fn date(&mut self) {
         for seat in self.seats.read.iter_mut().flatten() {
-            let moved = self.moved.get(&seat.conversation);
-            seat.moved = moved.copied().unwrap_or_default();
+            let hours = self.moved.get(&seat.conversation);
+            seat.hours = hours.cloned().unwrap_or_default();
         }
     }
 }
 
-/// What a piece of work is called and what its newest conversation says it is about.
+/// What a piece of work is called and what its lead says it is about.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Named {
     pub title: Option<String>,
@@ -194,13 +205,15 @@ struct Shows {
     landed: bool,
     refused: Option<Error>,
     recorded: Vec<u64>,
+    day: Option<crate::day::Worked>,
+    past: Option<(Vec<Past>, bool)>,
     shelves: Vec<(Shelf, Vec<Row>, usize)>,
 }
 
 /// A row: its work, each conversation of it and whether that is over, how it stands, how long ago.
 type Row = (About, Vec<(u64, bool)>, Stands, String);
 
-/// One piece of work: its conversations, newest first, and how it stands.
+/// One piece of work: its conversations, the lead before the newest, and how it stands.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Work {
     pub about: About,
@@ -215,7 +228,7 @@ impl Work {
     }
 }
 
-async fn moved_in(host: Host, hours: Hours) -> Result<BTreeMap<u64, u64>, Error> {
+async fn moved_in(host: Host, hours: Hours) -> Result<Moved, Error> {
     let Hours { agent, from, to } = hours;
     let rows = host.query_all(|after| harness_contract::ask::UsageThreadHours {
         agent,
@@ -223,15 +236,14 @@ async fn moved_in(host: Host, hours: Hours) -> Result<BTreeMap<u64, u64>, Error>
         to,
         page: page(after),
     });
-    let mut moved: BTreeMap<u64, u64> = BTreeMap::new();
+    let mut moved = Moved::new();
     for row in rows.await? {
-        let latest = moved.entry(row.conversation).or_default();
-        *latest = row.hour.max(*latest);
+        moved.entry(row.conversation).or_default().insert(row.hour);
     }
     Ok(moved)
 }
 
-async fn block(host: Host, conversations: Vec<u64>) -> Result<Vec<Seat>, Error> {
+async fn block(host: Host, rooms: Rooms, conversations: Vec<u64>) -> Result<Vec<Seat>, Error> {
     let places = host.query_all(|after| harness_contract::ask::ThreadPlaces {
         conversations: conversations.clone(),
         page: page(after),
@@ -241,6 +253,8 @@ async fn block(host: Host, conversations: Vec<u64>) -> Result<Vec<Seat>, Error> 
         page: page(after),
     });
     let (places, open) = futures::try_join!(places, open)?;
+    let waited = open.iter().filter_map(|row| row.waiting.as_ref());
+    name_rooms(&host, &rooms, waited.filter_map(waited_at)).await?;
     let open = open.into_iter();
     let mut open: BTreeMap<u64, BoundConversation> =
         open.map(|row| (row.conversation, row)).collect();
@@ -251,7 +265,7 @@ async fn block(host: Host, conversations: Vec<u64>) -> Result<Vec<Seat>, Error> 
             agent: at.agent,
             about: About::of(place.as_ref(), at.conversation),
             place,
-            moved: 0,
+            hours: BTreeSet::new(),
             open: open.remove(&at.conversation),
         }
     });
@@ -260,7 +274,7 @@ async fn block(host: Host, conversations: Vec<u64>) -> Result<Vec<Seat>, Error> 
     Ok(seats)
 }
 
-/// What a piece of work is named from: its newest conversation, over or not, and where that is.
+/// What a piece of work is named from: its lead, over or not, and where that is.
 #[derive(Clone, Debug, PartialEq)]
 struct ToName {
     conversation: u64,
@@ -269,12 +283,11 @@ struct ToName {
 }
 
 impl ToName {
-    fn of(work: &Work) -> ToName {
-        let lead = work.lead();
+    fn of(seat: &Seat) -> ToName {
         ToName {
-            conversation: lead.conversation,
-            closed: lead.open.is_none(),
-            place: lead.place.clone(),
+            conversation: seat.conversation,
+            closed: seat.open.is_none(),
+            place: seat.place.clone(),
         }
     }
 }
@@ -287,23 +300,13 @@ async fn named(host: &Host, chain: &str, about: &About, work: &ToName) -> Result
         true => host.query(harness_contract::ask::Thread { thread }).await?,
         false => None,
     };
-    let label = match (about, &work.place) {
-        (About::Resource(_), Some(place)) => {
-            let at = conversations_contract::Address::of(place.resource());
-            let program = at.resource.program.clone();
-            let label = host
-                .query(conversations_contract::ask::PlaceLabel { at })
-                .await?;
-            label.map(|label| (program, label))
-        }
+    let opening = match (about, &work.place) {
+        (About::Resource(_), Some(place)) => Opening::of(host, &place.whole()).await?,
         _ => None,
     };
-    let link = label.as_ref().and_then(|(program, label)| {
-        let path: Vec<&str> = label.path.iter().map(String::as_str).collect();
-        ducklink::mint(chain, program, &path)
-    });
+    let link = opening.as_ref().and_then(|opening| opening.link(chain));
     let title = match about {
-        About::Resource(_) => label.map(|(_, label)| label.title),
+        About::Resource(_) => opening.and_then(|opening| opening.title),
         About::Conversation(_) => topic.clone(),
     };
     Ok(Named {
@@ -313,6 +316,7 @@ async fn named(host: &Host, chain: &str, about: &About, work: &ToName) -> Result
         closed_at: closed_at.map(|row| row.last_time),
     })
 }
+
 async fn names(
     host: Host,
     chain: String,
@@ -320,14 +324,8 @@ async fn names(
     works: BTreeMap<About, ToName>,
     mut held: BTreeMap<About, Named>,
 ) -> Result<BTreeMap<About, Named>, Error> {
-    let channels: Vec<String> = works
-        .values()
-        .filter_map(|work| match work.place.as_ref()? {
-            place @ (Place::Channel { .. } | Place::Thread { .. }) => Some(place.room()),
-            Place::Resource { .. } | Place::Part { .. } => None,
-        })
-        .collect();
-    let rooms = name_rooms(&host, &rooms, channels.iter().map(String::as_str).collect());
+    let places = works.values().filter_map(|work| work.place.clone());
+    let rooms = name_rooms(&host, &rooms, places);
     let each = works.iter();
     let each = each.map(|(about, work)| named(&host, &chain, about, work));
     let (_, each) = futures::join!(rooms, futures::future::join_all(each));
@@ -340,6 +338,11 @@ async fn names(
 
 fn holds_a_person(hold: &Hold, roster: &Roster) -> bool {
     roster.people.iter().any(|person| hold.is_on(*person))
+}
+
+pub(crate) fn waits_for_a_person(card: &Card, roster: &Roster, chain: &str) -> bool {
+    let newest = card.waits.newest.as_ref();
+    newest.is_some_and(|wait| holds_a_person(&Hold::of(&wait.event, chain), roster))
 }
 
 pub(crate) fn shelf(stands: &Stands, roster: &Roster) -> Shelf {
@@ -357,15 +360,20 @@ pub(crate) fn stood(
     asking: &HashSet<u64>,
     failing: &BTreeMap<u64, String>,
     owner: Option<&Standing>,
-) -> Stands {
-    let reason = seats
-        .iter()
-        .find_map(|seat| failing.get(&seat.conversation));
-    if let Some(reason) = reason {
-        return Stands::Failing(reason.clone());
+    chain: &str,
+) -> (Stands, Option<usize>) {
+    let failed = seats.iter().enumerate().find_map(|(at, seat)| {
+        let reason = failing.get(&seat.conversation)?;
+        Some((at, reason))
+    });
+    if let Some((at, reason)) = failed {
+        return (Stands::Failing(reason.clone()), Some(at));
     }
-    if seats.iter().any(|seat| asking.contains(&seat.conversation)) {
-        return Stands::Working;
+    let at_work = seats
+        .iter()
+        .position(|seat| asking.contains(&seat.conversation));
+    if at_work.is_some() {
+        return (Stands::Working, at_work);
     }
     let stage = owner.map(|owner| &owner.stage);
     if let Some(Stage::Over { word, tone }) = stage {
@@ -373,24 +381,26 @@ pub(crate) fn stood(
             Tone::Quiet => Tone::Good,
             tone => *tone,
         };
-        return Stands::Said(word.clone(), tone);
+        return (Stands::Said(word.clone(), tone), None);
     }
-    let wait = seats
-        .iter()
-        .find_map(|seat| seat.open.as_ref()?.waiting.as_ref());
-    match (stage, wait) {
+    let wait = seats.iter().enumerate().find_map(|(at, seat)| {
+        let wait = seat.open.as_ref()?.waiting.as_ref()?;
+        Some((at, wait))
+    });
+    let of_the_work = match (stage, wait) {
         (
             Some(Stage::Waiting {
                 on: on @ (On::Account(_) | On::Accounts(_)),
             }),
             _,
         ) => Stands::Held(Hold::by(on)),
-        (_, Some(wait)) => Stands::Held(Hold::of(wait)),
+        (_, Some((at, wait))) => return (Stands::Held(Hold::of(wait, chain)), Some(at)),
         (Some(Stage::Waiting { on }), None) => Stands::Held(Hold::by(on)),
         (Some(Stage::UnderWay), None) => Stands::Stopped,
         (Some(Stage::Unstarted { word }), None) => Stands::Said(word.clone(), Tone::Quiet),
         (Some(Stage::Over { .. }) | None, None) => Stands::Answered,
-    }
+    };
+    (of_the_work, None)
 }
 
 fn asking_of(cards: &[&Card]) -> HashSet<u64> {
@@ -417,16 +427,20 @@ impl State {
         read.flatten()
     }
 
-    fn moved(&self) -> Option<BTreeMap<u64, u64>> {
+    fn moved(&self) -> Option<Moved> {
         let day = self.asked.as_ref()?;
-        let mut moved: BTreeMap<u64, u64> = BTreeMap::new();
+        let mut moved = Moved::new();
         for part in self.hours.values() {
-            for (conversation, hour) in part.read.as_ref()? {
-                let latest = moved.entry(*conversation).or_default();
-                *latest = (*hour).max(*latest);
+            for (conversation, hours) in part.read.as_ref()? {
+                moved.entry(*conversation).or_default().extend(hours);
             }
         }
-        moved.extend(day.working.iter().map(|id| (*id, day.to - HOUR)));
+        for conversation in &day.working {
+            moved
+                .entry(*conversation)
+                .or_default()
+                .insert(day.to - HOUR);
+        }
         Some(moved)
     }
 
@@ -447,7 +461,13 @@ impl State {
         };
     }
 
-    fn shelved(&self, roster: &Roster, agent: Option<u64>, now: u64) -> BTreeMap<Shelf, Vec<Work>> {
+    fn shelved(
+        &self,
+        roster: &Roster,
+        agent: Option<u64>,
+        chain: &str,
+        now: u64,
+    ) -> BTreeMap<Shelf, Vec<Work>> {
         if self.opened.ready().is_none() {
             return BTreeMap::new();
         }
@@ -471,18 +491,18 @@ impl State {
             let on_the_page = recent && its && listed;
             if on_the_page {
                 by_subject
-                    .entry(seat.about())
+                    .entry(&seat.about)
                     .or_default()
                     .push(seat.clone());
             }
         }
         let mut shelves: BTreeMap<Shelf, Vec<Work>> = BTreeMap::new();
         for (about, mut seats) in by_subject {
-            seats.sort_by_key(|seat| {
-                let at_work = asking.contains(&seat.conversation);
-                (!at_work, u64::MAX - seat.conversation)
-            });
-            let stands = stood(&seats, &asking, &failing, self.owner(about));
+            seats.sort_by_key(|seat| u64::MAX - seat.conversation);
+            let (stands, whose) = stood(&seats, &asking, &failing, self.owner(about), chain);
+            if let Some(at) = whose {
+                seats[..=at].rotate_right(1);
+            }
             let last = seats.iter().map(Seat::last_moved).max().unwrap_or_default();
             let closed_at = self.named(about).and_then(|named| named.closed_at);
             let all_closed = seats.iter().all(|seat| seat.open.is_none());
@@ -524,21 +544,37 @@ impl State {
         (&works[..rows], works.len() > rows)
     }
 
-    fn to_name(&self, opened: Option<&str>) -> BTreeMap<About, ToName> {
-        let of_the_day: BTreeSet<&About> = self.seats().map(Seat::about).collect();
+    pub(crate) fn held(&self) -> impl Iterator<Item = &Hold> {
+        let drawn =
+            (self.shelves.iter()).flat_map(move |(shelf, works)| self.drawn(*shelf, works).0);
+        drawn.filter_map(|work| match &work.stands {
+            Stands::Held(hold) => Some(hold),
+            _ => None,
+        })
+    }
+
+    fn to_name(&self, opened: Option<&str>, past: &[Past]) -> BTreeMap<About, ToName> {
+        let of_the_day: BTreeSet<&About> = self.seats().map(|seat| &seat.about).collect();
         let mut wanted = self.wanted.clone();
         wanted.retain(|about, _| of_the_day.contains(about));
+        let past = past.iter();
+        wanted.extend(past.map(|past| (past.about.clone(), ToName::of(&past.seat))));
         for (shelf, works) in &self.shelves {
             let (drawn, _) = self.drawn(*shelf, works);
             for (at, work) in works.iter().enumerate() {
                 let is_opened = Some(work.about.key().as_str()) == opened;
                 let shown = at < drawn.len() || is_opened;
                 if shown || wanted.contains_key(&work.about) {
-                    wanted.insert(work.about.clone(), ToName::of(work));
+                    wanted.insert(work.about.clone(), ToName::of(work.lead()));
                 }
             }
         }
         wanted
+    }
+
+    pub(crate) fn span(&self) -> Option<(u64, u64)> {
+        let asked = self.asked.as_ref()?;
+        Some((asked.from, asked.to))
     }
 
     pub(crate) fn rest(&mut self) {
@@ -629,12 +665,7 @@ impl Agents {
         self.follow_blocks(cx);
     }
 
-    fn hours_landed(
-        &mut self,
-        hours: Hours,
-        read: Result<BTreeMap<u64, u64>, Error>,
-        cx: &mut Context<Self>,
-    ) {
+    fn hours_landed(&mut self, hours: Hours, read: Result<Moved, Error>, cx: &mut Context<Self>) {
         if let Some(part) = self.work.hours.get_mut(&hours) {
             part.land(read);
             self.follow_blocks(cx);
@@ -646,10 +677,10 @@ impl Agents {
             return self.shelve_once_all_that_moved_has_landed(cx);
         };
         let of_a_block = PageRequest::default().limit();
-        let mut blocks: BTreeMap<u64, BTreeMap<u64, u64>> = BTreeMap::new();
-        for (conversation, hour) in moved {
+        let mut blocks: BTreeMap<u64, Moved> = BTreeMap::new();
+        for (conversation, hours) in moved {
             let its = blocks.entry(conversation / of_a_block).or_default();
-            its.insert(conversation, hour);
+            its.insert(conversation, hours);
         }
         self.work.blocks.retain(|at, _| blocks.contains_key(at));
         for (at, moved) in blocks {
@@ -662,7 +693,9 @@ impl Agents {
                 continue;
             }
             held.seats.follows = Some(cx.keep(
-                move |_: &mut Self, reading| block(reading.host(), conversations.clone()),
+                move |view: &mut Self, reading| {
+                    block(reading.host(), view.rooms.clone(), conversations.clone())
+                },
                 move |view, read, cx| view.block_landed(at, read, cx),
             ));
         }
@@ -696,7 +729,9 @@ impl Agents {
 
     fn shelved(&self) -> BTreeMap<Shelf, Vec<Work>> {
         match (self.work_of(), self.look, self.roster.ready()) {
-            (Some(agent), Look::Work, Some(roster)) => self.work.shelved(roster, agent, self.now),
+            (Some(agent), Look::Work, Some(roster)) => {
+                self.work.shelved(roster, agent, &self.chain, self.now)
+            }
             _ => BTreeMap::new(),
         }
     }
@@ -725,6 +760,8 @@ impl Agents {
             landed: opened.ready().is_some(),
             refused: opened.failed().cloned(),
             recorded: self.recorded(),
+            day: self.worked(),
+            past: self.past(),
             shelves: shelves.collect(),
         }
     }
@@ -781,7 +818,8 @@ impl Agents {
         self.work
             .standings
             .show(&chain, links, limit, cx, |view| &mut view.work.standings);
-        let wanted = self.work.to_name(self.subject.as_deref());
+        let (past, _) = self.past().unwrap_or_default();
+        let wanted = self.work.to_name(self.subject.as_deref(), &past);
         if wanted != self.work.wanted {
             self.work.wanted = wanted;
             self.read_names(cx);

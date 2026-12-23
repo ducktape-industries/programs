@@ -4,12 +4,14 @@
 mod agent;
 mod context;
 mod create;
+mod day;
 mod list;
 pub(crate) mod model_pick;
 pub(crate) mod payload;
 pub(crate) mod phone;
 mod setup;
 pub(crate) mod stats;
+pub(crate) mod steps;
 mod team;
 mod thread;
 mod timeline;
@@ -225,6 +227,39 @@ pub(crate) fn caption(words: impl Into<SharedString>, theme: &Theme) -> Div {
         .text_size(text::CAPTION)
         .text_color(theme.muted)
         .child(words.into())
+}
+
+pub(crate) fn face_at_work(
+    view: &Agents,
+    (at, card): (usize, &Card),
+    size: impl Into<view::design::Face>,
+    roster: &Roster,
+    cx: &mut Context<Agents>,
+    theme: &Theme,
+) -> Stateful<Div> {
+    let agent = card.setup.agent;
+    let size = size.into();
+    let (rim, stirs) = view.at_work(card, at, roster, cx);
+    let face = design::stirring(view.faces.of(agent, cx), size, stirs, theme);
+    let snores = match stirs {
+        Some(design::Stirs::Asleep { nods_off }) => nods_off,
+        Some(design::Stirs::AtWork { .. }) | None => None,
+    };
+    design::rimmed(format!("agent-{agent}-face"), face, size, rim, theme)
+        .children(snores.map(|after_ms| design::snores(after_ms, size, theme)))
+}
+
+pub(crate) fn face_at_rest(
+    view: &Agents,
+    card: &Card,
+    size: impl Into<view::design::Face>,
+    cx: &mut Context<Agents>,
+    theme: &Theme,
+) -> Stateful<Div> {
+    let agent = card.setup.agent;
+    let size = size.into();
+    let face = design::face(view.faces.of(agent, cx), size, theme);
+    design::rimmed(format!("agent-{agent}-face"), face, size, None, theme)
 }
 
 pub(crate) fn fact(label: &'static str, value: impl Into<SharedString>, theme: &Theme) -> Div {

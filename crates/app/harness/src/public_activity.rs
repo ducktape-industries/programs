@@ -1,10 +1,11 @@
 //! Public chat activity is a projection of the conversation's existing lifecycle.
 use crate::state::{
-    ACTIVITY_CALLS, ACTIVITY_CHANNELS, ACTIVITY_PLACES, ACTIVITY_TURNS, ARMED, CALL_POSITIONS,
-    CALLS, FINAL_ERRORS, POST_PLACES, RETRIES, STREAMING, THREADS,
+    ACTIVITY_CALLS, ACTIVITY_CHANNELS, ACTIVITY_KINDS, ACTIVITY_PLACES, ACTIVITY_TURNS, ARMED,
+    CALL_POSITIONS, CALLS, FINAL_ERRORS, POST_PLACES, RETRIES, STREAMING, THREADS,
 };
 pub(crate) use harness_contract::{
-    Activity, ActivityState, ActivityTool, Mark, PostedWork, Working, WorkingTurn,
+    Activity, ActivityState, ActivityTool, Draft, DraftHeld, Mark, PostedWork, ToolKind, TurnNow,
+    Working, WorkingTurn,
 };
 
 use crate::tools::Destination;
@@ -12,11 +13,12 @@ use crate::{
     Asking, CallState, Forming, PageRequest, PageResponse, Partial, Place, Said, ThreadRow,
 };
 
+use abi::open::Open;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
 use program::{Error, ExecCtx, QueryCtx, corrupt};
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// How far a conversation's current turn has got: the tools it has called and what the last one does, in its own words, or its name when it says none.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -144,8 +146,13 @@ pub(crate) fn clear_tools(ctx: &ExecCtx, conversation: u64) -> Result<(), Error>
         ACTIVITY_CALLS.remove(ctx, &(conversation, call));
     }
     forget_posts(ctx, conversation, true)?;
-    ACTIVITY_TURNS.remove(ctx, &conversation);
+    clear_turn(ctx, conversation);
     Ok(())
+}
+
+fn clear_turn(ctx: &ExecCtx, conversation: u64) {
+    ACTIVITY_TURNS.remove(ctx, &conversation);
+    ACTIVITY_KINDS.remove(ctx, &conversation);
 }
 
 pub(crate) fn called(
@@ -153,6 +160,7 @@ pub(crate) fn called(
     conversation: u64,
     call: &str,
     doing: &str,
+    kind: Option<ToolKind>,
 ) -> Result<(), Error> {
     let key = (conversation, call.to_owned());
     if ACTIVITY_CALLS.has(ctx, &key) {
@@ -167,6 +175,10 @@ pub(crate) fn called(
         latest: doing.to_owned(),
     };
     ACTIVITY_TURNS.put(ctx, &conversation, &turn);
+    match kind {
+        Some(kind) => ACTIVITY_KINDS.put(ctx, &conversation, &kind),
+        None => ACTIVITY_KINDS.remove(ctx, &conversation),
+    }
     Ok(())
 }
 
@@ -186,6 +198,23 @@ pub(crate) fn working_turns(
         }
     }
     Ok(turns)
+}
+
+pub(crate) fn turns_now(
+    ctx: &QueryCtx,
+    conversations: &[u64],
+) -> Result<Vec<Open<TurnNow>>, Error> {
+    (working_turns(ctx, conversations)?.into_iter())
+        .map(|turn| {
+            let kind = ACTIVITY_KINDS.get(ctx, &turn.conversation)?;
+            Ok(Open::of(&TurnNow {
+                conversation: turn.conversation,
+                tools: turn.tools,
+                latest: turn.latest,
+                kind,
+            }))
+        })
+        .collect()
 }
 
 pub(crate) fn wrote(
@@ -414,7 +443,7 @@ pub(crate) fn settled(ctx: &ExecCtx, row: &ThreadRow) -> Result<(), Error> {
             ACTIVITY_CALLS.remove(ctx, &(row.id, call));
         }
         forget_posts(ctx, row.id, true)?;
-        ACTIVITY_TURNS.remove(ctx, &row.id);
+        clear_turn(ctx, row.id);
     }
     Ok(())
 }
@@ -903,4 +932,45 @@ fn posted_text(ctx: &QueryCtx, conversation: u64, call: &str) -> Result<String, 
     };
     let posted = input.and_then(|(tool, input)| crate::tools::posting(&tool, &input));
     Ok(posted.map(|(_, text)| text).unwrap_or_default())
+}
+
+pub(crate) fn drafts(ctx: &QueryCtx, held: Vec<DraftHeld>) -> Result<Vec<Open<Draft>>, Error> {
+    let asked: BTreeMap<u64, DraftHeld> = (held.into_iter())
+        .map(|held| (held.conversation, held))
+        .collect();
+    let mut drafts = Vec::new();
+    for (conversation, held) in asked {
+        let Some((place, call, whole)) = forming(ctx, conversation)? else {
+            continue;
+        };
+        let message = crate::tools::message_id(conversation, &call);
+        let from = match held.message.as_ref() == Some(&message) {
+            true => (usize::try_from(held.bytes).ok())
+                .filter(|bytes| whole.is_char_boundary(*bytes))
+                .unwrap_or(0),
+            false => 0,
+        };
+        drafts.push(Open::of(&Draft {
+            conversation,
+            place,
+            message,
+            from: from as u64,
+            text: whole[from..].to_owned(),
+        }));
+    }
+    Ok(drafts)
+}
+
+fn forming(ctx: &QueryCtx, conversation: u64) -> Result<Option<(Place, String, String)>, Error> {
+    let Some(row) = THREADS.get(ctx, &conversation)? else {
+        return Ok(None);
+    };
+    let Some((place, _)) = post_place(ctx, &row)? else {
+        return Ok(None);
+    };
+    let Some(at) = ACTIVITY_PLACES.get(ctx, &(place.room(), conversation))? else {
+        return Ok(None);
+    };
+    let now = working_now(ctx, conversation, at, Text::Read)?;
+    Ok(now.and_then(|(activity, call)| Some((activity.place, call?, activity.text))))
 }

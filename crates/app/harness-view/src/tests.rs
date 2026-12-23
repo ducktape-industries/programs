@@ -9,11 +9,13 @@ mod failing;
 mod frame_capture;
 mod held;
 mod interval_usage;
+mod lately;
 mod live_calls;
 mod model_labels;
 mod model_list;
 mod payload;
 mod phone;
+mod places;
 mod policies;
 mod read_results;
 mod reads;
@@ -37,8 +39,10 @@ use harness::{
     Forming, Frame, Partial, Principal, Said, Standing, Stop, ToolInfo, Usage, Window, Wire,
     WithheldFrame,
 };
+use view::block_clock::BlockClock;
 use view::methods::{
-    BlobBody, ChainHeads, ClipboardWrite, Head, LinkOpen, OpPut, Putting, Query, Session, Submitted,
+    BlobBody, BlobSection, Call, ChainHeads, ChainStatus, ClipboardWrite, Head, LinkOpen,
+    NamedQuery, NodeStatus, OpPut, Putting, Query, Sectioned, Session, Submitted,
 };
 use view::testing::TestAppContext;
 
@@ -269,6 +273,11 @@ fn since() -> String {
 
 /// The newest block's time: five minutes after the threads last moved.
 const NOW: u64 = LAST_TIME + 300_000;
+const TIP: BlockClock = BlockClock {
+    height: 9010,
+    time: NOW,
+    block_ms: 1_000,
+};
 
 fn room((id, name): &(String, String)) -> chat::ChannelInfo {
     chat::ChannelInfo {
@@ -621,6 +630,30 @@ fn seated_after(quit: &TestAppContext, net: Net, me: u64) -> TestAppContext {
         cx.open::<Agents>();
     };
     seated_in(cx, net, me, open).0
+}
+
+fn forge_labels_its_changes(cx: &TestAppContext) {
+    cx.host().handle::<BlobSection>(|_| {
+        let interface = program::schema::interface::<forge::Forge>();
+        Ok(Some(Sectioned {
+            section: Some(abi::encode(&interface)),
+        }))
+    });
+    cx.host().handle::<NamedQuery>(|call: Call| {
+        let Ok(forge::Query::LinkPreviews(ask)) = abi::decode(&call.body) else {
+            panic!("forge is asked only what its links are called");
+        };
+        let labelled = |path: Vec<String>| {
+            let label = format!("{} #{} · Refund once · open", path[0], path[2]);
+            (path, Some(label))
+        };
+        let labels = ::store::labels::Labels {
+            height: 1,
+            items: ask.paths.into_iter().map(labelled).collect(),
+            next: None,
+        };
+        Ok(abi::encode(&forge::Reply::LinkPreviews(labels)))
+    });
 }
 
 fn seated_in(
@@ -1026,7 +1059,7 @@ fn seated_in(
                 });
                 harness::Reply::BoundHere(page(standing.collect()))
             }
-            harness::Query::WorkingTurns { .. } => harness::Reply::WorkingTurns(Vec::new()),
+            harness::Query::TurnsNow { .. } => harness::Reply::TurnsNow(Vec::new()),
             harness::Query::UsageByAgent { from, to, .. } => {
                 let agents: std::collections::BTreeSet<u64> =
                     net.usage.iter().map(|record| record.agent).collect();
@@ -1157,9 +1190,13 @@ fn seated_in(
                     }),
                 }
             }
-            programs::Query::Program(_) => programs::Reply::Program {
+            programs::Query::Program(name) => programs::Reply::Program {
                 height: 1,
-                entry: None,
+                entry: (name == forge::PROGRAM).then(|| programs::Entry {
+                    code: abi::BlobId::Sha256([7; 32]),
+                    program: name,
+                    params: Vec::new(),
+                }),
             },
             query => panic!("unexpected programs query: {query:?}"),
         })
@@ -1295,6 +1332,15 @@ fn seated_in(
         Ok(held.or_else(|| Some(b"\x89PNG\r\n\x1a\nface".to_vec())))
     });
     work::answers_places(&cx);
+    forge_labels_its_changes(&cx);
+    cx.host().handle::<ChainStatus>(|()| {
+        Ok(NodeStatus {
+            height: TIP.height,
+            time: TIP.time,
+            block_time_ms: TIP.block_ms,
+            ..NodeStatus::default()
+        })
+    });
     open(&mut cx);
     cx.host().stream::<HostSession>().send(Session {
         account: Some(me),
@@ -1477,7 +1523,7 @@ fn a_thread_shows_its_transcript_calls_and_usage() {
     cx.simulate_click("Open in chat");
     assert_eq!(
         cx.host().requests::<LinkOpen>(),
-        ["duck://garage-0a1b2c3d/chat/general"]
+        ["duck://garage-0a1b2c3d/@ducktape-industries/chat/general"]
     );
 }
 

@@ -12,7 +12,6 @@ use view::prelude::*;
 pub mod adding;
 pub mod by_vote;
 pub mod channel;
-pub mod clock;
 pub mod core_row;
 pub mod following;
 mod names;

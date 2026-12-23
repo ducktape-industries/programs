@@ -89,11 +89,15 @@ pub struct Forge {
     #[serde(skip)]
     pub(crate) opening: design::Opening<Query>,
     #[serde(skip)]
+    pub(crate) line: crate::line::Line,
+    #[serde(skip)]
     pub(crate) merges: design::Moves<String, forge_contract::ChangeState>,
     #[serde(skip)]
     pub(crate) tree_scroll: UniformListScrollHandle,
     #[serde(skip)]
     pub(crate) files_scroll: UniformListScrollHandle,
+    #[serde(skip)]
+    pub(crate) counting: crate::ui::counts::Counting,
     #[serde(skip)]
     pub(crate) refs_scroll: UniformListScrollHandle,
     #[serde(skip)]

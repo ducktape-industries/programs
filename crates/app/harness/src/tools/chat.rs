@@ -551,16 +551,23 @@ fn text_schema() -> Value {
         .iter()
         .map(|component| component.name)
         .collect();
+    let extended: Vec<String> = json_render_spec::EXTENDED
+        .into_iter()
+        .filter_map(json_render_spec::component)
+        .map(json_render_spec::Component::signature)
+        .collect();
     let description = format!(
         "the message, in Markdown. A fenced block whose language is `mermaid` draws as its \
          diagram, here and in a page. One whose language is {} holds a json-render {} \
          spec, which readers see drawn as a screen in its place: {{\"root\": \"<key>\", \
          \"elements\": {{\"<key>\": {{\"type\": \"<component>\", \"props\": {{..}}, \
-         \"children\": [\"<key>\", ..]}}}}, \"state\": {{..}}}}. Its components: {}. A post \
-         whose spec does not read whole, or names what the catalog lacks, is refused saying why.",
+         \"children\": [\"<key>\", ..]}}}}, \"state\": {{..}}}}. Its components: {}. These \
+         take props of ours beside json-render's: {} A post whose spec does not read whole, or \
+         names what the catalog lacks, is refused saying why.",
         fences.join(" or "),
         json_render_spec::VERSION,
         components.join(", "),
+        extended.join(" "),
     );
     json!({ "type": "string", "description": description })
 }
@@ -960,6 +967,12 @@ mod tests {
         }
         for component in json_render_spec::CATALOG {
             assert!(taught.contains(component.name), "{}", component.name);
+        }
+        let text = text_schema();
+        let said = text["description"].as_str().unwrap();
+        for name in json_render_spec::EXTENDED {
+            let signature = json_render_spec::component(name).unwrap().signature();
+            assert!(said.contains(&signature), "{name}");
         }
     }
 

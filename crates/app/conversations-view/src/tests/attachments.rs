@@ -731,3 +731,55 @@ fn what_plays_in_a_frame_stops_once_the_frame_is_out_of_sight() {
     super::back::hidden(&mut cx, true);
     assert_eq!(watched(&view), None);
 }
+
+#[test]
+fn a_picked_picture_shows_itself_while_it_goes_up_and_its_cover_leaves_once_it_is_kept() {
+    use crate::composer::attachments::Upload;
+    use view::methods::{FileRead, OpPut, Picked, Putting};
+    let (mut cx, view, _talk) = open_on(Talk::new(), |_| {});
+    cx.host().handle::<FileRead>(|_| Ok(png(4, 4)));
+    let put = cx.host().stream::<OpPut>();
+    let target = crate::composer::Target::Post {
+        channel: place(),
+        thread: None,
+    };
+    let picked = Picked {
+        file: 3,
+        name: "shot.png".into(),
+        size: 40,
+    };
+    cx.update(&view, |chat, _, cx| chat.attach(&target, vec![picked], cx));
+    cx.run_until_parked();
+    let id = view.read(|chat| chat.drafts[&target.key()].attachments[0].id);
+    let part = |name: &str| format!("draft-{}/file/{id}/{name}", place());
+    let shows_itself = |cx: &TestAppContext| {
+        let parts = cx.node(&part("picture")).children().iter();
+        parts
+            .filter(|part| matches!(part, view::wire::Node::Image { .. }))
+            .count()
+    };
+    assert_eq!(
+        shows_itself(&cx),
+        1,
+        "read from the device, not the network"
+    );
+    assert!(!cx.has_text("shot.png"), "the picture says which one it is");
+    put.send(Putting::Sent(20));
+    cx.run_until_parked();
+    assert!(cx.find("cover").is_some());
+
+    let mut turns = |upload: Upload| {
+        cx.update(&view, |chat, _, cx| {
+            let draft = chat.drafts.get_mut(&target.key());
+            let file = draft.and_then(|draft| draft.file_mut(id));
+            file.expect("the picture staged").upload = upload;
+            cx.notify();
+        });
+        cx.run_until_parked();
+        ["cover", "popped"].map(|part| cx.find(part).is_some())
+    };
+    assert_eq!(turns(Upload::Landed(tape())), [false, true]);
+    assert_eq!(turns(Upload::Failed("too large".into())), [false, false]);
+    assert!(cx.has_text("too large"), "{:?}", cx.texts());
+    assert_eq!(shows_itself(&cx), 1);
+}

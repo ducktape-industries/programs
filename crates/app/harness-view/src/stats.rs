@@ -5,7 +5,7 @@ use crate::read::{Rooms, name_rooms, page};
 use crate::tokens::{HOUR, Range, window};
 use crate::usage::{Interval, Span, Tab, sum};
 use crate::{Agents, Screen};
-use harness_contract::{AgentUsageStat, FinalError, UsageFacet, UsageStat};
+use harness_contract::{AgentUsageStat, FinalError, Place, UsageFacet, UsageStat};
 use std::collections::BTreeMap;
 use view::prelude::*;
 
@@ -17,6 +17,12 @@ pub(crate) struct Failing {
     pub agent: u64,
     pub channel: Option<String>,
     pub error: FinalError,
+}
+
+impl Failing {
+    pub(crate) fn place(&self) -> Option<Place> {
+        Place::at(self.channel.as_deref()?, None).ok()
+    }
 }
 
 /// What the tab shows of the hours in `[from, to)`.
@@ -164,8 +170,10 @@ async fn placed(
             .await?
         }
     };
-    let channels = places.iter().filter_map(|place| place.channel.as_deref());
-    name_rooms(host, rooms, channels.collect()).await?;
+    let bound = places
+        .iter()
+        .filter_map(|place| Place::at(place.channel.as_deref()?, None).ok());
+    name_rooms(host, rooms, bound).await?;
     Ok(errors
         .into_iter()
         .filter_map(|error| {

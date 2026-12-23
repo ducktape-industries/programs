@@ -1508,6 +1508,36 @@ fn participants_are_the_owner_the_requester_and_who_changed_it_not_who_acted_on_
 }
 
 #[test]
+fn who_takes_part_in_many_tasks_is_read_at_once_in_the_order_asked_the_first_few_of_each() {
+    let host = host_numbered_from(1104);
+    let noted = open_linking(&host, CHANGE);
+    let plain = open_linking(&host, CHANGE);
+    let note = Op::Note {
+        task: noted,
+        text: "go".into(),
+    };
+    send(&host, 17, note).unwrap();
+    let people = |each| {
+        let asked = Query::ParticipantsOf {
+            tasks: vec![plain, noted],
+            each,
+            page: page(),
+        };
+        let Reply::AccountsOf(listed) = ask(&host, asked) else {
+            panic!("accounts of the tasks");
+        };
+        listed.items
+    };
+    let every = [
+        (plain, vec![ORTHORY, TECH]),
+        (noted, vec![ORTHORY, 17, TECH]),
+    ];
+    assert_eq!(people(5), every);
+    let first = [(plain, vec![ORTHORY, TECH]), (noted, vec![ORTHORY, 17])];
+    assert_eq!(people(2), first);
+}
+
+#[test]
 fn a_step_wakes_every_agent_involved_but_its_author_the_owner_first() {
     let host = host_numbered_from(1104);
     let id = open_linking(&host, PAGE);
@@ -2932,7 +2962,7 @@ fn a_waiting_tasks_link_stands_as_its_recorded_wait_until_that_ends() {
     assert_eq!(stands(), Some(on_a_person));
     await_on(&host, id, OTHER_TASK, None).unwrap();
     let on_a_task = Stage::Waiting {
-        on: On::Words("task 1105".into()),
+        on: On::Link(OTHER_TASK.into()),
     };
     assert_eq!(stands(), Some(on_a_task));
     await_on(&host, id, CHANGE, None).unwrap();

@@ -20,7 +20,7 @@ fn pictured() -> Net {
 }
 
 fn holds_picture(node: &Node) -> bool {
-    matches!(node, Node::Image { .. }) || node.children().iter().any(holds_picture)
+    matches!(node, Node::Image { fallback: true, .. }) || node.children().iter().any(holds_picture)
 }
 
 fn pictured_at(cx: &TestAppContext, key: &str) -> bool {
@@ -38,7 +38,7 @@ fn read_once(cx: &TestAppContext, accounts: &[u64]) {
 fn an_accounts_picture_is_its_face_in_the_list_the_agent_and_the_conversation() {
     let (mut cx, _) = seated(pictured(), EDDY);
     assert!(pictured_at(&cx, "agent-12"), "{:?}", cx.texts());
-    assert!(!pictured_at(&cx, "agent-24"), "Atlas keeps its initial");
+    assert!(!pictured_at(&cx, "agent-24"), "Atlas wears the duck");
     cx.simulate_click("agent-12");
     cx.run_until_parked();
     cx.simulate_click("agent-tab-conversations");
@@ -68,7 +68,7 @@ fn on_a_phone_the_root_leads_with_the_readers_picture_and_waiting_input_with_its
     cx.run_until_parked();
     assert!(pictured_at(&cx, "agents-page-account"), "{:?}", cx.texts());
     assert!(pictured_at(&cx, "agent-12"));
-    assert!(!pictured_at(&cx, "agent-24"), "Atlas keeps its initial");
+    assert!(!pictured_at(&cx, "agent-24"), "Atlas wears the duck");
     cx.simulate_click("agent-12");
     cx.run_until_parked();
     cx.simulate_click("agent-tab-conversations");

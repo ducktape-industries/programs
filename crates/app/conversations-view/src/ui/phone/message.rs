@@ -65,7 +65,8 @@ pub(super) fn row(
         cx.notify();
         super::actions::open(chat, pane, seq, own.rev, mode, window);
     });
-    let face = design::face(chat.faces.by(&message.from, cx), ladder.avatar, theme);
+    let worn = crate::worn::worn(chat, pane, message, cx);
+    let face = design::stirring(worn.wearer.clone(), ladder.avatar, worn.stirs, theme);
     let gutter = match message.show_author {
         true => None,
         false => {
@@ -133,7 +134,7 @@ pub(super) fn row(
         .children(chat.appearance(pane, message, cx))
         .child(kept_content(
             chat,
-            message,
+            (message, worn),
             pane,
             shared,
             cx,
@@ -167,7 +168,7 @@ fn marks(
     theme: &Theme,
     ladder: &Ladder,
 ) -> Option<view::Stateful<view::Div>> {
-    let marks = crate::working::beside(chat, pane, message.seq);
+    let marks = crate::working::beside(chat, pane, message.seq, cx);
     if marks.is_empty() {
         return None;
     }
@@ -203,7 +204,7 @@ pub(super) fn still_face(
 
 fn kept_content(
     chat: &Conversation,
-    message: &ChatMessage,
+    (message, worn): (&ChatMessage, crate::worn::Worn),
     pane: Pane,
     shared: &std::rc::Rc<Shared>,
     cx: &mut Context<Conversation>,
@@ -216,7 +217,7 @@ fn kept_content(
         active: None,
         shared: shared.clone(),
         ladder: *ladder,
-        face: chat.faces.by(&message.from, cx),
+        face: worn,
     };
     let id = format!("chat-message-{}-drawn", message.id);
     let (shown, theme, ladder) = (message.clone(), *theme, *ladder);
@@ -458,7 +459,9 @@ fn body(
         .flex()
         .flex_col()
         .gap(design::space::XXS)
-        .when(message.pending, |body| design::unconfirmed(body, theme))
+        .when(message.unconfirmed(), |body| {
+            design::unconfirmed(body, theme)
+        })
         .children(said)
         .children(fold)
         .children(chat.note_of(&message.id).map(|note| {

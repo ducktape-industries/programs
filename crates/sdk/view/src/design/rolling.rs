@@ -1,15 +1,16 @@
 //! A number whose digits roll to the next one, a wheel a digit, the last place first. A wheel is one
 //! run of every digit moved behind a box one line tall, so a number first shown stands still, each
 //! change plays once from the digit that stood, and the view keeps nothing of what it was.
-use super::{Type, eases};
+use super::{Type, clears_from, eases};
+use crate::motion::Motion;
 use crate::prelude::*;
 use crate::wire::{Curve, Timing};
 use crate::{Div, Rems, Stateful};
-use gpui::relative;
+use gpui::{StyleRefinement, relative};
 
 const DIGITS: &str = "0\n1\n2\n3\n4\n5\n6\n7\n8\n9";
-pub(super) const ROLL_STAGGER_MS: u32 = 40;
-pub(super) const ROLL: Timing = Timing {
+pub const ROLL_STAGGER_MS: u32 = 40;
+pub const ROLL: Timing = Timing {
     duration_ms: 420,
     delay_ms: 0,
     curve: Curve {
@@ -19,10 +20,26 @@ pub(super) const ROLL: Timing = Timing {
     },
 };
 
-fn wheel(digit: u32, digits_after: u32, line: Rems) -> Stateful<Div> {
+pub const COUNT: Timing = Timing {
+    duration_ms: 900,
+    delay_ms: 0,
+    curve: Curve {
+        bezier: Some([0.2, 0.6, 0.35, 1.0]),
+        spring_damping: None,
+        steps: None,
+    },
+};
+
+fn wheel(digit: u32, digits_after: u32, line: Rems, counts_after: Option<u32>) -> Stateful<Div> {
     let turn = Timing {
         delay_ms: ROLL_STAGGER_MS * digits_after,
         ..ROLL
+    };
+    let zero = StyleRefinement::default().top(relative(0.));
+    let counts = |delay_ms| clears_from(zero, Timing { delay_ms, ..COUNT }).enter;
+    let turns = Motion {
+        enter: counts_after.and_then(counts),
+        ..eases(turn)
     };
     let run = div()
         .id("run")
@@ -30,7 +47,7 @@ fn wheel(digit: u32, digits_after: u32, line: Rems) -> Stateful<Div> {
         .top(relative(-(digit as f32)))
         .flex_none()
         .text_center()
-        .motion(eases(turn))
+        .motion(turns)
         .child(DIGITS);
     div()
         .id(("wheel", digits_after))
@@ -45,6 +62,24 @@ pub fn rolling(
     value: impl Into<SharedString>,
     role: Type,
 ) -> Stateful<Div> {
+    wheels(id, value, role, None)
+}
+
+pub fn rolling_up(
+    id: impl Into<ElementId>,
+    value: impl Into<SharedString>,
+    role: Type,
+    delay_ms: u32,
+) -> Stateful<Div> {
+    wheels(id, value, role, Some(delay_ms))
+}
+
+fn wheels(
+    id: impl Into<ElementId>,
+    value: impl Into<SharedString>,
+    role: Type,
+    counts_after: Option<u32>,
+) -> Stateful<Div> {
     let value = value.into();
     let line = role.line_h();
     let mut digits_after = value.chars().filter(char::is_ascii_digit).count() as u32;
@@ -53,7 +88,7 @@ pub fn rolling(
         .map(|letter| match letter.to_digit(10) {
             Some(digit) => {
                 digits_after -= 1;
-                wheel(digit, digits_after, line).into_any_element()
+                wheel(digit, digits_after, line, counts_after).into_any_element()
             }
             None => div()
                 .flex_none()

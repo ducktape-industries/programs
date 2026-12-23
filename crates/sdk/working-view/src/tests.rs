@@ -3,6 +3,8 @@ use harness::{Asking, BoundConversation, Place, WaitFor};
 use store::standings::{On, Stage, Standing};
 use view::faces::Wearer;
 
+mod waits;
+
 fn work(conversation: u64, root: Option<u64>, state: ActivityState) -> Mark {
     let place = match root {
         Some(root) => Place::Thread {
@@ -21,12 +23,29 @@ fn work(conversation: u64, root: Option<u64>, state: ActivityState) -> Mark {
     }
 }
 
-fn turn(tools: u64, latest: &str) -> WorkingTurn {
-    WorkingTurn {
+fn turn(tools: u64, latest: &str, kind: Option<ToolKind>) -> TurnNow {
+    TurnNow {
         conversation: 4,
         tools,
         latest: latest.into(),
+        kind,
     }
+}
+
+fn holding(turn: TurnNow) -> Turns {
+    Turns {
+        answered: Loadable::Ready(vec![turn]).into(),
+        ..Turns::default()
+    }
+}
+
+fn shown_by(work: &Mark, turns: &Turns) -> Shown {
+    let mut shown = None;
+    view::testing::lower(|cx: &mut Context<()>| {
+        shown = Some(Shown::of(work, turns, "tech".into(), cx));
+        div()
+    });
+    shown.expect("a mark")
 }
 
 #[test]
@@ -77,16 +96,18 @@ fn every_state_but_stopped_is_under_way_and_moves() {
 
 #[test]
 fn a_running_tool_reads_as_harness_says_it_with_how_many_tools_the_turn_called() {
-    let so_far = turn(9, "searching code");
+    let so_far = turn(9, "searching code", Some(ToolKind::Looks));
     let doing = Doing::of(&ActivityState::Tools, Some(&so_far));
     assert_eq!(
         doing,
         Doing::Tool {
             words: "searching code".into(),
-            nth: 9
+            nth: 9,
+            kind: Some(ToolKind::Looks)
         }
     );
     assert_eq!(doing.words(), "searching code · tool 9");
+    assert_eq!(doing.kind(), Some(ToolKind::Looks));
 }
 
 #[test]
@@ -98,12 +119,31 @@ fn running_tools_before_harness_answers_the_turn_reads_as_running_a_tool() {
 }
 
 #[test]
+fn a_kind_a_later_harness_names_keeps_the_words_and_draws_no_picture() {
+    let later = turn(3, "weighing a parcel", Some(ToolKind::Other(9)));
+    let doing = Doing::of(&ActivityState::Tools, Some(&later));
+    assert_eq!(doing.words(), "weighing a parcel · tool 3");
+    let picture = doing
+        .kind()
+        .map(|kind| picture::of(kind, view::Rems(1.), &Theme::light()));
+    assert!(matches!(picture, Some(None)));
+}
+
+#[test]
 fn a_mark_says_whose_it_is_and_what_it_does() {
     let working = work(4, Some(7), ActivityState::Tools);
-    let so_far = turn(1, "reading a file");
-    let shown = Shown::of(&working, Some(&so_far), "tech".into());
+    let so_far = holding(turn(1, "reading a file", None));
+    let shown = shown_by(&working, &so_far);
     assert_eq!(shown.said(), "tech · reading a file · tool 1");
     assert_eq!((shown.conversation, shown.agent), (4, 21));
+}
+
+#[test]
+fn a_post_being_written_shows_the_pencil_and_thinking_shows_no_picture() {
+    let kind = |state| Doing::of(&state, None).kind();
+    assert_eq!(kind(ActivityState::Answering), Some(ToolKind::Writes));
+    assert_eq!(kind(ActivityState::Preparing), None);
+    assert_eq!(kind(ActivityState::Tools), None);
 }
 
 #[test]
@@ -111,12 +151,10 @@ fn a_mark_wider_than_its_row_wraps_its_words_instead_of_running_past_it() {
     let running = turn(
         9,
         "reading every program this network runs and what each is for",
+        None,
     );
-    let shown = Shown::of(
-        &work(4, Some(7), ActivityState::Tools),
-        Some(&running),
-        "tech".into(),
-    );
+    let calls = work(4, Some(7), ActivityState::Tools);
+    let shown = shown_by(&calls, &holding(running));
     let (node, styles, _) = view::testing::lower(|_: &mut Context<()>| {
         under(
             "row",
@@ -186,7 +224,7 @@ fn one_conversation_in_two_places_is_two_marks_and_in_one_place_is_one() {
     assert_ne!(mark_key(&working), mark_key(&held));
     assert_eq!(mark_key(&working), mark_key(&moved_on));
     assert_ne!(mark_key(&working), mark_key(&another));
-    assert_eq!(Shown::of(&held, None, "tech".into()).key, mark_key(&held));
+    assert_eq!(shown_by(&held, &Turns::default()).key, mark_key(&held));
 }
 
 fn at_place(conversation: u64, asking: Asking, waiting: Option<WaitFor>) -> BoundConversation {
@@ -212,13 +250,14 @@ fn said(owner: Option<Stage>, there: &[BoundConversation]) -> Option<String> {
 }
 
 fn stood_as(owner: Option<&Standing>, there: Option<&[&BoundConversation]>) -> Option<String> {
-    let stood = Stood::of(owner, there, &Turns::default())?;
+    let stood = Stood::of(owner, there, &Turns::default(), "")?;
     let mut names = Names {
         account: &mut |account| match account {
             18 => "eddy".into(),
             _ => "tech".into(),
         },
         place: &|channel| (channel == "eng").then(|| "#engineering".into()),
+        waits: &Waits::default(),
     };
     Some(Line::of(&stood, &mut names, |_| Wearer::unknown(), None).words())
 }
@@ -296,14 +335,14 @@ fn a_standing_waits_on_the_account_whose_move_or_answer_it_is() {
     let stood = |wait| {
         let row = at_place(1, Asking::Idle, Some(wait));
         let under_way = standing(Stage::UnderWay);
-        Stood::of(Some(&under_way), Some(&[&row]), &Turns::default()).unwrap()
+        Stood::of(Some(&under_way), Some(&[&row]), &Turns::default(), "").unwrap()
     };
     assert!(stood(message("eng", Some(18))).waits_on(18));
     assert!(!stood(message("eng", None)).waits_on(18));
     let on_eddy = standing(Stage::Waiting {
         on: On::Account(18),
     });
-    let stood = Stood::of(Some(&on_eddy), Some(&[]), &Turns::default()).unwrap();
+    let stood = Stood::of(Some(&on_eddy), Some(&[]), &Turns::default(), "").unwrap();
     assert!(stood.waits_on(18));
     assert!(!stood.waits_on(15));
 }

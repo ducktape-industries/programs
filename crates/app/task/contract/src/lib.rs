@@ -451,6 +451,13 @@ pub enum Query {
         since: u64,
         page: PageRequest,
     },
+    #[ask(Reply::AccountsOf(PageResponse<(TaskId, Vec<AccountNumber>)>))]
+    #[tool_query(description = "Who takes part in each of the tasks given, in their order, a page of tasks at a time: the first each accounts of its participants, by number (Participants reads every one of a task's). A list of tasks asks this once instead of Participants for every row.", example = crate::examples::participants_of)]
+    ParticipantsOf {
+        tasks: Vec<TaskId>,
+        each: u32,
+        page: PageRequest,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -480,6 +487,7 @@ pub enum Reply {
     Panels(Vec<Open<notifications_contract::Panel>>),
     Stages(Option<Open<Stages>>),
     LinkProgress(::store::progress::Progresses),
+    AccountsOf(PageResponse<(TaskId, Vec<AccountNumber>)>),
 }
 
 #[test]
@@ -554,7 +562,8 @@ fn query_and_reply_variants_only_append() {
             "Panels",
             "Stages",
             "LinkProgress",
-            "Finished"
+            "Finished",
+            "ParticipantsOf"
         ]
     );
     assert_eq!(
@@ -583,7 +592,8 @@ fn query_and_reply_variants_only_append() {
             "Candidates",
             "Panels",
             "Stages",
-            "LinkProgress"
+            "LinkProgress",
+            "AccountsOf"
         ]
     );
 }

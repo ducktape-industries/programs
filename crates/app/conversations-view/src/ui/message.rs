@@ -9,6 +9,7 @@ use crate::message::{ChatMessage, SpanStyle, SystemLine};
 use crate::threads_open::StripShows;
 use crate::ui::badge;
 use crate::ui::reply_mark::Replies;
+use crate::worn::Worn;
 use crate::{Control, Conversation, Mode, Pane};
 use chat_contract::Principal;
 use conversations_contract::frame::Slot;
@@ -24,9 +25,8 @@ use crate::state::Spot;
 use crate::words;
 use controls::{Face, action_button, reaction_button, replies_button};
 use fence_view::{Fence, Key, Source};
-use rich::rich_line;
+use rich::{rich_line, said_line};
 use view::design::Ladder;
-use view::faces::Wearer;
 
 const LIST_MARKER: Pixels = px(16.);
 
@@ -38,7 +38,7 @@ pub(crate) struct RowDeps {
     pub seen: Seen,
     pub shared: std::rc::Rc<Shared>,
     pub ladder: Ladder,
-    pub face: Wearer,
+    pub face: Worn,
 }
 
 #[derive(PartialEq)]
@@ -152,7 +152,7 @@ impl Seen {
                 .collect(),
             answering: answering_under(chat, pane, seq),
             proposal: chat.proposal(message),
-            marks: crate::working::beside(chat, pane, message.seq),
+            marks: crate::working::beside(chat, pane, message.seq, cx),
             diagnostics: chat.post_debug_line(message),
             current_find: chat.find_current() == Some(seq),
             focused: chat.message_focused(pane, seq),
@@ -260,7 +260,7 @@ pub fn card(
     chat: &Conversation,
     message: ChatMessage,
     pane: Pane,
-    active: Option<usize>,
+    (active, worn): (Option<usize>, Worn),
     cx: &mut Context<Conversation>,
     theme: &Theme,
     ladder: &Ladder,
@@ -287,7 +287,6 @@ pub fn card(
             cell.aria_active_descendant()
         })
         .on_click(press);
-    let wearer = chat.faces.by(&message.from, cx);
     let is_current_find = seq > 0 && chat.find_current() == Some(seq);
     let raised = ranged || is_current_find;
     let rests = !accented && !raised;
@@ -331,9 +330,7 @@ pub fn card(
             card.group_hover(row_group, move |style| style.bg(lit))
         })
         .child(message_cell)
-        .child(avatar(
-            &message, wearer, gutter, pane, &mut cells, cx, theme,
-        ))
+        .child(avatar(&message, worn, gutter, pane, &mut cells, cx, theme))
         .child(content(
             chat,
             message.clone(),
@@ -473,7 +470,7 @@ fn marks(
     theme: &Theme,
     ladder: &Ladder,
 ) -> Option<AnyElement> {
-    let marks = crate::working::beside(chat, pane, message.seq);
+    let marks = crate::working::beside(chat, pane, message.seq, cx);
     if marks.is_empty() {
         return None;
     }
@@ -536,7 +533,7 @@ fn cell(control_id: &str, enabled: bool, control: impl IntoElement) -> AnyElemen
 
 fn avatar(
     message: &ChatMessage,
-    wearer: Wearer,
+    worn: Worn,
     gutter: Option<AnyElement>,
     pane: Pane,
     cells: &mut Cells,
@@ -555,7 +552,7 @@ fn avatar(
         };
     }
     let id = format!("chat-message-{}-avatar", message.id);
-    let face = design::face(wearer, worn(), theme).id(id.clone());
+    let face = design::stirring(worn.wearer, corners(), worn.stirs, theme).id(id.clone());
     let Principal::Account(account) = message.from else {
         return face.into_any_element();
     };
@@ -574,7 +571,7 @@ fn avatar(
 
 pub(crate) const FACE: view::Rems = view::Rems(1.75);
 
-fn worn() -> design::Face {
+fn corners() -> design::Face {
     design::Face::from(FACE).boxed(design::space::XS)
 }
 
@@ -585,7 +582,7 @@ pub(super) fn still_face(
     cx: &mut Context<Conversation>,
     theme: &Theme,
 ) -> AnyElement {
-    let face = design::face(chat.faces.by(author, cx), worn(), theme);
+    let face = design::face(chat.faces.by(author, cx), corners(), theme);
     let network = chat.names.ready().and_then(|names| names.network(author));
     design::network_badge(face, network, FACE, theme).into_any_element()
 }
@@ -743,7 +740,7 @@ fn content(
             vec![crate::folds::body(chat, pane, &message, blocks, column, cx)]
         }
     };
-    let blocks: Vec<AnyElement> = match message.pending {
+    let blocks: Vec<AnyElement> = match message.unconfirmed() {
         true => {
             let said = div().flex().flex_col().gap_1().children(blocks);
             vec![design::unconfirmed(said, theme).into_any_element()]
@@ -881,6 +878,7 @@ pub(crate) struct Whose<'a> {
     pub(crate) carded: Option<&'a conversations_contract::message::Attachment>,
     pub(crate) arrives: bool,
     in_thread: bool,
+    pub(crate) rising: Option<usize>,
 }
 
 impl<'a> Whose<'a> {
@@ -898,7 +896,20 @@ impl<'a> Whose<'a> {
             carded: chat.drawn_by_card(message),
             arrives: chat.arrives(pane, &message.id),
             in_thread: matches!(pane, Pane::Thread(_)),
+            rising: message.rising(),
         }
+    }
+
+    pub(crate) fn at(self, block: usize, blocks: &[Block]) -> Self {
+        let last = block + 1 == blocks.len();
+        Self {
+            rising: self.rising.filter(|_| last),
+            ..self
+        }
+    }
+
+    pub(crate) fn withholds(&self, piece: &Piece<'_>) -> bool {
+        self.rising.is_some() && matches!(piece, Piece::Embed(..))
     }
 
     pub(crate) fn quoting(self, row: &'a MsgRow, drawn_as: &'a str) -> Self {
@@ -910,6 +921,7 @@ impl<'a> Whose<'a> {
             carded: None,
             arrives: false,
             in_thread: self.in_thread,
+            rising: None,
         }
     }
 
@@ -965,8 +977,9 @@ fn found_drawn(
         chat.host_plays_videos,
     )
     .into_iter()
-    .filter(|(_, piece)| !piece.drawn_by(whose.carded))
-    .map(|(index, piece)| {
+    .map(|(index, piece)| (index, piece, whose.at(index, blocks)))
+    .filter(|(_, piece, whose)| !piece.drawn_by(whose.carded) && !whose.withholds(piece))
+    .map(|(index, piece, whose)| {
         let folds = piece.folds(chat);
         let id = piece.id(key, index);
         let drawn = piece_view(chat, id.clone(), piece, whose, found, cx, theme);
@@ -1015,6 +1028,9 @@ fn piece_view(
         Piece::Fenced(lang, text) => {
             let (block, place) = whose.fence_at(&id);
             let (block, place) = (&*block, &*place);
+            if whose.rising.is_some() {
+                return code_panel(chat, place, lang, text, cx, theme);
+            }
             let fence = Fence {
                 key: Key { block, place },
                 lang,
@@ -1530,12 +1546,12 @@ fn block_view(
                         }),
                 )
                 .child(
-                    rich_line(id, &item, names, &chat.custom, found, cx, theme)
+                    said_line(chat, id, &item, found, whose, cx, theme)
                         .flex_1()
                         .min_w(px(0.)),
                 )
                 .into_any_element(),
-            None => rich_line(id, spans, names, &chat.custom, found, cx, theme)
+            None => said_line(chat, id, spans, found, whose, cx, theme)
                 .cursor_text()
                 .into_any_element(),
         },

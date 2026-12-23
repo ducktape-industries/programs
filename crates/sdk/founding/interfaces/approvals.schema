@@ -991,6 +991,11 @@
               2,
               "Accounts",
               "On__Accounts"
+            ],
+            [
+              3,
+              "Link",
+              "On__Link"
             ]
           ]
         }
@@ -1015,6 +1020,18 @@
           "fields": {
             "unnamed_fields": [
               "Vec<u64>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "On__Link",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
             ]
           }
         }

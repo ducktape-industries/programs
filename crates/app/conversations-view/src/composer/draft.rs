@@ -106,6 +106,8 @@ pub struct Draft {
     pub filed: Vec<String>,
     #[serde(default)]
     pub attachments: Vec<Attaching>,
+    #[serde(skip)]
+    pub went: super::attachments::Went,
     // how many files were attached: the next one's id
     #[serde(default)]
     pub attached: u64,

@@ -3,6 +3,8 @@
 //! place, over its conversation, where its steps stand as rows.
 mod detail;
 mod event;
+mod faces;
+mod handover;
 mod notifier;
 mod panes;
 mod read;
@@ -74,6 +76,12 @@ pub struct Tasks {
     #[serde(skip)]
     pub(crate) people: Option<Listed<u64>>,
     #[serde(skip)]
+    pub(crate) spread: Option<u32>,
+    #[serde(skip)]
+    pub(crate) owners: view::design::Moves<u32, Option<u64>>,
+    #[serde(skip)]
+    pub(crate) nows: view::design::Moves<u32, String>,
+    #[serde(skip)]
     pub(crate) sessions: sessions::Sessions,
     #[serde(skip)]
     pub(crate) rows_rev: u64,
@@ -128,7 +136,7 @@ pub struct Row {
     pub opened: u64,
     pub finished: Option<u64>,
     pub updated: u64,
-    pub updated_by: u64,
+    pub people: Vec<u64>,
     pub wait: Option<Wait>,
 }
 
@@ -328,7 +336,7 @@ impl View for Tasks {
         })
         .detach();
         cx.follow::<ChainHeads>((), |view, head, cx| match head {
-            Ok(head) => view.ticked(head.time, cx),
+            Ok(head) => view.ticked(head.height, head.time, cx),
             Err(refused) => cx.log_refused("the chain's heads", &refused),
         })
         .detach();
@@ -611,6 +619,17 @@ impl Tasks {
     pub(crate) fn more_links(&mut self, cx: &mut Context<Self>) {
         if let Some(links) = &mut self.links {
             links.more(cx);
+        }
+    }
+
+    pub(crate) fn spread_people(&mut self, task: u32, spread: bool, cx: &mut Context<Self>) {
+        let was = self.spread;
+        self.spread = match spread {
+            true => Some(task),
+            false => self.spread.filter(|open| *open != task),
+        };
+        if self.spread != was {
+            cx.notify();
         }
     }
 

@@ -1,3 +1,4 @@
+mod charts;
 mod compat;
 mod kept;
 mod latest;

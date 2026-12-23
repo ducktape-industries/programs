@@ -15,7 +15,7 @@ use crate::Pane;
 use crate::custom::Custom;
 use crate::fences::message_key;
 use crate::markup::{Piece, folded_key, nested, opens, pieces};
-use crate::message::{ChatMessage, ChatSpan, Line, Run, SpanStyle, drawn_line};
+use crate::message::{ChatMessage, ChatSpan, Line, Run, SpanStyle, drawn_line, rising_line};
 use crate::ui::message::Whose;
 use conversations_contract::view::Names;
 use conversations_contract::{Block, MsgRow, Span};
@@ -87,8 +87,9 @@ fn whose_drawn(
         chat.host_plays_videos,
     )
     .into_iter()
-    .filter(|(_, piece)| !piece.drawn_by(whose.carded))
-    .map(|(index, piece)| {
+    .map(|(index, piece)| (index, piece, whose.at(index, blocks)))
+    .filter(|(_, piece, whose)| !piece.drawn_by(whose.carded) && !whose.withholds(piece))
+    .map(|(index, piece, whose)| {
         let folds = piece.folds(chat);
         let id = piece.id(key, index);
         let drawn = piece_view(chat, id.clone(), piece, whose, cx, theme, ladder);
@@ -132,6 +133,9 @@ fn piece_view(
         Piece::Fenced(lang, text) => {
             let (block, place) = whose.fence_at(&id);
             let (block, place) = (&*block, &*place);
+            if whose.rising.is_some() {
+                return code_panel(chat, place, lang, text, cx, theme, ladder);
+            }
             let fence = Fence {
                 key: Key { block, place },
                 lang,
@@ -278,16 +282,16 @@ fn block_view(
                     conversations_contract::ListMarker::Bullet => "•".to_owned(),
                     conversations_contract::ListMarker::Ordered(number) => format!("{number}."),
                 }))
-                .child(div().flex_1().min_w(px(0.)).child(runs(
+                .child(div().flex_1().min_w(px(0.)).child(said_runs(
+                    chat,
                     id.into(),
                     &item,
-                    names,
-                    &chat.custom,
+                    whose,
                     cx,
                     theme,
                 )))
                 .into_any_element(),
-            None => runs(id.into(), spans, names, &chat.custom, cx, theme).into_any_element(),
+            None => said_runs(chat, id.into(), spans, whose, cx, theme).into_any_element(),
         },
     }
 }
@@ -355,6 +359,33 @@ fn runs(
     drawn_line(id, spans, names, custom, &found, height, cx, move |span| {
         run(span, &theme)
     })
+}
+
+fn said_runs(
+    chat: &Conversation,
+    id: ElementId,
+    spans: &[Span],
+    whose: Whose<'_>,
+    cx: &mut Context<Conversation>,
+    theme: &Theme,
+) -> Line {
+    let empty = Names::empty();
+    let names = chat.names.ready().unwrap_or(&empty);
+    let Some(stood) = whose.rising else {
+        return runs(id, spans, names, &chat.custom, cx, theme);
+    };
+    let theme = *theme;
+    let height = crate::custom::height(design::TOUCH.body);
+    rising_line(
+        id,
+        spans,
+        names,
+        &chat.custom,
+        height,
+        stood,
+        cx,
+        move |span| run(span, &theme),
+    )
 }
 
 fn run(span: &ChatSpan, theme: &Theme) -> Run {

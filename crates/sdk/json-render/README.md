@@ -101,7 +101,10 @@ says so.
 
 `CATALOG` is `@json-render/shadcn/catalog` at 0.24.0, all 36 components with their props and
 events, plus the json-render.dev playground's `Metric`, `Icon`, `Rating`, `BarGraph` and
-`LineGraph` (apps/web/lib/render). Each draws through `view::design` with the defaults and value
+`LineGraph` (apps/web/lib/render), and `DonutGraph` and `HeatMap` of our own. `EXTENDED` names the
+components whose props are more than upstream's: `BarGraph` takes `direction`, `LineGraph` takes
+`series`, and `Table` takes `bars` and `accounts`. Whatever teaches a model the catalog says their
+props in full (`Component::signature`), since json-render's own documents don't. Each draws through `view::design` with the defaults and value
 shapes upstream's components use: a multiple `ToggleGroup` holds `"a,b"`, an unbound `Radio`
 starts on its first option, a `Link` opens only an address core's `sanitizeUrl` admits (`url.rs`,
 with `duck` beside http, https, mailto and tel). `Metric` keeps its own `statePath`, `format` and
@@ -110,6 +113,33 @@ PascalCase name and draws the app's Lucide file of that name. A `Rating` draws a
 whatever its `max`, so a number in a spec never sets how many elements a reader's view builds.
 A `Spinner` turns and a `Skeleton` pulses with the design kit's own marks
 (`design::spinner_sized`, `design::pulses`), so a wait a spec draws looks like any other.
+
+A chart (`draw/charts.rs`) draws itself once, the first time its screen shows it: bars grow in
+turn, shares go round, lines are drawn from the left, cells fill in along the diagonal. Shown again
+after it left the screen, it stands (`Surface::plays`). When its data changes it goes from the value
+it shows to the new one. While its data has not come it holds its place as a faint frame, and the
+data fades in there, so nothing under it moves. The frame breathes only while the spec is still
+being written: a whole spec whose chart is bound to state that is never filled would otherwise move
+for good.
+
+A `Table`'s `bars` gives the numbers behind a column, one a row under its label
+(`{"Hours": [61, 48.5]}`), and that column's cells stand on bars. The cells stay the words the spec
+writes (`61h`, `1.2M`): no number is read back out of them, so a shortened or mixed unit neither
+draws nor orders wrong. Pressing a head orders the rows by it, numbers from the most, words from the
+first, and the other way round when pressed again; a row with no number comes last either way. The
+order is the reader's own and stays on the surface. A table without `bars` keeps the order the spec
+gives and its heads are words.
+
+A record of a lying `BarGraph` may name an `account`, and a `Table` an account for each of its rows
+(`accounts`): that account's face leads the bar or the row. The words of a label name nobody, so no
+face is guessed from them. The surface reads each account named the first time a chart draws it and
+draws its screens again as the name and the picture come (`faces.rs`), so a view that keeps
+`Surfaces` only declares `Capability::Blob`, which a picture is read with.
+
+A component the catalog does not know draws as what it holds in words (its title and its data's
+labels and values) and says it needs a newer version of the screen, because the spec may have been
+written for one. A program that takes a spec from an author checks it with `check`, which refuses the
+same component by name, so a misspelt one is still caught where it is written.
 
 An `Avatar` draws the first letter of its `name`: words a spec writes name no account, so nobody's
 face is drawn for them (`design::initialed`).
@@ -124,8 +154,8 @@ width (a view does not know its width), a `Carousel` scrolls instead of showing 
 A component that holds others or takes input spans the column it sits in: `Card`, `Stack`,
 `Grid`, `Tabs`, `Accordion`, `Collapsible`, `Dialog`, `Drawer`, `Carousel`, `Table`, `Alert`,
 `Progress`, a horizontal `Separator`, a `Skeleton` with no width, `Input`, `Textarea`, `Select`,
-`Radio`, `Slider`, `BarGraph` and `LineGraph`. Anything else (a button, a badge, a checkbox, a switch, text) is as wide
-as it reads. A horizontal `Stack` spans its column too and wraps what no longer fits. Inside it,
+`Radio`, `Slider`, `BarGraph`, `DonutGraph`, `LineGraph` and `HeatMap`. Anything else (a button, a
+badge, a checkbox, a switch, text) is as wide as it reads. A horizontal `Stack` spans its column too and wraps what no longer fits. Inside it,
 the components that span a column share the room its other children leave
 (`Draw::fills_its_parent` names them), so a field beside a button takes the rest of the row, and
 a checkbox, a badge and a button spread as `justify` says. Nothing takes a share of a row's

@@ -183,7 +183,7 @@ fn everyones_work_opens_first_what_needs_a_person_above_and_what_waits_folded() 
         &cx,
         &[
             "Keep receipts for seven years",
-            "Atlas · Waiting on payments #12",
+            "Atlas · Waiting on payments #12 · Refund once · open",
         ],
     );
 }
@@ -453,6 +453,59 @@ fn a_wait_on_an_agent_harness_does_not_run_is_not_a_wait_on_a_person() {
 }
 
 #[test]
+fn a_room_that_only_a_wait_names_is_called_by_its_title() {
+    const ROOM: &str = "channel-18df5a416a71b5fa-1792250406982472";
+    let mut net = working();
+    net.rooms.push((ROOM.to_owned(), "payroll".to_owned()));
+    net.armed[0].event = harness::WaitFor::Message {
+        channel: ROOM.into(),
+        from: Some(EDDY),
+        mentions_me: false,
+    };
+    let cx = dressed(net, by_work);
+    let held = "Atlas · Waiting on Eddy’s answer in #payroll";
+    assert!(cx.has_text(held), "{:?}", cx.texts());
+}
+
+fn scout_came_to_the_ledger_last(net: &mut Net) {
+    const BESIDE: u64 = 45;
+    let mut beside = at_a_task(LEDGER, SCOUT);
+    beside.id = BESIDE;
+    net.threads.push(beside);
+    net.usage.push(spent_in(SCOUT, BESIDE));
+}
+
+#[test]
+fn a_row_names_the_agent_that_waits_and_not_the_newest_at_that_work() {
+    let mut net = working();
+    scout_came_to_the_ledger_last(&mut net);
+    let cx = dressed(net, by_work);
+    holds_each_shelf(&cx);
+}
+
+#[test]
+fn a_row_names_the_agent_that_stopped_and_not_the_newest_at_that_work() {
+    let mut net = working();
+    scout_came_to_the_ledger_last(&mut net);
+    net.failing = vec![failing::failing(LEDGER, 1)];
+    let cx = dressed(net, by_work);
+    let stopped = "Atlas · Stopped: invalid_request_error: prompt is too long";
+    assert!(cx.has_text(stopped), "{:?}", cx.texts());
+}
+
+#[test]
+fn work_no_agent_waits_in_is_named_by_the_newest_at_it() {
+    let mut net = working();
+    scout_came_to_the_ledger_last(&mut net);
+    net.armed.clear();
+    let cx = dressed(net, by_work);
+    in_order(
+        &cx,
+        &["Move the ledger to the new store", "Scout · Answered"],
+    );
+}
+
+#[test]
 fn work_held_by_several_accounts_waits_on_a_person_when_one_of_them_is() {
     use ::store::standings::{On, Stage, Standing};
     let roster = crate::read::Roster {
@@ -471,7 +524,7 @@ fn work_held_by_several_accounts_waits_on_a_person_when_one_of_them_is() {
             since: NOW,
         };
         let none = (Default::default(), Default::default());
-        let stands = crate::work::stood(&[], &none.0, &none.1, Some(&owner));
+        let (stands, _) = crate::work::stood(&[], &none.0, &none.1, Some(&owner), "");
         crate::work::shelf(&stands, &roster)
     };
     assert_eq!(shelved(&[SCOUT, EDDY]), crate::work::Shelf::Held);
@@ -499,4 +552,164 @@ fn what_one_look_kept_another_opens() {
         cx.run_until_parked();
         assert!(cx.has_text(opens), "{opens}: {:?}", cx.texts());
     }
+}
+
+fn payments_answered(net: &mut Net) {
+    let row = net.threads.iter_mut().find(|row| row.id == 7);
+    let row = row.expect("the payments conversation");
+    row.asking = Asking::Idle;
+    row.frames = 4;
+    net.frames
+        .push((7, posts(4, "The timeout was cut to 0.8 seconds.")));
+}
+
+fn stirs(cx: &TestAppContext, agent: u64) -> (usize, bool) {
+    fn walk(node: &view::wire::Node, found: &mut (usize, bool)) {
+        let pictures = node.children().iter();
+        let pictures = pictures.filter(|child| matches!(child, view::wire::Node::Image { .. }));
+        let pictures = pictures.count();
+        let motion = node.interactivity().and_then(|own| own.motion.as_ref());
+        let repeats = motion.is_some_and(|motion| motion.repeat.is_some());
+        found.0 += pictures;
+        found.1 |= repeats && pictures > 0;
+        node.children().iter().for_each(|child| walk(child, found));
+    }
+    let mut found = (0, false);
+    walk(cx.node(&format!("agent-{agent}-face")), &mut found);
+    found
+}
+
+#[test]
+fn an_agent_sleeps_while_it_has_no_work_and_starts_awake_as_it_is_called() {
+    const BLINKS: (usize, bool) = (2, true);
+    const NODS_OFF: (usize, bool) = (2, false);
+    const STARTS: (usize, bool) = (3, true);
+    const OWED_AN_ANSWER: (usize, bool) = (1, false);
+    for touch in [false, true] {
+        let mut net = working();
+        net.armed.truncate(1);
+        let (mut cx, shared) = seated_wearing(net, EDDY, by_asks);
+        let node = cx.host().stand::<harness::Harness>();
+        cx.simulate_touch(touch);
+        cx.run_until_parked();
+        assert_eq!(stirs(&cx, SCOUT), BLINKS, "touch {touch}");
+        assert_eq!(stirs(&cx, ATLAS), OWED_AN_ANSWER, "touch {touch}");
+
+        payments_answered(&mut shared.borrow_mut());
+        node.moved();
+        cx.run_until_parked();
+        assert_eq!(stirs(&cx, SCOUT), NODS_OFF, "touch {touch}");
+
+        let payments = |row: &&mut harness::ThreadRow| row.id == 7;
+        let mut net = shared.borrow_mut();
+        let row = net.threads.iter_mut().find(payments);
+        row.expect("the payments conversation").asking = Asking::Running;
+        drop(net);
+        node.moved();
+        cx.run_until_parked();
+        assert_eq!(stirs(&cx, SCOUT), STARTS, "touch {touch}");
+    }
+}
+
+#[test]
+fn only_the_first_few_of_a_long_list_doze_as_it_opens_and_the_rest_are_drawn_asleep() {
+    let mut net = Net::default();
+    net.setups.clear();
+    for agent in 101..=112 {
+        let name = format!("Agent {agent}");
+        net.accounts.push(super::agent(agent, &name, EDDY, true));
+        let window = Window::Tokens(200_000);
+        net.setups.push(setup(agent, &name, EDDY, window));
+        let mut row = thread(1000 + agent, agent, EDDY, "chat/general");
+        row.asking = Asking::Idle;
+        net.threads.push(row);
+        net.topics.push((1000 + agent, name));
+    }
+    let (cx, _) = seated(net, EDDY);
+    let looks: Vec<usize> = (101..=112).map(|agent| stirs(&cx, agent).0).collect();
+    let (dozes, sleeps) = looks.split_at(10);
+    assert_eq!((dozes, sleeps), ([2; 10].as_slice(), [1; 2].as_slice()));
+}
+
+#[test]
+fn an_asks_steps_stand_while_it_is_worked_on_and_fold_into_a_line_that_opens_them() {
+    let (mut cx, shared) = seated_wearing(working(), EDDY, by_asks);
+    let node = cx.host().stand::<harness::Harness>();
+    cx.simulate_click("agent-12");
+    cx.run_until_parked();
+    in_order(&cx, &["Working now", "Forge log", "thinking"]);
+    payments_answered(&mut shared.borrow_mut());
+    node.moved();
+    cx.run_until_parked();
+    in_order(
+        &cx,
+        &[
+            "Finished 1 step in 1 minute",
+            "The timeout was cut to 0.8 seconds.",
+        ],
+    );
+    assert!(!cx.has_text("Forge log"), "{:?}", cx.texts());
+    cx.simulate_click("entry-7-1");
+    cx.run_until_parked();
+    in_order(&cx, &["Finished 1 step in 1 minute", "Forge log"]);
+}
+
+#[test]
+fn an_agents_day_stands_as_its_reader_drags_the_hand_back_and_as_now_when_it_is_let_go_there() {
+    let mut net = working();
+    let hour = crate::tokens::HOUR;
+    let moved_earlier = |conversation, hours: u64| harness::UsageRecord {
+        time: LAST_TIME - hours * hour,
+        ..spent_in(SCOUT, conversation)
+    };
+    net.usage.push(moved_earlier(REMINDERS, 12));
+    net.threads.push(at_a_task(REMINDERS, SCOUT));
+    let mut cx = dressed(net, by_work);
+    cx.simulate_click("agent-12");
+    cx.run_until_parked();
+    in_order(&cx, &["Last 24 hours", "Now", "Working now"]);
+    cx.simulate_bounds("day-track-sensor", (0., 0.), (240., 26.));
+    cx.simulate_drag("day-hand", -60., 0.);
+    cx.run_until_parked();
+    assert!(cx.has_text("Remind whoever pays late"), "{:?}", cx.texts());
+    assert!(!cx.has_text("Working now"), "{:?}", cx.texts());
+    assert!(!cx.has_text("Send invoices on the first of the month"));
+    cx.simulate_drag("day-hand", -120., 0.);
+    cx.run_until_parked();
+    assert!(cx.has_text("Nothing yet by then"), "{:?}", cx.texts());
+    cx.simulate_drag("day-hand", 240., 0.);
+    cx.run_until_parked();
+    in_order(&cx, &["Now", "Working now"]);
+}
+
+#[test]
+fn the_hand_steps_from_one_whole_hour_to_the_next_and_never_past_now() {
+    const HOUR: u64 = crate::tokens::HOUR;
+    let mut cx = dressed(working(), by_work);
+    cx.simulate_click("agent-12");
+    cx.run_until_parked();
+    let by = |time| format!("By {}", design::clock(time));
+    let under_way = NOW / HOUR * HOUR;
+    cx.simulate_focus("day-hand");
+    for back in 0..3 {
+        cx.simulate_key_down("day-hand", "left");
+        cx.run_until_parked();
+        let hour = by(under_way - back * HOUR);
+        assert!(cx.has_text(&hour), "{hour}: {:?}", cx.texts());
+    }
+    for _ in 0..3 {
+        cx.simulate_key_down("day-hand", "right");
+        cx.run_until_parked();
+    }
+    in_order(&cx, &["Now", "Working now"]);
+    cx.simulate_bounds("day-track-sensor", (0., 0.), (240., 26.));
+    cx.simulate_drag("day-hand", -1., 0.);
+    cx.run_until_parked();
+    let day = NOW - (under_way - 23 * HOUR);
+    let a_little_ago = by(NOW - day / 240);
+    assert!(
+        cx.has_text(&a_little_ago),
+        "{a_little_ago}: {:?}",
+        cx.texts()
+    );
 }

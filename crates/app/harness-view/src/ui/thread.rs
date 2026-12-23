@@ -9,11 +9,12 @@ use super::{
     thread_gone, timeline, toggler, waiting,
 };
 use crate::read::{Roster, Transcript};
+use crate::waits::armed_words;
 use crate::words::{
-    armed_words, closes, context_short, context_words, conversation_label, first_line, held_author,
-    mentions, open_label, opened_words, quoted, status, usage_words, waiting_words,
+    closes, context_short, context_words, conversation_label, first_line, held_author, mentions,
+    opened_words, quoted, status, usage_words, waiting_words,
 };
-use crate::{Agents, Arm, links};
+use crate::{Agents, Arm};
 
 pub(super) fn render(
     view: &Agents,
@@ -87,7 +88,8 @@ fn thread(
         .setup
         .as_ref()
         .is_some_and(|setup| setup.current == Some(id));
-    let opened = links::place_link(&view.chain, &row.place);
+    let opening = shown.opening.as_ref();
+    let opened = opening.and_then(|opening| opening.offered(&view.chain));
     let arm = cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| {
         view.arming = Some(Arm::Close(id));
         cx.notify();
@@ -141,10 +143,10 @@ fn thread(
                 .flex_wrap()
                 .items_center()
                 .gap(space::SM)
-                .children(opened.map(|(program, link)| {
+                .children(opened.map(|(label, link)| {
                     design::button(
                         "thread-open",
-                        open_label(&program),
+                        label,
                         ladder,
                         theme,
                         move |_, _, cx: &mut App| cx.host().open_link(&link),
@@ -275,7 +277,8 @@ fn strip(
                 .when(lost, |words| words.text_color(theme.warning))
         }))
         .children(
-            armed_words(shown).map(|words| caption(words, theme).id("thread-armed").pb(space::XS)),
+            armed_words(shown, view.roster.ready(), &view.waits)
+                .map(|words| caption(words, theme).id("thread-armed").pb(space::XS)),
         )
         .when(usage_open, |strip| {
             strip.child(

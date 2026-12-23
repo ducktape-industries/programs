@@ -1,6 +1,6 @@
-//! What the view reads: a page of one status's tasks newest first or of those waiting on an account,
-//! each waiting one with its wait, how many tasks each status holds, and of an opened task its links
-//! with their kinds, its participants, its steps newest first, its own row, its stages and its brief.
+//! What the view reads: a page of one status's tasks, each with who takes part, or of those waiting
+//! on an account, a waiting one with its wait; how many tasks each status holds; and of an opened
+//! task its links and their kinds, participants, steps newest first, row, stages and brief.
 use std::collections::HashMap;
 
 use view::prelude::*;
@@ -52,7 +52,7 @@ impl From<::task_contract::Wait> for Wait {
     }
 }
 
-fn row(task: TaskRow, wait: Option<Wait>) -> Row {
+fn row(task: TaskRow, wait: Option<Wait>, people: Vec<u64>) -> Row {
     Row {
         id: task.id,
         title: task.title,
@@ -62,7 +62,7 @@ fn row(task: TaskRow, wait: Option<Wait>) -> Row {
         opened: task.created.time,
         finished: task.finished.map(|stamp| stamp.time),
         updated: task.updated.time,
-        updated_by: task.updated.by,
+        people,
         wait,
     }
 }
@@ -83,13 +83,30 @@ async fn waits(host: &Host, tasks: &[TaskRow]) -> Result<HashMap<u32, Wait>, Err
     Ok(held.map(|(task, wait)| (task, wait.into())).collect())
 }
 
-async fn rows(host: &Host, tasks: Vec<TaskRow>) -> Result<Vec<Row>, Error> {
-    let mut waits = waits(host, &tasks).await?;
-    let waited = |task: TaskRow| {
+async fn people(host: &Host, tasks: &[TaskRow]) -> Result<HashMap<u32, Vec<u64>>, Error> {
+    let listed: Vec<u32> = tasks.iter().map(|task| task.id).collect();
+    if listed.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let every = host.query_all(|cursor| ::task_contract::ask::ParticipantsOf {
+        tasks: listed.clone(),
+        each: crate::faces::READ,
+        page: after(cursor),
+    });
+    Ok(every.await?.into_iter().collect())
+}
+
+fn rows(
+    tasks: Vec<TaskRow>,
+    mut waits: HashMap<u32, Wait>,
+    mut people: HashMap<u32, Vec<u64>>,
+) -> Vec<Row> {
+    let whole = |task: TaskRow| {
         let wait = waits.remove(&task.id);
-        row(task, wait)
+        let people = people.remove(&task.id).unwrap_or_default();
+        row(task, wait, people)
     };
-    Ok(tasks.into_iter().map(waited).collect())
+    tasks.into_iter().map(whole).collect()
 }
 
 pub(crate) async fn yours_page(
@@ -103,7 +120,8 @@ pub(crate) async fn yours_page(
             page: after(cursor),
         })
         .await?;
-    Ok((rows(&host, found.items).await?, found.next))
+    let waits = waits(&host, &found.items).await?;
+    Ok((rows(found.items, waits, HashMap::new()), found.next))
 }
 
 pub(crate) async fn status_page(
@@ -117,7 +135,8 @@ pub(crate) async fn status_page(
             page: after(cursor),
         })
         .await?;
-    Ok((rows(&host, found.items).await?, found.next))
+    let (waits, people) = futures::join!(waits(&host, &found.items), people(&host, &found.items));
+    Ok((rows(found.items, waits?, people?), found.next))
 }
 
 pub(crate) async fn read_counts(host: Host) -> Result<Vec<(Word, u64)>, Error> {

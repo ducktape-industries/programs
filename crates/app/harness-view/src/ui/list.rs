@@ -1,14 +1,14 @@
 //! The agents: the reader's, the rest of the network's, then the revoked in a closed fold, each a
-//! row that says what it is doing now, who manages it and when it last moved; docked beside a wide
-//! window's side pane, each row its name, state, topic and last move, the chosen one marked.
+//! row that says what it is doing now, who manages it, how much it worked lately and when it last
+//! moved; docked beside a side pane without its manager and counts, the chosen one marked.
 use view::design::Ladder;
 use view::design::{space, text};
-use view::faces::Wearer;
 use view::prelude::*;
 use view::{FontWeight, Stateful};
 
 use super::{Groups, REVOKED, caption, fold, groups, opened, state_badge, waiting};
-use crate::read::{Card, Roster};
+use crate::lately::Listed;
+use crate::read::Roster;
 use crate::words::{agent_sentence_topic, ago, last_moved};
 use crate::{Agents, Screen, agent_state};
 
@@ -20,7 +20,7 @@ enum Layout {
     Docked(Option<u64>),
 }
 
-const AVATAR: f32 = 32.;
+const FACE: Pixels = px(36.);
 
 pub(super) fn render(
     view: &Agents,
@@ -96,22 +96,23 @@ fn rows(
         others,
         revoked,
     } = groups(roster, view.me);
+    let standing = mine.len() + others.len();
     let mut list = div().flex().flex_col().gap(space::BLOCK);
     if !mine.is_empty() {
         list = list.child(
-            group("agents-mine", "My agents", mine.len(), theme).children(mine.iter().map(
-                |card| {
+            group("agents-mine", "My agents", mine.len(), theme).children(
+                mine.iter().enumerate().map(|(place, card)| {
                     row(
+                        view,
                         layout,
-                        card,
-                        view.faces.of(card.setup.agent, cx),
+                        view.listed(card, place, FACE, roster, theme, cx),
                         roster,
                         cx,
                         theme,
                         ladder,
                     )
-                },
-            )),
+                }),
+            ),
         );
     }
     if !others.is_empty() {
@@ -120,11 +121,11 @@ fn rows(
             false => "Other agents",
         };
         list = list.child(group("agents-others", label, others.len(), theme).children(
-            others.iter().map(|card| {
+            others.iter().zip(mine.len()..).map(|(card, place)| {
                 row(
+                    view,
                     layout,
-                    card,
-                    view.faces.of(card.setup.agent, cx),
+                    view.listed(card, place, FACE, roster, theme, cx),
                     roster,
                     cx,
                     theme,
@@ -150,11 +151,11 @@ fn rows(
             .border_color(theme.border);
         let mut group = div().flex().flex_col().child(head);
         if open {
-            group = group.children(revoked.iter().map(|card| {
+            group = group.children(revoked.iter().zip(standing..).map(|(card, place)| {
                 row(
+                    view,
                     layout,
-                    card,
-                    view.faces.of(card.setup.agent, cx),
+                    view.listed(card, place, FACE, roster, theme, cx),
                     roster,
                     cx,
                     theme,
@@ -212,14 +213,19 @@ pub(super) fn pressable(id: impl Into<ElementId>, theme: &Theme) -> Stateful<vie
         .focusable()
 }
 
-fn who(name: String, wearer: Wearer, below: String, theme: &Theme) -> impl IntoElement + use<> {
+fn who(
+    name: String,
+    face: Stateful<view::Div>,
+    below: String,
+    theme: &Theme,
+) -> impl IntoElement + use<> {
     div()
         .flex()
         .flex_none()
         .items_center()
         .gap(space::LG)
         .w(px(220.))
-        .child(design::face(wearer, px(AVATAR), theme))
+        .child(face)
         .child(
             div()
                 .min_w_0()
@@ -231,14 +237,15 @@ fn who(name: String, wearer: Wearer, below: String, theme: &Theme) -> impl IntoE
 }
 
 fn docked_row(
-    card: &Card,
-    wearer: Wearer,
+    view: &Agents,
+    listed: Listed<'_>,
     roster: &Roster,
     chosen: bool,
     cx: &mut Context<Agents>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
+    let Listed { card, face, lately } = listed;
     let agent = card.setup.agent;
     let moved = last_moved(card).map(|time| ago(roster.now, time));
     let goes = match chosen {
@@ -266,7 +273,7 @@ fn docked_row(
         .aria_toggled(chosen.into())
         .when(chosen, |row| row.bg(theme.surface_raised))
         .on_click(cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| view.go(goes, cx)))
-        .child(design::face(wearer, px(AVATAR), theme))
+        .child(face)
         .child(
             div()
                 .flex_1()
@@ -274,16 +281,17 @@ fn docked_row(
                 .flex()
                 .flex_col()
                 .child(named)
-                .child(caption(agent_sentence_topic(card, roster), theme).truncate()),
+                .child(caption(agent_sentence_topic(card, roster, &view.waits), theme).truncate()),
         )
+        .children(lately)
         .child(caption(moved.unwrap_or_default(), theme).flex_none())
         .into_any_element()
 }
 
 fn row(
+    view: &Agents,
     layout: Layout,
-    card: &Card,
-    wearer: Wearer,
+    listed: Listed<'_>,
     roster: &Roster,
     cx: &mut Context<Agents>,
     theme: &Theme,
@@ -292,10 +300,11 @@ fn row(
     let me = match layout {
         Layout::Wide(me) => me,
         Layout::Docked(chosen) => {
-            let chosen = chosen == Some(card.setup.agent);
-            return docked_row(card, wearer, roster, chosen, cx, theme, ladder);
+            let chosen = chosen == Some(listed.card.setup.agent);
+            return docked_row(view, listed, roster, chosen, cx, theme, ladder);
         }
     };
+    let Listed { card, face, lately } = listed;
     let agent = card.setup.agent;
     let (open, closed) = (card.open, card.closed);
     let counts = match closed {
@@ -316,7 +325,7 @@ fn row(
                 view.go(Screen::Agent(agent), cx)
             }),
         )
-        .child(who(card.name.clone(), wearer, below, theme))
+        .child(who(card.name.clone(), face, below, theme))
         .child(
             div()
                 .flex_1()
@@ -331,7 +340,7 @@ fn row(
                     ladder,
                 ))
                 .child(
-                    caption(agent_sentence_topic(card, roster), theme)
+                    caption(agent_sentence_topic(card, roster, &view.waits), theme)
                         .min_w_0()
                         .truncate(),
                 ),
@@ -348,6 +357,7 @@ fn row(
                 }),
         )
         .child(caption(counts, theme).flex_none().w(px(130.)))
+        .children(lately)
         .child(
             caption(moved.unwrap_or_default(), theme)
                 .flex_none()

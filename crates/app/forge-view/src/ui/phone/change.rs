@@ -1,7 +1,7 @@
 //! A change (Expo `app/(tabs)/forge/[repo]/changes/[n]/index.tsx`, boards
 //! 68, 69; its tab bodies in `src/forge/change.tsx`): `<title> · #n` over
 //! its repository and endpoints, Actions behind ⋮ (Edit, Close, Copy link);
-//! its state and who wants what; Conversation · Commits · Files ·
+//! its state and who wants what; its turn in the merge line; Conversation · Commits · Files ·
 //! Details. The conversation ends in the Merge / review bar and the
 //! reply box.
 //!
@@ -24,6 +24,7 @@ use crate::markdown;
 use crate::select::{ChangeEvent, Standings};
 use crate::state::{ChangeTab, Sheet, change_key, verdict_label};
 use crate::ui::components::check_mark;
+use crate::ui::{counts, segments};
 use crate::words::{self, path_text};
 use ::markdown::phone as document;
 use forge_contract::{
@@ -317,6 +318,7 @@ fn timeline(
         .flex()
         .flex_col()
         .pb(design::space::BLOCK)
+        .children(crate::ui::line::render(forge, ladder, theme, cx))
         .children(body)
         .children(checks(forge, ladder, theme, cx))
         .children(events(forge, change, cx, ladder, theme))
@@ -817,22 +819,29 @@ fn files_head(
 ) -> Div {
     let (added, deleted) = crate::select::totals(files);
     let all = cx.listener(|forge, _: &ClickEvent, _, cx| forge.open_all_files(cx));
-    let said = words::files_changed(total, added, deleted);
+    let said = div()
+        .id(id("forge-files-title"))
+        .flex_none()
+        .font_family(design::fonts::FAMILY_MONO)
+        .text_type(ladder.secondary)
+        .text_color(theme.muted)
+        .child(design::plural(total, "file", "files"));
+    let changed = (added, deleted);
     div()
         .flex()
         .items_center()
         .gap(design::space::SM)
         .px(design::space::BLOCK)
         .py(design::space::MD)
-        .child(
-            div()
-                .flex_1()
-                .min_w(px(0.))
-                .font_family(design::fonts::FAMILY_MONO)
-                .text_type(ladder.secondary)
-                .text_color(theme.muted)
-                .child(said),
-        )
+        .child(said)
+        .child(counts::delta(
+            "forge-files",
+            changed,
+            ladder.secondary,
+            Some(0),
+            theme,
+        ))
+        .child(counts::share("forge-files-share", changed, theme))
         .child(design::button(id("forge-all-files"), words::ALL_FILES, ladder, theme, all).small())
 }
 
@@ -850,7 +859,8 @@ fn file_list(
     let rows = files
         .iter()
         .zip(&paths)
-        .map(|(file, path)| file_row(file, path, forge, cx, ladder, theme))
+        .zip(0..)
+        .map(|(shown, index)| file_row(shown, index, forge, cx, ladder, theme))
         .collect();
     parts::rows_list(
         "forge-files-list",
@@ -866,8 +876,8 @@ fn file_list(
 /// A file (`Files` row): its path in the data face (muted once read),
 /// `<state> · +a −d` (or `· binary`), and the tick.
 fn file_row(
-    file: &FileDiff,
-    path: &[u8],
+    (file, path): (&FileDiff, &Vec<u8>),
+    index: usize,
     forge: &Forge,
     cx: &mut Context<Forge>,
     ladder: &Ladder,
@@ -883,13 +893,19 @@ fn file_row(
     let facts = match (binary, counted) {
         (true, _) => parts::caption(format!("{state} · binary"), ladder, theme),
         (false, true) => {
-            let delta = parts::delta(
-                &format!("{state} · "),
-                file.additions,
-                file.deletions,
+            let delta = counts::delta(
+                &format!("forge-file-{shown}"),
+                (file.additions, file.deletions),
+                ladder.caption,
+                counts::turn(index, false),
                 theme,
             );
-            parts::caption(delta, ladder, theme)
+            div()
+                .flex()
+                .items_center()
+                .gap(design::space::XS)
+                .child(parts::caption(format!("{state} ·"), ladder, theme))
+                .child(delta)
         }
         (false, false) => parts::caption(state, ladder, theme),
     };
@@ -1311,6 +1327,14 @@ fn checks(
                 drawn.extend(unsaid.then(|| said("none", words::NO_CHECKS.to_owned())));
             }
             Stage::Ready(Reply::Statuses { page, .. }) => {
+                let segments =
+                    segments::render(forge, &group.commit, &page.items, ladder, theme, cx);
+                let segments = segments
+                    .px(design::space::BLOCK)
+                    .py(design::space::LG)
+                    .border_b_1()
+                    .border_color(theme.border);
+                drawn.push(segments.into_any_element());
                 drawn.extend(page.items.iter().map(|status| {
                     let reporter = forge.principal_name(&status.reporter);
                     let row_id = format!("forge-check-{key}-{reporter}-{}", status.context);

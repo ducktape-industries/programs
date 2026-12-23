@@ -23,7 +23,7 @@ pub(crate) fn posting(tool: &str, input: &str) -> Option<(crate::Place, String)>
 pub(crate) fn posts(tool: &str) -> bool {
     tool == <chat::Post as Tool>::NAME
 }
-pub(crate) use chat::{Destination, destination};
+pub(crate) use chat::{Destination, destination, message_id};
 
 use ::program::{
     BlobId, Error, ExecCtx, Principal, ProgramId, QueryCtx, invalid, unexpected_reply,
@@ -34,8 +34,8 @@ use identity_contract::AccountNumber;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
-use crate::ToolInfo;
 use crate::codec::unquoted;
+use crate::{ToolInfo, ToolKind};
 use store::PageRequest;
 
 pub(crate) struct Seat<'a> {
@@ -110,6 +110,10 @@ pub(crate) trait Tool {
     const DOING: &'static str = Self::NAME;
     const DESCRIPTION: &'static str;
     const WRITES: bool = false;
+    const KIND: Option<ToolKind> = match Self::WRITES {
+        true => Some(ToolKind::Writes),
+        false => Some(ToolKind::Looks),
+    };
     const READS_FORMING_INPUT: bool = false;
     const ANSWER: Answer = Answer::Result;
     type Args: DeserializeOwned;
@@ -152,6 +156,7 @@ pub(crate) struct Entry {
     pub doing: &'static str,
     pub description: &'static str,
     pub writes: bool,
+    pub kind: Option<ToolKind>,
     pub reads_forming_input: bool,
     pub answer: Answer,
     pub schema: fn() -> Value,
@@ -192,6 +197,7 @@ const fn entry<T: Tool>() -> Entry {
         doing: T::DOING,
         description: T::DESCRIPTION,
         writes: T::WRITES,
+        kind: T::KIND,
         reads_forming_input: T::READS_FORMING_INPUT,
         answer: T::ANSWER,
         schema: T::schema,
@@ -209,6 +215,7 @@ const fn read_entry<T: ReadTool>() -> Entry {
         doing: T::DOING,
         description: T::DESCRIPTION,
         writes: false,
+        kind: Some(ToolKind::Looks),
         reads_forming_input: false,
         answer: Answer::Result,
         schema: T::schema,
@@ -360,6 +367,13 @@ impl Resolved {
         match self {
             Resolved::Native(entry) => entry.doing,
             Resolved::File(file) => &file.doing,
+        }
+    }
+
+    pub fn kind(&self) -> Option<ToolKind> {
+        match self {
+            Resolved::Native(entry) => entry.kind,
+            Resolved::File(file) => file.kind(),
         }
     }
 }

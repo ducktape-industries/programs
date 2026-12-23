@@ -63,6 +63,8 @@ pub struct Conversation {
     pub(crate) statuses: crate::statuses::Statuses,
     #[serde(skip)]
     pub(crate) faces: Faces,
+    #[serde(skip)]
+    pub(crate) stirred: view::design::Moves<(Pane, u64), (bool, String)>,
     pub(crate) room: Option<Room>,
     #[serde(skip)]
     pub(crate) away: Option<crate::away::Away>,
@@ -311,6 +313,7 @@ pub(crate) struct RowStamps {
     pub(crate) in_channel: Option<u64>,
     pub(crate) opened: Option<u64>,
     pub(crate) filter: Option<u64>,
+    pub(crate) forming: Option<u64>,
 }
 
 pub struct Folded {
@@ -323,6 +326,7 @@ pub struct Folded {
     pub(crate) rooms: crate::links::Rooms,
     pub(crate) stored: conversations_contract::view::Stored,
     pub(crate) facts: Option<crate::origins::Facts>,
+    pub(crate) origin_titles: crate::origins::PlaceTitles,
     pub(crate) boundary: Option<u64>,
     pub(crate) restarts: Vec<u64>,
     pub(crate) zone: u64,
@@ -356,6 +360,10 @@ pub struct Room {
     pub(crate) working: Reread<crate::working::Work>,
     #[serde(skip)]
     pub(crate) turns: working_view::Turns,
+    #[serde(skip)]
+    pub(crate) writers: BTreeMap<u64, u64>,
+    #[serde(skip)]
+    pub(crate) forming: Reread<Stamped<Vec<crate::forming::Forming>>>,
     #[serde(skip)]
     pub(crate) working_limit: Option<u64>,
     #[serde(skip)]

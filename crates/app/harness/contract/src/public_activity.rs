@@ -78,3 +78,42 @@ impl From<Working> for Mark {
         }
     }
 }
+
+abi::words! {
+    /// What kind of act a tool's call is, read off what the tool sends.
+    pub enum ToolKind {
+        /// It only reads.
+        Looks = 0,
+        /// It changes something.
+        Writes = 1,
+        /// It runs work on a computer.
+        Runs = 2,
+    }
+}
+
+/// One conversation's current turn, as `TurnsNow` answers it.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct TurnNow {
+    pub conversation: u64,
+    pub tools: u64,
+    pub latest: String,
+    pub kind: Option<ToolKind>,
+}
+
+/// How much a reader holds of the post a conversation is writing.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct DraftHeld {
+    pub conversation: u64,
+    pub message: Option<String>,
+    pub bytes: u64,
+}
+
+/// The post a conversation is writing: its text from byte `from` on, and the message it will be.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Draft {
+    pub conversation: u64,
+    pub place: Place,
+    pub message: String,
+    pub from: u64,
+    pub text: String,
+}

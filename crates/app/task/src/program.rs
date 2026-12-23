@@ -15,8 +15,9 @@ use crate::heard::{announced, hear, subscribe};
 use crate::rules::{
     Opening, assign, await_on, brief, candidates, counts, file_by_status, finished, first_number,
     hand, involved, kinded_links, kinded_links_of, link, link_kinds, link_stamps, links,
-    newest_in_status, newest_steps, note, number_from, numbered, open, participants, retitle,
-    river, set_brief, set_link_kind, set_now, set_status, steps, task, tasks, unlink,
+    newest_in_status, newest_steps, note, number_from, numbered, open, participants,
+    participants_of, retitle, river, set_brief, set_link_kind, set_now, set_status, steps, task,
+    tasks, unlink,
 };
 use crate::stages::{reach_stage, set_stages, way};
 use crate::{Op, PROGRAM, Query, Reply};
@@ -137,6 +138,9 @@ impl Program for Task {
                 Reply::LinkProgress(::store::progress::answer(ctx, ask, |path| {
                     crate::kept::link_progress(ctx, path)
                 })?)
+            }
+            Query::ParticipantsOf { tasks, each, page } => {
+                Reply::AccountsOf(participants_of(ctx, &tasks, each, &page)?)
             }
         };
         crate::kept::reply_shown(ctx, reply)

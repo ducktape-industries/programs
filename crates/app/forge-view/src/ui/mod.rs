@@ -8,13 +8,16 @@ pub(crate) mod code;
 pub(crate) mod commits;
 pub(crate) mod components;
 pub(crate) mod conversation;
+pub(crate) mod counts;
 pub(crate) mod diff;
 pub(crate) mod dock;
 pub(crate) mod editor;
+pub(crate) mod line;
 pub(crate) mod phone;
 pub(crate) mod readme;
 pub(crate) mod refs;
 pub(crate) mod repos;
+pub(crate) mod segments;
 pub(crate) mod settings;
 
 use view::Rems;

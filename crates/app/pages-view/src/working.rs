@@ -1,5 +1,5 @@
 //! Who works for each block (harness MarksInParts), each agent's mark under its block saying
-//! what its turn is doing (WorkingTurns).
+//! what its turn is doing (TurnsNow).
 use std::collections::BTreeMap;
 
 use harness_contract::{Mark, PageRequest, Place};
@@ -25,7 +25,7 @@ impl Pages {
         );
     }
 
-    fn follow_turns(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn follow_turns(&mut self, cx: &mut Context<Self>) {
         let working: Vec<u64> = (self.working.ready().into_iter().flatten())
             .map(|work| work.conversation)
             .collect();
@@ -38,7 +38,7 @@ impl Pages {
             .collect()
     }
 
-    pub(crate) fn working_marks(&self) -> BTreeMap<BlockId, Vec<Shown>> {
+    pub(crate) fn working_marks(&self, cx: &App) -> BTreeMap<BlockId, Vec<Shown>> {
         let works = self.working.ready().map_or(&[][..], Vec::as_slice);
         let mut marks: BTreeMap<BlockId, Vec<Shown>> = BTreeMap::new();
         for work in works {
@@ -48,11 +48,8 @@ impl Pages {
             let name = self
                 .roster
                 .member(&conversations_contract::Principal::Account(work.agent));
-            marks.entry(block).or_default().push(Shown::of(
-                work,
-                self.turns.of(work.conversation),
-                name,
-            ));
+            let shown = Shown::of(work, &self.turns, name, cx);
+            marks.entry(block).or_default().push(shown);
         }
         marks
     }

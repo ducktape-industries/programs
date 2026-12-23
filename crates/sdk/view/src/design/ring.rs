@@ -1,12 +1,12 @@
-//! A share done, or a step that ends, drawn as a ring that sweeps to its new end and closes into a
-//! check. The host turns a node and never bends one, so each half of the ring is an arc behind a box
-//! over that half, turned in from where the share stood.
-use super::{CHANGE, icon, of_px};
-use crate::motion::{Leg, Motion, Pose};
+//! A share drawn as a ring that sweeps to its new end, and the shares of a whole around one. The host
+//! turns a node and never bends one, so each half of a ring is an arc behind a box over that half,
+//! turned in from where the share stood.
+use super::curve::stretch;
+use super::{CHANGE, comes_from, fades_from, icon, of_px, pops_in};
+use crate::motion::{Motion, Pose};
 use crate::prelude::*;
 use crate::wire::{self, Curve, Timing};
 use crate::{Canvas, Div, Stateful};
-use gpui::StyleRefinement;
 use std::f32::consts::{FRAC_PI_2, TAU};
 
 const SWEEP_MS: f32 = 360.;
@@ -18,31 +18,29 @@ const EVEN: [f32; 4] = [0.2, 0.0, 0.0, 1.0];
 const SETS_OFF: [f32; 4] = [0.4, 0.0, 1.0, 1.0];
 const ARRIVES: [f32; 4] = [0.0, 0.0, 0.2, 1.0];
 
-const POPS: Timing = Timing {
-    duration_ms: 420,
-    delay_ms: SWEEP_MS as u32,
-    curve: Curve {
-        bezier: None,
-        spring_damping: Some(0.55),
-        steps: None,
-    },
-};
-
 /// The part of a ring from one share of its turn to another, clockwise from the top.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) struct Arc {
-    pub(super) from: f32,
-    pub(super) to: f32,
+pub struct Arc {
+    pub from: f32,
+    pub to: f32,
 }
 
 /// How a ring is drawn: its side and its line's width in pixels.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) struct Ring {
-    pub(super) side: f32,
-    pub(super) width: f32,
+pub struct Ring {
+    pub side: f32,
+    pub width: f32,
 }
 
-pub(super) fn arc(of: Arc, ring: Ring, tone: Hsla) -> Canvas {
+pub fn arc(of: Arc, ring: Ring, tone: Hsla) -> Canvas {
+    line(of, ring, tone, Vec::new())
+}
+
+pub(super) fn dashed(ring: Ring, tone: Hsla, dash: Vec<f32>) -> Canvas {
+    line(Arc { from: 0., to: 1. }, ring, tone, dash)
+}
+
+fn line(of: Arc, ring: Ring, tone: Hsla, dash: Vec<f32>) -> Canvas {
     let middle = ring.side / 2.;
     let radius = middle - ring.width / 2.;
     let angle = |share: f32| share * TAU - FRAC_PI_2;
@@ -71,11 +69,24 @@ pub(super) fn arc(of: Arc, ring: Ring, tone: Hsla) -> Canvas {
                 width: ring.width,
                 cap: wire::CanvasLineCap::Butt,
                 join: wire::CanvasLineJoin::Round,
-                dash: Vec::new(),
+                dash,
                 dash_offset: 0,
             }),
         }])
 }
+
+const GAP: f32 = 0.004;
+const GOES_ROUND: [f32; 4] = [0.3, 0.0, 0.1, 1.0];
+
+pub const ROUND: Timing = Timing {
+    duration_ms: 900,
+    delay_ms: 0,
+    curve: Curve {
+        bezier: Some(GOES_ROUND),
+        spring_damping: None,
+        steps: None,
+    },
+};
 
 #[derive(Clone, Copy)]
 struct Half {
@@ -172,27 +183,105 @@ impl Half {
     }
 }
 
-fn turned_from(turns: f32, timing: Timing) -> Motion {
-    Motion {
-        enter: Some(Leg {
-            pose: Pose {
-                rotate_turns: Some(turns),
-                ..Default::default()
-            },
-            timing,
-            alternate: false,
-        }),
-        ..Default::default()
+impl Half {
+    fn shows(
+        self,
+        place: usize,
+        share: Arc,
+        ring: Ring,
+        tone: Hsla,
+        timing: Option<&Timing>,
+    ) -> Option<Stateful<Div>> {
+        let gap = GAP.min((share.to - share.from) / 4.);
+        let shown = Arc {
+            from: self.holds(share.from + gap),
+            to: self.holds(share.to - gap),
+        };
+        if shown.to <= shown.from {
+            return None;
+        }
+        let drawn = div().id(("share", place)).absolute().inset_0();
+        let whole = arc(shown, ring, tone);
+        let Some(timing) = timing else {
+            return Some(drawn.child(whole));
+        };
+        let goes = stretch(timing, GOES_ROUND, shown.from, shown.to);
+        let comes = Timing {
+            duration_ms: 1,
+            delay_ms: goes.delay_ms,
+            ..CHANGE
+        };
+        let turns = div()
+            .id("turns")
+            .absolute()
+            .inset_0()
+            .motion(turned_from(shown.from - shown.to, goes))
+            .child(whole);
+        Some(drawn.motion(fades_from(0., comes)).child(turns))
     }
 }
 
-pub(super) fn swept(
-    share: f32,
-    was: Option<f32>,
-    ring: Ring,
-    tone: Hsla,
-    ground: Hsla,
+pub fn shares(
+    shares: &[(f32, Hsla)],
+    side: f32,
+    width: f32,
+    timing: Option<Timing>,
 ) -> Stateful<Div> {
+    let ring = Ring { side, width };
+    let whole = shares.iter().map(|(share, _)| share).sum::<f32>();
+    let whole = whole.max(f32::EPSILON);
+    let mut ends = 0.;
+    let placed: Vec<(usize, Arc, Hsla)> = shares
+        .iter()
+        .enumerate()
+        .map(|(place, (share, tone))| {
+            let from = ends;
+            ends += share / whole;
+            (place, Arc { from, to: ends }, *tone)
+        })
+        .collect();
+    let half = px(side / 2.);
+    let halves = [RIGHT, LEFT].map(|of| {
+        let (over, back) = match of.begins == 0. {
+            true => (half, -half),
+            false => (px(0.), px(0.)),
+        };
+        let shown = placed.iter().rev().filter_map(|(place, share, tone)| {
+            of.shows(*place, *share, ring, *tone, timing.as_ref())
+        });
+        let face = div()
+            .absolute()
+            .top_0()
+            .left(back)
+            .size(px(side))
+            .children(shown);
+        div()
+            .id(of.key)
+            .absolute()
+            .top_0()
+            .left(over)
+            .w(half)
+            .h_full()
+            .overflow_hidden()
+            .child(face)
+    });
+    div()
+        .id("shares")
+        .relative()
+        .flex_none()
+        .size(px(side))
+        .children(halves)
+}
+
+fn turned_from(turns: f32, timing: Timing) -> Motion {
+    let pose = Pose {
+        rotate_turns: Some(turns),
+        ..Default::default()
+    };
+    comes_from(pose, timing)
+}
+
+pub fn swept(share: f32, was: Option<f32>, ring: Ring, tone: Hsla, ground: Hsla) -> Stateful<Div> {
     let was = was.unwrap_or(share);
     let whole = Arc { from: 0., to: 1. };
     div()
@@ -205,49 +294,24 @@ pub(super) fn swept(
         .child(LEFT.drawn(share, was, ring, tone))
 }
 
-fn comes_after_the_sweep(pose: Pose, timing: Timing) -> Motion {
-    Motion {
-        enter: Some(Leg {
-            pose,
-            timing,
-            alternate: false,
-        }),
-        ..Default::default()
-    }
-}
-
-pub(super) fn closed_ring(ring: Ring, just_now: bool, theme: &Theme) -> Div {
+pub fn closed_ring(ring: Ring, just_now: bool, theme: &Theme) -> Div {
     let tone = theme.success;
-    let hidden = Pose {
-        style: Some(StyleRefinement {
-            opacity: Some(0.),
-            ..Default::default()
-        }),
-        ..Default::default()
-    };
-    let small = Pose {
-        scale: Some(0.),
-        ..Default::default()
-    };
     let fades = Timing {
         delay_ms: SWEEP_MS as u32,
         ..CHANGE
     };
     let whole = arc(Arc { from: 0., to: 1. }, ring, tone);
     let check = icon("check", of_px(px(ring.side * CHECK_SHARE))).text_color(tone);
-    let over = |id: &'static str, motion: Motion| {
+    let over = |id: &'static str, comes: Motion| {
         let over = div().id(id).absolute().inset_0();
-        match just_now {
-            true => over.motion(motion),
-            false => over,
-        }
+        over.when(just_now, |over| over.motion(comes))
     };
     div()
         .absolute()
         .inset_0()
-        .child(over("closed", comes_after_the_sweep(hidden, fades)).child(whole))
+        .child(over("closed", fades_from(0., fades)).child(whole))
         .child(
-            over("done", comes_after_the_sweep(small, POPS))
+            over("done", pops_in(SWEEP_MS as u32))
                 .flex()
                 .items_center()
                 .justify_center()

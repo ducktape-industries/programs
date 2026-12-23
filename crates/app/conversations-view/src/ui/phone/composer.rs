@@ -354,7 +354,7 @@ fn field_row(
     label: &str,
     (field, line): (Textarea, Option<Rems>),
     strip: Option<AnyElement>,
-    chips: Option<Div>,
+    chips: Option<Stateful<Div>>,
     tick: Option<Stateful<Div>>,
     attach: Option<AnyElement>,
     last: Last,
@@ -399,7 +399,7 @@ fn field_row(
             .min_h(ladder.control)
             .when_some(tallest, |field, tallest| field.max_h(tallest))
             .py(design::space::MD);
-        let files = chips.map(|chips| chips.px(design::space::LG).pb(design::space::MD));
+        let files = chips.map(|chips| chips.px(design::space::LG).pt(design::space::LG));
         let within = field_box(draft, key, label, border, theme)
             .flex_1()
             .min_w_0()
@@ -434,7 +434,7 @@ fn field_row(
                 .text_color(theme.muted),
         )
         .child(send);
-    let files = chips.map(|chips| chips.px(design::space::LG).pb(design::space::XS));
+    let files = chips.map(|chips| chips.px(design::space::LG).pt(design::space::LG));
     let card = field_box(draft, key, label, border, theme)
         .child(text_and_files(key, field, strip, files))
         .child(actions);

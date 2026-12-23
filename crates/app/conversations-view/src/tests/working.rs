@@ -1,7 +1,8 @@
 //! An agent's mark against the fake host: beside the message it answers, at the end when it
 //! answers none, saying what its turn is doing, and opening the agent's conversation when pressed.
 use super::*;
-use harness::{ActivityState, WorkingTurn};
+use abi::open::Open;
+use harness::{ActivityState, TurnNow};
 
 fn work(conversation: u64, root: Option<u64>, state: ActivityState) -> harness::Mark {
     harness::Mark {
@@ -29,7 +30,7 @@ fn answering(works: Vec<harness::Mark>) -> impl FnOnce(&mut TestAppContext) {
 
 fn answering_with(
     works: Vec<harness::Mark>,
-    turns: Vec<WorkingTurn>,
+    turns: Vec<TurnNow>,
 ) -> impl FnOnce(&mut TestAppContext) {
     move |cx| {
         cx.host()
@@ -39,12 +40,13 @@ fn answering_with(
                     items: works.clone(),
                     next: None,
                 })),
-                harness::Query::WorkingTurns { conversations } => Ok(harness::Reply::WorkingTurns(
+                harness::Query::TurnsNow { conversations } => Ok(harness::Reply::TurnsNow(
                     (turns.iter())
                         .filter(|turn| conversations.contains(&turn.conversation))
-                        .cloned()
+                        .map(Open::of)
                         .collect(),
                 )),
+                harness::Query::Drafts { .. } => Ok(harness::Reply::Drafts(Vec::new())),
                 harness::Query::PostDetails { .. } => Ok(harness::Reply::PostDetails(empty())),
                 _ => panic!("unexpected harness question"),
             });
@@ -106,10 +108,11 @@ fn one_conversation_working_here_and_held_in_a_thread_not_drawn_stands_twice_at_
 #[test]
 fn a_mark_running_a_tool_says_which_in_words_and_how_many_the_turn_used() {
     let running = work(43, Some(99), ActivityState::Tools);
-    let turns = vec![WorkingTurn {
+    let turns = vec![TurnNow {
         conversation: 43,
         tools: 2,
         latest: "naming the thread".into(),
+        kind: None,
     }];
     let (cx, _view, _) = opened_with(answering_with(vec![running.clone()], turns));
     assert!(cx.find(&at_end(&running)).is_some());
@@ -149,13 +152,79 @@ fn a_deleted_message_draws_no_mark_and_its_work_stands_once_at_the_end() {
     assert!(cx.find(&at_end(&writing)).is_some());
 }
 
+fn worn(cx: &TestAppContext, message: &str) -> Vec<u64> {
+    fn pictures(node: &view::wire::Node) -> Vec<u64> {
+        let own = match node {
+            view::wire::Node::Image { hash, .. } => Some(*hash),
+            _ => None,
+        };
+        let below = node.children().iter().flat_map(pictures);
+        own.into_iter().chain(below).collect()
+    }
+    pictures(cx.node(&format!("chat-message-{message}-avatar")))
+}
+
 #[test]
-fn a_turn_moving_while_an_agent_thinks_lowers_only_its_mark() {
+fn an_agents_newest_face_sleeps_until_it_is_called_and_again_once_its_work_is_over() {
+    for touch in [false, true] {
+        let talk = Talk::new();
+        *talk.rows.borrow_mut() = vec![
+            row(1, 8, "the first"),
+            row(2, 7, "a question"),
+            row(3, 8, "the answer"),
+            row(4, 7, "and one more"),
+        ];
+        let works = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let marks = works.clone();
+        let (mut cx, _view, _) = open_on(talk, move |cx| {
+            super::debug::with_agent(cx);
+            cx.host()
+                .handle::<Ask<harness::Harness>>(move |asked| match asked {
+                    harness::Query::Marks { .. } => {
+                        Ok(harness::Reply::Marks(harness::PageResponse {
+                            height: 1,
+                            items: marks.borrow().clone(),
+                            next: None,
+                        }))
+                    }
+                    harness::Query::TurnsNow { .. } => Ok(harness::Reply::TurnsNow(Vec::new())),
+                    harness::Query::Drafts { .. } => Ok(harness::Reply::Drafts(Vec::new())),
+                    harness::Query::PostDetails { .. } => Ok(harness::Reply::PostDetails(empty())),
+                    _ => panic!("unexpected harness question"),
+                });
+        });
+        cx.simulate_touch(touch);
+        cx.run_until_parked();
+        let node = cx.host().stand::<harness::Harness>();
+        let moves = |cx: &TestAppContext| {
+            ["startled", "blinks", "nods"].map(|part| cx.find(part).is_some())
+        };
+        let awake = worn(&cx, "m1");
+        assert_eq!(awake.len(), 1, "touch {touch}");
+        assert_ne!(worn(&cx, "m3"), awake, "asleep, touch {touch}");
+        assert_eq!(moves(&cx), [false; 3], "it slept already, touch {touch}");
+
+        *works.borrow_mut() = vec![work(41, Some(4), ActivityState::Preparing)];
+        node.moved();
+        cx.run_until_parked();
+        assert_eq!(moves(&cx), [true, true, false], "called, touch {touch}");
+        assert_eq!(worn(&cx, "m1"), awake, "touch {touch}");
+
+        works.borrow_mut().clear();
+        node.moved();
+        cx.run_until_parked();
+        assert_eq!(moves(&cx), [false, false, true], "done, touch {touch}");
+    }
+}
+
+#[test]
+fn a_turn_moving_lowers_only_its_mark_and_the_new_line_pushes_the_last_one_out() {
     let thinking = work(41, Some(2), ActivityState::Tools);
-    let turns = std::rc::Rc::new(std::cell::RefCell::new(vec![WorkingTurn {
+    let turns = std::rc::Rc::new(std::cell::RefCell::new(vec![TurnNow {
         conversation: 41,
         tools: 1,
         latest: "reading code".into(),
+        kind: None,
     }]));
     let answered = turns.clone();
     let works = vec![thinking.clone()];
@@ -167,9 +236,11 @@ fn a_turn_moving_while_an_agent_thinks_lowers_only_its_mark() {
                     items: works.clone(),
                     next: None,
                 })),
-                harness::Query::WorkingTurns { .. } => {
-                    Ok(harness::Reply::WorkingTurns(answered.borrow().clone()))
+                harness::Query::TurnsNow { .. } => {
+                    let turns = answered.borrow().iter().map(Open::of).collect();
+                    Ok(harness::Reply::TurnsNow(turns))
                 }
+                harness::Query::Drafts { .. } => Ok(harness::Reply::Drafts(Vec::new())),
                 harness::Query::PostDetails { .. } => Ok(harness::Reply::PostDetails(empty())),
                 _ => panic!("unexpected harness question"),
             });
@@ -185,6 +256,8 @@ fn a_turn_moving_while_an_agent_thinks_lowers_only_its_mark() {
         cx.run_until_parked();
         let shown = format!("reading code · tool {tools}");
         assert!(cx.has_text(&shown), "texts={:?}", cx.texts());
+        let last = format!("reading code · tool {}", tools - 1);
+        assert!(cx.has_text(&last), "texts={:?}", cx.texts());
         assert_eq!(cx.memos_lowered(), ["chat-message-m2-drawn"]);
     }
 }
@@ -202,9 +275,11 @@ fn a_tool_the_mark_does_not_say_draws_nothing_and_stands_once_it_does() {
                     items: vec![work(41, Some(2), stands.borrow().clone())],
                     next: None,
                 })),
-                harness::Query::WorkingTurns { .. } => {
-                    Ok(harness::Reply::WorkingTurns(answered.borrow().clone()))
+                harness::Query::TurnsNow { .. } => {
+                    let turns = answered.borrow().iter().map(Open::of).collect();
+                    Ok(harness::Reply::TurnsNow(turns))
                 }
+                harness::Query::Drafts { .. } => Ok(harness::Reply::Drafts(Vec::new())),
                 harness::Query::PostDetails { .. } => Ok(harness::Reply::PostDetails(empty())),
                 _ => panic!("unexpected harness question"),
             });
@@ -216,10 +291,11 @@ fn a_tool_the_mark_does_not_say_draws_nothing_and_stands_once_it_does() {
     };
     let drawn = cx.renders();
     for tools in 1..4 {
-        *turns.borrow_mut() = vec![WorkingTurn {
+        *turns.borrow_mut() = vec![TurnNow {
             conversation: 41,
             tools,
             latest: "reading code".into(),
+            kind: None,
         }];
         block(&mut cx);
         assert!(cx.has_text("thinking"));

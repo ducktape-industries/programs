@@ -4825,6 +4825,7 @@ dependencies = [
  "file-reads",
  "files",
  "files-contract",
+ "forge",
  "futures",
  "halo-extension-model-contract",
  "harness",
@@ -5813,6 +5814,7 @@ dependencies = [
 name = "json-render"
 version = "0.1.0"
 dependencies = [
+ "identity-contract",
  "json-render-spec",
  "regex",
  "serde",
@@ -11733,9 +11735,15 @@ dependencies = [
 name = "working-view"
 version = "0.1.0"
 dependencies = [
+ "abi",
  "ducklink",
+ "forge",
+ "forge-contract",
  "harness",
  "harness-contract",
+ "program",
+ "programs-contract",
+ "serde",
  "store",
  "view",
 ]

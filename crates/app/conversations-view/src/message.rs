@@ -1,7 +1,9 @@
 //! One message as the frame draws it: a row the program served, folded
 //! with the name directory into author lines, bodies and styled runs, and
 //! grouped into runs the way Slack groups them.
-use chat_contract::Principal;
+use std::collections::HashMap;
+
+use chat_contract::{AccountNumber, Principal};
 use conversations_contract::{Block, Mark, MsgRow, Notice, Reaction, Span};
 use view::HighlightStyle;
 use view::prelude::*;
@@ -36,6 +38,7 @@ pub struct ChatMessage {
     /// one above, the first unread, or one after a long quiet (see
     /// [`mark_message_groups`]).
     pub show_author: bool,
+    pub newest_face: bool,
     /// The first served row of its day, so its separator is drawn above it
     /// ([`mark_message_groups`], [`new_day`]).
     pub opens_day: bool,
@@ -58,14 +61,24 @@ pub struct ChatMessage {
     pub(crate) post: Option<std::rc::Rc<harness_contract::PostDetails>>,
     pub joined: bool,
     pub failed: bool,
+    pub unlisted: Option<Unlisted>,
 }
 
-/// The conversation an agent's post came from, as the label after its author's name says it.
+/// An answer's message its room does not list yet: still written, the words of its last line that
+/// stood when it was last drawn, or posted.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Unlisted {
+    Written { words_that_stood: usize },
+    Posted,
+}
+
+/// The conversation an agent's post came from: a few words after its author's name, none until its
+/// room's name is read, and what a pointer over them reads.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Origin {
     pub conversation: u64,
-    pub label: String,
-    pub tooltip: String,
+    pub label: Option<String>,
+    pub about: Vec<String>,
 }
 
 // A program's own post as the frame draws it: the program, what the line says, and the
@@ -107,6 +120,17 @@ pub fn system_line(program: &str, namespace: &str, code: &str, channel: &str) ->
 }
 
 impl ChatMessage {
+    pub(crate) fn unconfirmed(&self) -> bool {
+        self.pending && self.unlisted.is_none()
+    }
+
+    pub(crate) fn rising(&self) -> Option<usize> {
+        match self.unlisted? {
+            Unlisted::Written { words_that_stood } => Some(words_that_stood),
+            Unlisted::Posted => None,
+        }
+    }
+
     fn conversation(&self) -> Option<u64> {
         self.origin.as_ref().map(|origin| origin.conversation)
     }
@@ -189,6 +213,7 @@ pub fn chat_message(
         reply_count: row.reply_count,
         thread: row.thread,
         show_author: true,
+        newest_face: false,
         opens_day: time.is_some(),
         starts_again: false,
         agent: agent(names, &row.author),
@@ -203,6 +228,7 @@ pub fn chat_message(
         post: None,
         joined: is_joined,
         failed: false,
+        unlisted: None,
     }
 }
 
@@ -264,6 +290,8 @@ pub(crate) fn notice_tone(
     }
 }
 
+const THE_SPACE_A_LINE_ENDS_ON: view::Rems = design::rem(4.);
+
 /// A quiet longer than this opens a new run, as Slack's does.
 pub const GROUP_GAP_MS: u64 = 5 * 60 * 1000;
 
@@ -318,6 +346,7 @@ pub fn day_label(time: u64, today: Option<u64>) -> String {
 pub fn mark_message_groups(messages: &mut [ChatMessage], boundary: Option<u64>, restarts: &[u64]) {
     let unread = unread_seq(messages, boundary);
     let mut last_day = None;
+    let mut newest_faces: HashMap<AccountNumber, usize> = HashMap::new();
     for index in 0..messages.len() {
         let this = &messages[index];
         let opens_day = this.time.is_some_and(|time| {
@@ -344,8 +373,14 @@ pub fn mark_message_groups(messages: &mut [ChatMessage], boundary: Option<u64>, 
                     .zip(above.time)
                     .is_some_and(|(now, then)| now.saturating_sub(then) > GROUP_GAP_MS)
         });
+        let agent = this.from.account().filter(|_| this.agent && opens);
+        let older = agent.and_then(|agent| newest_faces.insert(agent, index));
         messages[index].show_author = opens;
         messages[index].opens_day = opens_day;
+        messages[index].newest_face = agent.is_some();
+        if let Some(older) = older {
+            messages[older].newest_face = false;
+        }
         messages[index].starts_again = starts_again;
     }
 }
@@ -611,6 +646,17 @@ impl IntoElement for Line {
     }
 }
 
+fn said_spans(spans: &[Span], names: &Names) -> Vec<ChatSpan> {
+    let styled = styled_spans(spans, names);
+    match styled.is_empty() {
+        true => vec![ChatSpan {
+            text: span_text(spans, names),
+            style: SpanStyle::Plain,
+        }],
+        false => styled,
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn drawn_line(
     id: ElementId,
@@ -622,27 +668,48 @@ pub(crate) fn drawn_line(
     cx: &mut Context<Conversation>,
     run: impl Fn(&ChatSpan) -> Run,
 ) -> Line {
-    let mut styled = styled_spans(spans, names);
-    if styled.is_empty() {
-        styled = vec![ChatSpan {
-            text: span_text(spans, names),
-            style: SpanStyle::Plain,
-        }];
-    }
+    let styled = said_spans(spans, names);
     let shows = styled
         .iter()
         .any(|span| span.style != SpanStyle::Code && custom.shows(&span.text));
     if !shows {
         return Line::Text(marked_line(id, spans, names, found, cx, run));
     }
-    let mut flow = div()
-        .id(id.clone())
-        .w_full()
-        .flex()
-        .flex_wrap()
-        .items_center();
-    let mut at = 0;
-    for span in &styled {
+    let flow = flow(id, &styled, custom, found, height, None, cx, run);
+    Line::Flow(flow.w_full())
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn rising_line(
+    id: ElementId,
+    spans: &[Span],
+    names: &Names,
+    custom: &crate::custom::Custom,
+    height: view::Rems,
+    stood: usize,
+    cx: &mut Context<Conversation>,
+    run: impl Fn(&ChatSpan) -> Run,
+) -> Line {
+    let styled = said_spans(spans, names);
+    let found = crate::find::Found::default();
+    let flow = flow(id, &styled, custom, &found, height, Some(stood), cx, run);
+    Line::Flow(flow.mr(-THE_SPACE_A_LINE_ENDS_ON))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn flow(
+    id: ElementId,
+    styled: &[ChatSpan],
+    custom: &crate::custom::Custom,
+    found: &crate::find::Found,
+    height: view::Rems,
+    stood: Option<usize>,
+    cx: &mut Context<Conversation>,
+    run: impl Fn(&ChatSpan) -> Run,
+) -> view::Stateful<view::Div> {
+    let mut flow = div().id(id.clone()).flex().flex_wrap().items_center();
+    let (mut at, mut words) = (0, 0);
+    for span in styled {
         let drawn = run(span);
         let pieces = match span.style == SpanStyle::Code {
             true => vec![crate::custom::Piece::Text(drawn.text.clone())],
@@ -657,12 +724,24 @@ pub(crate) fn drawn_line(
                 }
                 crate::custom::Piece::Text(text) => {
                     let piece = ElementId::Name(format!("{id}-{at}").into());
-                    flow.child(word(piece, text, &drawn, found, cx))
+                    let drawn = word(piece, text, &drawn, found, cx);
+                    let turn = stood.and_then(|stood| usize::checked_sub(words, stood));
+                    words += 1;
+                    match turn {
+                        Some(turn) => flow.child(rises(&id, words, turn).child(drawn)),
+                        None => flow.child(drawn),
+                    }
                 }
             };
         }
     }
-    Line::Flow(flow)
+    flow
+}
+
+fn rises(id: &ElementId, word: usize, turn: usize) -> view::Stateful<view::Div> {
+    div()
+        .id(format!("{id}-word-{word}"))
+        .motion(design::appears_in_turn(Some(turn), Default::default()))
 }
 
 fn word(
@@ -919,6 +998,24 @@ mod tests {
         mark_message_groups(&mut messages, None, &[]);
         let heads: Vec<bool> = messages.iter().map(|m| m.show_author).collect();
         assert_eq!(heads, [true, false, false, true]);
+    }
+
+    #[test]
+    fn only_the_newest_face_of_an_agent_speaks_for_it() {
+        let said = |seq, agent| ChatMessage {
+            agent,
+            from: Principal::Account(if agent { 8 } else { 7 }),
+            ..at(seq, seq * 1000)
+        };
+        let mut messages = vec![said(1, true), said(2, false), said(3, true), said(4, true)];
+        let newest = |messages: &[ChatMessage]| -> Vec<bool> {
+            messages.iter().map(|m| m.newest_face).collect()
+        };
+        mark_message_groups(&mut messages, None, &[]);
+        assert_eq!(newest(&messages), [false, false, true, false]);
+        messages.extend([said(5, false), said(6, true)]);
+        mark_message_groups(&mut messages, None, &[]);
+        assert_eq!(newest(&messages), [false, false, false, false, false, true]);
     }
 
     #[test]

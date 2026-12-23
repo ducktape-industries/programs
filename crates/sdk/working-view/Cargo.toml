@@ -6,8 +6,11 @@ license.workspace = true
 publish = false
 
 [dependencies]
+abi = { workspace = true }
 view = { path = "../view" }
 harness-contract = { path = "../../app/harness/contract" }
+# names the change a harness wait waits on
+forge-contract = { path = "../../app/forge/contract" }
 # how a linked thing's own program says it stands
 store = { path = "../store" }
 # mints the link of the agent's conversation a mark opens
@@ -15,3 +18,8 @@ ducklink = { workspace = true }
 
 [dev-dependencies]
 harness = { path = "../../app/harness" }
+# the fake node's forge, whose own labels a wait on a change reads as
+forge = { path = "../../app/forge" }
+programs-contract = { path = "../../system/programs/contract" }
+program = { path = "../program" }
+serde.workspace = true

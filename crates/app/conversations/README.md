@@ -39,6 +39,11 @@ hook, a part by its program's part label hook, and null where the program names 
 answers a block with its first line and `[page, block]`). A view holding a title lets the question
 stand: the node follows what the hook read in the program that answers it, whatever rows those are.
 
+Where there is room for only a few words, a view calls a resource by `view::called` of the contract
+crate: its kind and id (`task 1952`, `change web:12`), or its kind alone where the id is a number a
+clock or a device made up, as a page's is, which says nothing to a person. No program is named in it
+and none answers it, so it is drawn before any title is read.
+
 A program may also say which conversation place one of its objects sits at with
 `RegisterPlaceOf { place_of }`, sent as itself: the tags of its query asked with an object's kind
 and id, the names it tells attribution about it, answering an optional `Address` of one of its own

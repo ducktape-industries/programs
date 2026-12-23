@@ -24,6 +24,7 @@ mod usage;
 mod wire;
 
 pub use ::program::{BlobId, Principal};
+use abi::open::Open;
 pub use body::Body;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use channels::{BoundConversation, InChannel, ThreadPlace};
@@ -43,7 +44,8 @@ pub use owed::Owed;
 pub use own_runs::OwnRun;
 pub use post_facts::{PostDetails, PostFacts, PostTurn};
 pub use public_activity::{
-    Activity, ActivityState, ActivityTool, Mark, PostedWork, Working, WorkingTurn,
+    Activity, ActivityState, ActivityTool, Draft, DraftHeld, Mark, PostedWork, ToolKind, TurnNow,
+    Working, WorkingTurn,
 };
 pub use reading::{quoted, unescaped, unescaped as result_text};
 pub use replies::{PartialDelta, Piece, PieceAt, grown_partial, text, text_mut};
@@ -2004,6 +2006,12 @@ pub enum Query {
         after: Option<UsageFacet>,
         limit: Option<u64>,
     },
+    #[ask(Reply::TurnsNow(Vec<Open<TurnNow>>))]
+    #[tool_query(description = "What each conversation asked is doing in its current turn, in conversation order: WorkingTurns's count and words of the tool it called last, with the kind of act that tool's call is, read off what the tool sends: looks (it only reads), writes (it changes something) or runs (it runs work on a computer), and null for a tool that is none of them, such as a wait. A conversation that has called no tool this turn is left out. Anyone may.", example = examples::turns_now)]
+    TurnsNow { conversations: Vec<u64> },
+    #[ask(Reply::Drafts(Vec<Open<Draft>>))]
+    #[tool_query(description = "The post each conversation asked is writing, as Working shows it, without the part of its text the reader holds: in conversation order, the place it answers, the id of the message it becomes once posted, and its text from byte from on. Name the message and how many bytes of its text are held: from is that many when the post is still the one held, and 0 when it is another or nothing is held. A conversation writing no post is left out. Anyone may.", example = examples::drafts)]
+    Drafts { held: Vec<DraftHeld> },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -2084,6 +2092,8 @@ pub enum Reply {
     ConversationsOpened(u64),
     SessionNumbers(PageRows<u64>),
     UsageNames(UsageNames),
+    TurnsNow(Vec<Open<TurnNow>>),
+    Drafts(Vec<Open<Draft>>),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -2362,6 +2372,8 @@ fn query_variants_only_append() {
             "ConversationsOpened",
             "SessionNumbers",
             "UsageNames",
+            "TurnsNow",
+            "Drafts",
         ]
     );
 }

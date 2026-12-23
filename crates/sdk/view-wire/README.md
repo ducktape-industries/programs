@@ -46,7 +46,8 @@ before this level) is drawn under a row of the host's own, with the program's na
 `TITLE_ROW_LEVEL` skips the mark and floats its controls at the top right, over the right padding
 a view keeps in the row for it, so a view sends the same row to both and asks for no level.
 
-At wire level 88 a node can say how it moves, in `Interactivity.motion`: as it enters the
+At wire level 88 a container can say how it moves, in `Interactivity.motion` (a host skips the
+motion of an image, an svg or a list, which moves in a container around it): as it enters the
 tree (`enter`), as it leaves it (`exit`), as its look changes from one frame to the next
 (`change`), while it is pressed (`press`), over and over while it is shown (`repeat`), and as
 its place in the layout moves (`layout`). A leg names a pose (a style entry it starts from or
@@ -56,10 +57,11 @@ linear when it names none. The host plays it with its toolkit's native animation
 never waits on it: the view's state is already the new one when the motion starts, and a node
 that leaves is drawn by the host as a ghost that takes no input and that the view never hears
 of. Every value of a style that has an in-between is interpolated, and one that has none
-switches at the end. One that changes again on its way starts from where it stands on
-screen. A `repeat` stands for as long as what it tells of, so it costs no render:
-a host plays it in its scene, over the pane it last drew, and never lays the pane out or draws
-it again for it. So a repeat's pose changes only what paints: opacity, a solid colour the node
+switches at the end. A motion that begins before another of its node has ended starts from where
+the node is drawn, and a slide (`layout`) goes on beside the others, each in its own time. A
+`repeat` stands for as long as what it tells of, so it costs no render: a host plays it in its
+scene, over the pane it last drew, and never lays the pane out or draws it again for it. So a
+repeat's pose changes only what paints: opacity, a solid colour the node
 itself sets (its background, border or text), a scale, a turn, an offset, and a left or top in
 fractions of the parent on a node whose own side is one too. What moves is that colour, wherever
 the node and what it holds paint it: words that inherit it, and a child that sets the same one.

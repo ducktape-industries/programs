@@ -226,6 +226,10 @@ impl Program for Harness {
             Query::WorkingTurns { conversations } => Ok(Reply::WorkingTurns(
                 crate::public_activity::working_turns(ctx, &conversations)?,
             )),
+            Query::TurnsNow { conversations } => Ok(Reply::TurnsNow(
+                crate::public_activity::turns_now(ctx, &conversations)?,
+            )),
+            Query::Drafts { held } => Ok(Reply::Drafts(crate::public_activity::drafts(ctx, held)?)),
             Query::Marks { at, page } => Ok(Reply::Marks(crate::public_activity::marks(
                 ctx, &at, &page,
             )?)),

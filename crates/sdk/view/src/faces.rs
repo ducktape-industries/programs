@@ -153,6 +153,7 @@ pub struct Portraits {
     unanswered: BTreeSet<BlobId>,
     heads: Option<Task<()>>,
     linked: BTreeMap<AccountNumber, Reread<Option<Being>>>,
+    accounts: BTreeMap<AccountNumber, Reread<Option<Account>>>,
 }
 
 impl Portraits {
@@ -166,6 +167,19 @@ impl Portraits {
             name: card.name.clone(),
             picture: self.picture(card.avatar.as_ref(), cx),
         }
+    }
+
+    pub fn worn_by(&mut self, number: AccountNumber, cx: &mut Context<Self>) -> Wearer {
+        cx.stand(
+            self,
+            move |portraits| portraits.accounts.entry(number).or_default(),
+            identity_contract::ask::Get { number },
+            |account| account,
+            |_, _| {},
+        );
+        let read = (self.accounts.get(&number)).and_then(|read| read.ready());
+        let card = read.and_then(|account| account.as_ref().map(Card::of));
+        card.map_or_else(Wearer::unknown, |card| self.of(&card, cx))
     }
 
     /// What a linked network's account is, as that network's last card says it.

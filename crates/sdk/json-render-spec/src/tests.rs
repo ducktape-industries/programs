@@ -114,7 +114,7 @@ fn the_catalog_refuses_what_it_does_not_hold() {
             "c: action \"launch\" is not in the catalog",
         ]
     );
-    assert_eq!(crate::CATALOG.len(), 41);
+    assert_eq!(crate::CATALOG.len(), 43);
 }
 
 #[test]
@@ -207,4 +207,40 @@ fn a_spec_that_does_not_read_whole_is_refused_saying_why() {
         messages(unknown),
         vec!["Marquee is not a component of the catalog"]
     );
+}
+
+#[test]
+fn a_chart_reads_the_data_its_kind_draws() {
+    let drawn = r#"{"root":"a","elements":{
+        "a":{"type":"Stack","children":["people","split","days","hours","table"]},
+        "people":{"type":"BarGraph","props":{"direction":"horizontal","data":[{"label":"tech","value":18,"account":21}]}},
+        "split":{"type":"DonutGraph","props":{"total":"61h","caption":"this week","data":[{"label":"Building","value":38}]}},
+        "days":{"type":"LineGraph","props":{"series":["tech","grace"],"data":[{"label":"Mon","tech":4,"grace":5}]}},
+        "hours":{"type":"HeatMap","props":{"rows":["Mon"],"columns":["00","01"],"values":[[0,3]],"peak":"Monday, 01:00"}},
+        "table":{"type":"Table","props":{"columns":["Agent","Tasks"],"rows":[["tech","18"]],"bars":{"Tasks":[18]},"accounts":[21]}}
+    }}"#;
+    assert_eq!(messages(drawn), Vec::<String>::new());
+    let wrong = r#"{"root":"a","elements":{
+        "a":{"type":"Stack","children":["people","hours","table"]},
+        "people":{"type":"BarGraph","props":{"direction":"sideways","data":[]}},
+        "hours":{"type":"HeatMap","props":{"rows":["Mon"],"columns":["00"]}},
+        "table":{"type":"Table","props":{"columns":["Tasks"],"rows":[["18"]],"bars":{"Tasks":["18"]},"accounts":["tech"]}}
+    }}"#;
+    assert_eq!(
+        messages(wrong),
+        vec![
+            "HeatMap needs values",
+            "BarGraph's direction must be one of vertical, horizontal",
+            "Table's bars must be an object with a list of numbers under each name",
+            "Table's accounts must be a list of numbers",
+        ]
+    );
+}
+
+#[test]
+fn a_component_json_render_does_not_know_is_told_with_its_props() {
+    let told = crate::EXTENDED.map(|name| crate::component(name).unwrap().signature());
+    let bars = "BarGraph (title?: a string; data: a list of objects with label, value; \
+                direction?: one of vertical, horizontal). ";
+    assert!(told[1].starts_with(bars), "{}", told[1]);
 }

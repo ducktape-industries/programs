@@ -1,6 +1,6 @@
-//! The links this view opens and is opened by: a thread's place shown by its program, the
-//! work-record link `<agent>/<place>`, a conversation by its number, `<agent>/~<conversation>`
-//! (`harness_contract::conversation_of`, what a working mark opens), and `<agent>/<tab>[/<range>]`.
+//! The links this view is opened by: the work-record link `<agent>/<place>`, a conversation by its
+//! number, `<agent>/~<conversation>` (`harness_contract::conversation_of`, what a working mark
+//! opens), and `<agent>/<tab>[/<range>]`.
 use crate::usage::{Span, Tab};
 
 /// What a route handed to this view names: `<agent>[/<place>]`, delivered decoded and
@@ -39,16 +39,6 @@ pub(crate) fn work_target(route: &str) -> Option<Option<&str>> {
 
 pub fn create_target(route: &str) -> Option<u64> {
     route.strip_prefix("create/")?.parse().ok()
-}
-
-/// Where a place is shown by the program it names: `chat/general` is
-/// `duck://<chain>/chat/general`. None without a chain.
-pub fn place_link(chain: &str, place: &str) -> Option<(String, String)> {
-    let mut segments = place.split('/');
-    let program = segments.next()?;
-    let tail: Vec<&str> = segments.collect();
-    let link = ducklink::mint(chain, program, &tail)?;
-    Some((program.to_owned(), link))
 }
 
 /// The work-record link for agent `agent` at `place`, as chat mints it: what a conversation's
@@ -100,17 +90,5 @@ mod tests {
         assert_eq!(usage_target("17/chat/general"), None);
         assert_eq!(usage_target("17"), None);
         assert_eq!(usage_target("chief/metrics"), None);
-    }
-
-    #[test]
-    fn a_place_opens_in_its_program() {
-        assert_eq!(
-            place_link("garage#0a1b2c3d", "chat/general"),
-            Some((
-                "chat".to_owned(),
-                "duck://garage-0a1b2c3d/chat/general".to_owned()
-            ))
-        );
-        assert_eq!(place_link("", "chat/general"), None);
     }
 }

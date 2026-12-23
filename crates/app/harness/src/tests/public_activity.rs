@@ -1682,6 +1682,31 @@ fn a_turn_counts_its_tool_calls_and_says_what_the_last_does_until_it_closes() {
     assert!(turns(&world.chain).is_empty());
 }
 
+fn kind_of(calls: serde_json::Value) -> Option<ToolKind> {
+    let world = bound_world();
+    let thread = world.opened("kind", "go", Some(WINDOW));
+    world.chain.at(3, 0);
+    model_says(&world.chain, calls, "tool_use");
+    let asked = Query::TurnsNow {
+        conversations: vec![thread],
+    };
+    let Reply::TurnsNow(turns) = world.chain.query(PROGRAM, &asked).unwrap() else {
+        panic!("TurnsNow answers TurnsNow")
+    };
+    turns[0].read().expect("a turn").kind
+}
+
+#[test]
+fn a_turn_says_what_kind_of_act_its_last_call_is_and_a_wait_is_none() {
+    let reads = json!({"type":"tool_use","id":"a","name":"chat_channels","input":{}});
+    let topic =
+        json!({"type":"tool_use","id":"b","name":"thread_topic","input":{"topic":"Reading"}});
+    let waits = json!({"type":"tool_use","id":"c","name":"wait_for","input":{"event":{"in":5}}});
+    assert_eq!(kind_of(json!([reads])), Some(ToolKind::Looks));
+    assert_eq!(kind_of(json!([reads, topic])), Some(ToolKind::Writes));
+    assert_eq!(kind_of(json!([topic, waits])), None);
+}
+
 #[test]
 fn a_conversation_s_link_by_number_reads_as_its_title() {
     let world = bound_world();

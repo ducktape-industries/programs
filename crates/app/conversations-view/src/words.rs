@@ -12,6 +12,7 @@ pub(crate) const DELETE: &str = "Delete";
 pub(crate) const DISMISS: &str = "Dismiss";
 pub(crate) const RESTORE: &str = "Restore";
 pub(crate) const UNNAMED_PLACE: &str = "Comments";
+pub(crate) const UNNAMED_ROOM: &str = "a room";
 pub(crate) const EDITED: &str = "edited";
 
 pub(crate) const APPROVE: &str = "Approve";

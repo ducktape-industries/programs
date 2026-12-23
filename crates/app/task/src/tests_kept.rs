@@ -298,6 +298,11 @@ fn a_task_told_kept_stays_its_owners_once_the_hierarchy_role_is_empty() {
                 task: 1,
                 page: page(),
             },
+            Query::ParticipantsOf {
+                tasks: vec![1],
+                each: 5,
+                page: page(),
+            },
             Query::River { page: page() },
             Query::Candidates {
                 skip: None,
@@ -317,6 +322,7 @@ fn a_task_told_kept_stays_its_owners_once_the_hierarchy_role_is_empty() {
     let shows = |reply: Result<Reply, Error>| match reply {
         Err(_) => false,
         Ok(Reply::Tasks(tasks)) => !tasks.items.is_empty(),
+        Ok(Reply::AccountsOf(people)) => !people.items.is_empty(),
         Ok(Reply::Candidates(found)) => !found.items.is_empty(),
         Ok(Reply::Label(label)) => label.is_some(),
         Ok(Reply::Discussable(access)) => access.is_some(),

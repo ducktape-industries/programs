@@ -390,8 +390,8 @@ The lanes that part of an app answers on need no vote: its code opens them itsel
 Nobody decides anything by a hash, so the codes, where the new one comes from, the block a change
 lands at and release's reason for holding one stand behind one closed row, Code, at the pane's foot.
 
-When a change lands is said as a time of day (`clock.rs`): the time of the tip the node applied last
-(`chain.status`) and the blocks still to go at the network's block time. It is worked out as the page
+When a change lands is said as a time of day (`view::block_clock`): the time of the tip the node
+applied last (`chain.status`) and the blocks still to go at the network's block time. It is worked out as the page
 reads the network and not followed block by block, so the page redraws only where something it shows
 changed.
 

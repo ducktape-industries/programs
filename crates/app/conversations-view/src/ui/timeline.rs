@@ -398,6 +398,7 @@ fn rows(
                 let row = super::hosted::around(chat, pane, &messages, at, row, cx, look);
                 return crate::listing::edged(chat, pane, original_indices[at], &id, row, cx, look);
             }
+            let worn = crate::worn::worn(chat, pane, &message, cx);
             let deps = message::RowDeps {
                 seen: message::Seen::of(chat, pane, &message, cx),
                 message: message.clone(),
@@ -405,13 +406,13 @@ fn rows(
                 active,
                 shared: shared.clone(),
                 ladder,
-                face: chat.faces.by(&message.from, cx),
+                face: worn.clone(),
             };
             let id = message.id.clone();
             let shown = message.clone();
             let row = format!("chat-message-{id}-drawn");
             let body = cx.memo(row, deps, move |chat, _, cx| {
-                body_of(chat, message, pane, active, cx, &theme, &ladder)
+                body_of(chat, message, pane, (active, worn), cx, &theme, &ladder)
             });
             let body = body.into_any_element();
             let row = message::row(chat, &shown, pane, set, body, cx);
@@ -453,13 +454,13 @@ fn body_of(
     chat: &mut Conversation,
     message: ChatMessage,
     pane: Pane,
-    active: Option<usize>,
+    (active, worn): (Option<usize>, crate::worn::Worn),
     cx: &mut Context<Conversation>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
     let id = message.id.clone();
-    let (body, controls) = message::card(chat, message, pane, active, cx, theme, ladder);
+    let (body, controls) = message::card(chat, message, pane, (active, worn), cx, theme, ladder);
     if active.is_some() {
         let cursor = chat.cursor_mut(pane);
         cursor.controls = controls;

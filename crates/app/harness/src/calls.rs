@@ -14,7 +14,7 @@ use crate::state::{AWAITED, CALL_POSITIONS, CALLS, LIVE, Live, SHOWN, THREADS, W
 use crate::tools::{self, Resolved, Run, Seat, Show, Undo, Write};
 use crate::turns::{append, converse, say_with};
 use crate::watches;
-use crate::{Asking, Body, CallRow, CallState, OwnRun, Said, ThreadRow};
+use crate::{Asking, Body, CallRow, CallState, OwnRun, Said, ThreadRow, ToolKind};
 
 pub(crate) fn refusal(error: &Error) -> String {
     format!("{}: {}", error.code, error.message)
@@ -50,11 +50,12 @@ fn planned(
     call: &str,
     tool: &str,
     input: &str,
-) -> (String, Result<(), String>) {
+) -> (String, Option<ToolKind>, Result<(), String>) {
     let resolved = tools::resolve(ctx, thread.agent, tool)
         .and_then(|found| found.ok_or_else(|| format!("there is no tool named {tool}")));
     let doing = resolved.as_ref().map_or(tool, Resolved::doing).to_owned();
-    (doing, fits(ctx, thread, call, input, resolved))
+    let kind = resolved.as_ref().ok().and_then(Resolved::kind);
+    (doing, kind, fits(ctx, thread, call, input, resolved))
 }
 
 fn fits(
@@ -107,8 +108,8 @@ pub(crate) fn place(
         CALL_POSITIONS.put(ctx, &key, &position);
     }
     let showing = existing.filter(|row| row.state == CallState::Showing);
-    let (doing, fits) = planned(ctx, thread, call, tool, input);
-    crate::public_activity::called(ctx, thread.id, call, &doing)?;
+    let (doing, kind, fits) = planned(ctx, thread, call, tool, input);
+    crate::public_activity::called(ctx, thread.id, call, &doing, kind)?;
     if let Err(problem) = fits {
         let refused = Body::Refused {
             call: call.to_owned(),
@@ -578,7 +579,7 @@ fn opened_showing(
     };
     CALLS.put(ctx, &(id, call.to_owned()), &row);
     CALL_POSITIONS.put(ctx, &(id, call.to_owned()), &(owner.frames + 1, index));
-    crate::public_activity::called(ctx, id, call, tool.doing)?;
+    crate::public_activity::called(ctx, id, call, tool.doing, tool.kind)?;
     let live = Live {
         call: call.to_owned(),
         outcome: None,

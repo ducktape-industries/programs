@@ -265,6 +265,56 @@ fn a_number_rolls_from_the_digit_that_stood_the_last_place_first() {
 }
 
 #[test]
+fn a_line_that_takes_anothers_place_stands_as_tall_as_its_words() {
+    let said = || {
+        div()
+            .id("said")
+            .child("words long enough to go on to a second line")
+    };
+    let was = || Some(("what stood there".into(), 1));
+    for before in [None, was()] {
+        let is_rolled = before.is_some();
+        let (line, styles) = drawn(|| rolled_line(said(), before, 0));
+        let is_flex =
+            |node: &wire::Node| look(node, &styles).display == div().flex().style().display;
+        let window = &line.children()[0];
+        assert!(
+            is_flex(&line) && is_flex(window),
+            "its way is told in its own heights"
+        );
+        let mut holds = vec![&line, window];
+        if is_rolled {
+            let run = &window.children()[0];
+            let enter = motion(run).and_then(|motion| motion.enter.as_ref());
+            assert!(enter.is_some(), "it comes from below");
+            holds.push(run);
+        }
+        for held in holds {
+            assert_eq!(look(held, &styles).size.height, None);
+        }
+    }
+}
+
+#[test]
+fn what_tells_of_work_under_way_is_moved_without_a_layout() {
+    let theme = Theme::light();
+    let ring = Ring {
+        side: 12.,
+        width: 2.,
+    };
+    let marks = [
+        drawn(|| reads_over("light", theme.agent)),
+        drawn(|| goes_round(ring, theme.agent)),
+        drawn(|| rimmed("thinks", div(), px(32.), Some(Rim::Thinks), &theme)),
+        drawn(|| rimmed("runs", div(), px(32.), Some(Rim::Runs), &theme)),
+    ];
+    for (mark, styles) in marks {
+        assert!(repeats(&mark));
+        crate::testing::assert_repeats_paint(&mark, &styles);
+    }
+}
+
+#[test]
 fn a_ring_first_shown_stands_and_one_that_fills_closes_after_its_sweep() {
     let theme = Theme::light();
     let plays = |done, was| entrances(&drawn(|| done_ring("done", done, 4, was, 18., &theme)).0);

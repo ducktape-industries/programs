@@ -1,6 +1,6 @@
 //! The reads a view makes of chat: the roster and the links its users of other networks come over
 //! into [`Names`], a channel's roots into one page. Each takes the asker (`|ask| host.query(ask)` in a view), so
-//! this crate links no view runtime. Names are display text, not identity.
+//! this crate links no view runtime. Names, and what a resource is [`called`], are display text, not identity.
 use crate::{
     Address, Kind, LinkId, MsgRow, Name, PageRequest, PageResponse, Principal, Profile, Resource,
     ask, is_foreign,
@@ -8,6 +8,18 @@ use crate::{
 use ::program::Error;
 use std::collections::{BTreeMap, BTreeSet};
 use std::future::Future;
+
+const FIRST_NUMBER_NOBODY_COUNTED: u64 = 1_000_000_000;
+
+/// What a person calls a resource: its kind, and its id unless a clock or a device made it up.
+pub fn called(resource: &Resource) -> String {
+    let number = resource.id.parse::<u64>();
+    let made_up = number.is_ok_and(|number| number >= FIRST_NUMBER_NOBODY_COUNTED);
+    match made_up {
+        true => resource.kind.clone(),
+        false => format!("{} {}", resource.kind, resource.id),
+    }
+}
 
 pub async fn roster<F, G>(
     accounts: impl Fn(identity_contract::ask::List) -> F,
@@ -355,6 +367,15 @@ pub async fn stored<F: Future<Output = Result<PageResponse<(String, Name)>, Erro
 #[cfg(test)]
 mod names_tests {
     use super::*;
+
+    #[test]
+    fn a_resource_is_called_by_its_kind_and_a_number_or_name_a_person_would_say() {
+        let said = |kind: &str, id: &str| called(&Resource::new("garage/tools", kind, id));
+        assert_eq!(said("task", "1952"), "task 1952");
+        assert_eq!(said("change", "web:12"), "change web:12");
+        assert_eq!(said("page", "1796724416"), "page");
+        assert_eq!(said("page", "5284720193740219384"), "page");
+    }
 
     #[test]
     fn an_account_is_drawn_by_its_number_only_once_a_read_roster_leaves_it_unnamed() {

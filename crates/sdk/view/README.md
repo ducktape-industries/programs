@@ -531,6 +531,11 @@ either of one link inside a view's own read, for a reader that must know before 
 It needs `Program`, `Store` and `Blob`. chat-view, pages-view, forge-view and files-view draw
 through it; a markdown document's bare links are `markdown::labels`.
 
+When a block comes, in the reader's own time, is `block_clock::BlockClock`'s to say (`at`): an estimate
+from the tip a node applied last at its network's block time. `read` asks `chain.status`, so it needs
+`Chain`. `corrects_by_a_minute_or_a_day` says whether a later tip moves a time already said by a minute
+or to another day, so a view need not draw at every block.
+
 A cursored listing is read one of two ways. `host.query_all(|after| ask)`
 follows it to its end: the closure is handed each page's cursor (`None`
 first) and puts it in the question, and the rows of every page come back as
@@ -563,8 +568,8 @@ it is and whichever view draws it, so one account looks the same everywhere:
 a `faces::Wearer` says what the account is (identity's own `Being`: a person,
 an agent with its standing, a program), the name it goes by and what is known
 of its picture. A person with none wears a pattern drawn from their name
-(`design::pattern`), an agent its tinted letter, a program its letter on a
-square. An agent that no longer acts, suspended or revoked, wears its face
+(`design::pattern`), an agent the duck (`::design::duck`), a program its letter
+on a square. An agent that no longer acts, suspended or revoked, wears its face
 faded, on every screen. While the picture is on its way, and while the name or
 the being is not read, the face is the plain ground: nothing stands in for a
 face that is about to come. An account identity cannot say the being of wears
@@ -580,7 +585,9 @@ it lands. A view that reads accounts one at a time, as it comes to need them,
 hands each to the same `Faces` with `meet(&account)`. A view that shows one
 account alone asks `Wearer::of(&account, portraits, cx)` with a
 `faces::Portraits` entity of its own, and one that keeps rows of its own
-builds a `faces::Card` of each. Every way each blob id is read once, with
+builds a `faces::Card` of each. What holds a number and no row of it, as a
+chart in a spec does, asks the entity `worn_by(number, cx)`, which reads the
+row too and follows it. Every way each blob id is read once, with
 `blob.get`: a picture is a blob (identity's card names it, `avatar`), so a view
 that draws faces declares `Capability::Blob`. One no node answered for, while
 the network is out of reach, keeps its plain ground and is asked again once the
@@ -1155,8 +1162,11 @@ the whole of it.
 
 The host plays every motion with its toolkit's own animation (`view-wire`'s README, level 88), and
 the view hands it over with the frame and waits on nothing. `design` holds the house motions, so a
-view names what happened and no duration of its own. What answers a person plays once and rests; the
-only motions that repeat are the marks of work under way (`pulses`, `turns`, `breathing`, `dots`).
+view names what happened and no duration of its own. Only a box moves, so `motion` is a `div`'s
+(`Movable`): a picture, a drawing or a list moves in one around it. What answers a person plays once and rests; the
+only motions that repeat are the marks of work under way (`pulses`, `turns`, `breathing`, `dots`,
+`rimmed` and the blink of `stirring` while an agent is at it, `goes_round`, `reads_over`, and the
+band over a check that goes on in forge-view's bar).
 
 | What happened | A view writes |
 |---|---|
@@ -1169,13 +1179,23 @@ only motions that repeat are the marks of work under way (`pulses`, `turns`, `br
 | A number changes while it is watched | `design::rolling(id, value, ladder.title)`, or `.rolls()` on a `design::figure`: each digit turns to the next, the last place first. The view keeps nothing; a figure it reads again is drawn again. |
 | A row shows something else than it did | `design::Moves`: `self.moves.of(rows, cx)`, or `.row(id, shown, cx)` for one row of a `list`, asked in every render that draws it, answers what the row showed before (`from`) and how often it has moved (`times`). A row first shown has not moved. |
 | A row's value goes up or down | `design::lit(cell, ("turns", times), tone, words, design::LIT)` washes the cell in that tone once; its id names the cell and the move, since cells of one row are siblings. |
-| A share of something gets done | `design::done_ring(id, done, of, was, side, &theme)` sweeps from the share `was` and closes with a check at the whole. |
+| A share of something gets done | `design::done_ring(id, done, of, was, side, &theme)` sweeps from the share `was` and closes with a check at the whole; `design::arc(Arc { from, to }, Ring { side, width }, tone)` is the still part of a ring it is drawn of. |
+| A number is told for the first time | `design::rolling_up(id, value, role, delay_ms)`: a `rolling` that comes up from nothing once. A row reached by scrolling is a new node, so a list asks for it only until it is scrolled. |
+| Words take the place of others, and may wrap | `design::rolled_line(said, before, delay_ms)`, with `before` from a `design::Moves`: the new words push the old ones up and out. It is as tall as its words, so words that wrap stay whole. |
+| An agent is at work, or has just finished | `design::rimmed(id, face, size, rim, &theme)`: a line round its face that breathes while it thinks, goes round while it runs something, stands broken where a person's answer is waited for, and closes on a check once the work the reader watched is over. `design::goes_round(ring, tone)` is the going round alone, for a row that tells of one step under way. |
+| An agent reads what is drawn | `design::reads_over(id, tone)`, the first child of a `relative()` box: a soft light passes over it. It says that it is read, never where. |
+| An agent has no work, is called to some, or is at it | `design::stirring(wearer, size, stirs, &theme)` in place of `design::face`: asleep, nodding off first if the reader watched it stop, startled awake as it is called, and blinking while it works (a repeat fades and cannot flash, so the shut eyes step past above the face and lie on it at the last step of each round). Its own picture only swells once as it is called. In a list `design::nods_off_in_turn(row)` has the first few go down one after another and leaves the rest asleep, since a doze holds many times what a sleeping face does, and `design::snores(after_ms, size, &theme)` over a face lets three z's rise once. Say it only where the view knows whether the agent is at work. |
+| Something goes from one place to another | `design::flies(across, carried)`, drawn where it lands: it comes along an arc and is gone; what took it stands in `design::bumps(delay_ms, ..)`. |
 | What a link names comes to stand another way | `moved: Some(LinkMoved { .. })` in the `design::LinkStanding` its card is given: the line turns over from the old words to the new and the card is washed once in the new state's tone. The view says when, with `design::Moves` over what the card stands as. |
 | A step of a job waits, runs and ends | `design::step(id, label, step, was, &ladder, &theme)`, with `was` from a `design::Moves` of the steps: an empty ring, an arc that goes round it, a ring that closes with a check. The arc keeps its length while the step runs, since nobody knows how far it has come. A step that failed is not one of these: it takes a still mark. |
-| A line gives way to the next | `design::rolls(id, line, was, now)`, a place `line` tall in which `was` rolls up out of sight and `now` comes from under it, with `was` from a `design::Moves` of the lines. The `id` names both, so each change plays, and the place is as wide as the wider of the two, so it stands last in its row. |
+| Something one line tall gives way to the next, as a pill does | `design::rolls(id, line, was, now)`, a place `line` tall in which `was` rolls up out of sight and `now` comes from under it, with `was` from a `design::Moves` of the lines. The `id` names both, so each change plays, and the place is as wide as the wider of the two, so it stands last in its row. |
 | A line is finished | `design::wipes_off(id, cover, design::STRIKE)` over the words as they end up, with `cover` a copy of them as they were on the row's own ground: it is wiped off from the start of the line, and the line and its colour come from under it together. The cover stays in the tree unseen, so the view takes it away before the row is drawn anew. |
 | Something goes from one part of the page to another | `.motion(design::carried(name))`, with a `name` one node on the screen carries at a time, as a face that goes from the paragraph its person read to the next one they read. It comes in, leaves and, on a host that does not know `shared`, changes its place as `design::appears()` does. |
 | A finished row goes to its place | `.motion(design::sinks())` on the rows in the render that moves them and the one after, and `design::stands()` in every other, so a resize never plays the slow slide. A row that goes out of sight is drawn where it goes with `design::sinks_from(above)`. |
+| A chart is shown for the first time | `design::Once`: `once.plays(part, cx)`, asked in every render that draws the part, answers true while it has been drawn since it was first shown and never again, so a chart scrolled back to stands. A bar grows with `comes_from(pose, design::grows_in_turn(turn))`; `design::trail` draws a line behind its pen and `design::spark` a row's small one; `design::shares(&shares, side, width, timing)` turns each share out from under the one before it. |
+| A number belongs to a part that grows | `design::counted(id, said, role, timing)` counts up to the words said, keeping what stands around the figure (`$`, `h`, `%`). |
+| A chart's data has not come | `design::chart_to_come(id, title, reads, &ladder, &theme)` stands where the chart will, as tall, and breathes; the `design::chart` of the same `id` fades in there. |
+| A picture goes up | `design::covered(sent, was, &theme)` over the picture, with `was` from a `design::Moves` of how much of it was up: a ring fills as its bytes go, and once it is kept the cover leaves and a check pops. A picture that was up when it was first shown has nothing over it. |
 | The reader is told good night, or yes, by the duck | `design::Nods`: `nods.give()` where it happens and `nods.duck(side, cx)` where it stands. It nods once for each and rests awake; one not on screen just before stands still. |
 | A part has to know whether it stood on screen | `design::Stood`: `stood.until(cx)` says whether the last render drew it too. |
 
@@ -1362,7 +1382,7 @@ answered in the order it was asked holds a variant only inside an `Option`
 with a default, since an element left out would shift the rest. A view built
 below level 95 is answered in the shapes of its time (`methods::older`), which
 is why a field appended since also carries `#[borsh(skip)]`.
-`tests/golden/grown.rs` reads every method's body one field and one variant
+`crates/sdk/view-wire/tests/golden/grown.rs` reads every method's body one field and one variant
 longer than it is declared.
 
 What this app can do on this device, `host.methods` lists: the kinds it

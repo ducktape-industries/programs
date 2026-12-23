@@ -48,7 +48,7 @@ pub use embed::{ASK_TO_OPEN, Embed, FrameAsked, FrameStopped, Given, embed};
 pub use gpui::{Autocapitalize, TextInputAction, VirtualKeyboard};
 pub use gpui::{ScrollDelta, ScrollSource, TouchPhase};
 pub use interactivity::{
-    BackEvent, FocusHandle, InteractiveElement, Interactivity, ScrollHandle, Stateful,
+    BackEvent, FocusHandle, InteractiveElement, Interactivity, Movable, ScrollHandle, Stateful,
     StatefulInteractiveElement,
 };
 pub use list::{List, ListState, list};
@@ -106,6 +106,7 @@ pub mod prelude {
 mod text;
 pub use text::TextField;
 pub mod acts;
+pub mod block_clock;
 pub mod borsh_bytes;
 pub mod bulk;
 pub mod create;

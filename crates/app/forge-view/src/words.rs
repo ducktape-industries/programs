@@ -12,6 +12,7 @@ use forge_contract::{
 };
 use view::design;
 
+use crate::line::Turn;
 use crate::select::path_of;
 use crate::state::ReviewRefusal;
 
@@ -273,6 +274,32 @@ pub(crate) fn merged_into(target: &[u8], oid: &str) -> String {
     )
 }
 
+pub(crate) fn turn(turn: Turn, into: &str) -> String {
+    match turn {
+        Turn::Behind(0) => "Next to merge".to_owned(),
+        Turn::Behind(ahead) => format!("{ahead} ahead of this change"),
+        Turn::Merged => format!("Merged into {into}"),
+    }
+}
+
+pub(crate) fn so_far(statuses: &[CommitStatus]) -> (String, design::Tone) {
+    let of = |state: &[CheckState]| {
+        let counted = |status: &&CommitStatus| state.contains(&status.state);
+        statuses.iter().filter(counted).count()
+    };
+    let passed = of(&[CheckState::Passed]);
+    let failed = of(&[CheckState::Failed, CheckState::Errored]);
+    let all = statuses.len();
+    match failed {
+        0 if passed == all => ("All checks passed".to_owned(), design::Tone::Good),
+        0 => (format!("{passed} of {all} passed"), design::Tone::Quiet),
+        failed => (
+            format!("{passed} of {all} passed · {failed} failed"),
+            design::Tone::Danger,
+        ),
+    }
+}
+
 pub(crate) const MERGE_STATUS: &str = "Merge status";
 pub(crate) const SOURCE_HEAD: &str = "Source head";
 pub(crate) const TARGET_HEAD: &str = "Target head";
@@ -313,13 +340,6 @@ pub(crate) const ALL_FILES: &str = "All files";
 pub(crate) const TICK_A_FILE: &str = "Tick a file once you have read it.";
 pub(crate) const NO_CHANGES: &str = "No changes";
 pub(crate) const SAME_TREE: &str = "These endpoints hold the same tree.";
-
-pub(crate) fn files_changed(files: u64, added: u64, deleted: u64) -> String {
-    format!(
-        "{} · +{added} −{deleted}",
-        design::plural(files, "file", "files")
-    )
-}
 
 pub(crate) fn file_path(file: &FileDiff) -> String {
     match (&file.old_path, &file.new_path) {

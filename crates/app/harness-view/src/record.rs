@@ -132,7 +132,7 @@ impl Agents {
                 .filter(|seat| seat.agent == agent && seat.place.is_none())
                 .collect(),
             (Screen::Subject, _) => seats
-                .filter(|seat| Some(seat.about().key()) == self.subject)
+                .filter(|seat| Some(seat.about.key()) == self.subject)
                 .collect(),
             _ => return Vec::new(),
         };

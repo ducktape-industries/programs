@@ -1,6 +1,7 @@
 //! A message's face, the box its network badge draws around it and a follow-up's empty face
 //! column are one width, so the author's line and a follow-up's body start at the same edge.
 use super::*;
+use view::wire::Node;
 
 #[test]
 fn an_authors_face_its_badge_and_a_follow_ups_face_column_are_one_width() {
@@ -43,10 +44,11 @@ fn a_linked_networks_account_wears_what_its_network_says_it_is() {
         standing: identity::Standing::Active,
     };
     let person = identity::Being::Person;
-    for (said, letter) in [
-        (None, Some("C")),
-        (Some(agent), Some("C")),
-        (Some(person), None),
+    let pictured = |face: &Node| matches!(face, Node::Image { .. });
+    for (said, letter, duck) in [
+        (None, Some("C"), false),
+        (Some(agent), None, true),
+        (Some(person), None, false),
     ] {
         let talk = Talk::new();
         *talk.rows.borrow_mut() = vec![row(1, AFAR, "hello")];
@@ -69,5 +71,6 @@ fn a_linked_networks_account_wears_what_its_network_says_it_is() {
         let face = cx.node("chat-message-m1-avatar").children();
         assert_eq!(face.len(), 1, "{said:?}");
         assert_eq!(face[0].text(), letter, "{said:?}");
+        assert_eq!(pictured(&face[0]), duck, "{said:?}");
     }
 }

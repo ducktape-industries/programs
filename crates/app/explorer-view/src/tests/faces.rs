@@ -38,7 +38,7 @@ fn drawn(cx: &TestAppContext) -> usize {
         .root
         .expect("a tree")
         .for_each_mut(&mut |node| {
-            if matches!(node, view::wire::Node::Image { .. }) {
+            if matches!(node, view::wire::Node::Image { fallback: true, .. }) {
                 drawn += 1;
             }
         });
@@ -87,7 +87,7 @@ fn on_a_phone_the_root_leads_with_the_readers_picture() {
         .expect("the reader's avatar");
     let mut pictured = false;
     root.clone().for_each_mut(&mut |node| {
-        pictured |= matches!(node, view::wire::Node::Image { .. });
+        pictured |= matches!(node, view::wire::Node::Image { fallback: true, .. });
     });
     assert!(pictured, "Ada's picture leads the root: {:?}", cx.texts());
     assert_eq!(cx.host().requests::<BlobGet>(), [blob(7)], "read once");

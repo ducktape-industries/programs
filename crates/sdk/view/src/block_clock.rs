@@ -1,0 +1,95 @@
+//! When a block comes, as the reader's clock would say it: an estimate counted from the tip a node
+//! applied last at its network's own block time, since a chain keeps heights and no hours.
+use serde::{Deserialize, Serialize};
+
+use crate::prelude::*;
+
+const MINUTE_MS: u64 = 60_000;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BlockClock {
+    pub height: u64,
+    pub time: u64,
+    pub block_ms: u64,
+}
+
+impl BlockClock {
+    pub async fn read(host: &Host) -> Result<BlockClock, Error> {
+        let tip = host.ask::<ChainStatus>(()).await?;
+        Ok(BlockClock::of(&tip))
+    }
+
+    pub fn of(tip: &NodeStatus) -> BlockClock {
+        BlockClock {
+            height: tip.height,
+            time: tip.time,
+            block_ms: tip.block_time_ms,
+        }
+    }
+
+    pub fn at(&self, block: u64) -> String {
+        let comes = self.comes(block);
+        let clock = design::clock(comes);
+        let day = design::day(comes);
+        match day == design::day(self.time) {
+            true => clock,
+            false => format!("{day}, {clock}"),
+        }
+    }
+
+    pub fn takes(&self, blocks: u64) -> String {
+        let minutes = blocks.saturating_mul(self.block_ms).div_ceil(MINUTE_MS);
+        design::plural(minutes.max(1), "minute", "minutes")
+    }
+
+    pub fn corrects_by_a_minute_or_a_day(&self, said: &BlockClock, block: u64) -> bool {
+        let off = self.comes(block).abs_diff(said.comes(block)) >= MINUTE_MS;
+        let turned = design::day(self.time) != design::day(said.time);
+        off || turned
+    }
+
+    fn comes(&self, block: u64) -> u64 {
+        let ahead = block.saturating_sub(self.height);
+        self.time
+            .saturating_add(ahead.saturating_mul(self.block_ms))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const NOON: u64 = 1_800_000_000_000;
+
+    fn tip(height: u64, time: u64) -> BlockClock {
+        BlockClock {
+            height,
+            time,
+            block_ms: 1_000,
+        }
+    }
+
+    #[test]
+    fn a_block_is_said_as_the_time_it_comes_and_the_day_when_that_is_another() {
+        let clock = tip(100, NOON);
+        assert_eq!(clock.at(160), design::clock(NOON + 60_000));
+        assert_eq!(clock.at(40), design::clock(NOON), "it has come");
+        let days = 3 * 86_400;
+        let comes = NOON + days * 1_000;
+        let another_day = format!("{}, {}", design::day(comes), design::clock(comes));
+        assert_eq!(clock.at(100 + days), another_day);
+    }
+
+    #[test]
+    fn a_later_tip_corrects_a_time_only_once_it_is_a_minute_off() {
+        let said = tip(100, NOON);
+        let on_pace = tip(200, NOON + 100_000);
+        assert!(!on_pace.corrects_by_a_minute_or_a_day(&said, 1_000));
+        let seconds_late = tip(200, NOON + 159_000);
+        assert!(!seconds_late.corrects_by_a_minute_or_a_day(&said, 1_000));
+        let a_minute_late = tip(200, NOON + 160_000);
+        assert!(a_minute_late.corrects_by_a_minute_or_a_day(&said, 1_000));
+        let the_next_day = tip(86_500, NOON + 86_400_000);
+        assert!(the_next_day.corrects_by_a_minute_or_a_day(&said, 200_000));
+    }
+}

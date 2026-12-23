@@ -10,12 +10,12 @@ use programs_contract::{Change, NOTICE, Op, Scheduled};
 use schedule_view::{Reader, Undone, VOTE_FLOOR, Way, Whose};
 use serde::{Deserialize, Serialize};
 use valset_contract::Motion;
+use view::block_clock::BlockClock;
 use view::methods::catalog::{CatalogCode, CatalogPut, Offered};
 use view::methods::{BlobSection, OpCatalogPut, SectionAsk};
 use view::prelude::*;
 
 use crate::by_vote::{ByVote, Goes};
-use crate::clock::{self, Clock};
 use crate::core_row::{self, Core, Newest};
 use crate::{names, nodes, old_page, web_app};
 
@@ -52,7 +52,7 @@ pub struct Cancelling {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Pack {
     pub height: u64,
-    pub clock: Clock,
+    pub clock: BlockClock,
     pub offered: Vec<Offered>,
     pub names_in_the_pack: BTreeMap<String, String>,
     pub runs: BTreeMap<String, Runs>,
@@ -1346,7 +1346,7 @@ pub async fn read(
     } = votes(host, &mut by_vote).await?;
     Ok(Pack {
         height,
-        clock: clock::read(host).await?,
+        clock: BlockClock::read(host).await?,
         offered,
         names_in_the_pack,
         runs,

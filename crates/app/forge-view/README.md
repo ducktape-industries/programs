@@ -22,6 +22,13 @@ and `ownership`'s with `policy-view` for who can edit.
   settings have a record of their own (`SETTINGS_CUSTODY`, kind `forge.settings`)
   also carries a "Who can change settings" row for it on the Settings tab.
 
+## What a change adds and removes
+The Files tab counts its lines up from nothing as the change's diff arrives, once, and draws a bar
+that shares what was added against what was removed (`ui/counts.rs`, the SDK's `design::rolling_up`);
+a file's row does the same for its own, the first ten one after another. A side with nothing is left
+out. On the desktop a row counts only until the list is scrolled: a virtual list makes its rows
+again, and they stand still then.
+
 ## Drawn files
 A `.md` file is drawn by the SDK's `markdown`, its `mermaid` and `spec` blocks by `fence-view` as the
 diagram and the screen they write (in a change's description, a review and a reply too), and a `.schema` record by the SDK's `schema-view`
@@ -34,6 +41,18 @@ Commits are dots on one line that draws down as the tab opens; a row scrolled to
 head shows its target and its own branch, a dot for each commit it brings, up to four. Merged on screen, the
 branch runs into the target once; a change opened merged stands so, and a closed one's branch is faint
 (`ui/branch.rs`).
+
+## The merge line and its checks
+An open change that waits in its target's merge line says so under its head: how many merge before it,
+the changes ahead of it and itself as cards, and on the front card the share of its checks that passed
+on the squash forge staged. As the front one merges the cards move up a place and it goes in under the
+branch's mark, which beats once (`ui/line.rs`). A change gone from the line has merged or left it, so
+it is asked for its own state then, and the line stands as it was until that answer: only a merged one
+goes in under the mark, and one still open is out of the line. A change in no line has no such lane.
+
+A commit's checks lead with one bar, a segment each, those that ended first (`ui/segments.rs`): a
+segment fills as its check ends on screen, green or red, and a band crosses the next two until they
+end. Under the bar are the words of it, and then each check's row.
 
 ## Conversation documents
 Review bodies and discussion replies use the shared Markdown renderer on desktop

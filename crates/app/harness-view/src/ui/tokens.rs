@@ -25,6 +25,9 @@ fn name(view: &Agents, agent: u64) -> String {
         .map_or_else(|| format!("account {agent}"), |roster| roster.name(agent))
 }
 
+const CHART: &str = "tokens-chart";
+const CHART_TITLE: &str = "Tokens per hour";
+
 struct Group {
     key: String,
     label: String,
@@ -113,7 +116,8 @@ pub(crate) fn render(
                 design::quiet(words, theme).into_any_element()
             }
             None => {
-                design::waiting("tokens-reading", "Reading token use", theme).into_any_element()
+                let reads = "Reading token use";
+                design::chart_to_come(CHART, CHART_TITLE, reads, ladder, theme).into_any_element()
             }
         };
         return block.child(said).into_any_element();
@@ -188,32 +192,25 @@ pub(crate) fn render(
         to: hours.to,
         picked: state.picked,
     };
-    let chart = design::chart(
-        "tokens-chart",
-        "Tokens per hour",
-        Series::default(),
-        span,
-        ladder,
-        theme,
-    )
-    .stacked(stacks)
-    .reading(
-        format!("{} in {}", short(total), state.range.label()),
-        aside,
-    )
-    .tip(tip)
-    .grid(grid)
-    .plotted(state.plotted)
-    .on_bounds(
-        cx.listener(|view: &mut Agents, bounds: &Bounds<Pixels>, _, cx| {
-            view.tokens_plotted(*bounds, cx)
-        }),
-    )
-    .on_pick(
-        cx.listener(|view: &mut Agents, picked: &Option<u64>, _, cx| {
-            view.tokens_picked(*picked, cx)
-        }),
-    );
+    let chart = design::chart(CHART, CHART_TITLE, Series::default(), span, ladder, theme)
+        .stacked(stacks)
+        .reading(
+            format!("{} in {}", short(total), state.range.label()),
+            aside,
+        )
+        .tip(tip)
+        .grid(grid)
+        .plotted(state.plotted)
+        .on_bounds(
+            cx.listener(|view: &mut Agents, bounds: &Bounds<Pixels>, _, cx| {
+                view.tokens_plotted(*bounds, cx)
+            }),
+        )
+        .on_pick(
+            cx.listener(|view: &mut Agents, picked: &Option<u64>, _, cx| {
+                view.tokens_picked(*picked, cx)
+            }),
+        );
     let mut legend = div().flex().flex_col().gap(space::XS);
     for (layer, group) in ranked.iter().take(shown).enumerate() {
         legend = legend.child(entry(

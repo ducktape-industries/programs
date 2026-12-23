@@ -7,7 +7,9 @@ mod partial;
 pub mod pointer;
 pub mod spec;
 
-pub use catalog::{CATALOG, Component, Issue, Prop, PropKind, check, component, validate};
+pub use catalog::{
+    CATALOG, Component, EXTENDED, Issue, Prop, PropKind, check, component, validate,
+};
 pub use extent::{NESTING, overrun};
 pub use spec::{Element, Hydrator, Repeat, Spec, read_whole};
 

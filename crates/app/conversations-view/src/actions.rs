@@ -268,6 +268,7 @@ impl Conversation {
         let stored = &self.stored;
         let stamps = self.row_stamps(pane);
         let facts = self.origins.facts.ready();
+        let origin_titles = self.origin_titles();
         let held_above = pane == Pane::Timeline
             && (self.room.as_ref()).is_some_and(|room| room.filter.is_none() && room.has_older);
         let mut drawn = self.drawn(pane).borrow_mut();
@@ -281,11 +282,14 @@ impl Conversation {
                 && folded.rooms == rooms
                 && folded.stored == *stored
                 && folded.facts.as_ref() == facts
+                && folded.origin_titles == origin_titles
         };
         if let Some(folded) = drawn.folded.as_ref().filter(same) {
             return folded.messages.clone();
         }
-        let mut rows: Vec<MsgRow> = view::keyed(self.shown(pane), |row| row.message_id.clone())
+        let forming = self.forming(pane);
+        let listed_then_forming = (self.shown(pane)).chain(forming.iter().map(|one| &one.row));
+        let mut rows: Vec<MsgRow> = view::keyed(listed_then_forming, |row| row.message_id.clone())
             .map(|(_, row)| self.opened_row(row))
             .collect();
         // a row as it was folded last, under the same names and rooms, keeps its message: a
@@ -315,11 +319,15 @@ impl Conversation {
             })
             .collect();
         for (row, message) in rows.iter().zip(&mut messages) {
+            let answer = (forming.iter()).find(|one| one.row.message_id == row.message_id);
+            message.unlisted = answer.map(|one| one.unlisted());
             let labelled = message.agent && !message.deleted;
             let post = facts.filter(|_| labelled).and_then(|facts| facts.post(row));
             message.origin = post
                 .filter(|post| post.facts.message == message.id)
-                .map(|post| crate::origins::origin(&post.facts, &message.from, names));
+                .map(|post| {
+                    crate::origins::origin(&post.facts, &message.from, names, &origin_titles)
+                });
             message.post = post.cloned();
             let delivery = message
                 .pending
@@ -339,6 +347,7 @@ impl Conversation {
             rooms,
             stored: stored.clone(),
             facts: facts.cloned(),
+            origin_titles,
             boundary,
             restarts: restarts.to_vec(),
             zone,
@@ -362,6 +371,7 @@ impl Conversation {
             in_channel: Some(room.in_channel.stamp()),
             opened: Some(self.opened.rows.stamp()),
             filter: room.filter.as_ref().map(|filter| filter.stamp),
+            forming: room.forming.ready().map(Stamped::stamp),
         }
     }
 

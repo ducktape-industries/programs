@@ -3,13 +3,17 @@
 #[cfg(test)]
 mod tests;
 
+mod picture;
 mod stands;
 pub use stands::{Hold, Line, Names, Stands, Stood, doing, line, line_at_rest};
+mod waits;
+pub use waits::{SaysWaits, Waits, follow_waits};
 
 use std::collections::BTreeSet;
 
-use harness_contract::{ActivityState, Mark, WorkingTurn};
-use view::design::Ladder;
+use abi::open::Open;
+use harness_contract::{ActivityState, Mark, ToolKind, TurnNow};
+use view::design::{Ladder, Moved, Moves};
 use view::prelude::*;
 use view::{Div, ElementId, Stateful};
 
@@ -18,8 +22,12 @@ use view::{Div, ElementId, Stateful};
 pub enum Doing {
     /// Asking its model.
     Thinking,
-    /// Running a tool: the one it called last in words, and how many tools the turn has called.
-    Tool { words: String, nth: u64 },
+    /// Running a tool: the one it called last in words and by kind, and how many tools the turn has called.
+    Tool {
+        words: String,
+        nth: u64,
+        kind: Option<ToolKind>,
+    },
     /// Writing a post.
     Writing,
     /// Waiting for an event it set a wait for.
@@ -33,12 +41,13 @@ pub enum Doing {
 }
 
 impl Doing {
-    pub fn of(state: &ActivityState, turn: Option<&WorkingTurn>) -> Doing {
+    pub fn of(state: &ActivityState, turn: Option<&TurnNow>) -> Doing {
         match state {
             ActivityState::Preparing => Doing::Thinking,
             ActivityState::Tools => Doing::Tool {
                 words: turn.map_or_else(|| "running a tool".into(), |turn| turn.latest.clone()),
                 nth: turn.map_or(0, |turn| turn.tools),
+                kind: turn.and_then(|turn| turn.kind),
             },
             ActivityState::Answering => Doing::Writing,
             ActivityState::Waiting => Doing::Waiting,
@@ -51,8 +60,8 @@ impl Doing {
     pub fn words(&self) -> String {
         match self {
             Doing::Thinking => "thinking".into(),
-            Doing::Tool { words, nth: 0 } => words.clone(),
-            Doing::Tool { words, nth } => format!("{words} · tool {nth}"),
+            Doing::Tool { words, nth: 0, .. } => words.clone(),
+            Doing::Tool { words, nth, .. } => format!("{words} · tool {nth}"),
             Doing::Writing => "writing".into(),
             Doing::Waiting => "waiting".into(),
             Doing::Retrying => "retrying".into(),
@@ -64,6 +73,14 @@ impl Doing {
     pub fn under_way(&self) -> bool {
         !matches!(self, Doing::Stopped)
     }
+
+    pub fn kind(&self) -> Option<ToolKind> {
+        match self {
+            Doing::Tool { kind, .. } => *kind,
+            Doing::Writing => Some(ToolKind::Writes),
+            _ => None,
+        }
+    }
 }
 
 /// How far the turn of each conversation a pane's Marks hold has got: one question for them
@@ -71,11 +88,12 @@ impl Doing {
 #[derive(Default)]
 pub struct Turns {
     asked: Vec<u64>,
-    answered: Reread<Vec<WorkingTurn>>,
+    answered: Reread<Vec<TurnNow>>,
+    said: Moves<String, String>,
 }
 
 impl Turns {
-    pub fn of(&self, conversation: u64) -> Option<&WorkingTurn> {
+    pub fn of(&self, conversation: u64) -> Option<&TurnNow> {
         let answered = self.answered.ready()?;
         answered
             .iter()
@@ -127,9 +145,10 @@ fn read<V: 'static, S: PartialEq + 'static>(
         move |view| &mut at(view).answered,
         shows,
         move |view, reading| {
-            reading.host().query(harness_contract::ask::WorkingTurns {
+            let turns = reading.host().query(harness_contract::ask::TurnsNow {
                 conversations: at(view).asked.clone(),
-            })
+            });
+            async move { Ok(turns.await?.iter().filter_map(Open::read).collect()) }
         },
         move |view, cx| read(view, at, shows, cx),
     );
@@ -170,7 +189,8 @@ pub fn mark_key(work: &Mark) -> String {
     format!("{}-{}", work.conversation, work.place.key())
 }
 
-/// One mark as a pane draws it: which row of harness's Marks, whose, and what it is doing.
+/// One mark as a pane draws it: which row of harness's Marks, whose, what it is doing and the
+/// words that stood there before, with how often they have changed.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Shown {
     pub key: String,
@@ -178,26 +198,38 @@ pub struct Shown {
     pub agent: u64,
     pub name: String,
     pub doing: Doing,
+    before: Option<Moved<String>>,
 }
 
 impl Shown {
-    pub fn of(work: &Mark, turn: Option<&WorkingTurn>, name: String) -> Shown {
+    pub fn of(work: &Mark, turns: &Turns, name: String, cx: &App) -> Shown {
+        let key = mark_key(work);
+        let doing = Doing::of(&work.state, turns.of(work.conversation));
+        let before = turns.said.row(key.clone(), doing.words(), cx);
         Shown {
-            key: mark_key(work),
+            key,
             conversation: work.conversation,
             agent: work.agent,
             name,
-            doing: Doing::of(&work.state, turn),
+            doing,
+            before,
         }
     }
 
     pub fn said(&self) -> String {
         format!("{} · {}", self.name, self.doing.words())
     }
+
+    pub fn reads(&self) -> bool {
+        self.doing.kind() == Some(ToolKind::Looks)
+    }
 }
 
-/// The mark's face: the agent's name and what it does, on the agent tint. The caller gives it its
-/// role and what pressing it does. Words longer than the row it stands in go on to its next line.
+fn line_of(shown: &Shown, said: Stateful<Div>) -> Div {
+    let before = (shown.before.clone()).map(|moved| (moved.from.into(), moved.times));
+    design::rolled_line(said, before, 0)
+}
+
 pub fn mark(
     id: impl Into<ElementId>,
     shown: &Shown,
@@ -229,7 +261,13 @@ pub fn mark(
         .aria_live(view::accesskit::Live::Polite)
         .aria_label(shown.said())
         .child(div().flex_none().child(format!("{} ·", shown.name)))
-        .child(said)
+        .children(
+            shown
+                .doing
+                .kind()
+                .and_then(|kind| picture::of(kind, ladder.caption.size, theme)),
+        )
+        .child(line_of(shown, said))
 }
 
 pub fn under(

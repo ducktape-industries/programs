@@ -51,7 +51,8 @@ fn pictured(touch: bool) -> (TestAppContext, Entity<Chat>) {
 }
 
 fn holds_picture(node: &wire::Node) -> bool {
-    matches!(node, wire::Node::Image { .. }) || node.children().iter().any(holds_picture)
+    matches!(node, wire::Node::Image { fallback: true, .. })
+        || node.children().iter().any(holds_picture)
 }
 
 fn pictured_at(cx: &TestAppContext, key: &str) -> bool {

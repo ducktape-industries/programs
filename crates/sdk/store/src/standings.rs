@@ -90,6 +90,8 @@ pub enum On {
     Words(String),
     /// The next move of any of these accounts, for a thing held by more than one.
     Accounts(Vec<u64>),
+    /// What this duck:// link names, which the link's own program puts in words.
+    Link(String),
 }
 
 impl Stage {
@@ -156,10 +158,15 @@ mod tests {
             .map(|stage| borsh::to_vec(stage).unwrap()[0])
             .collect();
         assert_eq!(tags, [0, 1, 2, 3]);
-        let held_by = [On::Account(1), On::Words(word()), On::Accounts(vec![1, 2])];
+        let held_by = [
+            On::Account(1),
+            On::Words(word()),
+            On::Accounts(vec![1, 2]),
+            On::Link(word()),
+        ];
         let tags: Vec<u8> = (held_by.iter())
             .map(|on| borsh::to_vec(on).unwrap()[0])
             .collect();
-        assert_eq!(tags, [0, 1, 2]);
+        assert_eq!(tags, [0, 1, 2, 3]);
     }
 }

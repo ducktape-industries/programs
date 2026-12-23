@@ -222,6 +222,7 @@ fn quiet_methods(cx: &mut TestAppContext) {
                 items: vec![],
                 next: None,
             })),
+            harness::Query::Drafts { .. } => Ok(harness::Reply::Drafts(vec![])),
             _ => panic!("unexpected harness question"),
         });
 

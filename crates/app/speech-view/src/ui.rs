@@ -1,5 +1,6 @@
 //! The call screen: the rooms to call before a call; then the header with the call's state, the
-//! cost line, one live timeline of every step, the debug events, and the bar of controls.
+//! cost line, what a live call is at, one live timeline of every step, the debug events, and the
+//! bar of controls.
 use view::design::{Kind, Ladder, Nav, Tone};
 use view::methods::AudioKind;
 use view::prelude::*;
@@ -792,6 +793,7 @@ impl Render for Voice {
             true => {
                 body = body
                     .child(self.cost(ladder, &theme, touch))
+                    .children(self.at().map(|at| crate::orb::orb(at, ladder, &theme)))
                     .child(self.timeline(ladder, &theme, cx))
                     .when(self.debug, |el| {
                         el.child(self.debug_area(ladder, &theme, cx))

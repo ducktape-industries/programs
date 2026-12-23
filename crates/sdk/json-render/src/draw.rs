@@ -15,6 +15,8 @@ use crate::spec::{Element, Spec};
 use crate::surface::{Effect, Surface};
 use json_render_spec::overrun;
 
+mod charts;
+
 /// What a hosting view lets a spec do beyond itself.
 #[derive(Clone, Default)]
 pub struct Hooks {
@@ -40,7 +42,8 @@ pub struct OpRequest {
 type Refresh = Rc<dyn Fn(&mut App)>;
 type Act = Rc<dyn Fn(&mut Window, &mut App)>;
 
-struct Draw {
+struct Draw<'a> {
+    app: &'a App,
     surface: Surface,
     key: String,
     spec: Rc<Spec>,
@@ -66,6 +69,7 @@ pub fn render<V: 'static>(
         let _ = host.update(app, |_, cx| cx.notify());
     });
     let draw = Draw {
+        app: cx,
         surface: surface.clone(),
         key: key.to_owned(),
         spec: spec.clone(),
@@ -176,7 +180,7 @@ fn length(spoken: &str) -> Option<gpui::Length> {
     Some(px(pixels.trim().parse::<f32>().ok()?).into())
 }
 
-const SPANS_ITS_COLUMN: [&str; 19] = [
+const SPANS_ITS_COLUMN: [&str; 21] = [
     "Card",
     "Stack",
     "Grid",
@@ -195,18 +199,15 @@ const SPANS_ITS_COLUMN: [&str; 19] = [
     "Radio",
     "Slider",
     "BarGraph",
+    "DonutGraph",
     "LineGraph",
+    "HeatMap",
 ];
 
 const NARROWS_TO_ITS_ROW: [&str; 7] = [
     "Text", "Heading", "Metric", "Spinner", "Tooltip", "Checkbox", "Switch",
 ];
 
-const PLOT_HEIGHT: f32 = 160.;
-const BAR_SHADES: [f32; 6] = [1.0, 0.8, 0.6, 0.7, 0.9, 0.5];
-const LINE_WIDTH: f32 = 300.;
-const LINE_HEIGHT: f32 = 140.;
-const LINE_PAD: f32 = 12.;
 const MOST_STARS: f64 = 10.;
 
 fn grouped(whole: f64) -> String {
@@ -294,7 +295,7 @@ fn figures(data: &[Map<String, Value>]) -> Vec<f64> {
         .collect()
 }
 
-impl Draw {
+impl Draw<'_> {
     fn id(&self, key: &str, scope: &Scope) -> String {
         let suffix = scope
             .base
@@ -384,11 +385,10 @@ impl Draw {
         let id = self.id(key, scope);
         let issues = catalog::element_issues(key, element);
         let known = catalog::component(&element.kind).is_some();
-        match (issues.is_empty(), self.spec.complete, known) {
-            (true, _, _) => {}
-            (false, true, _) => return Some(self.issue(&id, &issues)),
-            (false, false, false) => return None,
-            (false, false, true) => {}
+        match (known, issues.is_empty(), self.spec.complete) {
+            (true, false, true) => return Some(self.issue(&id, &issues)),
+            (false, _, false) => return None,
+            (true, _, _) | (false, _, true) => {}
         }
         trail.push(key.to_owned());
         let children = self.children(element, scope, trail, filters_items);
@@ -491,7 +491,7 @@ impl Draw {
             "Collapsible" => self.collapsible(id, props, scope, children),
             "Dialog" | "Drawer" => self.dialog(id, element, props, scope, children),
             "Carousel" => self.carousel(id, props),
-            "Table" => self.table(id, props),
+            "Table" => self.table(id, props, scope),
             "Heading" => self.heading(id, props),
             "Text" => self.text(id, props),
             "Image" => self.image(id, props),
@@ -520,8 +520,10 @@ impl Draw {
             "Icon" => self.icon(id, props),
             "Rating" => self.rating(id, element, props, scope),
             "BarGraph" => self.bar_graph(id, props),
+            "DonutGraph" => self.donut_graph(id, props),
             "LineGraph" => self.line_graph(id, props),
-            _ => div().into_any_element(),
+            "HeatMap" => self.heat_map(id, props),
+            _ => self.unknown(id, element, props),
         }
     }
 
@@ -891,7 +893,7 @@ impl Draw {
             .into_any_element()
     }
 
-    fn table(&self, id: &str, props: &Map<String, Value>) -> AnyElement {
+    fn table(&self, id: &str, props: &Map<String, Value>, scope: &Scope) -> AnyElement {
         let columns = texts(props, "columns");
         let rows: Vec<Vec<String>> = props
             .get("rows")
@@ -906,6 +908,22 @@ impl Draw {
                     .collect()
             })
             .unwrap_or_default();
+        let caption = text(props, "caption").map(|caption| self.muted(caption));
+        let table = div()
+            .id(id.to_owned())
+            .w_full()
+            .flex()
+            .flex_col()
+            .gap(space::XS)
+            .role(Role::Table);
+        let accounts = props.get("accounts").and_then(Value::as_array);
+        let accounts = accounts.map(Vec::as_slice).unwrap_or_default();
+        let bars = props.get("bars").and_then(Value::as_object);
+        let bars = bars.filter(|bars| columns.iter().any(|column| bars.contains_key(column)));
+        if let Some(bars) = bars {
+            let barred = self.barred_table(id, &columns, &rows, bars, accounts, scope);
+            return table.child(barred).children(caption).into_any_element();
+        }
         let width = columns
             .len()
             .max(rows.iter().map(Vec::len).max().unwrap_or(0));
@@ -914,6 +932,8 @@ impl Draw {
         let header = std::iter::once(columns);
         let cells = header.chain(rows).enumerate().flat_map(move |(r, row)| {
             (0..width).map(move |c| {
+                let row_named = r.checked_sub(1).filter(|_| c == 0);
+                let face = row_named.and_then(|row| self.face(accounts.get(row)));
                 div()
                     .min_w(px(0.))
                     .px(space::SM)
@@ -924,6 +944,10 @@ impl Draw {
                     .when(r == 0, |cell| {
                         cell.bg(theme.surface).font_weight(FontWeight::SEMIBOLD)
                     })
+                    .when(face.is_some(), |cell| {
+                        cell.flex().items_center().gap(space::SM)
+                    })
+                    .children(face)
                     .child(row.get(c).cloned().unwrap_or_default())
             })
         });
@@ -936,16 +960,10 @@ impl Draw {
             .border_1()
             .border_color(self.theme.border)
             .children(cells.collect::<Vec<_>>());
-        div()
-            .id(id.to_owned())
-            .w_full()
-            .flex()
-            .flex_col()
-            .gap(space::XS)
+        table
             .overflow_x_scroll()
-            .role(Role::Table)
             .child(grid)
-            .children(text(props, "caption").map(|caption| self.muted(caption)))
+            .children(caption)
             .into_any_element()
     }
 
@@ -2175,173 +2193,6 @@ impl Draw {
                     .flex()
                     .role(Role::Group)
                     .children(stars),
-            )
-            .into_any_element()
-    }
-
-    fn bar_graph(&self, id: &str, props: &Map<String, Value>) -> AnyElement {
-        let data = records(props, "data");
-        let figures = figures(&data);
-        let top = figures.iter().copied().fold(1.0, f64::max);
-        let columns = data
-            .iter()
-            .zip(&figures)
-            .enumerate()
-            .map(|(at, (point, figure))| {
-                let fill = div()
-                    .id(format!("{id}-fill-{at}"))
-                    .w_full()
-                    .min_h(px(4.))
-                    .h(gpui::relative((figure / top).clamp(0.0, 1.0) as f32))
-                    .rounded_t_md()
-                    .bg(self
-                        .theme
-                        .primary
-                        .opacity(BAR_SHADES[at % BAR_SHADES.len()]));
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .h_full()
-                    .flex()
-                    .flex_col()
-                    .items_center()
-                    .justify_end()
-                    .gap(space::XXS)
-                    .child(self.caption(field_of(point, "value")))
-                    .child(div().w_full().flex_1().flex().items_end().child(fill))
-                    .child(
-                        div()
-                            .w_full()
-                            .min_w_0()
-                            .flex()
-                            .justify_center()
-                            .child(self.caption(field_of(point, "label")).truncate()),
-                    )
-            });
-        div()
-            .id(id.to_owned())
-            .w_full()
-            .flex()
-            .flex_col()
-            .gap(space::SM)
-            .children(text(props, "title").map(|title| self.title(title)))
-            .child(
-                div()
-                    .id(format!("{id}-plot"))
-                    .h(px(PLOT_HEIGHT))
-                    .flex()
-                    .items_end()
-                    .gap(space::XS)
-                    .children(columns),
-            )
-            .into_any_element()
-    }
-
-    fn line_graph(&self, id: &str, props: &Map<String, Value>) -> AnyElement {
-        let data = records(props, "data");
-        let figures = figures(&data);
-        let top = figures.iter().copied().fold(f64::MIN, f64::max);
-        let bottom = figures.iter().copied().fold(f64::MAX, f64::min);
-        let range = match top > bottom {
-            true => top - bottom,
-            false => 1.0,
-        };
-        let inner_width = LINE_WIDTH - 2.0 * LINE_PAD;
-        let inner_height = LINE_HEIGHT - 2.0 * LINE_PAD;
-        let last = figures.len().saturating_sub(1).max(1) as f32;
-        let points: Vec<[f32; 2]> = figures
-            .iter()
-            .enumerate()
-            .map(|(at, figure)| {
-                let x = match figures.len() {
-                    1 => LINE_PAD + inner_width / 2.0,
-                    _ => LINE_PAD + at as f32 / last * inner_width,
-                };
-                let rise = ((figure - bottom) / range) as f32;
-                [x, LINE_PAD + inner_height - rise * inner_height]
-            })
-            .collect();
-        let curve: Vec<wire::CanvasSegment> = points
-            .first()
-            .map(|first| wire::CanvasSegment::Move(*first))
-            .into_iter()
-            .chain(points.windows(2).map(|pair| {
-                let ([x0, y0], [x1, y1]) = (pair[0], pair[1]);
-                let middle = (x0 + x1) / 2.0;
-                wire::CanvasSegment::Bezier {
-                    a: [middle, y0],
-                    b: [middle, y1],
-                    end: [x1, y1],
-                }
-            }))
-            .collect();
-        let curved = points.len() > 1;
-        let floor = LINE_HEIGHT - LINE_PAD;
-        let area = match (points.first(), points.last()) {
-            (Some(first), Some(last)) if curved => {
-                let mut outline = curve.clone();
-                outline.extend([
-                    wire::CanvasSegment::Line([last[0], floor]),
-                    wire::CanvasSegment::Line([first[0], floor]),
-                    wire::CanvasSegment::Close,
-                ]);
-                let shade = self.theme.primary.opacity(0.15);
-                Some(drawn(wire::CanvasShape::Path(outline), Some(shade), None))
-            }
-            _ => None,
-        };
-        let line = curved.then(|| {
-            let ink = stroke(self.theme.primary, 2.0);
-            drawn(wire::CanvasShape::Path(curve), None, Some(ink))
-        });
-        let rules = [0.0, 0.25, 0.5, 0.75, 1.0].map(|share| {
-            let y = LINE_PAD + inner_height * share;
-            let rule = wire::CanvasShape::Line {
-                from: [LINE_PAD, y],
-                to: [LINE_WIDTH - LINE_PAD, y],
-            };
-            drawn(rule, None, Some(stroke(self.theme.border, 1.0)))
-        });
-        let dots = points.iter().map(|point| {
-            let dot = wire::CanvasShape::Circle {
-                center: *point,
-                radius: 3.5,
-            };
-            drawn(dot, Some(self.theme.primary), None)
-        });
-        let commands: Vec<wire::CanvasCommand> = rules
-            .into_iter()
-            .chain(area)
-            .chain(line)
-            .chain(dots)
-            .collect();
-        let labels = data
-            .iter()
-            .map(|point| self.caption(field_of(point, "label")).min_w_0().truncate());
-        div()
-            .id(id.to_owned())
-            .w_full()
-            .flex()
-            .flex_col()
-            .gap(space::XS)
-            .children(text(props, "title").map(|title| self.title(title)))
-            .child(
-                div().id(format!("{id}-plot")).max_w_full().child(
-                    view::canvas()
-                        .w(px(LINE_WIDTH))
-                        .h(px(LINE_HEIGHT))
-                        .draw(commands),
-                ),
-            )
-            .child(
-                div()
-                    .w(px(LINE_WIDTH))
-                    .max_w_full()
-                    .px(px(LINE_PAD))
-                    .flex()
-                    .justify_between()
-                    .when(data.len() == 1, |row| row.justify_center())
-                    .children(labels),
             )
             .into_any_element()
     }

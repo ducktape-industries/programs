@@ -196,7 +196,9 @@ fn in_flow(
     let count = replies.len();
     let mut rows = Vec::with_capacity(count);
     for (at, reply) in replies.iter().enumerate() {
-        let (body, _) = super::message::card(chat, reply.clone(), pane, None, cx, theme, ladder);
+        let worn = crate::worn::worn(chat, pane, reply, cx);
+        let shown = reply.clone();
+        let (body, _) = super::message::card(chat, shown, pane, (None, worn), cx, theme, ladder);
         let set = (at + 1, count);
         rows.push(super::message::row(chat, reply, pane, set, body, cx));
     }

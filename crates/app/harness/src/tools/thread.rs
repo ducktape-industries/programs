@@ -177,6 +177,7 @@ impl Tool for Topic {
     const NAME: &'static str = "thread_topic";
     const ANSWER: crate::tools::Answer = crate::tools::Answer::Nil;
     const DESCRIPTION: &'static str = "Say in one line what this thread is about and where it stands, for the people who read it beside the thread's name: \"Finding why payments is slow; the timeout change looks like it\". It replaces the topic set before. It is not what the model sees in place of earlier frames.";
+    const KIND: Option<crate::ToolKind> = Some(crate::ToolKind::Writes);
     type Args = TopicArgs;
 
     fn schema() -> Value {

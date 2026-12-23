@@ -6,8 +6,8 @@ use ::task::{
 };
 use conversations::frame::{Given, LANDED, Landed, ROWS, Rows, RowsAsk, THREAD_OPEN, ThreadOpened};
 use view::methods::{
-    BlobGet, ChainHeads, FrameAnswer, FrameAnswering, Head, HostRoute, HostSession, HostShowing,
-    HostTitle, LinkPane, LinkWindow, Session,
+    BlobGet, ChainHeads, ChainStatus, FrameAnswer, FrameAnswering, Head, HostRoute, HostSession,
+    HostShowing, HostTitle, LinkPane, LinkWindow, NodeStatus, Session,
 };
 use view::prelude::{Error, Query as Asked};
 use view::testing::TestAppContext;
@@ -177,6 +177,14 @@ fn answer(query: Query, empty: bool) -> Result<Reply, Error> {
         Query::Brief { .. } => Ok(Reply::Brief(None)),
         Query::Stages { .. } => Ok(Reply::Stages(None)),
         Query::Participants { .. } => Ok(Reply::Accounts(page(vec![15, 17, 21]))),
+        Query::ParticipantsOf { tasks, .. } => {
+            let people = |task| match task {
+                1111 => vec![15, 17, 18, 21, 56],
+                _ => vec![15, 21],
+            };
+            let people = tasks.into_iter().map(|task| (task, people(task)));
+            Ok(Reply::AccountsOf(page(people.collect())))
+        }
         Query::NewestSteps {
             task: 1111,
             page: PageRequest { after: None, .. },
@@ -324,8 +332,10 @@ fn sessions_of_1111(cx: &TestAppContext) {
                     repo: "programs".into(),
                     n: 1902,
                 });
+                let mut resting = session(43, 17, harness::Asking::Idle);
+                resting.waiting = Some(harness::WaitFor::Height { height: 7_200 });
                 let items = match at_1111 {
-                    true => vec![session(41, 21, harness::Asking::Running), waiting],
+                    true => vec![session(41, 21, harness::Asking::Running), waiting, resting],
                     false => Vec::new(),
                 };
                 Ok(harness::Reply::BoundHere(harness::PageResponse {
@@ -341,13 +351,15 @@ fn sessions_of_1111(cx: &TestAppContext) {
                     next: None,
                 }))
             }
-            harness::Query::WorkingTurns { conversations } => Ok(harness::Reply::WorkingTurns(
+            harness::Query::TurnsNow { conversations } => Ok(harness::Reply::TurnsNow(
                 (conversations.contains(&41))
-                    .then(|| harness::WorkingTurn {
+                    .then(|| harness::TurnNow {
                         conversation: 41,
                         tools: 3,
                         latest: "committing code".into(),
+                        kind: None,
                     })
+                    .map(Into::into)
                     .into_iter()
                     .collect(),
             )),
@@ -356,7 +368,7 @@ fn sessions_of_1111(cx: &TestAppContext) {
 }
 
 fn holds_picture(node: &Node) -> bool {
-    matches!(node, Node::Image { .. }) || node.children().iter().any(holds_picture)
+    matches!(node, Node::Image { fallback: true, .. }) || node.children().iter().any(holds_picture)
 }
 
 #[test]
@@ -378,11 +390,15 @@ fn an_opened_task_lists_its_sessions_working_and_waiting() {
     let mut cx = routed(false, "1111");
     cx.simulate_resize(1600., 900.);
     cx.run_until_parked();
+    let two_hours_on = design::clock(NOW + 7_200_000);
+    let until = format!("waiting until about {two_hours_on}");
     for line in [
         "tech · conversation 41",
         "committing code · tool 3",
         "reviewer · conversation 42",
-        "waiting on programs #1902",
+        "waiting on ducktape-industries/forge · programs/change/1902",
+        "chief · conversation 43",
+        &until,
     ] {
         assert!(cx.has_text(line), "{line}: {:?}", cx.texts());
     }
@@ -423,6 +439,13 @@ fn answer_the_host(cx: &TestAppContext) {
             other => panic!("unexpected programs query: {other:?}"),
         });
     cx.host().handle::<FrameAnswer>(|_| Ok(()));
+    cx.host().handle::<ChainStatus>(|()| {
+        Ok(NodeStatus {
+            time: NOW,
+            block_time_ms: 1_000,
+            ..NodeStatus::default()
+        })
+    });
 }
 
 fn routed(touch: bool, route: &str) -> TestAppContext {
@@ -582,9 +605,80 @@ fn a_task_whose_status_moves_comes_into_its_new_section_and_the_rest_slide() {
 }
 
 #[test]
+fn a_rows_faces_say_who_takes_part_and_only_a_finger_presses_them() {
+    const FACES: &str = "task-1111-people";
+    let everyone = "tech, orthory, chief, eddy and others";
+    for touch in [false, true] {
+        let mut cx = opened_with(false, touch);
+        let label = cx.interactivity(FACES).aria.label.clone();
+        assert_eq!(label.as_deref(), Some(everyone));
+        has(&cx, &["reading the schema"]);
+        lacks(&cx, &[everyone]);
+        let turn = |cx: &mut TestAppContext, open: bool| match touch {
+            true => cx.simulate_click(FACES),
+            false => cx.simulate_hover(FACES, open),
+        };
+        turn(&mut cx, true);
+        cx.run_until_parked();
+        has(&cx, &[everyone]);
+        assert!(!shows_task(&cx), "the row under them is not pressed");
+        turn(&mut cx, false);
+        cx.run_until_parked();
+        lacks(&cx, &[everyone]);
+    }
+}
+
+#[test]
+fn pointing_at_one_rows_faces_draws_that_row_and_keeps_the_others() {
+    let mut cx = opened_with(false, false);
+    cx.simulate_hover("task-1111-people", true);
+    cx.run_until_parked();
+    assert_eq!(cx.memos_lowered(), ["task-1111"]);
+    assert!(cx.memos_kept().iter().any(|row| row == "task-1112"));
+}
+
+fn handed_to_the_reviewer(cx: &mut TestAppContext) {
+    cx.host()
+        .handle::<Asked<::task::Task>>(|query| match query {
+            Query::Task { task: 1111 } => {
+                let mut handed = row(1111, "Op cards", Status::Active, "reviewing it", 90 * DAY);
+                handed.owner = Some(56);
+                Ok(Reply::Task(Some(handed)))
+            }
+            query => answer(query, false),
+        });
+    cx.host().stand::<::task::Task>().moved();
+    cx.run_until_parked();
+}
+
+#[test]
+fn a_task_handed_over_before_the_reader_flies_from_one_face_to_the_other_once() {
+    for touch in [false, true] {
+        let mut cx = routed(touch, "1111");
+        cx.simulate_resize(1600., 900.);
+        cx.run_until_parked();
+        unfold(&mut cx);
+        has(&cx, &["owner", "tech"]);
+        assert!(cx.find("flies").is_none(), "it is hers from the start");
+        handed_to_the_reviewer(&mut cx);
+        has(&cx, &["reviewer", "tech", "reviewing it"]);
+        let flight = cx.interactivity("flies").motion.clone();
+        let flight = flight.expect("the task flies across");
+        assert!(flight.enter.is_some() && flight.repeat.is_none());
+        for face in ["person-21", "person-56", "person-15"] {
+            let _ = cx.style(face);
+        }
+        unfold(&mut cx);
+        unfold(&mut cx);
+        assert!(cx.find("flies").is_none(), "shown again, it stands still");
+    }
+}
+
+#[test]
 fn a_task_whose_status_moves_changes_section_and_nothing_is_asked_again() {
     let mut cx = opened_with(false, false);
-    let asked = |cx: &TestAppContext| cx.host().requests::<Asked<::task::Task>>().len();
+    let asked =
+        |cx: &TestAppContext| reads_of(cx, |query| !matches!(query, Query::ParticipantsOf { .. }));
     let before = asked(&cx);
     turns_active(&mut cx);
     assert_eq!(asked(&cx), before);
@@ -805,11 +899,11 @@ fn a_task_reads_its_head_brief_and_now_over_its_conversation() {
             "T-1112 · halo light proof",
         ],
     );
-    let head = format!(
-        "owner tech · asked by orthory · opened by chief · {}",
+    let asked = format!(
+        "· asked by orthory · opened by chief · {}",
         view::design::date(90 * DAY)
     );
-    has(&cx, &[&head]);
+    has(&cx, &["owner", "tech", &asked]);
     for person in ["person-15", "person-17", "person-21"] {
         let _ = cx.style(person);
     }

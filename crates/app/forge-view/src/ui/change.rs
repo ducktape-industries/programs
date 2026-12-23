@@ -1,6 +1,7 @@
 //! One Change: its header, the three tabs a reviewer lives in, and its
 //! details beside them. Conversation is chat's hidden channel; Files is
 //! the reviewer's home.
+use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
@@ -11,8 +12,10 @@ use crate::Forge;
 use crate::select::{path_of, revision_name};
 use crate::state::{ChangeTab, verdict_label};
 use crate::ui::changes::state_chip;
-use crate::ui::components::{badge, button, heading, id, path_text, quiet, short_hex, waiting};
-use crate::ui::{PAGE_X, TAB_BAR_H, branch, commits, diff, dock, pending, staged};
+use crate::ui::components::{
+    badge, button, heading, id, path_text, quiet, short_hex, waiting, window,
+};
+use crate::ui::{PAGE_X, TAB_BAR_H, branch, commits, counts, diff, dock, pending, staged};
 use crate::words;
 use forge_contract::{Change, ChangeState, FileDiff, Query, Reply, Verdict};
 use view::design::Ladder;
@@ -368,14 +371,21 @@ fn file_tree(
         .px(design::space::BLOCK)
         .h(px(36.))
         .child(
-            design::mono(words::files_changed(*total_files, added, deleted))
+            design::mono(design::plural(*total_files, "file", "files"))
                 .id(id("forge-files-title"))
                 .min_w(px(0.))
                 .truncate()
                 .text_size(design::text::CAPTION)
                 .text_color(theme.muted),
         )
-        .child(div().flex_1())
+        .child(counts::delta(
+            "forge-files",
+            (added, deleted),
+            ladder.caption,
+            Some(0),
+            theme,
+        ))
+        .child(counts::share("forge-files-share", (added, deleted), theme))
         .when(forge.nav().diff_path.is_some(), |header| {
             header.child(
                 div().id(id("forge-files-all-box")).flex_none().child(
@@ -390,6 +400,7 @@ fn file_tree(
         viewed: viewed_paths(forge),
         comments: file_comments(forge),
         selected: forge.nav().diff_path.clone(),
+        scrolled: forge.counting.drawn(cx),
         active: (at.min(count.saturating_sub(1)), cell),
         walked: crate::ui::components::walked(forge, FILE_LIST_ID),
     });
@@ -417,14 +428,20 @@ fn file_tree(
         .flex_shrink_1()
         .h(px(count as f32 * FILE_ROW_H));
     let theme = *theme;
-    let rows = crate::ui::components::rows(
+    let rows = window(
         "forge-file-tree-rows",
         count,
         None,
         Some(&forge.files_scroll),
-        move |index| match diff::file_at(&shared, index) {
-            Some(file) => file_row(file, index, &marks, &items, &theme, &ladder),
-            None => div().into_any_element(),
+        move |range, _, _| {
+            if range.start > 0 {
+                marks.scrolled.set(true);
+            }
+            let row = |index| match diff::file_at(&shared, index) {
+                Some(file) => file_row(file, index, &marks, &items, &theme, &ladder),
+                None => div().into_any_element(),
+            };
+            range.map(row).collect()
         },
     );
     column
@@ -444,6 +461,7 @@ struct FileMarks {
     viewed: BTreeSet<String>,
     comments: BTreeMap<Vec<u8>, usize>,
     selected: Option<Vec<u8>>,
+    scrolled: Rc<Cell<bool>>,
     active: (usize, usize),
     walked: bool,
 }
@@ -537,27 +555,13 @@ fn file_row(
             theme.surface_raised,
         ));
     }
-    press = press.child(
-        div()
-            .flex()
-            .gap(design::space::XXS)
-            .font_family(design::fonts::FAMILY_MONO)
-            .text_size(design::text::CAPTION)
-            .when(file.additions > 0, |counts| {
-                counts.child(
-                    div()
-                        .text_color(theme.success)
-                        .child(format!("+{}", file.additions)),
-                )
-            })
-            .when(file.deletions > 0, |counts| {
-                counts.child(
-                    div()
-                        .text_color(theme.danger)
-                        .child(format!("−{}", file.deletions)),
-                )
-            }),
-    );
+    press = press.child(counts::delta(
+        &format!("forge-file-{label}"),
+        (file.additions, file.deletions),
+        ladder.caption,
+        counts::turn(index, marks.scrolled.get()),
+        &theme,
+    ));
     let row = div()
         .id(id(format!("forge-file-{label}")))
         .w_full()

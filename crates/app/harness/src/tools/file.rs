@@ -19,7 +19,7 @@ use crate::calls::refusal;
 use crate::pictures::{self, Format, Picture};
 use crate::schema::{self, Interface, Keeps, schema_of};
 use crate::state::Streamed;
-use crate::{PART, ToolSource};
+use crate::{PART, ToolKind, ToolSource};
 
 mod brought;
 mod flow;
@@ -200,6 +200,20 @@ impl Checked {
                 | Sends::Workspace { stream: true, .. }
                 | Sends::Compute { .. }
         )
+    }
+}
+
+impl Sends {
+    fn kind(&self) -> ToolKind {
+        match self {
+            Sends::Query(_)
+            | Sends::Service {
+                method: http::Method::Get,
+                ..
+            } => ToolKind::Looks,
+            Sends::Op(_) | Sends::Service { .. } => ToolKind::Writes,
+            Sends::Workspace { .. } | Sends::Compute { .. } => ToolKind::Runs,
+        }
     }
 }
 
@@ -1026,6 +1040,10 @@ impl FileTool {
         self.steps
             .iter()
             .all(|step| matches!(step.sends, Sends::Query(_)))
+    }
+
+    pub(crate) fn kind(&self) -> Option<ToolKind> {
+        self.steps.iter().map(|step| step.sends.kind()).max()
     }
 }
 

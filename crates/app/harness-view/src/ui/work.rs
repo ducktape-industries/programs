@@ -1,18 +1,18 @@
 //! What the agents work on, drawn alike under a pointer and a finger: the shelves of the front page
 //! and of one agent, one piece of work across every agent at it, and an ask with its answer, which
 //! unfolds to its words whole and each thing done for it.
-use harness_contract::Place;
 use store::standings::Tone;
 use view::design::{Ladder, Orientation, space};
 use view::prelude::*;
 use view::{Div, FontWeight, Stateful};
-use working_view::{Hold, Names};
 
+use super::steps::{self, Went};
 use super::{opened, toggler, waiting};
 use crate::entries::{Asked, Entry};
 use crate::read::Roster;
 use crate::record::Drawn;
-use crate::words::{ago, in_a_line, mentions, upper_first};
+use crate::waits::held_by;
+use crate::words::{ago, in_a_line, mentions, place_label, upper_first};
 use crate::work::{About, Seat, Shelf, Stands, Work};
 use crate::{Agents, Look, Screen};
 
@@ -42,12 +42,11 @@ pub(crate) fn of_agent(
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    let by_work = view.look == Look::Work;
-    let entries = view.recorded();
-    let shelved = by_work.then(|| shelves(view, Some(agent), cx, theme, ladder));
-    let asked = match (by_work, entries.is_empty()) {
-        (true, true) => None,
-        _ => Some(record(view, &entries, cx, theme, ladder)),
+    let day = view.day();
+    let track = day.map(|day| super::day::track(view, &day, cx, theme, ladder));
+    let below = match view.past() {
+        Some((past, more)) => vec![super::day::past(view, &past, more, cx, theme, ladder)],
+        None => as_it_stands(view, agent, cx, theme, ladder),
     };
     let every = cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| {
         view.usage_tab(crate::usage::Tab::Conversations, cx)
@@ -64,13 +63,30 @@ pub(crate) fn of_agent(
         .id("agent-record")
         .flex()
         .flex_col()
-        .children(shelved)
-        .children(asked)
+        .children(track)
+        .children(below)
         .child(inset(div(), ladder).py(space::MD).flex().child(every))
         .into_any_element()
 }
 
-fn inset(element: Div, ladder: &Ladder) -> Div {
+fn as_it_stands(
+    view: &Agents,
+    agent: u64,
+    cx: &mut Context<Agents>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Vec<AnyElement> {
+    let by_work = view.look == Look::Work;
+    let entries = view.recorded();
+    let shelved = by_work.then(|| shelves(view, Some(agent), cx, theme, ladder));
+    let asked = match (by_work, entries.is_empty()) {
+        (true, true) => None,
+        _ => Some(record(view, &entries, cx, theme, ladder)),
+    };
+    shelved.into_iter().chain(asked).collect()
+}
+
+pub(super) fn inset(element: Div, ladder: &Ladder) -> Div {
     match ladder.touch {
         true => element.px(space::BLOCK),
         false => element,
@@ -178,7 +194,7 @@ fn shelves(
     page.into_any_element()
 }
 
-fn heading(
+pub(super) fn heading(
     id: &'static str,
     label: &'static str,
     theme: &Theme,
@@ -199,7 +215,7 @@ fn heading(
     }
 }
 
-fn line_pair(
+pub(super) fn line_pair(
     id: SharedString,
     face: Div,
     title: String,
@@ -262,15 +278,27 @@ fn line_pair(
 fn known_as(seat: &Seat, roster: &Roster) -> String {
     match &seat.place {
         None => format!("Conversation {}", seat.conversation),
-        Some(place @ (Place::Channel { .. } | Place::Thread { .. })) => {
-            let channel = format!("chat/{}", place.room());
-            crate::words::place_label(seat.agent, &channel, Some(roster))
-        }
-        Some(place @ (Place::Resource { .. } | Place::Part { .. })) => {
-            let resource = place.resource();
-            upper_first(&format!("{} {}", resource.kind, resource.id))
-        }
+        Some(place) => upper_first(&place_label(seat.agent, place, Some(roster))),
     }
+}
+
+pub(super) fn called(
+    view: &Agents,
+    about: &About,
+    lead: &Seat,
+    roster: &Roster,
+) -> (String, Option<String>) {
+    let named = view.work.named(about);
+    let title = named.and_then(|named| named.title.clone());
+    let of_it = match about {
+        About::Conversation(_) => {
+            let beside_its_topic = title.is_some() && lead.place.is_some();
+            beside_its_topic.then(|| known_as(lead, roster))
+        }
+        About::Resource(_) => named.and_then(|named| named.topic.clone()),
+    };
+    let title = title.unwrap_or_else(|| known_as(lead, roster));
+    (title, of_it)
 }
 
 fn row(
@@ -283,29 +311,22 @@ fn row(
     ladder: &Ladder,
 ) -> AnyElement {
     let lead = work.lead();
-    let named = view.work.named(&work.about);
-    let title = named.and_then(|named| named.title.clone());
     let name = roster.name(lead.agent);
     let face = design::face(view.faces.of(lead.agent, cx), ladder.avatar, theme);
     let aside = match shelf {
         Shelf::Working => String::new(),
         _ => ago(roster.now.max(view.now), work.moved),
     };
-    let topic = named.and_then(|named| named.topic.clone());
-    let of_it = match &work.about {
-        About::Conversation(_) => {
-            let beside_its_topic = title.is_some() && lead.place.is_some();
-            beside_its_topic.then(|| known_as(lead, roster))
-        }
-        About::Resource(_) => topic,
-    };
-    let title = title.unwrap_or_else(|| known_as(lead, roster));
+    let (title, of_it) = called(view, &work.about, lead, roster);
     let came_of_it = view.record.answer(lead.conversation);
     let came_of_it = came_of_it.map(|answer| in_a_line(answer, Some(roster)));
     let (colour, words) = match &work.stands {
         Stands::Working => (theme.agent, of_it.unwrap_or_else(|| "Working".to_owned())),
         Stands::Failing(reason) => (theme.danger, format!("Stopped: {reason}")),
-        Stands::Held(hold) => (theme.muted, format!("Waiting on {}", held_by(hold, roster))),
+        Stands::Held(hold) => {
+            let held = held_by(hold, lead.agent, Some(roster), &view.waits);
+            (theme.muted, format!("Waiting {held}"))
+        }
         Stands::Stopped => (
             theme.muted,
             "Stopped, and nothing says what it waits on".to_owned(),
@@ -342,15 +363,6 @@ fn row(
     line_pair(id.into(), face, title, aside, below, theme, ladder)
         .on_click(open)
         .into_any_element()
-}
-
-fn held_by(hold: &Hold, roster: &Roster) -> String {
-    let rooms = roster.rooms.borrow();
-    let mut names = Names {
-        account: &mut |account| roster.name(account),
-        place: &|channel| rooms.get(channel).map(|room| format!("#{room}")),
-    };
-    hold.said(&mut names)
 }
 
 pub(crate) fn subject(
@@ -448,32 +460,32 @@ fn record(
         )
     });
     let (live, answered): (Vec<&Drawn>, Vec<&Drawn>) = drawn.iter().partition(|drawn| drawn.live);
-    let [live, answered] = [
-        ("record-live", "Working now", live),
-        ("record-answered", "Before that", answered),
-    ]
-    .map(|(id, label, drawn)| {
-        let entries: Vec<AnyElement> = drawn
-            .into_iter()
-            .map(|drawn| entry(view, drawn, roster, cx, theme, ladder))
-            .collect();
-        (!entries.is_empty()).then(|| (heading(id, label, theme, ladder), entries))
-    });
-    let headed = |(head, entries)| div().flex().flex_col().child(head).children(entries);
-    let answered = answered.map(|(head, entries)| match live.is_some() {
-        true => headed((head, entries)),
-        false => {
-            let list = div().flex().flex_col().children(entries);
-            list.border_t_1().border_color(theme.border)
-        }
-    });
+    let under_way = !live.is_empty();
+    let head = |id: &'static str, label: &'static str, first: bool| {
+        div()
+            .id(SharedString::from(format!("{id}-slides")))
+            .motion(design::slides())
+            .when(!first, |head| head.pt(space::BLOCK))
+            .child(heading(id, label, theme, ladder))
+    };
+    let mut entries = |drawn: Vec<&Drawn>| -> Vec<AnyElement> {
+        let drawn = drawn.into_iter();
+        let entries = drawn.map(|drawn| entry(view, drawn, roster, cx, theme, ladder));
+        entries.collect()
+    };
+    let below =
+        (under_way && !answered.is_empty()).then(|| head("record-answered", "Before that", false));
     div()
         .id("record")
         .flex()
         .flex_col()
-        .gap(space::BLOCK)
-        .children(live.map(headed))
-        .children(answered)
+        .when(!under_way, |record| {
+            record.border_t_1().border_color(theme.border)
+        })
+        .children(under_way.then(|| head("record-live", "Working now", true)))
+        .children(entries(live))
+        .children(below)
+        .children(entries(answered))
         .children(more)
         .into_any_element()
 }
@@ -560,15 +572,27 @@ fn entry(
                 .collect()
         }
     };
-    let answer = drawn
-        .entry
-        .answer()
-        .map(|answer| said(answer, FOLDED_LINES));
-    let live = drawn.live.then(|| {
-        let id = SharedString::from(format!("{key}-live"));
-        let words = format!("{agent} · {}", view.work_doing(row.id));
-        let line = div().id(id).text_type(ladder.secondary).child(words);
-        design::breathing(line, theme.agent, theme)
+    let went = Went {
+        steps: drawn.entry.did(drawn.live).len(),
+        live: drawn.live,
+    };
+    let went = view.went.row((row.id, seq), went, cx);
+    let watched = went.is_some_and(|went| went.from.live);
+    let steps = match drawn.live {
+        true => {
+            let now = view.work_doing(row.id);
+            let steps = steps::under_way(drawn.entry, now, watched, open, theme, ladder);
+            Some(steps.into_any_element())
+        }
+        false => steps::finished(drawn.entry, watched, open, theme, ladder)
+            .map(IntoElement::into_any_element),
+    };
+    let answer = drawn.entry.answer().map(|answer| {
+        let answer = said(answer, FOLDED_LINES).id("answer");
+        match watched {
+            true => answer.motion(design::arrives()),
+            false => answer,
+        }
     });
     let below = div()
         .flex()
@@ -576,9 +600,8 @@ fn entry(
         .gap(space::XXS)
         .children(place.map(|place| muted(place).line_clamp(ONE_LINE)))
         .children(asks)
-        .children(answer)
-        .children(live)
-        .child(done(drawn.entry, open, theme, ladder));
+        .children(steps)
+        .children(answer);
     let toggle = toggler(key.clone(), cx);
     let folded = line_pair(key.clone().into(), face, title, when, below, theme, ladder)
         .aria_expanded(open)
@@ -595,53 +618,13 @@ fn entry(
         )
     });
     div()
+        .id(SharedString::from(format!("{key}-row")))
+        .motion(design::slides())
         .flex()
         .flex_col()
         .child(folded)
         .children(whole)
         .into_any_element()
-}
-
-fn done(entry: &Entry, open: bool, theme: &Theme, ladder: &Ladder) -> Div {
-    let line = div()
-        .flex()
-        .flex_wrap()
-        .gap(space::SM)
-        .text_type(ladder.caption);
-    let refused = entry.refused();
-    let refusals = (refused > 0).then(|| {
-        div()
-            .text_color(theme.danger)
-            .child(format!("{refused} refused"))
-    });
-    if !open {
-        return line.children(refusals).children(
-            entry
-                .did()
-                .map(|did| div().text_color(theme.muted).child(did)),
-        );
-    }
-    let steps = entry.steps.iter().map(|step| {
-        let words = match &step.act {
-            crate::entries::Act::Called => step.tool.clone(),
-            act => upper_first(&act.counted(1)),
-        };
-        let reason = step
-            .refused
-            .as_ref()
-            .map(|reason| div().text_color(theme.danger).child(reason.clone()));
-        div()
-            .flex()
-            .flex_col()
-            .child(div().text_color(theme.muted).child(words))
-            .children(reason)
-    });
-    div()
-        .flex()
-        .flex_col()
-        .gap(space::XXS)
-        .text_type(ladder.caption)
-        .children(steps)
 }
 
 const TABS: [(Screen, &str, &str); 2] = [
@@ -693,7 +676,7 @@ impl Agents {
     pub(crate) fn subject_title(&self) -> String {
         let named = self.subject_named().and_then(|named| named.title.clone());
         let mut seats = self.work.seats().rev();
-        let seat = seats.find(|seat| Some(seat.about().key()) == self.subject);
+        let seat = seats.find(|seat| Some(seat.about.key()) == self.subject);
         let known = seat.and_then(|seat| Some(known_as(seat, self.roster.ready()?)));
         named.or(known).unwrap_or_else(|| "Work".to_owned())
     }

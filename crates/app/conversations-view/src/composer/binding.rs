@@ -10,7 +10,7 @@ use std::rc::Rc;
 use view::design::Ladder;
 use view::pictures::Picture;
 use view::prelude::*;
-use view::{Deferred, Div, Fitted, MouseButton, Stateful, wire};
+use view::{Deferred, Div, MouseButton, Rems, Stateful, wire};
 
 // What the composer hears: the host's text moved, a key it claimed went
 // down, or a control was pressed (`bold`, `italic`, `code`, `code-block`, `link`,
@@ -33,6 +33,13 @@ pub enum Outcome {
     Unchanged,
     Action(String),
 }
+
+const PHOTO: Rems = design::rem(66.);
+const CLOSE: Rems = design::rem(20.);
+const CLOSE_MARK: Rems = design::rem(12.);
+const CLOSE_OUT: Rems = design::rem(-8.);
+const NAMED: Rems = design::rem(280.);
+const HAIRLINE: Pixels = px(1.);
 
 /// What the conversation draws for its composer: a voice's chips by file, the strip one is said
 /// into, the tools beside its own and the mentions drawn in the text.
@@ -604,19 +611,23 @@ pub(crate) fn text_and_files(
     key: &str,
     field: impl IntoElement<Element: Styled>,
     strip: Option<AnyElement>,
-    files: Option<Div>,
-) -> Fitted<Stateful<Div>> {
-    let column = div()
+    files: Option<Stateful<Div>>,
+) -> Div {
+    let text = div()
         .id(ElementId::Name(format!("{key}/text").into()))
         .flex()
         .flex_col()
         .overflow_y_scroll()
         .child(field.into_element().flex_none())
-        .children(strip)
-        .children(files.map(|files| files.flex_none()));
-    fitted(column, |size, style| {
+        .children(strip);
+    let text = fitted(text, |size, style| {
         style.max_h(crate::threads_open::composer_tallest(size.height))
-    })
+    });
+    div()
+        .flex()
+        .flex_col()
+        .children(files.map(|files| files.flex_none()))
+        .child(text)
 }
 
 // Files the host holds, dropped on the composer, to `handle`.
@@ -661,8 +672,6 @@ pub(crate) fn tool_control(
     control
 }
 
-// The draft's files not sent yet, under the field: each one's name, how far
-// it is up or why it failed, and the way to take it out.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn chips<V: 'static>(
     draft: &Draft,
@@ -674,7 +683,7 @@ pub(crate) fn chips<V: 'static>(
     pictures: &dyn Fn(&Attachment) -> Option<Picture>,
     shows: view::file_preview::Shows,
     mut drawn: BTreeMap<u64, AnyElement>,
-) -> Option<Div> {
+) -> Option<Stateful<Div>> {
     let files: Vec<_> = draft.attachments.iter().filter(|file| !file.sent).collect();
     if files.is_empty() {
         return None;
@@ -684,23 +693,138 @@ pub(crate) fn chips<V: 'static>(
     let presses = presses(editable, &editor_id, handle, cx);
     let chips = files.into_iter().map(|file| {
         if let Some(chip) = drawn.remove(&file.id) {
-            return chip;
+            return div().flex_none().child(chip).into_any_element();
         }
-        let id = format!("{key}/file/{}", file.id);
-        let (status, tone, waits) = match (file.failed(), file.progress()) {
+        let tag = format!("remove:{}", file.id);
+        let chip = Chip {
+            id: format!("{key}/file/{}", file.id),
+            file,
+            remove: presses.as_ref().map(|presses| picks(presses, tag)),
+            ladder,
+            theme: &theme,
+        };
+        match file.is_picture(shows) {
+            true => chip.picture(
+                draft.went.before(file, cx),
+                photo(file, file.landed().and_then(pictures)),
+            ),
+            false => chip.named(),
+        }
+        .into_any_element()
+    });
+    Some(
+        div()
+            .id(ElementId::Name(format!("{key}/files").into()))
+            .flex()
+            .items_start()
+            .gap(design::space::MD)
+            .overflow_x_scroll()
+            .children(chips),
+    )
+}
+
+fn photo(file: &super::Attaching, landed: Option<Picture>) -> Option<view::Img> {
+    let held = file.photo.clone().map(view::img);
+    held.or_else(|| landed.map(|picture| blob_img(picture.blobs)))
+}
+
+struct Chip<'a> {
+    id: String,
+    file: &'a super::Attaching,
+    remove: Option<Click>,
+    ladder: &'a Ladder,
+    theme: &'a Theme,
+}
+
+impl Chip<'_> {
+    fn part(&self, name: &str) -> ElementId {
+        ElementId::Name(format!("{}/{name}", self.id).into())
+    }
+
+    fn status(&self) -> (String, Hsla, bool) {
+        let (file, theme) = (self.file, self.theme);
+        match (file.failed(), file.progress()) {
             (Some(why), _) => (why.to_owned(), theme.danger, false),
             (None, Some(progress)) => (words::uploading(progress), theme.muted, false),
             (None, None) if file.landed().is_some() => (words::size(file.size), theme.muted, false),
             (None, None) => (words::UPLOADING.to_owned(), theme.muted, true),
+        }
+    }
+
+    fn picture(mut self, was: Option<design::Sent>, photo: Option<view::Img>) -> Stateful<Div> {
+        let (said, _, _) = self.status();
+        let photo = photo.map(|photo| photo.size_full().object_fit(ObjectFit::Cover));
+        let failed = self.file.failed().map(str::to_owned);
+        let covered = match failed {
+            Some(_) => Vec::new(),
+            None => design::covered(self.file.went(), was, self.theme),
         };
+        let picture = div()
+            .id(self.part("picture"))
+            .role(Role::Image)
+            .aria_label(format!("{}: {said}", self.file.name))
+            .relative()
+            .flex_none()
+            .size(PHOTO)
+            .overflow_hidden()
+            .bg(self.theme.surface_raised)
+            .when(failed.is_some(), |picture| {
+                picture.border_1().border_color(self.theme.danger)
+            })
+            .children(photo)
+            .children(covered);
+        let why = failed.map(|why| {
+            div()
+                .id(self.part("status"))
+                .w(NAMED)
+                .pl(design::space::LG)
+                .text_type(self.ladder.caption)
+                .text_color(self.theme.danger)
+                .child(why)
+        });
+        let framed = div().relative().child(picture).child(self.takes_out());
+        div()
+            .id(ElementId::Name(self.id.clone().into()))
+            .flex()
+            .flex_none()
+            .child(framed)
+            .children(why)
+    }
+
+    fn takes_out(&mut self) -> Div {
+        let removable = self.remove.is_some();
+        let press = design::hit(self.part("remove"), CLOSE, CLOSE, HAIRLINE, self.ladder)
+            .role(Role::Button)
+            .aria_label(words::remove_file(&self.file.name))
+            .aria_disabled(!removable);
+        let press = match self.remove.take() {
+            Some(remove) => press.cursor_pointer().focusable().on_click(remove),
+            None => press,
+        };
+        div()
+            .absolute()
+            .top(CLOSE_OUT)
+            .right(CLOSE_OUT)
+            .flex()
+            .items_center()
+            .justify_center()
+            .size(CLOSE)
+            .rounded_full()
+            .border_1()
+            .border_color(self.theme.border_strong)
+            .bg(self.theme.background)
+            .text_color(self.theme.foreground)
+            .child(design::icon("x", CLOSE_MARK))
+            .child(press)
+    }
+
+    fn named(mut self) -> Stateful<Div> {
+        let (status, tone, waits) = self.status();
+        let (file, theme) = (self.file, self.theme);
         let edge = match file.failed() {
             Some(_) => theme.danger,
             None => theme.border,
         };
-        let tag = format!("remove:{}", file.id);
-        let remove = presses.as_ref().map(|presses| picks(presses, tag));
-        let removable = remove.is_some();
-        let remove: Click = remove.unwrap_or_else(|| Box::new(|_, _, _| {}));
         let named = div()
             .flex_1()
             .min_w(px(0.))
@@ -709,18 +833,18 @@ pub(crate) fn chips<V: 'static>(
             .child(
                 div()
                     .truncate()
-                    .text_type(ladder.secondary)
+                    .text_type(self.ladder.secondary)
                     .child(file.name.clone()),
             )
             // said whole, wrapping: why a file failed is always read in full
             .child({
                 let line = div()
-                    .id(ElementId::Name(format!("{id}/status").into()))
-                    .text_type(ladder.caption)
+                    .id(self.part("status"))
+                    .text_type(self.ladder.caption)
                     .text_color(tone)
                     .child(status.clone());
                 match waits {
-                    true => design::spinner_after(line, status, &theme),
+                    true => design::spinner_after(line, status, theme),
                     false => line,
                 }
             });
@@ -730,19 +854,22 @@ pub(crate) fn chips<V: 'static>(
                 None => theme.foreground,
             };
             design::bar(
-                ElementId::Name(format!("{id}/progress").into()),
+                self.part("progress"),
                 format!("{}: {}", file.name, words::UPLOADING),
                 sent as f32 / all.max(1) as f32,
                 fill,
-                &theme,
+                theme,
             )
         });
+        let remove = self.remove.take();
+        let removable = remove.is_some();
+        let remove: Click = remove.unwrap_or_else(|| Box::new(|_, _, _| {}));
         let remove = design::icon_button(
-            ElementId::Name(format!("{id}/remove").into()),
-            design::icon("x", ladder.icon),
+            self.part("remove"),
+            design::icon("x", self.ladder.icon),
             words::remove_file(&file.name),
-            ladder,
-            &theme,
+            self.ladder,
+            theme,
             remove,
         )
         .enabled(removable);
@@ -753,52 +880,18 @@ pub(crate) fn chips<V: 'static>(
             .pl(design::space::SM)
             .child(named)
             .child(remove);
-        let chip = div()
-            .id(ElementId::Name(id.clone().into()))
+        div()
+            .id(ElementId::Name(self.id.clone().into()))
             .flex()
             .flex_col()
+            .flex_none()
+            .w(NAMED)
             .border_1()
             .border_color(edge)
-            .bg(theme.surface);
-        let chip = match file.is_picture(shows) {
-            true => chip
-                .w(px(crate::ui::attachment::gallery::thumbnail().0))
-                .child(picture_cell(
-                    file.landed().and_then(pictures),
-                    &file.name,
-                    &id,
-                    theme,
-                ))
-                .child(row)
-                .children(share),
-            false => chip.w(px(280.)).child(row).children(share),
-        };
-        chip.into_any_element()
-    });
-    Some(
-        div()
-            .flex()
-            .flex_wrap()
-            .gap(design::space::SM)
-            .children(chips),
-    )
-}
-
-fn picture_cell(picture: Option<Picture>, name: &str, id: &str, theme: Theme) -> Div {
-    let room = crate::ui::attachment::gallery::thumbnail();
-    let drawn = picture.map(|picture| {
-        crate::ui::attachment::drawn(&picture, room, name.to_owned(), theme)
-            .max_w_full()
-            .id(format!("{id}/picture"))
-    });
-    div()
-        .w_full()
-        .h(px(room.1))
-        .flex()
-        .items_center()
-        .justify_center()
-        .overflow_hidden()
-        .children(drawn)
+            .bg(theme.surface)
+            .child(row)
+            .children(share)
+    }
 }
 
 #[cfg(test)]
