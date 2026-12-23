@@ -558,9 +558,9 @@ fn a_run_is_cancelled_through_its_caller_whether_it_waits_or_its_node_never_answ
     assert_eq!(stranger.code, code::UNAUTHORIZED);
     ask(&chain, agent, Op::Cancel { id: 1 });
     let (answers, _) = caller(&chain);
-    let [withdrawn, cancelled] = answers.try_into().unwrap();
-    assert_eq!(withdrawn.unwrap_err().code.as_str(), halo_queue::WITHDRAWN);
+    let [cancelled, withdrawn] = answers.try_into().unwrap();
     cancelled.unwrap();
+    assert_eq!(withdrawn.unwrap_err().code.as_str(), halo_queue::WITHDRAWN);
     assert_eq!(handed(&chain, 2), Some(NODE));
     at_once(&chain, OWNER_KEY, NODE, Some(1)).unwrap();
     run(&chain, agent, &[]);

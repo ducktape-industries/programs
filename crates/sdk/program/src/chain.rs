@@ -99,9 +99,29 @@ struct Start {
 }
 
 #[derive(Clone)]
+enum Owed {
+    Answer {
+        frame: FrameId,
+    },
+    Reply {
+        env: Box<Env>,
+        id: MessageId,
+        outcome: Outcome,
+    },
+}
+
+#[derive(Clone, Default)]
+struct Owing {
+    next: u64,
+    runs: BTreeMap<u64, Owed>,
+    answers: BTreeMap<(FrameId, Ticket), Answer>,
+}
+
+#[derive(Clone)]
 struct Checkpoint {
     written: Vec<crate::mock::Written>,
     parked: BTreeSet<FrameId>,
+    owing: Owing,
     reads: BTreeMap<Ticket, OpenRead>,
     preparations: BTreeMap<Ticket, OpenPreparation>,
 }
@@ -295,6 +315,7 @@ pub struct MockChain {
     next_ticket: Cell<Ticket>,
     next_frame: Cell<FrameId>,
     parked: RefCell<BTreeMap<FrameId, Parked>>,
+    owing: RefCell<Owing>,
     clock: Cell<(u64, u64)>,
     held: RefCell<BTreeMap<BlobId, Blob>>,
     reads: RefCell<BTreeMap<Ticket, OpenRead>>,
@@ -326,6 +347,7 @@ impl MockChain {
             next_ticket: Cell::new(0),
             next_frame: Cell::new(0),
             parked: RefCell::default(),
+            owing: RefCell::default(),
             clock: Cell::new((1, 0)),
             held: RefCell::default(),
             reads: RefCell::default(),
@@ -399,7 +421,7 @@ impl MockChain {
             Ok(reply) => reply,
             Err(refusal) => {
                 self.reads.borrow_mut().remove(&id);
-                return self.resolve_read(id, Err(refusal));
+                return self.submission(|| self.resolve_read(id, Err(refusal)));
             }
         };
         let framed = blob::frame(reads::KIND, &reply).map_err(crate::kernel::error_from)?;
@@ -428,7 +450,7 @@ impl MockChain {
         let requester = self.seated(&open.requester)?;
         let on = (open.requester.clone(), line);
         requester.host.borrow_mut().lines.insert(on, read.entry.id);
-        self.resolve_read(id, Ok(abi::encode(&read)))
+        self.submission(|| self.resolve_read(id, Ok(abi::encode(&read))))
     }
 
     pub fn answer_reads(&self) -> Result<(), Error> {
@@ -450,8 +472,8 @@ impl MockChain {
     }
 
     // ends every frame `program` has parked as the kernel does when the program's code changes
-    // (`crates/kernel/host/src/parking.rs`, `cancel_parked`): each fails as cancelled, and what
-    // it waited on answers no one
+    // (`crates/kernel/host/src/parking.rs`, `cancel_parked`): each fails as cancelled, what
+    // it waited on answers no one, and who waited on it hears as the block ends
     pub fn cancel_parked(&self, program: &str) {
         let frames: Vec<FrameId> = self
             .parked
@@ -476,7 +498,7 @@ impl MockChain {
                 checkpoint: self.checkpoint(),
             };
             let cancelled = crate::kernel::error_from(awaits::cancelled(program));
-            self.finish(&env, start, Err(cancelled), false, 0);
+            self.finish(&env, start, Err(cancelled), false);
         }
     }
 
@@ -572,6 +594,7 @@ impl MockChain {
             self.clock.set((ended, then));
             self.run_scheduled();
             self.expire_reads();
+            self.settle(0);
         }
         self.clock.set((height, time));
     }
@@ -656,9 +679,7 @@ impl MockChain {
     pub fn init(&self, program: &str, params: &impl BorshSerialize) -> Result<(), Error> {
         let params = abi::encode(params);
         let env = self.env(program);
-        self.run_frame(env, Call::Init(&params), Waiter::Nobody, 0)
-            .outcome
-            .map(drop)
+        self.run_alone(env, Call::Init(&params)).map(drop)
     }
 
     pub fn rename(&self, from: &str, to: &str) -> Result<(), Error> {
@@ -728,8 +749,7 @@ impl MockChain {
             ..self.env(target)
         };
         let payload = abi::encode(op);
-        self.run_frame(env, Call::Execute(&payload), Waiter::Nobody, 0)
-            .outcome
+        self.run_alone(env, Call::Execute(&payload))
     }
 
     /// [`submit`](MockChain::submit) with the payload's bytes as they are.
@@ -749,8 +769,7 @@ impl MockChain {
             sender,
             ..self.env(program)
         };
-        let call = Call::Execute(payload.as_ref());
-        self.run_frame(env, call, Waiter::Nobody, 0).outcome
+        self.run_alone(env, Call::Execute(payload.as_ref()))
     }
 
     pub fn kernel(&self, program: impl Into<ProgramId>, ask: asks::Ask) -> Result<Vec<u8>, Error> {
@@ -759,8 +778,7 @@ impl MockChain {
             sender: Some(Principal::Root),
             ..self.env(program)
         };
-        self.run_frame(env, Call::Kernel(ask), Waiter::Nobody, 0)
-            .outcome
+        self.run_alone(env, Call::Kernel(ask))
     }
 
     /// `program`'s answer to `request`, asked by the chain itself (origin
@@ -913,6 +931,45 @@ impl MockChain {
         }
     }
 
+    fn run_alone(&self, env: Env, call: Call) -> Result<Vec<u8>, Error> {
+        self.submission(|| self.run_frame(env, call, Waiter::Nobody, 0).outcome)
+    }
+
+    fn submission<T>(&self, run: impl FnOnce() -> T) -> T {
+        let first = self.owing.borrow().next;
+        let ran = run();
+        self.settle(first);
+        ran
+    }
+
+    fn settle(&self, first: u64) {
+        let parked_from_now = self.next_frame.get();
+        let mut resumed = BTreeSet::new();
+        let mut from = first;
+        loop {
+            let oldest = self.owing.borrow().oldest(from);
+            let Some((id, owed)) = oldest else {
+                return;
+            };
+            from = id + 1;
+            if let Owed::Answer { frame } = &owed {
+                let moved_in_this_pass = *frame >= parked_from_now || !resumed.insert(*frame);
+                let has_answer = self.owing.borrow().lowest_answered(*frame).is_some();
+                if moved_in_this_pass && has_answer {
+                    continue;
+                }
+            }
+            self.owing.borrow_mut().runs.remove(&id);
+            match owed {
+                Owed::Answer { frame } => self.resume_parked(frame),
+                Owed::Reply { env, id, outcome } => {
+                    let by = env.program.clone();
+                    let _ = self.reply(&env, &by, id, outcome, 0);
+                }
+            }
+        }
+    }
+
     fn run_frame(&self, env: Env, call: Call, waiter: Waiter, depth: u32) -> Run {
         if depth > MAX_DEPTH {
             let too_deep = format!("messages nest deeper than {MAX_DEPTH}");
@@ -1016,7 +1073,7 @@ impl MockChain {
             return Segment::finished(Err(refusal));
         }
         for resumed in resumes {
-            self.resume_parked(resumed, env, depth + 1);
+            self.owing.borrow_mut().keep_answer(resumed);
         }
         Segment {
             outcome: Ok(output),
@@ -1191,11 +1248,16 @@ impl MockChain {
         let mut open = Vec::new();
         loop {
             let Some(instance) = suspended.take() else {
-                return self.finish(&env, start, outcome, deferred, depth);
+                return self.finish(&env, start, outcome, deferred);
             };
             self.place(&env, calls, &mut ready, &mut open, depth);
-            let Some((ticket, answer)) = ready.pop_front() else {
-                return self.park(env, start, outcome, instance, open, depth);
+            let kept = || {
+                let frame = start.frame?;
+                self.owing.borrow_mut().take_answer(frame)
+            };
+            let answered = ready.pop_front().or_else(kept);
+            let Some((ticket, answer)) = answered else {
+                return self.park(env, start, outcome, instance, open);
             };
             let resume = Call::Resume { ticket, answer };
             let next = self.segment(&env, Some(instance), resume, depth);
@@ -1262,7 +1324,6 @@ impl MockChain {
         outcome: Result<Vec<u8>, Error>,
         suspended: Suspended,
         calls: Vec<awaits::Call>,
-        depth: u32,
     ) -> Run {
         let id = match start.frame {
             Some(id) => id,
@@ -1277,8 +1338,9 @@ impl MockChain {
             program: env.program.clone(),
             calls,
         };
-        if let Err(refusal) = self.tell_awaits(Origin::Root, park, &env, depth + 1) {
-            return self.fail(&env, start, refusal, depth);
+        if let Err(refusal) = self.tell_awaits(Origin::Root, park, &env) {
+            self.restore(start.checkpoint.clone());
+            return self.finish(&env, start, Err(refusal), false);
         }
         let parked = Parked {
             suspended,
@@ -1292,18 +1354,12 @@ impl MockChain {
         }
     }
 
-    fn fail(&self, env: &Env, start: Start, refusal: Error, depth: u32) -> Run {
-        self.restore(start.checkpoint.clone());
-        self.finish(env, start, Err(refusal), false, depth)
-    }
-
     fn finish(
         &self,
         env: &Env,
         start: Start,
         outcome: Result<Vec<u8>, Error>,
         deferred: bool,
-        depth: u32,
     ) -> Run {
         let Some(id) = start.frame else {
             let status = match deferred {
@@ -1313,15 +1369,16 @@ impl MockChain {
             return Run { outcome, status };
         };
         self.parked.borrow_mut().remove(&id);
+        self.owing.borrow_mut().drop_answers(id);
         let close = awaits::Ask::Close { frame: id };
-        let _ = self.tell_awaits(Origin::Root, close, env, depth + 1);
+        let _ = self.tell_awaits(Origin::Root, close, env);
         if !deferred {
-            self.answer(env, start.waiter, &outcome, depth);
+            self.answer(env, start.waiter, &outcome);
         }
         Run::finished(outcome)
     }
 
-    fn answer(&self, env: &Env, waiter: Waiter, outcome: &Result<Vec<u8>, Error>, depth: u32) {
+    fn answer(&self, env: &Env, waiter: Waiter, outcome: &Result<Vec<u8>, Error>) {
         match waiter {
             Waiter::Nobody => {}
             Waiter::Reply { id } => {
@@ -1329,24 +1386,20 @@ impl MockChain {
                     Ok(output) => Outcome::Applied { output },
                     Err(refusal) => Outcome::Rejected(refusal),
                 };
-                let _ = self.reply(env, &env.program, id, outcome, depth + 1);
+                let env = Box::new(env.clone());
+                let owed = Owed::Reply { env, id, outcome };
+                self.owing.borrow_mut().owe(owed);
             }
             Waiter::Call { ticket } => {
                 let answer = outcome.clone().map_err(crate::kernel::refusal_from);
                 let resolve = awaits::Ask::Resolve { ticket, answer };
                 let origin = Origin::Program(env.program.clone());
-                let _ = self.tell_awaits(origin, resolve, env, depth + 1);
+                let _ = self.tell_awaits(origin, resolve, env);
             }
         }
     }
 
-    fn tell_awaits(
-        &self,
-        origin: Origin,
-        op: awaits::Ask,
-        env: &Env,
-        depth: u32,
-    ) -> Result<Vec<u8>, Error> {
+    fn tell_awaits(&self, origin: Origin, op: awaits::Ask, env: &Env) -> Result<Vec<u8>, Error> {
         let sender = match &origin {
             Origin::Program(program) => self.account(Asked::OfProgram(program.clone()))?,
             Origin::Root | Origin::Signed(_) => Some(Principal::Root),
@@ -1358,27 +1411,22 @@ impl MockChain {
             cause: Cause::Direct,
             ..env.clone()
         };
-        self.run_frame(
-            env,
-            Call::Kernel(asks::Ask::Awaits(op)),
-            Waiter::Nobody,
-            depth,
-        )
-        .outcome
+        self.run_frame(env, Call::Kernel(asks::Ask::Awaits(op)), Waiter::Nobody, 0)
+            .outcome
     }
 
-    fn resume_parked(&self, resumed: Resumed, resolver: &Env, depth: u32) {
-        let Resumed {
-            frame,
-            ticket,
-            answer,
-        } = resumed;
+    fn resume_parked(&self, frame: FrameId) {
+        let kept = self.owing.borrow_mut().take_answer(frame);
+        let Some((ticket, answer)) = kept else {
+            return;
+        };
         let Some(parked) = self.parked.borrow_mut().remove(&frame) else {
             return;
         };
+        let (height, time) = self.clock.get();
         let env = Env {
-            height: resolver.height,
-            time: resolver.time,
+            height,
+            time,
             ..parked.env
         };
         let start = Start {
@@ -1386,17 +1434,9 @@ impl MockChain {
             waiter: parked.waiter,
             checkpoint: self.checkpoint(),
         };
-        if depth > MAX_DEPTH {
-            let too_deep = Error::new(
-                code::CAPACITY,
-                format!("messages nest deeper than {MAX_DEPTH}"),
-            );
-            self.fail(&env, start, too_deep, depth);
-            return;
-        }
         let resume = Call::Resume { ticket, answer };
-        let segment = self.segment(&env, Some(parked.suspended), resume, depth);
-        self.follow(env, start, segment, depth);
+        let segment = self.segment(&env, Some(parked.suspended), resume, 0);
+        self.follow(env, start, segment, 0);
     }
 
     fn open_read(&self, id: Ticket) -> Result<OpenRead, Error> {
@@ -1455,21 +1495,24 @@ impl MockChain {
         let answer = answer.map_err(crate::kernel::refusal_from);
         let resolve = awaits::Ask::Resolve { ticket: id, answer };
         let env = self.env(reads::PROGRAM);
-        self.tell_awaits(Origin::Root, resolve, &env, 0).map(drop)
+        self.tell_awaits(Origin::Root, resolve, &env).map(drop)
     }
 
     fn expire_reads(&self) {
-        self.expire_preparations();
         let (height, _) = self.clock.get();
-        let due: Vec<Ticket> = self
-            .reads
-            .borrow()
-            .iter()
-            .filter(|(_, open)| open.made.saturating_add(reads::WAIT) <= height)
-            .map(|(id, _)| *id)
-            .collect();
+        let past = |made: u64| made.saturating_add(reads::WAIT) <= height;
+        let asked: Vec<(Ticket, u64)> = {
+            let reads = self.reads.borrow();
+            let preparations = self.preparations.borrow();
+            let reads = reads.iter().map(|(id, open)| (*id, open.made));
+            let preparations = preparations.iter().map(|(id, open)| (*id, open.made));
+            reads.chain(preparations).collect()
+        };
+        let due = asked.into_iter().filter(|(_, made)| past(*made));
+        let due: BTreeSet<Ticket> = due.map(|(id, _)| id).collect();
         for id in due {
             self.reads.borrow_mut().remove(&id);
+            self.preparations.borrow_mut().remove(&id);
             if self.awaited(id) {
                 let expired = crate::kernel::error_from(reads::expired(id));
                 let _ = self.resolve_read(id, Err(expired));
@@ -1495,6 +1538,7 @@ impl MockChain {
                 .map(|seat| seat.host.written())
                 .collect(),
             parked: self.parked.borrow().keys().copied().collect(),
+            owing: self.owing.borrow().clone(),
             reads: self.reads.borrow().clone(),
             preparations: self.preparations.borrow().clone(),
         }
@@ -1507,8 +1551,46 @@ impl MockChain {
         self.parked
             .borrow_mut()
             .retain(|frame, _| checkpoint.parked.contains(frame));
+        *self.owing.borrow_mut() = checkpoint.owing;
         *self.reads.borrow_mut() = checkpoint.reads;
         *self.preparations.borrow_mut() = checkpoint.preparations;
+    }
+}
+
+impl Owing {
+    fn owe(&mut self, owed: Owed) {
+        self.runs.insert(self.next, owed);
+        self.next += 1;
+    }
+
+    fn oldest(&self, from: u64) -> Option<(u64, Owed)> {
+        let (id, owed) = self.runs.range(from..).next()?;
+        Some((*id, owed.clone()))
+    }
+
+    fn keep_answer(&mut self, resumed: Resumed) {
+        let Resumed {
+            frame,
+            ticket,
+            answer,
+        } = resumed;
+        self.answers.insert((frame, ticket), answer);
+        self.owe(Owed::Answer { frame });
+    }
+
+    fn lowest_answered(&self, frame: FrameId) -> Option<Ticket> {
+        let kept = self.answers.range((frame, 0)..=(frame, Ticket::MAX)).next();
+        kept.map(|((_, ticket), _)| *ticket)
+    }
+
+    fn take_answer(&mut self, frame: FrameId) -> Option<(Ticket, Answer)> {
+        let ticket = self.lowest_answered(frame)?;
+        let answer = self.answers.remove(&(frame, ticket))?;
+        Some((ticket, answer))
+    }
+
+    fn drop_answers(&mut self, frame: FrameId) {
+        self.answers.retain(|(kept, _), _| *kept != frame);
     }
 }
 

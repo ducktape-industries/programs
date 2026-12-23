@@ -108,14 +108,14 @@ impl MockChain {
             .borrow_mut()
             .lines
             .insert((open.requester, line), read.entry.id);
-        self.resolve_read(id, Ok(abi::encode(&read)))
+        self.submission(|| self.resolve_read(id, Ok(abi::encode(&read))))
     }
 
     pub fn refuse_preparation(&self, id: Ticket, error: Error) -> Result<(), Error> {
         self.open_preparation(id)?;
         self.preparations.borrow_mut().remove(&id);
         if self.awaited(id) {
-            self.resolve_read(id, Err(error))
+            self.submission(|| self.resolve_read(id, Err(error)))
         } else {
             Ok(())
         }
@@ -143,19 +143,5 @@ impl MockChain {
             },
         );
         Ok(())
-    }
-
-    pub(super) fn expire_preparations(&self) {
-        let height = self.clock.get().0;
-        let due: Vec<Ticket> = self
-            .preparations
-            .borrow()
-            .iter()
-            .filter(|(_, open)| open.made.saturating_add(reads::WAIT) <= height)
-            .map(|(id, _)| *id)
-            .collect();
-        for id in due {
-            let _ = self.refuse_preparation(id, crate::kernel::error_from(reads::expired(id)));
-        }
     }
 }

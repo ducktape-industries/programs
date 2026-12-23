@@ -393,7 +393,12 @@ and a `Set` of `to` at the same height lands its code under `to` whichever
 of the two the fold applies first. The kernel keeps the program's state,
 its account and its storage place (it tells identity `RenameProgram`
 first), and swaps the code if `to`'s differs, with no `init`. Nothing
-answers to `from` after it.
+answers to `from` after it. From protocol version `Settled` (core's
+`abi::version::Version`) the program's parked runs and the reads it asked go on
+waiting and are answered as `to`; only new code or its removal ends them. Below
+that version the rename ends them, and a program that keeps its code never
+learns that it was cut off, so on such a network `Set` its code in the same
+change or after it.
 
 `Renames(height)` (tag 12, answered at tag 9) lists each landed rename that
 still holds at `height`: its `to` listed and its `from` not. The kernel asks

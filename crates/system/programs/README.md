@@ -976,10 +976,18 @@ impl Awaiting for Feed {
 submission. A target that cannot answer yet calls `ctx.defer()`, keeps the
 ticket, and later sends `ctx.resolve(ticket, answer)`; until then your frame
 is parked, and it resumes in the submission that carries the resolve, with
-`ctx.env()` reading that block. A call waits until its target answers; the
-awaits role puts no deadline on it, and refuses it once the target no longer
-runs. An answer resolved before the caller waits, in the run that deferred it
-or in what that run sent, fails the caller's frame: return it instead.
+`ctx.env()` reading that block. From protocol version `Settled` (core's
+`abi::version::Version`) it resumes after everything that submission ran, on a
+budget and depth of its own, and so does the reply of a parked frame to its
+emitter. An answer that a booked run, an expired read or a code change gives
+resumes it at the block's end, once all of those have run. Below that version
+it resumes inside the resolve. Either way an op that resolves a ticket never
+reads what the waiting frame does with the answer.
+
+A call waits until its target answers; the awaits role puts no deadline on it,
+and refuses it once the target no longer runs. An answer resolved before the
+caller waits, in the run that deferred it or in what that run sent, fails the
+caller's frame: return it instead.
 Each run between two awaits is its own transaction: a refusal undoes only
 the run it ends, never what an earlier block kept. `program::all(futures)`
 awaits several calls together and answers their results in order; each

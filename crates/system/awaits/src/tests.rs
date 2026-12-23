@@ -1,3 +1,5 @@
+use std::cell::RefCell;
+
 use abi::role::reads;
 use awaits_contract::Resolve as _;
 use awaits_contract::{Op, Query, Reply, Ticket, TicketRow};
@@ -69,6 +71,33 @@ impl Awaiting for Gatherer {
             .map(|ask| ctx.call_raw(target.clone(), ask));
         let answers: Answers = program::all(asked).await;
         ctx.put("answers", &answers);
+        Ok(())
+    }
+}
+
+struct Both;
+
+impl Program for Both {
+    const NAME: &'static str = "both";
+    type Op = Plan;
+    type Query = ();
+    type Reply = Option<Answers>;
+
+    fn query(ctx: &QueryCtx, (): ()) -> Result<Option<Answers>, Error> {
+        ctx.record("answers")
+    }
+}
+
+impl Awaiting for Both {
+    async fn execute(ctx: Ctx, plan: Plan) -> Result<(), Error> {
+        let came = RefCell::new(Answers::new());
+        let (caller, target, as_they_come) = (&ctx, &plan.target, &came);
+        let asks = plan.asks.iter().map(|ask| async move {
+            let answer = caller.call_raw(target.clone(), ask.clone()).await;
+            as_they_come.borrow_mut().push(answer);
+        });
+        program::all(asks).await;
+        ctx.put("answers", &came.take());
         Ok(())
     }
 }
@@ -345,6 +374,70 @@ fn a_called_frame_that_parks_answers_its_caller_once_it_finishes() {
     assert_eq!(
         answers(&chain, "outer"),
         vec![Ok(abi::encode(&(inner_answers, 1u64)))]
+    );
+    assert_eq!(chain.frames(), 0);
+}
+
+#[test]
+fn a_chain_of_waits_as_long_as_calls_nest_ends_whole_when_its_last_call_is_answered() {
+    let chain = chain();
+    let waits = 10;
+    let mut call = plan("teller", vec![Tell::Later], false);
+    for _ in 1..waits {
+        call = Plan {
+            target: "asker".into(),
+            asks: vec![abi::encode(&call)],
+            fail: false,
+        };
+    }
+    chain.submit(ada(), "asker", &call).unwrap();
+    assert_eq!(chain.frames(), waits);
+    answer(&chain, waits as Ticket - 1, b"A").unwrap();
+    assert_eq!(chain.frames(), 0);
+}
+
+fn tell(ticket: Ticket, bytes: &[u8]) -> Tell {
+    let bytes = bytes.to_vec();
+    Tell::Answer { ticket, bytes }
+}
+
+#[test]
+fn two_answers_one_submission_gives_a_frame_come_lowest_ticket_first() {
+    let mut chain = chain();
+    chain.seat_awaiting::<Both>("both");
+    let both = plan("teller", vec![Tell::Later, Tell::Later], false);
+    chain.submit(ada(), "both", &both).unwrap();
+    let last_first = plan("teller", vec![tell(1, b"B"), tell(0, b"A")], false);
+    chain.submit(ada(), "asker", &last_first).unwrap();
+    assert_eq!(
+        answers(&chain, "both"),
+        vec![Ok(b"A".to_vec()), Ok(b"B".to_vec())]
+    );
+}
+
+#[test]
+fn a_frame_answered_again_as_it_moves_moves_next_as_the_block_ends() {
+    let chain = chain();
+    let twice = plan("teller", vec![Tell::Later, Tell::Later], false);
+    chain.submit(ada(), "outer", &twice).unwrap();
+    let answers_outer_again = plan("teller", vec![Tell::Later, tell(4, b"B")], false);
+    chain.submit(ada(), "asker", &answers_outer_again).unwrap();
+    let answers_both = plan("teller", vec![tell(0, b"A"), tell(1, b"go")], false);
+    chain.submit(ada(), "asker", &answers_both).unwrap();
+    let first = vec![Ok(b"A".to_vec())];
+    assert_eq!(
+        (answers(&chain, "outer"), chain.frames()),
+        (first.clone(), 1)
+    );
+
+    let unrelated = plan("teller", vec![Tell::Now(b"one".to_vec())], false);
+    chain.submit(ada(), "asker", &unrelated).unwrap();
+    assert_eq!(answers(&chain, "outer"), first);
+
+    chain.at(2, 20);
+    assert_eq!(
+        answers(&chain, "outer"),
+        vec![Ok(b"A".to_vec()), Ok(b"B".to_vec())]
     );
     assert_eq!(chain.frames(), 0);
 }
@@ -630,6 +723,24 @@ fn a_read_no_member_answered_is_refused_once_its_wait_has_passed() {
     assert_eq!((chain.frames(), chain.reads().len()), (0, 0));
     let expired = program::kernel::error_from(reads::expired(0));
     assert_eq!(answers(&chain, "asker"), vec![Err(expired)]);
+}
+
+#[test]
+fn reads_that_expire_together_are_all_refused_before_a_caller_resumes() {
+    let chain = reading();
+    let read = read_plan(abi::encode(&()));
+    let after = plan("teller", vec![Tell::Now(b"after".to_vec())], false);
+    let outer = Plan {
+        target: "asker".into(),
+        asks: vec![abi::encode(&read), abi::encode(&after)],
+        fail: false,
+    };
+    chain.submit(ada(), "outer", &outer).unwrap();
+    chain.submit(ada(), "asker", &read).unwrap();
+    assert_eq!((chain.frames(), chain.reads().len()), (3, 2));
+    chain.at(2 + reads::WAIT, 0);
+    assert_eq!((chain.frames(), chain.reads().len()), (0, 0));
+    assert_eq!(answers(&chain, "asker"), vec![Ok(b"after".to_vec())]);
 }
 
 #[test]
