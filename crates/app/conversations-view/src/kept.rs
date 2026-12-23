@@ -7,7 +7,7 @@ use view::store;
 
 use crate::Conversation;
 
-const PROGRAM: &str = "conversations";
+pub(crate) const PROGRAM: &str = "conversations";
 const EMOJI: &str = "emoji";
 const TONE: &str = "tone";
 const SETTLED: &str = "settled";

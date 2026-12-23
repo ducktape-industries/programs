@@ -1149,6 +1149,41 @@ pub struct NoticeOfChange {
     pub item: String,
     pub title: String,
 }
+/// What a notice is to its person. That a device received it and that the person read it are two facts: only `Past` files it read.
+#[derive(
+    Clone,
+    Copy,
+    Debug,
+    Default,
+    PartialEq,
+    Eq,
+    Serialize,
+    Deserialize,
+    BorshSerialize,
+    BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub enum NoticeNews {
+    /// No device of theirs was told of it: unread, and a banner may go up.
+    New,
+    /// Another device received it, which says nothing of whether they looked: unread, with no banner.
+    Received,
+    /// It stood before this device read any, or was taken back since: read, with no banner.
+    #[default]
+    Past,
+}
+/// A [`NoticeOfChange`] whose `news` says what it is to the person, where `fresh` told only whether to raise it.
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct NoticeTold {
+    pub seq: u64,
+    pub news: NoticeNews,
+    pub notice: Notification,
+    pub item: String,
+    pub title: String,
+}
 /// Where the person has read conversations of one program to: every such place in the first item of `host.read_places`, then the places that moved.
 #[derive(
     Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
@@ -1208,6 +1243,55 @@ pub struct ReadPlace {
     pub read_to: u64,
     pub threads: Vec<(u64, u64)>,
     pub since: u64,
+}
+/// How far this person read one thing. Every number in it only grows, so what two of their devices read of one thing joins by the furthest of each.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub enum ReadMark {
+    /// One conversation, as `host.shown` tells it.
+    Conversation(ReadPlace),
+    /// The notices about one item of `program`, in `host.showing`'s grammar, by attribution change number: through `seen` those no message carries (the person looked at the item), and through `closed` every one (the person was done with it).
+    Item {
+        program: String,
+        item: String,
+        seen: u64,
+        closed: u64,
+    },
+    /// The notices about one object of `program`, `tag` its `<kind>/<id>`, through attribution change `seen`: the person opened the notice of it. A message's is its conversation's to say.
+    Notice {
+        program: String,
+        tag: String,
+        seen: u64,
+    },
+    /// Every notice through attribution change `through`: the person marked all read.
+    Everything { through: u64 },
+}
+/// What this device read that the account's record does not hold yet, a page of it, and `taken`, the last read number of that record this device took in (0: none).
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct ReadsOwed {
+    pub taken: u64,
+    pub marks: Vec<ReadMark>,
+}
+/// What the account's record holds past what this device had taken in, through read number `through`.
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct ReadsTaken {
+    pub through: u64,
+    pub marks: Vec<ReadMark>,
+}
+/// One of `host.reads_owed`'s marks as the record is to keep it: the 32-byte name its row stands under and the bytes only this person's devices open.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct SealedMark {
+    pub mark: ReadMark,
+    pub place: [u8; 32],
+    #[serde(with = "crate::codec::bin")]
+    pub sealed: Vec<u8>,
 }
 /// This network's device key on this device, as `host.key` hands it: one value per state of the key, so a view never reads the state off the signer.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
@@ -2581,6 +2665,14 @@ methods! {
     /// cannot listen on this computer (a phone, the web) and one older than it answer
     /// `unknown_request`.
     LinkCatch, "link.catch", CatchAsk, String;
+    /// `notify.told`: `notify.change` of a [`NoticeTold`], which tells a notice another device received apart from one the person read. A view sends it where [`Hosted::has`] names it. `unknown_request` before.
+    NotifyTold, "notify.told", NoticeTold, Delivery;
+    /// `host.reads_owed`: a subscription to what this device read that the account's record does not hold yet ([`ReadsOwed`]), an item at subscribe and one per change. Marks past a page follow as those of the page are told. Any program's notifier may ask, which is how a network says who carries its people's reads: one carries at a time on a network, a later subscription takes the seat and the earlier one ends refused `unknown_request`, as one asked by a view that is no notifier is, and before.
+    WatchReadsOwed, "host.reads_owed", (), ReadsOwed;
+    /// `host.reads_taken`: marks the account's record holds. The host joins each with this device's own, reads the notices they pass and takes their banners down; a mark this device read past stays owed. Answered once they are kept, and only to the notifier whose `host.reads_owed` stands: `unknown_request` to any other.
+    TakeReads, "host.reads_taken", ReadsTaken, ();
+    /// `host.reads_told`: owed marks, sealed. The host itself writes the one op that keeps them, the notifications role's `Read`, and signs it as this person, only for marks it owes: no view or notifier names the program, the op or what else it says. Answered once a block carries it, with whether there was anything to tell; refused as that op is, `stale` where another device told of one of the places since: take that in, and tell again. Answered to whom `host.reads_taken` is.
+    TellReads, "host.reads_told", Vec<SealedMark>, bool;
 }
 
 /// The request of `host.navigate`. A place is bytes only the view that names it reads; the empty place is the view's root, where a view that has named no place stands.

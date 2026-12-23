@@ -56,6 +56,9 @@ host.placement None () -> Placement
 host.random None u32 -> Vec<u8>
 host.read_parts None Vec<ReadPart> -> Vec<PartRead>
 host.read_places None String -> ReadPlaces
+host.reads_owed None () -> ReadsOwed
+host.reads_taken None ReadsTaken -> ()
+host.reads_told None Vec<SealedMark> -> bool
 host.return None () -> Vec<u8>
 host.route None () -> String
 host.screen None () -> Vec<String>
@@ -108,6 +111,7 @@ notify.seen None String -> ()
 notify.seen_all None () -> ()
 notify.title None TitleAnswer -> ()
 notify.titles None () -> TitleAsked
+notify.told None NoticeTold -> Delivery
 op.allow None String -> ()
 op.bulk None Vec<BulkStep> -> Bulked
 op.catalog_put None CatalogPut -> ()
@@ -410,7 +414,12 @@ NoticeCounts = Struct { fields: NamedFields([("counts", "Vec<NoticeCount>")]) }
 NoticeKind = Enum { tag_width: 1, variants: [(0, "Notice", "NoticeKind__Notice"), (1, "Call", "NoticeKind__Call")] }
 NoticeKind__Call = Struct { fields: Empty }
 NoticeKind__Notice = Struct { fields: Empty }
+NoticeNews = Enum { tag_width: 1, variants: [(0, "New", "NoticeNews__New"), (1, "Received", "NoticeNews__Received"), (2, "Past", "NoticeNews__Past")] }
+NoticeNews__New = Struct { fields: Empty }
+NoticeNews__Past = Struct { fields: Empty }
+NoticeNews__Received = Struct { fields: Empty }
 NoticeOfChange = Struct { fields: NamedFields([("seq", "u64"), ("fresh", "bool"), ("notice", "Notification"), ("item", "String"), ("title", "String")]) }
+NoticeTold = Struct { fields: NamedFields([("seq", "u64"), ("news", "NoticeNews"), ("notice", "Notification"), ("item", "String"), ("title", "String")]) }
 NoticeWorded = Struct { fields: NamedFields([("tag", "String"), ("link", "String"), ("notice", "Option<Notification>")]) }
 Notification = Struct { fields: NamedFields([("title", "String"), ("body", "String"), ("tag", "String"), ("link", "String"), ("kind", "NoticeKind"), ("until", "u64"), ("end_link", "String"), ("attention", "bool"), ("answers", "Vec<NoticeAnswer>")]) }
 Offered = Struct { fields: NamedFields([("id", "String"), ("title", "String"), ("summary", "String"), ("roles", "Vec<String>"), ("view", "bool"), ("founded", "bool"), ("required", "bool"), ("needs", "Vec<String>"), ("needed_by", "Vec<String>"), ("code", "String"), ("code_len", "u64"), ("params", "Vec<u8>")]) }
@@ -481,14 +490,22 @@ Putting__Held = Struct { fields: UnnamedFields(["Vec<[u8; 32]>"]) }
 Putting__Sent = Struct { fields: UnnamedFields(["u64"]) }
 Queued = Struct { fields: NamedFields([("key", "Vec<u8>"), ("seq", "u64")]) }
 ReadFile = Struct { fields: NamedFields([("file", "u64"), ("offset", "u64"), ("len", "u64")]) }
+ReadMark = Enum { tag_width: 1, variants: [(0, "Conversation", "ReadMark__Conversation"), (1, "Item", "ReadMark__Item"), (2, "Notice", "ReadMark__Notice"), (3, "Everything", "ReadMark__Everything")] }
+ReadMark__Conversation = Struct { fields: UnnamedFields(["ReadPlace"]) }
+ReadMark__Everything = Struct { fields: NamedFields([("through", "u64")]) }
+ReadMark__Item = Struct { fields: NamedFields([("program", "String"), ("item", "String"), ("seen", "u64"), ("closed", "u64")]) }
+ReadMark__Notice = Struct { fields: NamedFields([("program", "String"), ("tag", "String"), ("seen", "u64")]) }
 ReadPart = Struct { fields: NamedFields([("conversation", "String"), ("thread", "Option<u64>")]) }
 ReadPlace = Struct { fields: NamedFields([("conversation", "String"), ("read_to", "u64"), ("threads", "Vec<(u64, u64)>"), ("since", "u64")]) }
 ReadPlaces = Struct { fields: NamedFields([("places", "Vec<ReadPlace>")]) }
 ReadStart = Struct { fields: NamedFields([("conversation", "String"), ("display_after", "u64")]) }
+ReadsOwed = Struct { fields: NamedFields([("taken", "u64"), ("marks", "Vec<ReadMark>")]) }
+ReadsTaken = Struct { fields: NamedFields([("through", "u64"), ("marks", "Vec<ReadMark>")]) }
 Receipt = Struct { fields: NamedFields([("program", "String"), ("outcome", "Outcome"), ("events", "Vec<Vec<u8>>"), ("nested", "Vec<Receipt>")]) }
 Result<Submitted, Error> = Enum { tag_width: 1, variants: [(1, "Ok", "Submitted"), (0, "Err", "Error")] }
 Samples = Struct { fields: NamedFields([("n", "u64"), ("sum", "u64"), ("max", "u64")]) }
 SaveFile = Struct { fields: NamedFields([("name", "String"), ("blobs", "Vec<[u8; 32]>")]) }
+SealedMark = Struct { fields: NamedFields([("mark", "ReadMark"), ("place", "[u8; 32]"), ("sealed", "Vec<u8>")]) }
 Seat = Struct { fields: NamedFields([("program", "String"), ("instance", "u64")]) }
 SectionAsk = Struct { fields: NamedFields([("id", "String"), ("name", "String")]) }
 Sectioned = Struct { fields: NamedFields([("section", "Option<Vec<u8>>")]) }
@@ -620,11 +637,13 @@ Vec<Peer> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: 
 Vec<PeerObservation> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "PeerObservation" }
 Vec<PeerPath> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "PeerPath" }
 Vec<Picked> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "Picked" }
+Vec<ReadMark> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "ReadMark" }
 Vec<ReadPart> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "ReadPart" }
 Vec<ReadPlace> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "ReadPlace" }
 Vec<ReadStart> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "ReadStart" }
 Vec<Receipt> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "Receipt" }
 Vec<SaveFile> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "SaveFile" }
+Vec<SealedMark> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "SealedMark" }
 Vec<Session> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "Session" }
 Vec<SessionEntry> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "SessionEntry" }
 Vec<SessionInput> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "SessionInput" }

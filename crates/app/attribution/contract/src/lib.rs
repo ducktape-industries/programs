@@ -1,6 +1,6 @@
 //! The notifications role's interface: how a program reports whom one of its objects concerns and
 //! how strongly, how a reader follows one account's notices, their words, and how far it has received
-//! them, and the rows node code follows. Whatever program a network seats at the role speaks it.
+//! and read them, and the rows node code follows. Whatever program a network seats at the role speaks it.
 mod examples;
 mod words;
 
@@ -207,6 +207,20 @@ pub struct Notice {
     pub strength: Strength,
 }
 
+/// How far an account has read one place, under a name and in bytes only its own devices make out.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct SealedRead {
+    pub place: [u8; 32],
+    pub sealed: Vec<u8>,
+}
+
+/// A [`SealedRead`] the account keeps, and the number it was kept as.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct KeptRead {
+    pub at: u64,
+    pub read: SealedRead,
+}
+
 pub mod tables {
     use store::{Item, Map, Shrunk};
 
@@ -243,7 +257,7 @@ pub struct Update {
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "Notifications: how anyone on the network learns that something concerns them. Read an account's notices here, or see whom an object relates to; a program reports here so the people it concerns get told. The network's record of whom each program's objects concern, filling the notifications role: a program reports, for one of its objects, every account it relates to (a mention, an author, an owner, an assignee, a credit, a result, a report, or a reason of the program's own) and how strongly each is told (ring, alert, present or quiet). A program that words its notices says where it answers them (ReportWorded), so one notice reads finished, title and body and link, from here (Worded), and its words change with that program alone. Every change to those relations is numbered; one that carries a strength joins its account's notices, which a reader follows from the number it read last (Notices) or starts from the ones standing now (LiveNotices); each account records how far it has received them (Received), a number that only moves forward; and each change is handed to the program a scripted recipient's script calls, once it has registered."
+    "Notifications: how anyone on the network learns that something concerns them. Read an account's notices here, or see whom an object relates to; a program reports here so the people it concerns get told. The network's record of whom each program's objects concern, filling the notifications role: a program reports, for one of its objects, every account it relates to (a mention, an author, an owner, an assignee, a credit, a result, a report, or a reason of the program's own) and how strongly each is told (ring, alert, present or quiet). A program that words its notices says where it answers them (ReportWorded), so one notice reads finished, title and body and link, from here (Worded), and its words change with that program alone. Every change to those relations is numbered; one that carries a strength joins its account's notices, which a reader follows from the number it read last (Notices) or starts from the ones standing now (LiveNotices); each account records how far it has received them (Received), a number that only moves forward, and how far it has read each place, sealed for its own devices alone (Read, Reads); and each change is handed to the program a scripted recipient's script calls, once it has registered."
 )]
 pub enum Op {
     #[tool_op(description = "From a program, about one of its objects (a kind and an id, each named and with no /): replace the accounts it relates to, at a revision later than the last one reported, each account once per reason, with any transfers that match a withdrawal and an addition. Each account added or withdrawn is recorded as a change (a new detail alone records none), and each change is handed to the registered program a recipient's script calls when that recipient is an active program account. Its relations name no strength: an addition another than its recipient made joins the recipient's notices as quiet. Report names each relation's strength.", example = crate::examples::attribute)]
@@ -266,6 +280,8 @@ pub enum Op {
     Received { through: u64 },
     #[tool_op(description = "Report, from a program that words its own notices: ask names the tag of its query that takes one Change and the tag of its reply that answers the notice's words or none (title, body, the duck:// path it opens without the network, the program and item it is filed under, and for a ring the path that leaves it). Worded asks it when a notice is read, so every notice of this program reads in the words its code gives now.", example = crate::examples::report_worded)]
     ReportWorded { report: Report, ask: WordsAsk },
+    #[tool_op(description = "From an account, as itself: keep how far it has read, one row a name, for its own devices to follow with Reads. A row is a 32-byte name for a place, which its devices change with the key they share, and how far it was read, both sealed by the device for the account's other devices, so what is kept here says that something was read and when, never what. Each row takes the next of the account's read numbers and the place of the row kept under the same name. after is the newest of those numbers the sending device had taken in: the op is refused as stale, changing nothing, where a row under one of its names is newer, so a device that was away takes that one in and never puts an older read over it.", example = crate::examples::read)]
+    Read { after: u64, reads: Vec<SealedRead> },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -362,6 +378,13 @@ pub enum Query {
     #[ask(Reply::Worded(Option<Box<Worded>>))]
     #[tool_query(description = "One notice finished, by its change's number: the notice, whether it still stands, for one that took a notice back the number of the one it ends, and the words the program that reported it gives it now (title, body, the duck:// path it opens without the network, what it is filed under, and for a ring the path that leaves it), null where that program words none. What a phone shows for a push. Answered as Notice is.", example = crate::examples::worded)]
     Worded { seq: u64 },
+    #[ask(Reply::Reads(PageResponse<KeptRead>))]
+    #[tool_query(description = "A page of how far one account has read, each name once as Read last kept it, sealed for the account's own devices, those numbered after `after` in the order they were kept: where a device that took them in up to `after` goes on, and with 0 where a new one starts. A page's cursor resumes it. Answered as Notices is.", example = crate::examples::reads)]
+    Reads {
+        account: AccountNumber,
+        after: u64,
+        page: PageRequest,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -376,6 +399,7 @@ pub enum Reply {
     Received(Option<u64>),
     Standing(Vec<u64>),
     Worded(Option<Box<Worded>>),
+    Reads(PageResponse<KeptRead>),
 }
 
 #[test]
@@ -392,7 +416,8 @@ fn op_variants_only_append() {
             "ReportBatch",
             "IndexNotices",
             "Received",
-            "ReportWorded"
+            "ReportWorded",
+            "Read"
         ]
     );
 }

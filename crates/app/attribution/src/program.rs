@@ -5,8 +5,8 @@ use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
 
 use crate::rules::{
     attribute, change_at, changes, changes_of, changes_to, changes_to_after, head, index,
-    index_notices, live_notices, live_to, migrate, notice, notices, received, received_by,
-    register, registered, relations, report, standing,
+    index_notices, live_notices, live_to, migrate, notice, notices, read, reads, received,
+    received_by, register, registered, relations, report, standing,
 };
 use crate::words::{ask_at, worded};
 use crate::{Op, PROGRAM, Query, Reply};
@@ -44,6 +44,7 @@ impl Program for Attribution {
                 ask_at(ctx, ask)?;
                 report(ctx, vec![told])
             }
+            Op::Read { after, reads } => read(ctx, after, reads),
         }
     }
 
@@ -92,6 +93,11 @@ impl Program for Attribution {
                 Ok(Reply::Standing(standing(ctx, recipient, seqs)?))
             }
             Query::Worded { seq } => Ok(Reply::Worded(worded(ctx, seq)?.map(Box::new))),
+            Query::Reads {
+                account,
+                after,
+                page,
+            } => Ok(Reply::Reads(reads(ctx, account, after, &page)?)),
         }
     }
 }

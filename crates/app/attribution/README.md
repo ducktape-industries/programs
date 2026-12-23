@@ -62,13 +62,30 @@ follows the rows themselves, `seq`, `change/<seq>`, `notice/<recipient>/<seq>`,
 `live-notice/<recipient>/<seq counted down>` and `received/<account>`, which the contract's
 `tables` name.
 
-What an account has read is its readers' own: nothing here says it. What the record keeps is how
-far the account has received its notices. Once any of its devices has shown them through a
-change, the device sends `Received { through }` as the account (any key identity says acts as
-it; a reader key signs nothing). That moves `received/<account>` forward and never back, and a
-number past the newest change is refused. A sender of notices follows that row and sends none at
-or below it, so a notice received on one device goes to no other; `Received { account }` reads
-it.
+What an account has received and what it has read are two facts, and neither moves the other.
+
+How far it has received its notices is a number in the open. Once any of its devices has shown them
+through a change, the device sends `Received { through }` as the account (any key identity says acts
+as it; a reader key signs nothing). That moves `received/<account>` forward and never back, and a
+number past the newest change is refused. A sender of notices follows that row and sends none at or
+below it, so a notice received on one device goes to no other; `Received { account }` reads it.
+
+How far it has read is one record its devices share, a row a name, and what a row says is theirs
+alone. A device that read further sends `Read { after, reads }` as the account: each `SealedRead`
+is a 32-byte name for the place that only the account's devices can make out and bytes only they
+open. Each row takes the next of the account's read numbers (`KeptRead::at`) and the place of the
+row kept under its name, so the record holds one row a name however often its place is read. The
+devices give a place a new name with each new key they share, so one that left the account cannot
+follow a place by the name it knew; a place then stands once under each, and its reader joins them.
+The others go
+on with `Reads { account, after }` from the last number they took in, a new one from 0. `after` in
+`Read` is the last number its device had taken in: a row under one of its names that is newer
+refuses the op whole as `stale`, so a device that was away takes that row in, joins it with its own
+and sends again, and an older read never replaces a newer one. attribution keeps and numbers the
+rows and marks nothing read by them. What is in a row, how two are joined and what a read place
+does to a notice are the readers' (conversations-view's notifier and the app's notice centre). What
+anyone sees of it in the node's state and blocks is that an account read something, when, and
+whether it was the same place as an earlier row named under the same key.
 
 A notice's words are its reporter's, asked for when the notice is read. A program that words its
 notices reports with `ReportWorded { report, ask }`: `ask` is the tag of its own query that takes one
@@ -100,14 +117,14 @@ withdrawal joins as `quiet`.
 - `Report`, `ReportWorded`, `ReportBatch`, `Attribute`, `AttributeBatch`: a program, about its own objects.
   An op a key signs is refused.
 - `Register`: a program, for itself.
-- `Received` (the op): an account, for itself.
+- `Received` (the op) and `Read`: an account, for itself.
 - `Migrate`, `Index`, `IndexNotices`: anyone; each changes nothing once its work is done.
 - What one account was told is that account's alone, on every query that can say it. Its reader is
   a key identity says acts as the recipient or reads as it, the program whose own account the
   recipient is, a program asking for an account whose script calls it (`Query::Runs`, how harness
   asks for an agent), or the chain (`Reading`, `crates/system/identity/contract/src/lib.rs`):
-  - by recipient, `Notices`, `LiveNotices`, `Standing`, `Received`, `ChangesTo`, `LiveTo` and
-    `ChangesToAfter` refuse anyone else;
+  - by recipient, `Notices`, `LiveNotices`, `Standing`, `Received`, `Reads`, `ChangesTo`, `LiveTo`
+    and `ChangesToAfter` refuse anyone else;
   - `Notice`, `Worded` and `Change` answer the recipient and the program whose object it is about,
     and refuse anyone else;
   - `Changes` and `ChangesOf` leave out every row the reader may not read;

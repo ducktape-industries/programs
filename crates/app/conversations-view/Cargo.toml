@@ -44,6 +44,8 @@ image = { version = "0.25", default-features = false, features = ["jpeg", "png",
 # an animated emoji shrunk frame by frame, each frame clearing the one before
 gif = "0.14"
 ownership-contract = { path = "../../system/ownership/contract" }
+# the record of how far the account read, which this view's notifier keeps with its devices
+notifications-contract = { path = "../attribution/contract" }
 policy-view = { path = "../../sdk/policy-view" }
 # code blocks, tables and headings drawn as forge-view draws them, with no parser
 markdown = { path = "../../sdk/markdown" }
@@ -54,6 +56,8 @@ borsh-json = { path = "../../lib/borsh-json" }
 programs-contract = { path = "../../system/programs/contract" }
 
 [dev-dependencies]
+access = { path = "../../system/access" }
+attribution = { path = "../attribution" }
 files = { path = "../files" }
 identity = { path = "../../system/identity" }
 harness = { path = "../harness" }

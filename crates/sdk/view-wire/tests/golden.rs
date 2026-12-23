@@ -1332,6 +1332,80 @@ fn every_method() -> Vec<(Exchange, serde_json::Value)> {
             },
             methods::Delivery::Banner,
         ),
+        exchange::<methods::NotifyTold>(
+            methods::NoticeTold {
+                seq: 309671,
+                news: methods::NoticeNews::Received,
+                notice: methods::Notification {
+                    title: "chief mentioned you".into(),
+                    body: "in #engineering".into(),
+                    ..methods::Notification::default()
+                },
+                item: "engineering".into(),
+                title: "engineering".into(),
+            },
+            methods::Delivery::Logged,
+        ),
+        exchange::<methods::NotifyTold>(
+            methods::NoticeTold {
+                seq: 309672,
+                news: methods::NoticeNews::New,
+                notice: methods::Notification::default(),
+                item: String::new(),
+                title: String::new(),
+            },
+            methods::Delivery::Banner,
+        ),
+        exchange::<methods::NotifyTold>(
+            methods::NoticeTold {
+                seq: 309673,
+                news: methods::NoticeNews::Past,
+                notice: methods::Notification::default(),
+                item: String::new(),
+                title: String::new(),
+            },
+            methods::Delivery::Logged,
+        ),
+        exchange::<methods::WatchReadsOwed>(
+            (),
+            methods::ReadsOwed {
+                taken: 41,
+                marks: vec![
+                    methods::ReadMark::Conversation(methods::ReadPlace {
+                        conversation: "chat/room/engineering".into(),
+                        read_to: 12,
+                        threads: vec![(9, 14)],
+                        since: 8,
+                    }),
+                    methods::ReadMark::Item {
+                        program: "forge".into(),
+                        item: "app/change/7".into(),
+                        seen: 309_671,
+                        closed: 0,
+                    },
+                    methods::ReadMark::Notice {
+                        program: "release".into(),
+                        tag: "arrival/12".into(),
+                        seen: 309_672,
+                    },
+                ],
+            },
+        ),
+        exchange::<methods::TakeReads>(
+            methods::ReadsTaken {
+                through: 42,
+                marks: vec![methods::ReadMark::Everything { through: 309_671 }],
+            },
+            (),
+        ),
+        exchange::<methods::TellReads>(
+            vec![methods::SealedMark {
+                mark: methods::ReadMark::Everything { through: 309_671 },
+                place: [7; 32],
+                sealed: b"sealed".to_vec(),
+            }],
+            true,
+        ),
         exchange::<methods::NotifySeenAll>((), ()),
         exchange::<methods::WatchKey>((), methods::KeyState::Closed),
         exchange::<methods::WatchKey>((), methods::KeyState::Opening),

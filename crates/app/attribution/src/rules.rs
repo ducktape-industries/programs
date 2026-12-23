@@ -13,11 +13,11 @@ use programs_contract::renames::Renames;
 use crate::reader::Reader;
 use crate::state::{
     CHANGES, FOLLOWS, LIVE, LIVE_NOTICES, LIVE_WALK, NOTICE_WALK, NOTICES_SINCE, OBJECTS, OF,
-    ObjectKey, REGISTERED, SEQ, TO, Walk, newest_first,
+    ObjectKey, READ_AT, READ_LAST, READS, REGISTERED, SEQ, TO, Walk, newest_first,
 };
 use crate::{
-    AccountNumber, Actor, Change, Kind, Notice, PageRequest, PageResponse, ProgramId, Reason,
-    Relation, Relations, Report, Rows, Source, Strength, Transfer, Update,
+    AccountNumber, Actor, Change, KeptRead, Kind, Notice, PageRequest, PageResponse, ProgramId,
+    Reason, Relation, Relations, Report, Rows, SealedRead, Source, Strength, Transfer, Update,
 };
 
 type Held = BTreeMap<(AccountNumber, Reason), Vec<u8>>;
@@ -596,23 +596,27 @@ pub(crate) fn changes_to(
         .try_map(|(_, seq)| change(ctx, seq))
 }
 
+fn from(page: &PageRequest, scope: Vec<u8>, after: Vec<u8>) -> PageRequest {
+    match &page.after {
+        Some(_) => page.clone(),
+        None => PageRequest {
+            after: Some(::abi::encode(&::store::Cursor {
+                pin: 0,
+                scope,
+                after,
+            })),
+            limit: page.limit,
+        },
+    }
+}
+
 pub(crate) fn changes_to_after(
     ctx: &QueryCtx,
     recipient: AccountNumber,
     after: u64,
     page: &PageRequest,
 ) -> Result<PageResponse<Change>, Error> {
-    let resumed = match &page.after {
-        Some(_) => page.clone(),
-        None => PageRequest {
-            after: Some(::abi::encode(&::store::Cursor {
-                pin: 0,
-                scope: TO.key(&recipient),
-                after: TO.key(&(recipient, after)),
-            })),
-            limit: page.limit,
-        },
-    };
+    let resumed = from(page, TO.key(&recipient), TO.key(&(recipient, after)));
     changes_to(ctx, recipient, &resumed)
 }
 
@@ -649,17 +653,8 @@ pub(crate) fn notices(
     page: &PageRequest,
 ) -> Result<PageResponse<Notice>, Error> {
     Reader::asking(ctx)?.reads(recipient)?;
-    let resumed = match &page.after {
-        Some(_) => page.clone(),
-        None => PageRequest {
-            after: Some(::abi::encode(&::store::Cursor {
-                pin: 0,
-                scope: NOTICES.key(&recipient),
-                after: NOTICES.key(&(recipient, after)),
-            })),
-            limit: page.limit,
-        },
-    };
+    let start = NOTICES.key(&(recipient, after));
+    let resumed = from(page, NOTICES.key(&recipient), start);
     NOTICES
         .range_of(ctx, &recipient, &resumed)?
         .try_map(|((_, seq), strength)| notice_of(ctx, seq, strength))
@@ -716,6 +711,57 @@ pub(crate) fn received(ctx: &ExecCtx, through: u64) -> Result<(), Error> {
 pub(crate) fn received_by(ctx: &QueryCtx, account: AccountNumber) -> Result<Option<u64>, Error> {
     Reader::asking(ctx)?.reads(account)?;
     RECEIVED.get(ctx, &account)
+}
+
+pub(crate) fn read(ctx: &ExecCtx, after: u64, reads: Vec<SealedRead>) -> Result<(), Error> {
+    let account = ctx.sender_account()?;
+    let named: BTreeSet<&[u8; 32]> = reads.iter().map(|read| &read.place).collect();
+    if named.len() < reads.len() {
+        return Err(invalid("each place is named once"));
+    }
+    let mut replaced = Vec::new();
+    for read in &reads {
+        let Some(kept) = READS.get(ctx, &(account, read.place))? else {
+            continue;
+        };
+        if kept.at > after {
+            return Err(stale(format!(
+                "read {} is newer than {after}, the last this device had taken in: take it in first",
+                kept.at
+            )));
+        }
+        replaced.push(kept.at);
+    }
+    for at in replaced {
+        READ_AT.remove(ctx, &(account, at));
+    }
+    let mut last = READ_LAST.get(ctx, &account)?.unwrap_or(0);
+    for read in reads {
+        last += 1;
+        let place = read.place;
+        READ_AT.put(ctx, &(account, last), &place);
+        READS.put(ctx, &(account, place), &KeptRead { at: last, read });
+    }
+    READ_LAST.put(ctx, &account, &last);
+    Ok(())
+}
+
+pub(crate) fn reads(
+    ctx: &QueryCtx,
+    account: AccountNumber,
+    after: u64,
+    page: &PageRequest,
+) -> Result<PageResponse<KeptRead>, Error> {
+    Reader::asking(ctx)?.reads(account)?;
+    let start = READ_AT.key(&(account, after));
+    let resumed = from(page, READ_AT.key(&account), start);
+    READ_AT
+        .range_of(ctx, &account, &resumed)?
+        .try_map(|(_, place)| {
+            READS
+                .get(ctx, &(account, place))?
+                .ok_or_else(|| ::program::corrupt("read/", &place, "numbered but missing"))
+        })
 }
 
 pub(crate) fn standing(

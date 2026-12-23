@@ -1,8 +1,8 @@
 //! Every table the program keeps, named in its interface with the row it holds.
 
 use crate::state::{
-    FOLLOWS, LIVE, LIVE_NOTICES, LIVE_WALK, NOTICE_WALK, NOTICES_SINCE, OBJECTS, OF, REGISTERED,
-    TO, WORDS,
+    FOLLOWS, LIVE, LIVE_NOTICES, LIVE_WALK, NOTICE_WALK, NOTICES_SINCE, OBJECTS, OF, READ_AT,
+    READ_LAST, READS, REGISTERED, TO, WORDS,
 };
 use ::program::schema::Table;
 use notifications_contract::tables::{CHANGES, ENDS, NOTICES, RECEIVED, SEQ};
@@ -24,4 +24,7 @@ pub(crate) const TABLES: &[Table] = &[
     FOLLOWS.table(),
     NOTICES_SINCE.table(),
     NOTICE_WALK.table(),
+    READS.table(),
+    READ_AT.table(),
+    READ_LAST.table(),
 ];

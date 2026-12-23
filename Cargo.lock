@@ -2360,6 +2360,8 @@ name = "conversations-view"
 version = "0.1.0"
 dependencies = [
  "abi 0.1.0 (git+duck://duckpond-725bcad1/forge/core?rev=0bb3d42016ad9fd8f3d3207101ffb1aebc6e8543)",
+ "access",
+ "attribution",
  "borsh",
  "borsh-json",
  "canvas-files",
@@ -2383,6 +2385,7 @@ dependencies = [
  "image",
  "markdown",
  "mention-view",
+ "notifications-contract",
  "ownership",
  "ownership-contract",
  "policy-view",

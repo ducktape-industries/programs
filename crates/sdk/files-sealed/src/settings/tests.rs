@@ -1,6 +1,7 @@
 use files::WriteMode;
-use files::delivery::Admission;
+use files::delivery::{Admission, Personal, State};
 
+use super::envelope::Keys;
 use super::*;
 
 fn device(name: &[u8]) -> Admission {
@@ -200,4 +201,69 @@ fn a_batch_carries_at_most_its_limit_and_the_rest_waits_for_the_next() {
         ["desk/c"]
     );
     assert!(values.stage(device(b"laptop"), 1, 0).is_ok());
+}
+
+fn keys(epoch: u64, rotation_needed: bool) -> Keys {
+    Keys {
+        network: b"testnet-0a1b2c3d".to_vec(),
+        state: State {
+            folder: "/home/ada/Personal-chat".into(),
+            personal: Personal {
+                account: 1,
+                epoch,
+                verifier: vec![1],
+            },
+            rotation_needed,
+        },
+        keys: (0..=epoch).map(|at| (at, [at as u8 + 1; 32])).collect(),
+    }
+}
+
+fn sealed(keys: &Keys, seed: u8, contents: &[u8]) -> Row {
+    let rows = [(b"a place".to_vec(), contents.to_vec())];
+    keys.seal_rows([seed; 32], rows).unwrap().remove(0)
+}
+
+#[test]
+fn a_thing_has_one_name_whichever_device_seals_it_and_a_name_of_its_own() {
+    let first = keys(0, false);
+    let (row, again) = (sealed(&first, 1, b"12"), sealed(&first, 3, b"12"));
+    assert_eq!(row.id, again.id);
+    assert_ne!(row.sealed, again.sealed);
+    let two = [(b"a".to_vec(), Vec::new()), (b"b".to_vec(), Vec::new())];
+    let two = first.seal_rows([4; 32], two).unwrap();
+    assert_ne!(two[0].id, two[1].id);
+}
+
+#[test]
+fn a_device_that_left_makes_out_no_name_made_since() {
+    let (left, next) = (keys(0, false), keys(1, false));
+    let (before, after) = (sealed(&left, 1, b"12"), sealed(&next, 2, b"30"));
+    let folder = left.folder();
+    let names = left.keys.values().map(|key| folder.row_id(key, b"a place"));
+    let names: Vec<_> = names.flatten().collect();
+    assert_eq!(names, [before.id]);
+    assert!(!names.contains(&after.id));
+    assert_eq!(next.open_row(&before).unwrap(), b"12");
+    assert_eq!(next.open_row(&after).unwrap(), b"30");
+}
+
+#[test]
+fn a_row_opens_only_as_the_row_it_was_sealed_as_and_waits_for_the_key_it_is_under() {
+    let (first, next) = (keys(0, false), keys(1, false));
+    let row = sealed(&next, 1, b"12");
+    assert_eq!(first.open_row(&row), Err(Unopened::Newer));
+    let elsewhere = Row {
+        id: [9; 32],
+        ..row.clone()
+    };
+    assert_eq!(next.open_row(&elsewhere), Err(Unopened::Foreign));
+    let mut stranger = keys(1, false);
+    stranger.keys.insert(1, [7; 32]);
+    assert_eq!(stranger.open_row(&row), Err(Unopened::Foreign));
+    let nothing = Row {
+        sealed: b"nothing they wrote".to_vec(),
+        ..row
+    };
+    assert_eq!(next.open_row(&nothing), Err(Unopened::Foreign));
 }

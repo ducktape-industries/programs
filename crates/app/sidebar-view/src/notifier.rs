@@ -1,12 +1,13 @@
 //! The one notification stream: for each reader, its notices in the notifications record whose
-//! strength tells the person, each handed to the host as `notify.change`, new only as it is made or
-//! where, caught up on, it still stands and no device received it; in the words the
-//! program that reported it gives.
+//! strength tells the person, each handed to the host as `notify.told`: new only as it is made or
+//! where, caught up on, it still stands and no device received it, and past only where it stood
+//! before this device read any or was taken back; in the words the program that reported it gives.
 use std::collections::{BTreeMap, BTreeSet};
 
 use notifications_contract::{Change, Kind, Notice, PageRequest, PageResponse, Strength, Words};
 use view::methods::{
-    NoticeKind, NoticeOfChange, Notification, NotifyChange, RecipientList, refusal,
+    HostMethods, Method as _, NoticeKind, NoticeNews, NoticeOfChange, NoticeTold, Notification,
+    NotifyChange, NotifyTold, RecipientList, refusal,
 };
 use view::prelude::*;
 use view::{Notifier, store};
@@ -41,6 +42,7 @@ pub struct SidebarNotices {
 #[derive(Default)]
 struct Reader {
     since: Option<u64>,
+    tells: Tells,
     asked: Option<Task<()>>,
     waiting: BTreeMap<u64, Waiting>,
     sweep: Sweep,
@@ -64,6 +66,14 @@ enum Out {
     Held,
 }
 
+/// Whether this host takes received and read apart, or one before `notify.told` that files both read.
+#[derive(Clone, Copy, Default, PartialEq)]
+enum Tells {
+    #[default]
+    Apart,
+    AsOne,
+}
+
 /// The once-per-device walk of the relations that stood before they were addressed.
 #[derive(Clone, Default, PartialEq)]
 enum Sweep {
@@ -77,7 +87,8 @@ enum Sweep {
 #[derive(Clone, PartialEq)]
 struct Start {
     since: u64,
-    first: Option<Vec<NoticeOfChange>>,
+    tells: Tells,
+    first: Option<Vec<NoticeTold>>,
     sweep: Sweep,
 }
 
@@ -85,7 +96,7 @@ struct Start {
 #[derive(Clone, PartialEq)]
 struct Worded {
     through: u64,
-    notices: Vec<NoticeOfChange>,
+    notices: Vec<NoticeTold>,
 }
 
 impl Notifier for SidebarNotices {
@@ -167,7 +178,7 @@ impl SidebarNotices {
     fn start(&mut self, account: u64, cx: &mut Context<Self>) {
         let to = self.addressed(account);
         let starting = cx.keep(
-            move |_, reading| started(to.host(reading.host()), to.clone()),
+            move |_, reading| started(reading.host(), to.clone()),
             move |notices, start, cx| notices.placed(account, start, cx),
         );
         let reader = Reader {
@@ -187,6 +198,7 @@ impl SidebarNotices {
         };
         reader.out = None;
         reader.since = Some(start.since);
+        reader.tells = start.tells;
         reader.sweep = start.sweep;
         if let Some(first) = start.first {
             self.hand(account, start.since, first, cx);
@@ -309,7 +321,7 @@ impl SidebarNotices {
     fn swept(
         &mut self,
         account: u64,
-        swept: Result<(Vec<NoticeOfChange>, Sweep), Error>,
+        swept: Result<(Vec<NoticeTold>, Sweep), Error>,
         cx: &mut Context<Self>,
     ) {
         let host = self.addressed(account).host(cx.host());
@@ -319,7 +331,7 @@ impl SidebarNotices {
         match swept {
             Ok((notices, sweep)) => {
                 for notice in notices {
-                    host.notify::<NotifyChange>(notice);
+                    tell(&host, reader.tells, notice);
                 }
                 keep_sweep(&host, account, &sweep);
                 reader.sweep = sweep;
@@ -337,16 +349,17 @@ impl SidebarNotices {
         &mut self,
         account: u64,
         through: u64,
-        notices: Vec<NoticeOfChange>,
+        notices: Vec<NoticeTold>,
         cx: &mut Context<Self>,
     ) {
         let host = self.addressed(account).host(cx.host());
-        if let Some(reader) = self.readers.get_mut(&account) {
-            reader.since = Some(through);
-        }
+        let Some(reader) = self.readers.get_mut(&account) else {
+            return;
+        };
+        reader.since = Some(through);
         store::set(&host, &since_key(account), Some(&through));
         for notice in notices {
-            host.notify::<NotifyChange>(notice);
+            tell(&host, reader.tells, notice);
         }
     }
 }
@@ -377,6 +390,31 @@ impl Addressed {
     }
 }
 
+fn tell(host: &Host, tells: Tells, told: NoticeTold) {
+    match tells {
+        Tells::Apart => host.notify::<NotifyTold>(told),
+        Tells::AsOne => host.notify::<NotifyChange>(NoticeOfChange {
+            seq: told.seq,
+            fresh: told.news == NoticeNews::New,
+            notice: told.notice,
+            item: told.item,
+            title: told.title,
+        }),
+    }
+}
+
+async fn how_it_tells(host: &Host) -> Result<Tells, Error> {
+    let hosted = match host.ask::<HostMethods>(()).await {
+        Ok(hosted) => hosted,
+        Err(refused) if refused.code == refusal::UNKNOWN_REQUEST => return Ok(Tells::AsOne),
+        Err(failed) => return Err(failed),
+    };
+    Ok(match hosted.has(NotifyTold::KIND) {
+        true => Tells::Apart,
+        false => Tells::AsOne,
+    })
+}
+
 fn log_refused<T>(cx: &mut Context<T>, what: &str, refused: &Error) {
     cx.host().log(format!(
         "{}: {what} refused: {refused}",
@@ -385,13 +423,16 @@ fn log_refused<T>(cx: &mut Context<T>, what: &str, refused: &Error) {
 }
 
 /// Someone who rings waits now, whatever this or another device showed, so a ring is raised
-/// wherever it still stands: here on a first read, and in `untold` past what was received.
+/// wherever it still stands: here on a first read, and in `news` past what was received.
 async fn started(host: Host, to: Addressed) -> Result<Start, Error> {
+    let tells = how_it_tells(&host).await?;
+    let host = to.host(host);
     let account = to.account;
     if let Some(since) = store::get::<u64>(&host, &since_key(account)).await? {
         let sweep = kept_sweep(&host, account).await?;
         return Ok(Start {
             since,
+            tells,
             first: None,
             sweep,
         });
@@ -402,20 +443,25 @@ async fn started(host: Host, to: Addressed) -> Result<Start, Error> {
             followed: false,
         })
         .collect();
-    let ringing = standing.iter().filter(|one| rings(&one.told));
-    let ringing = ringing.map(|one| one.told.change.seq).collect();
-    let first = wording(&host, &to, &standing, &ringing).await?;
+    let news = (standing.iter())
+        .map(|one| match rings(&one.told) {
+            true => NoticeNews::New,
+            false => NoticeNews::Past,
+        })
+        .collect();
+    let first = wording(&host, &to, &standing, news).await?;
     let newest = standing.iter().map(|one| one.told.change.seq).max();
     Ok(Start {
         since: newest.unwrap_or(0),
+        tells,
         first: Some(first),
         sweep: Sweep::Done,
     })
 }
 
 async fn worded(host: Host, to: Addressed, waiting: Vec<Waiting>) -> Result<Worded, Error> {
-    let untold = untold(&host, to.account, &waiting).await?;
-    let notices = wording(&host, &to, &waiting, &untold).await?;
+    let news = news(&host, to.account, &waiting).await?;
+    let notices = wording(&host, &to, &waiting, news).await?;
     let through = waiting.iter().map(|one| one.told.change.seq).max();
     Ok(Worded {
         through: through.unwrap_or(0),
@@ -431,14 +477,13 @@ async fn wording(
     host: &Host,
     to: &Addressed,
     waiting: &[Waiting],
-    untold: &BTreeSet<u64>,
-) -> Result<Vec<NoticeOfChange>, Error> {
+    news: Vec<NoticeNews>,
+) -> Result<Vec<NoticeTold>, Error> {
     let mut notices = Vec::new();
-    for Waiting { told, followed } in waiting {
+    for (Waiting { told, followed }, news) in waiting.iter().zip(news) {
         let seq = told.change.seq;
-        let may_raise = *followed || untold.contains(&seq);
         let following = *followed && !to.away;
-        match notice_of(host, to, following, told, may_raise, false).await {
+        match notice_of(host, to, following, told, news, false).await {
             Ok(Some(notice)) => notices.push(notice),
             Ok(None) => {}
             Err(failed) if unanswered(&failed) => return Err(failed),
@@ -448,22 +493,29 @@ async fn wording(
     Ok(notices)
 }
 
-async fn untold(host: &Host, account: u64, waiting: &[Waiting]) -> Result<BTreeSet<u64>, Error> {
-    let caught_up: Vec<&Notice> = (waiting.iter())
+async fn news(host: &Host, account: u64, waiting: &[Waiting]) -> Result<Vec<NoticeNews>, Error> {
+    let caught_up: Vec<u64> = (waiting.iter())
         .filter(|one| !one.followed && matches!(one.told.change.kind, Kind::Added))
-        .map(|one| &one.told)
+        .map(|one| one.told.change.seq)
         .collect();
-    if caught_up.is_empty() {
-        return Ok(BTreeSet::new());
-    }
-    let received = host
-        .query(notifications_contract::ask::Received { account })
-        .await?;
-    let received = received.unwrap_or(0);
-    let unheard = (caught_up.into_iter())
-        .filter(|told| rings(told) || told.change.seq > received)
-        .map(|told| told.change.seq);
-    standing(host, account, unheard.collect()).await
+    let received = match caught_up.is_empty() {
+        true => None,
+        false => {
+            host.query(notifications_contract::ask::Received { account })
+                .await?
+        }
+    };
+    let standing = standing(host, account, caught_up).await?;
+    let news = waiting.iter().map(|one| {
+        let seq = one.told.change.seq;
+        let unheard = rings(&one.told) || Some(seq) > received;
+        match (one.followed, standing.contains(&seq), unheard) {
+            (true, _, _) | (false, true, true) => NoticeNews::New,
+            (false, true, false) => NoticeNews::Received,
+            (false, false, _) => NoticeNews::Past,
+        }
+    });
+    Ok(news.collect())
 }
 
 fn log_passed(host: &Host, seq: u64, refused: &Error) {
@@ -486,7 +538,7 @@ async fn sweep_page(
     host: Host,
     to: Addressed,
     after: Option<Vec<u8>>,
-) -> Result<(Vec<NoticeOfChange>, Sweep), Error> {
+) -> Result<(Vec<NoticeTold>, Sweep), Error> {
     let read = host
         .query(notifications_contract::ask::LiveNotices {
             recipient: to.account,
@@ -495,7 +547,7 @@ async fn sweep_page(
         .await?;
     let mut notices = Vec::new();
     for told in &read.items {
-        match notice_of(&host, &to, false, told, false, true).await {
+        match notice_of(&host, &to, false, told, NoticeNews::Past, true).await {
             Ok(Some(notice)) => notices.push(notice),
             Ok(None) => {}
             Err(failed) if unanswered(&failed) => return Err(failed),
@@ -576,16 +628,16 @@ async fn notice_of(
     to: &Addressed,
     following: bool,
     told: &Notice,
-    may_raise: bool,
+    news: NoticeNews,
     sweeping: bool,
-) -> Result<Option<NoticeOfChange>, Error> {
+) -> Result<Option<NoticeTold>, Error> {
     let change = &told.change;
     let taken_away = matches!(change.kind, Kind::Withdrawn | Kind::TransferredOut { .. });
     if taken_away {
         let seq = change.seq;
-        return Ok(Some(NoticeOfChange {
+        return Ok(Some(NoticeTold {
             seq,
-            ..NoticeOfChange::default()
+            ..NoticeTold::default()
         }));
     }
     let told_nowhere = !tells(told.strength, !following);
@@ -605,9 +657,13 @@ async fn notice_of(
     let (item, title) = (words.filed)
         .map(|filed| (filed.item, filed.title))
         .unwrap_or_default();
-    Ok(Some(NoticeOfChange {
+    let tells_them = told_the_person(told, !following);
+    Ok(Some(NoticeTold {
         seq: change.seq,
-        fresh: told_the_person(told, !following) & may_raise,
+        news: match tells_them {
+            true => news,
+            false => NoticeNews::Past,
+        },
         notice: Notification {
             title: words.title,
             body: words.body,

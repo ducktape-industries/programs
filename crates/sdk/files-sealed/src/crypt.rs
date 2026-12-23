@@ -9,6 +9,7 @@ use sha2::Sha256;
 pub const FOLDER_KEY: &str = "files folder key";
 const NAME_KEY: &[u8] = b"files name key";
 const DIR_NAME: &[u8] = b"files directory name";
+const ROW: &[u8] = b"files program row";
 const ENVELOPE: &[u8] = b"files sealed 1";
 const VERSION: u8 = 1;
 pub const NONCE: usize = 24;
@@ -171,6 +172,43 @@ impl Folder<'_> {
             return None;
         }
         secret(open(key, &aad, sealed)?)
+    }
+}
+
+impl Folder<'_> {
+    pub fn row_id(&self, key: &Secret, name: &[u8]) -> Option<Secret> {
+        mac(key, &[ROW, self.network, self.path.as_bytes(), name])
+    }
+
+    fn row_aad(&self, epoch: u64, id: &Secret) -> Vec<u8> {
+        context(&[
+            ROW,
+            self.network,
+            self.path.as_bytes(),
+            &epoch.to_le_bytes(),
+            id,
+        ])
+    }
+
+    pub fn seal_row(
+        &self,
+        key: &Secret,
+        nonce: [u8; NONCE],
+        epoch: u64,
+        id: &Secret,
+        plain: &[u8],
+    ) -> Option<Vec<u8>> {
+        seal(key, nonce, &self.row_aad(epoch, id), plain)
+    }
+
+    pub fn open_row(
+        &self,
+        key: &Secret,
+        epoch: u64,
+        id: &Secret,
+        sealed: &[u8],
+    ) -> Option<Vec<u8>> {
+        open(key, &self.row_aad(epoch, id), sealed)
     }
 }
 

@@ -339,10 +339,7 @@ async fn pass(
     declared: Declared,
     queued: Edits,
 ) -> Result<Passed, Error> {
-    let _turn = match host.shares_turns().await {
-        true => Some(host.turn(&format!("files-settings/{program}")).await?),
-        false => None,
-    };
+    let _turn = custody::turn(&host, program).await?;
     let mut values = view::store::get::<Values>(&host, KEPT)
         .await?
         .unwrap_or_default();
@@ -372,19 +369,7 @@ async fn follow(
     declared: &Declared,
     values: &mut Values,
 ) -> Result<Followed, Error> {
-    let generation = host
-        .query(identity_contract::ask::Generation {
-            key: seat.signer.clone(),
-        })
-        .await?;
-    let device = Device {
-        network: mls_view::network(&seat.chain).into_bytes(),
-        account: seat.account,
-        admission: Admission {
-            signer: seat.signer,
-            generation,
-        },
-    };
+    let device = Device::of(host, seat).await?;
     Ok(match custody::hold(host, &device, program).await? {
         Custody::Founded => Followed {
             seen: None,

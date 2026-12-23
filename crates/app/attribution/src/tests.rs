@@ -956,6 +956,87 @@ fn an_account_records_how_far_it_received_its_notices_forward_only_and_reads_it_
     }
 }
 
+fn sealed(place: u8, said: &[u8]) -> SealedRead {
+    SealedRead {
+        place: [place; 32],
+        sealed: said.to_vec(),
+    }
+}
+
+fn reads_after(chain: &MockChain, origin: Origin, after: u64) -> Result<Vec<KeptRead>, Error> {
+    let mut read = Vec::new();
+    let mut page = PageRequest::first(2);
+    loop {
+        let asked = Query::Reads {
+            account: 1,
+            after,
+            page: page.clone(),
+        };
+        let Reply::Reads(answered) = asked_by(chain, origin.clone(), asked)? else {
+            panic!()
+        };
+        read.extend(answered.items);
+        let Some(next) = answered.next else {
+            return Ok(read);
+        };
+        page.after = Some(next);
+    }
+}
+
+#[test]
+fn how_far_an_account_read_reaches_its_other_devices_once_a_place_and_no_one_else() {
+    let chain = chain();
+    let read = |after, reads| chain.submit(signed(ADA), PROGRAM, &Op::Read { after, reads });
+    let kept = |after| reads_after(&chain, signed(ADA), after).unwrap();
+    let row = |at, place, said: &[u8]| KeptRead {
+        at,
+        read: sealed(place, said),
+    };
+    let first = vec![sealed(1, b"a"), sealed(2, b"b"), sealed(3, b"c")];
+    read(0, first).unwrap();
+    assert_eq!(kept(0), [row(1, 1, b"a"), row(2, 2, b"b"), row(3, 3, b"c")]);
+
+    read(3, vec![sealed(1, b"further")]).unwrap();
+    assert_eq!(
+        kept(3),
+        [row(4, 1, b"further")],
+        "a device that took in three goes on with the fourth alone"
+    );
+    assert_eq!(
+        kept(0),
+        [row(2, 2, b"b"), row(3, 3, b"c"), row(4, 1, b"further")],
+        "a new device reads each place once, as it stands"
+    );
+
+    for origin in [
+        signed(b"a key of no account"),
+        Origin::Program(LISTENER.into()),
+    ] {
+        let refused = reads_after(&chain, origin, 0).unwrap_err();
+        assert_eq!(refused.code, code::UNAUTHORIZED);
+    }
+}
+
+#[test]
+fn a_device_that_was_away_never_puts_an_older_read_over_a_newer_one() {
+    let chain = chain();
+    let read = |after, reads| chain.submit(signed(ADA), PROGRAM, &Op::Read { after, reads });
+    read(0, vec![sealed(1, b"far")]).unwrap();
+    let before = reads_after(&chain, signed(ADA), 0).unwrap();
+
+    let behind = read(0, vec![sealed(2, b"elsewhere"), sealed(1, b"near")]);
+    assert_eq!(behind.unwrap_err().code, code::STALE);
+    assert_eq!(
+        reads_after(&chain, signed(ADA), 0).unwrap(),
+        before,
+        "refused whole, the other place too"
+    );
+    read(0, vec![sealed(2, b"elsewhere")])
+        .expect("a place no one told of since is taken whatever else moved");
+    let twice = read(2, vec![sealed(1, b"x"), sealed(1, b"y")]);
+    assert_eq!(twice.unwrap_err().code, code::INVALID_INPUT);
+}
+
 #[test]
 fn a_reader_asks_which_of_its_notices_still_stand_and_is_answered_alone() {
     let chain = chain();

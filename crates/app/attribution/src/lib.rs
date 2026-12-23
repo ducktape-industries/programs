@@ -119,6 +119,10 @@ pub fn describe(op: &Op) -> describe::Description {
             format!("Received my notices through change {through}"),
             Vec::new(),
         ),
+        Op::Read { reads, .. } => (
+            format!("Tell my other devices how far I read ({})", reads.len()),
+            Vec::new(),
+        ),
     };
     describe::Description { title, fields }
 }

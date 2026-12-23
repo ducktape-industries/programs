@@ -292,6 +292,25 @@
       }
     ],
     [
+      "KeptRead",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "at",
+                "u64"
+              ],
+              [
+                "read",
+                "SealedRead"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Kind",
       {
         "enum": {
@@ -568,6 +587,11 @@
               9,
               "ReportWorded",
               "Op__ReportWorded"
+            ],
+            [
+              10,
+              "Read",
+              "Op__Read"
             ]
           ]
         }
@@ -643,6 +667,25 @@
               [
                 "rows",
                 "Rows"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Read",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "after",
+                "u64"
+              ],
+              [
+                "reads",
+                "Vec<SealedRead>"
               ]
             ]
           }
@@ -1055,6 +1098,29 @@
       }
     ],
     [
+      "PageResponse<KeptRead>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<KeptRead>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PageResponse<Notice>",
       {
         "struct": {
@@ -1157,6 +1223,11 @@
               14,
               "Worded",
               "Query__Worded"
+            ],
+            [
+              15,
+              "Reads",
+              "Query__Reads"
             ]
           ]
         }
@@ -1322,6 +1393,29 @@
             "named_fields": [
               [
                 "recipient",
+                "u64"
+              ],
+              [
+                "after",
+                "u64"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Reads",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
                 "u64"
               ],
               [
@@ -1640,6 +1734,11 @@
               9,
               "Worded",
               "Reply__Worded"
+            ],
+            [
+              10,
+              "Reads",
+              "Reply__Reads"
             ]
           ]
         }
@@ -1700,6 +1799,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<Notice>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Reads",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<KeptRead>"
             ]
           }
         }
@@ -1891,6 +2002,25 @@
               [
                 "last",
                 "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "SealedRead",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "place",
+                "[u8; 32]"
+              ],
+              [
+                "sealed",
+                "Vec<u8>"
               ]
             ]
           }
@@ -2095,6 +2225,18 @@
               [
                 "notice-walk",
                 "Walk"
+              ],
+              [
+                "read/",
+                "KeptRead"
+              ],
+              [
+                "read-at/",
+                "[u8; 32]"
+              ],
+              [
+                "read-last/",
+                "u64"
               ]
             ]
           }
@@ -2169,6 +2311,19 @@
       }
     ],
     [
+      "Vec<KeptRead>",
+      {
+        "sequence": {
+          "elements": "KeptRead",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<Noted>",
       {
         "sequence": {
@@ -2212,6 +2367,19 @@
       {
         "sequence": {
           "elements": "Report",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<SealedRead>",
+      {
+        "sequence": {
+          "elements": "SealedRead",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -2368,6 +2536,19 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "[u8; 32]",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 32,
+            "start": 32
+          },
+          "length_width": 0
         }
       }
     ],

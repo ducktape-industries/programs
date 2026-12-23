@@ -35,8 +35,10 @@ The app seats the view of the program in the `sidebar` role in its sidebar slot.
   another device received, since someone waits now. Caught up on after the last change it
   read, a filed notice is new, a banner, only while it still stands
   (attribution's `Standing` over each page's numbers) and is past the change through which the
-  account's devices received their notices (`Received`), so a notice taken back meanwhile, or
-  already shown on another device, is filed read. This device's own `Received` never passes the
+  account's devices received their notices (`Received`). One already received on another device
+  raises no banner and stays unread, since that a device showed it says nothing of whether the
+  person looked; one taken back meanwhile is filed read (`notify.told`, `NoticeNews`; a host before
+  it takes `notify.change`, which files both read). This device's own `Received` never passes the
   place its notifier already kept (Desk tells it from that place, below), so the gate is decided
   only by what other devices showed, never by how this device's views race. A notice its program will not word for the reader (it refuses
   the reader the place or the message) is passed and the reader's place moves past it; one the

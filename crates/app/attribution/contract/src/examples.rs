@@ -1,8 +1,8 @@
 //! A working value of each attribution op and query, as `#[tool_op]` and `#[tool_query]` name
 //! them: what an agent edits rather than build one from the schema.
 use crate::{
-    Actor, Noted, Object, Op, PageRequest, Query, Reason, Relation, Report, Rows, Source, Strength,
-    Update, WordsAsk,
+    Actor, Noted, Object, Op, PageRequest, Query, Reason, Relation, Report, Rows, SealedRead,
+    Source, Strength, Update, WordsAsk,
 };
 
 fn object() -> Object {
@@ -163,6 +163,24 @@ pub(crate) fn head() -> Query {
 
 pub(crate) fn received_through() -> Op {
     Op::Received { through: 42 }
+}
+
+pub(crate) fn read() -> Op {
+    Op::Read {
+        after: 41,
+        reads: vec![SealedRead {
+            place: [7; 32],
+            sealed: vec![0; 64],
+        }],
+    }
+}
+
+pub(crate) fn reads() -> Query {
+    Query::Reads {
+        account: 17,
+        after: 41,
+        page: PageRequest::default(),
+    }
 }
 
 pub(crate) fn received() -> Query {

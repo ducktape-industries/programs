@@ -2,6 +2,7 @@
 //! its messages, threads below them and composer, in a pane of its own or framed by the view whose
 //! place it is (`read.rs` and `conversations_contract::frame` say what the two hand each other).
 mod accessories;
+mod account_reads;
 mod actions;
 mod attach;
 mod bursts;
@@ -170,6 +171,7 @@ impl Render for Conversation {
 }
 
 export_view!(Conversation);
+view::export_notifier!(account_reads::AccountReads);
 
 #[cfg(test)]
 mod tests;

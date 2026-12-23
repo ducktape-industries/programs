@@ -40,6 +40,19 @@ generic methods (`store`, `store.secret`, `program.query`, `program.watch`, `op.
   registrations, and after a departure it replaces the key before anything else. Each step
   answers `Founded`, `Asked`, `Rotated` or `Held`. The folder key and receiving secret stay in
   `store.secret`.
+- **Holding without a view** (`custody::held`). The keys of a folder where this device has them
+  or a delivery waits for it; none where a view has yet to found the folder or ask. It signs
+  nothing, so a notifier may ask it.
+- **Rows in another program's record** (`custody::seal_rows`, `Keys::open_row`). A program whose
+  devices share many small things that move often keeps them as rows of a record elsewhere, not
+  as files.
+  `Row { id, sealed }`: `id` is a name only holders of the newest key can make out, the same
+  whichever device seals it, and the bytes are sealed under that key and bound to the folder, the
+  epoch and the name. A new key gives a thing a new name, or a device that left would go on telling
+  which thing moved by the name it knew. So a record holds a thing once under each key it was sealed
+  under, and its reader joins those rows into one; every row still opens through the key chain. A
+  row under a key that replaced the holder's opens as `Unopened::Newer`: read the folder again.
+  After a departure (`is_shared_with_the_gone`) seal nothing until a view has replaced the key.
 - **Following.** A view that implements `Sharing` calls `Shared::open` with its seat. Each
   answer Files pushes that moves what this device must do (the folder's state, a grant for
   this device, a pending request, an update past the last one read) runs one pass: custody,

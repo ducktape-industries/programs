@@ -455,8 +455,10 @@ notifier that tells many accounts at once reads each room once and asks `why` on
 Conversations keeps no reader's read position. The host's notice centre keeps each
 conversation's unread notices as they land and are read (view-wire `host.notice_counts`), and
 `Query::Newest` answers each room's newest message and whether the reader wrote it. This is a
-room head, not the head of the timeline or any particular thread. The device's notification
-centre keeps read positions separately for the timeline and each thread (`host.read_parts`).
+room head, not the head of the timeline or any particular thread. The app's notification
+centre keeps read positions separately for the timeline and each thread (`host.read_parts`), and
+conversations-view's notifier carries them between a person's devices, sealed, in the
+notifications role's record.
 
 `Query::Unread { places }` answers, for each place with the `ReadPosition` a device read it to,
 whether it holds a message from someone else past that position where the asking reader is

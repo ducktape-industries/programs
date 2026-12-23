@@ -108,6 +108,20 @@ slot item. It returns `None` if none remains and does not mark it read.
 Older hosts omit these methods from `host.methods` and refuse them with
 `unknown_request`; the earlier methods and their replies are unchanged.
 
+How far a person read is one record for all of their devices. The host keeps this device's copy
+and hands the notifier that carries reads what the record does not hold yet (`host.reads_owed`, a
+`ReadMark` for each conversation, item, opened notice, or everything at once). Any program's
+notifier carries them by following that, one at a time on a network, a later one taking the seat;
+which program does is the network's choice, and the host names none. The notifier seals
+each for the person's devices alone and hands it back (`host.reads_told`), and the host writes and
+signs the one op that keeps it, the notifications role's `Read`: a notifier still signs nothing,
+and nothing is written that the person did not read here. What the other devices told comes in through
+`host.reads_taken`, which the host joins with its copy, so every surface that asks it what is
+read (`host.read_places`, `host.read_parts`, `host.notice_counts`, `slot.unread`) follows.
+`notify.told` is `notify.change` with what the notice is to the person (`NoticeNews`): one another
+device received stays unread until some device reads it, where `fresh: false` filed it read. A
+host lists what it answers in `host.methods` and refuses the rest `unknown_request`.
+
 At wire level 92 a host signs identity's `SealToRecoveryKey` for the program that submits it
 without asking the person, as it signs that program's other device group ops. A host before
 `RECOVERY_SEAL_LEVEL` cannot read the op and asks the person to approve it, so a view seals to

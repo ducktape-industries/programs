@@ -13,6 +13,10 @@ pub mod envelope;
 mod follow;
 #[cfg(all(feature = "view", feature = "personal"))]
 pub use follow::{Seat, Shared, Sharing};
+#[cfg(any(feature = "personal", test))]
+mod rows;
+#[cfg(any(feature = "personal", test))]
+pub use rows::{Row, Unopened};
 #[cfg(test)]
 mod tests;
 

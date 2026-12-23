@@ -13,6 +13,7 @@ use sha2::{Digest, Sha256};
 use view::prelude::*;
 
 use super::envelope::Keys;
+use super::{Row, Seat};
 use crate::contents::Link;
 use crate::crypt::{self, Folder, Secret};
 use crate::delivery::{ReceivingKey, deliver};
@@ -24,6 +25,36 @@ pub struct Device {
     pub network: Vec<u8>,
     pub account: u64,
     pub admission: Admission,
+}
+
+impl Device {
+    pub async fn of(host: &Host, seat: Seat) -> Result<Self, Error> {
+        let generation = host
+            .query(identity_contract::ask::Generation {
+                key: seat.signer.clone(),
+            })
+            .await?;
+        Ok(Self {
+            network: mls_view::network(&seat.chain).into_bytes(),
+            account: seat.account,
+            admission: Admission {
+                signer: seat.signer,
+                generation,
+            },
+        })
+    }
+}
+
+const RECEIVES: Kem = Kem::MlKem768;
+
+pub(super) async fn turn(
+    host: &Host,
+    program: &str,
+) -> Result<Option<<Host as mls_view::mls_keys::Store>::Turn>, Error> {
+    Ok(match host.shares_turns().await {
+        true => Some(host.turn(&format!("files-settings/{program}")).await?),
+        false => None,
+    })
 }
 
 pub enum Custody {
@@ -74,10 +105,34 @@ impl Slot {
         Ok(Some(secret))
     }
 
+    async fn holds(
+        &self,
+        host: &Host,
+        device: &Device,
+        state: &State,
+    ) -> Result<Option<Secret>, Error> {
+        let kept = self.candidate(host, &state.personal.verifier).await?;
+        Ok(kept.filter(|secret| Key::restore(&device.network, state, *secret).is_ok()))
+    }
+
+    async fn asked(&self, host: &Host) -> Result<Option<ReceivingKey>, Error> {
+        let kept = self.read(host, "request").await?;
+        kept.map(|bytes| ReceivingKey::restore(RECEIVES, &bytes))
+            .transpose()
+    }
+
     async fn adopt(&self, host: &Host, verifier: &[u8], secret: &Secret) -> Result<(), Error> {
         self.keep(host, &Self::label(verifier), Some(&secret.to_vec()))
             .await
     }
+}
+
+pub async fn seal_rows(
+    host: &Host,
+    keys: &Keys,
+    names_and_contents: Vec<(Vec<u8>, Vec<u8>)>,
+) -> Result<Vec<Row>, Error> {
+    keys.seal_rows(host.random32().await?, names_and_contents)
 }
 
 async fn random(host: &Host) -> Result<ChaCha20Rng, Error> {
@@ -128,44 +183,58 @@ async fn found(host: &Host, device: &Device, program: &str) -> Result<(), Error>
     Ok(())
 }
 
+async fn adopt_delivered(
+    host: &Host,
+    device: &Device,
+    state: &State,
+    slot: &Slot,
+    receiving: &ReceivingKey,
+) -> Result<Option<Secret>, Error> {
+    let epoch = state.personal.epoch;
+    let granted = host
+        .query(ask::FolderGrant {
+            path: state.folder.clone(),
+            epoch,
+            signer: device.admission.signer.clone(),
+        })
+        .await?;
+    let Some(grant) = granted else {
+        return Ok(None);
+    };
+    let asked = &grant.request;
+    let ours = asked.recipient == receiving.recipient()
+        && asked.device == device.admission
+        && asked.account == device.account
+        && asked.folder == state.folder
+        && asked.epoch == epoch;
+    if !ours {
+        return Ok(None);
+    }
+    let secret = receiving.receive(&device.network, asked, &grant.envelope)?;
+    Key::restore(&device.network, state, secret)?;
+    slot.adopt(host, &state.personal.verifier, &secret).await?;
+    slot.keep(host, "request", None).await?;
+    Ok(Some(secret))
+}
+
 async fn request(host: &Host, device: &Device, state: &State) -> Result<Option<Secret>, Error> {
     let path = state.folder.clone();
     let epoch = state.personal.epoch;
     let slot = Slot::new(device, &path, epoch)?;
-    let kind = Kem::MlKem768;
-    let receiving = match slot.read(host, "request").await? {
-        Some(bytes) => ReceivingKey::restore(kind, &bytes)?,
+    let receiving = match slot.asked(host).await? {
+        Some(key) => key,
         None => {
-            let key = ReceivingKey::generate(kind, &mut random(host).await?);
+            let key = ReceivingKey::generate(RECEIVES, &mut random(host).await?);
             slot.keep(host, "request", Some(&key.secret().to_vec()))
                 .await?;
             key
         }
     };
+    if let Some(secret) = adopt_delivered(host, device, state, &slot, &receiving).await? {
+        return Ok(Some(secret));
+    }
     let recipient = receiving.recipient();
     let signer = device.admission.signer.clone();
-    let granted = host
-        .query(ask::FolderGrant {
-            path: path.clone(),
-            epoch,
-            signer: signer.clone(),
-        })
-        .await?;
-    if let Some(grant) = granted {
-        let asked = &grant.request;
-        let ours = asked.recipient == recipient
-            && asked.device == device.admission
-            && asked.account == device.account
-            && asked.folder == path
-            && asked.epoch == epoch;
-        if ours {
-            let secret = receiving.receive(&device.network, asked, &grant.envelope)?;
-            Key::restore(&device.network, state, secret)?;
-            slot.adopt(host, &state.personal.verifier, &secret).await?;
-            slot.keep(host, "request", None).await?;
-            return Ok(Some(secret));
-        }
-    }
     let pending = host
         .query(ask::FolderRequest {
             path: path.clone(),
@@ -272,6 +341,27 @@ pub async fn folder(host: &Host, device: &Device, program: &str) -> Result<Optio
     host.query(asked).await
 }
 
+pub async fn held(
+    host: &Host,
+    device: &Device,
+    program: &str,
+    state: State,
+) -> Result<Option<Keys>, Error> {
+    let _turn = turn(host, program).await?;
+    let slot = Slot::new(device, &state.folder, state.personal.epoch)?;
+    let secret = match slot.holds(host, device, &state).await? {
+        Some(secret) => Some(secret),
+        None => match slot.asked(host).await? {
+            Some(receiving) => adopt_delivered(host, device, &state, &slot, &receiving).await?,
+            None => None,
+        },
+    };
+    match secret {
+        Some(secret) => Ok(Some(preceding(host, device, state, secret).await?)),
+        None => Ok(None),
+    }
+}
+
 pub async fn hold(host: &Host, device: &Device, program: &str) -> Result<Custody, Error> {
     let state = match folder(host, device, program).await? {
         Some(state) => state,
@@ -288,9 +378,7 @@ pub async fn hold(host: &Host, device: &Device, program: &str) -> Result<Custody
     }
     let epoch = state.personal.epoch;
     let slot = Slot::new(device, &state.folder, epoch)?;
-    let kept = slot.candidate(host, &state.personal.verifier).await?;
-    let kept = kept.filter(|secret| Key::restore(&device.network, &state, *secret).is_ok());
-    let secret = match kept {
+    let secret = match slot.holds(host, device, &state).await? {
         Some(secret) => secret,
         None => match request(host, device, &state).await? {
             Some(secret) => secret,

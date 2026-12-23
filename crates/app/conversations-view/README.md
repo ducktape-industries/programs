@@ -71,7 +71,7 @@ only replies that appear advance the thread. The replies leave with their post.
 What the two say to each other is `conversations_contract::frame`, each in borsh:
 
 - `Given { entry }`: where the unread line stands on entry, not itself a report of reading.
-  The embedder supplies the entry line. The device's notification centre owns read positions.
+  The embedder supplies the entry line. The app's notification centre keeps read positions.
 - `Given { close_only: true, .. }`: the embedder listens only for `CLOSE` (a notice with an
   empty body). The conversation puts a close button just right of its main composer, not the
   list or a reply. The embedder dismisses the frame and restores focus. As without a listener,
@@ -368,9 +368,39 @@ message has replies yet. The list keeps a drawn strip only while the program's a
 threads still applies. After a view handover the room keeps its address, not its gates: the
 view reads access, switches and sealing again without waiting for another route or change.
 
+## One read for every device
+
+What a person read on one of their devices is read on all of them, one that was closed included,
+as it opens. `src/account_reads.rs` is this view's notifier, which the app runs on every device
+with no pane open, a phone too:
+
+- **What.** How far they read each conversation, the notices about each item, each notice they
+  opened, and everything at once (`view::methods::ReadMark`). Each number only grows, so two devices
+  join by the furthest of each and neither undoes the other. The app's notification centre keeps
+  this device's copy and says which marks the record does not hold yet (`host.reads_owed`).
+- **Where.** The notifications role keeps the record, a row a name (`Read`, `Reads`), and knows of
+  none what it says: each row's name and bytes are sealed by the newest key of this program's
+  personal folder (files-sealed's `custody` and `Keys::seal_rows`), which every device of the account
+  gets from another as a view of this program opens. A thing read again after that key was replaced
+  takes a row of its own, and every device joins it with the older one. An account with no folder
+  yet, or a device whose key has not come, keeps what it read until it has one.
+- **How.** One step at a time. It takes in what the record holds past the last row this device took
+  (`host.reads_taken`), and only then tells what this device read further (`host.reads_told`), so a
+  device that was away never tells over a read it has not heard. Another device's row that lands in
+  between refuses the op as `stale`; its push is what makes it go on. A refusal is tried again when
+  something is heard that the refused step did not know, never on a clock.
+- **Who carries.** The app names no program: it hands what is owed to whichever notifier follows
+  it, one at a time on a network, a later one taking the place. This one rests when its place is
+  taken, and asks for it again when the session moves.
+- **Who signs.** A notifier signs nothing. The host writes and signs the one op itself, only for
+  marks it owes.
+- **A device that left** holds the folder's key until a view replaces it, so nothing is sealed in
+  between. A row under the newer key waits until this device has that key.
+
 ## Tests
 
-`src/tests/` drive the view against a fake host answering the conversations program: opening by
+`src/account_reads/tests.rs` runs two devices of one account over the real attribution and files
+programs. `src/tests/` drive the view against a fake host answering the conversations program: opening by
 link, the frame protocol, the gates and where a post lands. `tests/seeded.rs` and
 `tests/upload.rs` run it over the rig's fake node with the real chat, conversations, files and
 ownership programs: a seeded room read off the chain, a composer post landing, and a posted

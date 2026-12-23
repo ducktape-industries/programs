@@ -175,7 +175,9 @@ A direct room between two people, or a members-only channel of people, can be se
 
 ## Read places
 
-The centre owns this device's read positions. Conversations reports rows that enter view
+The centre keeps how far this person read: what they read on this device, joined with what their
+other devices told (`crates/app/conversations-view/README.md`, "One read for every device").
+Conversations reports rows that enter view
 (`host.shown`), separately for each timeline and thread. A thread beside the room reports the
 same way. A direct room retains whole-room reading when the last main row appears at the foot.
 Chat names the place the pane shows (`host.showing`: the room, or the room and the root of the
