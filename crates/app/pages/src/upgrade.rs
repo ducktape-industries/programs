@@ -6,7 +6,7 @@ use moves::Move;
 use crate::history::index_history_page;
 use crate::kept::{index_writers_page, retell_kept_page};
 use crate::rules::let_parents_go;
-use crate::search::index_words_page;
+use crate::search::index_words_until;
 use crate::workspace::register_existing_page;
 use crate::{Op, PageRequest};
 
@@ -17,6 +17,8 @@ fn page(after: Option<Vec<u8>>, limit: u64) -> PageRequest {
     }
 }
 
+pub(crate) const WORD_ROWS_A_PAGE: usize = 500;
+
 pub(crate) const MOVES: &[Move] = &[
     Move {
         name: "history by block",
@@ -24,7 +26,7 @@ pub(crate) const MOVES: &[Move] = &[
     },
     Move {
         name: "words",
-        page: |ctx, after| index_words_page(ctx, page(after, 200)),
+        page: |ctx, after| index_words_until(ctx, after, WORD_ROWS_A_PAGE),
     },
     Move {
         name: "writers",

@@ -78,6 +78,22 @@ fn hold_sealed_puts_parts_sealed_before_lines_back_on_their_threads_lines() {
 }
 
 #[test]
+fn a_part_goes_back_on_its_line_with_none_of_its_bytes_read() {
+    let world = world();
+    let thread = summarizing(&world);
+    let chain = &world.chain;
+    let mine = [thread.to_be_bytes().as_slice(), b"/sealed/"].concat();
+    let before = held_under(chain, &mine);
+    released_alone(chain, &mine, &before);
+    let host = chain.host(PROGRAM);
+    let read_so_far = host.borrow().work.blob_gets;
+    let exec = host.exec(MockHost::env(PROGRAM));
+    crate::relined::hold_page(&exec, thread).unwrap();
+    assert_eq!(held_under(chain, &mine), before);
+    assert_eq!(host.borrow().work.blob_gets, read_so_far);
+}
+
+#[test]
 fn hold_sealed_lets_a_closed_idle_thread_go_of_its_sealed_rows_and_holds_nothing() {
     let world = world();
     let thread = summarizing(&world);

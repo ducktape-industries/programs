@@ -1,7 +1,8 @@
 //! pages' search natively over `program::MockHost`: the pages whose title holds every word come
 //! first, then the first block holding them, newest page first; edits and removes keep the index,
-//! a removed page is left out, and IndexWords writes the index of the pages made before it.
-use ::program::{Env, Error, MockHost, Program, QueryCtx, Range};
+//! a removed page is left out, IndexWords writes the index of the pages made before it, and an
+//! upgrade's walk ends each page by the word rows it wrote.
+use ::program::{Env, Error, ExecCtx, MockHost, Program, QueryCtx, Range};
 
 use crate::state::{TITLE_WORDS, WORDS};
 use crate::*;
@@ -231,4 +232,50 @@ fn index_words_writes_the_index_of_pages_made_before_it() {
         after = Some(next);
     }
     assert_eq!(found(&host, "listening rules"), before);
+}
+
+#[test]
+fn a_page_of_the_words_walk_ends_with_the_block_that_reaches_its_rows() {
+    const LONGEST: usize = 900;
+    let text = |words: usize| {
+        let letter = |at: usize| char::from(b'a' + (at % 26) as u8);
+        let each = (0..words)
+            .map(|at| String::from_iter([letter(at / 26 / 26), letter(at / 26), letter(at)]));
+        each.collect::<Vec<_>>().join(" ")
+    };
+    let lengths = [vec![1; 40], vec![400; 3], vec![LONGEST], vec![1; 40]].concat();
+    let every_word: usize = lengths.iter().sum();
+    let texts: Vec<String> = lengths.into_iter().map(text).collect();
+    let body: Vec<&str> = texts.iter().map(String::as_str).collect();
+    let host = MockHost::default();
+    make(&host, 1, 10, "Trees", &body);
+    let written = |ctx: &ExecCtx| {
+        let rows = WORDS.scan(ctx, Range::prefix(WORDS.prefix()));
+        rows.unwrap()
+    };
+    let ctx = host.exec(env(80));
+    let every = written(&ctx);
+    assert_eq!(every.len(), every_word);
+    for key in &every {
+        WORDS.remove(&ctx, key);
+    }
+    drop(ctx);
+    let walk = (crate::upgrade::MOVES.iter())
+        .find(|each| each.name == "words")
+        .unwrap();
+    let mut after = None;
+    let mut before = 0;
+    loop {
+        let ctx = host.exec(env(90));
+        after = (walk.page)(&ctx, after).unwrap();
+        drop(ctx);
+        let now = written(&host.exec(env(91))).len();
+        let most = crate::upgrade::WORD_ROWS_A_PAGE + LONGEST;
+        assert!(now - before < most, "{} rows", now - before);
+        before = now;
+        if after.is_none() {
+            break;
+        }
+    }
+    assert_eq!(before, every.len());
 }

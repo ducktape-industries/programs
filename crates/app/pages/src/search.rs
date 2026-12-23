@@ -68,17 +68,48 @@ fn words_of(text: &str) -> BTreeSet<String> {
 pub(crate) fn index_words_page(ctx: &ExecCtx, list: PageRequest) -> Result<Option<Vec<u8>>, Error> {
     let walked = BLOCKS.range(ctx, &list)?;
     for ((page, block), row) in &walked.items {
-        let unread = || {
-            corrupt(
-                PAGES.prefix(),
-                &page.to_be_bytes(),
-                "a block's page has no row",
-            )
-        };
-        let made = PAGES.get(ctx, page)?.ok_or_else(unread)?;
-        Indexed::of(&made).rewrite(ctx, *block, "", &row.text);
+        index_block(ctx, *page, *block, &row.text)?;
     }
     Ok(walked.next)
+}
+
+pub(crate) fn index_words_until(
+    ctx: &ExecCtx,
+    mut after: Option<Vec<u8>>,
+    rows: usize,
+) -> Result<Option<Vec<u8>>, Error> {
+    let mut written = 0;
+    loop {
+        let one = PageRequest {
+            after,
+            limit: Some(1),
+        };
+        let walked = BLOCKS.range(ctx, &one)?;
+        for ((page, block), row) in &walked.items {
+            written += index_block(ctx, *page, *block, &row.text)?.max(1);
+        }
+        if walked.next.is_none() || written >= rows {
+            return Ok(walked.next);
+        }
+        after = walked.next;
+    }
+}
+
+fn index_block(ctx: &ExecCtx, page: PageId, block: BlockId, text: &str) -> Result<usize, Error> {
+    let unread = || {
+        corrupt(
+            PAGES.prefix(),
+            &page.to_be_bytes(),
+            "a block's page has no row",
+        )
+    };
+    let made = PAGES.get(ctx, &page)?.ok_or_else(unread)?;
+    let indexed = Indexed::of(&made);
+    let words = words_of(text);
+    for word in &words {
+        indexed.mark(ctx, block, word, true);
+    }
+    Ok(words.len())
 }
 
 pub(crate) fn index_words(ctx: &ExecCtx, list: PageRequest) -> Result<(), Error> {

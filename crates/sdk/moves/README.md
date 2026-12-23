@@ -32,6 +32,12 @@ Adding a walk:
    own place answers `more`; one that answers its place in a shape of its own reads it back with
    `cursor`.
 4. A program that declares its `TABLES` lists `moves::TABLES` among them.
+5. Size a page by the rows it writes, not by the rows it reads. A walk runs a page in every block
+   until it ends, nobody can pause it, and everyone's frames wait for the same blocks. Where one row
+   read can write many, count the writes and end the page once they reach its size. pages' walk over
+   words took 200 blocks a page, however many words they held, and kept duckpond at 0.4 blocks a
+   second for minutes; a page of it now ends with the block that brings it to 500 word rows. A blob the
+   program holds goes on another line with `blob_hold_on`, which reads none of its bytes.
 
 A program tests its walks with `walked`, which runs every page over the rows a test keeps as an
 earlier build left them and fails on a refusal.

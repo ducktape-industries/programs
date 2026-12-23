@@ -1,7 +1,7 @@
 //! `HoldSealed`: each part an open thread sealed before harness held sealed parts on lines is put
 //! again on its thread's `sealed/<n>` line, and a closed idle thread lets go of its sealed rows; one
 //! thread a block from harness's own scheduled run, resuming at `relined/next` until none is left.
-use ::program::{Cause, Ctx, Error, ExecCtx, HashKind, Range, wrong_state};
+use ::program::{Cause, Ctx, Error, ExecCtx, Range, wrong_state};
 use scheduler_contract::Schedule as _;
 
 use crate::state::{RELINED, SEALED, THREADS};
@@ -54,16 +54,11 @@ pub(crate) fn hold_page(ctx: &ExecCtx, from: u64) -> Result<Option<u64>, Error> 
 
 fn hold(ctx: &ExecCtx, thread: u64) -> Result<(), Error> {
     for ((_, n), sealed) in SEALED.scan(ctx, SEALED.prefix_of(&thread))? {
-        let Some(blob) = ctx.blob_get(sealed.part) else {
+        if ctx.blob_stat(sealed.part).is_none() {
             continue;
-        };
+        }
         let line = [b"sealed/".as_slice(), &n.to_be_bytes()].concat();
-        ctx.blob_put_on(
-            HashKind::Sha256,
-            blob.kind,
-            blob.body,
-            held_on(thread, &line),
-        )?;
+        ctx.blob_hold_on(sealed.part, held_on(thread, &line))?;
     }
     Ok(())
 }
