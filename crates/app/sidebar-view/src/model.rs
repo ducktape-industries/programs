@@ -1,6 +1,6 @@
 //! Desk's rows as one state machine: what the store holds, what each opening, notice the person was
 //! told, program's titles, endings and items, star, clear and placing by hand do to them, and the
-//! order and groups they show in. The view hands it the host's events and writes what it answers.
+//! lines they show as. The view hands it the host's events and writes what it answers.
 use std::collections::{BTreeMap, BTreeSet};
 
 use borsh::{BorshDeserialize, BorshSerialize};
@@ -13,6 +13,8 @@ use view::methods::{
 };
 
 use notifications_contract::Filed;
+
+use crate::resources::Line;
 
 pub(crate) const OPEN: &str = "open/";
 pub(crate) const NOTICED: &str = "noticed";
@@ -69,6 +71,40 @@ impl OpenItem {
     }
 }
 
+/// One line of Desk: the head of a group, or a row, one step in where it shows under one.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum DeskLine<'a> {
+    Head(Line),
+    Row {
+        key: &'a String,
+        row: &'a OpenItem,
+        depth: usize,
+    },
+}
+
+impl DeskLine<'_> {
+    pub(crate) fn id(&self) -> String {
+        match self {
+            DeskLine::Head(head) => head.id(),
+            DeskLine::Row { key, .. } => (*key).clone(),
+        }
+    }
+
+    pub(crate) fn row_key(&self) -> Option<&String> {
+        match self {
+            DeskLine::Head(_) => None,
+            DeskLine::Row { key, .. } => Some(key),
+        }
+    }
+
+    pub(crate) fn depth_and_whether_it_opens_a_group(&self) -> (usize, bool) {
+        match self {
+            DeskLine::Head(head) => (0, head.opens_a_group()),
+            DeskLine::Row { depth, .. } => (*depth, false),
+        }
+    }
+}
+
 /// What the store holds at one key, as a change to it reads back.
 pub(crate) enum Kept {
     Noticed(Option<u64>),
@@ -78,18 +114,20 @@ pub(crate) fn open_key(program: &str, item: &str) -> String {
     format!("{OPEN}{}.{}", hex(program), hex(item))
 }
 
-fn hex(text: &str) -> String {
+pub(crate) fn hex(text: &str) -> String {
     text.bytes().map(|byte| format!("{byte:02x}")).collect()
 }
 
-/// The rows and the last of the person's notices Desk has read, as the store holds them, whether
-/// Desk has read up to the newest since it loaded, what the centre holds unread (`slot.unread`)
+/// The rows, the names of the groups folded and the last of the person's notices Desk has read, as
+/// the store holds them, whether Desk has read up to the newest since it loaded, what the centre
+/// holds unread (`slot.unread`)
 /// and the involved places lit (`involved.rs`) with the rows they dot, the item each program's notifier told an address belongs to
 /// (`slot.items_of`), the id each program renamed since runs under now, as the programs role's
 /// `Renames` say, and whether those were heard since Desk last asked for them.
 #[derive(Default)]
 pub(crate) struct Rows {
     pub(crate) open: BTreeMap<String, OpenItem>,
+    pub(crate) folded_groups: BTreeSet<String>,
     pub(crate) unread: BTreeSet<String>,
     pub(crate) noticed: Option<u64>,
     pub(crate) caught_up: bool,
@@ -118,22 +156,28 @@ pub(crate) struct Lit {
     pub(crate) at: conversations_contract::Address,
 }
 
-/// What one update asks the store to keep and to drop; `dropped` names store keys.
+/// What one update asks the store to keep and to drop; `dropped` names store keys, and `folds`
+/// each group folded (true) or unfolded.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(crate) struct Writes {
     pub(crate) open: Vec<(String, OpenItem)>,
     pub(crate) dropped: Vec<String>,
+    pub(crate) folds: Vec<(String, bool)>,
     pub(crate) noticed: Option<u64>,
 }
 
 impl Writes {
     pub(crate) fn is_empty(&self) -> bool {
-        self.open.is_empty() & self.dropped.is_empty() & self.noticed.is_none()
+        self.open.is_empty()
+            & self.dropped.is_empty()
+            & self.folds.is_empty()
+            & self.noticed.is_none()
     }
 
     fn extend(&mut self, more: Writes) {
         self.open.extend(more.open);
         self.dropped.extend(more.dropped);
+        self.folds.extend(more.folds);
         self.noticed = more.noticed.or(self.noticed);
     }
 }
@@ -239,9 +283,9 @@ impl Rows {
             }
             (None, true) => {}
             (None, false) => {
-                let (place, group) = match &taken_over {
-                    Some((_, frame)) => (frame.place, frame.group.clone()),
-                    None => (self.next_place(), None),
+                let place = match &taken_over {
+                    Some((_, frame)) => frame.place,
+                    None => self.next_place(),
                 };
                 let item = OpenItem {
                     program,
@@ -250,7 +294,7 @@ impl Rows {
                     place,
                     favourite: false,
                     pushed: false,
-                    group,
+                    group: None,
                 };
                 writes.open.push((key, item));
             }
@@ -268,8 +312,9 @@ impl Rows {
             return None;
         }
         let key = self.key(&opened.program, &opened.before);
-        let frame = self.open.get(&key).filter(|frame| !frame.favourite)?;
-        Some((key, frame))
+        let frame = self.open.get(&key)?;
+        let was_put_there = frame.favourite | frame.group.is_some();
+        (!was_put_there).then_some((key, frame))
     }
 
     pub(crate) fn ended(&self, program: &str, items: &[String]) -> Writes {
@@ -572,27 +617,63 @@ impl Rows {
     }
 
     pub(crate) fn placed(&self, key: &str, onto: &str) -> Writes {
-        let mut writes = Writes::default();
         if !self.shares_a_section(key, onto) {
-            return writes;
+            return Writes::default();
         }
         let favourite = self.open[key].favourite;
-        let section: Vec<(&String, &OpenItem)> = (self.shown().into_iter())
-            .filter(|(_, item)| item.favourite == favourite)
-            .collect();
-        let places: Vec<u64> = section.iter().map(|(_, item)| item.place).collect();
-        let mut keys: Vec<&String> = section.iter().map(|(key, _)| *key).collect();
-        let from = keys.iter().position(|held| held.as_str() == key);
-        let to = keys.iter().position(|held| held.as_str() == onto);
-        let (Some(from), Some(to)) = (from, to) else {
-            return writes;
+        let section = self.section(favourite);
+        let Some(to) = (section.iter()).position(|(held, _)| held.as_str() == onto) else {
+            return Writes::default();
         };
-        let held = keys.remove(from);
-        keys.insert(to, held);
         let joins = match favourite {
             true => self.open[key].group.clone(),
             false => self.open[onto].group.clone(),
         };
+        self.moved(key, to, joins)
+    }
+
+    pub(crate) fn placed_by_the_head(&self, key: &str, group: &str, lands: Lands) -> Writes {
+        let section = self.section(false);
+        let is_in_it = |(_, row): &(&String, &OpenItem)| row.group.as_deref() == Some(group);
+        let first = section.iter().position(is_in_it);
+        let last = section.iter().rposition(is_in_it);
+        let (Some(first), Some(last)) = (first, last) else {
+            return Writes::default();
+        };
+        let others_in = |rows: &[(&String, &OpenItem)]| {
+            (rows.iter())
+                .filter(|(held, _)| held.as_str() != key)
+                .count()
+        };
+        let (above, below) = (others_in(&section[..first]), others_in(&section[..=last]));
+        let inside = Some(group.to_owned());
+        match (lands, self.folded_groups.contains(group)) {
+            (Lands::Above, _) => self.moved(key, above, None),
+            (Lands::Inside, _) => self.moved(key, below, inside),
+            (Lands::Below, false) => self.moved(key, above, inside),
+            (Lands::Below, true) => self.moved(key, below, None),
+        }
+    }
+
+    fn section(&self, favourite: bool) -> Vec<(&String, &OpenItem)> {
+        (self.shown().into_iter())
+            .filter(|(_, item)| item.favourite == favourite)
+            .collect()
+    }
+
+    fn moved(&self, key: &str, to: usize, joins: Option<String>) -> Writes {
+        let mut writes = Writes::default();
+        let Some(favourite) = self.open.get(key).map(|row| row.favourite) else {
+            return writes;
+        };
+        let section = self.section(favourite);
+        let places: Vec<u64> = section.iter().map(|(_, item)| item.place).collect();
+        let mut keys: Vec<&String> = section.iter().map(|(key, _)| *key).collect();
+        let Some(from) = keys.iter().position(|held| held.as_str() == key) else {
+            return writes;
+        };
+        let held = keys.remove(from);
+        keys.insert(to, held);
         let mut lowest_free: Option<u64> = None;
         for (at, kept) in keys.into_iter().zip(places) {
             let place = lowest_free.map_or(kept, |lowest_free| kept.max(lowest_free));
@@ -614,12 +695,51 @@ impl Rows {
         writes
     }
 
+    pub(crate) fn group_folded(&self, group: &str, folded: bool) -> Writes {
+        let changes = self.folded_groups.contains(group) != folded;
+        Writes {
+            folds: (changes.then(|| (group.to_owned(), folded)))
+                .into_iter()
+                .collect(),
+            ..Writes::default()
+        }
+    }
+
+    pub(crate) fn ending_folds(&self, mut writes: Writes) -> Writes {
+        let stood = self.groups_after(&Writes::default());
+        let stand = self.groups_after(&writes);
+        let ended: Vec<(String, bool)> = (self.folded_groups.iter())
+            .filter(|group| !(stood.contains(group.as_str()) & stand.contains(group.as_str())))
+            .map(|group| (group.clone(), false))
+            .collect();
+        writes.folds.extend(ended);
+        writes
+    }
+
+    fn groups_after(&self, writes: &Writes) -> BTreeSet<String> {
+        let written: BTreeSet<&String> = (writes.open.iter().map(|(key, _)| key))
+            .chain(&writes.dropped)
+            .collect();
+        let left = (self.open.iter())
+            .filter(|(key, _)| !written.contains(key))
+            .map(|(_, row)| row);
+        left.chain(writes.open.iter().map(|(_, row)| row))
+            .filter_map(|row| row.group.clone())
+            .collect()
+    }
+
     pub(crate) fn apply(&mut self, writes: &Writes) {
         for (key, item) in &writes.open {
             self.open.insert(key.clone(), item.clone());
         }
         for key in &writes.dropped {
             self.open.remove(key);
+        }
+        for (group, folded) in &writes.folds {
+            match folded {
+                true => self.folded_groups.insert(group.clone()),
+                false => self.folded_groups.remove(group),
+            };
         }
         if writes.noticed.is_some() {
             self.noticed = writes.noticed;
@@ -648,6 +768,29 @@ impl Rows {
             .collect();
         shown.sort_unstable_by_key(|(order, _)| *order);
         shown.into_iter().map(|(_, shown)| shown).collect()
+    }
+
+    pub(crate) fn lines<'a>(&self, shown: &[(&'a String, &'a OpenItem)]) -> Vec<DeskLine<'a>> {
+        let mut lines = Vec::new();
+        for rows in shown.chunk_by(|(_, row), (_, next)| row.shown_group() == next.shown_group()) {
+            let group = rows[0].1.shown_group();
+            let folded = group.is_some_and(|group| self.folded_groups.contains(group));
+            if let Some(name) = group {
+                let is_unread =
+                    |(_, row): &(&String, &OpenItem)| self.is_unread(&row.program, &row.item);
+                lines.push(DeskLine::Head(Line::Group {
+                    name: name.to_owned(),
+                    unfolded: !folded,
+                    hides_unread: folded & rows.iter().any(is_unread),
+                }));
+            }
+            if folded {
+                continue;
+            }
+            let depth = usize::from(group.is_some());
+            lines.extend((rows.iter()).map(|&(key, row)| DeskLine::Row { key, row, depth }));
+        }
+        lines
     }
 }
 

@@ -1,6 +1,6 @@
-//! The lines the sidebar draws for Workspace and Resources, and the row an item wears there and in
-//! Desk: raised while it is in front, its icon, title and unread dot. It holds nothing: the
-//! sidebar hands it each line with what its item wears, and hears what it raises.
+//! The lines the sidebar draws for Workspace, Resources and the groups of Desk, and the row an item
+//! wears in all three: raised while it is in front, its icon, title and unread dot. It holds
+//! nothing: the sidebar hands it each line with what its item wears, and hears what it raises.
 use std::rc::Rc;
 
 use view::design::{self, Ladder};
@@ -11,10 +11,16 @@ use crate::workspace::Holder;
 use crate::{Longer, TRY_AGAIN};
 
 const UNGROUPED: &str = "Ungrouped";
+const DESK_GROUP: &str = "desk-group-";
 
-/// One line of Workspace or Resources.
+/// One line of Workspace or Resources, or the head of a group of Desk.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Line {
+    Group {
+        name: String,
+        unfolded: bool,
+        hides_unread: bool,
+    },
     Shelf {
         name: String,
         unfolded: bool,
@@ -71,6 +77,7 @@ pub(crate) enum Line {
 impl Line {
     pub(crate) fn id(&self) -> String {
         match self {
+            Line::Group { name, .. } => format!("{DESK_GROUP}{name}"),
             Line::Shelf { name, .. } => format!("shelf-{name}"),
             Line::Program { program, .. } => format!("program-{program}"),
             Line::Folder { folder, .. } => folder_id(*folder),
@@ -90,9 +97,17 @@ impl Line {
     pub(crate) fn opens_a_group(&self) -> bool {
         matches!(
             self,
-            Line::Shelf { .. } | Line::Folder { .. } | Line::Ungrouped { .. } | Line::Naming
+            Line::Group { .. }
+                | Line::Shelf { .. }
+                | Line::Folder { .. }
+                | Line::Ungrouped { .. }
+                | Line::Naming
         )
     }
+}
+
+pub(crate) fn desk_group(id: &str) -> Option<&str> {
+    id.strip_prefix(DESK_GROUP)
 }
 
 pub(crate) fn folder_id(folder: u64) -> String {
@@ -171,11 +186,29 @@ pub(crate) fn line(
             return design::sidebar_gap(head, gap);
         }
         Line::Naming | Line::More { .. } => return div().id(SharedString::from(id)),
+        Line::Group {
+            name,
+            unfolded,
+            hides_unread,
+        } => {
+            let dot = SharedString::from(format!("unread-{id}"));
+            let mark = hides_unread.then(|| design::sidebar_mark(dot, None, theme));
+            folder(
+                id.clone(),
+                name,
+                *unfolded,
+                mark,
+                depth,
+                active,
+                ladder,
+                theme,
+            )
+        }
         Line::Shelf { name, unfolded } => folder(
             id.clone(),
             name,
             *unfolded,
-            false,
+            None,
             depth,
             active,
             ladder,
@@ -186,21 +219,28 @@ pub(crate) fn line(
             unfolded,
             kept,
             ..
-        } => folder(
-            id.clone(),
-            name,
-            *unfolded,
-            *kept,
-            depth,
-            active,
-            ladder,
-            theme,
-        ),
+        } => {
+            let mark = kept.then(|| kept_mark(&id, ladder, theme));
+            let row = folder(
+                id.clone(),
+                name,
+                *unfolded,
+                mark,
+                depth,
+                active,
+                ladder,
+                theme,
+            );
+            match kept {
+                true => row.aria_description("Only you can read what is here"),
+                false => row,
+            }
+        }
         Line::Ungrouped { unfolded, .. } => folder(
             id.clone(),
             UNGROUPED,
             *unfolded,
-            false,
+            None,
             depth,
             active,
             ladder,
@@ -305,7 +345,9 @@ pub(crate) fn line(
         )),
     };
     let name = match line {
-        Line::Shelf { name, .. } | Line::Folder { name, .. } => name.clone(),
+        Line::Group { name, .. } | Line::Shelf { name, .. } | Line::Folder { name, .. } => {
+            name.clone()
+        }
         Line::Program { label, .. } => label.clone(),
         Line::Filed { title, .. } | Line::Entry { title, .. } => title.clone(),
         Line::Held(_, words)
@@ -379,17 +421,13 @@ fn folder(
     id: String,
     name: &str,
     unfolded: bool,
-    kept: bool,
+    mark: Option<Stateful<Div>>,
     depth: usize,
     active: bool,
     ladder: &Ladder,
     theme: &Theme,
 ) -> Stateful<Div> {
     let row = design::sidebar_folder(id.clone(), active, depth, ladder, theme);
-    let row = match kept {
-        true => row.aria_description("Only you can read what is here"),
-        false => row,
-    };
     let named = design::sidebar_folder_name(name.to_owned(), ladder.touch, theme);
     let row = match ladder.touch {
         true => {
@@ -400,7 +438,7 @@ fn folder(
         false => row.child(named),
     };
     row.aria_expanded(unfolded)
-        .children(kept.then(|| kept_mark(&id, ladder, theme)))
+        .children(mark)
         .child(design::sidebar_fold(
             format!("{id}-fold"),
             unfolded,

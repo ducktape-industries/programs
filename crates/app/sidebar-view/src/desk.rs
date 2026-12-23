@@ -1,12 +1,12 @@
 //! Desk's rows follow the account across its approved devices: each row's membership, star, place
-//! and group are separate fields of the sidebar's shared settings, so a star on one device never
-//! undoes a move on another. Shared rows fold under renamed ids as every row does.
-use std::collections::BTreeMap;
+//! and group, and each group's fold, are separate fields of the sidebar's shared settings, so a
+//! star on one device never undoes a move on another. Shared rows fold under renamed ids.
+use std::collections::{BTreeMap, BTreeSet};
 
 use files_sealed::settings::{self, Field, Kind, Seat, Shared, Sharing, Value, WriteMode};
 use view::prelude::*;
 
-use crate::model::{OPEN, OpenItem, Writes, open_key};
+use crate::model::{OPEN, OpenItem, Writes, hex, open_key};
 use crate::tidy;
 
 const PROGRAM: &str = "sidebar";
@@ -14,6 +14,7 @@ const ROW: &str = "desk/row/";
 const STAR: &str = "desk/star/";
 const PLACE: &str = "desk/place/";
 const GROUP: &str = "desk/group/";
+const FOLDED: &str = "desk/folded/";
 const FIELDS: [&str; 4] = [ROW, STAR, PLACE, GROUP];
 
 pub(super) fn fields() -> Vec<Field> {
@@ -22,6 +23,7 @@ pub(super) fn fields() -> Vec<Field> {
         settings::children(STAR, Kind::Flag),
         settings::children(PLACE, Kind::Number),
         settings::children(GROUP, Kind::Text),
+        settings::children(FOLDED, Kind::Text),
     ];
     rows.into_iter().chain(tidy::fields()).collect()
 }
@@ -66,6 +68,19 @@ pub(super) fn rows(shared: &Shared) -> BTreeMap<String, OpenItem> {
     open
 }
 
+fn fold_name(group: &str) -> String {
+    format!("{FOLDED}{}", hex(group))
+}
+
+pub(super) fn folded_groups(shared: &Shared) -> BTreeSet<String> {
+    (shared.keys(FOLDED).into_iter())
+        .filter_map(|field| {
+            let group = shared.value::<String>(&field)?;
+            (field == fold_name(&group)).then_some(group)
+        })
+        .collect()
+}
+
 fn edits(writes: &Writes) -> Vec<(String, Value)> {
     let mut edits = BTreeMap::new();
     for key in writes.dropped.iter().filter(|key| key.starts_with(OPEN)) {
@@ -73,6 +88,9 @@ fn edits(writes: &Writes) -> Vec<(String, Value)> {
     }
     for (key, row) in &writes.open {
         edits.extend(row_fields(key, row));
+    }
+    for (group, folded) in &writes.folds {
+        edits.insert(fold_name(group), folded.then(|| settings::encode(group)));
     }
     edits.into_iter().collect()
 }
@@ -91,6 +109,7 @@ impl Sharing for crate::Sidebar {
             return;
         }
         self.rows.open = rows(&self.shared);
+        self.rows.folded_groups = folded_groups(&self.shared);
         for item in self.rows.open.values_mut() {
             let id = (item.program.clone(), item.item.clone());
             if let Some(title) = self.entry_titles.get(&id) {

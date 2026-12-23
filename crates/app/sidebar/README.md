@@ -152,8 +152,8 @@ owner: a row is added only by an opening the host tells (`slot.showing_from`, or
 from an app that predates it) other than the sidebar's own looks, a notice the person was told
 (below), or a double click on an item line of Workspace, or Put on Desk or Star in an item
 line's menu, taken over only by an
-opening that turns a pane away from the row's item (the new item takes its place and its Desk group; a starred row
-stays, and the new item gets a row of its own), renamed only by a
+opening that turns a pane away from the row's item (the new item takes its place; a starred row
+or one in a Desk group stays, and the new item gets a row of its own, in no group), renamed only by a
 retitle of its own item or a title its program's notifier tells (`slot.titles`), and removed by
 the user (its × removes one row, Desk's Clear every unstarred row, Tidy those its agent names), or when its program's
 notifier tells its item ended (`slot.endings`), unless the row is starred. The view asks each program `slot.titled` names for
@@ -226,7 +226,10 @@ and title, the title as its view, a notice or its program's notifier last gave i
 `desk/star/…`, `desk/place/…` and `desk/group/…` (the name of the Desk group the row sits in;
 absent, it sits in none), so a star on one device never undoes a move on another. A group is
 only the rows that name it: there is no list of groups, and one goes when its last row leaves it.
-The fields go together whenever a row leaves Desk. The
+The fields go together whenever a row leaves Desk. A row is in a group only where a tidy or the
+person's own hand put it: nothing opened or raised joins one. While a group is folded,
+`desk/folded/<hex group>` holds its name, so it is folded on every device; the write that takes the
+group's last row takes its fold too, and a group made later under that name starts unfolded. The
 rows this device kept under `open/<hex program>.<hex item>` before are offered once as first
 values, which never replace a row the account already holds. A row's dot is the centre's: it
 shows while `slot.unread` names the row's item.
@@ -297,9 +300,15 @@ Workspace arrivals that raised rows before only notices did, and the `tidy/asked
 while only the device that asked read the answer. A row's section is whether it is starred.
 
 Desk sits at the top, above the mode picker, the same in every mode: every row, the starred ones
-pinned first, then the rest in the order they came, each group gathered under its muted name
-where its first row comes. A row dragged onto another of its section takes its place and, when
-unstarred, that row's group (none when that row has none). A starred row draws outside its group
+pinned first, then the rest in the order they came, each group gathered where its first row comes
+and drawn as Workspace draws a folder, by the same `resources::line`: a head that a press folds and
+unfolds, then its rows one step in. So the row after a group that is in none stands back at the
+edge, a gap below. A folded group's head wears the unread dot while a row in it is unread. A row
+dragged onto another of its section takes its place and, when
+unstarred, that row's group (none when that row has none). Over a group's head an unstarred row
+lands as a line does over a folder's: on its top quarter above the group and in none, on its middle
+last in the group, and on its bottom quarter first in it or, while it is folded, below it and in
+none. A starred row draws outside its group
 and goes back into it when unstarred. Every row a pointer can carry, here and in Workspace, is
 carried by the view SDK's `design::CarriedRows`, which draws it and clicks under the hand
 (`Haptic::Tick`) at each new place it would land. Desk's head folds it (kept in the store) and, while an
@@ -310,9 +319,9 @@ move it a step; the wheel over it moves nothing. Each grows or shrinks
 Desk from the height it is drawn at, never below its head and one row nor past the column less the
 line and the mode picker, and keeps the height set in the store; a column
 grown shorter than that height shrinks Desk to fit, and over Desk's rows the wheel scrolls them.
-Desk draws as many rows as the column fits, and that many more each time it is scrolled near where
+Desk draws as many lines, heads and rows, as the column fits, and that many more each time it is scrolled near where
 they end (Scrolling on, below). A row raised to Desk while it is on screen comes in, and a row that
-moves or closes a gap slides to its new place, with the group names; rows scrolled to stand still.
+moves or closes a gap slides to its new place, with the heads of the groups; rows scrolled to stand still.
 The sensor that tells a row's place stands around the row, so a drag lands by where the rows come to
 rest and a slide tells the view nothing. With no rows it is not drawn. Each row has a star and a ×. Below the
 picker the view shows one of two ways, picked there and kept in the store (a view state saved with
@@ -385,7 +394,7 @@ the item's address last in that folder.
 Desk and the list are each one keyboard stop: ↑ ↓ pick a row, and Enter presses it. Workspace
 and Resources walk their lines the same way: → unfolds a program's list or a folder and, on an unfolded one, picks
 its first line; ← and Escape fold an unfolded line, and on any other pick the line it sits under.
-Desk has no levels.
+On Desk they do the same with a group.
 
 A row shows its program's icon, as that program's view manifest names it (its code from the
 programs roster, read with `blob.manifest`), its title, Star and ✕; ✕ removes the row and closes every pane of this network
@@ -400,7 +409,7 @@ read before go, and closes when the pointer leaves the sidebar or a row is opene
 
 The rows are per device and per network (spec D2). `crates/app/sidebar-view/src/model.rs` holds them as one state machine:
 what the store holds, what each opening, retitle, notice the person was told and placing adds, which section each row
-is in, and the order the rows show in. `crates/app/sidebar-view/src/workspace.rs` reads the
+is in, and the lines they show as. `crates/app/sidebar-view/src/workspace.rs` reads the
 Workspace (each unfolded level, the reader's direct rooms, each unfolded program's Ungrouped, which entries hold something), decides where a held line or folder lands, and
 sends its ops; it keeps nothing of the hierarchy but what it last read.
 `crates/app/sidebar-view/src/resources.rs` draws Resources from what the view hands it and holds
@@ -417,7 +426,8 @@ app's dock.
   other route is passed), and the view tells the place it shows as `host.showing`, so the dock
   lights the cell of what is on screen, also when the view turned by itself: a new folder asked for
   on Desk is named in Workspace.
-- Desk is the same rows as on a computer, All or only the unread. A tap opens a row, its cross
+- Desk is the same rows and groups as on a computer, All or only the unread. A tap on a group's head
+  folds or unfolds it, a tap opens a row, its cross
   takes it off and closes it, and a starred row's star unstars it. Its rows come in and slide as a
   computer's do, and it says so when Desk started again, until the note is put away.
   Now stands above them, one row until it is pressed, then three, each as tall as a finger.

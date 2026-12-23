@@ -234,11 +234,12 @@ pub(crate) enum Node {
     Ungrouped(String),
 }
 
-/// A row the sidebar can pick, whichever way it shows: an item's row, or a line of Workspace or
-/// Resources.
+/// A row the sidebar can pick, whichever way it shows: an item's row, a group's head on Desk, or a
+/// line of Workspace or Resources.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Spot {
     Row(String),
+    Group(String),
     Shelf(String),
     Program(String),
     Folder(u64),
@@ -409,10 +410,10 @@ impl Holding {
     }
 }
 
-/// A place a held row would land in: another row's of its section, or one in the workspace.
+/// A place a held row would land in: by a line of Desk, or one in the workspace.
 #[derive(PartialEq)]
 enum Onto {
-    Row(String),
+    Desk(String, design::Lands),
     Land(Landing),
 }
 
@@ -433,7 +434,13 @@ impl design::Carries for Sidebar {
 
     fn lands(&self, row: &String, over: &String, share_down: f32) -> Option<design::Lands> {
         match self.holding(row)? {
-            Holding::Row(key) => self.rows.lands(&key, over),
+            Holding::Row(key) => match resources::desk_group(over) {
+                Some(_) => {
+                    let lands = workspace::lands_on_a_folder(share_down);
+                    (!self.rows.open[&key].favourite).then_some(lands)
+                }
+                None => self.rows.lands(&key, over),
+            },
             held => self.lands_in_the_tree(&held, over, share_down),
         }
     }
@@ -460,7 +467,10 @@ impl design::Carries for Sidebar {
             return;
         };
         if let Holding::Row(key) = &held {
-            let writes = self.rows.placed(key, &carried.over);
+            let writes = match resources::desk_group(&carried.over) {
+                Some(group) => self.rows.placed_by_the_head(key, group, carried.lands),
+                None => self.rows.placed(key, &carried.over),
+            };
             self.write(writes, cx);
             return;
         }
@@ -926,6 +936,7 @@ impl Sidebar {
         if nothing | !self.loaded {
             return false;
         }
+        let writes = self.rows.ending_folds(writes);
         let store = cx.store();
         for key in writes.dropped.iter().filter(|key| !key.starts_with(OPEN)) {
             store.remove(key);
@@ -1064,6 +1075,15 @@ impl Sidebar {
         self.desk_folded = !self.desk_folded;
         shape::keep_desk_folded(&cx.store(), self.desk_folded);
         cx.notify();
+    }
+
+    fn fold_group(&mut self, group: &str, folded: bool, cx: &mut Context<Self>) -> bool {
+        let writes = self.rows.group_folded(group, folded);
+        let wrote = self.write(writes, cx);
+        if wrote {
+            self.carrying.rest();
+        }
+        wrote
     }
 
     fn desk_shows(&self) -> u32 {
@@ -1390,6 +1410,10 @@ impl Sidebar {
                 let link = (self.rows.open.get(key)).and_then(|item| self.item_link(item));
                 self.open(link, cx);
             }
+            Spot::Group(group) => {
+                let folded = !self.rows.folded_groups.contains(group);
+                self.fold_group(group, folded, cx);
+            }
             Spot::Folder(folder) => self.toggle_held(Holder::Folder(*folder), cx),
             Spot::Filed(address) => {
                 if let Some((program, item)) = workspace::resource(address) {
@@ -1516,10 +1540,11 @@ impl Sidebar {
     }
 
     fn step_right(&mut self, spot: &Spot, next: Option<&Spot>, cx: &mut Context<Self>) {
-        let opened = match (self.node_of(spot), self.held_of(spot)) {
-            (Some(node), _) => Some(self.fold_node(node, true, cx)),
-            (None, Some(holder)) => Some(self.fold_held(holder, true, cx)),
-            (None, None) => None,
+        let opened = match (spot, self.node_of(spot), self.held_of(spot)) {
+            (Spot::Group(group), ..) => Some(self.fold_group(group, false, cx)),
+            (_, Some(node), _) => Some(self.fold_node(node, true, cx)),
+            (_, None, Some(holder)) => Some(self.fold_held(holder, true, cx)),
+            (_, None, None) => None,
         };
         if opened == Some(false) {
             let inside = next.filter(|next| self.parent_spot(next).as_ref() == Some(spot));
@@ -1532,10 +1557,11 @@ impl Sidebar {
     fn step_left(&mut self, spot: &Spot, cx: &mut Context<Self>) {
         let node = (self.node_of(spot)).filter(|node| self.unfolded.contains(node));
         let holder = (self.held_of(spot)).filter(|holder| self.opened.contains(holder));
-        let closed = match (node, holder) {
-            (Some(node), _) => Some(self.fold_node(node, false, cx)),
-            (None, Some(holder)) => Some(self.fold_held(holder, false, cx)),
-            (None, None) => None,
+        let closed = match (spot, node, holder) {
+            (Spot::Group(group), ..) => Some(self.fold_group(group, true, cx)),
+            (_, Some(node), _) => Some(self.fold_node(node, false, cx)),
+            (_, None, Some(holder)) => Some(self.fold_held(holder, false, cx)),
+            (_, None, None) => None,
         };
         let parent = closed.is_none().then(|| self.parent_spot(spot)).flatten();
         if let Some(parent) = parent {
@@ -1801,7 +1827,7 @@ impl Sidebar {
     fn new_place(&self, row: &str, over: &str, lands: design::Lands) -> Option<Onto> {
         let held = self.holding(row)?;
         let Some(child) = held.child() else {
-            return Some(Onto::Row(over.to_owned()));
+            return Some(Onto::Desk(over.to_owned(), lands));
         };
         let landing = self.landing_on(&held, &self.line_of(over)?, lands)?;
         let place = self.settled(&child, &landing);
@@ -1884,6 +1910,10 @@ impl Sidebar {
     }
 
     fn parent_spot(&self, spot: &Spot) -> Option<Spot> {
+        if let Spot::Row(key) = spot {
+            let group = self.rows.open.get(key)?.shown_group()?;
+            return Some(Spot::Group(group.to_owned()));
+        }
         let lines = self.mode_lines();
         let at = (lines.iter()).position(|(_, line)| spot_of(line).as_ref() == Some(spot))?;
         let depth = lines[at].0;
@@ -2122,6 +2152,7 @@ impl Sidebar {
 
 fn spot_of(line: &Line) -> Option<Spot> {
     Some(match line {
+        Line::Group { name, .. } => Spot::Group(name.clone()),
         Line::Shelf { name, .. } => Spot::Shelf(name.clone()),
         Line::Program { program, .. } => Spot::Program(program.clone()),
         Line::Folder { folder, .. } => Spot::Folder(*folder),

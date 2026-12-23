@@ -134,6 +134,28 @@ fn desks_unread_tab_leaves_only_what_is_unread() {
 }
 
 #[test]
+fn a_desk_group_is_a_folder_a_tap_folds_and_what_was_opened_after_it_stands_at_the_edge() {
+    const HEAD: &str = "desk-group-Release";
+    let mut phone = phone();
+    on_desk(&mut phone, &["notes", "general"]);
+    groups::tidied_into(&mut phone.cx, &phone.view, "Release", &["notes", "general"]);
+    on_desk(&mut phone, &["later"]);
+    let Workspace { mut cx, .. } = phone;
+    let edge = groups::inset(&cx, &row("later"));
+    assert_eq!(groups::inset(&cx, HEAD), edge);
+    assert_ne!(groups::inset(&cx, &row("notes")), edge);
+    assert_eq!(
+        groups::inset(&cx, &row("notes")),
+        groups::inset(&cx, &row("general"))
+    );
+    tap(&mut cx, HEAD);
+    assert!(cx.find(&row("notes")).is_none(), "{:?}", cx.texts());
+    assert!(cx.find(&row("later")).is_some());
+    tap(&mut cx, HEAD);
+    assert!(cx.find(&row("notes")).is_some(), "{:?}", cx.texts());
+}
+
+#[test]
 fn a_long_press_on_a_workspace_line_offers_desk_and_star_on_a_sheet() {
     let Workspace { mut cx, view, .. } = phone();
     turned_to(&mut cx, "workspace");

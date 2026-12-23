@@ -183,6 +183,14 @@ pub(crate) fn resource(address: &str) -> Option<(String, String)> {
     Some((program, item))
 }
 
+pub(crate) fn lands_on_a_folder(share_down: f32) -> Lands {
+    match share_down {
+        down if down < 0.25 => Lands::Above,
+        down if down <= 0.75 => Lands::Inside,
+        _ => Lands::Below,
+    }
+}
+
 impl Sidebar {
     pub(crate) fn follow_workspace(&mut self, cx: &mut Context<Self>) {
         let mut wanted = BTreeSet::new();
@@ -763,8 +771,7 @@ impl Sidebar {
     ) -> Option<Lands> {
         let over = self.line_of(over)?;
         let lands = match &over {
-            Line::Folder { .. } if share_down < 0.25 => Lands::Above,
-            Line::Folder { .. } if share_down <= 0.75 => Lands::Inside,
+            Line::Folder { .. } => lands_on_a_folder(share_down),
             Line::Filed { .. } if share_down < 0.5 => Lands::Above,
             _ => Lands::Below,
         };

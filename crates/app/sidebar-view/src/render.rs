@@ -11,7 +11,7 @@ use view::{
     relative,
 };
 
-use crate::model::OpenItem;
+use crate::model::{DeskLine, OpenItem};
 use crate::resources::{self, Line, Raise, Raised, Wears};
 use crate::tidy::End;
 use crate::workspace::Holder;
@@ -215,11 +215,11 @@ impl Sidebar {
     }
 
     fn desk(&self, ladder: &Ladder, theme: &Theme, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let rows = self.rows.shown();
-        if rows.is_empty() {
+        let kept = self.rows.shown();
+        if kept.is_empty() {
             return Vec::new();
         }
-        let clears = rows.iter().any(|(_, item)| !item.favourite);
+        let clears = kept.iter().any(|(_, item)| !item.favourite);
         let whole = self.desk_sensor(
             "sidebar-desk-drawn",
             |view, bounds| view.desk_drawn.whole = bounds,
@@ -243,34 +243,46 @@ impl Sidebar {
             None => desk.max_h(relative(crate::DESK_SHARE)),
         };
         let shows = self.desk_shows() as usize;
-        let known = rows.iter().map(|(key, _)| (*key).clone());
-        let came = self.on_desk.turns_of_first(shows, known, cx);
-        let more = rows.len() > shows;
-        let rows: Vec<(&String, &OpenItem)> = rows.into_iter().take(shows).collect();
+        let mut lines = self.rows.lines(&kept);
+        let more = lines.len() > shows;
+        lines.truncate(shows);
+        let drawn: Vec<&String> = lines.iter().filter_map(DeskLine::row_key).collect();
+        let known = (drawn.iter().copied())
+            .chain(kept.iter().map(|(key, _)| *key))
+            .cloned();
+        let came = self.on_desk.turns_of_first(drawn.len(), known, cx);
         let front = self.rows.front(&self.windows);
-        let spots: Vec<Spot> = (rows.iter())
-            .map(|(key, _)| Spot::Row((*key).clone()))
-            .collect();
+        let (spots, gaps) = (desk_spots(&lines), desk_gaps(&lines));
         let at = self.picked_at(&spots);
-        let drawn: Rc<[String]> = rows.iter().map(|(key, _)| (*key).clone()).collect();
+        let ids: Rc<[String]> = lines.iter().map(DeskLine::id).collect();
         let menus: Menus = spots.iter().map(|_| None).collect();
+        let raise = raise_on_desk(&spots, cx);
         let (list, items) = self.list(DESK, "Desk", spots, menus, at, cx);
-        let mut drawn = design::CarriedRows::new(self, drawn, theme.sidebar, theme);
-        let mut group = None;
-        for (index, (key, item)) in rows.iter().enumerate() {
-            let shown = item.shown_group();
-            if let Some(name) = shown.filter(|_| shown != group) {
-                drawn.child(desk_group(name, theme));
-            }
-            group = shown;
+        let mut drawn = design::CarriedRows::new(self, ids.clone(), theme.sidebar, theme);
+        for (index, line) in lines.iter().enumerate() {
             let active = Some(index) == at;
-            drawn.row(key, cx, |cx| {
-                let row = self.item_row(key, item, front.as_deref(), 0, active, cx);
-                let row = row.motion(design::appears_in_turn(
-                    came.get(*key).copied(),
-                    design::slides(),
-                ));
-                items.item(index, row, view::Role::ListBoxOption)
+            drawn.row(&ids[index], cx, |cx| match line {
+                DeskLine::Head(head) => resources::line(
+                    index,
+                    0,
+                    head,
+                    active,
+                    gaps[index],
+                    Wears::default(),
+                    ladder,
+                    theme,
+                    &raise,
+                    Some(index),
+                    &items,
+                )
+                .motion(design::slides()),
+                DeskLine::Row { key, row, depth } => {
+                    let item = self.item_row(key, row, front.as_deref(), *depth, active, cx);
+                    let item = design::sidebar_gap(item, gaps[index]).motion(
+                        design::appears_in_turn(came.get(*key).copied(), design::slides()),
+                    );
+                    items.item(index, item, view::Role::ListBoxOption)
+                }
             });
         }
         if more {
@@ -879,14 +891,30 @@ fn said(body: &PreviewBody) -> Option<String> {
     }
 }
 
-fn desk_group(name: &str, theme: &Theme) -> Stateful<Div> {
-    div()
-        .id(SharedString::from(format!("desk-group-{name}")))
-        .motion(design::slides())
-        .flex_none()
-        .px(design::space::SM)
-        .pt(design::space::SM)
-        .child(design::sidebar_caption(name.to_owned(), theme))
+pub(crate) fn desk_spots(lines: &[DeskLine]) -> Vec<Spot> {
+    (lines.iter())
+        .filter_map(|line| match line {
+            DeskLine::Head(head) => spot_of(head),
+            DeskLine::Row { key, .. } => Some(Spot::Row((*key).clone())),
+        })
+        .collect()
+}
+
+pub(crate) fn desk_gaps(lines: &[DeskLine]) -> Vec<bool> {
+    design::sidebar_gaps(
+        lines
+            .iter()
+            .map(DeskLine::depth_and_whether_it_opens_a_group),
+    )
+}
+
+pub(crate) fn raise_on_desk(spots: &[Spot], cx: &mut Context<Sidebar>) -> Raise {
+    let spots: Rc<[Spot]> = spots.into();
+    Rc::new(cx.listener(move |view, raised: &Raised, _, cx| {
+        if let Raised::Hovered(at) = raised {
+            view.pick(spots[*at].clone(), cx);
+        }
+    }))
 }
 
 pub(crate) fn pressable(press: Stateful<Div>, name: impl Into<SharedString>) -> Stateful<Div> {

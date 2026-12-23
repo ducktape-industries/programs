@@ -22,6 +22,7 @@ use attribution::Filed;
 use hierarchy::{Hierarchy, Parent, Placed};
 use std::rc::Rc;
 
+mod groups;
 mod phone;
 mod screens;
 
@@ -604,11 +605,21 @@ fn a_row_placed_onto_a_row_of_another_group_joins_it_and_onto_an_ungrouped_row_l
 }
 
 #[test]
-fn a_frame_turning_to_another_item_hands_its_group_to_the_row_that_takes_its_place() {
+fn a_row_in_a_group_stays_when_its_frame_turns_away_and_what_it_turned_to_is_in_none() {
     let mut rows = grouped_desk(&[("a", 0, false, Some("Release")), ("b", 1, false, None)]);
     let writes = rows.opened(&turned("chat", "a", "c", "#c"));
     applied(&mut rows, writes);
-    assert_eq!(shown_groups(&rows), [("c", Some("Release")), ("b", None)]);
+    assert_eq!(
+        shown_groups(&rows),
+        [("a", Some("Release")), ("b", None), ("c", None)]
+    );
+    let writes = rows.opened(&turned("chat", "c", "a", "#a"));
+    applied(&mut rows, writes);
+    assert_eq!(
+        shown_groups(&rows),
+        [("a", Some("Release")), ("b", None)],
+        "turning back leaves Desk as it was"
+    );
 }
 
 #[test]

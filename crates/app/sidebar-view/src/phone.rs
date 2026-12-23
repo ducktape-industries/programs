@@ -7,10 +7,12 @@ use view::methods::{HostShowing, SlotRow};
 use view::prelude::*;
 use view::{Div, FontWeight, Rems, Stateful, relative};
 
-use crate::model::OpenItem;
-use crate::render::{DESK_STARTED_AGAIN, DESK_STARTED_AGAIN_WHY, Drawn};
-use crate::resources::{self, Line, Picked};
-use crate::{DESK, Longer, MENU, Mode, Sidebar, Spot, Target};
+use crate::model::{DeskLine, OpenItem};
+use crate::render::{
+    DESK_STARTED_AGAIN, DESK_STARTED_AGAIN_WHY, Drawn, desk_gaps, desk_spots, raise_on_desk,
+};
+use crate::resources::{self, Line, Picked, Wears};
+use crate::{DESK, Longer, MENU, Mode, Sidebar, Target};
 
 const TILE: Rems = design::rem(44.);
 const TILE_ICON: Rems = design::rem(22.);
@@ -308,40 +310,56 @@ impl Sidebar {
             return page.child(says).into_any_element();
         }
         let shows = self.desk_shows();
-        let more = rows.len() > shows as usize;
-        let rows: Vec<_> = rows.into_iter().take(shows as usize).collect();
-        let spots: Vec<Spot> = (rows.iter())
-            .map(|(key, _)| Spot::Row((*key).clone()))
-            .collect();
-        let menus = (rows.iter())
-            .map(|(key, item)| Some(((*key).clone(), Target::Item(picked(item)))))
+        let mut lines = self.rows.lines(&rows);
+        let more = lines.len() > shows as usize;
+        lines.truncate(shows as usize);
+        let (spots, gaps) = (desk_spots(&lines), desk_gaps(&lines));
+        let menus = (lines.iter())
+            .map(|line| match line {
+                DeskLine::Head(_) => None,
+                DeskLine::Row { key, row, .. } => Some(((*key).clone(), Target::Item(picked(row)))),
+            })
             .collect();
         let at = self.picked_at(&spots);
+        let raise = raise_on_desk(&spots, cx);
         let (list, items) = self.list(DESK, "Desk", spots, menus, at, cx);
         let mut children: Vec<AnyElement> = Vec::new();
-        let (mut group, mut starred) = (None, None);
-        for (index, (key, item)) in rows.iter().enumerate() {
-            let leaves_the_stars = (starred == Some(true)) & !item.favourite;
-            if leaves_the_stars {
+        let mut follows_a_star = false;
+        for (index, line) in lines.iter().enumerate() {
+            let starred = matches!(line, DeskLine::Row { row, .. } if row.favourite);
+            if follows_a_star & !starred {
                 let line = rule(theme).id("desk-stars-end").motion(design::slides());
                 children.push(line.into_any_element());
             }
-            starred = Some(item.favourite);
-            let shown = item.shown_group();
-            if let Some(name) = shown.filter(|_| shown != group) {
-                let id = SharedString::from(format!("desk-group-{name}"));
-                let head = design::section_head(id, name.to_owned(), ladder, theme);
-                children.push(head.motion(design::slides()).into_any_element());
-            }
-            group = shown;
-            let row = self.phone_row(key, item, theme, ladder, cx);
-            let turn = came.get(*key).copied();
-            let row = row.motion(design::appears_in_turn(turn, design::slides()));
-            children.push(
-                items
-                    .item(index, row, Role::ListBoxOption)
-                    .into_any_element(),
-            );
+            follows_a_star = starred;
+            let drawn = match line {
+                DeskLine::Head(head) => resources::line(
+                    index,
+                    0,
+                    head,
+                    false,
+                    gaps[index],
+                    Wears::default(),
+                    ladder,
+                    theme,
+                    &raise,
+                    Some(index),
+                    &items,
+                )
+                .pl(stepped_in(0))
+                .pr(space::XXS)
+                .motion(design::slides()),
+                DeskLine::Row { key, row, depth } => {
+                    let turn = came.get(*key).copied();
+                    let row = self
+                        .phone_row(key, row, theme, ladder, cx)
+                        .pl(stepped_in(*depth))
+                        .motion(design::appears_in_turn(turn, design::slides()));
+                    let row = design::sidebar_gap(row, gaps[index]);
+                    items.item(index, row, Role::ListBoxOption)
+                }
+            };
+            children.push(drawn.into_any_element());
         }
         if more {
             let near = cx.listener(move |view, _: &Bounds<Pixels>, _, cx| {
@@ -798,6 +816,10 @@ fn title(
                 .font_weight(FontWeight::MEDIUM),
         )
         .children(end)
+}
+
+fn stepped_in(depth: usize) -> Rems {
+    space::SM + design::sidebar_indent(depth)
 }
 
 fn rule(theme: &Theme) -> Div {
