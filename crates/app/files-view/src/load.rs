@@ -178,6 +178,18 @@ impl Files {
         );
     }
 
+    fn read_card(&mut self, cx: &mut Context<Self>) {
+        let Some(account) = self.reader.account else {
+            return;
+        };
+        cx.reread(
+            self,
+            |view| &mut view.card,
+            move |_, reading| queries::card(reading.host(), account),
+            Self::read_card,
+        );
+    }
+
     pub(crate) fn session_changed(&mut self, session: Session, cx: &mut Context<Self>) {
         let signer = crate::sealed::crypt::unhex(&session.signer).filter(|key| !key.is_empty());
         if session.account == self.reader.account
@@ -197,9 +209,11 @@ impl Files {
         let kept = (self.reader.account).map(|account| format!("reader/{account}/{SETTLED}"));
         self.fences.screens().keep_at(kept, cx);
         *self.reader.folder = Loadable::Idle;
+        *self.card = Loadable::Idle;
         self.show_sheet(None, cx);
         self.note = None;
         self.read_reader(cx);
+        self.read_card(cx);
         self.read_page(cx);
         cx.notify();
     }

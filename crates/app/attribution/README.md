@@ -64,7 +64,7 @@ What an account has received and what it has read are two facts, and neither mov
 
 How far it has received its notices is a number in the open. Once any of its devices has shown them
 through a change, the device sends `Received { through }` as the account (any key identity says acts
-as it; a reader key signs nothing). That moves `received/<account>` forward and never back, and a
+as it; a reader key acts as none). That moves `received/<account>` forward and never back, and a
 number past the newest change is refused. A sender of notices follows that row and sends none at or
 below it, so a notice received on one device goes to no other; `Received { account }` reads it.
 

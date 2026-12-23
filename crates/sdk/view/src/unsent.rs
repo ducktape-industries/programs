@@ -24,6 +24,8 @@ pub trait Writes: View {
 pub struct Records {
     writer: Option<u64>,
     settled: BTreeSet<String>,
+    answered: bool,
+    by_hand: BTreeSet<String>,
     #[serde(skip)]
     stage: Stage,
     #[serde(skip)]
@@ -32,13 +34,18 @@ pub struct Records {
     held: BTreeMap<String, Record>,
     #[serde(skip)]
     late: BTreeSet<String>,
+    #[serde(skip)]
+    seen: BTreeMap<String, Vec<u8>>,
+    #[serde(skip)]
+    news: BTreeMap<String, Words>,
 }
 
-#[derive(Clone, Copy, Default)]
+#[derive(Default)]
 enum Stage {
     #[default]
     Unread,
     Reading,
+    Answered(BTreeMap<String, Vec<u8>>),
     Read,
 }
 
@@ -81,7 +88,7 @@ impl Records {
             };
             match records.stage {
                 Stage::Unread => {}
-                Stage::Reading => {
+                Stage::Reading | Stage::Answered(_) => {
                     records.late.insert(name);
                 }
                 Stage::Read => Self::reread(view, name, cx),
@@ -91,23 +98,46 @@ impl Records {
     }
 
     pub fn settle<V: Writes>(view: &mut V, cx: &mut Context<V>) {
-        let Some(writer) = view.writer() else {
-            return;
-        };
+        let writer = view.writer();
         let records = view.records();
-        let left = records.writer.replace(writer);
-        if left.is_some_and(|left| left != writer) {
+        let is_handed_over = (records.writer.zip(writer)).is_some_and(|(left, next)| left != next);
+        if is_handed_over {
             *records = Self {
-                writer: Some(writer),
+                writer,
                 round: records.round + 1,
                 ..Self::default()
             };
             view.hand_over(cx);
         }
+        if !view.records().answered {
+            Self::look(view, cx.by_hand());
+        }
+        let Some(writer) = writer else {
+            return;
+        };
+        view.records().writer = Some(writer);
+        if let Stage::Answered(kept) = &mut view.records().stage {
+            let kept = std::mem::take(kept);
+            Self::opened(view, kept, cx);
+        }
+        for (name, stored) in std::mem::take(&mut view.records().news) {
+            Self::heard(view, name, stored, cx);
+        }
         match view.records().stage {
             Stage::Unread => Self::read(view, writer, cx),
-            Stage::Reading => {}
+            Stage::Reading | Stage::Answered(_) => {}
             Stage::Read => Self::keep(view, writer, cx),
+        }
+    }
+
+    fn look<V: Writes>(view: &mut V, is_by_hand: bool) {
+        let own = view.written();
+        let records = view.records();
+        let seen = std::mem::replace(&mut records.seen, own);
+        if is_by_hand {
+            let anew =
+                (records.seen.iter()).filter(|(name, words)| seen.get(*name) != Some(*words));
+            records.by_hand.extend(anew.map(|(name, _)| name.clone()));
         }
     }
 
@@ -134,14 +164,16 @@ impl Records {
             if view.records().round != round {
                 return;
             }
-            match read {
-                Ok(kept) => Self::opened(view, kept, cx),
+            let kept = match read {
+                Ok(kept) => kept,
                 Err(refused) if refused.code == refusal::UNKNOWN_REQUEST => {
                     view.records().held.clear();
-                    Self::opened(view, BTreeMap::new(), cx);
+                    BTreeMap::new()
                 }
-                Err(refused) => cx.log_refused("the words kept and not sent", &refused),
-            }
+                Err(refused) => return cx.log_refused("the words kept and not sent", &refused),
+            };
+            view.records().stage = Stage::Answered(kept);
+            cx.notify();
         })
         .detach();
     }
@@ -151,6 +183,9 @@ impl Records {
         let records = view.records();
         let mut was = std::mem::take(&mut records.held);
         let late = std::mem::take(&mut records.late);
+        let by_hand = std::mem::take(&mut records.by_hand);
+        let was_answered = std::mem::replace(&mut records.answered, true);
+        records.seen.clear();
         records.stage = Stage::Read;
         let names: BTreeSet<String> = (own.keys().chain(kept.keys()).chain(was.keys()))
             .cloned()
@@ -159,8 +194,9 @@ impl Records {
         for name in names {
             let stored = kept.remove(&name);
             let ours = own.remove(&name);
-            let is_newer = was.remove(&name).unwrap_or_default().kept != ours;
-            if is_newer {
+            let is_unkept = was.remove(&name).unwrap_or_default().kept != ours;
+            let stands = was_answered | by_hand.contains(&name) | stored.is_none();
+            if is_unkept & stands {
                 view.records().held.insert(name, Record::of(stored));
                 continue;
             }
@@ -197,7 +233,16 @@ impl Records {
                 return;
             }
             match read {
-                Ok(stored) => Self::heard(view, name, stored, cx),
+                Ok(stored) => {
+                    let records = view.records();
+                    let is_news = (records.held.get(&name)).map_or(stored.is_some(), |record| {
+                        record.writing.is_none() & (record.kept != stored)
+                    });
+                    if is_news {
+                        records.news.insert(name, stored);
+                        cx.notify();
+                    }
+                }
                 Err(refused) => cx.log_refused("words kept and not sent", &refused),
             }
         })
@@ -259,7 +304,6 @@ impl Records {
                         cx.log_refused("keeping words not sent", &refused);
                     }
                 }
-                Self::settle(view, cx);
                 cx.notify();
             })
             .detach();
@@ -280,6 +324,7 @@ mod tests {
     #[serde(default)]
     struct Pad {
         by: Option<u64>,
+        field: TextField,
         notes: BTreeMap<String, String>,
         records: Records,
     }
@@ -294,12 +339,18 @@ mod tests {
 
     impl Render for Pad {
         fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            let typed = self.field.text();
+            if !typed.is_empty() {
+                self.notes.insert("a".to_owned(), typed);
+            }
             Records::settle(self, cx);
             let notes = self
                 .notes
                 .iter()
                 .map(|(name, note)| format!("{name}: {note}"));
-            div().children(notes.collect::<Vec<_>>())
+            div()
+                .children(notes.collect::<Vec<_>>())
+                .child(Input::new("a", &self.field, "A note"))
         }
     }
 
@@ -311,17 +362,18 @@ mod tests {
             self.by
         }
         fn written(&self) -> BTreeMap<String, Vec<u8>> {
-            let notes = self.notes.iter();
-            notes
-                .map(|(name, note)| (name.clone(), note.clone().into_bytes()))
+            let mine = self.by.iter().flat_map(|_| &self.notes);
+            mine.map(|(name, note)| (name.clone(), note.clone().into_bytes()))
                 .collect()
         }
         fn take_up(&mut self, name: &str, words: Option<&[u8]>, _: &mut Context<Self>) {
+            self.field.reset("");
             self.notes.remove(name);
             let note = words.and_then(|words| String::from_utf8(words.to_vec()).ok());
             self.notes.extend(note.map(|note| (name.to_owned(), note)));
         }
         fn hand_over(&mut self, _: &mut Context<Self>) {
+            self.field.reset("");
             self.notes.clear();
         }
     }
@@ -425,6 +477,112 @@ mod tests {
         older.run_until_parked();
         assert_eq!(note(&pad, "b").as_deref(), Some("from before"));
         assert_eq!(stored(&older, ADA, "b").as_deref(), Some("from before"));
+    }
+
+    fn left_by_an_older_view() -> Vec<u8> {
+        let mut older = TestAppContext::new();
+        older.open_dressed::<Pad>(|pad| {
+            for name in ["a", "b"] {
+                pad.notes.insert(name.to_owned(), "from before".to_owned());
+            }
+        });
+        older.snapshot().unwrap()
+    }
+
+    fn written_since() -> TestAppContext {
+        let (mut cx, pad) = pane_beside(None);
+        for name in ["a", "b"] {
+            write(&mut cx, &pad, name, "written since");
+        }
+        cx
+    }
+
+    fn back_and_unanswered(
+        store: &TestAppContext,
+        snapshot: &[u8],
+    ) -> (TestAppContext, Entity<Pad>) {
+        let mut cx = TestAppContext::new();
+        cx.host().share_store(&store.host());
+        cx.host().never::<StoreList>();
+        let pad = cx.restore::<Pad>(snapshot).unwrap();
+        seat(&mut cx, &pad, Some(ADA));
+        (cx, pad)
+    }
+
+    fn answer(cx: &mut TestAppContext) {
+        let kept = ["a", "b"].map(|name| format!("{}{name}", under(ADA)));
+        cx.host().handle::<StoreList>(move |_| Ok(kept.to_vec()));
+        cx.host().answer_held::<StoreList>();
+        cx.run_until_parked();
+    }
+
+    #[test]
+    fn what_an_older_view_left_gives_way_to_the_store_s_and_stands_where_it_has_none() {
+        let (mut cx, pad) = pane_beside(None);
+        write(&mut cx, &pad, "a", "written since");
+
+        let mut older = TestAppContext::new();
+        older.host().share_store(&cx.host());
+        let pad = older.restore::<Pad>(&left_by_an_older_view()).unwrap();
+        seat(&mut older, &pad, Some(ADA));
+        assert_eq!(note(&pad, "a").as_deref(), Some("written since"));
+        assert_eq!(stored(&older, ADA, "a").as_deref(), Some("written since"));
+        assert_eq!(note(&pad, "b").as_deref(), Some("from before"));
+        assert_eq!(stored(&older, ADA, "b").as_deref(), Some("from before"));
+    }
+
+    #[test]
+    fn what_was_typed_before_the_store_answered_stands_and_what_was_only_shown_gives_way() {
+        let since = written_since();
+        let (mut slow, pad) = back_and_unanswered(&since, &left_by_an_older_view());
+        slow.simulate_input("a", "typed just now");
+        slow.run_until_parked();
+        answer(&mut slow);
+        assert_eq!(note(&pad, "a").as_deref(), Some("typed just now"));
+        assert_eq!(stored(&slow, ADA, "a").as_deref(), Some("typed just now"));
+        assert_eq!(note(&pad, "b").as_deref(), Some("written since"));
+    }
+
+    fn type_as_the_store_answers(cx: &mut TestAppContext, stored: &str, typed: &str) {
+        let stored = methods::encode(&stored.as_bytes().to_vec());
+        cx.host()
+            .handle::<StoreGet>(move |_| Ok(Some(stored.clone())));
+        cx.host().answer_held::<StoreGet>();
+        cx.simulate_input("a", typed);
+    }
+
+    #[test]
+    fn what_is_typed_in_the_tick_the_store_answers_stands() {
+        let (mut one, here) = pane_beside(None);
+        write(&mut one, &here, "a", "written since");
+        let mut two = TestAppContext::new();
+        two.host().share_store(&one.host());
+        two.host().never::<StoreGet>();
+        let there = two.open::<Pad>();
+        seat(&mut two, &there, Some(ADA));
+        type_as_the_store_answers(&mut two, "written since", "typed just now");
+        assert_eq!(note(&there, "a").as_deref(), Some("typed just now"));
+        assert_eq!(stored(&two, ADA, "a").as_deref(), Some("typed just now"));
+
+        two.host().never::<StoreGet>();
+        told(&mut two, ADA, "a");
+        type_as_the_store_answers(&mut two, "written beside it", "typed again");
+        assert_eq!(note(&there, "a").as_deref(), Some("typed again"));
+        assert_eq!(stored(&two, ADA, "a").as_deref(), Some("typed again"));
+    }
+
+    #[test]
+    fn a_pane_left_before_the_store_answered_still_knows_what_was_typed_in_it() {
+        let since = written_since();
+        let (mut slow, _) = back_and_unanswered(&since, &left_by_an_older_view());
+        slow.simulate_input("a", "typed just now");
+        slow.run_until_parked();
+        let snapshot = slow.snapshot().unwrap();
+
+        let (mut back, pad) = back_and_unanswered(&since, &snapshot);
+        answer(&mut back);
+        assert_eq!(note(&pad, "a").as_deref(), Some("typed just now"));
+        assert_eq!(note(&pad, "b").as_deref(), Some("written since"));
     }
 
     #[test]

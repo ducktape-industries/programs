@@ -185,6 +185,8 @@ pub(super) fn check_bounds(node: &Node, styles: &Styles, depth: usize, ctx: &str
             tokens,
             claims,
             marks,
+            drawn_tokens,
+            children,
             ..
         } => {
             assert!(id.validate_host().is_ok(), "{ctx}: invalid field identity");
@@ -198,8 +200,16 @@ pub(super) fn check_bounds(node: &Node, styles: &Styles, depth: usize, ctx: &str
                 Ok(()),
                 "{ctx}: sanitize kept an invalid mark"
             );
+            assert_eq!(
+                drawn_tokens.len(),
+                children.len(),
+                "{ctx}: sanitize kept a token id with no child"
+            );
+            for child in children {
+                check_bounds(child, styles, depth + 1, ctx);
+            }
         }
-        Node::Space | Node::Unknown { .. } => {}
+        Node::Space | Node::Unknown { .. } | Node::Sound { .. } => {}
         Node::Overlay { children, .. } => {
             assert!(children.len() <= 2, "{ctx}: overlay child count");
             for child in children {

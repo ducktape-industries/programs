@@ -5,7 +5,6 @@ use view::prelude::*;
 use view::{Div, Stateful};
 use view::{FontWeight, HighlightStyle};
 
-use super::parts::face;
 use crate::words;
 use crate::{Chat, Hits};
 use conversations_contract::MsgRow;
@@ -225,7 +224,6 @@ fn hit(
     let empty = conversations_contract::view::Names::empty();
     let names = chat.names.ready().unwrap_or(&empty);
     let author = names.author(&row.author);
-    let agent = crate::names::agent(names, &row.author);
     let (id, seq) = (crate::place::of(row), row.seq);
     let key = format!("chat-search-hit-{id}-{seq}");
     let open = cx.listener(move |chat, _: &ClickEvent, _window, cx| {
@@ -256,20 +254,14 @@ fn hit(
         .text_type(ladder.secondary)
         .text_color(theme.muted)
         .child(marked(&row.text, &chat.search.query, theme));
-    let picture = (row.author.account()).and_then(|account| chat.faces.of(account, cx));
+    let face = design::face(chat.faces.by(&row.author, cx), ladder.avatar, theme);
     design::row(key, ladder, theme)
         .min_h(ladder.row_tall)
         .role(Role::Button)
         .aria_label(format!("{author}: {}", row.text))
         .focusable()
         .on_click(open)
-        .child(design::lead(face(
-            &author,
-            agent,
-            picture,
-            ladder.avatar,
-            theme,
-        )))
+        .child(design::lead(face))
         .child(
             div()
                 .flex_1()

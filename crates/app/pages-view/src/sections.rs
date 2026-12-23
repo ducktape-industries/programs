@@ -85,6 +85,10 @@ impl Contents {
         }
     }
 
+    pub(crate) fn seen_of(&self, page: PageId) -> Option<Range<usize>> {
+        self.seen.clone().filter(|_| self.page == Some(page))
+    }
+
     pub(crate) fn open(&mut self) {
         self.floating = Floating::Open;
     }

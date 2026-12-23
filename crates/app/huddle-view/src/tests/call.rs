@@ -199,14 +199,23 @@ fn seated(me: u64, chain: MockHost, now: Rc<Cell<u64>>, touch: bool) -> Line {
             name: name.into(),
             kind: identity::Kind::User,
         };
+        let account = |number, name: &str| {
+            let card = identity::Card {
+                name: name.into(),
+                avatar: None,
+                bio: None,
+                updated_at: 0,
+            };
+            identity::Reply::Account(Some(identity::Account {
+                number,
+                card,
+                control: identity::Control::User { keys: Vec::new() },
+            }))
+        };
         Ok(match query {
-            identity::Query::Profile { number: ADA } => {
-                identity::Reply::Profile(Some(person(ADA, "ada")))
-            }
-            identity::Query::Profile { number: BO } => {
-                identity::Reply::Profile(Some(person(BO, "bo")))
-            }
-            identity::Query::Profile { .. } => identity::Reply::Profile(None),
+            identity::Query::Get { number: ADA } => account(ADA, "ada"),
+            identity::Query::Get { number: BO } => account(BO, "bo"),
+            identity::Query::Get { .. } => identity::Reply::Account(None),
             identity::Query::Profiles { .. } => identity::Reply::Profiles {
                 profiles: vec![person(ME, "me"), person(ADA, "ada"), person(BO, "bo")],
                 next: None,

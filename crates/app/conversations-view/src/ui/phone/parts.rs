@@ -1,6 +1,6 @@
 //! What the phone's chat screens share (Expo `src/chat/parts.tsx`, and the
 //! kit pieces the SDK does not draw yet: `Notice`, `Quiet`, a small
-//! `Button` with an icon): a person's face, the room's notice, a copy's
+//! `Button` with an icon): the room's notice, a copy's
 //! confirmation and the write-gate strip. Reads the open room's notice and gate; writes
 //! only what their actions do (dismiss the notice, unarchive).
 use view::Rems;
@@ -19,19 +19,6 @@ const NOTICE_ICON: Rems = design::rem(18.);
 const NOTICE_ACTION_HEIGHT: Rems = design::rem(30.);
 const SMALL_BUTTON: Rems = design::rem(36.);
 const SMALL_BUTTON_ICON: Rems = design::rem(16.);
-
-pub(super) fn face(
-    name: &str,
-    agent: bool,
-    picture: Option<std::sync::Arc<view::Image>>,
-    size: design::Face,
-    theme: &Theme,
-) -> Div {
-    match agent {
-        true => design::agent_avatar(name, picture, size, theme),
-        false => design::avatar_with(name, picture, size, theme),
-    }
-}
 
 pub(super) fn quiet(
     id: impl Into<ElementId>,

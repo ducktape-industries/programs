@@ -4,6 +4,7 @@
 use std::collections::BTreeSet;
 
 use harness_contract::BoundConversation;
+use view::AppContext;
 use view::labels::Standings;
 use view::prelude::*;
 use working_view::{Hold, Line, Names, Stands, Stood, Turns};
@@ -19,6 +20,17 @@ pub(crate) struct Linked {
     asked: Vec<String>,
     turns: Turns,
     now: Option<u64>,
+    moves: design::Moves<String, Drawn>,
+}
+
+/// A link's line as its card drew it, the same to its moves while the thing stands the same way.
+#[derive(Clone, Debug)]
+pub(crate) struct Drawn(pub(crate) Line);
+
+impl PartialEq for Drawn {
+    fn eq(&self, other: &Self) -> bool {
+        self.0.stands_as(&other.0)
+    }
 }
 
 impl Linked {
@@ -226,14 +238,15 @@ impl Conversation {
         Stood::of(owner, there.as_deref(), &self.linked.turns)
     }
 
-    fn line(&self, stood: &Stood) -> Line {
+    fn line(&self, stood: &Stood, cx: &mut impl AppContext) -> Line {
         let mut names = Names {
             account: &mut |account| {
                 crate::ui::answering::name(self, &chat_contract::Principal::Account(account))
             },
             place: &|channel| self.waited_place(channel),
         };
-        Line::of(stood, &mut names, self.linked.now)
+        let face = |agent| self.faces.of(agent, cx);
+        Line::of(stood, &mut names, face, self.linked.now)
     }
 
     pub(crate) fn waits_on(&self, link: &str, account: u64) -> bool {
@@ -241,8 +254,17 @@ impl Conversation {
             .is_some_and(|stood| stood.waits_on(account))
     }
 
-    pub(crate) fn linked_line(&self, link: &str) -> Option<Line> {
-        self.stood(link).map(|stood| self.line(&stood))
+    pub(crate) fn linked_line(&self, link: &str, cx: &mut impl AppContext) -> Option<Line> {
+        self.stood(link).map(|stood| self.line(&stood, cx))
+    }
+
+    pub(crate) fn linked_move(
+        &self,
+        link: &str,
+        cx: &mut Context<Self>,
+    ) -> Option<design::Moved<Drawn>> {
+        let line = self.linked_line(link, cx)?;
+        self.linked.moves.row(link.to_owned(), Drawn(line), cx)
     }
 
     fn waited_place(&self, channel: &str) -> Option<String> {
@@ -266,7 +288,7 @@ impl Conversation {
         }
     }
 
-    pub(crate) fn unfinished(&self, root: u64) -> Vec<Unfinished> {
+    pub(crate) fn unfinished(&self, root: u64, cx: &mut impl AppContext) -> Vec<Unfinished> {
         let thread = self.room.as_ref().and_then(|room| room.threads.get(&root));
         let written = thread.and_then(|thread| thread.links.written.ready());
         let links: BTreeSet<&String> = (written.into_iter())
@@ -288,7 +310,7 @@ impl Conversation {
         works.sort_by_key(|(waits_on_me, stood, _)| (!waits_on_me, std::cmp::Reverse(stood.since)));
         (works.into_iter())
             .map(|(_, stood, link)| Unfinished {
-                line: self.line(&stood),
+                line: self.line(&stood, cx),
                 link,
             })
             .collect()

@@ -9,6 +9,7 @@
 //! (Files) and its channel's rows; writes Merge, Close (asked twice), a
 //! reply (`post_reply`), the files ticked as read, and starts a review.
 use view::design::{Kind, Ladder, Nav};
+use view::faces::Wearer;
 use view::prelude::*;
 use view::{Div, FontWeight, Stateful};
 
@@ -80,6 +81,9 @@ pub(super) fn render(
         source_head.as_deref(),
         ladder,
         theme,
+    ))
+    .child(crate::ui::branch::branch_beside_its_target(
+        forge, change, cx, ladder, theme,
     ))
     .child(strip(forge, cx, ladder, theme))
     .children(parts::pending(
@@ -354,7 +358,7 @@ fn events(
     ladder: &Ladder,
     theme: &Theme,
 ) -> Vec<AnyElement> {
-    if forge.names.ready().is_none() {
+    if forge.names().is_none() {
         return Vec::new();
     }
     let Some(rows) = forge.conversation() else {
@@ -369,12 +373,12 @@ fn events(
                 ChangeEvent::Reply | ChangeEvent::Review(_) => return None,
             };
             let who = by.map(|by| forge.principal_name(by)).unwrap_or_default();
-            let picture = by.and_then(|by| forge.picture(by, cx));
+            let wearer = by.map_or_else(Wearer::unknown, |by| forge.faces.by(by, cx));
             let said = div().text_color(theme.muted).child(what).into_any_element();
             let line = TimelineLine {
                 key: format!("forge-event-{}", row.message_id),
                 name: who,
-                picture,
+                wearer,
                 agent: false,
                 meta: words::block(row.height),
             };
@@ -383,20 +387,20 @@ fn events(
         .collect()
 }
 
-/// A timeline line (`Line`): the avatar, the name medium (and Agent),
+/// A timeline line (`Line`): the face, the name medium (and Agent),
 /// a quiet meta beside it, what it says under the name; 16 in, 8 over and
-/// under, 12 between the avatar and the words.
+/// under, 12 between the face and the words.
 struct TimelineLine {
     key: String,
     name: String,
-    picture: crate::select::Picture,
+    wearer: Wearer,
     agent: bool,
     meta: String,
 }
 
 impl TimelineLine {
     fn draw(self, said: Vec<AnyElement>, ladder: &Ladder, theme: &Theme) -> AnyElement {
-        let face = parts::avatar(&self.name, self.picture, self.agent, ladder, theme);
+        let face = design::face(self.wearer, ladder.avatar, theme);
         let head = div()
             .flex()
             .items_center()
@@ -514,7 +518,7 @@ fn review_line(
     let line = TimelineLine {
         key: format!("forge-review-{}", review.id),
         name: forge.principal_name(&review.author),
-        picture: forge.picture(&review.author, cx),
+        wearer: forge.faces.by(&review.author, cx),
         agent: forge.is_agent(&review.author),
         meta: words::block(review.height),
     };
@@ -543,7 +547,7 @@ fn replies(
             .into_any_element(),
         ];
     }
-    let (Some(rows), Some(_)) = (forge.conversation(), forge.names.ready()) else {
+    let (Some(rows), Some(_)) = (forge.conversation(), forge.names()) else {
         return vec![
             parts::waiting(
                 id("forge-conversation-loading"),
@@ -591,7 +595,7 @@ fn reply_line(
     let line = TimelineLine {
         key: format!("forge-message-{}", row.message_id),
         name: forge.principal_name(&row.author),
-        picture: forge.picture(&row.author, cx),
+        wearer: forge.faces.by(&row.author, cx),
         agent: forge.is_agent(&row.author),
         meta,
     };
@@ -990,7 +994,7 @@ fn reviewers(
     }
 }
 
-/// A reviewer: the avatar at 24, the name, what they said as a badge.
+/// A reviewer: the face at 24, the name, what they said as a badge.
 fn person_row(
     forge: &Forge,
     who: &Principal,
@@ -1002,13 +1006,9 @@ fn person_row(
 ) -> AnyElement {
     let name = forge.principal_name(who);
     let key = format!("forge-details-{}-{word}", who.account().unwrap_or_default());
-    Row::titled(id(key.clone()), name.clone())
-        .lead(design::avatar_with(
-            &name,
-            forge.picture(who, cx),
-            ladder.avatar_inline,
-            theme,
-        ))
+    let wearer = forge.faces.by(who, cx);
+    Row::titled(id(key.clone()), name)
+        .lead(design::face(wearer, ladder.avatar_inline, theme))
         .tail(parts::badge(
             id(format!("{key}-badge")),
             word.to_owned(),

@@ -23,6 +23,8 @@ schema = ["borsh/unstable__schema", "error/schema", "describe/schema"]
 scenario = ["dep:serde_json"]
 
 [dependencies]
+# the language a reader is spoken to in, the rule a program's web pages pick by too
+locale = { path = "../../lib/locale" }
 wasmparser = { version = "0.251", optional = true }
 serde_json = { workspace = true, optional = true }
 serde.workspace = true

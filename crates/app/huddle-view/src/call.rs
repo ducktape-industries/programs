@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use huddle_contract::Lent;
 use huddle_contract::words::Fragment;
 use huddle_contract::{Listed, Op, Place, Standing};
-use identity_contract::{Contract as Identity, Kind as Account, Profile};
+use identity_contract::{Kind as Account, Profile};
 use view::live::{Received, subscribe};
 use view::methods::{
     ChainStatus, ClipboardWrite, LinkPane, LiveAnnounce, LiveStart, LiveSubscribe, LiveTrack,
@@ -872,26 +872,23 @@ impl Huddle {
 
     /// What identity calls `account`, or its number until it answers.
     pub(crate) fn name(&self, account: u64) -> String {
-        self.names
-            .get(&account)
-            .cloned()
-            .unwrap_or_else(|| words::account(account))
+        (self.faces.name(account)).map_or_else(|| words::account(account), ToString::to_string)
     }
 
-    /// Asks identity for each of `accounts` not named yet.
+    /// Asks identity, once, who each of `accounts` is.
     pub(crate) fn ask_names(&mut self, accounts: Vec<u64>, cx: &mut Context<Self>) {
         for account in accounts {
-            if self.names.contains_key(&account) {
+            if !self.asked.insert(account) {
                 continue;
             }
-            // asked once: the number stands in until the answer lands
-            self.names.insert(account, words::account(account));
-            let profile = cx
-                .host()
-                .ask::<Query<Identity>>(::identity_contract::Query::Profile { number: account });
-            cx.land(profile, move |view, profile, cx| {
-                if let Ok(::identity_contract::Reply::Profile(Some(profile))) = profile {
-                    view.names.insert(account, profile.name);
+            let host = cx.host();
+            let read = async move {
+                host.query(::identity_contract::ask::Get { number: account })
+                    .await
+            };
+            cx.land(read, |view, account, cx| {
+                if let Ok(Some(account)) = account {
+                    view.faces.meet(&account);
                     cx.notify();
                 }
             })
@@ -1238,13 +1235,7 @@ impl Huddle {
             .iter()
             .flat_map(|fragment| fragment.who.iter().copied())
             .collect();
-        let unnamed: Vec<u64> = speakers
-            .into_iter()
-            .filter(|account| !self.names.contains_key(account))
-            .collect();
-        if !unnamed.is_empty() {
-            self.ask_names(unnamed, cx);
-        }
+        self.ask_names(speakers.into_iter().collect(), cx);
         cx.notify();
     }
 

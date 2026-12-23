@@ -62,7 +62,12 @@ fn role(name: &str, role: Type) -> Vec<(String, String)> {
 }
 
 fn face(name: &str, face: Face) -> Vec<(String, String)> {
-    let Face { side, text, weight } = face;
+    let Face {
+        side,
+        text,
+        weight,
+        corner: _,
+    } = face;
     let mut vars = vec![(format!("{name}-side"), length(side))];
     vars.extend(role(name, text));
     vars.push((

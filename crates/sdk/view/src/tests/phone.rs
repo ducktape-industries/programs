@@ -3,6 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::design::{self, FLOATED_CONTROLS, Nav, Pages};
+use crate::faces::{Picture, Wearer};
 use crate::prelude::*;
 use crate::testing::{self, TestAppContext};
 use crate::{BackEvent, Div, Stateful, View, wire};
@@ -22,6 +23,15 @@ impl Default for Phone {
         }
     }
 }
+impl Phone {
+    fn reader(&self) -> Wearer {
+        Wearer::new(
+            identity_contract::Being::Person,
+            self.reader.clone(),
+            Picture::Unset,
+        )
+    }
+}
 impl View for Phone {
     const NAME: &'static str = "Phone";
     const CAPABILITIES: &'static [wire::methods::Capability] = &[wire::methods::Capability::Host];
@@ -36,7 +46,7 @@ impl Render for Phone {
             cx.notify();
         };
         let nav = match depth {
-            0 => Nav::root(self.reader.clone()),
+            0 => Nav::root(self.reader()),
             depth => Nav::back(
                 depth,
                 cx.listener(move |view, _: &ClickEvent, _, cx| pop(view, cx)),
@@ -313,7 +323,11 @@ fn a_first_page_leads_with_the_readers_account() {
         cx.styles()[avatar].size.width,
         Some(design::rem(32.).into())
     );
-    assert!(cx.has_text("M"));
+    let worn = |cx: &TestAppContext| {
+        let face = &cx.node("rooms-account").children()[0];
+        matches!(face.children(), [wire::Node::Svg { .. }])
+    };
+    assert!(worn(&cx), "the pattern of their name");
     cx.simulate_click("Account");
     assert_eq!(cx.host().requests::<HostShow>(), [Place::Account]);
     cx.update(&phone, |phone, _, cx| {
@@ -321,7 +335,7 @@ fn a_first_page_leads_with_the_readers_account() {
         cx.notify();
     });
     cx.run_until_parked();
-    assert!(cx.has_text("•"));
+    assert!(!worn(&cx), "the plain ground while they are read");
     cx.simulate_click("Open");
     assert!(cx.find("rooms-account").is_none(), "none after Back");
 }

@@ -1,16 +1,6 @@
-//! The camera and microphone pieces: a camera's picture and a microphone's
-//! level, captured and drawn by the host ([`wire::Node::Camera`],
-//! [`wire::Node::Microphone`]), for a view that declares
-//! [`Capability::Camera`](crate::methods::Capability::Camera) or
-//! [`Capability::Microphone`](crate::methods::Capability::Microphone); and a
-//! call's: the same pieces publishing into a live track
-//! ([`Camera::publish`], [`Microphone::publish`]), and the other people's
-//! tracks played back ([`remote_video`], [`remote_audio`]), for a view that
-//! also declares [`Capability::Live`](crate::methods::Capability::Live).
-//! The view never sees a picture, a sound or a level: it places the pieces,
-//! steers them, and hears how their devices and tracks are
-//! ([`MediaState`]). What a track carries is the host's: it encodes, sends,
-//! receives, decodes, draws and plays.
+//! The pieces the host draws or plays from a device, a file or another person's track: a view places
+//! and steers them and hears how they are ([`MediaState`]). Of what the microphone hears, only a
+//! take the view keeps ([`MicHandle::take`]) ever reaches it.
 use crate::element::wire_id;
 use crate::interactivity::EventListener;
 use crate::methods::LiveTrack;
@@ -21,7 +11,14 @@ use gpui::{ObjectFit, StyleRefinement, Styled};
 /// What a piece tells its view: whether its device is live, refused, busy
 /// or gone, the device's name, a microphone's recording, whether the person
 /// is speaking, and where its live track stands.
-pub use wire::{MediaState, MediaStatus, Playback, TrackState, VideoFile};
+pub use wire::{MediaState, MediaStatus, Playback, Taken, TrackState, VideoFile};
+
+/// The loudest of a take since the level told before, 0 to 1, and how long the take is by now.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Level {
+    pub loudest: f32,
+    pub at_ms: u64,
+}
 
 /// A camera's picture the host draws in this element's box: the whole
 /// picture, centred, or as [`Camera::object_fit`] says; flipped left
@@ -117,8 +114,13 @@ impl Camera {
 
 /// What a view asks of a [`microphone`] piece, kept until the frame that
 /// carries it: give it to the piece with [`Microphone::track`], call
-/// [`record`](Self::record) or [`stop`](Self::stop), and notify. Each
-/// reaches the host once.
+/// [`record`](Self::record), [`take`](Self::take), [`keep`](Self::keep) or
+/// [`stop`](Self::stop), and notify. Each reaches the host once. A take is
+/// a voice the view keeps: it starts only in the frame a person's press or
+/// key brought, needs [`Capability::Recording`](crate::methods::Capability::Recording)
+/// and a host whose [`Hosted::records_takes`](crate::methods::Hosted::records_takes),
+/// and `keep` ends it: [`MediaState::taken`] hands over a file the view holds
+/// as one the person picked, to a piece still placed. `stop` throws it away.
 #[derive(Clone, Default)]
 pub struct MicHandle(std::rc::Rc<std::cell::RefCell<Revised<wire::MicCommand>>>);
 
@@ -140,6 +142,14 @@ impl MicHandle {
     pub fn stop(&self) {
         self.push(wire::MicCommand::Stop);
     }
+
+    pub fn take(&self) {
+        self.push(wire::MicCommand::Take);
+    }
+
+    pub fn keep(&self) {
+        self.push(wire::MicCommand::Keep);
+    }
 }
 
 /// A microphone's level the host draws as a meter in this element's box:
@@ -148,7 +158,10 @@ impl MicHandle {
 /// microphone opens and is released as a [`camera`]'s camera is: a view
 /// mutes by not placing the piece. Only a view whose manifest declares
 /// [`Capability::Microphone`](crate::methods::Capability::Microphone) may
-/// place one.
+/// place one. `on_level` hears how loud a take is and how long it is by
+/// then ([`Level`]), ten times a second at most and only while one goes on:
+/// what a view draws of a voice, and keeps beside its file, so no reader
+/// decodes the sound to draw it.
 ///
 /// ```
 /// # use view::prelude::*;
@@ -165,6 +178,7 @@ pub struct Microphone {
     publish: Option<LiveTrack>,
     muted: bool,
     on_state: Option<EventListener<MediaState>>,
+    on_level: Option<EventListener<Level>>,
     style: Box<StyleRefinement>,
 }
 
@@ -178,6 +192,7 @@ pub fn microphone(id: impl Into<ElementId>) -> Microphone {
         publish: None,
         muted: false,
         on_state: None,
+        on_level: None,
         style: Box::default(),
     }
 }
@@ -240,6 +255,11 @@ impl Microphone {
     /// placing it.
     pub fn muted(mut self, muted: bool) -> Self {
         self.muted = muted;
+        self
+    }
+
+    pub fn on_level(mut self, listener: impl Fn(&Level, &mut Window, &mut App) + 'static) -> Self {
+        self.on_level = Some(Box::new(listener));
         self
     }
 
@@ -516,6 +536,71 @@ impl Styled for Video {
 
 impl gpui::prelude::FluentBuilder for Video {}
 
+/// A sound file the host fetches and plays on the app's speaker while this element is placed, held
+/// where it is while paused. It draws nothing and takes no room, so it goes at a view's root and not
+/// in a list's row, which a scroll takes away with its sound. Placed again, or with another file, it
+/// plays from the start. Needs [`Capability::Sound`](crate::methods::Capability::Sound) and a host
+/// that lists the node ([`Hosted::draws`](crate::methods::Hosted::draws)). `on_state`
+/// hears it `Live` once it sounds or stands held, `Gone` once it has played to its end, `Failed`
+/// with why, and how far it is ([`MediaState::at_ms`]) as it begins, at each second, as it is held
+/// and at the end.
+pub struct Sound {
+    id: ElementId,
+    file: wire::VideoFile,
+    paused: bool,
+    on_state: Option<EventListener<MediaState>>,
+}
+
+pub fn sound(id: impl Into<ElementId>, file: wire::VideoFile) -> Sound {
+    Sound {
+        id: id.into(),
+        file,
+        paused: false,
+        on_state: None,
+    }
+}
+
+impl Sound {
+    pub fn paused(mut self, paused: bool) -> Self {
+        self.paused = paused;
+        self
+    }
+
+    pub fn on_state(
+        mut self,
+        listener: impl Fn(&MediaState, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_state = Some(Box::new(listener));
+        self
+    }
+}
+
+impl Element for Sound {
+    fn id(&self) -> Option<ElementId> {
+        Some(self.id.clone())
+    }
+
+    fn lower(self: Box<Self>, lowering: &mut Lowering<'_>) -> wire::Node {
+        wire::Node::Sound {
+            id: wire_id(self.id),
+            file: self.file,
+            paused: self.paused,
+            on_state: self
+                .on_state
+                .map(|listener| lowering.route(crate::slots::Kind::MediaState, listener)),
+        }
+    }
+}
+
+impl IntoElement for Sound {
+    type Element = Self;
+    fn into_element(self) -> Self {
+        self
+    }
+}
+
+impl gpui::prelude::FluentBuilder for Sound {}
+
 impl Element for Camera {
     fn id(&self) -> Option<ElementId> {
         Some(self.id.clone())
@@ -599,6 +684,9 @@ impl Element for Microphone {
                 .map(|listener| lowering.route(crate::slots::Kind::MediaState, listener)),
             publish: self.publish,
             muted: self.muted,
+            on_level: self
+                .on_level
+                .map(|listener| lowering.route(crate::slots::Kind::Level, listener)),
         }
     }
 }
@@ -694,10 +782,13 @@ impl crate::testing::TestAppContext {
                     } | wire::Node::Video {
                         on_state: Some(_),
                         ..
+                    } | wire::Node::Sound {
+                        on_state: Some(_),
+                        ..
                     }
                 )
             ),
-            "{id:?} is no camera, microphone, screen, video or remote piece with a state route"
+            "{id:?} is no camera, microphone, screen, video, sound or remote piece with a state route"
         );
         let path = crate::testing::authored_path(&chain);
         self.host().media(&path, |held| {
@@ -708,6 +799,23 @@ impl crate::testing::TestAppContext {
             *held = MediaState { track, ..state };
         });
         self.run_until_parked();
+    }
+
+    pub fn simulate_level(&mut self, key: &str, loudest: f32, at_ms: u64) {
+        let wire::Node::Microphone {
+            on_level: Some(handler),
+            ..
+        } = self.node(key)
+        else {
+            panic!("{key:?} is no microphone piece that hears its level");
+        };
+        let handler = *handler;
+        let level = loudest;
+        self.simulate_event(wire::Event::Level {
+            handler,
+            level,
+            at_ms,
+        });
     }
 }
 
@@ -1050,5 +1158,156 @@ mod tests {
     #[should_panic(expected = "undeclared_capability")]
     fn a_remote_piece_without_live_fails_the_test() {
         TestAppContext::new().open::<NoLive>();
+    }
+
+    #[derive(Default, serde::Deserialize, serde::Serialize)]
+    struct Recorder {
+        #[serde(skip)]
+        mic: MicHandle,
+        #[serde(skip)]
+        levels: Vec<Level>,
+        #[serde(skip)]
+        taken: Option<Taken>,
+        held: bool,
+        heard_ms: Vec<u64>,
+    }
+
+    impl View for Recorder {
+        const NAME: &'static str = "Recorder";
+        const CAPABILITIES: &'static [Capability] = &[
+            Capability::Microphone,
+            Capability::Recording,
+            Capability::Sound,
+        ];
+        fn new(_: &mut Window, _: &mut Context<Self>) -> Self {
+            Self::default()
+        }
+    }
+
+    impl Render for Recorder {
+        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            let level =
+                cx.listener(|view: &mut Self, level: &Level, _, _| view.levels.push(*level));
+            let state = cx.listener(|view: &mut Self, state: &MediaState, _, _| {
+                view.taken = state.taken.clone();
+            });
+            let played = cx.listener(|view: &mut Self, state: &MediaState, _, cx| {
+                view.heard_ms.push(state.at_ms);
+                cx.notify();
+            });
+            let file = wire::VideoFile {
+                name: "voice.ogg".into(),
+                blobs: vec![[7; 32]],
+                lengths: vec![9],
+            };
+            div()
+                .child(
+                    microphone("mic")
+                        .track(&self.mic)
+                        .on_level(level)
+                        .on_state(state),
+                )
+                .child(sound("sound", file).paused(self.held).on_state(played))
+        }
+    }
+
+    #[test]
+    fn a_take_is_asked_once_tells_its_level_and_is_handed_over() {
+        let mut cx = TestAppContext::new();
+        let view = cx.open::<Recorder>();
+        let asked = |cx: &TestAppContext| match cx.node("mic") {
+            wire::Node::Microphone { commands, .. } => commands.clone(),
+            other => panic!("no microphone: {other:?}"),
+        };
+        cx.update(&view, |view, _, cx| {
+            view.mic.take();
+            cx.notify();
+        });
+        cx.run_until_parked();
+        assert_eq!(asked(&cx), [wire::MicCommand::Take]);
+        cx.simulate_level("mic", 0.25, 100);
+        cx.simulate_level("mic", 0.75, 400);
+        cx.update(&view, |view, _, cx| {
+            view.mic.keep();
+            cx.notify();
+        });
+        cx.run_until_parked();
+        assert_eq!(asked(&cx), [wire::MicCommand::Keep]);
+        let taken = Taken {
+            file: crate::methods::Picked {
+                name: "recording.ogg".into(),
+                size: 4_096,
+                file: 1,
+            },
+            ms: 200,
+        };
+        cx.simulate_media_state(
+            "mic",
+            MediaState {
+                status: MediaStatus::Live,
+                taken: Some(taken.clone()),
+                ..Default::default()
+            },
+        );
+        cx.update(&view, |view, _, _| {
+            let told = [(0.25, 100), (0.75, 400)];
+            assert_eq!(
+                view.levels,
+                told.map(|(loudest, at_ms)| Level { loudest, at_ms })
+            );
+            assert_eq!(view.taken.as_ref(), Some(&taken));
+        });
+    }
+
+    #[test]
+    fn a_placed_sound_carries_its_file_is_held_and_says_where_it_is() {
+        let mut cx = TestAppContext::new();
+        let view = cx.open::<Recorder>();
+        cx.update(&view, |view, _, cx| {
+            view.held = true;
+            cx.notify();
+        });
+        cx.run_until_parked();
+        let wire::Node::Sound {
+            file, paused: true, ..
+        } = cx.node("sound")
+        else {
+            panic!("no held sound: {:?}", cx.root());
+        };
+        assert_eq!((file.name.as_str(), file.blobs.len()), ("voice.ogg", 1));
+        for at_ms in [0, 1_000] {
+            cx.simulate_media_state(
+                "sound",
+                MediaState {
+                    status: MediaStatus::Live,
+                    at_ms,
+                    ..Default::default()
+                },
+            );
+        }
+        cx.update(&view, |view, _, _| assert_eq!(view.heard_ms, [0, 1_000]));
+    }
+
+    #[derive(Default, serde::Deserialize, serde::Serialize)]
+    struct NoRecording;
+
+    impl View for NoRecording {
+        const NAME: &'static str = "NoRecording";
+        const CAPABILITIES: &'static [Capability] = &[Capability::Microphone];
+        fn new(_: &mut Window, _: &mut Context<Self>) -> Self {
+            Self
+        }
+    }
+
+    impl Render for NoRecording {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div().child(microphone("mic").on_level(|_, _, _| {}))
+        }
+    }
+
+    #[test]
+    #[should_panic(expected = "undeclared_capability")]
+    fn a_take_the_manifest_leaves_out_fails_the_test() {
+        TestAppContext::new().open::<NoRecording>();
     }
 }

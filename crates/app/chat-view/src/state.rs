@@ -4,45 +4,12 @@ use chat_contract::MemberRow;
 use conversations_contract::MsgRow;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
-use std::rc::Rc;
 use view::prelude::*;
 
 use conversations_contract::view::Names;
 use view::Standing;
 use view::design::{Pages, SidePane};
-
-// Each account's picture by its card's blob (identity's), and the pictures
-// read so far: a face asks `of` for the one it draws.
-#[derive(Clone, Default)]
-pub(crate) struct Faces {
-    pub(crate) avatars: Rc<BTreeMap<u64, abi::BlobId>>,
-    pub(crate) pictures: Option<Entity<view::pictures::Pictures>>,
-}
-
-impl Faces {
-    // Account `account`'s picture, once read; its first ask reads it.
-    pub(crate) fn of(
-        &self,
-        account: u64,
-        cx: &mut impl view::AppContext,
-    ) -> Option<std::sync::Arc<view::Image>> {
-        let blob = self.avatars.get(&account)?;
-        let pictures = self.pictures.as_ref()?;
-        pictures.update(cx, |pictures, cx| pictures.get(blob, cx))
-    }
-
-    // What a kept row's face reads: the account's blob, and whether its
-    // picture is read yet; a row whose deps hold it draws again when either
-    // moves.
-    pub(crate) fn dep(
-        &self,
-        account: u64,
-        cx: &mut impl view::AppContext,
-    ) -> (Option<abi::BlobId>, bool) {
-        let blob = self.avatars.get(&account).cloned();
-        (blob, self.of(account, cx).is_some())
-    }
-}
+use view::faces::Faces;
 
 #[derive(Serialize, Deserialize, Default)]
 pub struct Chat {

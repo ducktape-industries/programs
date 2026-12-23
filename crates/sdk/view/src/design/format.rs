@@ -38,14 +38,8 @@ pub fn local(millis: u64) -> u64 {
     millis.saturating_add_signed(shift)
 }
 
-/// A time in milliseconds as the reader's date: `24 Sep 2026, 05:12:07`.
-pub fn date(millis: u64) -> String {
-    const MONTHS: [&str; 12] = [
-        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
-    ];
-    let seconds = local(millis) / 1000;
-    let (days, of_day) = (seconds / 86_400, seconds % 86_400);
-    let z = days as i64 + 719_468;
+fn year_month_day(days_since_1970: u64) -> (i64, i64, i64) {
+    let z = days_since_1970 as i64 + 719_468;
     let era = z.div_euclid(146_097);
     let doe = z - era * 146_097;
     let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
@@ -54,6 +48,24 @@ pub fn date(millis: u64) -> String {
     let day = doy - (153 * mp + 2) / 5 + 1;
     let month = if mp < 10 { mp + 3 } else { mp - 9 };
     let year = yoe + era * 400 + i64::from(month <= 2);
+    (year, month, day)
+}
+
+pub fn first_day_of_its_year(days_since_1970: u64) -> u64 {
+    let (year, ..) = year_month_day(days_since_1970);
+    let leaps = |year: i64| year / 4 - year / 100 + year / 400;
+    let days = 365 * (year - 1970) + leaps(year - 1) - leaps(1969);
+    days as u64
+}
+
+/// A time in milliseconds as the reader's date: `24 Sep 2026, 05:12:07`.
+pub fn date(millis: u64) -> String {
+    const MONTHS: [&str; 12] = [
+        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+    ];
+    let seconds = local(millis) / 1000;
+    let (days, of_day) = (seconds / 86_400, seconds % 86_400);
+    let (year, month, day) = year_month_day(days);
     format!(
         "{day} {} {year}, {:02}:{:02}:{:02}",
         MONTHS[(month - 1) as usize],
@@ -129,6 +141,22 @@ mod tests {
         assert_eq!(clock(at), "3:42 PM");
         assert_eq!(clock(0), "12:00 AM");
         assert_eq!(clock(12 * 3_600_000 + 5 * 60_000), "12:05 PM");
+    }
+
+    #[test]
+    fn a_year_begins_on_its_first_of_january() {
+        const DAY: u64 = 86_400_000;
+        for (day, first) in [
+            (0, "1 Jan 1970"),
+            (364, "1 Jan 1970"),
+            (365, "1 Jan 1971"),
+            (11_016, "1 Jan 2000"),
+            (11_322, "1 Jan 2000"),
+            (11_323, "1 Jan 2001"),
+            (20_720, "1 Jan 2026"),
+        ] {
+            assert_eq!(super::day(first_day_of_its_year(day) * DAY), first, "{day}");
+        }
     }
 
     #[test]

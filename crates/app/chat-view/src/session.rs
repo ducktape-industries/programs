@@ -2,6 +2,7 @@
 //! account it holds), and what that lets them do in the open room.
 use chat_contract::{Kind, Principal, Standing};
 use conversations_contract::view::Names;
+use view::faces::Wearer;
 use view::methods::KeyState;
 use view::prelude::*;
 
@@ -116,6 +117,7 @@ impl Chat {
             if chat.names.ready().is_some() {
                 return;
             }
+            chat.faces.list(&accounts);
             chat.names = Loadable::Ready(Names::from_accounts(accounts));
             cx.notify();
             chat.settle(crate::settle::Moved::NAMES, cx);
@@ -152,13 +154,9 @@ impl Chat {
         let Some(roster) = self.roster.ready() else {
             return;
         };
-        let avatars: std::collections::BTreeMap<u64, abi::BlobId> = (roster.accounts.iter())
-            .filter_map(|account| Some((account.number, account.card.avatar?)))
-            .collect();
         let names =
             Names::from_accounts(roster.accounts.iter().cloned()).with_links(&roster.linked);
-        if *self.faces.avatars != avatars {
-            self.faces.avatars = std::rc::Rc::new(avatars);
+        if self.faces.list(&roster.accounts) {
             cx.notify();
         }
         if self.names.ready() != Some(&names) {
@@ -169,14 +167,19 @@ impl Chat {
         }
     }
 
-    // The open direct room's other person's picture, once read.
-    pub(crate) fn dm_peer_picture(
-        &self,
-        cx: &mut Context<Self>,
-    ) -> Option<std::sync::Arc<view::Image>> {
-        let room = self.room.as_ref()?;
-        let peer = crate::names::dm_peer_of(self.my_account()?, &room.id)?;
-        self.faces.of(peer, cx)
+    // The open direct room's other person's face.
+    pub(crate) fn dm_peer_face(&self, cx: &mut Context<Self>) -> Wearer {
+        let peer = || {
+            let names = self.names.ready()?;
+            crate::names::direct_peer_of(names, self.my_account()?, &self.room.as_ref()?.id)
+        };
+        peer().map_or_else(Wearer::unknown, |peer| self.faces.by(&peer, cx))
+    }
+
+    // The reader's own face, on the phone's first page.
+    pub(crate) fn reader_face(&self, cx: &mut Context<Self>) -> Wearer {
+        self.my_account()
+            .map_or_else(Wearer::unknown, |me| self.faces.of(me, cx))
     }
 
     fn read_choices(&mut self, cx: &mut Context<Self>) {

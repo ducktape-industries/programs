@@ -46,7 +46,11 @@ pub(super) fn screen(
                 .px(design::space::BLOCK)
                 .role(Role::Alert)
                 .aria_live(view::accesskit::Live::Assertive)
-                .child(design::avatar(&caller, FACE, theme))
+                .child(design::face(
+                    view.faces.of(ring.call.caller, cx),
+                    FACE,
+                    theme,
+                ))
                 .child(
                     div()
                         .text_type(ladder.title)

@@ -24,6 +24,12 @@ pub(crate) struct Conversation {
     pub(crate) rows: Vec<conversations_contract::MsgRow>,
 }
 
+#[derive(Debug, PartialEq)]
+pub(crate) struct Roster {
+    pub(crate) accounts: Vec<identity_contract::Account>,
+    pub(crate) names: conversations_contract::view::Names,
+}
+
 #[derive(Default, Serialize, Deserialize)]
 pub struct Forge {
     pub(crate) nav: Nav,
@@ -66,11 +72,9 @@ pub struct Forge {
     #[serde(skip)]
     pub(crate) logs: BTreeMap<Query, Paged<CommitInfo, Forge>>,
     #[serde(skip)]
-    pub(crate) names: Reread<conversations_contract::view::Names>,
+    pub(crate) roster: Reread<Roster>,
     #[serde(skip)]
-    pub(crate) avatars: Reread<BTreeMap<u64, abi::BlobId>>,
-    #[serde(skip)]
-    pub(crate) pictures: Option<Entity<view::pictures::Pictures>>,
+    pub(crate) faces: view::faces::Faces,
     #[serde(skip)]
     pub(crate) writers: BTreeMap<String, Reread<Option<identity_contract::Ownership>>>,
     #[serde(skip)]
@@ -82,6 +86,10 @@ pub struct Forge {
     pub(crate) diff_scroll: UniformListScrollHandle,
     #[serde(skip)]
     pub(crate) log_scroll: UniformListScrollHandle,
+    #[serde(skip)]
+    pub(crate) opening: design::Opening<Query>,
+    #[serde(skip)]
+    pub(crate) merges: design::Moves<String, forge_contract::ChangeState>,
     #[serde(skip)]
     pub(crate) tree_scroll: UniformListScrollHandle,
     #[serde(skip)]

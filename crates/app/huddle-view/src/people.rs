@@ -216,6 +216,7 @@ pub(crate) fn tile(
         .is_some_and(|call| call.cameras.contains(&who));
     let speaking = person.is_some_and(|person| person.voice.speaking);
     let name = view.name(who);
+    let wearer = view.faces.of(who, cx);
     let picture = view.call.as_ref().filter(|_| camera).map(|call| LiveTrack {
         room: call.id.clone(),
         name: huddle_contract::camera_track(who),
@@ -248,7 +249,7 @@ pub(crate) fn tile(
                     .flex()
                     .items_center()
                     .justify_center()
-                    .child(design::avatar(&name, px(face), theme)),
+                    .child(design::face(wearer, px(face), theme)),
             ),
         })
         .when(speaking, |tile| tile.child(ring(theme)))

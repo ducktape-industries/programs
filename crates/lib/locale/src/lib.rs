@@ -1,5 +1,5 @@
-//! The language a reader is spoken to in: the reader's languages, most wanted first (`Event::Locale`),
-//! matched against the ones a speaker is written in, decided here once for every view and host.
+//! The language a reader is spoken to in: theirs, most wanted first, matched against the ones a
+//! speaker is written in, decided here once for every view, host and web page a program serves.
 
 pub fn pick<'a>(wanted: &[String], written_in: &'a str, offered: &[&'a str]) -> &'a str {
     let languages = || std::iter::once(written_in).chain(offered.iter().copied());

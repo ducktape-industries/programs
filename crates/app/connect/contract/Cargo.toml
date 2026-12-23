@@ -5,5 +5,9 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+abi = { workspace = true }
+# the registration a product's client id carries
+base64 = { workspace = true }
 borsh = { workspace = true }
 program = { path = "../../../sdk/program" }
+store = { path = "../../../sdk/store" }

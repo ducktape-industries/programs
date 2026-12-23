@@ -4,7 +4,7 @@ pub mod game;
 pub mod practice;
 pub mod relays;
 
-use abi::session::Declared;
+use abi::session::{Declared, Failure};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
 pub const PROGRAM: &str = "ducktape-industries/arena";
@@ -38,6 +38,11 @@ pub enum Query {
     )]
     #[ask(Reply::Court(Court))]
     Court,
+    #[tool_query(
+        description = "What the lobby shows: where the court stands, as Court says it, and the reason no node leads it when one tried and could not, else null. Opening a failed court again has the nodes try once more."
+    )]
+    #[ask(Reply::Lobby(Lobby))]
+    Lobby,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -48,9 +53,16 @@ pub enum Court {
     Ready,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Lobby {
+    pub court: Court,
+    pub failure: Option<Failure>,
+}
+
 #[derive(Debug, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub enum Reply {
     Court(Court),
+    Lobby(Lobby),
 }
 
 pub struct Contract;

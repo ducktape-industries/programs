@@ -66,11 +66,11 @@ pub(super) fn screen(
         false => page,
     };
     let page = page.trailing(info(chat, cx, theme, ladder));
-    let picture = chat.dm_peer_picture(cx);
+    let peer = chat.dm_peer_face(cx);
     let page = match chat.dm_peer() {
-        Some((peer, agent)) => page.leading(
-            parts::face(&peer, agent, picture, ladder.avatar_inline, theme).id("chat-room-avatar"),
-        ),
+        Some(_) => {
+            page.leading(design::face(peer, ladder.avatar_inline, theme).id("chat-room-avatar"))
+        }
         None => match caption(chat, room) {
             Some(caption) => page.caption(caption),
             None => page,

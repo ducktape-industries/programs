@@ -11,7 +11,7 @@ pub use program::view::{MANIFEST_SECTION, NOTIFIER_MANIFEST_SECTION};
 /// [`Manifest::parse`] reads, listed in `tests/golden/schema.txt` so a
 /// line added or moved shows there like any other shape. `targets`, `hosts`, `stills` and `acts`
 /// are places nothing is written in or read from any more: views built earlier wrote there.
-pub const LINES: [&str; 21] = [
+pub const LINES: [&str; 22] = [
     "ducktape.view.manifest",
     "name",
     "description",
@@ -33,6 +33,7 @@ pub const LINES: [&str; 21] = [
     "takes",
     "acts",
     "doorless",
+    "places",
 ];
 
 /// Crosses the wire as `blob.manifest`'s answer, so its shape is in
@@ -61,10 +62,11 @@ pub struct Manifest {
     pub width: Option<u32>,
 }
 
-/// The colour a view asks its tile in, where the app lists it (a phone's
-/// Home): a name from this closed set, never a value. The host owns what
-/// each name looks like, in the light and in the dark, so a view picks a
-/// meaning and every view's tile stays legible beside the others. `None`
+/// The colour a view asks its tile in, where a list of programs shows it: a
+/// name from this closed set, never a value. The design crate owns what each
+/// name looks like, in the light and in the dark (`design::tile`), and the app
+/// and every view draw it from there, so a view picks a meaning and its tile
+/// stays legible beside the others. `None`
 /// is the neutral tile, and what a host reads for a tint it cannot name
 /// ([`Manifest::parse`]).
 #[derive(
@@ -165,6 +167,49 @@ pub fn order(text: &str) -> Option<u32> {
 
 pub fn doorless(text: &str) -> bool {
     text.split('\n').nth(20) == Some("1")
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Place {
+    pub route: String,
+    pub icon: String,
+    pub name: String,
+}
+
+pub fn places(text: &str) -> Vec<Place> {
+    let listed = text
+        .split('\n')
+        .nth(21)
+        .and_then(comma_terminated_items)
+        .unwrap_or_default();
+    let read: Option<Vec<Place>> = (listed.iter())
+        .map(|place| {
+            let (route, rest) = place.split_once(' ')?;
+            let (icon, name) = rest.split_once(' ')?;
+            is_place(route, icon, name).then(|| Place {
+                route: route.to_owned(),
+                icon: icon.to_owned(),
+                name: name.to_owned(),
+            })
+        })
+        .collect();
+    read.unwrap_or_default()
+}
+
+pub const fn is_place(route: &str, icon: &str, name: &str) -> bool {
+    is_place_word(route) && is_place_word(icon) && is_icon(icon) && is_creates_label(name)
+}
+
+const fn is_place_word(word: &str) -> bool {
+    let bytes = word.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        if matches!(bytes[i], b',' | b' ') {
+            return false;
+        }
+        i += 1;
+    }
+    !bytes.is_empty() && !has_control(word)
 }
 
 pub fn creates(text: &str) -> Vec<String> {
@@ -369,6 +414,11 @@ pub fn read_takes(bytes: &[u8]) -> Vec<String> {
 #[cfg(feature = "manifest")]
 pub fn read_doorless(bytes: &[u8]) -> bool {
     manifest_section_text(bytes).is_some_and(doorless)
+}
+
+#[cfg(feature = "manifest")]
+pub fn read_places(bytes: &[u8]) -> Vec<Place> {
+    manifest_section_text(bytes).map(places).unwrap_or_default()
 }
 
 #[cfg(feature = "manifest")]
@@ -814,6 +864,43 @@ mod tests {
         }
         assert_eq!(order(&format!("{base}\n1")), Some(2));
         assert!(Manifest::parse(&format!("{base}\n1")).is_some());
+    }
+
+    #[test]
+    fn a_manifest_lists_the_places_its_view_offers_and_an_unreadable_line_lists_none() {
+        let base =
+            "ducktape.view.manifest\nApp\n\n\n320\n92\n\n\nnone\n420\n\n13\n\n\n780\n2\n\n\n\n\n";
+        let text =
+            format!("{base}\ndesk icons/house.svg Desk,all icons/grid.svg All things,\nlater");
+        let place = |route: &str, icon: &str, name: &str| Place {
+            route: route.to_owned(),
+            icon: icon.to_owned(),
+            name: name.to_owned(),
+        };
+        assert_eq!(
+            places(&text),
+            [
+                place("desk", "icons/house.svg", "Desk"),
+                place("all", "icons/grid.svg", "All things"),
+            ]
+        );
+        assert!(!doorless(&text));
+        assert!(Manifest::parse(&text).is_some());
+        assert!(places(base).is_empty());
+        assert!(places(&format!("{base}\n")).is_empty());
+        for unreadable in [
+            "desk",
+            "desk icons/house.svg Desk",
+            "desk icons/house.svg,",
+            "desk  Desk,",
+            " icons/house.svg Desk,",
+            "desk icons/house.svg Desk,all,",
+        ] {
+            assert!(
+                places(&format!("{base}\n{unreadable}")).is_empty(),
+                "{unreadable:?}"
+            );
+        }
     }
 
     #[test]

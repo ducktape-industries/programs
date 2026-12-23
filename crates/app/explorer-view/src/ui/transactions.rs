@@ -260,17 +260,12 @@ fn from(view: &Explorer, tx: &TxRow, cx: Cx, theme: &Theme) -> Div {
     let Some((account, at)) = view.holder(&tx.signer) else {
         return div().child(mono(abi::hex(&tx.signer)));
     };
-    let picture = view.picture(account, cx);
+    let face = design::face(view.wearer(account, cx), design::size::AVATAR, theme);
     div()
         .flex()
         .items_center()
         .gap_2()
-        .child(design::avatar_with(
-            &account.card.name,
-            picture,
-            design::size::AVATAR,
-            theme,
-        ))
+        .child(face)
         .child(link(
             "explorer-from".into(),
             account.card.name.clone(),
@@ -363,10 +358,9 @@ pub(super) fn value(view: &Explorer, shown: &Value, at: &str, cx: Cx, theme: &Th
 }
 
 fn account(view: &Explorer, number: u64, at: &str, cx: Cx, theme: &Theme) -> AnyElement {
-    let face = view.account(number).map(|account| {
-        let picture = view.picture(account, cx);
-        design::avatar_with(&account.card.name, picture, design::size::AVATAR_SM, theme)
-    });
+    let face = view
+        .account(number)
+        .map(|account| design::face(view.wearer(account, cx), design::size::AVATAR_SM, theme));
     let shown = view.name_of(number);
     div()
         .flex()

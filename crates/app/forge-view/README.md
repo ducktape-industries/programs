@@ -29,6 +29,12 @@ as its parts, variants and fields, a field's type opening beneath it when presse
 fields kept in `Forge::schema_folds` for the blob on screen). Desktop draws them in place of the
 lines; the phone's Source shows the text again. `blob.rs` reads each once per blob.
 
+## A branch
+Commits are dots on one line that draws down as the tab opens; a row scrolled to later stands drawn. A change's
+head shows its target and its own branch, a dot for each commit it brings, up to four. Merged on screen, the
+branch runs into the target once; a change opened merged stands so, and a closed one's branch is faint
+(`ui/branch.rs`).
+
 ## Conversation documents
 Review bodies and discussion replies use the shared Markdown renderer on desktop
 and phone, just like the change description. Formatting, fenced code, tables and

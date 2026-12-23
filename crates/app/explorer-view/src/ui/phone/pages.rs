@@ -16,8 +16,8 @@ use crate::{Cx, Explorer, Route, TxList};
 
 use super::Look;
 use super::parts::{
-    Fact, Who, aside, block_lines, caption, chevron, column, face, facts, list_row, more_link,
-    opens, quiet, refused, scroller, section, tail, title_and_caption, tx_line, tx_window,
+    Fact, Who, aside, block_lines, caption, chevron, column, facts, list_row, more_link, opens,
+    quiet, refused, scroller, section, tail, title_and_caption, tx_line, tx_window,
 };
 
 const LATEST: usize = 12;
@@ -284,11 +284,10 @@ fn account_line(
         cx,
         k,
     )
-    .child(design::lead(face(
-        account,
-        view.picture(account, cx),
+    .child(design::lead(design::face(
+        view.wearer(account, cx),
         k.ladder.avatar,
-        k,
+        &k.theme,
     )))
     .child(title_and_caption(
         div().truncate().child(account.card.name.clone()),

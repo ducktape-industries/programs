@@ -1,9 +1,7 @@
 //! What a view shows of an account. Who the reader is comes with the
 //! session (`Session.account`); no view asks identity for it.
-use crate::{Account, AccountNumber, Key, PageRequest, PageResponse, RemovalAgreement, ask};
+use crate::{Account, Key, RemovalAgreement};
 use borsh::{BorshDeserialize, BorshSerialize};
-use std::collections::BTreeMap;
-use std::future::Future;
 
 /// What pressing Remove on one of an account's keys does, signed by another of its keys.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
@@ -51,31 +49,6 @@ pub fn removal(
             agreed: agreed_after_this_press,
             needed,
         },
-    }
-}
-
-pub async fn avatars<F: Future<Output = Result<PageResponse<Account>, ::program::Error>>>(
-    ask: impl Fn(ask::List) -> F,
-) -> Result<BTreeMap<AccountNumber, ::program::BlobId>, ::program::Error> {
-    let mut avatars = BTreeMap::new();
-    let mut after = None;
-    loop {
-        let page = ask(ask::List {
-            page: PageRequest {
-                after,
-                ..PageRequest::every()
-            },
-        })
-        .await?;
-        let pictured = page
-            .items
-            .into_iter()
-            .filter_map(|account| Some((account.number, account.card.avatar?)));
-        avatars.extend(pictured);
-        after = page.next;
-        if after.is_none() {
-            return Ok(avatars);
-        }
     }
 }
 

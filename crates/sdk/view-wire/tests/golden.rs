@@ -144,8 +144,8 @@ fn a_float_main_wrote_reads_back_as_its_text_does() {
 
 /// Bumped by hand with the enum: `node_variant` and `event_variant` fail to compile until
 /// the fixture names the new one, and this count keeps the fixture honest.
-const NODE_VARIANTS: usize = 24;
-const EVENT_VARIANTS: usize = 47;
+const NODE_VARIANTS: usize = 25;
+const EVENT_VARIANTS: usize = 48;
 
 fn golden(name: &str) -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -2151,6 +2151,28 @@ fn every_method() -> Vec<Sampled> {
                 next: Some("web".into()),
             },
         ),
+        exchange::<methods::ChainDoor>(
+            methods::HaloAt::Node,
+            Some(methods::HaloDoor {
+                address: Some("http://127.0.0.1:7001".into()),
+                halo: Some(vec![0xa7; 32]),
+            }),
+        ),
+        exchange::<methods::ChainDoor>(
+            methods::HaloAt::Node,
+            Some(methods::HaloDoor {
+                address: Some("https://node.example".into()),
+                halo: None,
+            }),
+        ),
+        exchange::<methods::ChainDoor>(
+            methods::HaloAt::Node,
+            Some(methods::HaloDoor {
+                address: None,
+                halo: Some(vec![0xa7; 32]),
+            }),
+        ),
+        exchange::<methods::ChainDoor>(methods::HaloAt::Computer, None),
         exchange::<methods::OpCatalogPut>(
             methods::catalog::CatalogPut {
                 codes: vec![methods::catalog::CatalogCode {
@@ -2396,6 +2418,21 @@ fn a_view_built_before_the_bodies_level_is_answered_the_bytes_main_wrote() {
         }
         assert_eq!(moved(&main, &built), Vec::<String>::new(), "{MESSAGE}");
     }
+}
+
+#[test]
+fn a_view_built_before_the_bodies_level_hears_no_capability_it_cannot_read() {
+    let answer = Some(carried_view(Tint::Blue, None));
+    let told =
+        methods::older::reply(methods::BlobManifest::KIND, &view_wire::encode(&answer)).unwrap();
+    let told: Option<methods::Manifested> = methods::decode(&told).unwrap();
+    let named = told.unwrap().view.unwrap().manifest.unwrap().capabilities;
+    let all = methods::Capability::ALL;
+    let last = all
+        .iter()
+        .position(|named| *named == methods::Capability::Text);
+    assert_eq!(named, all[..=last.unwrap()]);
+    assert!(!named.contains(&methods::Capability::Recording));
 }
 
 fn without_the_socket(answered: &mut Vec<u8>) {

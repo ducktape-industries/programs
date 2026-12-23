@@ -9,9 +9,12 @@ use unicode_normalization::UnicodeNormalization;
 use view::methods::{BlobBody, NewBlob, Picked};
 
 use super::{Draft, Send, Target};
+use crate::voice::Voice;
 
 // what a name files takes no segment from becomes
 const FALLBACK: &str = "file";
+
+const ON_ITS_WAY: &str = "on-its-way/";
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Upload {
@@ -69,6 +72,8 @@ pub struct Attaching {
     // how far the upload was when it failed
     #[serde(skip)]
     pub stopped: Option<(u64, u64)>,
+    #[serde(default)]
+    pub voice: Option<Voice>,
 }
 
 impl Attaching {
@@ -108,13 +113,24 @@ impl Attaching {
         self.stopped = self.progress();
         self.upload = Upload::Failed(why);
     }
+
+    pub(crate) fn given_back(&mut self) -> Option<u64> {
+        match self.voice {
+            Some(_) => None,
+            None => self.file.take(),
+        }
+    }
+
+    pub(crate) fn can_go_again(&self) -> bool {
+        self.failed().is_some() && self.voice.is_some() && self.file.is_some()
+    }
 }
 
 impl Draft {
     // `picked` among the draft's files, named apart from the others and
     // from every name its message's folder took; its id, the host's handle
     // and its size, to put it by
-    pub fn attach(&mut self, picked: Picked) -> (u64, u64, u64) {
+    pub fn attach(&mut self, picked: Picked, voice: Option<Voice>) -> (u64, u64, u64) {
         let taken: Vec<&str> = self
             .attachments
             .iter()
@@ -133,6 +149,7 @@ impl Draft {
             file: Some(picked.file),
             sent: false,
             stopped: None,
+            voice,
         });
         (self.attached, picked.file, picked.size)
     }
@@ -201,6 +218,7 @@ impl Draft {
                         file: None,
                         sent: false,
                         stopped: None,
+                        voice: None,
                     });
                 }
             }
@@ -276,7 +294,22 @@ pub fn meta(
         ("content-type".to_owned(), file.content_type.clone()),
     ]);
     meta.extend(uploader.map(|number| ("uploader".to_owned(), number.to_string())));
+    meta.extend(file.voice.iter().flat_map(Voice::meta));
     meta
+}
+
+pub(crate) fn on_its_way(key: &str, file: &Attaching) -> Attachment {
+    Attachment {
+        path: format!("{ON_ITS_WAY}{key}/{}", file.id),
+        snapshot: [0; 32],
+        name: file.name.clone(),
+        size: file.size,
+        content_type: file.content_type.clone(),
+    }
+}
+
+pub(crate) fn is_on_its_way(file: &Attachment) -> bool {
+    file.path.starts_with(ON_ITS_WAY)
 }
 
 // A chunk blob per `files_contract::CHUNK_SIZE` of the held file, in order, each
@@ -429,8 +462,8 @@ mod tests {
     fn files_alone_send_and_a_file_that_failed_holds_the_send_back() {
         let mut draft = Draft::default();
         assert!(!draft.can_send());
-        draft.attach(picked("a.txt", 1));
-        assert_eq!(draft.attach(picked("a.txt", 2)), (2, 2, 3));
+        draft.attach(picked("a.txt", 1), None);
+        assert_eq!(draft.attach(picked("a.txt", 2), None), (2, 2, 3));
         assert_eq!(draft.attachments[1].name, "a (2).txt");
         assert!(draft.can_send());
         let (asks, outcome) = draft.act("send", "c/editor", &[]);

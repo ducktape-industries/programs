@@ -7,7 +7,7 @@ mod tools;
 
 use ::program::{Error, ExecCtx, Need, Program, QueryCtx, carrier_unasked};
 use abi::carrier;
-pub use rules::{BARRED, COMMITS, LOG_KIND, SESSIONS};
+pub use rules::{BARRED, COMMITS, FAILURES, LOG_KIND, SESSIONS};
 pub use sessions_contract::*;
 
 pub struct Sessions;
@@ -49,6 +49,12 @@ impl Program for Sessions {
                 input,
             } => rules::unsigned(ctx, session, commit, position, input),
             Op::Lift { node } => rules::lift(ctx, node),
+            Op::Fail {
+                session,
+                code,
+                reason,
+                detail,
+            } => rules::fail(ctx, session, code, reason, detail),
         }
     }
 
@@ -68,6 +74,28 @@ impl Program for Sessions {
                 commit,
                 position,
                 state,
+            },
+            carrier::Act::Sessions(Act::Unsigned {
+                session,
+                commit,
+                position,
+                input,
+            }) => Op::Unsigned {
+                session,
+                commit,
+                position,
+                input,
+            },
+            carrier::Act::Sessions(Act::Fail {
+                session,
+                code,
+                reason,
+                detail,
+            }) => Op::Fail {
+                session,
+                code,
+                reason,
+                detail,
             },
             other => return Err(carrier_unasked(&other)),
         };
@@ -109,6 +137,7 @@ impl Program for Sessions {
                 Reply::Sessions(rules::sessions(ctx, after.as_ref(), limit)?)
             }
             Query::Barred { after, limit } => Reply::Barred(rules::barred(ctx, after, limit)?),
+            Query::Failure(session) => Reply::Failure(rules::failure(ctx, &session)?),
         })
     }
 }
@@ -156,6 +185,19 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::Lift { node } => (
             "Let a barred node lead sessions again".to_owned(),
             vec![field("node", Value::bytes(node))],
+        ),
+        Op::Fail {
+            session,
+            reason,
+            detail,
+            ..
+        } => (
+            "Stop leading a session that cannot run".to_owned(),
+            vec![
+                room(session),
+                field("reason", Value::text(reason.clone())),
+                field("detail", Value::text(detail.clone())),
+            ],
         ),
     };
     describe::Description { title, fields }

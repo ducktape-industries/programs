@@ -25,6 +25,8 @@
 //!   [`breathing`], [`bar`], [`top_bar`]; how it ends: [`Button::result`], [`done_icon`]
 //! - what moves: a row [`reorders`] or [`slides`], or comes in with [`appears_in_turn`] and
 //!   [`Arrivals`]; a mark that turns, [`swapped_icon`], [`struck_icon`], [`tick`]
+//! - what changes by itself: a number, [`rolling`]; a row's value, [`Moves`] and [`lit`]; a share
+//!   done, [`done_ring`]
 //! - what ends: a step of a job, [`step`], with [`Moves`] for what its row showed before; a line
 //!   struck through or written, [`wipes_off`] and [`wipes_in`]; a finished row, [`sinks`]
 //! - a press: [`pressed`], [`hit`] for a control smaller than a finger,
@@ -35,6 +37,8 @@ pub use ::design::*;
 mod arrivals;
 mod blocks;
 mod chart;
+mod disc;
+mod faces;
 mod format;
 #[cfg(test)]
 mod gallery_tests;
@@ -42,6 +46,7 @@ mod motion;
 #[cfg(test)]
 mod motion_tests;
 mod moves;
+mod opening;
 mod pages;
 mod parts;
 mod picker;
@@ -50,10 +55,12 @@ mod progress;
 #[cfg(test)]
 mod progress_tests;
 mod ring;
+mod rolling;
 mod side_pane;
 mod steps;
 mod swaps;
 mod timeline;
+mod unfold;
 #[cfg(test)]
 mod web_tests;
 mod wipes;
@@ -66,14 +73,19 @@ pub use blocks::{
 pub use chart::{
     Chart, Series, Span, Stacks, chart, column_at, nearest, plot, shade, stacked, time_at, trace,
 };
+pub use disc::disc_button;
+pub use faces::{face, initialed};
 pub(crate) use format::set_utc_offset;
-pub use format::{ago, byte_size, clock, date, day, grouped, initial, local, plural};
+pub use format::{
+    ago, byte_size, clock, date, day, first_day_of_its_year, grouped, initial, local, plural,
+};
 pub use motion::{
     ARRIVE, CHANGE, LEAVE, PULSE, SINK, STAGGER_MS, STROKE, TAP, TURN, appears, appears_in_turn,
     arrives, arrives_from, changes, eases, gives, pulses, reorders, sinks, sinks_from, slides,
     stands, turns,
 };
-pub use moves::Moves;
+pub use moves::{LIT, Moved, Moves, a_step_a_shade, clears_from, lit};
+pub use opening::Opening;
 pub(crate) use pages::FLOATED_CONTROLS;
 pub use pages::{
     Nav, Page, PageHeader, Pages, TitleRow, back_arrow, back_button, page, page_header, title_row,
@@ -86,6 +98,8 @@ pub use progress::{
     DONE, DOT_STEP_MS, FAILED, LOADING_CIRCLE, breathing, done_icon, dots, dots_after, dots_toned,
     spinner, spinner_after, spinner_sized, spinner_toned, top_bar, unconfirmed, waiting,
 };
+pub use ring::done_ring;
+pub use rolling::rolling;
 pub use side_pane::SidePane;
 pub use steps::{Step, step};
 pub use swaps::{struck_icon, swapped_icon, tick};
@@ -200,6 +214,8 @@ pub struct Type {
     pub letter_spacing: Option<Pixels>,
 }
 
+const HOSTS_LINE_PER_SIZE: f32 = 1.618_034;
+
 impl Type {
     /// A role at `size` on the host's line height.
     pub const fn size(size: Rems) -> Self {
@@ -216,6 +232,9 @@ impl Type {
             line: Some(rem(line)),
             letter_spacing: None,
         }
+    }
+    pub fn line_h(self) -> Rems {
+        self.line.unwrap_or(Rems(self.size.0 * HOSTS_LINE_PER_SIZE))
     }
     /// This role with `letter_spacing` px after each letter.
     pub const fn spaced(self, letter_spacing: f64) -> Self {
@@ -253,15 +272,17 @@ pub fn on_baseline<E: Styled>(small: E, size: Rems, beside: Rems) -> E {
         .top(gpui::rems((beside.0 - size.0) * BASELINE_BELOW_CENTRE))
 }
 
-/// An [`avatar`]'s size: its side, its initial's text role and weight. A
-/// side alone (`design::size::AVATAR`) sets its initial at 0.45 of it; a
-/// finger's rungs ([`Ladder::avatar`] and the rest) are the Expo kit's
-/// `Avatar`, whose initial sizes are a table, not one ratio, and medium.
+/// A [`face`]'s size: its side, its letter's text role and weight, and how its corners round. A
+/// side alone (`design::size::AVATAR`) sets its letter at 0.45 of it; a finger's rungs
+/// ([`Ladder::avatar`] and the rest) are the Expo kit's `Avatar`, whose letter sizes are a
+/// table, not one ratio, and medium.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Face {
     pub side: Rems,
     pub text: Type,
     pub weight: Option<FontWeight>,
+    /// The radius of a square face's corners; `None` is a disc.
+    pub corner: Option<Rems>,
 }
 
 impl Face {
@@ -272,6 +293,14 @@ impl Face {
             side: rem(side as f64),
             text: Type::size(rem(side as f64 * 0.45)),
             weight: None,
+            corner: None,
+        }
+    }
+    /// The same face, square, its corners rounded by `radius`.
+    pub const fn boxed(self, radius: Rems) -> Self {
+        Self {
+            corner: Some(radius),
+            ..self
         }
     }
     const fn kit(side: f64, text: f64) -> Self {
@@ -279,6 +308,7 @@ impl Face {
             side: rem(side),
             text: Type::lined(text, text * 1.25),
             weight: Some(FontWeight::MEDIUM),
+            corner: None,
         }
     }
 }
@@ -3062,74 +3092,6 @@ pub fn setting_row(
         )
 }
 
-/// A person's round initial at `size` (a [`Face`]: a ladder's rung, or a
-/// side alone), on the raised surface. A caller recolours it (an agent, a
-/// speaker) with `bg` / `text_color`.
-pub fn avatar(name: &str, size: impl Into<Face>, theme: &Theme) -> Div {
-    avatar_with(name, None, size, theme)
-}
-
-// [`avatar`] with the person's picture (`crate::pictures::Pictures` reads
-// it by its blob id), cut round to fill the face. The initial stays while
-// `picture` is `None` (none set, still read, or no picture the app draws),
-// and where the app cannot draw the bytes it holds.
-pub fn avatar_with(
-    name: &str,
-    picture: Option<std::sync::Arc<crate::Image>>,
-    size: impl Into<Face>,
-    theme: &Theme,
-) -> Div {
-    let Face { side, text, weight } = size.into();
-    let face = div()
-        .size(side)
-        .flex_shrink_0()
-        .rounded_full()
-        .flex()
-        .items_center()
-        .justify_center()
-        .bg(theme.surface_raised)
-        .text_color(theme.muted)
-        .text_type(text)
-        .when_some(weight, |face, weight| face.font_weight(weight));
-    let letter = initial(name);
-    let Some(picture) = picture else {
-        return face.child(letter);
-    };
-    let fallback = move || {
-        div()
-            .size_full()
-            .flex()
-            .items_center()
-            .justify_center()
-            .child(letter.clone())
-            .into_any_element()
-    };
-    face.child(
-        img(picture)
-            .size_full()
-            .rounded_full()
-            .object_fit(ObjectFit::Cover)
-            .with_fallback(fallback),
-    )
-}
-
-pub fn agent_tint<E: crate::Styled>(face: E, pictured: bool, theme: &Theme) -> E {
-    match pictured {
-        true => face,
-        false => face.bg(theme.agent_soft).text_color(theme.agent),
-    }
-}
-
-pub fn agent_avatar(
-    name: &str,
-    picture: Option<std::sync::Arc<crate::Image>>,
-    size: impl Into<Face>,
-    theme: &Theme,
-) -> Div {
-    let pictured = picture.is_some();
-    agent_tint(avatar_with(name, picture, size, theme), pictured, theme)
-}
-
 pub fn network_tile(network: &str, side: Rems, theme: &Theme) -> Div {
     div()
         .size(side)
@@ -3447,7 +3409,8 @@ pub fn link(
 /// else a caption, else the link itself), whether its frame is unfolded in place and the most it
 /// grows to in a view of a size. Its chevron unfolds the frame; pressing its words opens the link
 /// in a pane. A `whole` card stands as tall as what it holds once unfolded, its label written out
-/// and its frame told so (`Given::titled`).
+/// and its frame told so (`Given::titled`). A folded one under a message that is `arriving` unfolds
+/// itself once the message stands.
 pub struct LinkCard<'a> {
     pub link: &'a str,
     pub label: Option<&'a str>,
@@ -3455,13 +3418,22 @@ pub struct LinkCard<'a> {
     pub standing: Option<LinkStanding>,
     pub unfolded: bool,
     pub whole: bool,
+    pub arriving: bool,
     pub frame_h: fn(gpui::Size<Pixels>) -> Pixels,
 }
 
-/// How what a card links stands: the line under its title and the same in words.
+/// How what a card links stands: its line, the same in words, and the line before where it changed.
 pub struct LinkStanding {
     pub line: AnyElement,
     pub words: String,
+    pub moved: Option<LinkMoved>,
+}
+
+/// The line a card's standing took the place of, how often it moved ([`Moves`]) and the new tone.
+pub struct LinkMoved {
+    pub from: AnyElement,
+    pub times: u64,
+    pub tone: Hsla,
 }
 
 pub fn link_card(
@@ -3486,8 +3458,17 @@ pub fn link_card(
     );
     let title = card.label.unwrap_or_else(|| last_name(card.link));
     let opens_it = format!("Open {title} separately");
+    let washed = (card.standing.as_ref())
+        .and_then(|standing| standing.moved.as_ref())
+        .map(|moved| moves::wash_under_its_words(moved.times, moved.tone));
     let (under, name) = match card.standing {
-        Some(standing) => (standing.line, format!("{opens_it}, {}", standing.words)),
+        Some(standing) => {
+            let line = match standing.moved {
+                Some(moved) => moves::turned_over(moved.from, standing.line, moved.times),
+                None => standing.line,
+            };
+            (line, format!("{opens_it}, {}", standing.words))
+        }
         None => {
             let caption = card.caption.unwrap_or(card.link).to_owned();
             let caption = row_caption(caption, ladder, theme).into_any_element();
@@ -3503,7 +3484,11 @@ pub fn link_card(
             .child(title.to_owned()),
         false => row_title(title.to_owned(), ladder, theme),
     };
-    let words = row_words(title).child(under);
+    let arriving = card.arriving && !card.unfolded;
+    let words = match arriving {
+        true => row_words(unfold::words_in_turn(0, title)).child(unfold::words_in_turn(1, under)),
+        false => row_words(title).child(under),
+    };
     let raised = theme.surface_raised;
     let opens = div()
         .id(format!("{id}-open"))
@@ -3521,11 +3506,13 @@ pub fn link_card(
         .focusable()
         .on_click(open);
     let head = div()
+        .relative()
         .flex()
         .items_center()
         .when(stands_whole, |head| head.items_start())
         .gap(space::SM)
         .p(space::XS)
+        .children(washed)
         .child(unfold)
         .child(opens);
     let given = crate::Given {
@@ -3550,15 +3537,22 @@ pub fn link_card(
             .child(div().flex_1().min_w_0().child(frame.flows()))
             .into_any_element()
     });
-    div()
+    let drawn = div()
         .id(format!("{id}-card"))
+        .relative()
         .w_full()
         .flex()
         .flex_col()
         .border_1()
         .border_color(theme.border)
         .child(head)
-        .children(frame)
+        .children(frame);
+    let unfolds = unfold::Unfolds {
+        card: drawn,
+        opens_to: arriving.then(|| unfold::head_tallest(ladder)),
+        line: theme.accent,
+    };
+    div().id(format!("{id}-link")).w_full().child(unfolds)
 }
 
 fn last_name(link: &str) -> &str {

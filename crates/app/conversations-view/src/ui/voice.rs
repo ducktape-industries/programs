@@ -1,0 +1,598 @@
+//! A voice as both designs draw it: the card it plays on in a message and in a draft, the strip it
+//! is said into, and the two pieces the app hears and plays it with.
+use std::collections::BTreeMap;
+
+use conversations_contract::message::Attachment;
+use view::design::{CHANGE, Ladder, eases, fonts, rem};
+use view::prelude::*;
+use view::wire::{CanvasCommand, CanvasShape, Curve, Timing};
+use view::{Canvas, Div, Level, Rems, Stateful};
+
+use crate::composer::{Attaching, Click, Draft, Event, Target, attachments};
+use crate::voice::{Bar, Carried, Heard, Refusal, Saying, Stage, Voice};
+use crate::{Conversation, words};
+
+const WIDEST: Rems = rem(320.);
+const TIME: Rems = rem(46.);
+const BESIDE_THE_BARS: Rems = rem(22.);
+const DOT: Rems = rem(9.);
+const GAP: f32 = 2.4;
+const PITCH_LEAST: f32 = 4.5;
+const SAID_PITCH: f32 = 5.;
+const BAR_LEAST: f32 = 4.;
+const ROUND: f32 = 1.5;
+const LENS_BARS: f32 = 3.;
+const LENS_GROWS: f32 = 1.25;
+const SECOND_MS: u64 = 1000;
+
+struct Shape {
+    card: Rems,
+    strip: Rems,
+    settings: Rems,
+    disc: Rems,
+    glyph: Rems,
+    bars: usize,
+    beside_the_chip: Rems,
+}
+
+const fn shape(touch: bool) -> Shape {
+    match touch {
+        true => Shape {
+            card: rem(56.),
+            strip: rem(52.),
+            settings: rem(44.),
+            disc: rem(36.),
+            glyph: rem(16.),
+            bars: 38,
+            beside_the_chip: rem(200.),
+        },
+        false => Shape {
+            card: rem(46.),
+            strip: rem(42.),
+            settings: rem(0.),
+            disc: rem(28.),
+            glyph: rem(13.),
+            bars: 44,
+            beside_the_chip: rem(220.),
+        },
+    }
+}
+
+struct Bars {
+    tall: f32,
+    room: f32,
+    across: f32,
+    many: usize,
+}
+
+impl Bars {
+    fn pitch(&self) -> f32 {
+        self.across / self.many as f32
+    }
+
+    fn drawn(&self, levels: &[u8], grown: f32, color: Hsla) -> Canvas {
+        let pitch = self.pitch();
+        let bar = |(at, level): (usize, &u8)| {
+            let loud = f32::from(*level) / f32::from(u8::MAX);
+            let tall = (self.room * loud).max(BAR_LEAST) * grown;
+            CanvasCommand::Draw {
+                shape: CanvasShape::Rectangle {
+                    position: [pitch * at as f32, (self.tall - tall) / 2.],
+                    size: [(pitch - GAP).max(ROUND), tall],
+                    radius: [ROUND; 4],
+                },
+                fill: Some(color),
+                even_odd: false,
+                stroke: None,
+            }
+        };
+        canvas()
+            .draw(levels.iter().enumerate().map(bar))
+            .absolute()
+            .top_0()
+            .w(px(self.across))
+            .h(px(self.tall))
+    }
+}
+
+fn reached(heard: Heard, ms: u64, many: usize) -> (usize, Timing) {
+    let bars_by = |at: u64| (at.min(ms) * many as u64 / ms.max(1)) as usize;
+    let Heard::Going(at) = heard else {
+        return (bars_by(heard.at()), CHANGE);
+    };
+    let next = (at + SECOND_MS).min(ms);
+    let (from, to) = (bars_by(at), bars_by(next));
+    let timing = Timing {
+        duration_ms: next.saturating_sub(at) as u32,
+        delay_ms: 0,
+        curve: Curve {
+            steps: Some(to.saturating_sub(from).max(1) as u32),
+            ..Curve::default()
+        },
+    };
+    (to, timing)
+}
+
+fn wave(
+    voice: Option<&Voice>,
+    listened: Option<(bool, Heard)>,
+    bars: &Bars,
+    theme: &Theme,
+) -> Stateful<Div> {
+    let wave = div()
+        .id("wave")
+        .relative()
+        .w(px(bars.across))
+        .h_full()
+        .flex_none()
+        .overflow_hidden();
+    let Some(voice) = voice else {
+        return wave;
+    };
+    let levels = voice.bars(bars.many);
+    let resting = bars.drawn(&levels, 1., theme.border_strong).left_0();
+    let Some((paused, heard)) = listened else {
+        return wave.child(resting);
+    };
+    let (reached, timing) = reached(heard, voice.ms, bars.many);
+    let (at, wide) = (bars.pitch() * reached as f32, bars.pitch() * LENS_BARS);
+    let clip = |id: &'static str| div().id(id).absolute().top_0().h_full().overflow_hidden();
+    let played = clip("played")
+        .left_0()
+        .w(px(at))
+        .motion(eases(timing.clone()))
+        .child(bars.drawn(&levels, 1., theme.accent).left_0());
+    let grown = div()
+        .id("grown")
+        .absolute()
+        .top_0()
+        .left(px(wide - at))
+        .motion(eases(timing.clone()))
+        .child(bars.drawn(&levels, LENS_GROWS, theme.accent).left_0());
+    let glass = clip("glass")
+        .left(px(at - wide))
+        .w(px(wide))
+        .motion(eases(timing))
+        .child(grown);
+    let opacity = match paused {
+        true => 0.,
+        false => 1.,
+    };
+    let lens = div()
+        .id("lens")
+        .absolute()
+        .inset_0()
+        .opacity(opacity)
+        .motion(eases(CHANGE))
+        .child(glass);
+    wave.child(resting).child(played).child(lens)
+}
+
+fn time(said: String, theme: &Theme, ladder: &Ladder) -> Div {
+    div()
+        .flex_none()
+        .text_type(ladder.caption)
+        .font_family(fonts::FAMILY_MONO)
+        .text_color(theme.muted)
+        .child(said)
+}
+
+fn plate(
+    chat: &Conversation,
+    id: &str,
+    file: &Attachment,
+    voice: Option<&Voice>,
+    wide: f32,
+    cx: &mut Context<Conversation>,
+    (theme, ladder): (&Theme, &Ladder),
+) -> Stateful<Div> {
+    let shape = shape(ladder.touch);
+    let pixels = |size: Rems| chat.layout.pixels(size);
+    let beside = pixels(design::space::SM + design::space::LG + shape.disc + TIME);
+    let across = (wide - beside).max(PITCH_LEAST);
+    let tall = pixels(shape.card);
+    let bars = Bars {
+        tall,
+        room: tall - pixels(BESIDE_THE_BARS),
+        across,
+        many: ((across / PITCH_LEAST) as usize).clamp(1, shape.bars),
+    };
+    let listened = chat.listened(file);
+    let goes = matches!(listened, Some((false, _)));
+    let glyph = design::swapped_icon(
+        design::icon("play", shape.glyph),
+        design::icon("pause", shape.glyph),
+        goes,
+        shape.glyph,
+    );
+    let name = match goes {
+        true => words::PAUSE,
+        false => words::PLAY,
+    };
+    let press = chat.can_listen(file).then(|| {
+        let file = file.clone();
+        cx.listener(move |chat, _: &ClickEvent, _, cx| chat.listen(&file, cx))
+    });
+    let disc = design::disc_button(
+        ElementId::Name(format!("{id}/listen").into()),
+        glyph,
+        name,
+        shape.disc,
+        press,
+        ladder,
+        theme,
+    );
+    let left = voice.map(|voice| {
+        let heard = listened.map_or(0, |(_, heard)| heard.at());
+        time(words::lasts(voice.ms.saturating_sub(heard)), theme, ladder)
+    });
+    div()
+        .id(ElementId::Name(id.to_owned().into()))
+        .role(Role::Group)
+        .aria_label(words::VOICE)
+        .w(px(wide))
+        .max_w_full()
+        .h(px(tall))
+        .flex_none()
+        .flex()
+        .items_center()
+        .overflow_hidden()
+        .px(design::space::SM)
+        .border_1()
+        .border_color(theme.border)
+        .bg(theme.surface)
+        .child(disc)
+        .child(div().w(design::space::LG).flex_none())
+        .child(wave(voice, listened, &bars, theme))
+        .child(div().flex_1())
+        .children(left)
+}
+
+pub(crate) fn card(
+    chat: &Conversation,
+    id: String,
+    file: &Attachment,
+    carried: Carried<'_>,
+    cx: &mut Context<Conversation>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> AnyElement {
+    let voice = match carried {
+        Carried::Known(voice) => Some(voice),
+        Carried::Reading => None,
+    };
+    let margins = design::space::BLOCK * 2. + ladder.avatar.side + design::space::MD;
+    let wide = up_to_the_widest(chat, margins, cx);
+    let plate = plate(chat, &id, file, voice, wide, cx, (theme, ladder));
+    let Some(why) = chat.voice_refused(file) else {
+        return plate.into_any_element();
+    };
+    let why = div()
+        .id(ElementId::Name(format!("{id}/refused").into()))
+        .text_type(ladder.caption)
+        .text_color(theme.danger)
+        .child(why.to_owned());
+    div()
+        .flex()
+        .flex_col()
+        .gap(design::space::XXS)
+        .child(plate)
+        .child(why)
+        .into_any_element()
+}
+
+fn up_to_the_widest(chat: &Conversation, margins: Rems, cx: &mut Context<Conversation>) -> f32 {
+    let (margins, widest) = (chat.layout.pixels(margins), chat.layout.pixels(WIDEST));
+    cx.measure(move |size| (f32::from(size.width) - margins).clamp(0., widest))
+}
+
+pub(crate) fn chips(
+    chat: &Conversation,
+    target: &Target,
+    draft: &Draft,
+    cx: &mut Context<Conversation>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> BTreeMap<u64, AnyElement> {
+    (draft.attachments.iter())
+        .filter(|file| !file.sent)
+        .filter_map(|file| {
+            let voice = chat.voice_in(file)?;
+            Some((
+                file.id,
+                chip(chat, target, file, voice, cx, (theme, ladder)),
+            ))
+        })
+        .collect()
+}
+
+fn chip(
+    chat: &Conversation,
+    target: &Target,
+    file: &Attaching,
+    voice: &Voice,
+    cx: &mut Context<Conversation>,
+    (theme, ladder): (&Theme, &Ladder),
+) -> AnyElement {
+    let key = target.key();
+    let id = format!("{key}/file/{}", file.id);
+    let attachment =
+        (file.landed().cloned()).unwrap_or_else(|| attachments::on_its_way(&key, file));
+    let beside = shape(ladder.touch).beside_the_chip;
+    let wide = up_to_the_widest(chat, beside, cx);
+    let plate = plate(
+        chat,
+        &format!("{id}/voice"),
+        &attachment,
+        Some(voice),
+        wide,
+        cx,
+        (theme, ladder),
+    );
+    let number = file.id;
+    let removed = target.clone();
+    let remove =
+        cx.listener(move |chat, _: &ClickEvent, _, cx| chat.remove_file(&removed, number, cx));
+    let remove = design::icon_button(
+        ElementId::Name(format!("{id}/remove").into()),
+        design::icon("x", ladder.icon),
+        words::DISCARD_VOICE,
+        ladder,
+        theme,
+        remove,
+    );
+    let refused = file.failed().map(|why| {
+        let again = file.can_go_again().then(|| {
+            let target = target.clone();
+            let again =
+                cx.listener(move |chat, _: &ClickEvent, _, cx| chat.put_again(&target, number, cx));
+            let id = ElementId::Name(format!("{id}/again").into());
+            design::button(id, design::TRY_AGAIN, ladder, theme, again).small()
+        });
+        div()
+            .flex()
+            .items_center()
+            .gap(design::space::SM)
+            .text_type(ladder.caption)
+            .text_color(theme.danger)
+            .child(div().flex_1().min_w_0().child(why.to_owned()))
+            .children(again)
+    });
+    let row = div().flex().items_center().child(plate).child(remove);
+    div()
+        .id(ElementId::Name(id.into()))
+        .flex()
+        .flex_col()
+        .gap(design::space::XXS)
+        .child(row)
+        .children(refused)
+        .into_any_element()
+}
+
+pub(crate) fn tool(
+    chat: &Conversation,
+    target: &Target,
+    cx: &mut Context<Conversation>,
+    theme: &Theme,
+) -> Option<AnyElement> {
+    if !chat.offers_voices(target) {
+        return None;
+    }
+    let begins = begins(chat, target, cx);
+    let (key, name) = (target.key(), words::SAY_A_VOICE);
+    let tool = crate::composer::tool_control(&key, "voice", "mic", name, begins, theme);
+    Some(tool.into_any_element())
+}
+
+pub(crate) fn begins(
+    chat: &Conversation,
+    target: &Target,
+    cx: &mut Context<Conversation>,
+) -> Option<Click> {
+    let may = chat.session.connected && chat.takes_voices(target) && !chat.microphone_is_held();
+    if !may {
+        return None;
+    }
+    let target = target.clone();
+    Some(Box::new(cx.listener(
+        move |chat, _: &ClickEvent, window, cx| {
+            let key = target.key();
+            let written = chat.drafts.get(&key).is_some_and(Draft::is_written);
+            let sends = window.touch() && written;
+            if sends || !window.touch() {
+                crate::composer::focus(window, &key);
+            }
+            if sends {
+                let send = Event::Action("send".into());
+                return chat.composer(target.clone(), send, window, cx);
+            }
+            chat.say_a_voice(target.clone(), cx);
+        },
+    )))
+}
+
+pub(crate) fn strip(
+    chat: &Conversation,
+    target: &Target,
+    draft: &Draft,
+    cx: &mut Context<Conversation>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Option<AnyElement> {
+    if !chat.offers_voices(target) {
+        return None;
+    }
+    let key = target.key();
+    let shape = shape(ladder.touch);
+    let sends_to_settings = |saying: &Saying| match &saying.stage {
+        Stage::Refused(refusal) => refusal.opens_settings,
+        _ => false,
+    };
+    let tall = match draft.saying.as_ref().is_some_and(sends_to_settings) {
+        true => shape.strip + shape.settings,
+        false => shape.strip,
+    };
+    let tall = chat.layout.pixels(tall);
+    let said = (draft.saying.as_ref()).map(|saying| said(&key, saying, tall, cx, (theme, ladder)));
+    let a_chip_takes_its_place =
+        said.is_none() && draft.attachments.iter().any(|file| file.voice.is_some());
+    let stands = match said.is_some() {
+        true => tall + chat.layout.pixels(design::space::SM),
+        false => 0.,
+    };
+    let strip = div()
+        .id(ElementId::Name(format!("{key}/saying").into()))
+        .w_full()
+        .h(px(stands))
+        .flex_none()
+        .overflow_hidden()
+        .when(!a_chip_takes_its_place, |strip| strip.motion(eases(CHANGE)))
+        .children(said);
+    Some(strip.into_any_element())
+}
+
+fn said(
+    key: &str,
+    saying: &Saying,
+    tall: f32,
+    cx: &mut Context<Conversation>,
+    (theme, ladder): (&Theme, &Ladder),
+) -> Stateful<Div> {
+    let discarded = key.to_owned();
+    let discard = cx.listener(move |chat, _: &ClickEvent, _, cx| chat.unsay(&discarded, cx));
+    let discard = design::icon_button(
+        ElementId::Name(format!("{key}/unsay").into()),
+        design::icon("x", ladder.icon),
+        words::DISCARD_VOICE,
+        ladder,
+        theme,
+        discard,
+    );
+    let strip = div()
+        .id("said")
+        .role(Role::Group)
+        .aria_label(words::RECORDING)
+        .w_full()
+        .h(px(tall))
+        .flex()
+        .items_center()
+        .gap(design::space::XS)
+        .px(design::space::XXS)
+        .border_1()
+        .border_color(theme.border)
+        .bg(theme.surface)
+        .child(discard);
+    let (levels, goes) = match &saying.stage {
+        Stage::Opening => {
+            let line = div().text_type(ladder.caption).text_color(theme.muted);
+            let line = line.id("opening").child(words::STARTING_MICROPHONE);
+            let line = design::spinner_after(line, words::STARTING_MICROPHONE, theme);
+            return strip.child(line);
+        }
+        Stage::Refused(refusal) => return refused(strip, key, refusal, cx, (theme, ladder)),
+        Stage::Recording(levels) => (levels, true),
+        Stage::Ending(levels) => (levels, false),
+    };
+    let dot = div()
+        .id("dot")
+        .size(DOT)
+        .flex_none()
+        .rounded_full()
+        .bg(theme.danger)
+        .when(goes, |dot| dot.motion(design::pulses()));
+    let kept = key.to_owned();
+    let keep = cx.listener(move |chat, _: &ClickEvent, _, cx| chat.stop_saying(&kept, cx));
+    let keep = design::icon_button(
+        ElementId::Name(format!("{key}/keep").into()),
+        design::icon("square", ladder.icon),
+        words::KEEP_VOICE,
+        ladder,
+        theme,
+        keep,
+    )
+    .enabled(goes);
+    let since = levels.last().map_or(0, |bar| bar.until_ms);
+    strip
+        .child(dot)
+        .child(time(words::lasted(since), theme, ladder).text_color(theme.foreground))
+        .child(newest(levels, tall, cx, theme))
+        .child(keep)
+}
+
+fn newest(levels: &[Bar], tall: f32, cx: &mut Context<Conversation>, theme: &Theme) -> Div {
+    let most = cx.measure(|size| (f32::from(size.width) / SAID_PITCH).ceil() as usize);
+    let newest = &levels[levels.len().saturating_sub(most)..];
+    let newest: Vec<u8> = newest.iter().map(|bar| bar.level).collect();
+    let many = newest.len().max(1);
+    let bars = Bars {
+        tall,
+        room: tall / 2.,
+        across: many as f32 * SAID_PITCH,
+        many,
+    };
+    div()
+        .relative()
+        .flex_1()
+        .min_w_0()
+        .h_full()
+        .overflow_hidden()
+        .child(bars.drawn(&newest, 1., theme.accent).right_0())
+}
+
+fn refused(
+    strip: Stateful<Div>,
+    key: &str,
+    refusal: &Refusal,
+    cx: &mut Context<Conversation>,
+    (theme, ladder): (&Theme, &Ladder),
+) -> Stateful<Div> {
+    let why = div()
+        .flex_1()
+        .min_w_0()
+        .line_clamp(2)
+        .text_ellipsis()
+        .text_type(ladder.caption)
+        .text_color(theme.danger)
+        .child(refusal.why.clone());
+    let settings = refusal.opens_settings.then(|| {
+        let open = cx.listener(|_, _: &ClickEvent, _, cx| {
+            cx.host().notify::<HostShow>(Place::MicrophoneSettings);
+        });
+        let id = ElementId::Name(format!("{key}/microphone-settings").into());
+        let open = design::button(id, words::OPEN_SETTINGS, ladder, theme, open).small();
+        div()
+            .when(ladder.touch, |line| line.w_full().flex().justify_end())
+            .child(open)
+    });
+    strip
+        .when(ladder.touch, |strip| strip.flex_wrap())
+        .child(why)
+        .children(settings)
+}
+
+pub(crate) fn pieces(chat: &Conversation, cx: &mut Context<Conversation>) -> Vec<AnyElement> {
+    let said = chat.voices.said;
+    let microphone = chat.microphone_is_held().then(|| {
+        let level =
+            cx.listener(move |chat, level: &Level, _, cx| chat.voice_level(said, *level, cx));
+        let told = cx
+            .listener(move |chat, state: &MediaState, _, cx| chat.microphone_told(said, state, cx));
+        microphone(ElementId::Name(format!("chat-voice-{said}").into()))
+            .track(&chat.voices.mic)
+            .on_level(level)
+            .on_state(told)
+            .absolute()
+            .size_0()
+            .into_any_element()
+    });
+    let sound = chat.voices.listening.as_ref().map(|listening| {
+        let key = listening.key.clone();
+        let told =
+            cx.listener(move |chat, state: &MediaState, _, cx| chat.voice_told(&key, state, cx));
+        view::sound("chat-voice-heard", listening.file.clone())
+            .paused(listening.paused)
+            .on_state(told)
+            .into_any_element()
+    });
+    microphone.into_iter().chain(sound).collect()
+}

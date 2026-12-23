@@ -79,7 +79,7 @@ fn read_once(cx: &TestAppContext) {
 fn an_accounts_picture_is_its_face_in_the_roster_and_its_detail() {
     let mut cx = faces(false);
     assert!(pictured_at(&cx, "members-row-7") && pictured_at(&cx, "members-row-9"));
-    assert!(!pictured_at(&cx, "members-row-11"), "ada keeps her initial");
+    assert!(!pictured_at(&cx, "members-row-11"), "ada wears her pattern");
     cx.simulate_click("members-row-7");
     cx.run_until_parked();
     assert!(pictured_at(&cx, "members-detail-head"), "{:?}", cx.texts());

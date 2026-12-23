@@ -1,4 +1,4 @@
-//! Each account's picture is its face wherever forge draws one, read once per blob from
+//! Each account's face wherever forge draws one: its picture, read once per blob from
 //! identity's cards: owners, a change's timeline and reviewers, the settings' access rows; the
 //! phone's root avatar is the reader's.
 use super::*;

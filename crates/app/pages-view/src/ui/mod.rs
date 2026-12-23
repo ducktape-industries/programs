@@ -13,6 +13,7 @@ pub(crate) mod blocks;
 pub(crate) mod contents;
 pub(crate) mod discussion;
 pub(crate) mod find;
+mod fresh;
 pub(crate) mod history;
 pub(crate) mod phone;
 pub(crate) mod tree;

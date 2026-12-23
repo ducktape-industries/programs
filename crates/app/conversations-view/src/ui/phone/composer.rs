@@ -7,11 +7,13 @@ use view::Rems;
 use view::prelude::*;
 use view::{Deferred, Div, Stateful};
 
-use super::parts::{self, NoticeKind, face};
+use super::parts::{self, NoticeKind};
 use crate::composer::{
     Click, Draft, Handle, MentionChoice, Presses, Target, chips, dropped, editor, editor_id,
     field_box, matching_choices, mention_popup, picks, press, presses, text_and_files, to_channel,
+    with_tokens,
 };
+use crate::ui::{pill, voice};
 use crate::words;
 use crate::{Conversation, Pane};
 use view::FontWeight;
@@ -19,6 +21,13 @@ use view::design::Ladder;
 
 const FIELD_LINES: f32 = 5.;
 const PENCIL: Rems = design::rem(18.);
+
+/// What the one button at the end of the field does: it sends, or with nothing to send yet it begins
+/// a voice.
+enum Last {
+    Send(Option<Click>),
+    Voice(Option<Click>),
+}
 
 pub(super) fn band(
     chat: &Conversation,
@@ -62,6 +71,10 @@ pub(super) fn band(
         } => words::REPLY,
         Target::Edit { .. } => words::EDITED_MESSAGE,
     };
+    let speaks = (chat.offers_voices(&target) && !draft.holds_something())
+        .then(|| Last::Voice(voice::begins(chat, &target, cx)));
+    let voices = voice::chips(chat, &target, draft, cx, theme, ladder);
+    let strip = voice::strip(chat, &target, draft, cx, theme, ladder);
     let handle: Handle<Conversation> =
         Rc::new(move |chat, event, window, cx| chat.composer(target.clone(), event, window, cx));
     let editable = chat.session.connected;
@@ -80,6 +93,9 @@ pub(super) fn band(
         &handle,
         cx,
     );
+    let pills = pill::pills(chat, draft, cx, theme, ladder);
+    let line = (!pills.is_empty()).then(|| pill::tall(ladder.touch));
+    let field = with_tokens(field, pills);
     let send = press(
         editable && draft.commit_enabled(&key),
         "send".into(),
@@ -87,6 +103,7 @@ pub(super) fn band(
         &handle,
         cx,
     );
+    let last = speaks.unwrap_or(Last::Send(send));
     let presses = presses(editable, &editor_id, &handle, cx);
     let attach = match edits {
         true => None,
@@ -106,7 +123,9 @@ pub(super) fn band(
     };
     let pictures = |file: &conversations_contract::message::Attachment| chat.shown_picture(file);
     let shows = chat.shows.unwrap_or_default();
-    let chips = chips(draft, &key, editable, &handle, cx, ladder, &pictures, shows);
+    let chips = chips(
+        draft, &key, editable, &handle, cx, ladder, &pictures, shows, voices,
+    );
     let tick =
         offers_channel.then(|| to_channel(draft, &key, editable, &editor_id, &handle, cx, ladder));
     let restore = if draft.failed_send.is_some() {
@@ -129,7 +148,18 @@ pub(super) fn band(
         .children(crate::composer::quote_preview(draft, &key, &handle, cx))
         .child(row(
             field_row(
-                draft, &key, label, field, chips, tick, attach, send, edits, theme, ladder,
+                draft,
+                &key,
+                label,
+                (field, line),
+                strip,
+                chips,
+                tick,
+                attach,
+                last,
+                edits,
+                theme,
+                ladder,
             )
             .into_any_element(),
             cx,
@@ -182,10 +212,9 @@ fn mentions(
     ladder: &Ladder,
 ) -> Option<Deferred> {
     let (sigil, partial) = draft.typed()?;
-    let names = chat.names.ready();
-    let matches: Rc<[(MentionChoice, bool)]> = matching_choices(choices, sigil, &partial)
+    let matches: Rc<[MentionChoice]> = matching_choices(choices, sigil, &partial)
         .into_iter()
-        .map(|choice| (choice.clone(), agent(names, choice)))
+        .cloned()
         .collect();
     if matches.is_empty() {
         return None;
@@ -200,20 +229,12 @@ fn mentions(
         move |range, _, cx| {
             range
                 .map(|index| {
-                    let (choice, agent) = &matches[index];
+                    let choice = &matches[index];
                     let account = crate::names::mentioned(&choice.token);
-                    let picture = account.and_then(|account| faces.of(account, cx));
+                    let wearer = account.map(|account| faces.of(account, cx));
                     let tag = format!("mention:{}", choice.token);
                     let pick = presses.as_ref().map(|presses| picks(presses, tag));
-                    mention_row(
-                        &row_key,
-                        choice,
-                        *agent,
-                        picture,
-                        pick,
-                        &row_theme,
-                        &row_ladder,
-                    )
+                    mention_row(&row_key, choice, wearer, pick, &row_theme, &row_ladder)
                 })
                 .collect::<Vec<_>>()
         },
@@ -222,18 +243,10 @@ fn mentions(
     Some(mention_popup(key, rows, count, ladder.row, theme))
 }
 
-fn agent(names: Option<&conversations_contract::view::Names>, choice: &MentionChoice) -> bool {
-    let account = crate::names::mentioned(&choice.token);
-    names.zip(account).is_some_and(|(names, account)| {
-        crate::message::agent(names, &chat_contract::Principal::Account(account))
-    })
-}
-
 fn mention_row(
     key: &str,
     choice: &MentionChoice,
-    agent: bool,
-    picture: Option<std::sync::Arc<view::Image>>,
+    wearer: Option<view::faces::Wearer>,
     pick: Option<Click>,
     theme: &Theme,
     ladder: &Ladder,
@@ -255,8 +268,8 @@ fn mention_row(
         .role(Role::Button)
         .aria_label(name.clone())
         .focusable()
-        .children(account.map(|_| {
-            let face = face(&choice.label, agent, picture, ladder.avatar_inline, theme);
+        .children(wearer.map(|wearer| {
+            let face = design::face(wearer, ladder.avatar_inline, theme);
             let network = choice.network.as_deref();
             design::network_badge(face, network, ladder.avatar_inline.side, theme)
         }))
@@ -339,11 +352,12 @@ fn field_row(
     draft: &Draft,
     key: &str,
     label: &str,
-    field: Textarea,
+    (field, line): (Textarea, Option<Rems>),
+    strip: Option<AnyElement>,
     chips: Option<Div>,
     tick: Option<Stateful<Div>>,
     attach: Option<AnyElement>,
-    send: Option<Click>,
+    last: Last,
     editing: bool,
     theme: &Theme,
     ladder: &Ladder,
@@ -354,22 +368,31 @@ fn field_row(
         false => theme.danger,
     };
     let field = field.px(design::space::LG).text_type(ladder.body);
-    let (glyph, name) = match editing {
-        true => ("check", "Save edit"),
-        false => ("send-horizontal", words::SEND),
+    let field = field.when_some(line, |field, line| field.line_height(line));
+    let strip = strip.map(|strip| {
+        let strip = div().flex_none().px(design::space::LG).child(strip);
+        strip.into_any_element()
+    });
+    let (sends, name, click) = match last {
+        Last::Send(click) if editing => (true, "Save edit", click),
+        Last::Send(click) => (true, words::SEND, click),
+        Last::Voice(click) => (false, words::SAY_A_VOICE, click),
     };
-    let sendable = send.is_some();
-    let click: Click = send.unwrap_or_else(|| Box::new(|_, _, _| {}));
-    let send = design::icon_button(
-        "send",
-        design::icon(glyph, ladder.icon),
-        name,
-        ladder,
-        theme,
-        click,
-    )
-    .filled(sendable)
-    .enabled(sendable);
+    let glyph = match editing {
+        true => design::icon("check", ladder.icon).into_any_element(),
+        false => design::swapped_icon(
+            design::icon("mic", ladder.icon),
+            design::icon("send-horizontal", ladder.icon),
+            sends,
+            ladder.icon,
+        )
+        .into_any_element(),
+    };
+    let live = click.is_some();
+    let click: Click = click.unwrap_or_else(|| Box::new(|_, _, _| {}));
+    let send = design::icon_button("send", glyph, name, ladder, theme, click)
+        .filled(live && sends)
+        .enabled(live);
     let Some(tick) = tick else {
         let tallest = lines.map(|lines| lines + design::space::MD * 2.);
         let field = field
@@ -380,7 +403,7 @@ fn field_row(
         let within = field_box(draft, key, label, border, theme)
             .flex_1()
             .min_w_0()
-            .child(text_and_files(key, field, files));
+            .child(text_and_files(key, field, strip, files));
         return div()
             .flex()
             .items_end()
@@ -413,7 +436,7 @@ fn field_row(
         .child(send);
     let files = chips.map(|chips| chips.px(design::space::LG).pb(design::space::XS));
     let card = field_box(draft, key, label, border, theme)
-        .child(text_and_files(key, field, files))
+        .child(text_and_files(key, field, strip, files))
         .child(actions);
     div()
         .px(design::space::LG)

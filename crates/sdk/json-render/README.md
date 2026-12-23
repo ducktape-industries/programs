@@ -107,6 +107,9 @@ whatever its `max`, so a number in a spec never sets how many elements a reader'
 A `Spinner` turns and a `Skeleton` pulses with the design kit's own marks
 (`design::spinner_sized`, `design::pulses`), so a wait a spec draws looks like any other.
 
+An `Avatar` draws the first letter of its `name`: words a spec writes name no account, so nobody's
+face is drawn for them (`design::initialed`).
+
 What a view cannot do is left out rather than faked: `Image` and `Avatar` draw no picture from a
 `src` URL (a view draws held bytes or network blobs only), a `Grid` keeps its columns at every
 width (a view does not know its width), a `Carousel` scrolls instead of showing arrows, and a

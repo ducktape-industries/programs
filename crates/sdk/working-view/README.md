@@ -39,6 +39,7 @@ What an agent is doing in a conversation, and beside which message: what every c
   nothing said to hold it; else its program's word for not begun. Until harness has said who is at a thing,
   one under way stands as nothing, never as `Stopped`. A link whose program says no standing
   stands only while an agent works there. `Hold` is the one wording of harness's waits; `Line` is what a
-  row draws and compares, and `line` draws it.
+  row draws and compares, the face of the agent at work among it, which the view answers from its own
+  `Faces`, and `line` draws it.
 
 Tests (`src/tests.rs`) hold `spot`, `Doing`, `mark_key`, `work_link` and `Stood`.

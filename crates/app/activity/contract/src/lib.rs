@@ -3,6 +3,7 @@
 mod examples;
 pub mod view;
 
+use ::program::abi::open::Open;
 use ::program::{AccountNumber, ProgramId};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use store::{PageRequest, PageResponse};
@@ -13,7 +14,7 @@ pub const PROGRAM: &str = "ducktape-industries/activity";
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "An account's record of what it did on chain. Use it to confirm that an op someone said they sent actually applied (an approval they ran, a deploy they scheduled), or to see what an account has been doing. The frames each account acted in, newest first, and how many it sent each program, as the kernel tells it. Every frame, and every frame by signing key, is the node's to list (/v1/blocks, /v1/activity). Its ops follow a program rename."
+    "An account's record of what it did on chain. Use it to confirm that an op someone said they sent actually applied (an approval they ran, a deploy they scheduled), or to see what an account has been doing. The frames each account acted in, newest first, how many it sent each program and how many it sent each day, as the kernel tells it. Every frame, and every frame by signing key, is the node's to list (/v1/blocks, /v1/activity). Its ops follow a program rename."
 )]
 pub enum Op {
     #[tool_op(description = "Move each renamed program's frame counts (the programs role's Renames at height) to its new id, added to what it has counted there since, over the counts first..=last (each [account, program]; null: from the first, or to the last). Each frame's own record keeps the id it called. Anyone: it reads the renames from the programs role, never from its sender, so running it again changes nothing.", example = examples::migrate)]
@@ -24,6 +25,8 @@ pub enum Op {
     },
     #[tool_op(description = "Index the frame counts kept before activity indexed them by program, limit of them after the last this walk reached. Returns whether the walk is done: until it is, activity does not follow a program's rename, and Migrate moves its counts after one. Anyone; running it again after the end changes nothing.", returns = bool, example = examples::index)]
     Index { limit: u64 },
+    #[tool_op(description = "Count by day the frames kept before activity counted days (Days), limit of them after the last this walk reached. Returns whether the walk is done: until it is, an account's early days read short. Anyone; running it again after the end changes nothing.", returns = bool, example = examples::count_days)]
+    CountDays { limit: u64 },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -41,6 +44,13 @@ pub struct Used {
     pub account: AccountNumber,
     pub program: ProgramId,
     pub frames: u64,
+}
+
+/// One UTC day an account acted on: the day, counted from 1970, and its frames by hour.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Day {
+    pub day: u64,
+    pub hours: [u32; 24],
 }
 
 #[derive(
@@ -70,17 +80,27 @@ pub enum Query {
     #[ask(Reply::Frames(PageResponse<Frame>))]
     #[tool_query(description = "Refused: activity keeps no network-wide list. Every frame is in the node's blocks (/v1/blocks).", example = examples::frames)]
     Frames { page: PageRequest },
+    #[ask(Reply::Days(PageResponse<Open<Day>>))]
+    #[tool_query(description = "How many frames an account acted in, day by day, newest first: each UTC day it acted on (days since 1970) with its 24 hours' counts, so a reader adds them up by its own midnights. A day with none is left out.", example = examples::days)]
+    Days {
+        account: AccountNumber,
+        page: PageRequest,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub enum Reply {
     Frames(PageResponse<Frame>),
     Used(PageResponse<Used>),
+    Days(PageResponse<Open<Day>>),
 }
 
 #[test]
 fn op_variants_only_append() {
-    assert_eq!(describe::variants::<Op>(), ["Migrate", "Index"]);
+    assert_eq!(
+        describe::variants::<Op>(),
+        ["Migrate", "Index", "CountDays"]
+    );
 }
 
 pub struct Contract;

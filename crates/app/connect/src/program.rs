@@ -7,9 +7,10 @@ use abi::role::halo::Capability;
 use halo_contract::Class;
 
 use crate::rules::{
-    act, approve, disconnect, issue, live, reader, register_client, renew, request, revoke,
+    act, approve, connected, decline, disconnect, issue, live, reader, registered, renew, request,
+    revoke,
 };
-use crate::state::{CLIENTS, REQUESTS, TABLES};
+use crate::state::{REQUESTS, TABLES};
 use crate::{LANE, Op, PROGRAM, Query, Reply, TokenView};
 
 pub struct Connect;
@@ -57,12 +58,13 @@ impl Program for Connect {
 
     fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
         match query {
-            Query::Client { id } => Ok(Reply::Client(CLIENTS.get(ctx, &id)?)),
+            Query::Client { id } => Ok(Reply::Client(registered(ctx, &id)?)),
             Query::Request { id } => Ok(Reply::Request(REQUESTS.get(ctx, &id)?.map(Box::new))),
             Query::Token { hash } => {
                 let asker = ctx.env().signer().unwrap_or_default();
                 Ok(Reply::Token(live(ctx, &hash, &asker)?.map(TokenView::of)))
             }
+            Query::Connected { by, page } => Ok(Reply::Connected(connected(ctx, by, page)?)),
         }
     }
 }
@@ -70,12 +72,9 @@ impl Program for Connect {
 impl Awaiting for Connect {
     async fn execute(ctx: Ctx, op: Op) -> Result<(), Error> {
         match op {
-            Op::RegisterClient {
-                name,
-                redirect_uris,
-            } => register_client(&ctx, name, redirect_uris),
             Op::Request(asking) => request(ctx, asking).await,
             Op::Approve { id } => approve(ctx, id).await,
+            Op::Decline { id } => decline(&ctx, id),
             Op::Issue(issuing) => issue(&ctx, issuing),
             Op::Refresh {
                 refresh,

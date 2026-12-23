@@ -7,10 +7,11 @@
 //! `cursor`, and the page stack: a row opens its member
 //! (`Members::open`).
 use view::design::{self, Ladder, Nav, space};
+use view::faces::Wearer;
 use view::prelude::*;
 use view::{Div, Rems, Stateful};
 
-use super::parts::{face, name_line, waiting};
+use super::parts::{name_line, waiting};
 use crate::{Group, Members, Roster, Row, name_or_number, standing_badge, words};
 
 const FILTER_ID: &str = "members-filter";
@@ -49,11 +50,11 @@ pub(super) fn page(
     let me = view
         .me
         .and_then(|me| view.all().iter().find(|row| row.number == me));
-    let me_picture = me.and_then(|me| view.picture(me, cx));
+    let reader = me.map_or_else(Wearer::unknown, |me| view.wearer(me, cx));
     let page = design::page(
         "members-roster",
         words::MEMBERS,
-        Nav::root_with(reader(view), me_picture),
+        Nav::root(reader),
         ladder,
         theme,
     );
@@ -71,13 +72,6 @@ pub(super) fn page(
     ))
     .child(body)
     .into_any_element()
-}
-
-fn reader(view: &Members) -> String {
-    let rows = view.rows.ready().map(Vec::as_slice).unwrap_or_default();
-    view.me
-        .and_then(|me| rows.iter().find(|row| row.number == me))
-        .map_or_else(String::new, |row| row.name.clone())
 }
 
 fn filter_row(
@@ -302,9 +296,8 @@ fn member_row(
         .aria_label(row.name.clone())
         .aria_description(description)
         .aria_selected(place.cursor)
-        .child(design::lead(face(
-            row,
-            view.picture(row, cx),
+        .child(design::lead(design::face(
+            view.wearer(row, cx),
             ladder.avatar,
             theme,
         )))

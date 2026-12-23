@@ -12,6 +12,7 @@ use crate::ui::scroller;
 use crate::words;
 use forge_contract::{CheckState, CommitStatus, Reply};
 use view::design::{Ladder, UNDER_NAME, timeline_head};
+use view::faces::Wearer;
 
 pub(crate) fn render(
     forge: &Forge,
@@ -86,10 +87,10 @@ fn review_card(
 ) -> AnyElement {
     let author = forge.principal_name(&review.author);
     let outdated = forge.outdated(&review.draft.commit_oid);
+    let wearer = forge.faces.by(&review.author, cx);
     let mut head = timeline_head(
-        &author,
-        forge.picture(&review.author, cx),
-        Some(author.clone()),
+        design::face(wearer, design::size::AVATAR, theme),
+        Some(author),
         verdict_verb(review.draft.verdict),
         words::block(review.height),
         theme,
@@ -162,11 +163,11 @@ fn forge_line(
         ChangeEvent::Closed { by } => (by, words::CLOSED_IT.to_owned()),
     };
     let who = by.map(|by| forge.principal_name(by));
-    let picture = by.and_then(|by| forge.picture(by, cx));
+    let wearer = by.map_or_else(Wearer::unknown, |by| forge.faces.by(by, cx));
     let line = design::timeline_event(
         id(format!("forge-event-{key}")),
+        design::face(wearer, design::size::AVATAR, theme),
         who,
-        picture,
         &what,
         words::block(row.height),
         theme,
@@ -180,7 +181,7 @@ fn messages(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladd
         return div().into_any_element();
     }
     // forge's own lines are told by their author, whom the roster names
-    let naming = forge.names.is_idle() || forge.names.is_loading();
+    let naming = forge.roster.is_idle() || forge.roster.is_loading();
     match forge.talk_rows() {
         None | Some(Loadable::Idle) | Some(Loadable::Loading(_)) => {
             waiting(words::READING_CONVERSATION, theme)
@@ -226,7 +227,7 @@ fn messages(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladd
                     None => continue,
                 }
                 let author = forge.principal_name(&message.author);
-                let picture = forge.picture(&message.author, cx);
+                let wearer = forge.faces.by(&message.author, cx);
                 let part = format!("message-{}", message.message_id);
                 let drawn_as = format!("forge-message-body-{}", message.message_id);
                 column = column.child(
@@ -236,9 +237,8 @@ fn messages(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladd
                         .flex_col()
                         .gap(design::space::XS)
                         .child(timeline_head(
-                            &author,
-                            picture,
-                            Some(author.clone()),
+                            design::face(wearer, design::size::AVATAR, theme),
+                            Some(author),
                             "replied",
                             words::block(message.height),
                             theme,

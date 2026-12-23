@@ -10,7 +10,7 @@ mod tests;
 
 use arena_contract::game::{Control, Round, Victory};
 use arena_contract::practice::{self, Practice};
-use arena_contract::{CADENCE, COURT, Contract as Arena, Court, RELAYS, ROOM, RUSH, Reply};
+use arena_contract::{CADENCE, COURT, Contract as Arena, Court, Lobby, RELAYS, ROOM, RUSH, Reply};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use view::prelude::*;
@@ -27,7 +27,7 @@ struct Ui {
     seat: Session,
     status: Option<Task<()>>,
     reading: Option<Task<()>>,
-    court: Option<Court>,
+    lobby: Option<Lobby>,
     opening: Option<Task<()>>,
     stage: Stage,
     warning: Option<String>,
@@ -195,7 +195,7 @@ impl View for Pulse {
             }
             v.close_public(cx);
             v.ui.status = None;
-            v.ui.court = None;
+            v.ui.lobby = None;
             v.ui.reading = None;
             if v.ui.seat.connected {
                 v.observe(cx);
@@ -215,15 +215,15 @@ impl Pulse {
     fn observe(&mut self, cx: &mut Context<Self>) {
         self.ui.warning = None;
         self.ui.status = Some(cx.follow::<Watch<Arena>>(
-            arena_contract::Query::Court,
+            arena_contract::Query::Lobby,
             |v, item, cx| {
                 v.ui.reading = None;
                 match item {
-                    Ok(Some(Reply::Court(court))) => v.court(court, cx),
-                    Ok(None) => {
-                        let ask = cx.host().ask::<Query<Arena>>(arena_contract::Query::Court);
+                    Ok(Some(Reply::Lobby(lobby))) => v.show(lobby, cx),
+                    Ok(_) => {
+                        let ask = cx.host().query(arena_contract::ask::Lobby);
                         v.ui.reading = Some(cx.land(ask, |v, result, cx| match result {
-                            Ok(Reply::Court(court)) => v.court(court, cx),
+                            Ok(lobby) => v.show(lobby, cx),
                             Err(e) => v.fail(e.to_string(), cx),
                         }));
                     }
@@ -237,15 +237,32 @@ impl Pulse {
         cx.notify();
     }
 
-    fn court(&mut self, court: Court, cx: &mut Context<Self>) {
-        if self.ui.court == Some(court) {
+    fn show(&mut self, lobby: Lobby, cx: &mut Context<Self>) {
+        if self.ui.lobby.as_ref() == Some(&lobby) {
             return;
         }
-        self.ui.court = Some(court);
-        if court != Court::Ready {
+        if lobby.court != Court::Ready {
             self.close_public(cx);
         }
+        self.ui.lobby = Some(lobby);
         cx.notify();
+    }
+
+    fn open(&mut self, cx: &mut Context<Self>) {
+        let open = cx.host().ask::<Submit<Arena>>(arena_contract::Op::Open);
+        self.ui.opening = Some(cx.land(open, |v, result, cx| {
+            v.ui.opening = None;
+            match result {
+                Ok(Submitted::Applied { .. }) => {}
+                Ok(Submitted::InDoubt { .. }) => {
+                    v.ui.warning = Some("Open not confirmed. Check the court.".into());
+                }
+                Ok(Submitted::Refused { refusal, .. }) | Err(refusal) => {
+                    v.ui.warning = Some(refusal.message);
+                }
+            }
+            cx.notify();
+        }));
     }
 
     fn leave(&mut self, cx: &mut Context<Self>) {
@@ -282,24 +299,15 @@ impl Pulse {
         if self.ui.status.is_none() {
             return self.observe(cx);
         }
-        match self.ui.court {
-            Some(Court::Closed) => {
-                let open = cx.host().ask::<Submit<Arena>>(arena_contract::Op::Open);
-                self.ui.opening = Some(cx.land(open, |v, result, cx| {
-                    v.ui.opening = None;
-                    match result {
-                        Ok(Submitted::Applied { .. }) => {}
-                        Ok(Submitted::InDoubt { .. }) => {
-                            v.ui.warning = Some("Open not confirmed. Check the court.".into());
-                        }
-                        Ok(Submitted::Refused { refusal, .. }) | Err(refusal) => {
-                            v.ui.warning = Some(refusal.message);
-                        }
-                    }
-                    cx.notify();
-                }));
-            }
-            Some(Court::Ready) => {
+        let Some(lobby) = &self.ui.lobby else {
+            return;
+        };
+        let failed = lobby.failure.is_some();
+        match lobby.court {
+            Court::Closed => self.open(cx),
+            Court::Opening | Court::Recovering if failed => self.open(cx),
+            Court::Opening | Court::Recovering => return,
+            Court::Ready => {
                 window.focus("arena");
                 let watch = cx.follow::<SessionWatch>(ROOM.into(), |v, item, cx| match item {
                     Ok(data) => v.receive(data, cx),
@@ -310,7 +318,6 @@ impl Pulse {
                     play: None,
                 };
             }
-            _ => return,
         }
         cx.notify();
     }

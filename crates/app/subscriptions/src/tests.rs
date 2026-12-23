@@ -266,6 +266,48 @@ fn an_activity_at_several_addresses_is_handed_once_to_a_program_subscribed_to_mo
 }
 
 #[test]
+fn the_newest_activity_of_each_account_stands_in_place_of_its_last_heard_or_not() {
+    let world = world();
+    let caused = |by: Option<u64>, text: &str| {
+        let announced = Announced {
+            by,
+            text: text.into(),
+            ..announced(CHANGE, &[])
+        };
+        world.send(FORGE, Op::Announce(announced)).unwrap();
+    };
+    let newest = |limit: u64| {
+        let asked = Query::Newest {
+            page: PageRequest::first(limit),
+        };
+        let Reply::Newest(page) = world.chain.query(PROGRAM, &asked).unwrap() else {
+            panic!("Newest answers Newest");
+        };
+        let said: Vec<(u64, String)> = page
+            .items
+            .into_iter()
+            .map(|row| {
+                let row = row.read().unwrap();
+                (row.by, row.text)
+            })
+            .collect();
+        (said, page.next.is_some())
+    };
+    caused(Some(1), "opened");
+    caused(Some(2), "reviewed");
+    caused(None, "checked");
+    world.subscribe(TASK, CHANGE);
+    caused(Some(1), "merged");
+    let said = |by: u64, text: &str| (by, text.to_owned());
+    assert_eq!(
+        newest(9),
+        (vec![said(1, "merged"), said(2, "reviewed")], false)
+    );
+    assert_eq!(newest(1), (vec![said(1, "merged")], true));
+    assert_eq!(world.heard(TASK).len(), 1);
+}
+
+#[test]
 fn the_ops_and_queries_are_the_roles_own() {
     let announce = announced(CHANGE, &[]);
     let pairs = [

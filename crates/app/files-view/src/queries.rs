@@ -274,6 +274,13 @@ pub(crate) async fn home(host: Host, account: u64) -> Result<Option<String>, Err
     Ok(homes.into_iter().next().flatten())
 }
 
+pub(crate) async fn card(
+    host: Host,
+    number: u64,
+) -> Result<Option<identity_contract::Account>, Error> {
+    host.query(identity_contract::ask::Get { number }).await
+}
+
 pub(crate) async fn names(host: Host) -> Result<Names, Error> {
     let accounts = host
         .query_all(|after| identity_contract::ask::List {

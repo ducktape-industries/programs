@@ -19,6 +19,25 @@
       }
     ],
     [
+      "Day",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "day",
+                "u64"
+              ],
+              [
+                "hours",
+                "[u32; 24]"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Frame",
       {
         "struct": {
@@ -108,8 +127,28 @@
               1,
               "Index",
               "Op__Index"
+            ],
+            [
+              2,
+              "CountDays",
+              "Op__CountDays"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Op__CountDays",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "limit",
+                "u64"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -148,6 +187,19 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Open<Day>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
         }
       }
     ],
@@ -254,6 +306,29 @@
       }
     ],
     [
+      "PageResponse<Open<Day>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Open<Day>>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PageResponse<Used>",
       {
         "struct": {
@@ -296,6 +371,11 @@
               3,
               "Frames",
               "Query__Frames"
+            ],
+            [
+              4,
+              "Days",
+              "Query__Days"
             ]
           ]
         }
@@ -303,6 +383,25 @@
     ],
     [
       "Query__Acted",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Days",
       {
         "struct": {
           "fields": {
@@ -365,8 +464,25 @@
               1,
               "Used",
               "Reply__Used"
+            ],
+            [
+              2,
+              "Days",
+              "Reply__Days"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Reply__Days",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<Open<Day>>"
+            ]
+          }
         }
       }
     ],
@@ -402,6 +518,10 @@
             "named_fields": [
               [
                 "Index",
+                "bool"
+              ],
+              [
+                "CountDays",
                 "bool"
               ]
             ]
@@ -472,6 +592,18 @@
                 "u64"
               ],
               [
+                "d/",
+                "Day"
+              ],
+              [
+                "counted-from",
+                "u64"
+              ],
+              [
+                "counted",
+                "Option<Vec<u8>>"
+              ],
+              [
                 "n/",
                 "()"
               ],
@@ -521,6 +653,19 @@
       }
     ],
     [
+      "Vec<Open<Day>>",
+      {
+        "sequence": {
+          "elements": "Open<Day>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<Used>",
       {
         "sequence": {
@@ -543,6 +688,19 @@
             "start": 0
           },
           "length_width": 4
+        }
+      }
+    ],
+    [
+      "[u32; 24]",
+      {
+        "sequence": {
+          "elements": "u32",
+          "length_range": {
+            "end": 24,
+            "start": 24
+          },
+          "length_width": 0
         }
       }
     ],

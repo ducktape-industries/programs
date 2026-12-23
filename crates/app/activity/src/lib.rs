@@ -1,6 +1,6 @@
 //! The `activity` program: the frames each account acted in, newest first, and how many it sent
-//! each program, as the kernel tells its hooks. Every frame, and every frame by signing key, is the
-//! node's to list (`chain.blocks`, `/v1/activity`); views list what an account did from here.
+//! each program and each day, as the kernel tells its hooks. Every frame, by signing key too, is
+//! the node's to list (`chain.blocks`, `/v1/activity`); views list what an account did from here.
 mod kept;
 mod program;
 mod rules;
@@ -34,6 +34,10 @@ pub fn describe(op: &Op) -> describe::Description {
         }
         Op::Index { limit } => describe::Description {
             title: "Index".into(),
+            fields: vec![field("limit", Value::Text(limit.to_string()))],
+        },
+        Op::CountDays { limit } => describe::Description {
+            title: "Count days".into(),
             fields: vec![field("limit", Value::Text(limit.to_string()))],
         },
     }

@@ -1,8 +1,7 @@
-//! What both designs draw alike, once: an agent's face, and the three
-//! answers an agent can take. Each design passes its own ladder; neither
-//! design's tree reaches into the other's.
-use std::sync::Arc;
-use view::design::{Face, Ladder};
+//! What both designs draw alike, once: the three answers an agent can take.
+//! Each design passes its own ladder; neither design's tree reaches into the
+//! other's.
+use view::design::Ladder;
 use view::prelude::*;
 use view::{Div, Stateful};
 
@@ -10,15 +9,6 @@ use crate::Settings;
 use crate::queries::Agent;
 use crate::state::Choice;
 use crate::words;
-
-pub(crate) fn agent_face(
-    agent: &Agent,
-    picture: Option<Arc<Image>>,
-    face: impl Into<Face>,
-    theme: &Theme,
-) -> Div {
-    design::agent_avatar(&agent.name, picture, face, theme)
-}
 
 pub(crate) fn ownership_choices(
     agent: &Agent,

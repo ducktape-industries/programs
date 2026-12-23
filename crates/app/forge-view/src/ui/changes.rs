@@ -479,7 +479,7 @@ fn reviewers(
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    if forge.names.ready().is_none() {
+    if forge.names().is_none() {
         return waiting(words::READING_ROSTER, theme);
     }
     let toggle = |forge: &mut Forge, key: forge_contract::Principal| {
@@ -525,7 +525,7 @@ pub(crate) fn people_picker(
     theme: &Theme,
     ladder: &Ladder,
 ) -> Vec<AnyElement> {
-    let Some(names) = forge.names.ready() else {
+    let Some(names) = forge.names() else {
         return Vec::new();
     };
     let needle = needle.trim().to_lowercase();

@@ -4,20 +4,23 @@
 //! what activity recorded for it (`used`, `acted`); writes the route (a
 //! chip, a row).
 use view::design::{mono, space};
+use view::faces::Wearer;
 use view::prelude::*;
 use view::{Div, FontWeight, Rems, Stateful};
 
 use crate::decode::{grouped, plural, scheme, short};
 use crate::state::landed;
+use crate::ui::days;
 use crate::words;
 use crate::{Cx, Explorer, Route};
 
 use super::Look;
 use super::parts::{
-    Fact, Who, aside, column, copy_link, empty, face, facts, list_row, over, quiet, refused,
-    scroller, section, tail, title_and_caption, tx_line,
+    Fact, Who, aside, column, copy_link, empty, facts, list_row, over, quiet, refused, scroller,
+    section, tail, title_and_caption, tx_line,
 };
 
+const DAY_SIDE: f32 = 17.;
 const CHIP_H: Rems = design::rem(32.);
 const CHIP_COUNT_TEXT: Pixels = px(11.);
 
@@ -41,7 +44,7 @@ pub(super) fn account(view: &Explorer, number: u64, cx: Cx, k: &Look) -> AnyElem
     };
     page.child(
         scroller("explorer-page")
-            .child(head(account, view.picture(account, cx), &kind, k))
+            .child(head(account, view.wearer(account, cx), &kind, k))
             .child(figures(view, account, k))
             .children(devices(view, account, k))
             .children(programs_used(view, number, cx, k))
@@ -78,12 +81,7 @@ fn missing(view: &Explorer, number: u64, cx: Cx, k: &Look) -> AnyElement {
     }
 }
 
-fn head(
-    account: &identity_contract::Account,
-    picture: Option<std::sync::Arc<view::Image>>,
-    kind: &str,
-    k: &Look,
-) -> Div {
+fn head(account: &identity_contract::Account, wearer: Wearer, kind: &str, k: &Look) -> Div {
     let about = format!(
         "account {} · {kind} · {}",
         account.number,
@@ -94,7 +92,7 @@ fn head(
         .items_center()
         .gap(space::LG)
         .p(space::BLOCK)
-        .child(face(account, picture, k.ladder.avatar_detail, k))
+        .child(design::face(wearer, k.ladder.avatar_detail, &k.theme))
         .child(
             div()
                 .flex_1()
@@ -252,6 +250,14 @@ fn activity(view: &Explorer, number: u64, cx: Cx, k: &Look) -> Vec<AnyElement> {
         },
         Err(refusal) => Err(refusal),
     };
+    let room = days::Room {
+        side: DAY_SIDE,
+        beside: (space::BLOCK * 2.).to_pixels(k.rem),
+    };
+    let days = view.days.of(number).and_then(|of| {
+        let days = days::days(of, view.chain.now(), room, &k.ladder, &k.theme, cx)?;
+        Some(days.flex_none().px(space::BLOCK).py(space::MD))
+    });
     let list = match rows {
         Ok([]) => quiet("explorer-no-activity", words::NO_ACTIVITY, k),
         Ok(rows) => column(
@@ -264,5 +270,9 @@ fn activity(view: &Explorer, number: u64, cx: Cx, k: &Look) -> Vec<AnyElement> {
         Err(Some(refusal)) => refused(&design::sentence(&refusal), cx, k),
         Err(None) => super::parts::waiting("explorer-activity-loading", words::READING_ACTIVITY, k),
     };
-    vec![head.into_any_element(), list]
+    let days = days.map(IntoElement::into_any_element);
+    [Some(head.into_any_element()), days, Some(list)]
+        .into_iter()
+        .flatten()
+        .collect()
 }

@@ -301,11 +301,14 @@ fn failed_upload_waits_for_the_person_and_does_not_sweep_in_the_new_draft() {
     let key = target.key();
     cx.update(&view, |chat, _, cx| {
         let draft = chat.drafts.get_mut(&key).unwrap();
-        draft.attach(view::methods::Picked {
-            file: 12,
-            name: "cover.pdf".into(),
-            size: 5,
-        });
+        draft.attach(
+            view::methods::Picked {
+                file: 12,
+                name: "cover.pdf".into(),
+                size: 5,
+            },
+            None,
+        );
         chat.post_now(
             target.clone(),
             Send {
@@ -436,7 +439,7 @@ fn an_id_refusal_belongs_to_the_files_that_asked_not_an_earlier_commit() {
         .handle::<view::methods::HostId>(|_| Err(Error::new("failed", "No ID")));
     cx.update(&view, |chat, _, cx| {
         let draft = chat.drafts.get_mut(&key).unwrap();
-        draft.attach(pick(1));
+        draft.attach(pick(1), None);
         draft.message_id = Some("first".into());
         draft.attachments[0].upload = Upload::Committing;
         chat.post_now(
@@ -448,7 +451,7 @@ fn an_id_refusal_belongs_to_the_files_that_asked_not_an_earlier_commit() {
             },
             cx,
         );
-        chat.drafts.get_mut(&key).unwrap().attach(pick(2));
+        chat.drafts.get_mut(&key).unwrap().attach(pick(2), None);
         chat.advance(&target, cx);
     });
     cx.run_until_parked();
@@ -506,7 +509,7 @@ fn replacement_needs_its_own_file_object_even_when_the_path_exists() {
     });
     cx.update(&view, |chat, _, cx| {
         let draft = chat.drafts.get_mut(&key).unwrap();
-        draft.attach(pick());
+        draft.attach(pick(), None);
         draft.message_id = Some("first".into());
         draft.attachments[0].upload = Upload::Failed("lost".into());
         chat.post_now(
@@ -545,11 +548,14 @@ fn a_failed_upload_keeps_how_far_it_got() {
     let key = target.key();
     cx.update(&view, |chat, _, cx| {
         let draft = chat.drafts.get_mut(&key).unwrap();
-        draft.attach(view::methods::Picked {
-            file: 12,
-            name: "photo.png".into(),
-            size: 50,
-        });
+        draft.attach(
+            view::methods::Picked {
+                file: 12,
+                name: "photo.png".into(),
+                size: 50,
+            },
+            None,
+        );
         let file = &mut draft.attachments[0];
         file.upload = Upload::Putting { sent: 31 };
         let far = file.progress();

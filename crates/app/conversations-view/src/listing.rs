@@ -64,6 +64,11 @@ impl Conversation {
                 .is_some_and(|room| room.filter.is_none() && room.messages.ready().is_some())
     }
 
+    pub(crate) fn arrives(&self, pane: Pane, id: &str) -> bool {
+        let drawn = self.drawn(pane).borrow();
+        drawn.arriving.as_ref().is_some_and(|post| post.id == id)
+    }
+
     pub(crate) fn rises(&self, pane: Pane, id: &str) -> Option<Motion> {
         let drawn = self.drawn(pane).borrow();
         let arriving = drawn.arriving.as_ref().filter(|post| post.id == id)?;

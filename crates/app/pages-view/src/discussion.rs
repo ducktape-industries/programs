@@ -32,6 +32,7 @@ pub(crate) struct Talk {
     jump: Jump,
     pub(crate) parts: Reread<Vec<conversations_contract::PartHead>>,
     pub(crate) commenters: BTreeMap<BlockId, Commenters>,
+    pub(crate) page_and_newest_heard: Option<(PageId, u64)>,
     pub(crate) open: Option<BlockId>,
     pub(crate) stopped: bool,
     pub(crate) opened_to_write: bool,
@@ -224,6 +225,7 @@ impl Pages {
         let heads: Vec<(BlockId, u64)> = (self.talk.parts.ready().into_iter().flatten())
             .filter_map(|part| Some((block_of(part)?, part.head)))
             .collect();
+        self.tell_comments(page, &heads, cx);
         let discussed = |block: &BlockId| heads.iter().any(|(held, _)| held == block);
         self.talk.commenters.retain(|block, _| discussed(block));
         for (block, head) in heads {
@@ -353,6 +355,7 @@ impl Pages {
         self.talk.cancel_jump();
         self.talk.stopped = false;
         self.talk.open = (self.talk.open != Some(block)).then_some(block);
+        self.forget_comment(block);
         self.talk.opened_to_write = true;
         cx.notify();
     }
@@ -361,6 +364,7 @@ impl Pages {
         self.talk.stopped = false;
         self.talk.open = Some(block);
         self.talk.opened_to_write = false;
+        self.forget_comment(block);
     }
 
     pub(crate) fn close_comments(&mut self, cx: &mut Context<Self>) {

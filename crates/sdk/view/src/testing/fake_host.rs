@@ -68,6 +68,7 @@ enum Opens {
     Remote(methods::LiveTrack),
     Screen,
     Video(crate::wire::VideoFile),
+    Sound(crate::wire::VideoFile),
 }
 
 /// A typed host, by the shape of each request:
@@ -437,6 +438,9 @@ impl FakeHost {
                         Node::Video { file, on_state, .. } => {
                             (Opens::Video(file.clone()), *on_state)
                         }
+                        Node::Sound { file, on_state, .. } => {
+                            (Opens::Sound(file.clone()), *on_state)
+                        }
                         _ => unreachable!("a piece"),
                     };
                     let state = held
@@ -729,6 +733,7 @@ fn kept(state: &mut State, request: &Request) -> Option<Event> {
             kinds: kinds
                 .chain(nodes)
                 .chain(commands.map(|command| command.listed()))
+                .chain([crate::wire::TAKES.to_owned()])
                 .collect(),
         }))
     } else if request.kind == methods::LinkPress::KIND {

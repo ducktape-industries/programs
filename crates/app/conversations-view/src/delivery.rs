@@ -147,13 +147,19 @@ impl Waiting {
         let names: Vec<_> = self
             .files
             .iter()
-            .filter(|f| f.landed().is_none())
+            .filter(|f| f.landed().is_none() && f.voice.is_none())
             .map(|f| f.name.as_str())
             .collect();
         if !names.is_empty() {
             row.blocks
                 .push(conversations_contract::Block::paragraph(names.join(", ")));
         }
+        let key = self.target.key();
+        let voices = (self.files.iter())
+            .filter(|file| file.landed().is_none() && file.voice.is_some())
+            .map(|file| crate::composer::attachments::on_its_way(&key, file))
+            .map(conversations_contract::Block::Attachment);
+        row.blocks.extend(voices);
         Some(row)
     }
 
@@ -174,7 +180,11 @@ impl Waiting {
             Stage::Uploading | Stage::Replacing | Stage::Minting => {
                 for file in &mut self.files {
                     if file.landed().is_none() {
-                        file.fail(crate::words::PICK_AGAIN.into());
+                        let lost = match file.voice {
+                            Some(_) => crate::words::VOICE_LOST,
+                            None => crate::words::PICK_AGAIN,
+                        };
+                        file.fail(lost.into());
                     }
                 }
                 Stage::Failed(crate::words::STOPPED_BEFORE_SENDING.into())
@@ -309,7 +319,11 @@ impl Draft {
 
     pub fn is_busy(&self) -> bool {
         let is_going_up = |file: &Attaching| file.landed().is_none() & file.failed().is_none();
-        self.is_sending() || self.minting || self.attachments.iter().any(is_going_up)
+        let posted = self.waiting.iter().flat_map(|post| &post.files);
+        let mut files = self.attachments.iter().chain(posted);
+        let has_its_only_recording = self.is_said_into() || files.any(Attaching::can_go_again);
+        let is_uploading = self.minting || self.attachments.iter().any(is_going_up);
+        self.is_sending() || is_uploading || has_its_only_recording
     }
 
     pub fn misses_what_the_host_holds(&mut self) {
@@ -395,7 +409,14 @@ impl Conversation {
             Err(refused) if is_going => {
                 let why = design::sentence(&refused);
                 let files = post.files.iter_mut();
-                crate::attach::stop(files, &attempt.key, &why, &mut self.uploads, cx);
+                crate::attach::stop(
+                    files,
+                    &attempt.key,
+                    &why,
+                    Attaching::given_back,
+                    &mut self.uploads,
+                    cx,
+                );
                 let missing = post.files.iter().find(|file| file.failed().is_some());
                 let why = missing
                     .map(|file| crate::words::not_up(&file.name, &why))
@@ -642,12 +663,16 @@ impl Conversation {
             }
             Control::Discard => self.drop_post(attempt, cx),
             Control::Replace(id) => {
-                let failed = post
-                    .files
-                    .iter()
-                    .any(|file| file.id == id && file.failed().is_some());
-                if !failed {
+                let failed =
+                    (post.files.iter()).find(|file| file.id == id && file.failed().is_some());
+                let Some(goes_again) = failed.map(Attaching::can_go_again) else {
                     return;
+                };
+                if goes_again {
+                    post.number += 1;
+                    post.stage = Stage::Uploading;
+                    let target = post.target.clone();
+                    return self.put_again(&target, id, cx);
                 }
                 let attempt = post.attempt();
                 self.replace_file(attempt, id, cx);
@@ -657,7 +682,11 @@ impl Conversation {
 
     fn drop_post(&mut self, attempt: &Attempt, cx: &mut Context<Self>) {
         if let Some(draft) = self.drafts.get_mut(&attempt.key) {
-            draft.waiting.retain(|post| post.row != attempt.row);
+            for post in (draft.waiting).extract_if(.., |post| post.row == attempt.row) {
+                for file in post.files {
+                    crate::attach::release(file.file, cx);
+                }
+            }
         }
         self.project(cx);
     }

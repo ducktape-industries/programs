@@ -49,6 +49,7 @@ pub fn render(chat: &Conversation, cx: &mut Context<Conversation>) -> AnyElement
         .aria_label(words::CHAT)
         .child(screen(chat, cx, &theme, ladder))
         .children(sheet)
+        .children(crate::ui::voice::pieces(chat, cx))
         .into_any_element();
     let screen = actions::with_confirm(chat, screen, confirm, cx, &theme);
     let screen = crate::ui::attachment::over(chat, screen, cx, &theme, ladder);

@@ -172,6 +172,7 @@ pub(crate) fn section(
     let mut list = div().flex().flex_col().gap(design::space::SM);
     for row in rows {
         let name = view.who(Some(row.agent), cx);
+        let wearer = view.face(row.agent, cx);
         let turn = view.sessions.turns.of(row.conversation).cloned();
         let standing = Standing::of(&row, turn.as_ref(), &mut |account| {
             view.who(Some(account), cx)
@@ -211,7 +212,7 @@ pub(crate) fn section(
             .p(design::space::XS)
             .cursor_pointer()
             .hover(move |style| style.bg(raised))
-            .child(design::avatar(&name, ladder.icon_row, theme))
+            .child(design::face(wearer, ladder.icon_row, theme))
             .child(said);
         list = list.child(
             design::pressed(block, ladder)

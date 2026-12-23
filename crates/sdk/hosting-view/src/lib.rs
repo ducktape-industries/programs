@@ -4,14 +4,18 @@ use halo_contract::{Capability, Contract as Halo, Grants, PlacementId, asks_to};
 use program::requires::{self, StatedHalo};
 use schedule_view::Reader;
 use valset_contract::{Contract as Valset, Motion, PageRequest};
-use view::methods::{BlobSection, ChainStatus, SectionAsk, Submit};
+use view::methods::{BlobSection, SectionAsk, Submit};
 use view::prelude::*;
 use vote_view::RoleVote;
 
+mod door;
+mod standing;
 #[cfg(test)]
 mod tests;
 mod ui;
 
+pub use door::{Door, door};
+pub use standing::Standing;
 pub use ui::{ON_A_NODE, Shown, asked, section, short};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -27,11 +31,12 @@ pub struct Hosted {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Mine {
     pub key: Vec<u8>,
-    pub connected: bool,
     pub slot: Option<PlacementId>,
     pub only_you: bool,
     pub by_vote: bool,
     pub refuses: Vec<Capability>,
+    pub owner_allows: Vec<Capability>,
+    pub computer_lacks: Vec<Capability>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -123,7 +128,6 @@ async fn mine(
     if nodes.is_empty() {
         return Ok(Vec::new());
     }
-    let connected = host.ask::<ChainStatus>(()).await?.identity;
     let voices = schedule_view::voices(host, reader).await?.len() as u64;
     let passes = passes_alone(host, voices).await?;
     let mut mine = Vec::with_capacity(nodes.len());
@@ -146,11 +150,14 @@ async fn mine(
         let callers = terms.and_then(|terms| terms.callers);
         let lacks = |grant: &&Capability| !hosting.takes.contains(grant);
         mine.push(Mine {
-            connected: node.key == connected,
             slot,
             only_you: callers.is_some_and(|callers| callers == [account]),
             by_vote: passes && hosting.chain_places,
             refuses: asks.iter().filter(lacks).copied().collect(),
+            computer_lacks: (asks.iter().filter(lacks).copied())
+                .filter(|grant| hosting.allowed.contains(grant))
+                .collect(),
+            owner_allows: hosting.allowed.clone(),
             key: node.key,
         });
     }
@@ -320,6 +327,9 @@ pub async fn send(host: Host, program: String, press: Press) -> Result<Option<St
                 .await,
         ),
         Press::Run(node) => {
+            if let Some(problem) = reopened(&host, &node).await {
+                return Ok(Some(problem));
+            }
             let place = halo_contract::Op::PlaceOn {
                 node: node.key,
                 program,
@@ -331,6 +341,18 @@ pub async fn send(host: Host, program: String, press: Press) -> Result<Option<St
             }
         }
     })
+}
+
+async fn reopened(host: &Host, node: &Mine) -> Option<String> {
+    if node.refuses.is_empty() {
+        return None;
+    }
+    let grants = node.owner_allows.iter().chain(&node.refuses);
+    let allow = halo_contract::Op::Allow {
+        node: node.key.clone(),
+        grants: grants.copied().collect(),
+    };
+    design::failure(&host.ask::<Submit<Halo>>(allow).await)
 }
 
 pub fn stopped(voted: Result<RoleVote, String>) -> Option<String> {

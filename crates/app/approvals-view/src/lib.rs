@@ -164,6 +164,7 @@ impl View for Requests {
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(320.);
 
     fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+        self.held.borrow_mut().faces = view::faces::Faces::new(cx);
         cx.follow::<HostRoute>((), |view, route, cx| match route {
             Ok(route) => {
                 view.visits.routed();
@@ -214,6 +215,10 @@ export_view!(Requests);
 impl Requests {
     fn source(&self, reading: &Reading) -> Source {
         Source::new(reading, self.held.clone())
+    }
+
+    pub(crate) fn faces(&self) -> view::faces::Faces {
+        self.held.borrow().faces.clone()
     }
 
     fn reread(&mut self, cx: &mut Context<Self>) {

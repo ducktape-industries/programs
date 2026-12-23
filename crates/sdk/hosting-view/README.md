@@ -9,14 +9,22 @@ The part of an app that runs on a node, for a view that offers it, as Apps does:
   founding seeds a row for every program it offers; a network founded before the code stated it has
   no row, or one that lacks something. The section shows the row as it is once completed, and where
   there is no row yet offers no node to run it on. What is missing, and the votes that add it, are the
-  view's to show from `lacks`. A program with neither a row nor a statement has no part on a node, and
+  view's to show from `lacks`, and `Row::standing` says how those votes stand: how many are in, and
+  whether the reader's are. A program with neither a row nor a statement has no part on a node, and
   `read` answers `None`;
 - the nodes it runs on (`SlotsOf`), and for each node the reader owns (`NodesOf`) whether it runs
   there (`SlotOf`), who may call it there (`Terms`) and which grants the node does not take
-  (`Hosting`).
+  (`Hosting`), each of those told apart: switched off by its owner on the network, or not accepted
+  by the computer itself (`Mine::computer_lacks`), whose `halo-node.toml` narrows it.
+
+`door` answers where a halo answers this app and which halo that is: the one at the address the app
+reaches the network by, or the one the app runs itself (`HaloAt`). A halo has a key of its own, which
+is not its node's (`chain.status`), so a view names "this app's node" by comparing with
+`Door::halo` alone. The first may wait until that halo is listed, so a view asks it in a slot of its
+own.
 
 `send` does what the reader pressed. `Press::Run` places it. Where the node lets the chain place on it and the reader's voices alone pass a vote
-(valset `Voices`, `Motions`), it goes as valset `Vote(Role { halo, PlaceOn })`, as a founding places,
+(valset `Voices`, `Waiting`), it goes as valset `Vote(Role { halo, PlaceOn })`, as a founding places,
 so anyone may call it. Otherwise it goes as the owner's own `PlaceOn`, and halo's rule for an owner's
 placement holds: only the owner may call it there, until the vote opens it. `Press::Stop` is the
 owner's `Unplace`.
@@ -28,8 +36,11 @@ the computer to everyone. The section says so in place of the button; stopping i
 An app that asks for a grant halo learned after this page was built is listed with the grants the page
 can name, and is neither allowed nor run from here: nobody can agree to what is not said to them.
 
-A node that does not take a grant the app needs gets no button: the section names what it does not
-take, which its owner's `Allow` changes.
+A node that does not take a grant the app needs gets no button here: the section names what it does
+not take. `Press::Run` on such a node sends the owner's `Allow` first, with what they allow now and
+what the app needs beside it, for every app on that node. So a view that offers it there says so
+beside the button, as connect-view does, and offers none where the computer itself does not accept
+the grant, which no op changes.
 
 `lacks` answers the row of a program whose code asks for more on a node than this network allows it
 there, and nothing where none is missing: `Row::asks` says what is missing in plain words, and

@@ -15,6 +15,9 @@ change back (apps-view): whose a name is to change, and sending changes that way
 - else neither (`NotYours`); and a free name without a namespace only at founding (`AtFounding`),
   since programs refuses a new id that names no owner, by vote too.
 
+`motions` reads every vote that waits for more voices, a page at a time (valset `Waiting`), with how
+many one needs.
+
 `offered` reads the connected node's whole catalog (`chain.catalog`), a page at a time, and `adds`
 is the change that adds an app as the catalog offers it: a role app is `Publish`ed with its roles, a
 view-only app `SetView`, the rest `Set`.

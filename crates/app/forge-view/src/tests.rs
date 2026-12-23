@@ -509,13 +509,8 @@ pub(crate) fn configure(cx: &mut TestAppContext, mode: &'static str) {
         Ok(opened.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1)
     });
     cx.host().handle::<view::methods::CodeClose>(|_| Ok(()));
-    // each card's picture: no account holds one
-    cx.host().handle::<ProgramQuery<Identity>>(|query| {
-        Ok(match query {
-            identity::Query::Profile { .. } => identity::Reply::Profile(None),
-            _ => roster_accounts(),
-        })
-    });
+    cx.host()
+        .handle::<ProgramQuery<Identity>>(|_| Ok(roster_accounts()));
 }
 
 fn project_writers(key: &[u8]) -> Option<ownership::Policy> {
@@ -742,7 +737,7 @@ fn a_reader_change_shows_the_conversation_being_read_until_the_names_land() {
         done: false,
     }]);
     cx.run_until_parked();
-    view.read(|forge| assert!(forge.names.is_loading(), "{:?}", forge.names));
+    view.read(|forge| assert!(forge.roster.is_loading(), "{:?}", forge.roster));
     assert!(cx.has_text("Reading the conversation"), "{:?}", cx.texts());
     assert!(!cx.has_text("Reading it now"), "{:?}", cx.texts());
 }

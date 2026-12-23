@@ -1,6 +1,6 @@
-//! A ring drawn for less than its first half that sweeps on to the whole and closes into a check. The
-//! host turns a node and never bends one, so each half of the ring is an arc behind a box over that
-//! half, turned in from where the ring stood.
+//! A share done, or a step that ends, drawn as a ring that sweeps to its new end and closes into a
+//! check. The host turns a node and never bends one, so each half of the ring is an arc behind a box
+//! over that half, turned in from where the share stood.
 use super::{CHANGE, icon, of_px};
 use crate::motion::{Leg, Motion, Pose};
 use crate::prelude::*;
@@ -11,8 +11,10 @@ use std::f32::consts::{FRAC_PI_2, TAU};
 
 const SWEEP_MS: f32 = 360.;
 const WHOLE_TURN: f32 = 0.9999;
+const RING_WIDTH: f32 = 3.;
 const CHECK_SHARE: f32 = 0.6;
 
+const EVEN: [f32; 4] = [0.2, 0.0, 0.0, 1.0];
 const SETS_OFF: [f32; 4] = [0.4, 0.0, 1.0, 1.0];
 const ARRIVES: [f32; 4] = [0.0, 0.0, 0.2, 1.0];
 
@@ -28,19 +30,19 @@ const POPS: Timing = Timing {
 
 /// The part of a ring from one share of its turn to another, clockwise from the top.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Arc {
-    pub from: f32,
-    pub to: f32,
+pub(super) struct Arc {
+    pub(super) from: f32,
+    pub(super) to: f32,
 }
 
 /// How a ring is drawn: its side and its line's width in pixels.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Ring {
-    pub side: f32,
-    pub width: f32,
+pub(super) struct Ring {
+    pub(super) side: f32,
+    pub(super) width: f32,
 }
 
-pub fn arc(of: Arc, ring: Ring, tone: Hsla) -> Canvas {
+pub(super) fn arc(of: Arc, ring: Ring, tone: Hsla) -> Canvas {
     let middle = ring.side / 2.;
     let radius = middle - ring.width / 2.;
     let angle = |share: f32| share * TAU - FRAC_PI_2;
@@ -91,19 +93,20 @@ const LEFT: Half = Half {
 };
 
 impl Half {
-    fn is_first(self) -> bool {
-        self.begins == 0.
+    fn holds(self, share: f32) -> f32 {
+        share.clamp(self.begins, self.begins + 0.5)
     }
 
-    fn missing(self, was: f32) -> f32 {
-        self.begins + 0.5 - was.max(self.begins)
-    }
-
-    fn sweep(self, was: f32) -> Timing {
-        let part = self.missing(was) / (1. - was);
-        let (delay, bezier) = match self.is_first() {
-            true => (0., SETS_OFF),
-            false => (1. - part, ARRIVES),
+    fn sweep(self, was: f32, now: f32) -> Timing {
+        let moves = (self.holds(now) - self.holds(was)).abs();
+        let whole = (now - was).abs();
+        let part = moves / whole;
+        let sets_off = (now > was) == (self.begins == 0.);
+        let alone = part > 1. - f32::EPSILON;
+        let (delay, bezier) = match (alone, sets_off) {
+            (true, _) => (0., EVEN),
+            (false, true) => (0., SETS_OFF),
+            (false, false) => (1. - part, ARRIVES),
         };
         Timing {
             duration_ms: (SWEEP_MS * part) as u32,
@@ -115,33 +118,57 @@ impl Half {
         }
     }
 
-    fn drawn(self, was: f32, ring: Ring, tone: Hsla) -> Stateful<Div> {
-        let half = px(ring.side / 2.);
-        let (over, back) = match self.is_first() {
-            true => (half, -half),
-            false => (px(0.), px(0.)),
-        };
-        let whole = Arc {
+    fn drawn(self, share: f32, was: f32, ring: Ring, tone: Hsla) -> Stateful<Div> {
+        let (was_here, now_here) = (self.holds(was), self.holds(share));
+        let rests = Arc {
             from: self.begins,
-            to: self.begins + 0.5,
+            to: now_here,
         };
-        let sweeps = div()
-            .id("sweep")
+        let turned = was_here - now_here;
+        let (still, moving) = match turned.partial_cmp(&0.) {
+            Some(std::cmp::Ordering::Less) => (None, Some(rests)),
+            Some(std::cmp::Ordering::Greater) => {
+                let going = Arc {
+                    from: now_here - turned,
+                    to: now_here,
+                };
+                (Some(rests), Some(going))
+            }
+            _ => (Some(rests), None),
+        };
+        let shown = |of: &Arc| of.to > of.from;
+        let half = px(ring.side / 2.);
+        let face = div()
             .absolute()
             .top_0()
-            .left(back)
-            .size(px(ring.side))
-            .motion(turned_from(-self.missing(was), self.sweep(was)))
-            .child(arc(whole, ring, tone));
+            .left(match self.begins == 0. {
+                true => -half,
+                false => px(0.),
+            })
+            .size(px(ring.side));
+        let still = still.filter(shown);
+        let face = face
+            .children(still.map(|of| arc(of, ring, tone).absolute().inset_0()))
+            .children(moving.map(|of| {
+                div()
+                    .id(("sweep", (share * 10_000.) as u64))
+                    .absolute()
+                    .inset_0()
+                    .motion(turned_from(turned, self.sweep(was, share)))
+                    .child(arc(of, ring, tone))
+            }));
         div()
             .id(self.key)
             .absolute()
             .top_0()
-            .left(over)
+            .left(match self.begins == 0. {
+                true => half,
+                false => px(0.),
+            })
             .w(half)
             .h_full()
             .overflow_hidden()
-            .child(sweeps)
+            .child(face)
     }
 }
 
@@ -159,7 +186,14 @@ fn turned_from(turns: f32, timing: Timing) -> Motion {
     }
 }
 
-pub fn swept(was: f32, ring: Ring, tone: Hsla, ground: Hsla) -> Stateful<Div> {
+pub(super) fn swept(
+    share: f32,
+    was: Option<f32>,
+    ring: Ring,
+    tone: Hsla,
+    ground: Hsla,
+) -> Stateful<Div> {
+    let was = was.unwrap_or(share);
     let whole = Arc { from: 0., to: 1. };
     div()
         .id("ring")
@@ -167,8 +201,8 @@ pub fn swept(was: f32, ring: Ring, tone: Hsla, ground: Hsla) -> Stateful<Div> {
         .flex_none()
         .size(px(ring.side))
         .child(arc(whole, ring, ground).absolute().inset_0())
-        .child(RIGHT.drawn(was, ring, tone))
-        .child(LEFT.drawn(was, ring, tone))
+        .child(RIGHT.drawn(share, was, ring, tone))
+        .child(LEFT.drawn(share, was, ring, tone))
 }
 
 fn comes_after_the_sweep(pose: Pose, timing: Timing) -> Motion {
@@ -182,7 +216,7 @@ fn comes_after_the_sweep(pose: Pose, timing: Timing) -> Motion {
     }
 }
 
-pub fn closed_ring(ring: Ring, just_now: bool, theme: &Theme) -> Div {
+pub(super) fn closed_ring(ring: Ring, just_now: bool, theme: &Theme) -> Div {
     let tone = theme.success;
     let hidden = Pose {
         style: Some(StyleRefinement {
@@ -221,23 +255,53 @@ pub fn closed_ring(ring: Ring, just_now: bool, theme: &Theme) -> Div {
         )
 }
 
+pub fn done_ring(
+    id: impl Into<ElementId>,
+    done: usize,
+    of: usize,
+    was: Option<f32>,
+    side: f32,
+    theme: &Theme,
+) -> Stateful<Div> {
+    let ring = Ring {
+        side,
+        width: RING_WIDTH,
+    };
+    let share = done as f32 / of.max(1) as f32;
+    let is_whole = done == of;
+    let closes_now = was.is_some_and(|was| was < 1.);
+    let (tone, ground) = (theme.foreground, theme.surface_raised);
+    div()
+        .id(id)
+        .role(Role::Image)
+        .aria_label(format!("{done} of {of} done"))
+        .relative()
+        .flex_none()
+        .size(px(side))
+        .child(swept(share, was, ring, tone, ground))
+        .when(is_whole, |shown| {
+            shown.child(closed_ring(ring, closes_now, theme))
+        })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn the_first_half_hands_the_sweep_over_to_the_second_wherever_the_ring_stood() {
-        let when = |half: Half, was: f32| {
-            let sweep = half.sweep(was);
-            (sweep.delay_ms, sweep.duration_ms)
-        };
-        assert_eq!(
-            [RIGHT, LEFT].map(|half| when(half, 0.)),
-            [(0, 180), (180, 180)]
-        );
-        assert_eq!(
-            [RIGHT, LEFT].map(|half| when(half, 0.3)),
-            [(0, 102), (102, 257)]
-        );
+    fn a_sweep_past_the_half_hands_over_from_one_half_to_the_other() {
+        let right = RIGHT.sweep(0.25, 0.75);
+        let left = LEFT.sweep(0.25, 0.75);
+        assert_eq!((right.delay_ms, right.duration_ms), (0, 180));
+        assert_eq!((left.delay_ms, left.duration_ms), (180, 180));
+        let back = [LEFT.sweep(0.75, 0.25), RIGHT.sweep(0.75, 0.25)];
+        assert_eq!(back.map(|timing| timing.delay_ms), [0, 180]);
+    }
+
+    #[test]
+    fn a_sweep_within_one_half_takes_the_whole_time() {
+        let alone = RIGHT.sweep(0.25, 0.5);
+        assert_eq!((alone.delay_ms, alone.duration_ms), (0, 360));
+        assert_eq!(alone.curve.bezier, Some(EVEN));
     }
 }

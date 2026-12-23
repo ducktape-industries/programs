@@ -6,7 +6,7 @@ use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use conversations::{Block, Mark, Span};
 use harness::{Asking, BoundConversation, WaitFor};
 use program::preview::LinkAction;
-use view::methods::{BlobSection, Call, Change, Changes, NamedQuery, Sectioned};
+use view::methods::{BlobGet, BlobSection, Call, Change, Changes, NamedQuery, Sectioned};
 
 const TASK: &str = "ducktape-industries/task";
 const NOW: u64 = 1_800_000_000_000;
@@ -49,7 +49,7 @@ impl program::Program for Tasks {
 
 /// The tasks the fake network holds and who works at each.
 #[derive(Clone, Default)]
-struct Works {
+pub(super) struct Works {
     standings: Rc<RefCell<Vec<(u64, Standing)>>>,
     offers: Rc<RefCell<Vec<u64>>>,
     offers_refused: Rc<std::cell::Cell<bool>>,
@@ -58,7 +58,7 @@ struct Works {
     harness_refuses: Rc<std::cell::Cell<bool>>,
 }
 
-fn task(n: u64) -> String {
+pub(super) fn task(n: u64) -> String {
     ducklink::mint(&session().chain_id, TASK, &[&n.to_string()]).expect("a task's link")
 }
 
@@ -88,7 +88,7 @@ fn bound(asking: Asking, waiting: Option<WaitFor>) -> BoundConversation {
     }
 }
 
-fn linking(row: MsgRow, link: &str) -> MsgRow {
+pub(super) fn linking(row: MsgRow, link: &str) -> MsgRow {
     MsgRow {
         blocks: vec![Block::Paragraph(vec![Span {
             text: link.into(),
@@ -137,7 +137,7 @@ impl Works {
         }
     }
 
-    fn serve(&self, cx: &mut TestAppContext) {
+    pub(super) fn serve(&self, cx: &mut TestAppContext) {
         cx.host()
             .handle::<Ask<programs::Programs>>(|query| match query {
                 programs::Query::Program(name) => {
@@ -200,6 +200,18 @@ impl Works {
     }
 }
 
+fn ada_the_agent() -> identity::Account {
+    let mut ada = person(8, "ada");
+    ada.card.avatar = Some(files::BlobId::Sha256([8; 32]));
+    ada.control = identity::Control::Program {
+        manager: 7,
+        category: identity::Category::Agent,
+        life: identity::Life::Active { keys: Vec::new() },
+        script: None,
+    };
+    ada
+}
+
 fn a_thread_linking(tasks: &[u64], works: &Works) -> (TestAppContext, Entity<Conversation>, Talk) {
     let talk = Talk::new();
     for (index, n) in tasks.iter().enumerate() {
@@ -209,7 +221,12 @@ fn a_thread_linking(tasks: &[u64], works: &Works) -> (TestAppContext, Entity<Con
         };
         talk.replies.borrow_mut().push(linking(reply, &task(*n)));
     }
-    let (mut cx, view, talk) = open_on(talk, |cx| works.serve(cx));
+    let (mut cx, view, talk) = open_on(talk, |cx| {
+        works.serve(cx);
+        roster(cx, vec![person(7, "eddy"), ada_the_agent()]);
+        cx.host()
+            .handle::<BlobGet>(|_| Ok(Some(b"\x89PNG\r\n\x1a\nada".to_vec())));
+    });
     let route = conversations::link::path(&Address::of(a_page()), None).join("/");
     cx.host().stream::<HostRoute>().send(route);
     cx.host()
@@ -239,6 +256,13 @@ fn foot_says(cx: &TestAppContext) -> Vec<String> {
     said
 }
 
+fn foot_shows_a_photo(cx: &TestAppContext) -> bool {
+    fn shows(node: &view::wire::Node) -> bool {
+        matches!(node, view::wire::Node::Image { .. }) || node.children().iter().any(shows)
+    }
+    shows(cx.node(FOOT))
+}
+
 #[test]
 fn a_threads_foot_says_who_works_at_the_task_it_links_until_the_task_is_over() {
     let works = Works::default();
@@ -247,7 +271,11 @@ fn a_threads_foot_says_who_works_at_the_task_it_links_until_the_task_is_over() {
         .replace(vec![(7, standing(Stage::UnderWay, 30))]);
     works.there.replace(vec![(7, bound(Asking::Running, None))]);
     let (cx, _view, _talk) = a_thread_linking(&[7], &works);
-    assert_eq!(foot_says(&cx)[..], ["A", "ada · thinking", "Task 7", "1m"]);
+    assert_eq!(foot_says(&cx)[..], ["ada · thinking", "Task 7", "1m"]);
+    assert!(
+        foot_shows_a_photo(&cx),
+        "ada's, as beside a message of hers"
+    );
     assert!(cx.find("chat-thread-2-foot-fold").is_none());
 
     works.standings.replace(vec![(7, standing(done(), 0))]);
@@ -272,7 +300,7 @@ fn a_count_the_foot_does_not_say_draws_nothing_and_the_next_tool_does() {
     };
     works.turns.replace(used(1, "reading code"));
     let (mut cx, _view, _talk) = a_thread_linking(&[7], &works);
-    assert_eq!(foot_says(&cx)[1], "ada · reading code");
+    assert_eq!(foot_says(&cx)[0], "ada · reading code");
     let node = cx.host().stand::<harness::Harness>();
     let block = |cx: &mut TestAppContext| {
         node.moved();
@@ -286,7 +314,55 @@ fn a_count_the_foot_does_not_say_draws_nothing_and_the_next_tool_does() {
     }
     works.turns.replace(used(5, "committing code"));
     block(&mut cx);
-    assert_eq!(foot_says(&cx)[1], "ada · committing code");
+    assert_eq!(foot_says(&cx)[0], "ada · committing code");
+}
+
+fn washes(cx: &TestAppContext) -> Vec<String> {
+    let mut found = Vec::new();
+    let mut nodes = vec![cx.root()];
+    while let Some(node) = nodes.pop() {
+        let key = node.key().filter(|key| key.starts_with("washed-"));
+        found.extend(key.map(str::to_owned));
+        nodes.extend(node.children());
+    }
+    found
+}
+
+#[test]
+fn a_card_washes_when_its_task_stands_another_way_and_at_no_tool_its_agent_takes_up() {
+    let works = Works::default();
+    works
+        .standings
+        .replace(vec![(7, standing(Stage::UnderWay, 30))]);
+    works.there.replace(vec![(7, bound(Asking::Running, None))]);
+    let (mut cx, _view, _talk) = a_thread_linking(&[7], &works);
+    assert_eq!(washes(&cx).len(), 0, "a card first shown stands still");
+    let node = cx.host().stand::<harness::Harness>();
+    works.turns.replace(vec![harness::WorkingTurn {
+        conversation: 41,
+        tools: 1,
+        latest: "committing code".into(),
+    }]);
+    node.moved();
+    cx.run_until_parked();
+    assert!(cx.has_text("ada · committing code"));
+    assert_eq!(washes(&cx).len(), 0, "another tool is no news");
+
+    let wait = WaitFor::Pod {
+        name: "the review".into(),
+    };
+    works
+        .there
+        .replace(vec![(7, bound(Asking::Idle, Some(wait)))]);
+    node.moved();
+    cx.run_until_parked();
+    assert!(cx.has_text("Waiting on"));
+    let washed = washes(&cx);
+    assert!(!washed.is_empty(), "the card turns to what holds the task");
+    works.turns.replace(Vec::new());
+    node.moved();
+    cx.run_until_parked();
+    assert_eq!(washes(&cx), washed, "one turn washes once");
 }
 
 #[test]
@@ -307,11 +383,13 @@ fn a_task_under_way_says_nothing_where_harness_has_not_said_who_is_there() {
         .standings
         .replace(vec![(7, standing(Stage::UnderWay, 5))]);
     works.harness_refuses.set(true);
-    let (cx, view, _talk) = a_thread_linking(&[7], &works);
+    let (mut cx, view, _talk) = a_thread_linking(&[7], &works);
     assert!(cx.has_text("Task 7"));
     assert!(!cx.has_text("Stopped"), "{:?}", cx.texts());
     assert!(cx.find(FOOT).is_none());
-    view.read(|chat| assert_eq!(chat.linked_line(&task(7)), None));
+    cx.update(&view, |chat, _, cx| {
+        assert_eq!(chat.linked_line(&task(7), cx), None);
+    });
 }
 
 #[test]
@@ -367,8 +445,10 @@ fn a_card_says_in_place_of_its_link_how_what_it_links_stands() {
         .standings
         .replace(vec![(7, standing(Stage::UnderWay, 5))]);
     works.there.replace(vec![(7, bound(Asking::Running, None))]);
-    let (cx, view, _talk) = a_thread_linking(&[7], &works);
-    let line = view.read(|chat| chat.linked_line(&task(7)).expect("a standing"));
+    let (mut cx, view, _talk) = a_thread_linking(&[7], &works);
+    let line = cx.update(&view, |chat, _, cx| {
+        chat.linked_line(&task(7), cx).expect("a standing")
+    });
     assert_eq!(line.words(), "ada · thinking");
     let drawn = cx.texts();
     let said = drawn.iter().filter(|text| text.contains("ada · thinking"));
@@ -460,9 +540,11 @@ fn one_of_several_accounts_waited_on_is_waited_on() {
     let on = On::Accounts(vec![8, 7]);
     let standing = standing(Stage::Waiting { on }, 5);
     works.standings.replace(vec![(7, standing)]);
-    let (cx, view, _talk) = a_thread_linking(&[7], &works);
+    let (mut cx, view, _talk) = a_thread_linking(&[7], &works);
     assert_eq!(stands_whole(&cx, 0), Some(true));
-    let line = view.read(|chat| chat.linked_line(&task(7)).expect("a standing"));
+    let line = cx.update(&view, |chat, _, cx| {
+        chat.linked_line(&task(7), cx).expect("a standing")
+    });
     assert_eq!(line.words(), "Waiting on ada, eddy");
 }
 

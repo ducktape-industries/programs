@@ -279,8 +279,6 @@ fn a_shape_the_view_went_away_with_is_sent_again_under_its_request_and_drawn_onc
         held.borrow_mut().packets.push(commit(1, &first, 1));
         let (mut cx, editor) = next(old, &held, by);
         assert_eq!(request(&sent(&cx)[0]), first, "{by:?}");
-        cx.host().stream::<ChainHeads>().send(tip(1));
-        cx.run_until_parked();
         cx.update(&editor, |v, _, _| {
             assert!(v.editor.paper.pending.is_empty());
             assert_eq!(v.editor.paper.scene.order, [1]);

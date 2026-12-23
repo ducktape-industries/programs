@@ -208,7 +208,7 @@ impl Listed {
     }
 }
 
-fn position(laid: &Laid, line: Line) -> Option<usize> {
+pub(crate) fn position(laid: &Laid, line: Line) -> Option<usize> {
     laid.lines.iter().position(|each| *each == line)
 }
 
@@ -221,6 +221,7 @@ impl Pages {
         let was = self.contents.clone();
         let has_stopped = self.listed.is_scrolled(seen.clone()) && self.stops_moving();
         self.contents.heard_lines(page, seen, &laid.heads);
+        self.forget_undrawn();
         let reads_another_heading = self.contents != was;
         if has_stopped | reads_another_heading {
             cx.notify();

@@ -3,7 +3,7 @@
 //! return on the first match, opens their room in this page's place.
 use view::prelude::*;
 
-use super::parts::{face, quiet};
+use super::parts::quiet;
 use crate::room_list::DmChoice;
 use crate::ui::dialogs::DM_PICK_FIELD;
 use crate::words;
@@ -74,16 +74,15 @@ fn choices_list(
         .flex()
         .flex_col()
         .children(choices.iter().map(|choice| {
-            let account = choice.peer.account();
-            let picture = account.and_then(|account| chat.faces.of(account, cx));
-            choice_row(choice, picture, cx, theme, ladder)
+            let wearer = chat.faces.by(&choice.peer, cx);
+            choice_row(choice, wearer, cx, theme, ladder)
         }))
         .into_any_element()
 }
 
 fn choice_row(
     choice: &DmChoice,
-    picture: Option<std::sync::Arc<view::Image>>,
+    wearer: view::faces::Wearer,
     cx: &mut Context<Chat>,
     theme: &Theme,
     ladder: &Ladder,
@@ -120,13 +119,7 @@ fn choice_row(
         .when(choice.agent, |row| row.aria_description(words::AGENT))
         .focusable()
         .on_click(open)
-        .child(design::lead(face(
-            &choice.name,
-            choice.agent,
-            picture,
-            ladder.avatar,
-            theme,
-        )))
+        .child(design::lead(design::face(wearer, ladder.avatar, theme)))
         .child(words_)
         .when(choice.agent, |row| {
             row.child(design::badge(

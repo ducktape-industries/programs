@@ -438,4 +438,5 @@ fn without_the_activity_program_the_accounts_list_and_the_account_says_why() {
         cx.texts()
     );
     assert!(!cx.has_text("Programs used"));
+    assert!(cx.find("explorer-days").is_none());
 }

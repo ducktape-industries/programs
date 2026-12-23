@@ -376,16 +376,13 @@ fn rows(
                 return crate::listing::edged(chat, pane, original_indices[at], &id, row, cx, look);
             }
             let deps = message::RowDeps {
-                seen: message::Seen::of(chat, pane, &message),
+                seen: message::Seen::of(chat, pane, &message, cx),
                 message: message.clone(),
                 pane,
                 active,
                 shared: shared.clone(),
                 ladder,
-                face: message
-                    .from
-                    .account()
-                    .map(|author| chat.faces.dep(author, cx)),
+                face: chat.faces.by(&message.from, cx),
             };
             let id = message.id.clone();
             let shown = message.clone();

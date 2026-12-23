@@ -1,6 +1,6 @@
 //! A file a message carries, as both designs draw it: the picture itself, or a video's first picture
 //! where the host plays it (a click opens either whole over the room, a phone's tap in the system's
-//! viewer), else a row with its name, Save (`file.save`) and its size once read.
+//! viewer), a voice's card, else a row with its name, Save (`file.save`) and its size once read.
 pub(crate) mod gallery;
 
 use conversations_contract::message::Attachment;
@@ -56,6 +56,9 @@ pub(crate) fn view(
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
+    if let Some(carried) = chat.carried_voice(file) {
+        return super::voice::card(chat, id, file, carried, cx, theme, ladder);
+    }
     let key = (file.path.clone(), file.snapshot);
     let shown = chat.shown_files.get(&key);
     if let Some(picture) = shown.and_then(|shown| shown.picture.as_ref()) {
@@ -386,7 +389,7 @@ fn face(
     name: &str,
     cx: &mut Context<Conversation>,
 ) -> Option<AnyElement> {
-    let image = chat.faces.of(account, cx)?;
+    let image = chat.faces.of(account, cx).picture.drawn()?;
     let size = view::picture::picture_size(image.bytes())?;
     let picture = bounded(img(image), size)
         .id(format!("{WHOLE}/image"))

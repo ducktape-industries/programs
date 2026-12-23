@@ -26,6 +26,7 @@ use controls::{Face, action_button, reaction_button, replies_button};
 use fence_view::{Fence, Key, Source};
 use rich::rich_line;
 use view::design::Ladder;
+use view::faces::Wearer;
 
 const LIST_MARKER: Pixels = px(16.);
 
@@ -37,8 +38,7 @@ pub(crate) struct RowDeps {
     pub seen: Seen,
     pub shared: std::rc::Rc<Shared>,
     pub ladder: Ladder,
-    // its author's face (`Faces::dep`)
-    pub face: Option<(Option<abi::BlobId>, bool)>,
+    pub face: Wearer,
 }
 
 #[derive(PartialEq)]
@@ -62,6 +62,7 @@ pub(crate) struct Seen {
     labels: Vec<Option<String>>,
     cards: Vec<Option<crate::cards::MessageCard>>,
     linked: Vec<Option<working_view::Line>>,
+    moved: Vec<Option<design::Moved<crate::linked::Drawn>>>,
     offers: Vec<crate::offers::Stands>,
     fold: crate::folds::Fold,
     note: Option<String>,
@@ -72,6 +73,7 @@ pub(crate) struct Seen {
     replies: Replies,
     counted: bool,
     strip: crate::threads_open::StripShows,
+    arrives: bool,
 }
 
 #[derive(PartialEq)]
@@ -84,10 +86,16 @@ struct FileSeen {
     watching_paused: Option<bool>,
     watch_refused: Option<String>,
     host_plays_videos: bool,
+    voice: Option<crate::voice::Seen>,
 }
 
 impl Seen {
-    pub(crate) fn of(chat: &Conversation, pane: Pane, message: &ChatMessage) -> Self {
+    pub(crate) fn of(
+        chat: &Conversation,
+        pane: Pane,
+        message: &ChatMessage,
+        cx: &mut Context<Conversation>,
+    ) -> Self {
         let seq = message.seq;
         Self {
             delivery: pending_delivery(chat, message).map(|post| post.stage.clone()),
@@ -137,6 +145,7 @@ impl Seen {
                         watching_paused,
                         watch_refused,
                         host_plays_videos: chat.host_plays_videos,
+                        voice: chat.voice_seen(file),
                     }
                 })
                 .collect(),
@@ -169,7 +178,11 @@ impl Seen {
                 .collect(),
             linked: crate::markup::embedded_in(chat, &message.blocks, Some(&message.from))
                 .into_iter()
-                .map(|link| chat.linked_line(&link))
+                .map(|link| chat.linked_line(&link, cx))
+                .collect(),
+            moved: crate::markup::embedded_in(chat, &message.blocks, Some(&message.from))
+                .into_iter()
+                .map(|link| chat.linked_move(&link, cx))
                 .collect(),
             offers: crate::markup::embedded_in(chat, &message.blocks, Some(&message.from))
                 .into_iter()
@@ -187,6 +200,7 @@ impl Seen {
             replies: Replies::of(chat, seq),
             counted: Replies::counted(chat, seq),
             strip: chat.strip_shows(pane, seq),
+            arrives: chat.arrives(pane, &message.id),
         }
     }
 }
@@ -271,10 +285,7 @@ pub fn card(
             cell.aria_active_descendant()
         })
         .on_click(press);
-    let picture = message
-        .from
-        .account()
-        .and_then(|account| chat.faces.of(account, cx));
+    let wearer = chat.faces.by(&message.from, cx);
     let is_current_find = seq > 0 && chat.find_current() == Some(seq);
     let raised = ranged || is_current_find;
     let rests = !accented && !raised;
@@ -319,7 +330,7 @@ pub fn card(
         })
         .child(message_cell)
         .child(avatar(
-            &message, picture, gutter, pane, &mut cells, cx, theme,
+            &message, wearer, gutter, pane, &mut cells, cx, theme,
         ))
         .child(content(
             chat,
@@ -523,7 +534,7 @@ fn cell(control_id: &str, enabled: bool, control: impl IntoElement) -> AnyElemen
 
 fn avatar(
     message: &ChatMessage,
-    picture: Option<std::sync::Arc<view::Image>>,
+    wearer: Wearer,
     gutter: Option<AnyElement>,
     pane: Pane,
     cells: &mut Cells,
@@ -542,35 +553,7 @@ fn avatar(
         };
     }
     let id = format!("chat-message-{}-avatar", message.id);
-    let face = div()
-        .id(id.clone())
-        .size(FACE)
-        .flex()
-        .items_center()
-        .justify_center()
-        .rounded(design::space::XS)
-        .bg(theme.surface_raised)
-        .text_color(theme.muted)
-        .font_weight(view::FontWeight::SEMIBOLD)
-        .text_size(design::text::CAPTION);
-    let face = match message.agent {
-        true => design::agent_tint(face, picture.is_some(), theme),
-        false => face,
-    };
-    let face = match picture {
-        Some(picture) => {
-            let initial = message.initial.clone();
-            let fallback = move || div().child(initial.clone()).into_any_element();
-            face.child(
-                img(picture)
-                    .size_full()
-                    .rounded(design::space::XS)
-                    .object_fit(ObjectFit::Cover)
-                    .with_fallback(fallback),
-            )
-        }
-        None => face.child(message.initial.clone()),
-    };
+    let face = design::face(wearer, worn(), theme).id(id.clone());
     let Principal::Account(account) = message.from else {
         return face.into_any_element();
     };
@@ -589,6 +572,10 @@ fn avatar(
 
 pub(crate) const FACE: view::Rems = view::Rems(1.75);
 
+fn worn() -> design::Face {
+    design::Face::from(FACE).boxed(design::space::XS)
+}
+
 // the face over a draft, as a post's author wears it, with nothing to press
 pub(super) fn still_face(
     chat: &Conversation,
@@ -596,35 +583,7 @@ pub(super) fn still_face(
     cx: &mut Context<Conversation>,
     theme: &Theme,
 ) -> AnyElement {
-    let agent = crate::ui::answering::agent(chat, author);
-    let initial = design::initial(&crate::ui::answering::name(chat, author));
-    let picture = author
-        .account()
-        .and_then(|account| chat.faces.of(account, cx));
-    let face = div()
-        .size(FACE)
-        .flex_shrink_0()
-        .flex()
-        .items_center()
-        .justify_center()
-        .rounded(design::space::XS)
-        .bg(theme.surface_raised)
-        .text_color(theme.muted)
-        .font_weight(view::FontWeight::SEMIBOLD)
-        .text_size(design::text::CAPTION);
-    let face = match agent {
-        true => design::agent_tint(face, picture.is_some(), theme),
-        false => face,
-    };
-    let face = match picture {
-        Some(picture) => face.child(
-            img(picture)
-                .size_full()
-                .rounded(design::space::XS)
-                .object_fit(ObjectFit::Cover),
-        ),
-        None => face.child(initial),
-    };
+    let face = design::face(chat.faces.by(author, cx), worn(), theme);
     let network = chat.names.ready().and_then(|names| names.network(author));
     design::network_badge(face, network, FACE, theme).into_any_element()
 }
@@ -917,6 +876,7 @@ pub(crate) struct Whose<'a> {
     pub(crate) author: Option<&'a Principal>,
     pub(crate) holder: Option<Holder>,
     pub(crate) carded: Option<&'a conversations_contract::message::Attachment>,
+    pub(crate) arrives: bool,
     in_thread: bool,
 }
 
@@ -933,6 +893,7 @@ impl<'a> Whose<'a> {
             author: Some(&message.from),
             holder: crate::copy_picture::holder(pane, message),
             carded: chat.drawn_by_card(message),
+            arrives: chat.arrives(pane, &message.id),
             in_thread: matches!(pane, Pane::Thread(_)),
         }
     }
@@ -944,6 +905,7 @@ impl<'a> Whose<'a> {
             author: Some(&row.author),
             holder: None,
             carded: None,
+            arrives: false,
             in_thread: self.in_thread,
         }
     }
@@ -1031,7 +993,7 @@ fn piece_view(
             &design::POINTER,
         ),
         Piece::Embed(link, _) => {
-            crate::ui::embedded::view(chat, id, link, cx, theme, &design::POINTER)
+            crate::ui::embedded::view(chat, id, link, whose.arrives, cx, theme, &design::POINTER)
         }
         Piece::Remark(link) => {
             let said = match chat.remark(&link).and_then(|remark| remark.said) {
@@ -1641,13 +1603,20 @@ pub(crate) fn delivery(
     };
     let missing = post.files.iter().find(|file| file.failed().is_some());
     let again = match missing {
-        Some(file) => button(
+        Some(file) if file.can_go_again() => Some((
+            Control::Replace(file.id),
+            words::SEND_AGAIN.to_owned(),
+            "retry",
+        )),
+        Some(file) if file.voice.is_some() => None,
+        Some(file) => Some((
             Control::Replace(file.id),
             words::attach_again(&file.original),
             "attach",
-        ),
-        None => button(Control::Retry, words::SEND_AGAIN.to_owned(), "retry"),
+        )),
+        None => Some((Control::Retry, words::SEND_AGAIN.to_owned(), "retry")),
     };
+    let again = again.map(|(action, label, name)| button(action, label, name));
     let discard = button(Control::Discard, words::DISCARD.to_owned(), "discard");
     let state = div()
         .id(format!("delivery-{}-failed", message.id))
@@ -1662,7 +1631,7 @@ pub(crate) fn delivery(
         .items_center()
         .gap(design::space::XS)
         .child(state)
-        .child(again)
+        .children(again)
         .child(discard.kind(design::Kind::Quiet));
     Some(line.into_any_element())
 }

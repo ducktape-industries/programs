@@ -17,12 +17,6 @@ pub(crate) fn name(chat: &Conversation, author: &Principal) -> String {
     }
 }
 
-pub(crate) fn agent(chat: &Conversation, author: &Principal) -> bool {
-    chat.names
-        .ready()
-        .is_some_and(|names| crate::message::agent(names, author))
-}
-
 // who is answering under the root `id`, on its reply row in the channel; none when nobody is
 pub(crate) fn mark(id: &str, names: &[String], theme: &Theme) -> Option<Stateful<Div>> {
     let (names, doing) = words::answering_under(names)?;

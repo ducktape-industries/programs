@@ -131,6 +131,26 @@ pub(crate) fn recorded(transactions: u64) -> String {
     )
 }
 
+pub(crate) const TODAY: &str = "Today";
+
+pub(crate) fn transactions(count: u64) -> &'static str {
+    match count {
+        1 => "transaction",
+        _ => "transactions",
+    }
+}
+
+pub(crate) fn this_year(transactions: u64) -> String {
+    format!("{} this year", grouped(transactions))
+}
+
+pub(crate) fn days_shown(weeks: u64) -> String {
+    format!(
+        "Transactions a day, the last {}",
+        plural(weeks, "week", "weeks")
+    )
+}
+
 pub(crate) fn tx_recorded(accounts: u64) -> String {
     format!("{} · tx recorded", grouped(accounts))
 }

@@ -16,6 +16,8 @@ view = { path = "../../sdk/view" }
 model-contract = { package = "halo-extension-model-contract", path = "../../halo-extension-model/contract" }
 # the nodes model is placed on, which an account is added to
 halo-contract = { path = "../../system/halo/contract" }
+# which of those nodes is the one this app is on
+hosting-view = { path = "../../sdk/hosting-view" }
 identity-contract = { path = "../../system/identity/contract" }
 ownership-contract = { path = "../../system/ownership/contract" }
 program = { path = "../../sdk/program" }

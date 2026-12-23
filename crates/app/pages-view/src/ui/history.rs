@@ -243,6 +243,7 @@ fn run_row(view: &Pages, run: &Run, cx: Cx, k: &Kit) -> AnyElement {
     let expand =
         cx.listener(move |view: &mut Pages, _: &ClickEvent, _, cx| view.expand(number, cx));
     let who = name(view, run.by);
+    let wearer = view.faces.of(run.by, cx);
     let editing = run.state == RunState::Open;
     let shown = match (open, &view.doc) {
         (true, Some(doc)) => lines(run, &view.history.shapes, &doc.sync.heard),
@@ -268,7 +269,7 @@ fn run_row(view: &Pages, run: &Run, cx: Cx, k: &Kit) -> AnyElement {
                 .focusable()
                 .aria_label(words::OPEN_RUN)
                 .aria_expanded(open)
-                .child(design::avatar(&who, k.ladder.avatar, &theme))
+                .child(design::face(wearer, k.ladder.avatar, &theme))
                 .child(
                     div()
                         .flex_1()

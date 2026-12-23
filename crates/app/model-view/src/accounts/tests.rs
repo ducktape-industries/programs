@@ -14,7 +14,6 @@ fn draft(nodes: &[u8], accounts: Vec<model::Account>) -> AccountsDraft {
         model_nodes: Reread::from(Loadable::Ready(ModelNodes {
             nodes,
             owners: BTreeMap::new(),
-            here: None,
             runs_as: Some(model::PROGRAM.to_owned()),
             catches: true,
             ways: offered_ways(),

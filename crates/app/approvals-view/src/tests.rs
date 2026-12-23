@@ -303,24 +303,31 @@ fn described(bytes: &[u8]) -> Option<Description> {
     })
 }
 
-fn profile(number: u64) -> Option<identity::Profile> {
-    let agent = identity::Kind::Program {
+fn account(number: u64) -> Option<identity::Account> {
+    let agent = identity::Control::Program {
         script: None,
         manager: ORTHORY,
         category: identity::Category::Agent,
-        standing: identity::Standing::Active,
+        life: identity::Life::Active { keys: Vec::new() },
     };
-    let (name, kind) = match number {
+    let person = identity::Control::User { keys: Vec::new() };
+    let (name, control) = match number {
         TECH => ("tech", agent),
         CHIEF => ("chief", agent),
-        ORTHORY => ("orthory", identity::Kind::User),
-        EDDY => ("eddy", identity::Kind::User),
+        ORTHORY => ("orthory", person),
+        EDDY => ("eddy", person),
         _ => return None,
     };
-    Some(identity::Profile {
-        number,
+    let card = identity::Card {
         name: name.into(),
-        kind,
+        avatar: None,
+        bio: None,
+        updated_at: 0,
+    };
+    Some(identity::Account {
+        number,
+        card,
+        control,
     })
 }
 
@@ -332,7 +339,7 @@ fn hosting(book: &Book) -> TestAppContext {
         .handle::<Asks<approvals::Approvals>>(move |query| read.answer(query));
     cx.host()
         .handle::<Asks<identity::Identity>>(|query| match query {
-            identity::Query::Profile { number } => Ok(identity::Reply::Profile(profile(number))),
+            identity::Query::Get { number } => Ok(identity::Reply::Account(account(number))),
             other => panic!("unexpected identity query: {other:?}"),
         });
     cx.host()

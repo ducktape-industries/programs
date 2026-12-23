@@ -3,7 +3,9 @@
 use ::program::tools::Tools;
 use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
 
-use crate::rules::{announce, replied, seed, subscribe, subscribers, undelivered, unsubscribe};
+use crate::rules::{
+    announce, newest, replied, seed, subscribe, subscribers, undelivered, unsubscribe,
+};
 use crate::{Op, PROGRAM, Query, Reply};
 
 pub struct Subscriptions;
@@ -48,6 +50,7 @@ impl Program for Subscriptions {
             Query::Undelivered { subscriber, page } => {
                 Reply::Undelivered(undelivered(ctx, &subscriber, &page)?)
             }
+            Query::Newest { page } => Reply::Newest(newest(ctx, &page)?),
         })
     }
 }

@@ -1,5 +1,7 @@
 use ::program::{Env, MockHost};
-use abi::session::{Committed, Declared, Event, Input, Log, Row, Sent, Session, Standing, Tick};
+use abi::session::{
+    Committed, Declared, Event, Failure, Input, Log, Row, Sent, Session, Standing, Tick, unled,
+};
 use abi::{BlobId, Root, Scheme};
 use identity_contract as identity;
 use sessions_contract::{Op, Query, Reply};
@@ -53,6 +55,11 @@ fn host() -> MockHost {
     );
     town_runs(&host, true);
     held_by(&host, Some(5));
+    let code = abi::Blob {
+        kind: "program".into(),
+        body: b"town".to_vec(),
+    };
+    host.borrow_mut().blobs.insert(CODE, code);
     host
 }
 
@@ -81,7 +88,11 @@ fn run(host: &MockHost, env: Env, op: Op) -> Result<(), ::program::Error> {
 }
 
 fn declared(host: &MockHost) {
-    let env = at(1).from_program("town", None);
+    declared_at(host, 1);
+}
+
+fn declared_at(host: &MockHost, height: u64) {
+    let env = at(height).from_program("town", None);
     let op = Op::Declare {
         room: "plaza".into(),
         declared: Some(declaration()),
@@ -344,11 +355,11 @@ fn a_commit_whose_input_key_is_not_its_accounts_is_refused() {
     .expect("the key is account 5's");
 }
 
-fn unsigned(host: &MockHost) -> Result<(), ::program::Error> {
+fn unsigned(host: &MockHost, commit: u64, position: u64) -> Result<(), ::program::Error> {
     let op = Op::Unsigned {
         session: session(),
-        commit: 0,
-        position: 1,
+        commit,
+        position,
         input: 0,
     };
     run(host, at(30).signed([9; 32], Some(4)), op)
@@ -359,17 +370,17 @@ fn an_input_its_key_signed_is_not_settled() {
     let host = host();
     two_commits(&host);
     proofs_hold(&host, true);
-    unsigned(&host).expect_err("the proof is its key's");
+    unsigned(&host, 0, 1).expect_err("the proof is its key's");
     assert_eq!(committed(&host, 0).standing, Standing::Standing);
 }
 
 #[test]
-fn an_unsigned_input_voids_its_commit_which_is_committed_again_without_it() {
+fn an_unsigned_input_voids_its_commit_which_is_committed_again_with_only_who_came_and_left() {
     let host = host();
     two_commits(&host);
     proofs_hold(&host, false);
     held_by(&host, Some(6));
-    unsigned(&host).expect("the proof is not its key's");
+    unsigned(&host, 0, 1).expect("the proof is not its key's");
     assert_eq!(
         committed(&host, 0).standing,
         Standing::Unsigned {
@@ -387,11 +398,119 @@ fn an_unsigned_input_voids_its_commit_which_is_committed_again_without_it() {
         Op::Commit(first_log(&host)),
     )
     .expect_err("the unsigned input is committed again");
-    let mut without = first_log(&host);
-    without.ticks.truncate(1);
-    run(&host, at(33).signed(OTHER, None), Op::Commit(without))
-        .expect("the range again, less the unsigned input, its keys not asked again");
+    let mut less_that_one = first_log(&host);
+    less_that_one.ticks.truncate(1);
+    run(&host, at(33).signed(OTHER, None), Op::Commit(less_that_one))
+        .expect_err("a node that made up one input is believed for none");
+    run(&host, at(34).signed(OTHER, None), Op::Commit(joined(&host)))
+        .expect("the range again, its keys not asked again");
     assert_eq!(row(&host).redo, vec![1]);
+}
+
+fn joined(host: &MockHost) -> Log {
+    let mut log = first_log(host);
+    log.ticks.truncate(1);
+    log.ticks[0].inputs.truncate(1);
+    log
+}
+
+#[test]
+fn inputs_one_node_made_up_bar_nobody_who_commits_its_ranges_again() {
+    let host = host();
+    two_commits(&host);
+    proofs_hold(&host, false);
+    unsigned(&host, 0, 1).expect("a made-up input");
+    unsigned(&host, 0, 0).expect_err("the commit is found unsigned once");
+    claimed(&host, OTHER, 31).expect("another member takes over");
+    run(&host, at(32).signed(OTHER, None), Op::Commit(joined(&host))).expect("the first range");
+    unsigned(&host, 1, 0).expect("a voided commit holds a made-up input too");
+    let left = row(&host);
+    let empty = log(&left, 19, 1, Vec::new());
+    assert_eq!((left.leader, left.redo), (Some(OTHER.to_vec()), vec![1]));
+    run(&host, at(33).signed(OTHER, None), Op::Commit(empty)).expect("the second range");
+    assert_eq!(row(&host).redo, Vec::<u64>::new());
+    for again in [2, 3] {
+        assert_eq!(committed(&host, again).standing, Standing::Standing);
+        unsigned(&host, again, 0).expect_err("no made-up input is left");
+    }
+    unsigned(&host, 1, 0).expect_err("the commit is committed again");
+    let ctx = host.query(at(1));
+    assert!(BARRED.has(&ctx, &NODE.to_vec()));
+    assert!(!BARRED.has(&ctx, &OTHER.to_vec()));
+}
+
+#[test]
+fn a_voided_commits_made_up_input_bars_who_wrote_it_and_not_who_repeated_it() {
+    const THIRD: [u8; 32] = [6; 32];
+    let host = host();
+    two_commits(&host);
+    members_are(&host, &[NODE, OTHER, THIRD]);
+    settle(&host, Root([9; 32])).expect("the tick is forged");
+    claimed(&host, OTHER, 31).expect("another member takes over");
+    run(
+        &host,
+        at(32).signed(OTHER, None),
+        Op::Commit(first_log(&host)),
+    )
+    .expect("the first range again");
+    run(&host, at(33).signed(OTHER, None), Op::Release(session())).expect("released");
+    claimed(&host, THIRD, 34).expect("a third member takes over");
+    let second = Log {
+        ticks: vec![Tick {
+            tick: 12,
+            inputs: vec![moved(5, 2)],
+            root: root(&host, 3),
+        }],
+        ..log(&row(&host), 19, 2, Vec::new())
+    };
+    run(&host, at(35).signed(THIRD, None), Op::Commit(second)).expect("the second range again");
+    let forged = Op::Settle {
+        session: session(),
+        commit: 2,
+        position: 0,
+        state: Vec::new(),
+    };
+    host.borrow_mut().replayed = Some(Root([8; 32]));
+    run(&host, at(36).signed(NODE, None), forged).expect("the first range is forged again");
+    lifted(&host, NODE).expect("the vote lifts what its forged tick barred");
+    proofs_hold(&host, false);
+    unsigned(&host, 3, 0).expect("the second range holds a made-up input");
+    assert_eq!(row(&host).redo, vec![2, 3]);
+    let mut at_fault = vec![NODE.to_vec(), OTHER.to_vec()];
+    at_fault.sort();
+    assert_eq!(barred(&host), at_fault);
+}
+
+#[test]
+fn a_commit_voided_for_a_forged_tick_can_still_be_found_unsigned() {
+    let host = host();
+    two_commits(&host);
+    settle(&host, Root([9; 32])).expect("the tick is forged");
+    proofs_hold(&host, false);
+    unsigned(&host, 0, 1).expect("it holds a made-up input too");
+    claimed(&host, OTHER, 31).expect("another member takes over");
+    run(
+        &host,
+        at(32).signed(OTHER, None),
+        Op::Commit(first_log(&host)),
+    )
+    .expect_err("the made-up input is committed again");
+    run(&host, at(33).signed(OTHER, None), Op::Commit(joined(&host))).expect("only who joined");
+}
+
+#[test]
+fn a_leader_that_made_up_an_input_in_a_voided_commit_leads_no_longer() {
+    let host = host();
+    two_commits(&host);
+    settle(&host, Root([9; 32])).expect("the tick is forged");
+    lifted(&host, NODE).expect("the vote lifts it");
+    claimed(&host, NODE, 33).expect("it leads again");
+    proofs_hold(&host, false);
+    unsigned(&host, 0, 1).expect("the commit it forged holds a made-up input too");
+    let left = row(&host);
+    assert_eq!((left.leader, left.redo), (None, vec![0, 1]));
+    assert_eq!(barred(&host), [NODE.to_vec()]);
+    claimed(&host, OTHER, 34).expect("another member takes over at once");
 }
 
 #[test]
@@ -596,4 +715,206 @@ fn a_session_goes_on_once_its_program_runs_again() {
     claimed(&host, NODE, 5).expect_err("its program does not run");
     town_runs(&host, true);
     claimed(&host, NODE, 6).expect("a member claims it once its program runs again");
+}
+
+fn failed(host: &MockHost, key: [u8; 32], height: u64) -> Result<(), ::program::Error> {
+    let op = Op::Fail {
+        session: session(),
+        code: CODE,
+        reason: unled::CODE_MISSING.into(),
+        detail: "this network names no such blob".into(),
+    };
+    run(host, at(height).signed(key, None), op)
+}
+
+fn failure(host: &MockHost) -> Option<Failure> {
+    use ::program::Program;
+    let asked = sessions_contract::Query::Failure(session());
+    match crate::Sessions::query(&host.query(at(1)), asked) {
+        Ok(sessions_contract::Reply::Failure(failure)) => failure,
+        other => panic!("the role answered {other:?}"),
+    }
+}
+
+#[test]
+fn a_room_no_node_can_run_says_why_until_one_leads_it() {
+    let host = host();
+    declared(&host);
+    claimed(&host, NODE, 5).expect("a member claims");
+    failed(&host, OTHER, 6).expect_err("only the leader says why it cannot");
+    failed(&host, NODE, 6).expect("the leader cannot run the room");
+    let told = failure(&host).expect("the room says why");
+    assert_eq!(told.reason, unled::CODE_MISSING);
+    assert_eq!((told.by, told.height), (NODE.to_vec(), 6));
+    let kept = row(&host);
+    assert_eq!((kept.leader, kept.since), (None, 6));
+    claimed(&host, OTHER, 16).expect("one node's failure closes the room for no other");
+    assert_eq!(failure(&host), None);
+    run(
+        &host,
+        at(17).signed(OTHER, None),
+        Op::Commit(first_log(&host)),
+    )
+    .expect("it runs there");
+    run(&host, at(18).signed(OTHER, None), Op::Release(session())).expect("released");
+    assert_eq!(failure(&host), None);
+}
+
+fn fails_on(host: &MockHost, key: [u8; 32], height: u64) {
+    claimed(host, key, height).expect("a member claims");
+    failed(host, key, height).expect("it cannot run the room");
+}
+
+#[test]
+fn a_room_that_did_not_fail_keeps_its_turns_when_declared_again() {
+    let host = host();
+    declared(&host);
+    declared_at(&host, 40);
+    assert_eq!(row(&host).since, 1);
+}
+
+#[test]
+fn a_failed_room_opens_again_only_once_no_member_has_a_turn_left() {
+    let host = host();
+    declared(&host);
+    fails_on(&host, NODE, 6);
+    declared_at(&host, 7);
+    declared_at(&host, 16);
+    assert_eq!(row(&host).since, 6, "the other member's turn is not over");
+    declared_at(&host, 17);
+    assert_eq!(row(&host).since, 17, "the other member let its turn pass");
+    fails_on(&host, NODE, 18);
+    fails_on(&host, OTHER, 28);
+    declared_at(&host, 29);
+    assert_eq!(row(&host).since, 29, "every member failed");
+    declared_at(&host, 30);
+    assert_eq!(row(&host).since, 29, "every member has its turn again");
+    assert!(failure(&host).is_some(), "no node leads it yet");
+}
+
+#[test]
+fn a_barred_node_has_no_turn_left() {
+    let host = host();
+    declared(&host);
+    BARRED.insert(&host.exec(at(1)), &OTHER.to_vec());
+    fails_on(&host, NODE, 6);
+    declared_at(&host, 7);
+    assert_eq!(row(&host).since, 7);
+}
+
+#[test]
+fn a_room_with_one_member_opens_again_whenever_it_is_asked() {
+    let host = host();
+    members_are(&host, &[NODE]);
+    declared(&host);
+    fails_on(&host, NODE, 6);
+    declared_at(&host, 7);
+    assert_eq!(row(&host).since, 7);
+    declared_at(&host, 8);
+    assert_eq!(row(&host).since, 8, "its node may have read past the first");
+}
+
+#[test]
+fn opening_a_room_in_the_block_its_last_member_failed_in_can_be_done_again() {
+    let host = host();
+    declared(&host);
+    fails_on(&host, NODE, 6);
+    fails_on(&host, OTHER, 16);
+    declared_at(&host, 16);
+    assert!(failure(&host).is_some(), "the room still says why");
+    declared_at(&host, 17);
+    assert_eq!(row(&host).since, 17);
+}
+
+#[test]
+fn a_failure_is_dropped_when_its_room_ends_and_by_new_code() {
+    let host = host();
+    declared(&host);
+    fails_on(&host, NODE, 6);
+    let end = Op::Declare {
+        room: "plaza".into(),
+        declared: None,
+    };
+    run(&host, at(7).from_program("town", None), end).expect("town ends its room");
+    declared_at(&host, 8);
+    assert_eq!(failure(&host), None);
+    claimed(&host, NODE, 8).expect("a member claims");
+    failed(&host, NODE, 8).expect("the leader cannot run the room");
+    assert!(failure(&host).is_some());
+    let entry = programs_contract::Entry {
+        program: "town".into(),
+        code: BlobId::Sha256([4; 32]),
+        params: Vec::new(),
+    };
+    let answer = programs::Reply::Program {
+        height: 9,
+        entry: Some(entry),
+    };
+    host.borrow_mut().siblings.insert(
+        MockHost::role(abi::role::PROGRAMS),
+        Box::new(move |_, _| Ok(abi::encode(&answer))),
+    );
+    assert_eq!(failure(&host), None);
+}
+
+#[test]
+fn a_commits_code_stays_held_when_whoever_put_it_lets_go() {
+    let host = host();
+    host.borrow_mut()
+        .holders
+        .insert(CODE, std::collections::BTreeSet::from(["deploys".into()]));
+    declared(&host);
+    claimed(&host, NODE, 5).expect("a member claims");
+    run(
+        &host,
+        at(8).signed(NODE, None),
+        Op::Commit(first_log(&host)),
+    )
+    .expect("the leader commits");
+    let deploys = Env {
+        ..MockHost::env("deploys")
+    };
+    host.exec(deploys).blob_release(CODE);
+    let log = committed(&host, 0).commit.log;
+    let held = &host.borrow().blobs;
+    assert!(held.contains_key(&CODE), "the code a commit ran");
+    assert!(held.contains_key(&log), "the commit's log");
+}
+
+#[test]
+fn a_node_says_why_it_cannot_lead_and_what_no_key_signed_as_carrier_entries() {
+    use ::program::Program;
+    use abi::carrier::{self, sessions};
+    let host = host();
+    two_commits(&host);
+    let act = |key: [u8; 32], act: sessions::Act| {
+        let ctx = host.exec(at(30).signed(key, None));
+        host.attempt(|| crate::Sessions::carrier(&ctx, carrier::Act::Sessions(act)))
+    };
+    let fail = sessions::Act::Fail {
+        session: session(),
+        code: CODE,
+        reason: unled::TOO_LARGE.into(),
+        detail: "too large".into(),
+    };
+    act(NODE, fail).expect("the leader fails through the carrier");
+    assert_eq!(
+        failure(&host).map(|told| told.reason),
+        Some(unled::TOO_LARGE.into())
+    );
+    proofs_hold(&host, false);
+    let unsigned = sessions::Act::Unsigned {
+        session: session(),
+        commit: 0,
+        position: 1,
+        input: 0,
+    };
+    act(OTHER, unsigned).expect("a checker settles through the carrier");
+    assert_eq!(
+        committed(&host, 0).standing,
+        Standing::Unsigned {
+            position: 1,
+            input: 0
+        }
+    );
 }

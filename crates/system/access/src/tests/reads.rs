@@ -213,10 +213,9 @@ impl Program for Keys {
             identity_contract::Query::ReadsAs { key } if key == [ADAS_READER_KEY] => {
                 Ok(identity_contract::Reply::Number(Some(ADA)))
             }
-            identity_contract::Query::OfKey { key } if key == [ADAS_READER_KEY] => Err(Error::new(
-                code::UNAUTHORIZED,
-                "a reader key acts as no one",
-            )),
+            identity_contract::Query::OfKey { key } if key == [ADAS_READER_KEY] => {
+                Ok(identity_contract::Reply::Number(None))
+            }
             other => Err(Error::new(code::CORRUPT, format!("{other:?}"))),
         }
     }

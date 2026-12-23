@@ -25,7 +25,8 @@
 //!
 //! THE BORSH RULE is the test at the bottom: every variant of every enum a
 //! method's request or reply reaches, read off the exchanges' own bytes. A
-//! borsh body never holds a kind of [`IN_FIRST_KINDS`].
+//! borsh body never holds what [`NEVER_IN_BORSH`] names: a kind that goes in
+//! first kinds, and a capability `methods::older` leaves out of its answers.
 use std::collections::{BTreeMap, BTreeSet};
 
 use borsh::schema::{Declaration, Definition, Fields};
@@ -35,7 +36,7 @@ use view_wire::methods::older;
 
 use super::schema::{Definitions, Shape, shapes, wire};
 
-const IN_FIRST_KINDS: &[(&str, &str)] = &[("Value", "Op")];
+const NEVER_IN_BORSH: &[(&str, &str)] = &[("Value", "Op"), ("Capability", "Recording")];
 
 fn container<'a>(registry: &'a Registry, name: &str) -> &'a ContainerFormat {
     registry
@@ -286,7 +287,7 @@ fn borsh_variants(
             continue;
         };
         for (_, name, carried) in each {
-            if !IN_FIRST_KINDS.contains(&(declaration.as_str(), name.as_str())) {
+            if !NEVER_IN_BORSH.contains(&(declaration.as_str(), name.as_str())) {
                 variants.insert((declaration.clone(), name.clone()));
                 stack.push(carried.clone());
             }

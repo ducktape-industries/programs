@@ -4,6 +4,7 @@
 mod examples;
 
 pub use abi::AccountNumber;
+use abi::open::Open;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use program::{Env, ProgramId};
 use program::{Error, QueryCtx};
@@ -66,6 +67,17 @@ impl Announcement {
         let related_reaches = related.flatten().any(|named| named == address);
         self.reaches(address) || related_reaches
     }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Newest {
+    pub by: AccountNumber,
+    pub n: u64,
+    pub height: u64,
+    pub address: String,
+    pub kind: String,
+    pub text: String,
+    pub event: Vec<u8>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -133,7 +145,7 @@ pub fn canonical(ctx: &QueryCtx, address: &str) -> Result<Option<String>, Error>
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "How one program hears what happens to another program's resources. A program subscribes to a duck:// address, and every activity the program that owns that address announces there, below it, or naming it as related is handed to the subscriber. Use it to see who listens to an address and which activities a subscriber refused. The subscriptions role: an address is a duck:// path without the network (@ducktape-industries/forge/programs/change/12); a program subscribes to one and is handed, through the head it named, each activity announced at it or below it, or naming it as related, in a frame of its own per subscribing program in the announcer's block, whose refusal undoes only that frame, so a subscriber's refusal never fails the program that announced; a refusal is kept as undelivered and is not tried again. Only an address's own program announces at it."
+    "How one program hears what happens to another program's resources. A program subscribes to a duck:// address, and every activity the program that owns that address announces there, below it, or naming it as related is handed to the subscriber. Use it to see what each account did last, who listens to an address and which activities a subscriber refused. The subscriptions role: an address is a duck:// path without the network (@ducktape-industries/forge/programs/change/12); a program subscribes to one and is handed, through the head it named, each activity announced at it or below it, or naming it as related, in a frame of its own per subscribing program in the announcer's block, whose refusal undoes only that frame, so a subscriber's refusal never fails the program that announced; a refusal is kept as undelivered and is not tried again. Only an address's own program announces at it. Of each account it keeps the newest activity that account caused, heard by a subscriber or not: Newest lists them, so a reader sees what the network's people and agents are doing."
 )]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
@@ -170,6 +182,9 @@ pub enum Query {
         subscriber: ProgramId,
         page: PageRequest,
     } = 1,
+    #[ask(Reply::Newest(PageResponse<Open<Newest>>))]
+    #[tool_query(description = "The newest activity each account caused, one an account, newest first: who (by), the activity's number (n), its block, the first of its addresses, the announcer's word for it (kind), its text and its own event, for a reader that knows the program. An activity no account caused is in none. A program announces what it announces to anyone, so a reader shows only what the address's program lets them read (its LinkPreviews).", example = examples::newest)]
+    Newest { page: PageRequest } = 2,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -178,6 +193,7 @@ pub enum Query {
 pub enum Reply {
     Subscribers(PageResponse<ProgramId>) = 0,
     Undelivered(PageResponse<Undelivered>) = 1,
+    Newest(PageResponse<Open<Newest>>) = 2,
 }
 
 #[test]

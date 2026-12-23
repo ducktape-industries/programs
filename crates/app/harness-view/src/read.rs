@@ -32,8 +32,7 @@ pub(crate) struct Roster {
     pub agents: Vec<Card>,
     pub names: HashMap<u64, String>,
     pub people: HashSet<u64>,
-    // each account's picture by its number, as its card holds it
-    pub avatars: HashMap<u64, BlobId>,
+    pub accounts: Vec<identity_contract::Account>,
     // the rooms the session has named, by channel id, which a thread's place holds
     pub rooms: Rooms,
     // the newest head's time, in milliseconds: now, as the chain tells it
@@ -152,19 +151,16 @@ pub(crate) async fn roster(host: Host, rooms: Rooms, now: u64) -> Result<Roster,
     name_rooms(&host, &rooms, channels.collect()).await?;
     Ok(Roster {
         agents,
-        avatars: accounts
-            .iter()
-            .filter_map(|account| Some((account.number, account.card.avatar?)))
-            .collect(),
         people: accounts
             .iter()
             .filter(|account| account.kind() == identity_contract::Kind::User)
             .map(|account| account.number)
             .collect(),
         names: accounts
-            .into_iter()
-            .map(|account| (account.number, account.card.name))
+            .iter()
+            .map(|account| (account.number, account.card.name.clone()))
             .collect(),
+        accounts,
         rooms,
         now,
         model_ready,

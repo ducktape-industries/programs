@@ -3,13 +3,14 @@
 //! window's side pane, each row its name, state, topic and last move, the chosen one marked.
 use view::design::Ladder;
 use view::design::{space, text};
+use view::faces::Wearer;
 use view::prelude::*;
 use view::{FontWeight, Stateful};
 
-use super::{Groups, REVOKED, agent_face, caption, fold, groups, opened, state_badge, waiting};
+use super::{Groups, REVOKED, caption, fold, groups, opened, state_badge, waiting};
 use crate::read::{Card, Roster};
 use crate::words::{agent_sentence_topic, ago, last_moved};
-use crate::{Agents, Picture, Screen, agent_state};
+use crate::{Agents, Screen, agent_state};
 
 pub(super) const ROW: Pixels = px(44.);
 
@@ -103,7 +104,7 @@ fn rows(
                     row(
                         layout,
                         card,
-                        view.picture(card.setup.agent, cx),
+                        view.faces.of(card.setup.agent, cx),
                         roster,
                         cx,
                         theme,
@@ -123,7 +124,7 @@ fn rows(
                 row(
                     layout,
                     card,
-                    view.picture(card.setup.agent, cx),
+                    view.faces.of(card.setup.agent, cx),
                     roster,
                     cx,
                     theme,
@@ -153,7 +154,7 @@ fn rows(
                 row(
                     layout,
                     card,
-                    view.picture(card.setup.agent, cx),
+                    view.faces.of(card.setup.agent, cx),
                     roster,
                     cx,
                     theme,
@@ -211,14 +212,14 @@ pub(super) fn pressable(id: impl Into<ElementId>, theme: &Theme) -> Stateful<vie
         .focusable()
 }
 
-fn who(name: String, picture: Picture, below: String, theme: &Theme) -> impl IntoElement + use<> {
+fn who(name: String, wearer: Wearer, below: String, theme: &Theme) -> impl IntoElement + use<> {
     div()
         .flex()
         .flex_none()
         .items_center()
         .gap(space::LG)
         .w(px(220.))
-        .child(agent_face(&name, picture, px(AVATAR), theme))
+        .child(design::face(wearer, px(AVATAR), theme))
         .child(
             div()
                 .min_w_0()
@@ -231,7 +232,7 @@ fn who(name: String, picture: Picture, below: String, theme: &Theme) -> impl Int
 
 fn docked_row(
     card: &Card,
-    picture: Picture,
+    wearer: Wearer,
     roster: &Roster,
     chosen: bool,
     cx: &mut Context<Agents>,
@@ -265,7 +266,7 @@ fn docked_row(
         .aria_toggled(chosen.into())
         .when(chosen, |row| row.bg(theme.surface_raised))
         .on_click(cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| view.go(goes, cx)))
-        .child(agent_face(&card.name, picture, px(AVATAR), theme))
+        .child(design::face(wearer, px(AVATAR), theme))
         .child(
             div()
                 .flex_1()
@@ -282,7 +283,7 @@ fn docked_row(
 fn row(
     layout: Layout,
     card: &Card,
-    picture: Picture,
+    wearer: Wearer,
     roster: &Roster,
     cx: &mut Context<Agents>,
     theme: &Theme,
@@ -292,7 +293,7 @@ fn row(
         Layout::Wide(me) => me,
         Layout::Docked(chosen) => {
             let chosen = chosen == Some(card.setup.agent);
-            return docked_row(card, picture, roster, chosen, cx, theme, ladder);
+            return docked_row(card, wearer, roster, chosen, cx, theme, ladder);
         }
     };
     let agent = card.setup.agent;
@@ -315,7 +316,7 @@ fn row(
                 view.go(Screen::Agent(agent), cx)
             }),
         )
-        .child(who(card.name.clone(), picture, below, theme))
+        .child(who(card.name.clone(), wearer, below, theme))
         .child(
             div()
                 .flex_1()

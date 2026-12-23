@@ -4,6 +4,7 @@
 mod acting;
 mod actions;
 mod chain;
+mod days;
 mod decode;
 mod load;
 mod queries;
@@ -43,8 +44,8 @@ impl View for Explorer {
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(640.);
 
     fn attach(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
-        if self.pictures.is_none() {
-            self.pictures = Some(cx.new(|_| view::pictures::Pictures::default()));
+        if self.portraits.is_none() {
+            self.portraits = Some(cx.new(|_| view::faces::Portraits::default()));
         }
         self.watch(cx);
         cx.follow_running(
@@ -62,6 +63,7 @@ impl Render for Explorer {
         self.shown.wanted.clear();
         self.rem = window.rem_size().into();
         self.touch = window.touch();
+        self.days.keep_midnights();
         self.read_manifest(cx);
         self.read_latest(cx);
         if self.touch {

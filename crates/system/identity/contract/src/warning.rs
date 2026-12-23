@@ -78,7 +78,10 @@ pub fn warning(op: &Op) -> Description {
         | Op::Invite { .. }
         | Op::WithdrawInvite { .. }
         | Op::CreateInvited { .. }
-        | Op::AddKeyInvited { .. } => Description::default(),
+        | Op::AddKeyInvited { .. }
+        | Op::AskToJoin { .. }
+        | Op::StopAsking { .. }
+        | Op::AnswerAsking { .. } => Description::default(),
     }
 }
 

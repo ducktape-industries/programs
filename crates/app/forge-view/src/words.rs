@@ -27,6 +27,14 @@ pub(crate) fn ref_label(name: &[u8]) -> String {
         .to_owned()
 }
 
+pub(crate) fn branch_stands(from: &str, into: &str, state: ChangeState) -> String {
+    match state {
+        ChangeState::Open => format!("{from} goes into {into}"),
+        ChangeState::Merged => format!("{from} went into {into}"),
+        ChangeState::Closed => format!("{from} closed beside {into}"),
+    }
+}
+
 pub(crate) fn block(height: u64) -> String {
     format!("block {}", design::grouped(height))
 }

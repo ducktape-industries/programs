@@ -1,4 +1,5 @@
 //! What answers a person moves once: a press, a mark that turns into another, a row that comes in.
+use super::rolling::{ROLL, ROLL_STAGGER_MS};
 use super::*;
 use crate::wire;
 
@@ -36,6 +37,13 @@ fn width(node: &wire::Node, styles: &wire::Styles) -> Option<gpui::Length> {
     look(node, styles).size.width
 }
 
+fn entrances(node: &wire::Node) -> Vec<u32> {
+    let enter = motion(node).and_then(|motion| motion.enter.as_ref());
+    let own = enter.map(|leg| leg.timing.delay_ms);
+    let within = node.children().iter().flat_map(entrances);
+    own.into_iter().chain(within).collect()
+}
+
 #[test]
 fn nothing_that_answers_a_person_keeps_moving() {
     let once = [
@@ -47,6 +55,8 @@ fn nothing_that_answers_a_person_keeps_moving() {
         appears_in_turn(Some(3), reorders()),
         gives(),
         eases(STROKE),
+        eases(ROLL),
+        clears_from(StyleRefinement::default(), LIT),
         sinks(),
         sinks_from(px(320.)),
         changes(),
@@ -69,6 +79,13 @@ fn nothing_that_answers_a_person_keeps_moving() {
         let pair = || swapped_icon(icon("plus", side), icon("x", side), on, side);
         assert!(!repeats(&drawn(pair).0));
     }
+    for (done, was) in [(4, Some(0.75)), (1, Some(0.5)), (2, None)] {
+        let ring = || done_ring("done", done, 4, was, 18., &theme);
+        assert!(!repeats(&drawn(ring).0));
+    }
+    assert!(!repeats(
+        &drawn(|| rolling("tokens", "1,204", POINTER.title)).0
+    ));
     for was in [None, Some(Step::Waits), Some(Step::Going)] {
         let ring = || step("build", "passed", Step::Done, was, &POINTER, &theme);
         assert!(!repeats(&drawn(ring).0));
@@ -166,23 +183,105 @@ fn a_row_comes_in_after_the_ones_before_it_and_no_batch_makes_the_last_wait_long
     assert_eq!(delay(Some(500)), Some(10 * STAGGER_MS));
 }
 
+fn linked(arriving: bool, ladder: &Ladder) -> wire::Node {
+    let card = LinkCard {
+        link: "duck://net-1/@ducktape-industries/task/7",
+        label: Some("Mend the door"),
+        caption: None,
+        standing: None,
+        unfolded: false,
+        whole: false,
+        arriving,
+        frame_h: |_| px(300.),
+    };
+    let theme = Theme::light();
+    drawn(|| link_card("link", card, ladder, &theme, |_, _, _| {}, |_, _, _| {})).0
+}
+
+fn starts_after(node: &wire::Node) -> Vec<u32> {
+    let own = motion(node).and_then(|motion| motion.enter.as_ref());
+    let below = node.children().iter().flat_map(starts_after);
+    own.map(|enter| enter.timing.delay_ms)
+        .into_iter()
+        .chain(below)
+        .collect()
+}
+
+#[test]
+fn a_link_card_opens_under_a_message_that_comes_and_stands_under_one_that_was_read() {
+    for ladder in [&POINTER, &TOUCH] {
+        let comes = linked(true, ladder);
+        let after = starts_after(&comes);
+        assert!(
+            after.len() > 2,
+            "the box, its line and its words: {after:?}"
+        );
+        assert!(after.iter().all(|delay| *delay >= ARRIVE.duration_ms));
+        assert!(!repeats(&comes));
+        assert!(starts_after(&linked(false, ladder)).is_empty());
+    }
+}
+
+#[test]
+fn a_card_that_opened_has_room_for_a_line_led_by_a_face() {
+    for ladder in [&POINTER, &TOUCH] {
+        let title = ladder.body.line.unwrap_or(ladder.body.size);
+        let led = title + TITLE_GAP + ladder.avatar_inline.side + space::XS * 2.;
+        assert!(unfold::head_tallest(ladder).0 >= led.0);
+    }
+}
+
+#[test]
+fn a_ground_that_clears_is_painted_once_for_each_of_its_shades() {
+    assert_eq!(LIT.curve.steps, Some(51), "a fifth of its tone");
+    assert_eq!(a_step_a_shade(0.13).steps, Some(33));
+}
+
+#[test]
+fn a_number_rolls_from_the_digit_that_stood_the_last_place_first() {
+    let (number, styles) = drawn(|| rolling("tokens", "1,20", POINTER.title));
+    let label = number
+        .interactivity()
+        .map(|number| number.aria.label.clone());
+    assert_eq!(label, Some(Some("1,20".into())));
+    let run = |place: &wire::Node| {
+        let run = place.children().first()?.clone();
+        let change = motion(&run)?.change.clone()?;
+        assert!(motion(&run)?.enter.is_none(), "still when first shown");
+        Some((look(&run, &styles).inset.top?, change.delay_ms))
+    };
+    let runs: Vec<_> = number.children().iter().filter_map(run).collect();
+    let digit = |digit: f32| gpui::Length::from(gpui::relative(-digit));
+    let last_first = [2, 1, 0].map(|after| after * ROLL_STAGGER_MS);
+    assert_eq!(
+        runs,
+        [
+            (digit(1.), last_first[0]),
+            (digit(2.), last_first[1]),
+            (digit(0.), last_first[2]),
+        ]
+    );
+}
+
+#[test]
+fn a_ring_first_shown_stands_and_one_that_fills_closes_after_its_sweep() {
+    let theme = Theme::light();
+    let plays = |done, was| entrances(&drawn(|| done_ring("done", done, 4, was, 18., &theme)).0);
+    assert!(plays(2, None).is_empty() && plays(4, None).is_empty());
+    assert_eq!(plays(2, Some(0.25)), [0]);
+    assert_eq!(plays(4, Some(0.75)), [0, 360, 360]);
+}
+
 #[test]
 fn a_step_first_shown_done_stands_closed_and_one_that_ends_sweeps_on_and_then_closes() {
     let theme = Theme::light();
-    let entrances = |was| {
-        fn of(node: &wire::Node, found: &mut Vec<u32>) {
-            let enter = motion(node).and_then(|motion| motion.enter.as_ref());
-            found.extend(enter.map(|leg| leg.timing.delay_ms));
-            node.children().iter().for_each(|child| of(child, found));
-        }
-        let (ring, _) = drawn(|| step("build", "passed", Step::Done, was, &POINTER, &theme));
-        let mut found = Vec::new();
-        of(&ring, &mut found);
-        found
+    let ends = |was| {
+        let ring = || step("build", "passed", Step::Done, was, &POINTER, &theme);
+        entrances(&drawn(ring).0)
     };
-    assert!(entrances(None).is_empty() && entrances(Some(Step::Done)).is_empty());
-    assert_eq!(entrances(Some(Step::Waits)), [0, 180, 360, 360]);
-    assert_eq!(entrances(Some(Step::Going)), [0, 102, 360, 360]);
+    assert!(ends(None).is_empty() && ends(Some(Step::Done)).is_empty());
+    assert_eq!(ends(Some(Step::Waits)), [0, 180, 360, 360]);
+    assert_eq!(ends(Some(Step::Going)), [0, 102, 360, 360]);
     let going = |was| drawn(|| step("build", "running", Step::Going, was, &POINTER, &theme)).0;
     assert!(repeats(&going(None)) && repeats(&going(Some(Step::Waits))));
 }

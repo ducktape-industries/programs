@@ -222,6 +222,28 @@ fn a_repository_filter_does_not_carry_into_its_change_search() {
 }
 
 #[test]
+fn a_change_merged_on_screen_runs_into_its_target_once_and_one_opened_merged_stands_so() {
+    let (cx, _view) = change_screen("merged", ChangeTab::Conversation);
+    assert!(cx.find("runs-in").is_some() && cx.find("met").is_some());
+    assert!(cx.find("across").is_none(), "nothing merges as it opens");
+
+    let (mut cx, _view) = change_screen("default", ChangeTab::Conversation);
+    let said = |cx: &view::testing::TestAppContext| {
+        cx.interactivity("forge-change-branch").aria.label.clone()
+    };
+    assert!(cx.find("met").is_none());
+    let open = said(&cx);
+    cx.host()
+        .handle::<Ask>(|query| Ok(answer(&query, "merged")));
+    cx.host().stand::<forge::Forge>().moved();
+    cx.run_until_parked();
+    assert_ne!(said(&cx), open);
+    assert!(cx.find("across").is_some() && cx.find("ripple").is_some());
+    let runs = cx.interactivity("runs-in").motion.as_ref();
+    assert!(runs.is_some_and(|runs| runs.enter.is_some() && runs.repeat.is_none()));
+}
+
+#[test]
 fn a_merged_change_wears_its_state_and_offers_nothing_more() {
     let (cx, _view) = change_screen("merged", ChangeTab::Conversation);
     assert!(cx.has_text("merged"), "{:?}", cx.texts());

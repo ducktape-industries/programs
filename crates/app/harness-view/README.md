@@ -43,6 +43,9 @@ two panes with Stats first. Choosing an agent opens its details. Back or pressin
 the docked list returns home. On phones each is a tab. Explicit links and restored details keep their
 destination.
 
+A figure of Stats that changes on screen rolls to its new number, a table's cell is washed green or red
+under an arrow as it goes up or down, and its rows slide to their places as a column's head reorders them.
+
 ## A prompt being written
 
 What a person writes in the prompt of a new agent, or of one they edit, is kept in the device's

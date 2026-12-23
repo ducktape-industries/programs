@@ -339,6 +339,7 @@ impl Pages {
         let Some(doc) = self.held(key) else { return };
         cx.notify();
         let flew = doc.sync.flown();
+        let had = doc.sync.seq;
         let mut commands = Vec::new();
         let mut gap = false;
         let mut ticks = Vec::new();
@@ -383,8 +384,10 @@ impl Pages {
         }
         let flying = doc.sync.flight.is_some();
         let refused = matches!(doc.saving, Saving::Refused(_));
+        let landed = had + 1..=doc.sync.seq;
         if open {
             self.pending.extend(commands);
+            self.tell_edits(events.iter().filter(|event| landed.contains(&event.seq)));
             for (id, is_done) in ticks {
                 self.shows_tick(id, is_done);
             }

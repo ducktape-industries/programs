@@ -3,6 +3,7 @@
 //! is sent, and how each stood after.
 use std::collections::HashMap;
 use view::design::{Ladder, Nav, Page, Step, space, step};
+use view::faces::Wearer;
 use view::prelude::*;
 use view::{Div, FontWeight, Stateful};
 
@@ -13,7 +14,7 @@ use crate::send::{Stands, Verb};
 use crate::{Asked, Batch, Requests, Screen, ui, words};
 
 type Marks<'a> = &'a dyn Fn(usize, &Asked) -> AnyElement;
-type Steps = HashMap<u64, Option<Step>>;
+type Steps = HashMap<u64, design::Moved<Option<Step>>>;
 
 pub(crate) fn chosen(
     view: &Requests,
@@ -38,6 +39,7 @@ pub(crate) fn chosen(
     let mut groups: Vec<&Group> = waiting.groups.iter().filter(ticked).collect();
     groups.sort_by_key(|group| !group.is_alone());
     let enabled = !view.is_sending();
+    let wearers = askers(view, &waiting.asked, cx);
     let tick = |_: usize, asked: &Asked| {
         let n = asked.n;
         let toggle =
@@ -60,7 +62,7 @@ pub(crate) fn chosen(
             .enabled(enabled)
             .into_any_element()
     });
-    let listed = written_out(&waiting.asked, &groups, &tick, ladder, theme);
+    let listed = written_out(&waiting.asked, &wearers, &groups, &tick, ladder, theme);
     let verbs = ui::verb_row(verbs.into(), ladder);
     page.child(laid(listed, verbs, theme))
 }
@@ -80,9 +82,10 @@ pub(crate) fn batch(
     let listed = match whole {
         true => {
             let asked: Vec<Asked> = batch.each.iter().map(|each| each.asked.clone()).collect();
+            let wearers = askers(view, &asked, cx);
             let groups: Vec<&Group> = batch.groups.iter().collect();
             let marked = |at: usize, _: &Asked| mark(&batch.each[at], steps, ladder, theme);
-            written_out(&asked, &groups, &marked, ladder, theme)
+            written_out(&asked, &wearers, &groups, &marked, ladder, theme)
         }
         false => stood_after(batch, !view.is_sending(), steps, ladder, theme, cx),
     };
@@ -142,6 +145,7 @@ pub(crate) fn answered(
     };
     let (title, _) = words::answers(&given[group.first()].answered, group.members.len());
     let asked: Vec<Asked> = given.iter().map(|given| given.asked.clone()).collect();
+    let wearers = askers(view, &asked, cx);
     let opens = |_: usize, asked: &Asked| {
         let n = asked.n;
         let open = cx.listener(move |view: &mut Requests, _: &ClickEvent, _, cx| {
@@ -159,7 +163,7 @@ pub(crate) fn answered(
     };
     let listed = div()
         .p(space::BLOCK)
-        .child(alike(&asked, group, &opens, ladder, theme));
+        .child(alike(&asked, &wearers, group, &opens, ladder, theme));
     let page = design::page("approval-page", title, nav, ladder, theme);
     page.child(ui::body("approval-answered").child(listed))
 }
@@ -175,8 +179,16 @@ fn laid(listed: Div, foot: Div, theme: &Theme) -> Stateful<Div> {
         .child(foot)
 }
 
+fn askers(view: &Requests, asked: &[Asked], cx: &mut Context<Requests>) -> Vec<Wearer> {
+    let faces = view.faces();
+    (asked.iter())
+        .map(|asked| faces.of(asked.asker.number, cx))
+        .collect()
+}
+
 fn written_out(
     asked: &[Asked],
+    wearers: &[Wearer],
     groups: &[&Group],
     marks: Marks<'_>,
     ladder: &Ladder,
@@ -191,11 +203,12 @@ fn written_out(
     let head = (!alone.is_empty()).then(|| ui::quiet("approval-unlike", head, ladder, theme));
     let alone = alone.iter().map(|group| {
         let at = group.first();
-        single(&asked[at], marks(at, &asked[at]), ladder, theme)
+        let mark = marks(at, &asked[at]);
+        single(&asked[at], wearers[at].clone(), mark, ladder, theme)
     });
     let alike_ones = alike_ones
         .iter()
-        .map(|group| alike(asked, group, marks, ladder, theme));
+        .map(|group| alike(asked, wearers, group, marks, ladder, theme));
     div()
         .flex()
         .flex_col()
@@ -211,7 +224,13 @@ fn written_out(
         .children(alike_ones)
 }
 
-fn single(asked: &Asked, mark: AnyElement, ladder: &Ladder, theme: &Theme) -> AnyElement {
+fn single(
+    asked: &Asked,
+    wearer: Wearer,
+    mark: AnyElement,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> AnyElement {
     div()
         .id(format!("approval-single-{}", asked.n))
         .flex()
@@ -230,7 +249,7 @@ fn single(asked: &Asked, mark: AnyElement, ladder: &Ladder, theme: &Theme) -> An
                 .gap(space::XS)
                 .child(div().child(asked.why.clone()))
                 .children(whole(&asked.asks, ladder, theme))
-                .child(ui::by(&asked.asker, "", ladder, theme)),
+                .child(ui::by(&asked.asker, wearer, "", ladder, theme)),
         )
         .into_any_element()
 }
@@ -258,12 +277,14 @@ fn whole(asks: &Asks, ladder: &Ladder, theme: &Theme) -> Vec<AnyElement> {
 
 fn alike(
     asked: &[Asked],
+    wearers: &[Wearer],
     group: &Group,
     marks: Marks<'_>,
     ladder: &Ladder,
     theme: &Theme,
 ) -> AnyElement {
     let first = &asked[group.first()];
+    let wearer = wearers[group.first()].clone();
     let varies = group.varies.unwrap_or_default();
     let values = group.members.iter().map(|at| {
         let one = &asked[*at];
@@ -290,7 +311,7 @@ fn alike(
         ))
         .child(div().child(group.why.clone()))
         .children(act_of(&first.asks, group.varies, ladder, theme))
-        .child(ui::by(&first.asker, "", ladder, theme))
+        .child(ui::by(&first.asker, wearer, "", ladder, theme))
         .child(ui::columns(values.collect(), ladder).pt(space::SM))
         .into_any_element()
 }
@@ -326,7 +347,7 @@ fn mark(each: &Each, steps: &Steps, ladder: &Ladder, theme: &Theme) -> AnyElemen
             Step::Waits => ("next", "next"),
             Step::Done => ("landed", "landed"),
         };
-        let was = steps.get(&n).copied().flatten();
+        let was = steps.get(&n).and_then(|moved| moved.from);
         return step(format!("approval-{id}-{n}"), word, now, was, ladder, theme)
             .into_any_element();
     }

@@ -5,7 +5,7 @@ use view::prelude::*;
 use view::{Div, Stateful};
 use view::{FontWeight, HighlightStyle, UnderlineStyle};
 
-use super::parts::{HAIRLINE, face};
+use super::parts::HAIRLINE;
 use super::rich;
 use crate::message::{ChatMessage, SystemLine};
 use crate::state::Spot;
@@ -65,10 +65,7 @@ pub(super) fn row(
         cx.notify();
         super::actions::open(chat, pane, seq, own.rev, mode, window);
     });
-    let picture = message
-        .from
-        .account()
-        .and_then(|account| chat.faces.of(account, cx));
+    let face = design::face(chat.faces.by(&message.from, cx), ladder.avatar, theme);
     let gutter = match message.show_author {
         true => None,
         false => {
@@ -124,13 +121,7 @@ pub(super) fn row(
                         .flex()
                         .items_center()
                         .child(design::network_badge(
-                            face(
-                                &message.author,
-                                message.agent,
-                                picture,
-                                ladder.avatar,
-                                theme,
-                            ),
+                            face,
                             message.network.as_deref(),
                             ladder.avatar.side,
                             theme,
@@ -198,16 +189,11 @@ pub(super) fn still_face(
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    let name = crate::ui::answering::name(chat, author);
-    let agent = crate::ui::answering::agent(chat, author);
-    let picture = author
-        .account()
-        .and_then(|account| chat.faces.of(account, cx));
     div()
         .w(ladder.avatar.side)
         .flex_none()
         .child(design::network_badge(
-            face(&name, agent, picture, ladder.avatar, theme),
+            design::face(chat.faces.by(author, cx), ladder.avatar, theme),
             chat.names.ready().and_then(|names| names.network(author)),
             ladder.avatar.side,
             theme,
@@ -224,16 +210,13 @@ fn kept_content(
     (theme, ladder): (&Theme, &Ladder),
 ) -> AnyElement {
     let deps = RowDeps {
-        seen: Seen::of(chat, pane, message),
+        seen: Seen::of(chat, pane, message, cx),
         message: message.clone(),
         pane,
         active: None,
         shared: shared.clone(),
         ladder: *ladder,
-        face: message
-            .from
-            .account()
-            .map(|author| chat.faces.dep(author, cx)),
+        face: chat.faces.by(&message.from, cx),
     };
     let id = format!("chat-message-{}-drawn", message.id);
     let (shown, theme, ladder) = (message.clone(), *theme, *ladder);

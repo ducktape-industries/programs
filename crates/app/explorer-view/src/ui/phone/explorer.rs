@@ -8,6 +8,7 @@
 use std::ops::Range;
 
 use view::design::space;
+use view::faces::Wearer;
 use view::prelude::*;
 use view::{Div, Stateful};
 
@@ -15,7 +16,7 @@ use crate::suggest::{Kind, Suggestion};
 use crate::words;
 use crate::{Cx, Explorer, Note, Route};
 
-use super::parts::{chevron, face, list_row, module_face, note, opens};
+use super::parts::{chevron, list_row, module_face, note, opens};
 use super::{Look, pages};
 
 const PAGES: [(&str, &str, Route); 5] = [
@@ -95,7 +96,7 @@ fn suggestion_line(view: &Explorer, suggestion: &Suggestion, cx: Cx, k: &Look) -
         _ => None,
     };
     let lead = match account {
-        Some(account) => face(account, view.picture(account, cx), k.ladder.avatar, k),
+        Some(account) => design::face(view.wearer(account, cx), k.ladder.avatar, &k.theme),
         None => module_face(&suggestion.name, k.ladder.avatar, k),
     };
     let title = match suggestion.kind {
@@ -136,16 +137,15 @@ fn titled(view: &Explorer, cx: Cx, k: &Look) -> design::Page {
         window.focus("explorer-search");
         cx.notify();
     });
-    let reader = me(view).unwrap_or_default().to_owned();
-    let picture = view
+    let reader = view
         .acting
         .account
         .and_then(|me| view.account(me))
-        .and_then(|me| view.picture(me, cx));
+        .map_or_else(Wearer::unknown, |me| view.wearer(me, cx));
     let page = design::page(
         "explorer-root",
         "Explorer",
-        design::Nav::root_with(reader, picture),
+        design::Nav::root(reader),
         &k.ladder,
         &k.theme,
     )

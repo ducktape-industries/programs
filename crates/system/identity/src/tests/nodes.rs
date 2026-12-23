@@ -126,8 +126,10 @@ fn a_key_that_holds_an_account_keeps_it_and_one_that_held_one_or_only_reads_is_r
         label: None,
     };
     run(&store, &signed(&store, ALICE), reader).unwrap();
-    let only_reads = refused_an_account(&store, &halo, &READER);
-    assert_eq!(only_reads.code, code::WRONG_STATE);
+    assert!(
+        told(&store, &halo, &READER, true).is_some(),
+        "a stranger's word kept a node from its account"
+    );
     let no_node_key = refused_an_account(&store, &halo, &NOT_ED25519);
     assert_eq!(no_node_key.code, code::INVALID_INPUT);
     assert_eq!(told(&store, &halo, &FRESH, false), None);

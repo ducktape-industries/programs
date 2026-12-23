@@ -307,6 +307,18 @@ fn placeholder(inside: &str, value: &Value, scope: &Scope) -> String {
     }
 }
 
+// The account a template names (`{path|name}`), whose face its words wear.
+pub(crate) fn named(template: &str, value: &Value, me: Option<u64>) -> Option<u64> {
+    let path = placeholders(template).find_map(|inside| {
+        let (path, filter) = inside.split_once('|')?;
+        (filter.trim() == "name").then_some(path.trim())
+    })?;
+    match path {
+        "me" => me,
+        path => at(value, path)?.as_u64(),
+    }
+}
+
 // Each `{…}` of a template, as `fill` reads it.
 fn placeholders(template: &str) -> impl Iterator<Item = &str> {
     let mut rest = template;

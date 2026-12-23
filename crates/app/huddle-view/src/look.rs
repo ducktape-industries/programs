@@ -96,8 +96,6 @@ pub(crate) fn trouble_glyph(status: &MediaStatus) -> &'static str {
     }
 }
 
-// SDK gap: the kit's avatar draws a name's initial, and no account name
-// reaches the view; local until the kit draws a face without a name
 /// Your face while the camera is off, `side` across, in the middle of the
 /// raised ground: the person's glyph in a ring on the window's ground. A
 /// line under it is the caller's child, in its design's type.

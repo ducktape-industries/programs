@@ -5,7 +5,7 @@ use halo::{Capability, Grants, Op};
 use program::requires::StatedHalo;
 
 use crate::ui::never_run;
-use crate::{Hosted, Row, lacking};
+use crate::{Hosted, Row, lacking, motion};
 
 const MODEL: &str = "ducktape-industries/model";
 
@@ -151,6 +151,34 @@ fn a_row_that_holds_all_its_code_states_is_not_voted_again() {
         Some(vec![Secrets]),
     );
     assert!(offers.is_empty(), "{offers:?}");
+}
+
+#[test]
+fn a_reader_s_votes_are_in_once_every_row_that_is_missing_has_all_of_them() {
+    let pending = |op: &Op, voters: &[u8]| valset_contract::Waiting {
+        motion: motion(op).into(),
+        voters: voters.iter().map(|voter| vec![*voter; 32]).collect(),
+    };
+    let lacks = [
+        voted(row(vec![Http, Lane, Submit], &["identity"])),
+        offered(vec![Process]),
+    ];
+    let row = Row {
+        kept: None,
+        optional: Vec::new(),
+        lacks: lacks.to_vec(),
+    };
+    let mine = [vec![1; 32], vec![2; 32]];
+    let stand = |voices: &[Vec<u8>], cast: [&[u8]; 2]| {
+        let motions = [pending(&lacks[0], cast[0]), pending(&lacks[1], cast[1])];
+        let standing = row.standing(voices, &motions);
+        (standing.cast, standing.mine_are_in)
+    };
+    assert_eq!(stand(&mine, [&[1, 2], &[1, 2, 3]]), (2, true));
+    assert_eq!(stand(&mine, [&[1, 2], &[1]]), (1, false));
+    assert_eq!(stand(&[], [&[3], &[3]]), (1, false));
+    let nobody = row.standing(&mine, &[]);
+    assert_eq!((nobody.cast, nobody.mine_are_in), (0, false));
 }
 
 fn hosted(asks: Vec<Capability>, optional: Vec<Capability>) -> Hosted {

@@ -194,6 +194,14 @@ impl TestAppContext {
             V::ICON,
             V::NAME
         );
+        for place in V::PLACES {
+            assert!(
+                super::bundled(place.icon),
+                "{}: the app bundles no such icon (gpui-kit's AllAssets) for the place {}",
+                place.icon,
+                place.name
+            );
+        }
         self.host.declare(V::CAPABILITIES);
     }
     fn mount(&mut self, driver: Box<dyn TestDriver>) {

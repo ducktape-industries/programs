@@ -6,7 +6,8 @@ use std::collections::BTreeMap;
 use view::prelude::*;
 
 use crate::Conversation;
-use crate::composer::Target;
+use crate::attach::Incoming;
+use crate::composer::{Attaching, Target};
 use crate::delivery::{Attempt, Stage};
 use crate::words;
 
@@ -22,7 +23,7 @@ pub(crate) struct Seals {
     known: BTreeMap<String, Seal>,
     out: BTreeMap<String, u64>,
     asked: u64,
-    picked: Vec<(Target, Vec<view::methods::Picked>)>,
+    picked: Vec<(Target, Vec<Incoming>)>,
 }
 
 impl Conversation {
@@ -114,11 +115,7 @@ impl Conversation {
         seal
     }
 
-    pub(crate) fn picked_before_the_seal(
-        &mut self,
-        target: &Target,
-        files: Vec<view::methods::Picked>,
-    ) {
+    pub(crate) fn picked_before_the_seal(&mut self, target: &Target, files: Vec<Incoming>) {
         self.seals.picked.push((target.clone(), files));
     }
 
@@ -137,7 +134,7 @@ impl Conversation {
         let picked = std::mem::take(&mut self.seals.picked);
         let (landed, others) = picked.into_iter().partition(|(target, _)| here(target));
         self.seals.picked = others;
-        let landed: Vec<(Target, Vec<view::methods::Picked>)> = landed;
+        let landed: Vec<(Target, Vec<Incoming>)> = landed;
         let is_unread = !self.seals.known.contains_key(resource);
         if is_unread {
             for (target, files) in landed {
@@ -148,7 +145,7 @@ impl Conversation {
         let mut composing = self.composing();
         composing.retain(here);
         for (target, files) in landed {
-            self.attach(&target, files, cx);
+            self.take_in(&target, files, cx);
         }
         for target in composing.into_iter().chain(targets) {
             self.advance(&target, cx);
@@ -201,7 +198,8 @@ impl Conversation {
             .iter_mut()
             .chain(waiting.flat_map(|post| &mut post.files));
         let why = words::SEALED_NO_FILES;
-        crate::attach::stop(files, &key, why, &mut self.uploads, cx);
+        let lets_go = |file: &mut Attaching| file.file.take();
+        crate::attach::stop(files, &key, why, lets_go, &mut self.uploads, cx);
         if composing {
             draft.note = words::SEALED_NO_FILES.to_owned();
         }

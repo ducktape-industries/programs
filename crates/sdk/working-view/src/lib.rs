@@ -4,7 +4,7 @@
 mod tests;
 
 mod stands;
-pub use stands::{Hold, Line, Names, Stands, Stood, doing, line};
+pub use stands::{Hold, Line, Names, Stands, Stood, doing, line, line_at_rest};
 
 use std::collections::BTreeSet;
 

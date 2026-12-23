@@ -10,6 +10,7 @@
 //! `identity_contract`'s, and the kernel's own `RegisterProgram` and
 //! `RenameProgram` reach `Program::kernel`. Who may do what, op by op:
 //! `docs/roles.md` at the repository root.
+mod asking;
 mod devices;
 mod groups;
 mod invites;
@@ -367,6 +368,15 @@ pub fn describe(op: &Op) -> describe::Description {
                 field("key", Value::Key(key.clone())),
                 field("acts", Value::Text(active.to_string())),
             ],
+        ),
+        Op::AskToJoin { scheme: s, .. } => ("Ask to join an account".into(), vec![scheme(s)]),
+        Op::StopAsking { request } => (
+            "Stop asking to join an account".into(),
+            vec![field("request", Value::Text(request.to_string()))],
+        ),
+        Op::AnswerAsking { request, .. } => (
+            "Answer a device that asks to join".into(),
+            vec![field("request", Value::Text(request.to_string()))],
         ),
     };
     describe::Description { title, fields }

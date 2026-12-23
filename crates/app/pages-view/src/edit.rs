@@ -549,6 +549,7 @@ impl Pages {
         if let Some(doc) = &mut self.doc {
             doc.toggle_open(id);
         }
+        self.forget_undrawn();
         self.edited(cx);
         cx.notify();
     }

@@ -10,6 +10,7 @@
 //! (`read_account`). "Add a device" is the phone shell's row, not this
 //! view's (SPEC §7.4).
 use view::design::{Kind as ButtonKind, Ladder, Nav, Orientation};
+use view::faces::Wearer;
 use view::prelude::*;
 use view::{Div, FontWeight, Stateful};
 
@@ -147,7 +148,7 @@ fn seat_pane(
             .child(who(
                 &account.name,
                 words::about(account.number, &account.kind),
-                view.picture(account.avatar, cx),
+                view.own_face(account, cx),
                 crate::ui::photo::presses(
                     view,
                     account.number,
@@ -171,7 +172,7 @@ fn seat_pane(
             .child(who(
                 words::UNREGISTERED,
                 words::NO_ACCOUNT_YET.into(),
-                None,
+                Wearer::unknown(),
                 None,
                 ladder,
                 theme,
@@ -187,11 +188,11 @@ fn seat_pane(
                 theme,
             ))
             .child(create_account(view, cx, ladder, theme)),
-        Seat::Stopped { key, name, note } => pane
+        Seat::Stopped(stopped) => pane
             .child(who(
-                name,
+                &stopped.name,
                 words::AGENT_KEY.into(),
-                None,
+                view.stopped_face(stopped, cx),
                 None,
                 ladder,
                 theme,
@@ -199,14 +200,19 @@ fn seat_pane(
             .child(keys_head(1, ladder, theme))
             .child(crate::ui::keys::row(
                 THIS_DEVICE.into(),
-                key,
+                &stopped.key,
                 true,
                 false,
                 cx,
                 ladder,
                 theme,
             ))
-            .child(quiet("settings/account/note", note.clone(), ladder, theme)),
+            .child(quiet(
+                "settings/account/note",
+                stopped.note.clone(),
+                ladder,
+                theme,
+            )),
     }
 }
 
@@ -232,7 +238,7 @@ fn no_account(view: &Settings, ladder: &Ladder, theme: &Theme) -> Stateful<Div> 
 fn who(
     name: &str,
     about: String,
-    picture: Option<std::sync::Arc<view::Image>>,
+    wearer: Wearer,
     presses: Option<Div>,
     ladder: &Ladder,
     theme: &Theme,
@@ -244,7 +250,7 @@ fn who(
         .gap(design::space::LG)
         .p(design::space::BLOCK)
         .child(named(
-            design::avatar_with(name, picture, ladder.avatar_detail, theme),
+            design::face(wearer, ladder.avatar_detail, theme),
             name_line(name, ladder.big_title).id("settings/who/name"),
             about,
             ladder,

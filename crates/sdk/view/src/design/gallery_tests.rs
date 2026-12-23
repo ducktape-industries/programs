@@ -1,8 +1,10 @@
 //! The kit's gallery: every design component in its states, exported as frames for the design
 //! system board, where each stands beside the same component drawn from `web/kit.css`.
 use super::*;
+use crate::faces::{Picture, Wearer};
 use crate::testing::{Screen, export_screens};
 use crate::{Input, TextField};
+use identity_contract::{Being, Standing};
 
 #[derive(Default, serde::Serialize, serde::Deserialize)]
 struct Gallery {
@@ -25,6 +27,21 @@ impl crate::View for Gallery {
 }
 
 fn none(_: &ClickEvent, _: &mut Window, _: &mut App) {}
+
+fn worn(being: Being, name: &str) -> Wearer {
+    Wearer::new(being, name.to_owned(), Picture::Unset)
+}
+
+fn person(name: &str, size: Face, theme: &Theme) -> AnyElement {
+    face(worn(Being::Person, name), size, theme).into_any_element()
+}
+
+fn agent(name: &str, size: Face, theme: &Theme) -> AnyElement {
+    let being = Being::Agent {
+        standing: Standing::Active,
+    };
+    face(worn(being, name), size, theme).into_any_element()
+}
 
 fn shelf(
     id: &'static str,
@@ -176,7 +193,7 @@ impl crate::Render for Gallery {
             .flex_col()
             .child(
                 row("row-person", l, t)
-                    .child(avatar("Ada", l.avatar, t))
+                    .child(person("Ada", l.avatar, t))
                     .child(
                         row_words(row_title("Ada Lovelace", l, t)).child(row_caption(
                             "ada · account 21",
@@ -226,12 +243,12 @@ impl crate::Render for Gallery {
                 .into_any_element(),
         ];
         let faces = vec![
-            avatar("Ada", l.avatar_inline, t).into_any_element(),
-            avatar("Ada", l.avatar, t).into_any_element(),
-            avatar("Ada", l.avatar_sheet, t).into_any_element(),
-            avatar("Ada", l.avatar_detail, t).into_any_element(),
-            agent_avatar("tech", None, l.avatar, t).into_any_element(),
-            agent_avatar("tech", None, l.avatar_sheet, t).into_any_element(),
+            person("Ada", l.avatar_inline, t),
+            person("Ada", l.avatar, t),
+            person("Ada", l.avatar_sheet, t),
+            person("Ada", l.avatar_detail, t),
+            agent("tech", l.avatar, t),
+            agent("tech", l.avatar_sheet, t),
         ];
         let words = vec![
             heading("words-page", "Page title", 1, t).into_any_element(),

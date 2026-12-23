@@ -34,6 +34,7 @@ fn listed(ids: std::ops::Range<u64>) -> (TestAppContext, Entity<Pages>) {
     host.never::<view::methods::Query<identity::Identity>>();
     host.never::<view::methods::Query<chat::Chat>>();
     host.never::<view::methods::Submit<pages::Pages>>();
+    host.handle::<view::methods::HostRandom>(|len| Ok(vec![14; len as usize]));
     let pages = cx.open::<Pages>();
     cx.simulate_resize(1800., 1000.);
     cx.update(&pages, |view, _, cx| {

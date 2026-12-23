@@ -26,6 +26,56 @@ it is in the `Invite` op and its reads). `WithdrawInvite` is its maker's alone; 
 invites a maker made that still stand, so a maker always finds one to withdraw. Nothing expires an
 invite.
 
+## A device that asks to join
+
+A new device and a device of the account need nothing but this network to find each other. The new
+one shows a code of 8 letters, a person types it on the other, and the consent `AddKey` takes
+crosses between them, where only the two can read it. identity keeps the request and its answers and
+reads neither: `AddKey` and `AddKeyInvited` judge who joins, as for any key.
+
+1. The new device draws 5 secret letters and sends `AskToJoin { scheme, hello }`, signed by its own
+   key, which holds no account. It returns `Asked { request, place }`.
+2. It shows the place as 3 letters and its secret as the other 5. The secret goes nowhere else.
+3. The other device reads `Asking { place }`, shows the key's fingerprint, and once its person agrees
+   sends `AnswerAsking { request, hello, sealed }`: a `Consent` sealed for whoever knows the 5
+   letters, with `u64::MAX` as its `expires_at`, since a consent also ends with the key that signed
+   it and with the new key's generation.
+4. The new device hears it with `AskingAnswers`, opens it and joins with `AddKey`, or with
+   `AddKeyInvited` where it came by an invite, which stands until then.
+
+The two hellos are a SPAKE2 exchange, whose bytes the descriptions of `AskToJoin` and `AnswerAsking`
+spell out. Nothing on the chain can be tested against a guess at the letters, so a guess costs an
+answer:
+
+- To pull the new device onto another account, a stranger must answer with the right letters, and
+  gets a device with nothing on it, which shows the name and number of the account it joined. A
+  request takes 1,024 answers (`ANSWERS_A_REQUEST_TAKES`) and the letters are one of 33,554,432, so
+  the chance is 1 in 32,768 for as long as one code is shown, at any speed. Without a limit it would
+  only take time, since a node takes every signed frame. Whoever spends all the answers ends that
+  code and gets nothing else: the device stops, says why and shows another code only when its person
+  asks for one. One that drew the next code by itself would hand out 1,024 guesses at a time for as
+  long as it was left on.
+- To make a device read what it never asked for, a stranger has those answers alone, each part no
+  longer than the longest sealed consent (`LONGEST_SEALED_CONSENT`).
+- To get a key of their own onto the account, a stranger must stand at the place a person types and
+  know the letters too: one guess each time a person agrees.
+
+The secret is the code's only secret. The place, the request and both hellos are public, so a place
+is used again freely: request `n` stands at `n % 32,768` (`ASKING_PLACES`, what 3 letters name), and
+a request still there gives way, and its device hears it at `Asking { place }` and says so. A flood
+of requests therefore never leaves the next one without a place, a code is always 8 letters, and no
+more requests are kept than there are places. An answer names the request, so it never reaches the
+one that took over.
+
+A key has one request at a time. It ends as the key joins any account (`admit_key`), as its device
+takes it back (`StopAsking`, which names it, so the end of one code never takes back the next) or asks
+again; nothing expires it. Only the request's row goes then, so
+joining costs the same however many answers came: they stay, read by nobody, until a later request
+at the place writes over them.
+
+The key is public from the moment it asks, and anyone may then say it is their reader key. That
+never keeps the device out ("Reader keys").
+
 ## Custom status
 
 `SetStatus { account, text }` sets a custom status independently of avatar and
@@ -130,10 +180,18 @@ while one differs, so a key that left stops counting in the block it left, with 
 
 ## Reader keys
 
-`AddReaderKey` gives an account a key that reads as it (`ReadsAs`) and signs nothing. It is taken
-away by `RemoveKey`, with the key that added it, and when the account is revoked. A program
-account loses all of its reader keys when `SetManager` hands it to another manager: they were the
-old manager's to give, so what reads the agent's notices for the new one needs a key of theirs.
+`AddReaderKey` gives an account a key that reads as it (`ReadsAs`) and signs nothing for it: a frame
+the key signs is one of a key on no account (`OfKey` answers null). The key itself is not asked, and
+a key once on chain is public for good: a device that asked to join, a node, a key taken off an
+account. So the word of an account takes nothing from a key. It signs and asks all the same, a
+reader key of an account that does not act reads as no account, and once the key joins an account
+or gets one of its own (`admit_key`, always by the key's own signature) it is nobody's reader. Of
+two accounts that name the same key, the first keeps it.
+
+A reader key goes by `RemoveKey`, with the key that added it, and when the account is revoked. A
+program account loses all of its reader keys when `SetManager` hands it to another manager: they
+were the old manager's to give, so what reads the agent's notices for the new one needs a key of
+theirs.
 
 ## Recovery keys
 
@@ -194,15 +252,15 @@ for as null; `HomeCard` is null for another network's account.
 
 A node halo lists writes as an account of its own. When the node's owner claims it, halo, acting
 as itself, sends `NodeAccount { key, active: true }`: a key that never held an account (generation
-0), is no reader key and is an Ed25519 key, the scheme node keys sign with, gets a program account
-that halo's own account manages, of the `Agent` category with no script, named `machine-` and the
-key's first 8 hex digits, holding the key labelled `halo node`. When the node leaves the list,
+0) and is an Ed25519 key, the scheme node keys sign with, gets a program account that halo's own
+account manages, of the `Agent` category with no script, named `machine-` and the key's first 8 hex
+digits, holding the key labelled `halo node`. When the node leaves the list,
 halo sends `active: false` and the account stops acting, its key kept; a later `active: true` lets
 it act again. `Crossing` says such an account is a node's, since halo's account manages it, to linked
 networks and to whoever asks; every other reply says `Agent`, the one word their readers in use
 know. Only the program bound to the halo role, acting as itself, sends it. It changes
 nothing for a key on an account halo does not manage. It refuses to give an account, saying why,
-to a key that is no Ed25519 key, a reader key, or a key that held an account before, so a removed
+to a key that is no Ed25519 key or a key that held an account before, so a removed
 key or a revoked account stays gone; and the same state twice changes nothing, so a node account
 that suspended itself never makes halo's call refuse. With halo as
 manager, only a key already on the account adds another, by its own consent. It answers the
@@ -211,8 +269,8 @@ account halo manages for the key, or null.
 ## Hearing that an account changed
 
 A reader lets its question stand (`Get`, `List`, `Profile`, `Answers`, `Narrowed`, `Being`,
-`HomeCard`, `Crossing`, `Departed`) and hears each answer that moved. The contract's `tables` are
-for this program's own crates: no other names them.
+`HomeCard`, `Crossing`, `Departed`, `Asking`) and hears each answer that moved. The contract's
+`tables` are for this program's own crates: no other names them.
 
 ## Link previews
 

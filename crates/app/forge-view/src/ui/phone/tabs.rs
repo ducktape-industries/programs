@@ -19,6 +19,7 @@ use crate::list;
 use crate::select::Writer;
 use crate::state::{Filter, Menu, RepoTab, Sheet};
 use crate::tree::{self, Slot};
+use crate::ui::branch::Place;
 use crate::words::{self, ref_label};
 use crate::{Forge, Stage};
 use forge_contract::{BlobView, ChangeSummary, CommitInfo, Content, Query, Reply};
@@ -504,10 +505,14 @@ fn log_rows(
                 return Vec::new();
             };
             log.show(range.clone(), cx);
+            let (opening, count) = (&forge.opening, log.count());
             range
                 .map(|index| match log.rows().get(index) {
                     Some(commit) => {
-                        let row = parts::commit_row(commit, &ladder, &theme).press(&ladder, &theme);
+                        let turn = opening.turn(&query, index, cx);
+                        let place = Place::of(index, count, turn);
+                        let row = parts::commit_row(commit, place, &ladder, &theme)
+                            .press(&ladder, &theme);
                         parts::option(&items, index, row, walked && index == at).into_any_element()
                     }
                     None => {

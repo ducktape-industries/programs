@@ -55,6 +55,7 @@ mod threads_open;
 mod titles;
 mod typing;
 mod ui;
+mod voice;
 mod watch;
 mod words;
 mod working;
@@ -86,6 +87,8 @@ impl View for Conversation {
         Capability::Key,
         Capability::Sound,
         Capability::Text,
+        Capability::Microphone,
+        Capability::Recording,
     ];
     // at 480 an agent message's head line is cut at the room's edge
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(560.);
@@ -113,7 +116,7 @@ impl View for Conversation {
         self.follow_held(cx);
         self.check_deliveries(cx);
         self.learn_hosted(cx);
-        self.faces.pictures = Some(cx.new(|_| view::pictures::Pictures::default()));
+        self.faces = view::faces::Faces::new(cx);
         self.seed_names(cx);
         self.begin_reads(cx);
         if let Some(room) = &self.room {

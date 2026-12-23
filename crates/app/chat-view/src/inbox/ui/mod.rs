@@ -37,16 +37,3 @@ pub(crate) fn list_page(
     page.child(saved::list(desk, cx, theme, ladder))
         .into_any_element()
 }
-
-pub(crate) fn face(
-    name: &str,
-    agent: bool,
-    picture: Option<std::sync::Arc<view::Image>>,
-    size: design::Face,
-    theme: &Theme,
-) -> Div {
-    match agent {
-        true => design::agent_avatar(name, picture, size, theme),
-        false => design::avatar_with(name, picture, size, theme),
-    }
-}

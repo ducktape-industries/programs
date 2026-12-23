@@ -334,6 +334,17 @@ asks its conversation for the keyboard (`conversations_contract::frame::Given { 
 reader writes at once. One a link opens, a notification's included, is opened to be read and
 asks for nothing.
 
+## What just happened to a page
+
+What others do to an open page shows once where it happens and rests (`crates/app/pages-view/src/fresh.rs`,
+`ui/fresh.rs`). Another account's edit, heard on the page's feed, lights its line under the editor's
+name and clears; a to-do it ticks is struck and slides instead (below, "What a tick does"). A comment newer than those the page opened on rises over its block, its words on
+one line (conversations' `Quotes`), and folds into the block's comment mark. A ring beside the
+title shows how many of the page's to-dos are done and sweeps on as one is turned, the reader's own
+too; a page with no to-do has none. Only a line in view is told, and one that leaves view is
+forgotten, so scrolling back plays nothing again. The reader's own edits and comments are not told,
+and neither is a comment on a block whose comments are open.
+
 ## What its view keeps until it is answered
 
 The view holds what is typed by account and page (`crates/app/pages-view/src/unsent.rs`), whether the page is open or was

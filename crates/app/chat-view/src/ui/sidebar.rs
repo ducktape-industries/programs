@@ -13,6 +13,7 @@ use crate::room_list::{FolderLine, Line, Spot};
 use crate::words;
 use crate::{ChannelCreate, Chat};
 use view::design::Ladder;
+use view::faces::Wearer;
 
 pub fn render(
     chat: &Chat,
@@ -190,7 +191,7 @@ struct DrawnDm {
     peer: Principal,
     name: String,
     agent: bool,
-    face: (Option<abi::BlobId>, bool),
+    face: Wearer,
     active: bool,
 }
 
@@ -245,7 +246,7 @@ fn drawn(chat: &Chat, cx: &mut Context<Chat>) -> Drawn {
     let mut dms = Vec::new();
     for (index, dm) in room_list.dms.iter().enumerate() {
         let peer = dm.peer.clone();
-        let face = (peer.account()).map_or((None, false), |account| chat.faces.dep(account, cx));
+        let face = chat.faces.by(&peer, cx);
         dms.push(DrawnDm {
             room: drawn_room(chat, dm.info, open, &came),
             name: names.map_or_else(|| crate::names::unnamed(&peer), |n| n.member(&peer)),
@@ -348,7 +349,7 @@ fn rooms_list(
             chat.unread_count(info),
             super::room_menu::waits(chat, room),
         );
-        let face = (peer.account()).map_or((None, false), |account| chat.faces.dep(account, cx));
+        let face = chat.faces.by(&peer, cx);
         let key = crate::names::peer_key(&peer);
         let deps = (
             info.clone(),
@@ -357,7 +358,7 @@ fn rooms_list(
             at,
             read,
             names.clone(),
-            face,
+            face.clone(),
         );
         let (info, theme, ladder) = (info.clone(), *theme, *ladder);
         let made = items.clone();
@@ -365,8 +366,18 @@ fn rooms_list(
             format!("chat-sidebar-dm-{key}"),
             deps,
             move |chat, _, cx| {
-                dm_button(chat, &info, &peer, selected, at, &made, cx, &theme, &ladder)
-                    .into_any_element()
+                dm_button(
+                    chat,
+                    &info,
+                    (&peer, face),
+                    selected,
+                    at,
+                    &made,
+                    cx,
+                    &theme,
+                    &ladder,
+                )
+                .into_any_element()
             },
         );
         box_ = box_.child(row);
@@ -698,7 +709,7 @@ fn channel_button(
 fn dm_button(
     chat: &Chat,
     info: &ChannelInfo,
-    peer: &Principal,
+    (peer, face): (&Principal, Wearer),
     selected: bool,
     at: At,
     items: &design::Items,
@@ -712,24 +723,18 @@ fn dm_button(
     let key = crate::names::peer_key(peer);
     let unread = chat.unread(info) && !selected;
     let room = info.channel.id.clone();
-    let picture = (peer.account()).and_then(|account| chat.faces.of(account, cx));
     let raised = selected || at.active;
     let row_id = format!("chat-sidebar-dm-{key}");
     let mut row = design::sidebar_row(row_id, raised, ladder, theme)
         .motion(at.motion())
         .cursor_pointer()
-        // the peer's name, not the avatar's initial drawn before it
         .aria_label(name.clone())
         .when(agent, |row| row.aria_description(words::AGENT))
         .aria_selected(selected)
-        .child(avatar(
-            format!("chat-sidebar-dm-{key}-avatar"),
-            &name,
-            agent,
-            picture,
-            theme.sidebar_raised,
-            theme,
-        ))
+        .child(
+            design::face(face, design::size::AVATAR_LG, theme)
+                .id(format!("chat-sidebar-dm-{key}-avatar")),
+        )
         .child(design::sidebar_title(name, unread || selected, theme).flex_1());
     if agent {
         row = row.child(super::badge(
@@ -746,23 +751,4 @@ fn dm_button(
     }
     let row = super::room_menu::row(row, &room, chat, cx);
     items.item(at.index, row, Role::ListBoxOption)
-}
-
-pub fn avatar(
-    id: impl Into<ElementId>,
-    name: &str,
-    agent: bool,
-    picture: Option<std::sync::Arc<view::Image>>,
-    fill: view::Hsla,
-    theme: &Theme,
-) -> impl IntoElement {
-    let pictured = picture.is_some();
-    let face = design::avatar_with(name, picture, design::size::AVATAR_LG, theme).bg(fill);
-    let face = match agent {
-        true => design::agent_tint(face, pictured, theme),
-        false => face,
-    };
-    face.id(id)
-        .text_color(theme.foreground)
-        .text_size(design::text::CAPTION)
 }

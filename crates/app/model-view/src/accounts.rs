@@ -4,13 +4,11 @@
 use std::collections::BTreeMap;
 
 use halo_contract as halo;
+use hosting_view::Door;
 use model_contract::sign_in::{Answer, Begun, DRAWN, Given, Offered, Opening, SEALING};
 use serde::{Deserialize, Serialize};
 use view::host::all_pages;
-use view::methods::{
-    CallLane, CatchAsk, ChainStorage, HostRandom, LaneCall, LinkCatch, Submit, refusal,
-    storage::StorageAsk,
-};
+use view::methods::{CallLane, CatchAsk, HaloAt, HostRandom, LaneCall, LinkCatch, Submit};
 use view::prelude::*;
 
 use crate::words::Told;
@@ -65,7 +63,6 @@ pub(crate) struct Held {
 pub(crate) struct ModelNodes {
     pub nodes: Vec<Vec<u8>>,
     pub owners: BTreeMap<Vec<u8>, u64>,
-    pub here: Option<Vec<u8>>,
     pub runs_as: Option<String>,
     pub catches: bool,
     pub ways: Vec<Offered>,
@@ -90,6 +87,8 @@ pub(crate) struct AccountsDraft {
     pub held: Reread<Held>,
     #[serde(skip)]
     pub model_nodes: Reread<ModelNodes>,
+    #[serde(skip)]
+    pub here: Reread<Door>,
     #[serde(skip)]
     pub sending: Option<Task<()>>,
     #[serde(skip)]
@@ -197,10 +196,14 @@ impl AccountsDraft {
         Some(Chosen::of(plan))
     }
 
-    pub(crate) fn nodes(&self) -> &[Vec<u8>] {
-        self.model_nodes
-            .ready()
-            .map_or(&[][..], |placed| placed.nodes.as_slice())
+    pub(crate) fn here(&self) -> Option<&[u8]> {
+        self.here.ready().and_then(Door::halo)
+    }
+
+    pub(crate) fn nodes(&self) -> Vec<Vec<u8>> {
+        let placed = self.model_nodes.ready();
+        let nodes = placed.map(|placed| placed.nodes.clone());
+        ordered(nodes.unwrap_or_default(), self.here())
     }
 
     pub(crate) fn chosen_node(&self) -> Option<Vec<u8>> {
@@ -246,9 +249,11 @@ impl AccountsDraft {
     fn reset(&mut self, draft: AccountsDraft) {
         let held = std::mem::take(&mut self.held);
         let model_nodes = std::mem::take(&mut self.model_nodes);
+        let here = std::mem::take(&mut self.here);
         *self = AccountsDraft {
             held,
             model_nodes,
+            here,
             ..draft
         };
     }
@@ -496,13 +501,9 @@ pub(crate) fn moves(accounts: &[Told], orders: bool) -> Vec<[Option<u64>; 2]> {
 }
 
 pub(crate) async fn model_nodes(host: Host) -> Result<ModelNodes, Error> {
-    let here = here(&host).await?;
     let asked = programs_contract::ask::Program(model_contract::PROGRAM.to_owned());
     let Some(running) = host.query(asked).await?.1 else {
-        return Ok(ModelNodes {
-            here,
-            ..ModelNodes::default()
-        });
+        return Ok(ModelNodes::default());
     };
     let slots = all_pages(|after| {
         let asked = halo::ask::SlotsOf {
@@ -526,9 +527,8 @@ pub(crate) async fn model_nodes(host: Host) -> Result<ModelNodes, Error> {
         .query_all(|after| model_contract::ask::Ways { page: page(after) })
         .await?;
     Ok(ModelNodes {
-        nodes: ordered(nodes, here.as_deref()),
+        nodes,
         owners,
-        here,
         runs_as: Some(running.program),
         catches: catches(&host).await,
         ways,
@@ -538,22 +538,6 @@ pub(crate) async fn model_nodes(host: Host) -> Result<ModelNodes, Error> {
 async fn catches(host: &Host) -> bool {
     let hosted = host.hosted().await;
     hosted.is_some_and(|hosted| hosted.has(LinkCatch::KIND))
-}
-
-async fn here(host: &Host) -> Result<Option<Vec<u8>>, Error> {
-    let hosted = host.hosted().await;
-    if !hosted.is_some_and(|hosted| hosted.has(ChainStorage::KIND)) {
-        return Ok(None);
-    }
-    let ask = StorageAsk {
-        namespace_after: None,
-        namespace_limit: 0,
-    };
-    match host.ask::<ChainStorage>(ask).await {
-        Ok(page) => Ok(Some(page.node_key)),
-        Err(refused) if refused.code == refusal::UNKNOWN_REQUEST => Ok(None),
-        Err(error) => Err(error),
-    }
 }
 
 async fn orders(host: &Host, account: u64) -> Result<bool, Error> {
@@ -708,6 +692,16 @@ impl Models {
             |_, reading| model_nodes(reading.host()),
             Self::read_model_nodes,
             Self::read_names,
+        );
+        self.read_here(cx);
+    }
+
+    fn read_here(&mut self, cx: &mut Context<Self>) {
+        cx.reread(
+            self,
+            |view| &mut view.accounts.here,
+            |_, reading| hosting_view::door(reading.host(), HaloAt::Node),
+            Self::read_here,
         );
     }
 

@@ -33,6 +33,7 @@ impl Node {
             | Self::Remote { id, .. }
             | Self::Video { id, .. }
             | Self::Artifact { id, .. }
+            | Self::Sound { id, .. }
             | Self::Embed { id, .. } => Some(id),
             Self::Space
             | Self::Unknown { .. }
@@ -93,9 +94,11 @@ impl Node {
             | Self::Video { style, .. }
             | Self::Artifact { style, .. }
             | Self::Embed { style, .. } => Some(*style),
-            Self::Anchored { .. } | Self::Deferred { .. } | Self::Space | Self::Unknown { .. } => {
-                None
-            }
+            Self::Anchored { .. }
+            | Self::Deferred { .. }
+            | Self::Sound { .. }
+            | Self::Space
+            | Self::Unknown { .. } => None,
         }
     }
 
@@ -125,7 +128,11 @@ impl Node {
             | Self::Video { style, .. }
             | Self::Artifact { style, .. }
             | Self::Embed { style, .. } => visit(style),
-            Self::Anchored { .. } | Self::Deferred { .. } | Self::Space | Self::Unknown { .. } => {}
+            Self::Anchored { .. }
+            | Self::Deferred { .. }
+            | Self::Sound { .. }
+            | Self::Space
+            | Self::Unknown { .. } => {}
         }
         if let Self::Container(crate::ContainerNode {
             interactivity: Some(interactivity),
@@ -193,10 +200,25 @@ impl Node {
             Self::Camera {
                 publish: Some(_), ..
             } => &[Capability::Camera, Capability::Live],
-            Self::Microphone { publish: None, .. } => &[Capability::Microphone],
             Self::Microphone {
-                publish: Some(_), ..
-            } => &[Capability::Microphone, Capability::Live],
+                publish,
+                commands,
+                on_level,
+                ..
+            } => {
+                let takes = commands.contains(&crate::MicCommand::Take);
+                let recording = takes || on_level.is_some();
+                match (publish.is_some(), recording) {
+                    (false, false) => &[Capability::Microphone],
+                    (true, false) => &[Capability::Microphone, Capability::Live],
+                    (false, true) => &[Capability::Microphone, Capability::Recording],
+                    (true, true) => &[
+                        Capability::Microphone,
+                        Capability::Live,
+                        Capability::Recording,
+                    ],
+                }
+            }
             Self::Remote { .. } => &[Capability::Live],
             Self::Artifact { .. } => &[Capability::Artifact],
             Self::Embed { .. } => &[],
@@ -206,7 +228,7 @@ impl Node {
                 ..
             } => &[Capability::Screen],
             Self::Screen { .. } => &[Capability::Screen, Capability::Live],
-            Self::Video { .. } => &[Capability::Sound],
+            Self::Video { .. } | Self::Sound { .. } => &[Capability::Sound],
             Self::RichText { .. }
             | Self::Anchored { .. }
             | Self::UniformList { .. }
@@ -239,6 +261,7 @@ impl Node {
             | Self::List { children, .. }
             | Self::UniformList { children, .. }
             | Self::Anchored { children, .. }
+            | Self::Field { children, .. }
             | Self::Image {
                 state_children: children,
                 ..
@@ -250,7 +273,7 @@ impl Node {
             Self::RichText { .. }
             | Self::Text(crate::TextNode { .. })
             | Self::Svg { .. }
-            | Self::Field { .. }
+            | Self::Sound { .. }
             | Self::Space
             | Self::Unknown { .. }
             | Self::Canvas { .. }
@@ -280,6 +303,7 @@ impl Node {
             | Self::List { children, .. }
             | Self::UniformList { children, .. }
             | Self::Anchored { children, .. }
+            | Self::Field { children, .. }
             | Self::Image {
                 state_children: children,
                 ..
@@ -290,7 +314,7 @@ impl Node {
             | Self::ResizeHandle { content, .. } => std::slice::from_mut(content),
             Self::RichText { .. }
             | Self::Text(crate::TextNode { .. })
-            | Self::Field { .. }
+            | Self::Sound { .. }
             | Self::Space
             | Self::Unknown { .. }
             | Self::Svg { .. }
@@ -315,6 +339,7 @@ impl Node {
             | Self::List { children, .. }
             | Self::UniformList { children, .. }
             | Self::Anchored { children, .. }
+            | Self::Field { children, .. }
             | Self::Image {
                 state_children: children,
                 ..
@@ -326,7 +351,7 @@ impl Node {
             | Self::ResizeHandle { .. }
             | Self::RichText { .. }
             | Self::Text(crate::TextNode { .. })
-            | Self::Field { .. }
+            | Self::Sound { .. }
             | Self::Space
             | Self::Unknown { .. }
             | Self::Svg { .. }

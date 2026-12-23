@@ -86,6 +86,7 @@ impl Explorer {
         self.read_page(cx);
         self.start_over(cx);
         self.read_acted(cx);
+        self.read_days(cx);
         self.note = None;
         self.cursor = None;
         self.searching = false;

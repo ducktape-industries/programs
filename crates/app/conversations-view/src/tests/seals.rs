@@ -134,7 +134,7 @@ pub(super) fn hears(cx: &mut TestAppContext) {
     cx.run_until_parked();
 }
 
-fn lands(cx: &mut TestAppContext, at: &Address) {
+pub(super) fn lands(cx: &mut TestAppContext, at: &Address) {
     let route = conversations::link::path(at, None).join("/");
     cx.host().stream::<HostRoute>().send(route);
     cx.run_until_parked();
@@ -155,7 +155,7 @@ pub(super) fn restarted(cx: &mut TestAppContext) {
     hears(cx);
 }
 
-fn elsewhere() -> Address {
+pub(super) fn elsewhere() -> Address {
     Address::of_root_key("ducktape-industries/pages page 7\0block:6").expect("a block's address")
 }
 

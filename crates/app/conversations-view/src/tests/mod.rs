@@ -30,12 +30,15 @@ mod linear;
 mod linked;
 mod menus;
 mod phone;
+mod pills;
 mod post_debug;
 mod role_vote;
 mod seals;
 mod send;
 mod threads;
 mod titles;
+mod unfolds;
+mod voices;
 mod working;
 mod writing;
 

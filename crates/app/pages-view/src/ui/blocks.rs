@@ -6,6 +6,7 @@ use std::rc::Rc;
 
 use fence_view::{Fence, Key, Source};
 use view::design::{self, space};
+use view::faces::Wearer;
 use view::prelude::*;
 use view::wire::{Edge, Mark, TextRange};
 use view::{
@@ -19,9 +20,11 @@ use crate::columns::{self, Sizing, Slide, Slides};
 use crate::doc::{Row, cell_id, field_id};
 use crate::edit::Choice;
 use crate::find::Place;
+use crate::fresh::{Done, Edited, Said};
 use crate::page_lines::{Drawn, Line};
 use crate::sections::Section;
 use crate::slides::{Leaving, Spot};
+use crate::ui::fresh;
 use crate::{Cx, Kit, MenuKind, Pages, words};
 use working_view::Shown;
 
@@ -356,6 +359,10 @@ fn block(view: &Pages, row: &Row, depth: usize, marks: &Marks, cx: Cx, k: &Kit) 
             view.moved(id, event.pressed_button.is_some(), window, cx)
         },
     );
+    let (edited, said) = match marks.still {
+        true => (None, None),
+        false => (view.fresh.edited(row, 0), view.fresh.said(id)),
+    };
     let mut line = div()
         .id(ElementId::Name(format!("pages-row-{id}").into()))
         .relative()
@@ -367,7 +374,8 @@ fn block(view: &Pages, row: &Row, depth: usize, marks: &Marks, cx: Cx, k: &Kit) 
         .role(Role::Group)
         .aria_label(words::BLOCK)
         .on_mouse_move(moved)
-        .when_some(ground, |line, ground| line.bg(ground));
+        .when_some(ground, |line, ground| line.bg(ground))
+        .children(edited.map(|edited| fresh::light(edited, &theme)));
     let framed = matches!(&row.block.kind, Kind::Embed { link, .. } if view.embed_open(id, link));
     line = if framed {
         line.child(
@@ -393,7 +401,7 @@ fn block(view: &Pages, row: &Row, depth: usize, marks: &Marks, cx: Cx, k: &Kit) 
         false => kept_words(view, row, ground, cx, k),
     });
     if !view.lane_shown {
-        let drawn = section.and_then(|section| section_marks(view, id, section, k));
+        let drawn = section.and_then(|section| section_marks(view, id, section, cx, k));
         line = line
             .children(drawn)
             .children(comments(view, id, count, cx, k));
@@ -412,6 +420,9 @@ fn block(view: &Pages, row: &Row, depth: usize, marks: &Marks, cx: Cx, k: &Kit) 
     if let Some(n) = reveal_on(view, row, 0) {
         line = line.child(reveal_mark(n));
     }
+    line = line
+        .children(edited.map(|edited| fresh::name_tag(view, edited, cx, k)))
+        .children(said.and_then(|said| fresh::bubble(view, said, cx, k)));
     let focused = view.focus == Some(id);
     let has_words = !row.field.selection().is_empty();
     if focused & has_words & !k.ladder.touch & view.menu.is_none() {
@@ -518,6 +529,7 @@ struct RowSeen {
     byline: Option<Byline>,
     live: Option<u64>,
     names: Vec<String>,
+    faces: Vec<Wearer>,
     working: Vec<Shown>,
     picture: Option<crate::store::Picture>,
     found: Vec<(Place, TextRange, bool)>,
@@ -525,6 +537,9 @@ struct RowSeen {
     slide: Slide,
     embed: Option<(bool, Option<String>)>,
     fence: u64,
+    edited: Option<Edited>,
+    said: Option<Said>,
+    done: Option<Done>,
 }
 
 fn subtree<'a>(row: &'a Row, into: &mut Vec<&'a Row>) {
@@ -540,7 +555,7 @@ fn live_editor(view: &Pages, id: u64, section: Option<&Section>) -> Option<u64> 
     (view.editor_of(id).filter(other)).filter(|by| !at_the_head(by))
 }
 
-fn seen(view: &Pages, row: &Row, marks: &Marks, ladder: &design::Ladder, cx: &App) -> RowSeen {
+fn seen(view: &Pages, row: &Row, marks: &Marks, ladder: &design::Ladder, cx: Cx) -> RowSeen {
     let id = row.id;
     let section = marks.sections.get(&id).cloned();
     let byline = marks.bylines.get(&id).cloned();
@@ -557,6 +572,11 @@ fn seen(view: &Pages, row: &Row, marks: &Marks, ladder: &design::Ladder, cx: &Ap
             .flat_map(|section| section.editing.iter().copied()),
     );
     named.extend(live);
+    let edited = view.fresh.edited(row, 0);
+    let said = view.fresh.said(id).cloned();
+    let speaks = said.iter().flat_map(|said| &said.words);
+    named.extend(edited.map(|edited| edited.by));
+    named.extend(speaks.filter_map(|(author, _)| author.account()));
     let widths = drawn_widths(view, row, ladder, cx);
     RowSeen {
         block: row.block.clone(),
@@ -572,7 +592,8 @@ fn seen(view: &Pages, row: &Row, marks: &Marks, ladder: &design::Ladder, cx: &Ap
         section,
         byline,
         live,
-        names: named.into_iter().map(|by| name_of(view, by)).collect(),
+        names: named.iter().map(|by| name_of(view, *by)).collect(),
+        faces: named.iter().map(|by| view.faces.of(*by, cx)).collect(),
         found: view.found_on(row),
         working: marks.working.get(&id).cloned().unwrap_or_default(),
         picture: match &row.block.kind {
@@ -583,6 +604,9 @@ fn seen(view: &Pages, row: &Row, marks: &Marks, ladder: &design::Ladder, cx: &Ap
         widths,
         embed: embed_seen(view, row),
         fence: fence_seen(view, row),
+        edited,
+        said,
+        done: view.done_of(row),
     }
 }
 
@@ -626,12 +650,18 @@ fn kept_row(view: &Pages, row: &Row, marks: &Marks, cx: Cx, k: &Kit) -> AnyEleme
     .into_any_element()
 }
 
-fn name_of(view: &Pages, by: u64) -> String {
+pub(super) fn name_of(view: &Pages, by: u64) -> String {
     view.roster
         .member(&conversations_contract::Principal::Account(by))
 }
 
-fn section_marks(view: &Pages, head: u64, section: &Section, k: &Kit) -> Option<AnyElement> {
+fn section_marks(
+    view: &Pages,
+    head: u64,
+    section: &Section,
+    cx: Cx,
+    k: &Kit,
+) -> Option<AnyElement> {
     let theme = k.theme;
     if section.editing.is_empty() {
         return None;
@@ -645,7 +675,11 @@ fn section_marks(view: &Pages, head: u64, section: &Section, k: &Kit) -> Option<
             .flex_none()
             .role(Role::Image)
             .aria_label(words::editing_here(&name))
-            .child(design::avatar(&name, k.ladder.avatar, &theme))
+            .child(design::face(
+                view.faces.of(*by, cx),
+                k.ladder.avatar,
+                &theme,
+            ))
     });
     let faces: Vec<_> = faces.collect();
     Some(
@@ -687,13 +721,13 @@ impl Render for Tip {
     }
 }
 
-fn faces(view: &Pages, id: u64, byline: &Byline, k: &Kit) -> Vec<Stateful<Div>> {
+fn faces(view: &Pages, id: u64, byline: &Byline, cx: Cx, k: &Kit) -> Vec<Stateful<Div>> {
     let theme = k.theme;
     let author = name_of(view, byline.author);
     let changer = byline.changer.map(|by| (by, name_of(view, by)));
     let said: SharedString =
         words::byline(&author, changer.as_ref().map(|(_, name)| name.as_str())).into();
-    let ring = changer.map(|(by, name)| {
+    let ring = changer.map(|(by, _)| {
         div()
             .id(ElementId::Name(
                 format!("pages-row-{id}-changed-by-{by}").into(),
@@ -704,8 +738,13 @@ fn faces(view: &Pages, id: u64, byline: &Byline, k: &Kit) -> Vec<Stateful<Div>> 
             .rounded_full()
             .border_2()
             .border_color(theme.accent)
-            .child(design::avatar(&name, k.ladder.avatar_inline, &theme))
+            .child(design::face(
+                view.faces.of(by, cx),
+                k.ladder.avatar_inline,
+                &theme,
+            ))
     });
+    let wearer = view.faces.of(byline.author, cx);
     let written = div()
         .id(ElementId::Name(
             format!("pages-row-{id}-by-{}", byline.author).into(),
@@ -714,7 +753,7 @@ fn faces(view: &Pages, id: u64, byline: &Byline, k: &Kit) -> Vec<Stateful<Div>> 
         .flex_none()
         .role(Role::Image)
         .aria_label(said.clone())
-        .child(design::avatar(&author, k.ladder.avatar, &theme))
+        .child(design::face(wearer, k.ladder.avatar, &theme))
         .children(ring);
     let mut faces = vec![tipped(written, said, theme)];
     if byline.commenters.is_empty() {
@@ -731,7 +770,11 @@ fn faces(view: &Pages, id: u64, byline: &Byline, k: &Kit) -> Vec<Stateful<Div>> 
             .ml(-space::SM)
             .role(Role::Image)
             .aria_label(said.clone())
-            .child(design::avatar(&name, k.ladder.avatar, &theme));
+            .child(design::face(
+                view.faces.of(*by, cx),
+                k.ladder.avatar,
+                &theme,
+            ));
         tipped(face, said, theme)
     });
     faces.push(
@@ -765,12 +808,12 @@ fn lane(view: &Pages, id: u64, marks: &Marks, cx: Cx, k: &Kit) -> Option<Statefu
     let section = marks.sections.get(&id);
     let byline = marks.bylines.get(&id);
     let live = live_editor(view, id, section);
-    let section = section.and_then(|section| section_marks(view, id, section, k));
+    let section = section.and_then(|section| section_marks(view, id, section, cx, k));
     let quiet = (count == 0) & !offers_comment(view, id, k);
     if byline.is_none() & live.is_none() & quiet & section.is_none() {
         return None;
     }
-    let byline = byline.map(|byline| faces(view, id, byline, k));
+    let byline = byline.map(|byline| faces(view, id, byline, cx, k));
     let live = live.map(|by| {
         let name = name_of(view, by);
         div()
@@ -778,7 +821,7 @@ fn lane(view: &Pages, id: u64, marks: &Marks, cx: Cx, k: &Kit) -> Option<Statefu
             .flex_none()
             .role(Role::Image)
             .aria_label(words::editing(&name))
-            .child(design::avatar(&name, k.ladder.avatar, &theme))
+            .child(design::face(view.faces.of(by, cx), k.ladder.avatar, &theme))
     });
     let bubble = comments(view, id, count, cx, k);
     Some(
@@ -864,11 +907,15 @@ fn comments(view: &Pages, id: u64, count: usize, cx: Cx, k: &Kit) -> Option<Stat
                 .child(design::icon("message-square-plus", k.ladder.icon_row)),
         ),
         0 => None,
-        count => Some(
-            control(format!("pages-row-{id}-comments"), words::COMMENTS)
-                .child(design::icon("message-square", k.ladder.icon_row))
-                .child(words::count(count)),
-        ),
+        count => {
+            let was_none = view.fresh.said(id).is_some_and(|said| said.first);
+            Some(
+                control(format!("pages-row-{id}-comments"), words::COMMENTS)
+                    .when(was_none, fresh::after_the_bubble)
+                    .child(design::icon("message-square", k.ladder.icon_row))
+                    .child(words::count(count)),
+            )
+        }
     }
 }
 
@@ -957,6 +1004,7 @@ struct WordsLook {
     slide: Slide,
     embed: Option<(bool, Option<String>)>,
     fence: u64,
+    done: Option<Done>,
 }
 
 fn embed_seen(view: &Pages, row: &Row) -> Option<(bool, Option<String>)> {
@@ -1018,6 +1066,7 @@ fn kept_words(view: &Pages, row: &Row, ground: Hsla, cx: Cx, k: &Kit) -> AnyElem
         widths,
         embed: embed_seen(view, row),
         fence: fence_seen(view, row),
+        done: view.done_of(row),
     };
     let k = *k;
     let words_id = ElementId::Name(format!("pages-row-{id}-words").into());
@@ -1098,6 +1147,7 @@ fn embedded(view: &Pages, row: u64, link: &str, cx: Cx, k: &Kit) -> AnyElement {
         standing: None,
         unfolded: view.embed_open(row, link),
         whole: false,
+        arriving: false,
         frame_h: |_| px(EMBED_MAX_H),
     };
     let id = format!("pages-embed-{row}");
@@ -1156,6 +1206,12 @@ fn body(view: &Pages, row: &Row, cx: Cx, k: &Kit) -> AnyElement {
                     .border_color(theme.border_strong)
                     .pl(space::MD),
                 Kind::Callout(_) => boxed.bg(theme.surface).p(space::MD).rounded_md(),
+                Kind::Title => match view.done_of(row) {
+                    Some(done) => {
+                        fresh::done_after_the_titles_last_word(boxed, &row.field.text(), done, k)
+                    }
+                    None => boxed,
+                },
                 Kind::Code { lang } if fence_view::draws(lang) => {
                     return fence(view, row, lang, boxed.into_any_element(), cx, k);
                 }
@@ -1185,11 +1241,17 @@ fn todo_drop(kind: &Kind, ladder: &design::Ladder) -> Option<view::Rems> {
     (ladder.hit.0 > line.0).then(|| view::Rems((ladder.hit.0 - line.0) / 2.))
 }
 
+pub(super) fn title_type(ladder: &design::Ladder) -> design::Type {
+    match ladder.touch {
+        true => ladder.big_title,
+        false => design::Type::size(rem(32.)),
+    }
+}
+
 fn kind_type(kind: &Kind, ladder: &design::Ladder) -> Option<design::Type> {
     let touch = ladder.touch;
     let role = match kind {
-        Kind::Title if touch => ladder.big_title,
-        Kind::Title => design::Type::size(rem(32.)),
+        Kind::Title => title_type(ladder),
         Kind::Heading(1) if touch => ladder.heading,
         Kind::Heading(1) => design::Type::size(rem(26.)),
         Kind::Heading(2) if touch => ladder.title,
@@ -1451,6 +1513,7 @@ struct LineLook {
     wide: bool,
     offers: bool,
     revealed: Option<u64>,
+    edited: Option<(Edited, String)>,
 }
 
 fn kept_table_line(
@@ -1480,6 +1543,7 @@ fn kept_table_line(
         wide: view.wide,
         offers: offers_comment(view, id, k),
         revealed: reveal_on(view, row, line),
+        edited: (view.fresh.edited(row, line)).map(|edited| (edited, name_of(view, edited.by))),
     };
     let key = ElementId::Name(format!("pages-row-{id}-line-{line}").into());
     let k = *k;
@@ -1526,6 +1590,7 @@ fn table_line_row(
         .then(|| comment_room(view, id, count, k))
         .flatten();
     let reveal = reveal_on(view, row, line).map(reveal_mark);
+    let edited = view.fresh.edited(row, line);
     let at = div()
         .id(ElementId::Name(format!("pages-row-{id}-{line}").into()))
         .relative()
@@ -1541,9 +1606,11 @@ fn table_line_row(
         .when(view.selected.contains(&id), |at| at.bg(theme.accent_soft))
         .capture_any_mouse_down(pressed)
         .capture_any_mouse_up(up)
+        .children(edited.map(|edited| fresh::light(edited, &theme)))
         .child(div().flex_1().min_w_0().child(drawn))
         .children(room)
-        .children(reveal);
+        .children(reveal)
+        .children(edited.map(|edited| fresh::name_tag(view, edited, cx, k)));
     band(view, format!("pages-row-{id}-{line}-band"), at, None, k).into_any_element()
 }
 
@@ -2507,6 +2574,39 @@ mod row_tests {
             cx.find("pages-row-5-whole").is_some(),
             "a row drawn anew sits at the path its kept self holds, so its field stays the one it was"
         );
+    }
+
+    fn holds_picture(node: &Node) -> bool {
+        matches!(node, Node::Image { .. }) || node.children().iter().any(holds_picture)
+    }
+
+    #[test]
+    fn a_row_drawn_before_its_writers_picture_lands_draws_it_once_it_does() {
+        let mut cx = TestAppContext::new();
+        let host = cx.host();
+        host.never::<view::methods::Query<pages::Pages>>();
+        host.never::<view::methods::Query<identity::Identity>>();
+        host.never::<view::methods::Query<chat::Chat>>();
+        host.handle::<view::methods::BlobGet>(|_| Ok(Some(b"\x89PNG\r\n\x1a\nface".to_vec())));
+        let pages = cx.open::<Pages>();
+        cx.simulate_resize(1800., 1000.);
+        cx.update(&pages, |view, _, cx| {
+            view.me = Some(15);
+            view.faces.meet(&identity::Account {
+                number: 17,
+                card: identity::Card {
+                    name: "chief".into(),
+                    avatar: Some(files::BlobId::Sha256([17; 32])),
+                    bio: None,
+                    updated_at: 0,
+                },
+                control: identity::Control::User { keys: Vec::new() },
+            });
+            view.doc = Some(Doc::of(page(), Sync::of(1, 0, tree()), 100));
+            cx.notify();
+        });
+        cx.run_until_parked();
+        assert!(holds_picture(cx.node("pages-row-5-by-17")));
     }
 
     #[test]

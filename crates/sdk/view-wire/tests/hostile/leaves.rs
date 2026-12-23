@@ -76,7 +76,12 @@ pub(super) fn gen_field(rng: &mut Rng) -> Node {
             command: false,
         });
     }
+    let children: Vec<Node> = (0..rng.next_range(3)).map(|_| gen_text(rng)).collect();
+    let named = children.len() + usize::from(rng.next_range(16) == 0);
+    let drawn_tokens = (1..=named).map(|account| format!("<@{account}>"));
     Node::Field {
+        drawn_tokens: drawn_tokens.collect(),
+        children,
         id: gen_id(rng),
         multiline: rng.next_bool(),
         value,
@@ -287,11 +292,13 @@ pub(super) fn gen_media(rng: &mut Rng) -> Node {
         },
         1 => {
             let commands = (0..=rng.next_range(MIC_COMMANDS))
-                .map(|_| match rng.next_bool() {
-                    true => view_wire::MicCommand::Record {
+                .map(|_| match rng.next_range(4) {
+                    0 => view_wire::MicCommand::Record {
                         seconds: rng.next_u64() as u8,
                     },
-                    false => view_wire::MicCommand::Stop,
+                    1 => view_wire::MicCommand::Stop,
+                    2 => view_wire::MicCommand::Take,
+                    _ => view_wire::MicCommand::Keep,
                 })
                 .collect();
             Node::Microphone {
@@ -305,6 +312,7 @@ pub(super) fn gen_media(rng: &mut Rng) -> Node {
                 on_state: on_state(rng),
                 publish: rng.next_bool().then(|| gen_track(rng)),
                 muted: rng.next_bool(),
+                on_level: on_state(rng),
             }
         }
         _ => Node::Remote {

@@ -44,7 +44,7 @@ pub struct Settings {
     #[serde(skip)]
     pub(crate) photo: Option<Photo>,
     #[serde(skip)]
-    pub(crate) pictures: Option<Entity<view::pictures::Pictures>>,
+    pub(crate) portraits: Option<Entity<view::faces::Portraits>>,
     #[serde(skip)]
     pub(crate) reads_files: bool,
     #[serde(skip)]

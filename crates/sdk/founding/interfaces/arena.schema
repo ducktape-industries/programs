@@ -92,6 +92,50 @@
       }
     ],
     [
+      "BlobId",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Sha256",
+              "BlobId__Sha256"
+            ],
+            [
+              1,
+              "Sha1",
+              "BlobId__Sha1"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "BlobId__Sha1",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "[u8; 20]"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "BlobId__Sha256",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "[u8; 32]"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Bolt",
       {
         "struct": {
@@ -204,6 +248,37 @@
       }
     ],
     [
+      "Failure",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "code",
+                "BlobId"
+              ],
+              [
+                "by",
+                "Vec<u8>"
+              ],
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "reason",
+                "String"
+              ],
+              [
+                "detail",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Game",
       {
         "struct": {
@@ -220,6 +295,25 @@
               [
                 "shots",
                 "Vec<Bolt>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Lobby",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "court",
+                "Court"
+              ],
+              [
+                "failure",
+                "Option<Failure>"
               ]
             ]
           }
@@ -304,6 +398,26 @@
               1,
               "Some",
               "(u64, Point, u64)"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Failure>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Failure"
             ]
           ]
         }
@@ -427,6 +541,11 @@
               0,
               "Court",
               "Query__Court"
+            ],
+            [
+              1,
+              "Lobby",
+              "Query__Lobby"
             ]
           ]
         }
@@ -434,6 +553,14 @@
     ],
     [
       "Query__Court",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Query__Lobby",
       {
         "struct": {
           "fields": "empty"
@@ -477,6 +604,11 @@
               0,
               "Court",
               "Reply__Court"
+            ],
+            [
+              1,
+              "Lobby",
+              "Reply__Lobby"
             ]
           ]
         }
@@ -489,6 +621,18 @@
           "fields": {
             "unnamed_fields": [
               "Court"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Lobby",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Lobby"
             ]
           }
         }
@@ -618,6 +762,19 @@
       }
     ],
     [
+      "String",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Tables<ducktape-industries/arena>",
       {
         "struct": {
@@ -649,6 +806,19 @@
       {
         "sequence": {
           "elements": "Bolt",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<u8>",
+      {
+        "sequence": {
+          "elements": "u8",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -709,6 +879,32 @@
           "length_range": {
             "end": 3,
             "start": 3
+          },
+          "length_width": 0
+        }
+      }
+    ],
+    [
+      "[u8; 20]",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 20,
+            "start": 20
+          },
+          "length_width": 0
+        }
+      }
+    ],
+    [
+      "[u8; 32]",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 32,
+            "start": 32
           },
           "length_width": 0
         }

@@ -62,7 +62,7 @@ So nothing rises in a list first drawn or drawn again after a while away, among 
 in, or below what the reader scrolled up to, and a post of the reader's keeps its row as it is
 delivered. Of several that come in one read the newest rises. Only the row that came moves, up and
 never sideways; the rows above it are placed at once, as before, and one that left the screen has
-arrived.
+arrived. The card of a link it carries unfolds once the row stands.
 
 A post has one name for as long as it is drawn. Send asks the host for its id before its files or
 its place's seal are waited on (`delivery.rs`, `name_posts`), and nothing of it is drawn until the
@@ -255,6 +255,18 @@ On desktop a single picture and a gallery share the same modal. Pinch over a det
 
 A video the host plays is treated as a picture is: it joins its message's gallery beside the pictures, drawn as its paused first picture, and a press on that tile or on a lone video's screen opens it in the same modal, where it plays and a press pauses or resumes it. Only pictures zoom. Stepping off the video or closing the modal stops it, and one video plays at a time, so the card under the modal stays still. A lone video's Play button still plays it in its card. A phone hands its pictures and videos alike to the device viewer. Which file plays as a video is `attach::plays_video`, the one rule the gallery's grouping (`markup`), its tiles and the card all read; where a video plays (`Place`) is part of the one `watching` state.
 
+## A voice
+
+A voice is an ordinary attachment, an Ogg Opus file, whose own meta in files says how long it is
+(`sound.ms`) and how loud along the way (`sound.levels`, one byte a level in hex). `src/voice.rs`
+writes both as the voice is kept and reads them back, so a card draws its bars before a byte of the
+sound is read, and a sound without them keeps the file's row. The card (`ui/voice.rs`) plays it with
+the app's own placed `sound`: one voice at a time in a conversation, held where it is by a second
+press, and what is left of it is counted down. The app says where the sound is as it begins, at each
+second and as it is held, and the bars fill from one to the next in steps, so a playing voice costs a
+frame a bar and one at rest none. An app that plays no placed sound (`Hosted::draws`)
+shows the file's row.
+
 ## Fenced blocks that draw
 
 A message's `mermaid` block draws as its diagram and a `spec` or `json-render` block as its screen
@@ -309,6 +321,8 @@ here or not, is conversations' (`ThreadLinks`). How they compose is `working-vie
 answered for a link, one its program says is under way shows its address and is left out of the foot. A link to a
 message keeps the message under its title, and a sealed conversation's threads have no foot, since the
 network reads no links there. A listing longer than a screen is asked again twice as long until it is whole.
+A card whose link comes to stand another way while it is on screen turns its line over and is washed once in
+the new state's tone (`Linked.moves`); another tool its agent takes up changes the words alone.
 
 ## A card the reader answers on
 
@@ -358,6 +372,22 @@ alone, a frame, an edit and on a phone. The field and the files each keep their 
 that column and are never squeezed to fit it (`composer::text_and_files`), so the text never
 runs under a staged file's card.
 
+**A voice is said into the draft it was started in.** The microphone stands beside the paperclip; on a
+phone it takes the place of Send while there is nothing to send, and a press there answers for the
+draft as it is by then: one made on the frame before the words came sends them. A press opens it, and the strip under
+the text shows the level as it is heard, with a way to discard it and one to keep it. Kept, it is one
+of the draft's files, drawn as the card it will be. A send while the microphone still listens keeps
+the voice and waits for it, so words and voice go in one post; if nothing was recorded the words
+stand in the draft as unsent, with Restore. One draft at a time holds the microphone. Leaving the conversation keeps what was
+said in its draft, and closing the view throws an unkept recording away. The app keeps the recording
+until it has landed, so an upload that broke goes again without saying it twice. No microphone is
+offered in a sealed place, which takes no files, or in an app that records none
+(`Hosted::records_takes`).
+
+**A mention in the draft is a pill** with the face of whom it names (`ui/pill.rs`), where the app
+draws a field's tokens (`Hosted::draws_field_tokens`); elsewhere it stays the text it is. The one just
+picked turns into it from the name as it was typed, and one read back with its draft stands.
+
 ## Gates
 
 **Nothing leaves before the seal is known.** Whether a place is sealed is one of three states
@@ -371,13 +401,14 @@ known open is unknown again once it is left. A file picked before the answer is 
 is known open and given back otherwise, since a put blob is already readable.
 
 **An unsent draft outlives its pane and the app.** A snapshot lasts no longer than the app runs, so
-every draft with something unsent (`compose::spent` says which) also has a record in the device's
+every draft with something unsent (`compose::says_nothing` says which) also has a record in the device's
 store, under its place and an id of its own (`src/kept_drafts.rs`). The record is written as its
 words change and goes once nothing in it is unsent. When a place opens, each of its records whose
 composer holds nothing is taken up; one whose composer is in use stays for the next time, so two
 panes that write in one place lose neither's words. A draft that several panes show is one record:
 what one of them changes, sends or clears, the others show too (`store.changes`), except a pane that
-is sending it or was typed in since. A post taken up from a record goes on as one a former view left:
+is sending it, was typed in since, or holds the only copy of a recording: a voice being said is in no
+record, nor is the sound of one whose upload broke (`Draft::is_busy`). A post taken up from a record goes on as one a former view left:
 it is looked for in the place, dropped where the place has it, and otherwise offered again under the
 same message id. A record counts as written once its write is asked for, as the app makes a write it
 was asked for even where the pane is gone, and until the store refuses it; so newer words replace a

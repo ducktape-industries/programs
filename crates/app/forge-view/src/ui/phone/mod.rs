@@ -24,6 +24,7 @@ mod review;
 mod tabs;
 
 use view::design::{Ladder, Nav};
+use view::faces::Wearer;
 use view::prelude::*;
 
 use crate::Forge;
@@ -65,7 +66,7 @@ fn page(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &Theme) 
     let nav = match forge.nav().depth() {
         0 => {
             let me = forge.me_principal();
-            Nav::root_with(reader(forge), me.and_then(|me| forge.picture(&me, cx)))
+            Nav::root(me.map_or_else(Wearer::unknown, |me| forge.faces.by(&me, cx)))
         }
         depth => Nav::back(
             depth,
@@ -82,13 +83,6 @@ fn page(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &Theme) 
         Page::Blob => code::render(forge, nav, cx, ladder, theme),
         Page::Missing => code::missing(forge, nav, cx, ladder, theme),
         Page::Landing => code::landing(forge, nav, cx, ladder, theme),
-    }
-}
-
-fn reader(forge: &Forge) -> String {
-    match (forge.me_principal(), forge.names.ready()) {
-        (Some(me), Some(names)) => names.name(&me).unwrap_or_default().to_owned(),
-        _ => String::new(),
     }
 }
 

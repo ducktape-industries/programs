@@ -1,0 +1,388 @@
+//! How Outside agents reads, alike on a desktop and a phone: a row a product with what it needs opened
+//! right under it, the products that cannot connect from here with why, then what is connected now.
+use abi::open::Open;
+use connect_contract::Connection;
+use ducklink::ChainId;
+use view::design::{Kind, Ladder, Nav, fonts, placeholder, space};
+use view::prelude::*;
+use view::{Div, FontWeight, Hsla, Stateful};
+
+use crate::Outside;
+use crate::ways::{self, Bar, Here, Product, Way, Why};
+use crate::words::Words;
+
+struct Page<'a> {
+    view: &'a Outside,
+    words: &'static Words,
+    touch: bool,
+    ladder: &'a Ladder,
+    theme: &'a Theme,
+}
+
+fn row_id(product: Product) -> &'static str {
+    match product {
+        Product::Claude => "connect-claude",
+        Product::ChatGpt => "connect-chatgpt",
+        Product::ClaudeCode => "connect-claude-code",
+        Product::Codex => "connect-codex",
+        Product::Other => "connect-other",
+    }
+}
+
+fn account_id(does: &str, account: u64) -> ElementId {
+    ElementId::Name(format!("connect-{does}-{account}").into())
+}
+
+impl Page<'_> {
+    fn quiet(&self, says: impl Into<SharedString>) -> Div {
+        div()
+            .text_type(self.ladder.secondary)
+            .text_color(self.theme.muted)
+            .child(says.into())
+    }
+
+    fn wrong(&self, says: &'static str) -> Option<Div> {
+        let said = div()
+            .text_type(self.ladder.secondary)
+            .text_color(self.theme.danger)
+            .child(says);
+        self.view.failed.then_some(said)
+    }
+
+    fn block(&self) -> Div {
+        div()
+            .flex()
+            .flex_col()
+            .gap(space::SM)
+            .px(space::BLOCK)
+            .py(space::LG)
+            .border_b_1()
+            .border_color(self.theme.border)
+    }
+
+    fn act(
+        &self,
+        id: ElementId,
+        says: &'static str,
+        color: Hsla,
+        press: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    ) -> Stateful<Div> {
+        let act = div()
+            .id(id)
+            .flex_none()
+            .min_h(self.ladder.hit)
+            .min_w(self.ladder.hit)
+            .flex()
+            .items_center()
+            .justify_end()
+            .text_type(self.ladder.secondary)
+            .font_weight(FontWeight::MEDIUM)
+            .text_color(color)
+            .cursor_pointer()
+            .role(Role::Button)
+            .aria_label(says)
+            .aria_busy(self.view.sending.is_some())
+            .focusable()
+            .on_click(press)
+            .child(says);
+        design::pressed(act, self.ladder)
+    }
+
+    fn products(&self, cx: &mut Context<Outside>) -> Div {
+        let page = div().flex().flex_col();
+        match self.view.here() {
+            Here::Ways(ways) => page.children(self.offered(&ways, cx)),
+            Here::Nowhere(Why::Elsewhere) if self.touch => page.children(self.offered(&[], cx)),
+            Here::Nowhere(why) => page.child(self.nowhere(why, cx)),
+            Here::Reading => page.child(self.reading()),
+            Here::Unread => page.child(self.unread("connect-again", Outside::read_here_again, cx)),
+        }
+    }
+
+    fn nowhere(&self, why: Why, cx: &mut Context<Outside>) -> Div {
+        let said = self.block().child(self.quiet(self.words.nowhere(&why)));
+        let Why::Votes(lacks) = why else {
+            return said;
+        };
+        let vote = cx.listener(move |view: &mut Outside, _: &ClickEvent, _, cx| {
+            view.vote(lacks.clone(), cx);
+        });
+        said.child(self.allow(vote))
+            .children(self.wrong(self.words.not_allowed))
+    }
+
+    fn allow(&self, press: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static) -> Div {
+        let button = design::button(
+            "connect-allow",
+            self.words.allow,
+            self.ladder,
+            self.theme,
+            press,
+        );
+        let busy = self.view.sending.is_some();
+        div().flex().child(button.kind(Kind::Primary).busy(busy))
+    }
+
+    fn offered(&self, ways: &[Way], cx: &mut Context<Outside>) -> Vec<Div> {
+        let offer = ways::offer(ways, self.touch);
+        let able = (offer.able.iter()).map(|(product, way)| self.product(*product, way, cx));
+        let mut rows: Vec<Div> = able.collect();
+        rows.extend((offer.barred.iter()).map(|(products, bar)| self.barred(products, *bar)));
+        rows
+    }
+
+    fn product(&self, product: Product, way: &Way, cx: &mut Context<Outside>) -> Div {
+        let open = self.view.opened == Some(product);
+        let name = self.words.product(product);
+        let mark = match open {
+            true => "chevron-down",
+            false => "chevron-right",
+        };
+        let press = cx.listener(move |view: &mut Outside, _: &ClickEvent, _, cx| {
+            view.open(product, cx);
+        });
+        let title =
+            design::row_title(name, self.ladder, self.theme).font_weight(FontWeight::MEDIUM);
+        let row = design::row(row_id(product), self.ladder, self.theme)
+            .role(Role::Button)
+            .aria_label(name)
+            .aria_expanded(open)
+            .focusable()
+            .cursor_pointer()
+            .on_click(press)
+            .child(design::row_words(title))
+            .child(design::icon(mark, self.ladder.icon_row).text_color(self.theme.faint));
+        let row = design::pressed(row, self.ladder);
+        match open {
+            false => div().child(row),
+            true => div()
+                .child(row.border_b_0())
+                .child(self.needs(product, way, cx)),
+        }
+    }
+
+    fn needs(&self, product: Product, way: &Way, cx: &mut Context<Outside>) -> Div {
+        let under = self.block().pt(space::XXS);
+        if way.node.slot.is_none() {
+            let node = way.node.clone();
+            let allow = cx.listener(move |view: &mut Outside, _: &ClickEvent, _, cx| {
+                view.allow(node.clone(), cx);
+            });
+            let opens = (!way.node.refuses.is_empty()).then(|| self.quiet(self.words.opens));
+            return under
+                .child(self.quiet(self.words.first))
+                .children(opens)
+                .child(self.allow(allow))
+                .children(self.wrong(self.words.not_allowed));
+        }
+        let Ok(network) = self.view.session.chain_id.parse::<ChainId>() else {
+            return under.child(self.quiet(self.words.unread));
+        };
+        let given = ways::given(product, &network, way);
+        let step = self.words.step(product);
+        let while_open = way.while_open.then(|| self.quiet(self.words.while_open));
+        under
+            .child(self.line(given, cx))
+            .children(step.as_ref().map(|step| self.quiet(step.says)))
+            .children(while_open)
+            .children(step.map(|step| {
+                design::link(
+                    "connect-page-of",
+                    step.page,
+                    step.href,
+                    self.ladder,
+                    self.theme,
+                )
+                .font_family(fonts::FAMILY_UI)
+                .text_color(self.theme.foreground)
+            }))
+    }
+
+    fn line(&self, given: String, cx: &mut Context<Outside>) -> Div {
+        let copied = given.clone();
+        let copy = cx.listener(move |view: &mut Outside, _: &ClickEvent, _, cx| {
+            view.copy(copied.clone(), cx);
+        });
+        let copy = design::button(
+            "connect-copy",
+            self.words.copy,
+            self.ladder,
+            self.theme,
+            copy,
+        );
+        let shown = div()
+            .flex_1()
+            .min_w_0()
+            .truncate()
+            .font_family(fonts::FAMILY_MONO)
+            .text_type(self.ladder.secondary)
+            .child(given);
+        div()
+            .flex()
+            .items_center()
+            .gap(space::SM)
+            .pl(space::MD)
+            .bg(self.theme.surface_raised)
+            .child(shown)
+            .child(copy.result(self.words.copied, self.view.copied))
+    }
+
+    fn barred(&self, products: &[Product], bar: Bar) -> Div {
+        let names: Vec<&str> = (products.iter())
+            .map(|product| self.words.product(*product))
+            .collect();
+        let named = div()
+            .text_type(self.ladder.body)
+            .text_color(self.theme.muted)
+            .child(names.join(", "));
+        self.block()
+            .gap(space::XXS)
+            .child(named)
+            .child(self.quiet(self.words.barred(bar, self.touch)))
+    }
+
+    fn reading(&self) -> Stateful<Div> {
+        let rows = (0..placeholder::ROWS).map(|_| {
+            self.block().child(placeholder::line(
+                self.ladder.body,
+                placeholder::TITLE,
+                self.theme.surface_raised,
+            ))
+        });
+        placeholder::region("connect-reading", self.words.reading).children(rows)
+    }
+
+    fn unread(
+        &self,
+        id: &'static str,
+        read: fn(&mut Outside, &mut Context<Outside>),
+        cx: &mut Context<Outside>,
+    ) -> Div {
+        let again = cx.listener(move |view: &mut Outside, _: &ClickEvent, _, cx| read(view, cx));
+        let again = design::button(id, self.words.again, self.ladder, self.theme, again);
+        self.block()
+            .child(self.quiet(self.words.unread))
+            .child(div().flex().child(again.kind(Kind::Outline)))
+    }
+
+    fn connected(&self, cx: &mut Context<Outside>) -> Option<Div> {
+        let rows = match (self.view.connected.ready(), self.view.connected.failed()) {
+            (Some(held), _) => (held.iter())
+                .map(|connection| self.connection(connection, cx))
+                .collect(),
+            (None, Some(_)) => {
+                vec![self.unread("connect-connected-again", Outside::read_connected_again, cx)]
+            }
+            (None, None) => Vec::new(),
+        };
+        let head = design::section_head(
+            "connect-connected",
+            self.words.connected,
+            self.ladder,
+            self.theme,
+        );
+        let section = div().flex().flex_col().pt(space::LG).child(head);
+        (!rows.is_empty()).then(|| section.children(rows))
+    }
+
+    fn connection(&self, held: &Connection, cx: &mut Context<Outside>) -> Div {
+        let account = held.account;
+        let leaving = self.view.leaving == Some(account);
+        let mut through: Vec<String> = (held.products.iter())
+            .filter_map(Open::read)
+            .map(|product| product.name)
+            .filter(|product| *product != held.name)
+            .collect();
+        through.dedup();
+        let through = (!through.is_empty()).then(|| self.quiet(through.join(", ")).truncate());
+        let connected = self.view.connected.ready().into_iter().flatten();
+        let shared = connected.filter(|one| one.name == held.name).count() > 1;
+        let name = match shared {
+            true => format!("{} #{account}", held.name),
+            false => held.name.clone(),
+        };
+        let title =
+            design::row_title(name, self.ladder, self.theme).font_weight(FontWeight::MEDIUM);
+        let named = div()
+            .flex_1()
+            .min_w_0()
+            .flex()
+            .items_baseline()
+            .gap(space::MD)
+            .child(title)
+            .children(through);
+        let (says, next) = match leaving {
+            true => (self.words.keep, None),
+            false => (self.words.disconnect, Some(account)),
+        };
+        let press = cx.listener(move |view: &mut Outside, _: &ClickEvent, _, cx| {
+            view.leave(next, cx);
+        });
+        let end = self.act(
+            account_id("leave", account),
+            says,
+            self.theme.foreground,
+            press,
+        );
+        let row = design::row(account_id("account", account), self.ladder, self.theme)
+            .child(named)
+            .child(end);
+        if !leaving {
+            return div().child(row);
+        }
+        let press = cx.listener(move |view: &mut Outside, _: &ClickEvent, _, cx| {
+            view.disconnect(account, cx);
+        });
+        let does = self.act(
+            account_id("disconnect", account),
+            self.words.disconnect,
+            self.theme.danger,
+            press,
+        );
+        let stays = div()
+            .flex()
+            .items_center()
+            .gap(space::MD)
+            .child(self.quiet(self.words.stays).flex_1().min_w_0())
+            .child(does);
+        div().child(row.border_b_0()).child(
+            self.block()
+                .pt(space::HAIR)
+                .child(stays)
+                .children(self.wrong(self.words.not_disconnected)),
+        )
+    }
+}
+
+impl Render for Outside {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = *cx.global::<Theme>();
+        let touch = window.touch();
+        let ladder = design::ladder(touch);
+        let words = Words::of(window);
+        let page = Page {
+            view: self,
+            words,
+            touch,
+            ladder: &ladder,
+            theme: &theme,
+        };
+        let body = div()
+            .id("connect-body")
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_h(px(0.))
+            .overflow_y_scroll()
+            .child(page.products(cx))
+            .children(page.connected(cx));
+        div()
+            .id("connect")
+            .size_full()
+            .bg(theme.background)
+            .text_color(theme.foreground)
+            .child(
+                design::page("connect-page", words.title, Nav::Child, &ladder, &theme).child(body),
+            )
+    }
+}

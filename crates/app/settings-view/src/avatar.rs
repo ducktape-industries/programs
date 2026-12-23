@@ -1,8 +1,7 @@
 //! Change photo and Remove photo: the reader picks a picture, cuts its square
 //! in the crop sheet and saves it as the avatar of their account or of an
 //! agent they manage, or takes the avatar off. Both keep the card's bio.
-use std::sync::Arc;
-
+use view::faces::{Card, Wearer};
 use view::methods::{
     BlobBody, FilePick, FileRead, FileRelease, Method as _, NewBlob, OpPut, Pick, PutBlobs,
     ReadFile,
@@ -11,7 +10,7 @@ use view::prelude::*;
 
 use crate::Settings;
 use crate::photo::Photo;
-use crate::queries::{Account, Seat};
+use crate::queries::{Account, Agent, Seat, Stopped};
 use crate::state::{Form, Problem};
 use identity_contract::Contract as Identity;
 
@@ -50,14 +49,34 @@ impl Settings {
         Some(agent.bio.clone())
     }
 
-    pub(crate) fn picture(
-        &self,
-        avatar: Option<abi::BlobId>,
-        cx: &mut Context<Self>,
-    ) -> Option<Arc<view::Image>> {
-        let blob = avatar?;
-        let pictures = self.pictures.clone()?;
-        pictures.update(cx, |pictures, cx| pictures.get(&blob, cx))
+    pub(crate) fn own_face(&self, account: &Account, cx: &mut Context<Self>) -> Wearer {
+        let card = Card {
+            number: account.number,
+            being: account.kind.being(),
+            name: account.name.clone().into(),
+            avatar: account.avatar,
+        };
+        card.worn(self.portraits.as_ref(), cx)
+    }
+
+    pub(crate) fn agent_face(&self, agent: &Agent, cx: &mut Context<Self>) -> Wearer {
+        let card = Card {
+            number: agent.number,
+            being: agent.kind.being(),
+            name: agent.name.clone().into(),
+            avatar: agent.avatar,
+        };
+        card.worn(self.portraits.as_ref(), cx)
+    }
+
+    pub(crate) fn stopped_face(&self, stopped: &Stopped, cx: &mut Context<Self>) -> Wearer {
+        let card = Card {
+            number: stopped.number,
+            being: stopped.being,
+            name: stopped.name.clone().into(),
+            avatar: stopped.avatar,
+        };
+        card.worn(self.portraits.as_ref(), cx)
     }
 
     pub(crate) fn photo_opening(&self, number: u64) -> bool {

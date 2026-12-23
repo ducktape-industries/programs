@@ -2,6 +2,7 @@
 //! lists with what is picked beside them, or one at a time where both do not fit, and the card of
 //! one request.
 use view::design::{Ladder, Nav, Page, space};
+use view::faces::Wearer;
 use view::methods::ClipboardWrite;
 use view::prelude::*;
 use view::{Div, FontWeight, Stateful};
@@ -179,6 +180,7 @@ fn under_its_title(
     theme: &Theme,
     cx: &mut Context<Requests>,
 ) -> AnyElement {
+    let wearer = view.faces().of(shown.asked.asker.number, cx);
     let asks = &*shown.asked.asks;
     let whole = asks.is_told_whole_in_a_card();
     let signed = shown.signed(view.reader).filter(|_| whole);
@@ -203,7 +205,7 @@ fn under_its_title(
         .gap(space::MD)
         .px(space::XS)
         .pb(space::MD)
-        .child(by(&shown.asked.asker, &answered, ladder, theme))
+        .child(by(&shown.asked.asker, wearer, &answered, ladder, theme))
         .child(boxed("approval-op", theme).child(told))
         .children(stopped(view, shown, ladder, theme))
         .children(verbs)
@@ -277,6 +279,7 @@ fn card(
         )
         .text_type(ladder.caption)
     });
+    let wearer = view.faces().of(shown.asked.asker.number, cx);
     let standing = div()
         .flex()
         .flex_wrap()
@@ -286,6 +289,7 @@ fn card(
         .children(badge)
         .child(by(
             &shown.asked.asker,
+            wearer,
             &standing(shown, view.reader),
             ladder,
             theme,
@@ -386,8 +390,8 @@ fn answer(
 ) -> Option<AnyElement> {
     let verbs = verbs(view, shown, ladder, theme, cx);
     let signed = shown.signed(view.reader);
-    let was = view.signed.row(shown.asked.n, signed.is_some(), cx);
-    let is_new = was == Some(false);
+    let moved = view.signed.row(shown.asked.n, signed.is_some(), cx);
+    let is_new = moved.is_some_and(|moved| !moved.from);
     let held = match (verbs, signed) {
         (Some(verbs), _) => verbs.into_any_element(),
         (None, Some(signed)) => {
@@ -422,11 +426,13 @@ fn tone(tone: approvals_contract::Tone) -> design::Tone {
     }
 }
 
-pub(crate) fn by(person: &Person, rest: &str, ladder: &Ladder, theme: &Theme) -> Div {
-    let face = match person.agent {
-        true => design::agent_avatar(&person.name, None, ladder.avatar_inline, theme),
-        false => design::avatar(&person.name, ladder.avatar_inline, theme),
-    };
+pub(crate) fn by(
+    person: &Person,
+    wearer: Wearer,
+    rest: &str,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Div {
     let asked = format!("{}{rest}", words::asked_by(&person.name));
     div()
         .flex()
@@ -435,7 +441,7 @@ pub(crate) fn by(person: &Person, rest: &str, ladder: &Ladder, theme: &Theme) ->
         .gap(space::XS)
         .text_type(ladder.caption)
         .text_color(theme.muted)
-        .child(face)
+        .child(design::face(wearer, ladder.avatar_inline, theme))
         .child(div().min_w_0().child(asked))
 }
 

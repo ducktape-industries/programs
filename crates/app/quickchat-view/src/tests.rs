@@ -333,6 +333,27 @@ fn a_question_an_older_view_left_outlives_the_pane_it_was_opened_in_once() {
 }
 
 #[test]
+fn a_question_in_doubt_an_older_view_left_gives_way_to_the_one_written_since() {
+    let held: Held = Rc::new(RefCell::new(Vec::new()));
+    let left = doubted(&held).snapshot().expect("the view is saved");
+    let mut since = routed(&held, "");
+    since.simulate_input("quickchat-draft", "how much is left?");
+    since.run_until_parked();
+    let listed = [(TECH, "tech")];
+    let older = TestAppContext::new();
+    older.host().share_store(&since.host());
+    let older = routed_in(older, &held, "", &listed, |cx| {
+        cx.restore_dressed::<Quickchats>(&left, |view| view.records = Default::default())
+            .expect("the view is back");
+    });
+    assert!(!older.has_text(words::IN_DOUBT), "{:?}", older.texts());
+    for cx in [&older, &routed_beside(&held, "", &listed, &older)] {
+        let draft = cx.field_text("quickchat-draft");
+        assert_eq!(draft.as_deref(), Some("how much is left?"));
+    }
+}
+
+#[test]
 fn a_question_in_doubt_outlives_its_view_and_is_never_sent_as_another_account() {
     let held: Held = Rc::new(RefCell::new(Vec::new()));
     let old = doubted(&held);

@@ -8,10 +8,11 @@
 //! this page (`Members::open`). Open DM and Explorer leave through the
 //! host's links.
 use view::design::{self, Ladder, Nav, space};
+use view::faces::Wearer;
 use view::prelude::*;
 use view::{Div, FontWeight, Rems, Stateful};
 
-use super::parts::{face, name_line, quiet, waiting};
+use super::parts::{name_line, quiet, waiting};
 use crate::activity::Signed;
 use crate::{
     Device, Group, Members, Row, explorer_account, explorer_block, name_or_number, opens,
@@ -129,9 +130,8 @@ fn head(
         .gap(space::LG)
         .p(space::BLOCK)
         .pb(space::LG)
-        .child(face(
-            row,
-            view.picture(row, cx),
+        .child(design::face(
+            view.wearer(row, cx),
             ladder.avatar_detail,
             theme,
         ))
@@ -283,7 +283,7 @@ fn manages(
     let rows = view::keyed(managed.iter(), |agent| {
         format!("members-manages-{}", agent.number)
     })
-    .map(|(id, agent)| managed_row(id, agent, view.picture(agent, cx), cx, ladder, theme));
+    .map(|(id, agent)| managed_row(id, agent, view.wearer(agent, cx), cx, ladder, theme));
     std::iter::once(head.into_any_element())
         .chain(rows)
         .collect()
@@ -292,7 +292,7 @@ fn manages(
 fn managed_row(
     id: ElementId,
     agent: &Row,
-    picture: Option<std::sync::Arc<view::Image>>,
+    wearer: Wearer,
     cx: &mut Context<Members>,
     ladder: &Ladder,
     theme: &Theme,
@@ -307,7 +307,7 @@ fn managed_row(
         .aria_description(format!("{about} · {life}"))
         .focusable()
         .on_click(cx.listener(move |view, _: &ClickEvent, _, cx| view.open(number, cx)))
-        .child(design::lead(face(agent, picture, ladder.avatar, theme)))
+        .child(design::lead(design::face(wearer, ladder.avatar, theme)))
         .child(
             design::row_words(div().truncate().child(agent.name.clone()))
                 .child(design::row_caption(about, ladder, theme)),

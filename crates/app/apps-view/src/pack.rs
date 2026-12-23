@@ -1127,7 +1127,7 @@ struct Votes {
 }
 
 async fn votes(host: &Host, web: Option<BlobId>) -> Result<Votes, Error> {
-    let (needed, motions) = motions(host).await?;
+    let (needed, motions) = schedule_view::motions(host).await?;
     let mut votes = Votes {
         needed,
         ..Votes::default()
@@ -1136,22 +1136,6 @@ async fn votes(host: &Host, web: Option<BlobId>) -> Result<Votes, Error> {
         votes.add(pending, web);
     }
     Ok(votes)
-}
-
-pub async fn motions(host: &Host) -> Result<(u64, Vec<valset_contract::Waiting>), Error> {
-    let (mut motions, mut after) = (Vec::new(), None);
-    loop {
-        let page = valset_contract::PageRequest {
-            after,
-            ..valset_contract::PageRequest::every()
-        };
-        let (needed, page) = host.query(valset_contract::ask::Waiting { page }).await?;
-        motions.extend(page.items.iter().filter_map(|row| row.read()));
-        match page.next {
-            Some(next) => after = Some(next),
-            None => return Ok((needed, motions)),
-        }
-    }
 }
 
 impl Votes {

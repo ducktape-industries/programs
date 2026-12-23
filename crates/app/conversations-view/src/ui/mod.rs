@@ -17,6 +17,7 @@ pub(crate) mod link_card;
 pub mod menu;
 pub mod message;
 pub(crate) mod phone;
+pub(crate) mod pill;
 pub(crate) mod placeholders;
 pub(crate) mod proposal;
 pub(crate) mod remark;
@@ -24,6 +25,7 @@ pub(crate) mod reply_mark;
 pub mod room;
 pub(crate) mod snippet;
 pub(crate) mod timeline;
+pub(crate) mod voice;
 
 pub(crate) use view::design::{badge, button, empty_state, quiet};
 use view::prelude::*;
@@ -151,6 +153,7 @@ pub fn render(chat: &Conversation, cx: &mut Context<Conversation>) -> impl IntoE
             chat.with_close(offline, cx, ladder)
         })
         .children(crate::policies::sheet(chat, cx, ladder, &theme))
+        .children(voice::pieces(chat, cx))
         .into_any_element();
     let screen = with_menu(chat, screen, cx, &theme, ladder);
     let screen = attachment::over(chat, screen, cx, &theme, ladder);

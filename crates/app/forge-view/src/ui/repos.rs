@@ -13,6 +13,7 @@ use crate::words;
 use forge_contract::{Checks, Query, Reply, RepoCard};
 use view::Rems;
 use view::design::{Ladder, widths};
+use view::faces::Wearer;
 
 fn query() -> Query {
     Query::RepoCards { page: PAGE }
@@ -98,7 +99,7 @@ fn repo_row(
 ) -> AnyElement {
     let name = info.name.clone();
     let group = format!("forge-repo-{name}-row");
-    let picture = forge.picture(&info.repo.owner, cx);
+    let wearer = forge.faces.by(&info.repo.owner, cx);
     let press = div()
         .id(id(format!("forge-repo-{name}-open")))
         .size_full()
@@ -132,7 +133,7 @@ fn repo_row(
         .child(repo_facts(
             info,
             owner,
-            picture,
+            wearer,
             table,
             active == Some(2),
             theme,
@@ -264,7 +265,7 @@ fn copy_button(
 fn repo_facts(
     info: &RepoCard,
     owner: String,
-    picture: crate::select::Picture,
+    wearer: Wearer,
     table: bool,
     active: bool,
     theme: &Theme,
@@ -284,7 +285,7 @@ fn repo_facts(
                 .items_center()
                 .gap_1p5()
                 .child(
-                    design::avatar_with(&owner, picture, design::size::AVATAR, theme)
+                    design::face(wearer, design::size::AVATAR, theme)
                         .border_1()
                         .border_color(theme.border)
                         .font_weight(view::FontWeight::SEMIBOLD),

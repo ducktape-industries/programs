@@ -31,7 +31,7 @@ fn said(cx: &TestAppContext) -> String {
     words.expect("a composer")
 }
 
-fn record(view: &Entity<Conversation>) -> String {
+pub(super) fn record(view: &Entity<Conversation>) -> String {
     let record = view.read(|chat| chat.drafts[&draft()].record.clone());
     record.expect("a draft with words has a record")
 }
@@ -51,7 +51,7 @@ fn another_pane(
     })
 }
 
-fn hears_the_change(cx: &mut TestAppContext, label: &str) {
+pub(super) fn hears_the_change(cx: &mut TestAppContext, label: &str) {
     cx.host().stream::<StoreChanges>().send(label.to_owned());
     cx.run_until_parked();
 }

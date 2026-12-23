@@ -1031,7 +1031,7 @@ impl Draw {
             Some("lg") => self.ladder.avatar_sheet,
             _ => self.ladder.avatar,
         };
-        design::avatar(&name, face, &self.theme).into_any_element()
+        design::initialed(&name, face, &self.theme).into_any_element()
     }
 
     fn badge(&self, id: &str, props: &Map<String, Value>) -> AnyElement {

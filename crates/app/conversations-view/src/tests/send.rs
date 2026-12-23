@@ -44,7 +44,9 @@ fn send_reaches_the_current_draft_even_from_the_frame_before_typing() {
             }
             let body = "ㅁㄴㄷㄹㅁㅈㄹ";
             cx.simulate_input(&editor, &" ".repeat(body.len()));
-            cx.simulate_click(&send);
+            if !touch {
+                cx.simulate_click(&send);
+            }
             let handler = send_route(&cx, &send).expect("Send takes a press before redraw");
             let Some(Node::Field {
                 generation,
@@ -80,6 +82,10 @@ fn send_reaches_the_current_draft_even_from_the_frame_before_typing() {
             };
             cx.tick(vec![marked, press.clone(), press]);
             cx.run_until_parked();
+            assert!(
+                cx.find("chat-voice-1").is_none(),
+                "where a phone's Send was the microphone, the press sends and records nothing"
+            );
             assert_eq!(cx.field_text(&editor).as_deref(), Some(""));
             let posted = talk.posted.borrow();
             let posts: Vec<_> = posted

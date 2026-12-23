@@ -2,7 +2,7 @@
 
 use ::program::{Error, ExecCtx, Program, QueryCtx, hook};
 
-use crate::rules::{acted, index, keep, migrate, unkept, used};
+use crate::rules::{acted, count_days, days, index, keep, migrate, unkept, used};
 use crate::{Op, PROGRAM, Query, Reply};
 
 pub struct Activity;
@@ -35,6 +35,7 @@ impl Program for Activity {
                 last,
             } => migrate(ctx, height, first, last),
             Op::Index { limit } => index(ctx, limit),
+            Op::CountDays { limit } => count_days(ctx, limit),
         }
     }
 
@@ -51,6 +52,7 @@ impl Program for Activity {
             Query::Frames { .. } => return Err(unkept("every frame")),
             Query::Acted { account, page } => Reply::Frames(acted(ctx, account, &page)?),
             Query::Used { page } => Reply::Used(used(ctx, &page)?),
+            Query::Days { account, page } => Reply::Days(days(ctx, account, &page)?),
         })
     }
 }

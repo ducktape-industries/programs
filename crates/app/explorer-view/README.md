@@ -5,6 +5,20 @@ See the [members-view contract](../members-view/README.md) for the shared SDK or
 The Programs page distinguishes a pending vote from a passed one. For a passed role vote it
 reports the result of the change itself, including a refusal and the reason the program gave.
 
+## An account's days
+
+Under Activity an account's page draws a square for each day, a column a week
+with Monday at its top, deeper the more the account sent that day, by thirds
+of the busiest day shown; under them today's count and this year's
+(`days.rs`, `ui/days.rs`). The counts are activity's `Days`, UTC days by
+hour, which the view adds up on the reader's own midnights. It reads a year
+once as the page opens and then only the two newest days, as a standing
+question, so an account that acts every block costs two rows a block. When
+those two leave a day unheard since the last it holds, as after a night
+asleep, it reads the year again. Only
+today's square moves: it pops when its depth changes, never for each
+transaction. A network whose activity has no `Days` shows none of it.
+
 ## Send an op
 
 A program's page has **Send an op**: any op of that program, signed by the

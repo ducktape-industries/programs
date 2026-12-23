@@ -1,6 +1,7 @@
 //! The window: a repositories rail, one content column, one docked panel.
 //! Narrow windows fold the rail and the dock into toggles rather than
 //! squeezing three columns into one.
+pub(crate) mod branch;
 pub(crate) mod change;
 pub(crate) mod changes;
 pub(crate) mod code;

@@ -1,15 +1,21 @@
 //! The first team, the desktop's and the phone's: what Agents offers while harness runs no agent,
 //! and the page that sets the team up, its members, what they answer with and its one verb.
+use identity_contract::{Being, Standing};
 use starting_team::ONBOARDING;
 use view::design::{Ladder, space};
+use view::faces::{Picture, Wearer};
 use view::prelude::*;
 use view::{Div, FontWeight};
 
+use super::back;
 use super::model_pick::{Asked, Ids, Named, Picked, parts};
-use super::{agent_face, back};
 use crate::Agents;
 use crate::read::Roster;
 use crate::team::TITLE;
+
+const TO_BE_MADE: Being = Being::Agent {
+    standing: Standing::Active,
+};
 
 const NOBODY: &str = "Harness runs no agent on this network. A manager creates one here; people then talk to it in chat.";
 const STARTS_WITH: &str =
@@ -149,7 +155,11 @@ pub(super) fn body(view: &Agents, cx: &mut Context<Agents>, theme: &Theme, ladde
                 .flex()
                 .items_center()
                 .gap(space::LG)
-                .child(agent_face(member.name, None, ladder.avatar, theme))
+                .child(design::face(
+                    Wearer::new(TO_BE_MADE, member.name, Picture::Unset),
+                    ladder.avatar,
+                    theme,
+                ))
                 .child(
                     div()
                         .flex_1()

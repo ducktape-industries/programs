@@ -113,9 +113,9 @@ impl View for Forge {
             Err(refused) => cx.log_refused("the host's item asks", &refused),
         })
         .detach();
+        self.faces = view::faces::Faces::new(cx);
         view::unsent::Records::follow(cx);
         self.read_names(cx);
-        self.read_avatars(cx);
         self.sync(cx);
     }
 }

@@ -1,0 +1,300 @@
+//! What another account does to a page on screen, heard as the app hears it, and how long it stays.
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use pages::{BlockId, Change, Page, PageBlock, Place, Query, Reply, Since};
+use view::methods::Query as Asked;
+use view::testing::TestAppContext;
+
+use super::*;
+use crate::doc::Doc;
+use crate::sync::{Sync, Tree};
+
+const ME: u64 = 15;
+const ADA: u64 = 21;
+const PAGE: PageId = 3;
+const DONE: BlockId = 5;
+const TO_DO: BlockId = 6;
+const WORDS: BlockId = 7;
+const FAR: BlockId = 8;
+
+fn block(id: BlockId, pos: u8, kind: pages::Kind, checked: bool) -> PageBlock {
+    PageBlock {
+        id,
+        parent: None,
+        pos: vec![pos],
+        kind,
+        text: format!("words {id}"),
+        marks: Vec::new(),
+        checked,
+        rev: 1,
+        by: ME,
+    }
+}
+
+fn page(seq: u64) -> Page {
+    Page {
+        id: PAGE,
+        place: Place::Shared,
+        parent: None,
+        by: ME,
+        made: 0,
+        seq,
+    }
+}
+
+fn answered<T>(items: Vec<T>) -> conversations::PageResponse<T> {
+    conversations::PageResponse {
+        height: 3,
+        items,
+        next: None,
+    }
+}
+
+fn comment(seq: u64, by: u64) -> MsgRow {
+    MsgRow {
+        seq,
+        blocks: vec![conversations::Block::paragraph("Which day?")],
+        text: "Which day?".into(),
+        ..MsgRow::by(Principal::Account(by))
+    }
+}
+
+/// The page open on `ME`'s screen, its first four lines in view, over a feed and comments that
+/// others add to.
+struct Open {
+    cx: TestAppContext,
+    pages: Entity<Pages>,
+    events: Rc<RefCell<Vec<Event>>>,
+    comments: Rc<RefCell<Vec<(BlockId, MsgRow)>>>,
+}
+
+fn open() -> Open {
+    open_on(Vec::new())
+}
+
+fn open_on(comments: Vec<(BlockId, MsgRow)>) -> Open {
+    let mut cx = TestAppContext::new();
+    let host = cx.host();
+    host.never::<Asked<identity::Identity>>();
+    host.never::<Asked<chat::Chat>>();
+    host.never::<Asked<harness::Harness>>();
+    let events: Rc<RefCell<Vec<Event>>> = Rc::default();
+    let feed = events.clone();
+    host.handle::<Asked<pages::Pages>>(move |query| match query {
+        Query::Page { .. } => Ok(Reply::Page(Some(page(feed.borrow().len() as u64)))),
+        Query::Since { after, .. } => Ok(Reply::Since(Since::Events {
+            events: feed.borrow().iter().skip(after as usize).cloned().collect(),
+            more: false,
+        })),
+        _ => Err(view::host::malformed("not asked in this test".to_owned())),
+    });
+    let comments = Rc::new(RefCell::new(comments));
+    let said = comments.clone();
+    host.handle::<Asked<conversations::Conversations>>(move |query| {
+        let said = said.borrow();
+        let on = |block: BlockId| said.iter().filter(move |(on, _)| *on == block);
+        match query {
+            conversations::Query::Parts { .. } => {
+                let blocks: std::collections::BTreeSet<BlockId> =
+                    said.iter().map(|(block, _)| *block).collect();
+                let part = |block: BlockId| conversations::PartHead {
+                    anchor: pages::discussed::block_address(PAGE, block).anchor,
+                    count: on(block).count() as u64,
+                    head: on(block).map(|(_, row)| row.seq).max().unwrap_or(0),
+                };
+                let parts = blocks.into_iter().map(part).collect();
+                Ok(conversations::Reply::Parts(answered(parts)))
+            }
+            conversations::Query::Quotes { sources, .. } => {
+                let row = |(resource, seq): (_, u64)| {
+                    let row = said.iter().find(|(_, row)| row.seq == seq);
+                    ((resource, seq), row.map(|(_, row)| row.clone()))
+                };
+                let rows = sources.into_iter().map(row).collect();
+                Ok(conversations::Reply::Quoted(answered(rows)))
+            }
+            _ => Err(view::host::malformed("not asked in this test".to_owned())),
+        }
+    });
+    let pages = cx.open::<Pages>();
+    cx.simulate_resize(1800., 1000.);
+    cx.run_until_parked();
+    let blocks = vec![
+        PageBlock {
+            text: "Release".into(),
+            ..block(TITLE, 1, pages::Kind::Title, false)
+        },
+        block(DONE, 2, pages::Kind::Todo { indent: 0 }, true),
+        block(TO_DO, 3, pages::Kind::Todo { indent: 0 }, false),
+        block(WORDS, 4, pages::Kind::Paragraph, false),
+        block(FAR, 5, pages::Kind::Paragraph, false),
+    ];
+    cx.update(&pages, |view, _, cx| {
+        view.me = Some(ME);
+        view.roster = conversations::view::Names::from_roster([conversations::Profile {
+            number: ADA,
+            name: "ada".into(),
+            kind: conversations::Kind::User,
+        }]);
+        let sync = Sync::of(PAGE, 0, Tree::of(blocks));
+        view.doc = Some(Doc::of(page(0), sync, 100));
+        view.stand_pages(cx);
+        view.read_parts(cx);
+        view.lines_seen(0..4, cx);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    Open {
+        cx,
+        pages,
+        events,
+        comments,
+    }
+}
+
+impl Open {
+    fn edited(&mut self, by: u64, change: Change) {
+        let seq = self.events.borrow().len() as u64 + 1;
+        self.events.borrow_mut().push(Event {
+            seq,
+            height: seq,
+            by,
+            tag: seq,
+            changes: vec![change],
+        });
+        self.cx.host().stand::<pages::Pages>().moved();
+        self.cx.run_until_parked();
+    }
+
+    fn commented(&mut self, on: BlockId, seq: u64, by: u64) {
+        self.comments.borrow_mut().push((on, comment(seq, by)));
+        let node = self.cx.host().stand::<conversations::Conversations>();
+        node.moved();
+        self.cx.run_until_parked();
+    }
+
+    fn shows(&self, key: &str) -> bool {
+        self.cx.find(key).is_some()
+    }
+
+    fn see(&mut self, lines: std::ops::Range<usize>) {
+        self.cx
+            .update(&self.pages, |view, _, cx| view.lines_seen(lines, cx));
+        self.cx.run_until_parked();
+    }
+
+    fn done(&self) -> Option<String> {
+        self.cx.find("pages-done")?;
+        let label = &self.cx.interactivity("pages-done").aria.label;
+        label.as_ref().map(ToString::to_string)
+    }
+}
+
+fn types(block: BlockId) -> Change {
+    Change::Text {
+        block,
+        rev: 2,
+        edits: vec![pages::Splice {
+            at: 0,
+            delete: 0,
+            insert: "New ".into(),
+        }],
+    }
+}
+
+fn checks(block: BlockId, rev: u64, checked: bool) -> Change {
+    Change::Checked {
+        block,
+        rev,
+        checked,
+    }
+}
+
+#[test]
+fn anothers_edit_in_view_lights_under_its_writers_name_once() {
+    let mut open = open();
+    open.edited(ADA, types(WORDS));
+    assert!(open.cx.has_text("New words 7"));
+    assert!(open.shows("pages-lit-1") && open.shows("pages-edited-1"));
+    assert!(open.cx.has_text("ada"));
+    let light = open.cx.interactivity("pages-lit-1").motion.as_ref();
+    assert!(light.is_some_and(|light| light.enter.is_some() && light.repeat.is_none()));
+    open.edited(ME, types(DONE));
+    assert!(!open.shows("pages-lit-2"), "my own words are no news to me");
+    open.edited(ADA, types(FAR));
+    assert!(
+        !open.shows("pages-lit-3"),
+        "an edit out of view is not told"
+    );
+    open.see(0..5);
+    assert!(!open.shows("pages-lit-3"), "nor when it is scrolled to");
+    assert!(open.shows("pages-lit-1"));
+    open.see(0..2);
+    open.see(0..5);
+    assert!(!open.shows("pages-lit-1"), "coming back lights nothing");
+}
+
+#[test]
+fn a_comment_rises_over_its_block_and_leaves_its_mark() {
+    let mut open = open();
+    open.commented(DONE, 1, ADA);
+    assert!(open.shows("pages-said-1") && open.cx.has_text("Which day?"));
+    let comes = open.cx.interactivity("pages-said-1").motion.as_ref();
+    assert!(comes.is_some_and(|comes| comes.enter.is_some() && comes.repeat.is_none()));
+    let waits = |open: &Open| {
+        let mark = open.cx.interactivity("pages-row-5-comments");
+        mark.motion.is_some()
+    };
+    assert!(waits(&open), "the first one's mark comes as the words fold");
+    open.commented(DONE, 2, ADA);
+    assert!(open.shows("pages-said-2") && !open.shows("pages-said-1"));
+    assert!(!waits(&open), "a mark that stood stays");
+    open.commented(TO_DO, 3, ME);
+    assert!(
+        !open.shows("pages-said-3"),
+        "my own comment is no news to me"
+    );
+    assert!(open.shows("pages-row-6-comments"));
+}
+
+#[test]
+fn the_comments_a_page_opens_on_are_not_told() {
+    let mut open = open_on(vec![(DONE, comment(1, ADA))]);
+    assert!(open.shows("pages-row-5-comments") && !open.shows("pages-said-1"));
+    open.commented(TO_DO, 2, ADA);
+    assert!(open.shows("pages-said-2") && !open.shows("pages-said-1"));
+}
+
+#[test]
+fn a_to_do_turned_sweeps_the_ring_beside_the_title_from_where_it_was() {
+    let mut open = open();
+    assert_eq!(open.done().as_deref(), Some("1 of 2 done"));
+    let was = |open: &mut Open| {
+        open.cx.update(&open.pages, |view, _, _| {
+            let title = view.doc.as_ref().and_then(|doc| doc.row(TITLE));
+            let done = title.and_then(|title| view.done_of(title));
+            done.expect("two to-dos").was
+        })
+    };
+    assert_eq!(was(&mut open), None, "a ring first shown stands");
+    open.edited(ADA, checks(TO_DO, 2, true));
+    assert_eq!(open.done().as_deref(), Some("2 of 2 done"));
+    assert_eq!(was(&mut open), Some(Todos { done: 1, of: 2 }));
+    let is_struck_only = open.shows("pages-row-6-strikes") && !open.shows("pages-lit-1");
+    assert!(is_struck_only, "a tick has its own mark");
+    open.see(1..4);
+    open.see(0..4);
+    assert_eq!(was(&mut open), None, "coming back sweeps nothing");
+    open.edited(ADA, checks(TO_DO, 3, false));
+    assert_eq!(open.done().as_deref(), Some("1 of 2 done"));
+}
+
+#[test]
+fn a_page_without_a_to_do_shows_no_ring() {
+    let mut open = open();
+    open.edited(ADA, Change::Removed { block: DONE });
+    assert!(open.shows("pages-done"));
+    open.edited(ADA, Change::Removed { block: TO_DO });
+    assert!(!open.shows("pages-done"));
+}

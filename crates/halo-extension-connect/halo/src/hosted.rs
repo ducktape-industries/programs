@@ -2,10 +2,12 @@
 //! ops landed as its node, randomness, keys, a client's metadata document, one code blob at a time.
 use abi::role::halo::http::{Head, Method, Response};
 use abi::role::halo::{
-    BLOBS_READ, BlobsRead, HTTP, LAND, QUERY, QUERY_AS, QueryAs, QueryAsk, SECRETS, SecretAsk,
+    BLOBS_READ, BlobsRead, HTTP, LAND, PLACEMENT, Placement, QUERY, QUERY_AS, QueryAs, QueryAsk,
+    SECRETS, SecretAsk,
 };
 use abi::{Blob, BlobId};
 use borsh::{BorshDeserialize, BorshSerialize};
+use identity_contract::PageRequest;
 use program::kernel::error_from;
 use program::{Ctx, Error, unexpected_reply};
 
@@ -87,6 +89,39 @@ pub(crate) async fn reads_as(ctx: &Ctx, key: Vec<u8>) -> Result<Option<u64>, Err
     match read(ctx, &identity, &asked).await? {
         identity_contract::Reply::Number(number) => Ok(number),
         other => Err(unexpected_reply(&identity, "ReadsAs", &other)),
+    }
+}
+
+pub(crate) async fn owner(ctx: &Ctx) -> Result<Option<u64>, Error> {
+    let placed: Placement = decoded(&ctx.call_raw(PLACEMENT, Vec::new()).await?)?;
+    let halo = ctx.env().role(abi::role::HALO)?.clone();
+    let asked = halo_contract::Query::Node { key: placed.node };
+    match read(ctx, &halo, &asked).await? {
+        halo_contract::Reply::Node(node) => Ok(node.and_then(|node| node.owner)),
+        other => Err(unexpected_reply(&halo, "Node", &other)),
+    }
+}
+
+pub(crate) async fn named(ctx: &Ctx, user: u64, name: &str) -> Result<Vec<u64>, Error> {
+    let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
+    let mut page = PageRequest::default();
+    let mut named = Vec::new();
+    loop {
+        let asked = identity_contract::Query::Managed {
+            by: user,
+            page: page.clone(),
+        };
+        let accounts = match read(ctx, &identity, &asked).await? {
+            identity_contract::Reply::Accounts(accounts) => accounts,
+            other => return Err(unexpected_reply(&identity, "Managed", &other)),
+        };
+        let ours =
+            (accounts.items.iter()).filter(|account| connect::runs_named(account, &own(ctx), name));
+        named.extend(ours.map(|account| account.number));
+        if accounts.next.is_none() {
+            return Ok(named);
+        }
+        page.after = accounts.next;
     }
 }
 

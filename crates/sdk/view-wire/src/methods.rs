@@ -538,6 +538,29 @@ pub struct NodeStatus {
     pub identity: Vec<u8>,
     pub contract: u32,
 }
+/// The halo [`ChainDoor`] asks for.
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub enum HaloAt {
+    /// The one that answers at the address the app reaches the network by, once its network lists
+    /// it: the answer waits until then.
+    Node,
+    /// The one the app itself runs on this computer.
+    Computer,
+}
+/// Where a halo's lanes answer plain HTTP, at `<address>/v1/lane/<lane>/http/<path>`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct HaloDoor {
+    /// Where the halo answers, as asked there: `None` where nothing answers as the network's node at
+    /// the address the app knows it by, and only its coordinators reach it.
+    pub address: Option<String>,
+    /// The halo's key; `None` from a node too old to say whose halo stands at its address, and
+    /// such a node may answer no lane there.
+    pub halo: Option<Vec<u8>>,
+}
 /// Every member of the epoch as the connected node sees it: its applied
 /// tip, and the members in key order. No member's `signed` exceeds `height`.
 #[derive(
@@ -1794,13 +1817,7 @@ pub struct SectionAsk {
 pub struct Sectioned {
     pub section: Option<Vec<u8>>,
 }
-// `host.methods`'s answer: the wire level this host reads
-// ([`crate::WIRE_LEVEL`]) and, on this device, every kind it answers, every node it draws
-// ([`NodeKind::listed`](crate::NodeKind::listed)) and every command its web pages carry out
-// ([`WebCommandKind::listed`](crate::WebCommandKind::listed)). A host before J-085
-// refuses `host.methods` [`refusal::UNKNOWN_REQUEST`], which a view reads
-// as a host that says nothing of what it answers: it asks a kind, and
-// falls back on `unknown_request`.
+/// `host.methods`'s answer: the wire level this host reads, and by name what it does on this device.
 #[derive(
     Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
 )]
@@ -1841,6 +1858,14 @@ impl Hosted {
 
     pub fn draws_found_marks(&self) -> bool {
         self.level >= crate::FOUND_MARK_LEVEL
+    }
+
+    pub fn records_takes(&self) -> bool {
+        self.has(crate::TAKES)
+    }
+
+    pub fn draws_field_tokens(&self) -> bool {
+        self.level >= crate::DRAWN_TOKEN_LEVEL
     }
 }
 
@@ -2402,6 +2427,9 @@ methods! {
     /// `chain.pack`: a page of every blob the connected node's pack holds, each with its kind, of
     /// which `op.catalog_put` puts any; `unknown_request` before.
     ChainPack, "chain.pack", catalog::CatalogAsk, catalog::PackPage;
+    /// `chain.door`: where one halo answers this app, and which halo it is; `None` where no halo
+    /// stands there.
+    ChainDoor, "chain.door", HaloAt, Option<HaloDoor>;
     ChainTxs, "chain.txs", TxRange, TxPage;
     FilePreview, "file.preview", PreviewFiles, bool;
     SoundPlay, "sound.play", SaveFile, ();
@@ -3470,7 +3498,8 @@ pub enum Capability {
     Key = 18,
     /// WebRTC voice calls on the app's own microphone and speaker (`voice.*`).
     Voice,
-    /// The view plays sound files on the app's speaker (`sound.play`).
+    /// The view plays sound files on the app's speaker (`sound.play`, [`crate::Node::Sound`]) and
+    /// videos with their sound ([`crate::Node::Video`]).
     Sound,
     /// The view reads what every view this app runs costs it (`perf.views`) and holds the app's
     /// perf counters on while it shows them (`perf.record`).
@@ -3492,6 +3521,9 @@ pub enum Capability {
     Slot,
     /// The view asks how big runs of text draw on this host (`text.measure`).
     Text,
+    /// The view keeps what its microphone piece records ([`crate::MicCommand::Take`]) and hears
+    /// how loud it is meanwhile. No method starts with it, and it goes beside `microphone`.
+    Recording,
 }
 
 /// What a capability lets a view do, as a person reads it before they open one, in each language
@@ -3503,7 +3535,7 @@ pub struct Allows {
 }
 
 impl Capability {
-    pub const ALL: [Self; 29] = [
+    pub const ALL: [Self; 30] = [
         Self::Chain,
         Self::Program,
         Self::Op,
@@ -3533,6 +3565,7 @@ impl Capability {
         Self::Code,
         Self::Slot,
         Self::Text,
+        Self::Recording,
     ];
 
     /// The name a manifest and a kind spell it with.
@@ -3567,6 +3600,7 @@ impl Capability {
             Self::Code => "code",
             Self::Slot => "slot",
             Self::Text => "text",
+            Self::Recording => "recording",
         }
     }
 
@@ -3620,8 +3654,12 @@ impl Capability {
                 "카메라 화면을 보여 줍니다. 그리는 것은 앱이고, 뷰는 보지 못합니다",
             ),
             Self::Microphone => (
-                "uses your microphone and speakers: the app records and plays, the view never hears it",
-                "마이크와 스피커를 씁니다. 녹음과 재생은 앱이 하고, 뷰는 듣지 못합니다",
+                "uses your microphone and speakers: the app records and plays, and no sound reaches the view but a recording it says it keeps",
+                "마이크와 스피커를 씁니다. 녹음과 재생은 앱이 하고, 녹음을 가진다고 밝힌 뷰만 그 녹음을 받습니다",
+            ),
+            Self::Recording => (
+                "records your voice when you press to, and keeps the recording to send",
+                "내가 누르면 목소리를 녹음하고, 그 녹음을 보내려고 가집니다",
             ),
             Self::File => (
                 "reads the files on this device you pick for it, never where they are, and saves one where you choose",
@@ -3794,6 +3832,9 @@ mod tests {
             kinds: kinds.iter().map(|kind| (*kind).to_owned()).collect(),
         };
         let phone = hosted(crate::BODIES_LEVEL, &["node/Video", "web/Back"]);
+        assert!(!phone.records_takes());
+        assert!(hosted(crate::SOUND_LEVEL, &["mic/Take"]).records_takes());
+        assert!(!hosted(crate::BODIES_LEVEL - 1, &[]).draws(NodeKind::Sound));
         assert!(phone.draws(NodeKind::Video));
         assert!(!phone.draws(NodeKind::Screen));
         assert!(phone.carries_out(WebCommandKind::Back));
@@ -4079,6 +4120,7 @@ mod tests {
             "code",
             "slot",
             "text",
+            "recording",
         ];
         assert_eq!(Capability::ALL.map(Capability::as_str), places);
         for (place, capability) in (0u32..).zip(Capability::ALL) {
@@ -4095,8 +4137,8 @@ mod tests {
         prefixes.sort_unstable();
         prefixes.dedup();
         // `web`, `artifact` and `screen` gate a node (`Node::Web`,
-        // `Node::Artifact`, `Node::Screen`), not a method, and
-        // `recipient`'s methods are gone
+        // `Node::Artifact`, `Node::Screen`), `recording` a microphone's
+        // take, not a method, and `recipient`'s methods are gone
         let mut known: Vec<&str> = Capability::ALL
             .into_iter()
             .filter(|capability| {
@@ -4107,6 +4149,7 @@ mod tests {
                         | Capability::Screen
                         | Capability::Browse
                         | Capability::Recipient
+                        | Capability::Recording
                 )
             })
             .map(Capability::as_str)

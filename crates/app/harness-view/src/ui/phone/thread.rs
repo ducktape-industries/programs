@@ -94,9 +94,8 @@ fn thread(
                 let who = held_author(body, roster);
                 design::row(format!("held-{index}"), ladder, theme)
                     .min_h(ladder.row_tall)
-                    .child(design::avatar_with(
-                        &who,
-                        view.author_picture(body, cx),
+                    .child(design::face(
+                        view.author_face(body, cx),
                         ladder.avatar,
                         theme,
                     ))

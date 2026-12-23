@@ -2,12 +2,14 @@
 //! [`crate::Node::Microphone`]), and the people a call brings in
 //! ([`crate::Node::Remote`]): which device a piece opens, which live track
 //! it feeds or plays, what the view asks of it ([`MicCommand`]) and what
-//! the host tells back ([`MediaState`]). No picture, sound or level
-//! crosses: the host captures, encodes, publishes, subscribes, decodes,
-//! paints and plays, and the view places the pieces and steers them. The
-//! devices to pick from are methods (`camera.devices`,
-//! `microphone.devices`), their types in [`crate::methods`].
+//! the host tells back ([`MediaState`]). No picture or sound crosses: the
+//! host captures, encodes, publishes, subscribes, decodes, paints and
+//! plays, and the view places the pieces and steers them. The devices to
+//! pick from are methods (`camera.devices`, `microphone.devices`), their
+//! types in [`crate::methods`].
 use serde::{Deserialize, Serialize};
+
+pub const TAKES: &str = "mic/Take";
 
 /// One thing the view asks of its microphone piece, applied once by the
 /// host when the node's `revision` moves.
@@ -18,8 +20,14 @@ pub enum MicCommand {
     /// hears themselves after they stop talking, with no feedback through
     /// the speakers. A recording or playback under way is replaced.
     Record { seconds: u8 },
-    /// Ends a recording or its playback.
+    /// Ends a recording or its playback, and throws a take away.
     Stop,
+    /// Records for the view to keep, until [`MicCommand::Keep`]: the host writes the sound into a
+    /// file of its own and tells how loud it is as it goes ([`crate::Event::Level`]). A recording,
+    /// its playback or a take under way is replaced.
+    Take,
+    /// Ends a take and hands it over ([`MediaState::taken`]).
+    Keep,
 }
 
 /// Where a camera or microphone piece's device is, or a remote piece's
@@ -52,7 +60,7 @@ pub enum MediaStatus {
     Failed,
 }
 
-/// A microphone piece's recording, as [`MicCommand::Record`] runs it.
+/// A microphone piece's recording, as [`MicCommand::Record`] or [`MicCommand::Take`] runs it.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Playback {
     #[default]
@@ -62,7 +70,9 @@ pub enum Playback {
 }
 
 /// A piece's device as the host holds it, sent as
-/// [`crate::Event::Media`] whenever any of it changes.
+/// [`crate::Event::Media`] whenever any of it changes. `at_ms` is how far
+/// a [`crate::Node::Sound`] has played, told as it begins, at each second
+/// of it, as it is held still and once it is over.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MediaState {
     pub status: MediaStatus,
@@ -75,10 +85,6 @@ pub struct MediaState {
     /// [`MediaStatus::Denied`] how to allow the device on this platform;
     /// else empty: one line, at most 200 bytes.
     pub detail: String,
-    /// A microphone's, or a remote voice's ([`crate::RemoteMedia::Audio`]):
-    /// the person is speaking (the level held over the host's threshold,
-    /// with the host's hysteresis), else `false`. The level itself never
-    /// crosses.
     pub speaking: bool,
     /// On [`MediaStatus::Denied`]: whether the host shows the system's page
     /// that allows the device, where a view can send the person with
@@ -110,6 +116,20 @@ pub struct MediaState {
     /// records or monitors again. `status` and `detail` say nothing of the speaker.
     #[serde(default)]
     pub speaker_problem: String,
+    #[serde(default)]
+    pub taken: Option<Taken>,
+    #[serde(default)]
+    pub at_ms: u64,
+}
+
+/// A sound a microphone piece kept: an Ogg Opus file the view holds as it holds one the person
+/// picked, and how long it plays. It is told until the piece records again, `None` while a take
+/// goes on and after one that heard nothing. A device that goes away or fails keeps the take it
+/// was making, as [`MicCommand::Keep`] would.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Taken {
+    pub file: crate::methods::Picked,
+    pub ms: u64,
 }
 
 /// Where a piece's live track stands, as the node has it.
@@ -140,8 +160,8 @@ pub enum TrackState {
     Ended { code: String },
 }
 
-/// The file a [`crate::Node::Video`] plays: its name, its blobs in order, and how many bytes each
-/// holds.
+/// The file a [`crate::Node::Video`] or a [`crate::Node::Sound`] plays: its name, its blobs in
+/// order, and how many bytes each holds.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct VideoFile {
     pub name: String,

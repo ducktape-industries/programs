@@ -1,9 +1,10 @@
 # activity
 
 the hook the kernel tells of every frame a block carries
-([roles.md](../../../docs/roles.md), "Hooks"): it keeps each frame (its place, time,
-signer, target and whether it applied) newest first network-wide (`Frames`), by the key
-that signed it (`Signed`) and by the account it acted as (`Acted`), and counts each
-account's frames by program (`Used`). It takes no op. explorer-view's transaction lists
-and both views' lists of what an account did are its frames: a row is the program,
-whether it applied, its place and its age, and no transaction is read to draw it
+([roles.md](../../../docs/roles.md), "Hooks"): it keeps each frame an account acted in (its
+place, time, signer, target and whether it applied) newest first by that account (`Acted`), and
+counts the account's frames by program (`Used`) and by the hour of each UTC day (`Days`), so a
+reader adds a day up by its own midnights. Every frame, and every frame by signing key, is the
+node's to list (`/v1/blocks`, `/v1/activity`), and `Frames` says so. Its ops move counts along with a
+rename (`Migrate`, `Index`) and count the days of the frames kept before `Days` was
+(`CountDays`). explorer-view's lists of what an account did and its grid of days are its rows

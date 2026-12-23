@@ -121,6 +121,45 @@
       }
     ],
     [
+      "Newest",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "by",
+                "u64"
+              ],
+              [
+                "n",
+                "u64"
+              ],
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "address",
+                "String"
+              ],
+              [
+                "kind",
+                "String"
+              ],
+              [
+                "text",
+                "String"
+              ],
+              [
+                "event",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op",
       {
         "enum": {
@@ -192,6 +231,19 @@
       }
     ],
     [
+      "Open<Newest>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Option<Vec<u8>>",
       {
         "enum": {
@@ -244,6 +296,29 @@
               [
                 "limit",
                 "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<Open<Newest>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Open<Newest>>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
               ]
             ]
           }
@@ -311,8 +386,28 @@
               1,
               "Undelivered",
               "Query__Undelivered"
+            ],
+            [
+              2,
+              "Newest",
+              "Query__Newest"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Query__Newest",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -369,8 +464,25 @@
               1,
               "Undelivered",
               "Reply__Undelivered"
+            ],
+            [
+              2,
+              "Newest",
+              "Reply__Newest"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Reply__Newest",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<Open<Newest>>"
+            ]
+          }
         }
       }
     ],
@@ -482,6 +594,14 @@
               [
                 "undelivered/",
                 "Undelivered"
+              ],
+              [
+                "newest/",
+                "Newest"
+              ],
+              [
+                "newest-of/",
+                "u64"
               ]
             ]
           }
@@ -504,6 +624,19 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Vec<Open<Newest>>",
+      {
+        "sequence": {
+          "elements": "Open<Newest>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
         }
       }
     ],

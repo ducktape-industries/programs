@@ -459,7 +459,7 @@ fn work_held_by_several_accounts_waits_on_a_person_when_one_of_them_is() {
         agents: Vec::new(),
         names: Default::default(),
         people: [EDDY].into(),
-        avatars: Default::default(),
+        accounts: Vec::new(),
         rooms: Default::default(),
         now: NOW,
         model_ready: true,

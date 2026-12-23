@@ -93,7 +93,7 @@ impl View for Chat {
         })
         .detach();
         self.seat_inbox(window, cx);
-        self.faces.pictures = Some(cx.new(|_| view::pictures::Pictures::default()));
+        self.faces = view::faces::Faces::new(cx);
         self.seed_names(cx);
         self.begin_reads(cx);
         if let Some(room) = &self.room {

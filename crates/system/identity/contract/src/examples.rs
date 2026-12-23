@@ -73,6 +73,37 @@ pub(crate) fn add_key_invited() -> Op {
     }
 }
 
+pub(crate) fn ask_to_join() -> Op {
+    Op::AskToJoin {
+        scheme: Scheme::Ed25519,
+        hello: vec![0; 33],
+    }
+}
+
+pub(crate) fn stop_asking() -> Op {
+    Op::StopAsking { request: 7 }
+}
+
+pub(crate) fn answer_asking() -> Op {
+    Op::AnswerAsking {
+        request: 7,
+        hello: vec![0; 33],
+        sealed: vec![0; 132],
+    }
+}
+
+pub(crate) fn asking() -> Query {
+    Query::Asking { place: 7 }
+}
+
+pub(crate) fn asking_answers() -> Query {
+    Query::AskingAnswers {
+        request: 7,
+        from: 0,
+        limit: 20,
+    }
+}
+
 pub(crate) fn invite_of() -> Query {
     Query::Invite { key: key() }
 }

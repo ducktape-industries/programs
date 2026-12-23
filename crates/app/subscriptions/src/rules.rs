@@ -1,15 +1,16 @@
-//! What each op checks and writes: a subscription kept per address and program, an announcement at
-//! addresses of the announcer's own numbered and handed once to each program subscribed to one of
-//! them, above them or to a related address, and each subscriber's refusal kept as undelivered.
+//! What each op checks and writes: an announcement numbered and handed once to each program
+//! subscribed at or above one of its addresses or to a related one, a refusal kept as undelivered,
+//! and the newest activity each account caused.
 use std::collections::{BTreeMap, BTreeSet};
 
+use ::program::abi::open::Open;
 use ::program::{
     Error, ExecCtx, MessageId, Outcome, ProgramId, QueryCtx, Reply as Wanted, invalid, unauthorized,
 };
 
-use crate::state::{HANDING, LAST, SUBSCRIBED, UNDELIVERED};
+use crate::state::{HANDING, LAST, NEWEST, NEWEST_OF, SUBSCRIBED, UNDELIVERED};
 use crate::{
-    Announced, Announcement, PageRequest, PageResponse, Seeded, Undelivered, canonical,
+    Announced, Announcement, Newest, PageRequest, PageResponse, Seeded, Undelivered, canonical,
     canonical_in, lineage, program_of, renames,
 };
 
@@ -96,6 +97,33 @@ fn hearing(ctx: &QueryCtx, activity: &Announcement) -> Result<BTreeMap<ProgramId
     Ok(hearing)
 }
 
+fn newest_first(n: u64) -> u64 {
+    u64::MAX - n
+}
+
+fn keep_newest(ctx: &ExecCtx, activity: &Announcement) -> Result<(), Error> {
+    let caused = activity.by.zip(activity.addresses.first());
+    let Some((by, address)) = caused else {
+        return Ok(());
+    };
+    if let Some(last) = NEWEST_OF.get(ctx, &by)? {
+        NEWEST.remove(ctx, &newest_first(last));
+    }
+    NEWEST_OF.put(ctx, &by, &activity.n);
+    let newest = Newest {
+        by,
+        n: activity.n,
+        height: activity.height,
+        address: address.clone(),
+        kind: activity.kind.clone(),
+        text: activity.text.clone(),
+        event: activity.event.clone(),
+    };
+    NEWEST.put(ctx, &newest_first(activity.n), &newest);
+    LAST.put(ctx, &activity.n);
+    Ok(())
+}
+
 pub(crate) fn announce(ctx: &ExecCtx, announced: Announced) -> Result<(), Error> {
     if announced.addresses.is_empty() {
         return Err(invalid(
@@ -120,6 +148,7 @@ pub(crate) fn announce(ctx: &ExecCtx, announced: Announced) -> Result<(), Error>
         related,
         event: announced.event,
     };
+    keep_newest(ctx, &activity)?;
     let hearing = hearing(ctx, &activity)?;
     if hearing.is_empty() {
         ctx.set_return_data(abi::encode(&None::<u64>));
@@ -167,4 +196,12 @@ pub(crate) fn undelivered(
 ) -> Result<PageResponse<Undelivered>, Error> {
     let listed = UNDELIVERED.range_of(ctx, subscriber, page)?;
     Ok(listed.map(|(_, refused)| refused))
+}
+
+pub(crate) fn newest(
+    ctx: &QueryCtx,
+    page: &PageRequest,
+) -> Result<PageResponse<Open<Newest>>, Error> {
+    let kept = NEWEST.range(ctx, page)?;
+    Ok(kept.map(|(_, newest)| Open::of(&newest)))
 }

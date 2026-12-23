@@ -16,7 +16,7 @@ pub(crate) fn foot(
     theme: &Theme,
     ladder: &Ladder,
 ) -> Option<AnyElement> {
-    let works = chat.unfinished(root);
+    let works = chat.unfinished(root, cx);
     let count = works.len();
     if count == 0 {
         return None;

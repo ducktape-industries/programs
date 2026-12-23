@@ -316,6 +316,12 @@ pub enum Event {
     Locale {
         tags: Vec<String>,
     },
+    /// How loud the take of a [`Node::Microphone`] was, 0 to 1 (-60 to 0 dBFS), the loudest since the one told before, and how long the take is by now, in milliseconds, to the node's `on_level`: ten times a second at most, so a level may stand for longer than a tenth, and only while a take goes on.
+    Level {
+        handler: u32,
+        level: f32,
+        at_ms: u64,
+    },
     // An event this build cannot read, from a host of a later build: its
     // kind, or a value in it, is a variant this build does not know
     // (`codec.rs`, "Appends"). The view drops it; it never crosses.
@@ -401,6 +407,7 @@ impl Event {
             Self::FrameStopped { .. } => crate::FRAME_STOPPED_LEVEL,
             Self::PressCancel { .. } => crate::PRESS_CANCEL_LEVEL,
             Self::Locale { .. } => crate::LOCALE_LEVEL,
+            Self::Level { .. } => crate::SOUND_LEVEL,
             Self::Unknown { .. } => u32::MAX,
         }
     }

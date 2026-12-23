@@ -3,6 +3,7 @@
 use harness_contract::{ActivityState, Asking, BoundConversation, WaitFor};
 use store::standings::{On, Stage, Standing, Tone};
 use view::design::Ladder;
+use view::faces::Wearer;
 use view::prelude::*;
 use view::{Div, ElementId, Stateful};
 
@@ -221,16 +222,16 @@ fn joined(spans: &[Span]) -> String {
 }
 
 /// What stands before a line's words.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 enum Lead {
-    /// The face of the agent of this name.
-    Face(String),
+    /// The face of the agent at work.
+    Face(Wearer),
     /// A dot in this tone.
     Dot(design::Tone),
 }
 
 /// One standing as a line: its face or dot, its words and how long ago it moved.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Line {
     lead: Lead,
     spans: Vec<Span>,
@@ -238,12 +239,18 @@ pub struct Line {
 }
 
 impl Line {
-    pub fn of(stood: &Stood, names: &mut Names, now: Option<u64>) -> Line {
+    /// `face` answers the face of the agent at work, as the view that draws the line knows it.
+    pub fn of(
+        stood: &Stood,
+        names: &mut Names,
+        face: impl FnOnce(u64) -> Wearer,
+        now: Option<u64>,
+    ) -> Line {
         let (lead, spans) = match &stood.stands {
             Stands::Working { agent, doing } => {
                 let name = (names.account)(*agent);
                 let said = Span::Agent(format!("{name} · {doing}"));
-                (Lead::Face(name), vec![said])
+                (Lead::Face(face(*agent)), vec![said])
             }
             Stands::Held(hold) => {
                 let mut spans = vec![Span::Strong("Waiting on".into())];
@@ -272,6 +279,24 @@ impl Line {
     pub fn words(&self) -> String {
         joined(&self.spans)
     }
+
+    pub fn stands_as(&self, other: &Line) -> bool {
+        match (&self.lead, &other.lead) {
+            (Lead::Face(_), Lead::Face(_)) => true,
+            (Lead::Dot(tone), Lead::Dot(others)) => {
+                let same_word = self.spans.first() == other.spans.first();
+                tone == others && same_word
+            }
+            _ => false,
+        }
+    }
+
+    pub fn tone(&self, theme: &Theme) -> Hsla {
+        match self.lead {
+            Lead::Face(_) => theme.agent,
+            Lead::Dot(tone) => tone.colour(theme),
+        }
+    }
 }
 
 fn dot(tone: Tone) -> design::Tone {
@@ -291,13 +316,33 @@ pub fn line(
     theme: &Theme,
     ladder: &Ladder,
 ) -> Stateful<Div> {
+    let at_work = matches!(line.lead, Lead::Face(_));
+    drawn(id, line, title, at_work, theme, ladder)
+}
+
+pub fn line_at_rest(
+    id: impl Into<ElementId>,
+    line: &Line,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Stateful<Div> {
+    drawn(id, line, None, false, theme, ladder)
+}
+
+fn drawn(
+    id: impl Into<ElementId>,
+    line: &Line,
+    title: Option<&str>,
+    moves: bool,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Stateful<Div> {
     let lead = match &line.lead {
-        Lead::Face(name) => {
-            design::agent_avatar(name, None, ladder.avatar_inline, theme).into_any_element()
+        Lead::Face(agent) => {
+            design::face(agent.clone(), ladder.avatar_inline, theme).into_any_element()
         }
         Lead::Dot(tone) => design::dot(*tone, theme).into_any_element(),
     };
-    let at_work = matches!(line.lead, Lead::Face(_));
     let words = line.spans.iter().map(|span| {
         let ink = match span {
             Span::Strong(_) => theme.foreground,
@@ -316,7 +361,7 @@ pub fn line(
         .items_center()
         .gap(design::space::XS)
         .children(words)
-        .children(at_work.then(|| design::dots_toned("at-work", "Working", theme.agent)));
+        .children(moves.then(|| design::dots_toned("at-work", "Working", theme.agent)));
     let title = div()
         .flex_1()
         .min_w_0()

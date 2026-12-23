@@ -5,7 +5,6 @@ mod ui;
 mod words;
 
 use std::collections::BTreeMap;
-use std::rc::Rc;
 
 use chat_contract::Principal;
 use conversations_contract::SavedMessage;
@@ -17,7 +16,7 @@ use crate::ChannelInfo;
 
 pub(crate) const PAGE: u64 = 200;
 
-pub(crate) use crate::Faces;
+pub(crate) use view::faces::Faces;
 
 #[derive(Default, Serialize, Deserialize)]
 pub struct Inbox {
@@ -189,8 +188,7 @@ impl Inbox {
         if let Some(names) = names.filter(|_| names_moved) {
             self.names = Loadable::Ready(names.clone());
         }
-        let faces_moved = !Rc::ptr_eq(&self.faces.avatars, &faces.avatars)
-            || self.faces.pictures.is_none() != faces.pictures.is_none();
+        let faces_moved = !self.faces.same_as(&faces);
         self.faces = faces;
         if names_moved || rooms_moved || faces_moved {
             cx.notify();

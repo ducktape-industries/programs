@@ -1,5 +1,5 @@
-// Reader keys: a key that reads as its account and signs nothing, added and removed by the account
-// or its manager, and dropped with the account's revocation.
+// Reader keys: a key that reads as its account and signs nothing for it, added and removed by the
+// account or its manager, dropped with the account's revocation, and never against the key's own word.
 
 use super::*;
 use crate::ReaderKey;
@@ -40,7 +40,7 @@ fn of_key(store: &MockHost, key: &[u8]) -> Result<Reply, ::program::Error> {
 }
 
 #[test]
-fn a_reader_key_reads_as_its_account_and_every_frame_it_signs_is_refused() {
+fn a_reader_key_reads_as_its_account_and_signs_as_a_key_on_no_account() {
     let store = memory();
     let alice = create(&store, ALICE, "Alice");
     run(&store, &signed(&store, ALICE), add_reader(alice, READER)).unwrap();
@@ -48,16 +48,8 @@ fn a_reader_key_reads_as_its_account_and_every_frame_it_signs_is_refused() {
     assert_eq!(reads_as(&store, READER).unwrap(), Some(alice));
     assert_eq!(reads_as(&store, ALICE).unwrap(), Some(alice));
     assert_eq!(reads_as(&store, BOB).unwrap(), None);
-    let signing = of_key(&store, READER).unwrap_err();
-    assert_eq!(
-        signing.code,
-        code::UNAUTHORIZED,
-        "the kernel refuses a frame whose key identity refuses"
-    );
-    assert_eq!(
-        signed_at(&store, READER, 100).unwrap_err().code,
-        code::UNAUTHORIZED
-    );
+    assert_eq!(of_key(&store, READER).unwrap(), Reply::Number(None));
+    assert_eq!(signed(&store, READER).sender, None);
     assert_eq!(reader_keys(&store, alice), vec![READER.to_vec()]);
     assert!(
         keys_of(&get(&store, alice)).iter().all(|key| key != READER),
@@ -105,18 +97,15 @@ fn only_the_account_or_its_manager_adds_one_and_no_key_is_two_accounts() {
     run(&store, &signed(&store, ALICE), add_reader(alice, READER)).unwrap();
     let again = refused(&store, &signed(&store, BOB), add_reader(bob, READER));
     assert_eq!(again.code, code::ALREADY_EXISTS);
-    let signing = signed_at(&store, READER, 100).unwrap_err();
-    assert_eq!(
-        signing.code,
-        code::UNAUTHORIZED,
-        "a reader key signs nothing"
-    );
 
     let agent = create_agent(&store, ALICE, "Scout");
     run(&store, &signed(&store, ALICE), add_reader(agent, BOT)).unwrap();
     assert_eq!(reads_as(&store, BOT).unwrap(), Some(agent));
-    let as_a_signing_key = refused(&store, &signed(&store, ALICE), agent_key(agent, BOT, 0));
-    assert_eq!(as_a_signing_key.code, code::ALREADY_EXISTS);
+    add_agent_key(&store, ALICE, agent, BOT).unwrap();
+    assert!(
+        reader_keys(&store, agent).is_empty(),
+        "a key the account signs with is still its reader key"
+    );
     let by_a_stranger = refused(&store, &signed(&store, BOB), add_reader(agent, SPARE));
     assert_eq!(by_a_stranger.code, code::UNAUTHORIZED);
 
@@ -127,6 +116,24 @@ fn only_the_account_or_its_manager_adds_one_and_no_key_is_two_accounts() {
         add_reader(system, SPARE),
     );
     assert_eq!(of_a_system_account.code, code::WRONG_STATE);
+}
+
+#[test]
+fn what_an_account_says_of_a_key_takes_nothing_from_it() {
+    let store = memory();
+    create(&store, BOB, "Bob");
+    let agent = create_agent(&store, BOB, "Scout");
+    run(&store, &signed(&store, BOB), add_reader(agent, SPARE)).unwrap();
+    run(&store, &signed(&store, BOB), Op::Suspend { account: agent }).unwrap();
+    assert_eq!(
+        reads_as(&store, SPARE).unwrap(),
+        None,
+        "the key's own questions were refused with the account that named it"
+    );
+
+    let carol = create(&store, SPARE, "Carol");
+    assert_eq!(reads_as(&store, SPARE).unwrap(), Some(carol));
+    assert!(reader_keys(&store, agent).is_empty());
 }
 
 #[test]

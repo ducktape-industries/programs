@@ -5,7 +5,6 @@ use view::design::{Ladder, badge, button};
 use view::prelude::*;
 use view::{Div, Stateful};
 
-use super::face;
 use crate::inbox::Inbox;
 use crate::inbox::saved::{RowMenu, SAVED_LIST, SAVED_MENU, Shown};
 use crate::inbox::words;
@@ -117,7 +116,7 @@ fn saved_row(
     let names = desk.names.ready();
     let author = desk.names_heard().member(&message.author);
     let agent = names.is_some_and(|names| crate::inbox::agent(names, &message.author));
-    let picture = (message.author.account()).and_then(|account| desk.faces.of(account, cx));
+    let face = design::face(desk.faces.by(&message.author, cx), ladder.avatar, theme);
     let pointed = room.clone();
     let menu = cx.listener(move |desk, event: &MouseDownEvent, window, cx| {
         desk.open_saved_menu(pointed.clone(), seq, event.position, window, cx)
@@ -214,13 +213,7 @@ fn saved_row(
         .aria_label(words::saved_label(&author, &desk.room_name(&room)))
         .aria_selected(active)
         .on_mouse_down(MouseButton::Right, menu)
-        .child(design::lead(face(
-            &author,
-            agent,
-            picture,
-            ladder.avatar,
-            theme,
-        )))
+        .child(design::lead(face))
         .child(
             div()
                 .flex_1()

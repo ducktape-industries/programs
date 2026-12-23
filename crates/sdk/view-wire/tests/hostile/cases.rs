@@ -1,11 +1,12 @@
 use super::*;
 
-const FIELD_REFUSALS: [&str; 5] = [
+const FIELD_REFUSALS: [&str; 6] = [
     "field text is longer than a u32 offset reaches",
     "field cursor is off its text",
     "field token is off its text",
     "field token id is empty",
     "field claims a key the engine owns",
+    "a field draws one child for each token id it names",
 ];
 
 const SHAPE_REFUSALS: [&str; 7] = [

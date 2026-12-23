@@ -2,7 +2,6 @@
 //! read and written, and the answer framed as halo's door reads it (a u32 little-endian length, the
 //! borsh HttpAnswer, then the body).
 use abi::role::halo::{HttpAnswer, HttpAsked, LANE as LANE_TARGET, LaneAsk, StreamId};
-use connect::LANE;
 use program::{Ctx, Error};
 use serde_json::Value;
 
@@ -36,15 +35,33 @@ impl Asked {
             .and_then(|(_, value)| String::from_utf8(value.clone()).ok())
     }
 
-    pub(crate) fn base(&self) -> String {
+    pub(crate) fn origin(&self) -> String {
         let host = self
             .header("x-forwarded-host")
             .or_else(|| self.header("host"))
             .unwrap_or_default();
         let scheme = self
             .header("x-forwarded-proto")
-            .unwrap_or_else(|| "https".to_owned());
-        format!("{scheme}://{host}/v1/lane/{LANE}/http")
+            .unwrap_or_else(|| "http".to_owned());
+        format!("{scheme}://{host}")
+    }
+
+    pub(crate) fn base(&self) -> String {
+        connect::issuer(&self.origin())
+    }
+
+    pub(crate) fn languages(&self) -> Vec<String> {
+        let header = self.header("accept-language").unwrap_or_default();
+        let mut wanted: Vec<(f32, String)> = header
+            .split(',')
+            .filter_map(|one| {
+                let (tag, weight) = one.split_once(";q=").unwrap_or((one, "1"));
+                let weight = weight.trim().parse().ok()?;
+                Some((weight, tag.trim().to_owned()))
+            })
+            .collect();
+        wanted.sort_by(|(one, _), (other, _)| other.total_cmp(one));
+        wanted.into_iter().map(|(_, tag)| tag).collect()
     }
 
     pub(crate) fn form(&self) -> Vec<(String, String)> {

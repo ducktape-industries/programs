@@ -12,6 +12,7 @@ mod health;
 mod network;
 mod phone;
 mod processing;
+mod pulse;
 mod rows;
 mod screens;
 mod sections;
@@ -224,6 +225,19 @@ fn ready() -> (TestAppContext, StreamSender<ChainHeads>) {
     (cx, heads)
 }
 
+fn reads_aloud(node: &view::wire::Node, figure: &str) -> bool {
+    let label = match node {
+        view::wire::Node::Container(container) => container.interactivity.as_ref(),
+        _ => None,
+    };
+    let label = label.and_then(|of| of.aria.label.as_deref());
+    label == Some(figure)
+        || node
+            .children()
+            .iter()
+            .any(|child| reads_aloud(child, figure))
+}
+
 fn texts_of(cx: &TestAppContext, key: &str) -> Vec<String> {
     let node = cx.find(key).unwrap_or_else(|| panic!("no {key}"));
     let mut texts = Vec::new();
@@ -288,7 +302,6 @@ fn the_network_pane_reads_height_block_time_throughput_and_validators() {
         "Workshop",
         "Connected",
         "Height",
-        "4,200",
         "Epoch 42 · next in 99 blocks",
         "Block time",
         "1.0 s",
@@ -302,6 +315,7 @@ fn the_network_pane_reads_height_block_time_throughput_and_validators() {
     ] {
         assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
     }
+    assert!(reads_aloud(cx.root(), "4,200"));
 }
 
 #[test]

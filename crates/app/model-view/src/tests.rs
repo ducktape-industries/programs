@@ -8,7 +8,7 @@ use model::login::{Answer, Drawn, Request, sealed};
 use model::sign_in::Offered;
 use model::{Account, AccountStatus, Kind, Observation, Observations, OriginOfReading, State};
 use view::methods::{
-    CallLane, ChainStorage, HostRandom, KeySign, LinkCatch, StoreSecretGet, StoreSecretSet,
+    CallLane, ChainDoor, HostRandom, KeySign, LinkCatch, StoreSecretGet, StoreSecretSet,
 };
 use view::testing::TestAppContext;
 
@@ -227,12 +227,7 @@ fn seated(accounts: Vec<AccountStatus>) -> (TestAppContext, Sent) {
             other => panic!("unexpected identity query: {other:?}"),
         })
     });
-    cx.host().handle::<ChainStorage>(|_| {
-        Err(view::host::Error::new(
-            view::methods::refusal::UNKNOWN_REQUEST,
-            "This node does not report storage observations.",
-        ))
-    });
+    cx.host().handle::<ChainDoor>(|_| Ok(None));
     cx.open::<Models>();
     cx.host().stream::<HostSession>().send(Session {
         account: Some(EDDY),

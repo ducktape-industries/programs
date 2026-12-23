@@ -2,6 +2,7 @@
 //! validator and `programs`, each answered as the program would. The modules split the tests by
 //! what they cover.
 mod access;
+mod days;
 mod describe;
 mod detail;
 mod faces;
@@ -319,6 +320,18 @@ fn page_of(
     }
 }
 
+fn days_of(times: impl Iterator<Item = u64>) -> Vec<abi::open::Open<activity::Day>> {
+    let mut days = std::collections::BTreeMap::new();
+    for time in times {
+        let hour = time / 3_600_000;
+        let hours: &mut [u32; 24] = days.entry(hour / 24).or_default();
+        hours[(hour % 24) as usize] += 1;
+    }
+    let days = days.into_iter().rev();
+    days.map(|(day, hours)| activity::Day { day, hours }.into())
+        .collect()
+}
+
 pub(crate) fn index(cx: &TestAppContext, chain: impl Fn() -> Vec<Block> + 'static) {
     cx.host().handle::<Query<Activity>>(move |query| {
         let frames = chain().into_iter().rev().flat_map(|block| {
@@ -368,6 +381,13 @@ pub(crate) fn index(cx: &TestAppContext, chain: impl Fn() -> Vec<Block> + 'stati
                 }
                 used.sort_by(|a, b| (a.account, &a.program).cmp(&(b.account, &b.program)));
                 activity::Reply::Used(whole(used))
+            }
+            activity::Query::Days { account, page } => {
+                let acted = frames.filter(|(holder, _)| *holder == Some(account));
+                let days = days_of(acted.map(|(_, frame)| frame.time));
+                activity::Reply::Days(whole(
+                    days.into_iter().take(page.limit() as usize).collect(),
+                ))
             }
             other => panic!("unexpected activity query: {other:?}"),
         })

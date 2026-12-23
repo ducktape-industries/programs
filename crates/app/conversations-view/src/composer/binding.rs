@@ -5,6 +5,7 @@
 use super::draft::{Draft, MentionChoice, matching_choices};
 use crate::words;
 use conversations_contract::message::Attachment;
+use std::collections::BTreeMap;
 use std::rc::Rc;
 use view::design::Ladder;
 use view::pictures::Picture;
@@ -31,6 +32,17 @@ pub enum Outcome {
     /// Nothing the composer draws moved: the host already shows the text it changed.
     Unchanged,
     Action(String),
+}
+
+/// What the conversation draws for its composer: a voice's chips by file, the strip one is said
+/// into, the tools beside its own and the mentions drawn in the text.
+#[derive(Default)]
+pub struct Pieces {
+    pub shows: view::file_preview::Shows,
+    pub chips: BTreeMap<u64, AnyElement>,
+    pub strip: Option<AnyElement>,
+    pub tools: Vec<AnyElement>,
+    pub tokens: Vec<(String, AnyElement)>,
 }
 
 pub type Handle<V> = Rc<dyn Fn(&mut V, Event, &mut Window, &mut Context<V>)>;
@@ -292,6 +304,10 @@ pub(crate) fn editor<V: 'static>(
     area.w_full().whitespace_normal()
 }
 
+pub(crate) fn with_tokens(area: Textarea, tokens: Vec<(String, AnyElement)>) -> Textarea {
+    (tokens.into_iter()).fold(area, |area, (id, drawn)| area.token(id, drawn))
+}
+
 pub(crate) use mention_view::popup as mention_popup;
 
 fn mention_menu<V: 'static>(
@@ -343,7 +359,7 @@ pub fn view<V: 'static, F: Fn(&mut V, Event, &mut Window, &mut Context<V>) + 'st
     offers_channel: bool,
     choices: &[MentionChoice],
     pictures: &dyn Fn(&Attachment) -> Option<Picture>,
-    shows: view::file_preview::Shows,
+    pieces: Pieces,
     cx: &mut Context<V>,
     handle: F,
 ) -> impl IntoElement + use<V, F> {
@@ -352,11 +368,12 @@ pub fn view<V: 'static, F: Fn(&mut V, Event, &mut Window, &mut Context<V>) + 'st
     let line_filling_a_control = rems(design::size::CONTROL.0 - design::space::XXS.0 * 2.);
     let editor = editor(
         draft, &editor_id, label, hint, editable, choices, false, &handle, cx,
-    )
-    .min_h(design::size::CONTROL)
-    .py(design::space::XXS)
-    .text_size(design::text::BODY)
-    .line_height(line_filling_a_control);
+    );
+    let editor = with_tokens(editor, pieces.tokens)
+        .min_h(design::size::CONTROL)
+        .py(design::space::XXS)
+        .text_size(design::text::BODY)
+        .line_height(line_filling_a_control);
     let mut rows: Vec<AnyElement> = Vec::new();
     rows.extend(quote_preview(draft, key, &handle, cx));
 
@@ -371,7 +388,8 @@ pub fn view<V: 'static, F: Fn(&mut V, Event, &mut Window, &mut Context<V>) + 'st
         cx,
         &design::POINTER,
         pictures,
-        shows,
+        pieces.shows,
+        pieces.chips,
     );
     let field_row = rows.len();
 
@@ -440,6 +458,7 @@ pub fn view<V: 'static, F: Fn(&mut V, Event, &mut Window, &mut Context<V>) + 'st
         let control = tool_control(key, "attach", "paperclip", words::ATTACH, attach, theme);
         controls = controls.child(control);
     }
+    controls = controls.children(pieces.tools);
     let selects = !draft.field.selection().is_empty();
     let formats = (selects & draft.note.is_empty()).then(|| {
         let theme = cx.global::<Theme>();
@@ -483,7 +502,9 @@ pub fn view<V: 'static, F: Fn(&mut V, Event, &mut Window, &mut Context<V>) + 'st
     let editor = fitted(editor, |size, style| {
         style.max_h(crate::threads_open::composer_tallest(size.height))
     });
-    let within = text_and_files(key, editor, chips).flex_1().min_w_0();
+    let within = text_and_files(key, editor, pieces.strip, chips)
+        .flex_1()
+        .min_w_0();
     let field = div()
         .flex()
         .items_end()
@@ -582,6 +603,7 @@ pub(crate) fn field_box(
 pub(crate) fn text_and_files(
     key: &str,
     field: impl IntoElement<Element: Styled>,
+    strip: Option<AnyElement>,
     files: Option<Div>,
 ) -> Fitted<Stateful<Div>> {
     let column = div()
@@ -590,6 +612,7 @@ pub(crate) fn text_and_files(
         .flex_col()
         .overflow_y_scroll()
         .child(field.into_element().flex_none())
+        .children(strip)
         .children(files.map(|files| files.flex_none()));
     fitted(column, |size, style| {
         style.max_h(crate::threads_open::composer_tallest(size.height))
@@ -609,7 +632,7 @@ pub(crate) fn dropped<V: 'static>(
 }
 
 // A toolbar control that hands the view `tag`: the host's picker, armoring.
-fn tool_control(
+pub(crate) fn tool_control(
     key: &str,
     tag: &str,
     glyph: &str,
@@ -650,6 +673,7 @@ pub(crate) fn chips<V: 'static>(
     ladder: &Ladder,
     pictures: &dyn Fn(&Attachment) -> Option<Picture>,
     shows: view::file_preview::Shows,
+    mut drawn: BTreeMap<u64, AnyElement>,
 ) -> Option<Div> {
     let files: Vec<_> = draft.attachments.iter().filter(|file| !file.sent).collect();
     if files.is_empty() {
@@ -659,6 +683,9 @@ pub(crate) fn chips<V: 'static>(
     let editor_id = super::draft::editor_id(key);
     let presses = presses(editable, &editor_id, handle, cx);
     let chips = files.into_iter().map(|file| {
+        if let Some(chip) = drawn.remove(&file.id) {
+            return chip;
+        }
         let id = format!("{key}/file/{}", file.id);
         let (status, tone, waits) = match (file.failed(), file.progress()) {
             (Some(why), _) => (why.to_owned(), theme.danger, false),
@@ -733,7 +760,7 @@ pub(crate) fn chips<V: 'static>(
             .border_1()
             .border_color(edge)
             .bg(theme.surface);
-        match file.is_picture(shows) {
+        let chip = match file.is_picture(shows) {
             true => chip
                 .w(px(crate::ui::attachment::gallery::thumbnail().0))
                 .child(picture_cell(
@@ -745,7 +772,8 @@ pub(crate) fn chips<V: 'static>(
                 .child(row)
                 .children(share),
             false => chip.w(px(280.)).child(row).children(share),
-        }
+        };
+        chip.into_any_element()
     });
     Some(
         div()

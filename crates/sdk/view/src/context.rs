@@ -70,6 +70,7 @@ pub(crate) struct AppState {
     pub next_animation_frame: Cell<u64>,
     pub event_at: Cell<Option<std::time::Duration>>,
     pub key_from_inside: Cell<bool>,
+    pub by_hand: Cell<bool>,
 }
 impl App {
     pub(crate) fn styles(&self) -> crate::wire::Styles {
@@ -121,6 +122,7 @@ impl App {
                 next_animation_frame: Cell::new(0),
                 event_at: Cell::new(None),
                 key_from_inside: Cell::new(false),
+                by_hand: Cell::new(false),
             }),
         }
     }
@@ -147,6 +149,9 @@ impl App {
     }
     pub(crate) fn window(&self) -> Window {
         Window::new(self.inner.clone())
+    }
+    pub(crate) fn by_hand(&self) -> bool {
+        self.inner.by_hand.get()
     }
     pub(crate) fn settle(&mut self) -> bool {
         loop {

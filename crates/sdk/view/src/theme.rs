@@ -34,6 +34,7 @@ pub struct Theme {
     pub agent_soft: Hsla,
     pub hover: Hsla,
     pub strong: FontWeight,
+    pub tiles: [[Hsla; 2]; crate::Tint::ALL.len()],
 }
 impl Global for Theme {}
 impl Theme {
@@ -85,7 +86,12 @@ impl Theme {
             agent_soft: color(palette.agent_soft),
             hover: color(palette.surface_raised),
             strong: FontWeight(strong as f32),
+            tiles: crate::Tint::ALL
+                .map(|tint| design::tile(tint.as_str(), dark, palette).map(color)),
         }
+    }
+    pub fn tile(&self, tint: crate::Tint) -> [Hsla; 2] {
+        self.tiles[tint as usize]
     }
 }
 impl Default for Theme {
@@ -102,6 +108,24 @@ mod tests {
     fn a_host_that_names_no_colours_gets_the_compiled_theme() {
         assert_eq!(Theme::from_host(true, &[], None), Theme::dark());
         assert_eq!(Theme::from_host(false, &[], None), Theme::light());
+    }
+
+    #[test]
+    fn a_tint_has_the_tile_the_design_crate_gives_its_name() {
+        let theme = Theme::dark();
+        for tint in crate::Tint::ALL {
+            let [ground, ink] = design::tile(tint.as_str(), true, design::palette(true))
+                .map(|[r, g, b, a]| Hsla::from(Rgba { r, g, b, a }));
+            assert_eq!(theme.tile(tint), [ground, ink], "{tint:?}");
+        }
+        assert_eq!(
+            theme.tile(crate::Tint::Green),
+            [theme.success_soft, theme.success]
+        );
+        assert_eq!(
+            theme.tile(crate::Tint::None),
+            [theme.surface_raised, theme.foreground]
+        );
     }
 
     #[test]

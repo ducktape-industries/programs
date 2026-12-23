@@ -189,16 +189,12 @@ pub(crate) async fn picture(host: Host, path: String) -> Result<Option<Picture>,
     .await
 }
 
-pub(crate) async fn name(host: Host, account: u64) -> Result<Option<String>, Error> {
-    let profile = host
-        .query(identity_contract::ask::Profile { number: account })
-        .await?;
-    Ok(profile.map(|profile| profile.name))
-}
+type Listed = (
+    Vec<identity_contract::Account>,
+    conversations_contract::view::Names,
+);
 
-pub(crate) async fn names(
-    host: Host,
-) -> Result<(Names, conversations_contract::view::Names), Error> {
+pub(crate) async fn names(host: Host) -> Result<Listed, Error> {
     let accounts = host
         .query_all(|after| identity_contract::ask::List {
             page: identity_contract::PageRequest {
@@ -208,9 +204,9 @@ pub(crate) async fn names(
         })
         .await?;
     ::view::store::set(&host, KEPT_ROSTER, Some(&accounts));
-    let shown = shown(&accounts);
-    let roster = conversations_contract::view::named(accounts, |ask| host.query(ask)).await?;
-    Ok((shown, roster))
+    let named = conversations_contract::view::named(accounts.clone(), |ask| host.query(ask));
+    let roster = named.await?;
+    Ok((accounts, roster))
 }
 
 pub(crate) const KEPT_ROSTER: &str = "roster";
@@ -222,15 +218,10 @@ pub(crate) fn shown(accounts: &[identity_contract::Account]) -> Names {
         .collect()
 }
 
-pub(crate) async fn kept_names(
-    host: Host,
-) -> Result<Option<(Names, conversations_contract::view::Names)>, Error> {
+pub(crate) async fn kept_names(host: Host) -> Result<Option<Listed>, Error> {
     let kept = ::view::store::get::<Vec<identity_contract::Account>>(&host, KEPT_ROSTER).await?;
     Ok(kept.map(|accounts| {
-        let shown = shown(&accounts);
-        (
-            shown,
-            conversations_contract::view::Names::from_accounts(accounts),
-        )
+        let roster = conversations_contract::view::Names::from_accounts(accounts.clone());
+        (accounts, roster)
     }))
 }

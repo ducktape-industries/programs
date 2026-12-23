@@ -52,7 +52,7 @@ fn node_words(view: &Models, placed: &ModelNodes, node: &[u8]) -> (String, Optio
     let named = owner
         .and_then(|owner| view.names.get(&owner))
         .map(String::as_str);
-    let here = placed.here.as_deref() == Some(node);
+    let here = view.accounts.here() == Some(node);
     words::node(node, named, mine, here)
 }
 
@@ -644,16 +644,16 @@ fn node_choices(view: &Models, cx: &mut Context<Models>) -> Vec<design::PickerCh
         return Vec::new();
     };
     let chosen = draft.chosen_node();
-    let nodes = placed.nodes.iter().enumerate();
+    let nodes = draft.nodes().into_iter().enumerate();
     let choices = nodes.map(|(place, node)| {
-        let (title, note) = node_words(view, placed, node);
+        let (title, note) = node_words(view, placed, &node);
         let pick = cx.listener(move |view: &mut Models, _: &(), window, cx| {
             view.pick(Press::Node(place), window, cx);
         });
         let id = SharedString::from(format!("account-node-{place}"));
         let pressed = move |window: &mut Window, app: &mut App| pick(&(), window, app);
         let choice =
-            design::picker_choice(id, title, pressed).picked(chosen.as_ref() == Some(node));
+            design::picker_choice(id, title, pressed).picked(chosen.as_ref() == Some(&node));
         match note {
             Some(note) => choice.caption(note),
             None => choice,

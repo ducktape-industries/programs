@@ -1,13 +1,14 @@
 //! The root: the reader's agents, the rest of the network's, then the revoked in a closed fold,
 //! each a row with its state and what it is doing; then the create form. The first team's page.
 use view::design::{Ladder, Orientation};
+use view::faces::Wearer;
 use view::prelude::*;
 
 use super::parts::{badged, glyph, opening_row, scroller, section};
 use crate::read::{Card, Roster};
-use crate::ui::{Groups, REVOKED, agent_face, fold, groups, opened, state_badge, waiting};
+use crate::ui::{Groups, REVOKED, fold, groups, opened, state_badge, waiting};
 use crate::words::{agent_sentence_topic, last_moved, network};
-use crate::{Agents, Look, Picture, Screen, agent_state};
+use crate::{Agents, Look, Screen, agent_state};
 
 const PAGE: &str = "agents-page";
 
@@ -175,7 +176,7 @@ fn rows(view: &Agents, cx: &mut Context<Agents>, theme: &Theme, ladder: &Ladder)
             .children(mine.iter().map(|card| {
                 row(
                     card,
-                    view.picture(card.setup.agent, cx),
+                    view.faces.of(card.setup.agent, cx),
                     roster,
                     cx,
                     theme,
@@ -193,7 +194,7 @@ fn rows(view: &Agents, cx: &mut Context<Agents>, theme: &Theme, ladder: &Ladder)
             .children(others.iter().map(|card| {
                 row(
                     card,
-                    view.picture(card.setup.agent, cx),
+                    view.faces.of(card.setup.agent, cx),
                     roster,
                     cx,
                     theme,
@@ -219,7 +220,7 @@ fn rows(view: &Agents, cx: &mut Context<Agents>, theme: &Theme, ladder: &Ladder)
             list = list.children(revoked.iter().map(|card| {
                 row(
                     card,
-                    view.picture(card.setup.agent, cx),
+                    view.faces.of(card.setup.agent, cx),
                     roster,
                     cx,
                     theme,
@@ -242,7 +243,7 @@ fn rows(view: &Agents, cx: &mut Context<Agents>, theme: &Theme, ladder: &Ladder)
 
 fn row(
     card: &Card,
-    picture: Picture,
+    wearer: Wearer,
     roster: &Roster,
     cx: &mut Context<Agents>,
     theme: &Theme,
@@ -268,7 +269,7 @@ fn row(
     let moved = last_moved(card).map(|time| design::ago(roster.now, time));
     opening_row(
         crate::ui::agent_row_id(card),
-        agent_face(&card.name, picture, ladder.avatar, theme),
+        design::face(wearer, ladder.avatar, theme),
         words,
         moved,
         theme,

@@ -1,5 +1,5 @@
 //! The `connect` program: an outside agent product that speaks remote MCP and OAuth acts as an
-//! agent account its user approved once. The chain keeps clients, requests and token hashes
+//! agent account its user approved once. The chain keeps waiting requests and live token hashes
 //! (`rules.rs`); the node that places it serves the door (`halo-extension-connect`).
 mod program;
 mod retired;
@@ -9,9 +9,20 @@ mod state;
 mod tests;
 
 pub use connect_contract::*;
+use identity_contract::{Account, Control, Life};
 pub use program::Connect;
 
-pub const LANE: &str = "ducktape-industries/connect/mcp";
+pub fn runs_named(account: &Account, program: &str, name: &str) -> bool {
+    let runs = matches!(
+        &account.control,
+        Control::Program {
+            life: Life::Active { .. },
+            script: Some(script),
+            ..
+        } if script.calls == program
+    );
+    runs && account.card.name == name
+}
 
 pub fn host_of(url: &str) -> Option<&str> {
     let (_, rest) = url.split_once("://")?;
@@ -20,25 +31,42 @@ pub fn host_of(url: &str) -> Option<&str> {
     (!host.is_empty()).then_some(host)
 }
 
+pub fn redirects(registered: &[String], asked: &str) -> bool {
+    let anywhere = portless(asked);
+    registered.iter().any(|uri| {
+        let loopback = anywhere.is_some() && portless(uri) == anywhere;
+        uri == asked || loopback
+    })
+}
+
+const LOOPBACK: [&str; 3] = ["127.0.0.1", "[::1]", "localhost"];
+
+fn portless(uri: &str) -> Option<(&str, &str)> {
+    let rest = uri.strip_prefix("http://")?;
+    let (authority, path) = rest.split_at(rest.find(['/', '?', '#']).unwrap_or(rest.len()));
+    let host = LOOPBACK
+        .into_iter()
+        .find(|host| authority.starts_with(host))?;
+    let port = authority.strip_prefix(host)?;
+    let numbered = port
+        .strip_prefix(':')
+        .is_some_and(|port| port.bytes().all(|byte| byte.is_ascii_digit()));
+    (port.is_empty() || numbered).then_some((host, path))
+}
+
 pub fn describe(op: &Op) -> describe::Description {
     use describe::{Value, field};
     let (title, fields) = match op {
-        Op::RegisterClient {
-            name,
-            redirect_uris,
-        } => (
-            format!("Register the outside agent product {name}"),
-            vec![field(
-                "redirect URIs",
-                Value::count(redirect_uris.len() as u64),
-            )],
-        ),
         Op::Request(asking) => (
             "Ask to connect an outside agent product".to_owned(),
             vec![field("user", Value::Account(asking.user))],
         ),
         Op::Approve { id } => (
             format!("Approve connecting an outside agent (request {id})"),
+            vec![field("request", Value::count(*id))],
+        ),
+        Op::Decline { id } => (
+            format!("Decline connecting an outside agent (request {id})"),
             vec![field("request", Value::count(*id))],
         ),
         Op::Issue(issuing) => (

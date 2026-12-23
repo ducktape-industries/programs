@@ -36,11 +36,11 @@ pub(crate) fn check_mark(
         CheckState::Passed => Some(Step::Done),
         CheckState::Failed | CheckState::Errored | CheckState::Superseded { .. } => None,
     };
-    let was = forge.checks.row(format!("{commit}/{row}"), now, cx);
+    let moved = forge.checks.row(format!("{commit}/{row}"), now, cx);
+    let was = moved.and_then(|moved| moved.from);
     let key = id(format!("{row}-mark"));
     if let Some(now) = now {
-        return design::step(key, state.word(), now, was.flatten(), ladder, theme)
-            .into_any_element();
+        return design::step(key, state.word(), now, was, ladder, theme).into_any_element();
     }
     let (glyph, tone) = match state {
         CheckState::Superseded { .. } => ("circle", theme.faint),

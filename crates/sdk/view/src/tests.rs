@@ -729,6 +729,11 @@ fn the_manifest_bytes_are_what_the_view_trait_says() {
         const CREATES: &'static [&'static str] = &["Chat", "Page"];
         const TAKES: &'static [&'static str] = &["chat/room"];
         const DOORLESS: bool = true;
+        const PLACES: &'static [crate::Place] = &[crate::Place {
+            route: "desk",
+            icon: "icons/house.svg",
+            name: "Desk",
+        }];
         fn new(_: &mut Window, _: &mut Context<Self>) -> Self {
             App
         }
@@ -742,7 +747,7 @@ fn the_manifest_bytes_are_what_the_view_trait_says() {
     assert_eq!(
         std::str::from_utf8(&bytes).unwrap(),
         format!(
-            "ducktape.view.manifest\nApp\nWords\nclock,program,\n560\n{}\n\nicons/hammer.svg\norange\n1180\n\n13\nMonitor\ngrida,md,\n780\n3\n\nChat,Page,\nchat/room,\n\n1\n",
+            "ducktape.view.manifest\nApp\nWords\nclock,program,\n560\n{}\n\nicons/hammer.svg\norange\n1180\n\n13\nMonitor\ngrida,md,\n780\n3\n\nChat,Page,\nchat/room,\n\n1\ndesk icons/house.svg Desk,\n",
             wire::WIRE_LEVEL
         )
     );
@@ -829,6 +834,7 @@ const fn manifested(min_width: Rems, width: Option<Rems>) -> crate::Manifested {
         creates: &[],
         takes: &[],
         doorless: false,
+        places: &[],
     }
 }
 
@@ -850,6 +856,55 @@ fn a_view_lists_the_resource_types_it_takes_on_their_line() {
     );
     assert!(wire::manifest::creates(text).is_empty());
     assert!(wire::manifest::Manifest::parse(text).is_some());
+}
+
+const fn placing(places: &'static [crate::Place]) -> crate::Manifested {
+    let mut manifested = manifested(design::rem(300.), None);
+    manifested.places = places;
+    manifested
+}
+
+const DESK: crate::Manifested = placing(&[
+    crate::Place {
+        route: "desk",
+        icon: "icons/house.svg",
+        name: "Desk",
+    },
+    crate::Place {
+        route: "resources",
+        icon: "icons/layout-grid.svg",
+        name: "All resources",
+    },
+]);
+
+#[test]
+fn a_view_lists_its_places_on_their_line() {
+    let bytes = DESK.bytes::<{ DESK.encoded_len() }>();
+    let text = std::str::from_utf8(&bytes).unwrap();
+    let named: Vec<_> = (wire::manifest::places(text).into_iter())
+        .map(|place| (place.route, place.icon, place.name))
+        .collect();
+    let place = |route: &str, icon: &str, name: &str| (route.into(), icon.into(), name.into());
+    assert_eq!(
+        named,
+        [
+            place("desk", "icons/house.svg", "Desk"),
+            place("resources", "icons/layout-grid.svg", "All resources"),
+        ]
+    );
+    assert!(!wire::manifest::doorless(text));
+    assert!(wire::manifest::Manifest::parse(text).is_some());
+}
+
+#[test]
+#[should_panic(expected = "PLACES names each a route and an icon with no space or comma")]
+fn a_place_whose_route_holds_a_space_fails_the_build() {
+    placing(&[crate::Place {
+        route: "my desk",
+        icon: "icons/house.svg",
+        name: "Desk",
+    }])
+    .bytes::<300>();
 }
 
 #[test]

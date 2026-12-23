@@ -16,6 +16,7 @@ use view::prelude::*;
 
 use crate::composer::{Attaching, Target, Upload, attachments, editor_id};
 use crate::seals::Seal;
+use crate::voice::Voice;
 use crate::{Conversation, Pane, words};
 
 #[derive(Clone, Default)]
@@ -24,7 +25,10 @@ pub(crate) struct Shown {
     pub(crate) picture: Option<Picture>,
     pub(crate) site: bool,
     pub(crate) text: Option<String>,
+    pub(crate) voice: Option<Voice>,
 }
+
+pub(crate) type Incoming = (Picked, Option<Voice>);
 
 const END_RECORD: [u8; 4] = [0x50, 0x4b, 0x05, 0x06];
 const DIRECTORY_ENTRY: [u8; 4] = [0x50, 0x4b, 0x01, 0x02];
@@ -92,6 +96,7 @@ struct Located {
     file: BlobId,
     size: u64,
     blobs: Vec<BlobId>,
+    voice: Option<Voice>,
 }
 
 pub(crate) struct Opening {
@@ -140,12 +145,13 @@ pub(crate) fn stop<'a>(
     files: impl Iterator<Item = &'a mut Attaching>,
     draft: &str,
     why: &str,
+    lets_go: impl Fn(&mut Attaching) -> Option<u64>,
     uploads: &mut BTreeMap<(String, u64), view::Task<()>>,
     cx: &mut Context<Conversation>,
 ) {
     for file in files.filter(|file| file.is_unfinished()) {
         file.fail(why.to_owned());
-        release(file.file.take(), cx);
+        release(lets_go(file), cx);
         uploads.remove(&(draft.to_owned(), file.id));
     }
 }
@@ -155,6 +161,11 @@ fn release_all(files: &[Picked], cx: &mut Context<Conversation>) {
         cx.host()
             .notify::<FileRelease>(files.iter().map(|file| file.file).collect());
     }
+}
+
+fn release_incoming(files: &[Incoming], cx: &mut Context<Conversation>) {
+    let files: Vec<Picked> = files.iter().map(|(file, _)| file.clone()).collect();
+    release_all(&files, cx);
 }
 
 impl Conversation {
@@ -279,10 +290,26 @@ impl Conversation {
     }
 
     pub(crate) fn attach(&mut self, target: &Target, files: Vec<Picked>, cx: &mut Context<Self>) {
+        let files = files.into_iter().map(|file| (file, None)).collect();
+        self.take_in(target, files, cx);
+    }
+
+    pub(crate) fn take_in(
+        &mut self,
+        target: &Target,
+        files: Vec<Incoming>,
+        cx: &mut Context<Self>,
+    ) {
         let posts = matches!(target, Target::Post { .. });
-        let drafted = posts && self.drafts.contains_key(&target.key());
-        if !drafted {
-            return release_all(&files, cx);
+        let was_said = files.iter().any(|(_, voice)| voice.is_some());
+        if !posts {
+            return release_incoming(&files, cx);
+        }
+        if was_said {
+            self.drafts.entry(target.key()).or_default();
+        }
+        if !self.drafts.contains_key(&target.key()) {
+            return release_incoming(&files, cx);
         }
         match self.seal_wanted(target.channel(), cx) {
             Seal::Unknown => return self.picked_before_the_seal(target, files),
@@ -292,12 +319,15 @@ impl Conversation {
             Seal::Open => {}
         }
         let Some(draft) = self.drafts.get_mut(&target.key()) else {
-            return release_all(&files, cx);
+            return release_incoming(&files, cx);
         };
-        let attached: Vec<_> = files.into_iter().map(|file| draft.attach(file)).collect();
+        let attached: Vec<_> = (files.into_iter())
+            .map(|(file, voice)| draft.attach(file, voice))
+            .collect();
         for (id, file, size) in attached {
             self.put(target, id, file, size, cx);
         }
+        self.post_what_waited(&target.key(), cx);
         self.advance(target, cx);
         cx.notify();
     }
@@ -305,15 +335,25 @@ impl Conversation {
     pub(crate) fn refuse_files(
         &mut self,
         target: &Target,
-        files: &[Picked],
+        files: &[Incoming],
         why: &str,
         cx: &mut Context<Self>,
     ) {
-        release_all(files, cx);
+        release_incoming(files, cx);
+        if let Some(draft) = self.drafts.get_mut(&target.key()) {
+            draft.give_back_what_waits();
+        }
         self.say(target, why.to_owned(), cx);
     }
 
-    fn put(&mut self, target: &Target, id: u64, file: u64, size: u64, cx: &mut Context<Self>) {
+    pub(crate) fn put(
+        &mut self,
+        target: &Target,
+        id: u64,
+        file: u64,
+        size: u64,
+        cx: &mut Context<Self>,
+    ) {
         if size == 0 {
             return self.putting(target, id, Ok(Putting::Held(Vec::new())), cx);
         }
@@ -352,11 +392,11 @@ impl Conversation {
             Ok(Putting::Sent(sent)) => file.upload = Upload::Putting { sent },
             Ok(Putting::Held(chunks)) => {
                 file.upload = Upload::Held(chunks);
-                release(file.file.take(), cx);
+                release(file.given_back(), cx);
             }
             Err(refusal) => {
                 file.fail(design::sentence(&refusal));
-                release(file.file.take(), cx);
+                release(file.given_back(), cx);
             }
         }
         self.advance(target, cx);
@@ -441,7 +481,14 @@ impl Conversation {
                 Err(refusal) => {
                     let why = design::sentence(&refusal);
                     let files = draft.attachments.iter_mut();
-                    stop(files, &key, &why, &mut self.uploads, cx);
+                    stop(
+                        files,
+                        &key,
+                        &why,
+                        Attaching::given_back,
+                        &mut self.uploads,
+                        cx,
+                    );
                 }
             }
         }
@@ -504,7 +551,17 @@ impl Conversation {
                 }
             }
             .await;
-            let _ = this.update(cx, |chat, cx| chat.committed(&on, id, path, landed, cx));
+            let _ = this.update(cx, |chat, cx| {
+                if let (Ok(snapshot), Some(voice)) = (&landed, Voice::in_meta(&selected.meta)) {
+                    let shown = Shown {
+                        chunks: Some(chunks(&selected.chunks)),
+                        voice: Some(voice),
+                        ..Shown::default()
+                    };
+                    chat.shown_files.insert((path.clone(), *snapshot), shown);
+                }
+                chat.committed(&on, id, path, landed, cx);
+            });
         })
         .detach();
     }
@@ -525,13 +582,16 @@ impl Conversation {
             Some(file) if !matches!(file.upload, Upload::Committing) => return,
             Some(file) => {
                 file.upload = match landed {
-                    Ok(snapshot) => Upload::Landed(Attachment {
-                        path,
-                        snapshot,
-                        name: file.name.clone(),
-                        size: file.size,
-                        content_type: file.content_type.clone(),
-                    }),
+                    Ok(snapshot) => {
+                        release(file.file.take(), cx);
+                        Upload::Landed(Attachment {
+                            path,
+                            snapshot,
+                            name: file.name.clone(),
+                            size: file.size,
+                            content_type: file.content_type.clone(),
+                        })
+                    }
                     Err(why) => Upload::Failed(why),
                 };
                 None
@@ -583,6 +643,9 @@ impl Conversation {
         self.uploads.remove(&(key, id));
         release(gone.file.take(), cx);
         if let Upload::Landed(file) = gone.upload {
+            if self.listened(&file).is_some() {
+                self.silence();
+            }
             self.remove_filed(vec![(file.path, file.snapshot)], cx);
         }
         self.advance(target, cx);
@@ -623,12 +686,13 @@ impl Conversation {
             .filter_map(|block| match block {
                 Block::Attachment(file) => Some(file),
                 _ => None,
-            });
+            })
+            .filter(|file| !attachments::is_on_its_way(file));
         let drafted = self
             .drafts
             .values()
             .flat_map(|draft| draft.attachments.iter())
-            .filter(|file| file.is_picture(shows))
+            .filter(|file| file.is_picture(shows) || file.voice.is_some())
             .filter_map(Attaching::landed);
         let mut unread: Vec<Attachment> = Vec::new();
         let mut held: std::collections::BTreeSet<FileKey> = std::collections::BTreeSet::new();
@@ -795,8 +859,8 @@ impl Conversation {
                 cx.notify();
             });
         });
+        self.silence();
         self.sound_refused = None;
-        self.watching = None;
         self.playing = Some(Playing { key, _asked: asked });
         cx.notify();
     }
@@ -829,7 +893,7 @@ impl Conversation {
         let Some(unwatched) = self.unwatched(file, at) else {
             return;
         };
-        self.playing = None;
+        self.silence();
         self.watch_refused.remove(&unwatched.key);
         self.watching = Some(Watching {
             paused: false,
@@ -1021,6 +1085,7 @@ async fn locate(standing: Host, once: Host, file: Attachment) -> Result<Option<L
         file: id,
         size: held.size,
         blobs: file_reads::blobs(&held),
+        voice: Voice::in_meta(&held.meta),
     }))
 }
 
@@ -1034,6 +1099,7 @@ async fn read_attachment(
         file: id,
         size,
         blobs,
+        voice,
     } = located;
     let preview = of_type(&file.content_type, &file.name, shows);
     let picture = match preview {
@@ -1055,6 +1121,7 @@ async fn read_attachment(
         picture,
         site,
         text,
+        voice,
     })
 }
 

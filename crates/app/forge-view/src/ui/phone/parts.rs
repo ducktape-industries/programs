@@ -19,6 +19,7 @@ use crate::id;
 use crate::list;
 use crate::select::{revision_name, summary_of};
 use crate::state::{Menu, Progress};
+use crate::ui::branch::{self, Place};
 use crate::words::{self, ref_label};
 use crate::{Forge, Stage};
 use forge_contract::{ChangeState, ChangeSummary, CommitInfo, Query, Reply, Revision};
@@ -144,6 +145,7 @@ pub(crate) fn lead_icon(name: &str, ladder: &Ladder, theme: &Theme) -> AnyElemen
 pub(crate) struct Row {
     id: ElementId,
     title: Title,
+    place: Option<Place>,
     lead: Option<AnyElement>,
     caption: Option<AnyElement>,
     tail: Vec<AnyElement>,
@@ -181,12 +183,18 @@ impl Row {
         Row {
             id,
             title,
+            place: None,
             lead: None,
             caption: None,
             tail: Vec::new(),
             chevron: false,
             chosen: false,
         }
+    }
+
+    fn on_the_logs_line(mut self, place: Place) -> Row {
+        self.place = Some(place);
+        self
     }
 
     pub(crate) fn lead(mut self, lead: impl IntoElement) -> Row {
@@ -232,10 +240,19 @@ impl Row {
                 .into_any_element(),
             Title::Drawn(title) => title,
         };
-        let lines = design::row_words(title).children(self.caption);
+        let words_arrive = self.place.and_then(Place::words_arrive);
+        let lines = design::row_words(title)
+            .children(self.caption)
+            .id("words")
+            .when_some(words_arrive.clone(), Stateful::motion);
+        let on_the_line = (self.place).map(|place| {
+            let over_the_rule = view::Rems(design::space::XS.0 + design::of_px(px(1.)).0);
+            branch::stretch_with_its_dot(place, over_the_rule, theme)
+        });
         design::row(self.id, ladder, theme)
             .when(captioned, |row| row.min_h(ladder.row_tall))
             .when(self.chosen, |row| row.bg(theme.accent_soft))
+            .children(on_the_line)
             .children(self.lead.map(design::lead))
             .child(lines)
             .when(!self.tail.is_empty(), |row| {
@@ -249,7 +266,9 @@ impl Row {
                 )
             })
             .when(self.chevron, |row| {
-                row.child(design::chevron(ladder, theme))
+                let opens = div().id("opens").flex_none();
+                let opens = opens.when_some(words_arrive, Stateful::motion);
+                row.child(opens.child(design::chevron(ladder, theme)))
             })
     }
 }
@@ -922,19 +941,6 @@ pub(crate) enum Tint {
     Agent,
 }
 
-pub(crate) fn avatar(
-    name: &str,
-    picture: crate::select::Picture,
-    agent: bool,
-    ladder: &Ladder,
-    theme: &Theme,
-) -> Div {
-    match agent {
-        true => design::agent_avatar(name, picture, ladder.avatar, theme),
-        false => design::avatar_with(name, picture, ladder.avatar, theme),
-    }
-}
-
 /// A state word on the kit's 20 tall tag (`Badge.tsx`), in its tint.
 // SDK gap: the kit's `Badge` tints; the SDK builds them later
 pub(crate) fn badge(
@@ -1049,7 +1055,7 @@ pub(crate) fn when(seconds: i64) -> String {
 
 /// One commit (`parts.tsx` `CommitRow`): its title, `<short> · <author> ·
 /// <date, time>`, and `· N parents` for a merge.
-pub(crate) fn commit_row(commit: &CommitInfo, ladder: &Ladder, theme: &Theme) -> Row {
+pub(crate) fn commit_row(commit: &CommitInfo, place: Place, ladder: &Ladder, theme: &Theme) -> Row {
     let short = design::short_hex(&commit.oid);
     let merge = match commit.parents.len() {
         0 | 1 => String::new(),
@@ -1062,7 +1068,7 @@ pub(crate) fn commit_row(commit: &CommitInfo, ladder: &Ladder, theme: &Theme) ->
     let author = String::from_utf8_lossy(&commit.author.name);
     let facts = format!("{short} · {author} · {}{merge}", when(commit.author.time));
     Row::titled(id(format!("forge-commit-{}", commit.oid)), title)
-        .lead(lead_icon("git-commit-horizontal", ladder, theme))
+        .on_the_logs_line(place)
         .caption(caption(facts, ladder, theme))
         .chevron()
 }
@@ -1233,7 +1239,7 @@ pub(crate) struct PeopleAsk<'a> {
 }
 
 /// The people sheet (`parts.tsx` `PeopleSheet`): the roster's people
-/// whose name or number holds the filter, a row each (avatar, name,
+/// whose name or number holds the filter, a row each (face, name,
 /// `account N`); a pick closes it.
 pub(crate) fn people_sheet(
     ask: PeopleAsk<'_>,
@@ -1280,7 +1286,7 @@ fn people_rows(
     ladder: &Ladder,
     theme: &Theme,
 ) -> AnyElement {
-    let Some(names) = forge.names.ready() else {
+    let Some(names) = forge.names() else {
         return waiting(
             id(format!("{}-reading", ask.key)),
             words::READING_ROSTER,
@@ -1318,14 +1324,9 @@ fn people_rows(
             forge.close_sheet(cx);
             pick(forge, chosen.clone(), cx);
         });
-        Row::titled(id(format!("{}-{number}", ask.key)), name.clone())
-            .lead(avatar(
-                &name,
-                forge.picture(&person, cx),
-                forge.is_agent(&person),
-                ladder,
-                theme,
-            ))
+        let wearer = forge.faces.by(&person, cx);
+        Row::titled(id(format!("{}-{number}", ask.key)), name)
+            .lead(design::face(wearer, ladder.avatar, theme))
             .caption(caption(format!("account {number}"), ladder, theme))
             .press(ladder, theme)
             .role(Role::Button)

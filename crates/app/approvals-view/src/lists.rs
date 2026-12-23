@@ -5,6 +5,7 @@ use std::rc::Rc;
 
 use approvals_contract::Answered;
 use view::design::{Ladder, Nav, Page, space};
+use view::faces::Faces;
 use view::prelude::*;
 use view::{Div, FontWeight, Paged, Stateful};
 
@@ -273,7 +274,7 @@ fn waiting_row(
     group: &Group,
     ladder: &Ladder,
     theme: &Theme,
-    cx: &Context<Requests>,
+    cx: &mut Context<Requests>,
 ) -> Stateful<Div> {
     let first = &waiting.asked[group.first()];
     let numbers: Vec<u64> = (group.members.iter())
@@ -337,6 +338,7 @@ fn waiting_row(
             false => view.gather(&numbers, cx),
         },
     );
+    let wearer = view.faces().of(first.asker.number, cx);
     let words = div()
         .id(id)
         .flex_1()
@@ -348,7 +350,7 @@ fn waiting_row(
         .child(why)
         .children(does(waiting, group, ladder, theme))
         .children(stopped)
-        .child(ui::by(&first.asker, "", ladder, theme));
+        .child(ui::by(&first.asker, wearer, "", ladder, theme));
     let words = design::pressed(words, ladder)
         .role(Role::Button)
         .aria_label(spoken)
@@ -453,6 +455,7 @@ fn history_list(
     let (ladder, theme) = (*ladder, *theme);
     let paint = cx.processor(move |view: &mut Requests, at: usize, _, cx| {
         let screen = view.screen;
+        let faces = view.faces();
         let Some(history) = view.history.as_mut() else {
             return div().into_any_element();
         };
@@ -466,7 +469,8 @@ fn history_list(
                 .child(day.clone())
                 .into_any_element(),
             Some(Line::Answer(group)) => {
-                answered_row(history.given(), group, screen, &ladder, &theme, cx).into_any_element()
+                let given = history.given();
+                answered_row(given, group, screen, &faces, &ladder, &theme, cx).into_any_element()
             }
             Some(Line::More) => {
                 let held = history.pages.rows().len();
@@ -487,9 +491,10 @@ fn answered_row(
     given: &[Given],
     group: &Group,
     screen: Screen,
+    faces: &Faces,
     ladder: &Ladder,
     theme: &Theme,
-    cx: &Context<Requests>,
+    cx: &mut Context<Requests>,
 ) -> Stateful<Div> {
     let first = &given[group.first()];
     let (n, height) = (first.asked.n, first.height);
@@ -520,6 +525,7 @@ fn answered_row(
         _ => does,
     };
     let press = cx.listener(move |view: &mut Requests, _: &ClickEvent, _, cx| view.go(to, cx));
+    let wearer = faces.of(first.asked.asker.number, cx);
     let title = div()
         .flex()
         .items_center()
@@ -546,6 +552,7 @@ fn answered_row(
         )
         .child(ui::by(
             &first.asked.asker,
+            wearer,
             &format!(" · {when}"),
             ladder,
             theme,

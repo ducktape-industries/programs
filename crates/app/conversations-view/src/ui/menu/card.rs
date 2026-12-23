@@ -116,16 +116,9 @@ pub(crate) fn who(
             .text_color(theme.muted)
             .child(line)
     });
-    let picture = chat.faces.of(account, cx);
-    let pictured = picture.is_some();
-    let face = avatar(
-        "chat-card-avatar",
-        &name,
-        agent,
-        picture,
-        theme.surface_raised,
-        theme,
-    );
+    let wearer = chat.faces.of(account, cx);
+    let pictured = matches!(wearer.picture, view::faces::Picture::Drawn(_));
+    let face = design::face(wearer, design::size::AVATAR_LG, theme).id("chat-card-avatar");
     let face = match pictured {
         true => {
             let enlarge = {
@@ -153,23 +146,4 @@ pub(crate) fn who(
         .child(div().flex().items_center().gap_2().child(face).child(who))
         .children(answers)
         .into_any_element()
-}
-
-fn avatar(
-    id: impl Into<ElementId>,
-    name: &str,
-    agent: bool,
-    picture: Option<std::sync::Arc<view::Image>>,
-    fill: view::Hsla,
-    theme: &Theme,
-) -> impl IntoElement {
-    let pictured = picture.is_some();
-    let face = design::avatar_with(name, picture, design::size::AVATAR_LG, theme).bg(fill);
-    let face = match agent {
-        true => design::agent_tint(face, pictured, theme),
-        false => face,
-    };
-    face.id(id)
-        .text_color(theme.foreground)
-        .text_size(design::text::CAPTION)
 }

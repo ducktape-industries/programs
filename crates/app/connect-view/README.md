@@ -1,0 +1,29 @@
+# connect-view
+
+Outside agents: a person connects an agent product they already use (Claude, ChatGPT, Claude Code, Codex, any other that speaks remote MCP) to this network as an agent account of their own, and disconnects it.
+
+The page shows one row a product. A press opens what that product needs right under its row: the line to paste in a terminal, or the address to give it with its maker's page. The first time, when connect stands on no computer of the reader's here, the row holds Allow instead, which places connect on it. Products that cannot connect from here stand together with the reason. What is connected now stands below, each with Disconnect; accounts that share a name show their numbers, so nobody disconnects the wrong one. The person answers the product itself in the browser page the door shows and on the approvals card (`crates/app/connect/README.md`).
+
+## Whose computer, and which address
+
+connect requires the person to own the computer whose door a product signs in at, so the page offers only such a door. Two can answer the app: the one at the address it reaches the network by, and the one of the halo the app runs itself. `hosting-view` names both with their halo's key (`door`), and says which halos the reader owns and whether connect stands on them. `src/ways.rs` decides from those alone:
+
+- connect asks for grants on a halo, and what a program may ask of the halos of a network is the validators' vote. Until that vote allows all connect's code needs, connect works on no computer here, so the page says that first (a grant the code can do without holds nothing up): a voter gets Allow, which sends the vote (`hosting-view`'s `vote`), and anyone else is told whom to ask. Once the reader's own vote is in, as valset keeps it (`Row::standing`), one line says the others have yet to join, and no button stands there.
+- A loopback address serves products that run on this computer. Claude and ChatGPT call from their own cloud, so they need https; Claude, only at port 443.
+- Plain http at another address serves none: no product sends its sign-in there. Nor does a node the app reaches through its coordinators while nothing answers as that node at its address (`HaloDoor::address` is none): no plain HTTP arrives that way.
+- Of several, the one connect already stands on is taken, then this computer's own address, then a halo that outlives the app. The halo the app runs ends with it, and the row says so.
+- On a phone a product that runs in a terminal has nowhere to paste its line, so the page sends the person to their computer.
+- A halo whose owner switched off a grant connect needs is offered all the same: Allow says it turns that grant back on for every app there, then `hosting-view` sends `Allow` and `PlaceOn`. Where the computer's own `halo-node.toml` narrows what it accepts no press helps, and the line names the grants to add there.
+- A node older than the answer that names its halo, or a host without `chain.door`, gets one line saying it cannot connect here yet, never a line that would fail.
+
+The line for a terminal names the network `<label>-<salt>`, as a link does (`ducklink`): Claude Code and Codex refuse the `#` the host's session carries in it.
+
+The door at an address says who may use it nowhere on this page: that a product connected is its row under Connected, and nothing before that is claimed.
+
+## Words
+
+The page is written in English and Korean, and the reader's language picks (`Window::language`). `src/words.rs` holds every sentence. What a write was refused with goes to the host's log, and the page says what to press again.
+
+## At rest
+
+Every question the page asks stands on the node (`crates/sdk/view/README.md`, What changed), so it hears nothing until an answer it shows moves: whether connect runs here and at which code, the reader's own halos and where connect stands, and what is connected. The two doors are the host's to tell, asked only once the reader owns a halo here and again when an answer about one moves. Nothing runs on time.

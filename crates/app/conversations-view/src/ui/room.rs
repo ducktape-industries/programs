@@ -318,6 +318,15 @@ pub fn composer(
             ..
         }
     );
+    let (theme, ladder) = (*cx.global::<Theme>(), &design::POINTER);
+    let mic = super::voice::tool(chat, &target, cx, &theme);
+    let pieces = crate::composer::Pieces {
+        shows: chat.shows.unwrap_or_default(),
+        chips: super::voice::chips(chat, &target, draft, cx, &theme, ladder),
+        strip: super::voice::strip(chat, &target, draft, cx, &theme, ladder),
+        tools: mic.into_iter().collect(),
+        tokens: super::pill::pills(chat, draft, cx, &theme, ladder),
+    };
     let label = match target {
         Target::Post { thread: None, .. } => words::NEW_MESSAGE,
         Target::Post {
@@ -336,7 +345,7 @@ pub fn composer(
         offers_channel,
         &choices,
         &|file| chat.shown_picture(file),
-        chat.shows.unwrap_or_default(),
+        pieces,
         cx,
         move |chat, event, window, cx| chat.composer(target.clone(), event, window, cx),
     )

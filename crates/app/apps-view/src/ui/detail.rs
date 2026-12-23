@@ -44,7 +44,7 @@ fn waits(on: On, app: &str, cx: &mut Context<Apps>) -> Option<Div> {
     if nodes.voices.is_empty() {
         return Some(waits.child(design::quiet(UNTIL_OTHERS_ALLOW, theme)));
     }
-    let votes = nodes.votes(row);
+    let votes = row.standing(&nodes.voices, &nodes.motions);
     let cast = (votes.cast > 0).then(|| counted(votes.cast, nodes.needed));
     let waits = waits.children(cast.map(|words| design::fact("Votes", words, ladder, theme)));
     if votes.mine_are_in {
@@ -75,6 +75,7 @@ fn on_a_node(on: On, app: &str, cx: &mut Context<Apps>) -> Option<Div> {
         running: on.shelf.runs(app),
         busy: view.busy.is_some(),
         problem: view.said(&[Busy::Hosting]).first().map(String::as_str),
+        here: view.here.ready().and_then(hosting_view::Door::halo),
     };
     let hosted = view.hosted(app)?;
     Some(hosting_view::section(

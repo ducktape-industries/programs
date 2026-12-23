@@ -11,6 +11,7 @@
 //! are the other design: the reads, routes, writes and words both draw
 //! from live outside `ui/`.
 use view::design::Nav;
+use view::faces::Wearer;
 use view::prelude::*;
 
 use crate::state::{Route, Sheet};
@@ -64,12 +65,12 @@ pub(crate) fn render(view: &Files, cx: Cx) -> AnyElement {
 
 fn nav(view: &Files, cx: Cx) -> Nav {
     match view.pages.depth() {
-        0 => Nav::root(
-            view.reader
-                .home()
-                .map(|home| crate::state::name_of(&home).to_owned())
-                .unwrap_or_default(),
-        ),
+        0 => {
+            let card = view.card.ready().and_then(Option::as_ref);
+            Nav::root(card.map_or_else(Wearer::unknown, |account| {
+                Wearer::of(account, view.portraits.as_ref(), cx)
+            }))
+        }
         depth => Nav::back(
             depth,
             cx.listener(|view: &mut Files, _: &ClickEvent, _, cx| view.step_back(cx)),

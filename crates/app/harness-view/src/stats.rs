@@ -1,6 +1,6 @@
-//! The Stats tab's reads: every agent's usage over the tab's day or week, the hours that are over
-//! (`UsageByAgent`) and the current one an agent at a time (`UsageSums`), and the conversations
-//! whose model asks go unanswered now (`AllFinalErrors`), each with its room.
+//! The Stats tab's reads: each agent's usage over the tab's day or week, the hours over (`UsageByAgent`)
+//! and the current one (`UsageSums`), the conversations whose model asks go unanswered now with their
+//! rooms (`AllFinalErrors`), and the columns its table is read and ordered by.
 use crate::read::{Rooms, name_rooms, page};
 use crate::tokens::{HOUR, Range, window};
 use crate::usage::{Interval, Span, Tab, sum};
@@ -29,9 +29,59 @@ pub(crate) struct Stats {
     pub failing: Vec<Failing>,
 }
 
+impl Stats {
+    pub(crate) fn span(&self) -> u64 {
+        self.to - self.from
+    }
+}
+
+/// A column of the table of agents.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub(crate) enum Column {
+    Agent,
+    #[default]
+    Tokens,
+    HitRate,
+    Turns,
+    PerTurn,
+    Failures,
+    Compactions,
+}
+
+/// What the table is ordered by: names from A, numbers from the highest, or either way reversed.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Order {
+    pub by: Column,
+    pub reversed: bool,
+}
+
+impl Order {
+    fn pressed(self, column: Column) -> Order {
+        Order {
+            by: column,
+            reversed: self.by == column && !self.reversed,
+        }
+    }
+}
+
+/// A number as its cell shows it: one whose words stay has not moved.
+#[derive(Clone, Debug)]
+pub(crate) struct Reads {
+    pub words: String,
+    pub value: f64,
+}
+
+impl PartialEq for Reads {
+    fn eq(&self, other: &Self) -> bool {
+        self.words == other.words
+    }
+}
+
 #[derive(Default)]
 pub(crate) struct State {
     pub data: Reread<Stats>,
+    pub order: Order,
+    pub moves: design::Moves<(u64, u64, Column), Reads>,
     pub picked: Option<u64>,
     pub plotted: Option<Bounds<Pixels>>,
 }
@@ -170,6 +220,11 @@ impl Agents {
         self.go(Screen::Agent(agent), cx);
         self.usage_span(span, cx);
         self.usage_tab(Tab::Metrics, cx);
+    }
+
+    pub(crate) fn stats_ordered(&mut self, column: Column, cx: &mut Context<Self>) {
+        self.stats.order = self.stats.order.pressed(column);
+        cx.notify();
     }
 
     pub(crate) fn stats_picked(&mut self, picked: Option<u64>, cx: &mut Context<Self>) {

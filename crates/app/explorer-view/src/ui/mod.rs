@@ -34,6 +34,7 @@ const PAGE_AVATAR: Pixels = px(40.);
 
 mod accounts;
 mod blocks;
+mod days;
 mod overview;
 pub(crate) mod phone;
 mod programs;
@@ -441,13 +442,9 @@ impl Rows {
 }
 
 fn signer(view: &Explorer, key: &[u8], cx: Cx, theme: &Theme) -> impl IntoElement {
-    let (name, number, picture) = match view.holder(key) {
-        Some((account, _)) => (
-            account.card.name.clone(),
-            Some(account.number),
-            view.picture(account, cx),
-        ),
-        None => (short(key), None, None),
+    let (name, number) = match view.holder(key) {
+        Some((account, _)) => (account.card.name.clone(), Some(account.number)),
+        None => (short(key), None),
     };
     div()
         .flex()
@@ -455,9 +452,8 @@ fn signer(view: &Explorer, key: &[u8], cx: Cx, theme: &Theme) -> impl IntoElemen
         .gap_2()
         .w(SIGNER_W)
         .flex_shrink_0()
-        .child(design::avatar_with(
-            &name,
-            picture,
+        .child(design::face(
+            view.signer(key, cx),
             design::size::AVATAR,
             theme,
         ))

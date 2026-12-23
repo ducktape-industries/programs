@@ -1,6 +1,7 @@
 //! The sessions program's interface: its ops and queries over the sessions abi::session describes.
 mod rules;
 
+use abi::BlobId;
 pub use abi::session::*;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use program::live::{self, Grant};
@@ -38,6 +39,13 @@ pub enum Op {
     },
     /// The validators' vote lets a barred node key lead sessions again.
     Lift { node: Vec<u8> },
+    /// The leader stops leading a session it cannot run, and says why.
+    Fail {
+        session: Session,
+        code: BlobId,
+        reason: String,
+        detail: String,
+    },
 }
 
 /// The sessions role's queries.
@@ -66,6 +74,9 @@ pub enum Query {
     /// Up to `limit` of the node keys barred from leading, from the one after `after`.
     #[ask(Reply::Barred(Vec<Vec<u8>>))]
     Barred { after: Option<Vec<u8>>, limit: u32 },
+    /// Why nobody leads a session.
+    #[ask(Reply::Failure(Option<Failure>))]
+    Failure(crate::Session),
 }
 
 /// The sessions role's replies, one per query.
@@ -79,6 +90,9 @@ pub enum Reply {
     Sessions(Vec<(Session, Row)>),
     /// The page of barred node keys.
     Barred(Vec<Vec<u8>>),
+    /// The last node's failure to run the code the session's program runs now, while no node
+    /// leads it.
+    Failure(Option<Failure>),
 }
 
 /// What the node leading a room's session does there, acting as the room's program: publish the
@@ -128,7 +142,7 @@ fn op_variants_only_append() {
     assert_eq!(
         describe::variants::<Op>(),
         [
-            "Declare", "Claim", "Commit", "Release", "Settle", "Unsigned", "Lift"
+            "Declare", "Claim", "Commit", "Release", "Settle", "Unsigned", "Lift", "Fail"
         ]
     );
 }

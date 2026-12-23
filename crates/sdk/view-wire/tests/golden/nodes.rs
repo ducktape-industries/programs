@@ -456,10 +456,16 @@ fn first_nodes() -> Vec<Node> {
             output: Some("Headphones".into()),
             monitor: true,
             revision: 2,
-            commands: vec![MicCommand::Record { seconds: 5 }, MicCommand::Stop],
+            commands: vec![
+                MicCommand::Record { seconds: 5 },
+                MicCommand::Stop,
+                MicCommand::Take,
+                MicCommand::Keep,
+            ],
             on_state: Some(19),
             publish: Some(live_track("mic/3")),
             muted: true,
+            on_level: Some(26),
         },
         Node::Remote {
             id: id("tile"),
@@ -504,6 +510,16 @@ fn first_nodes() -> Vec<Node> {
             object_fit: ImageObjectFit::Contain,
             paused: true,
             on_state: Some(23),
+        },
+        Node::Sound {
+            id: id("sound"),
+            file: view_wire::VideoFile {
+                name: "voice.ogg".into(),
+                blobs: vec![[9; 32]],
+                lengths: vec![512],
+            },
+            paused: true,
+            on_state: Some(27),
         },
         Node::Embed {
             id: id("embed"),
@@ -595,6 +611,8 @@ fn first_nodes() -> Vec<Node> {
             on_submit: Some(21),
             style: style(),
             language: None,
+            drawn_tokens: Default::default(),
+            children: Vec::new(),
         },
         Node::Space,
         Node::Overlay {
@@ -939,6 +957,8 @@ fn full_nodes() -> Vec<Node> {
                 },
             ]),
             language: Some("rust".into()),
+            drawn_tokens: Box::new(["<@1>".into()]),
+            children: vec![text("al")],
             edge_claims: Box::new([
                 view_wire::EdgeClaim {
                     claim: KeyClaim {
@@ -1162,6 +1182,7 @@ pub fn node_variant(node: &Node) -> &'static str {
         Node::Artifact { .. } => "Artifact",
         Node::Screen { .. } => "Screen",
         Node::Video { .. } => "Video",
+        Node::Sound { .. } => "Sound",
         Node::Embed { .. } => "Embed",
         Node::Unknown { .. } => unreachable!("a node this build cannot read never crosses"),
     }

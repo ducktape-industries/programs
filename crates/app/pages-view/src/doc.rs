@@ -56,7 +56,31 @@ pub(crate) struct Doc {
     pub(crate) is_recorded: bool,
     moved: Moved,
     laid: OnceCell<Rc<Laid>>,
+    todos: OnceCell<Todos>,
     stood_before: BTreeMap<BlockId, BlockId>,
+}
+
+/// How many of a page's to-dos are done, of how many.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Todos {
+    pub(crate) done: usize,
+    pub(crate) of: usize,
+}
+
+impl Todos {
+    pub(crate) fn share(self) -> f32 {
+        self.done as f32 / self.of.max(1) as f32
+    }
+
+    fn count(&mut self, rows: &[Row]) {
+        for row in rows {
+            if let Kind::Todo { .. } = row.block.kind {
+                self.of += 1;
+                self.done += usize::from(row.block.checked);
+            }
+            self.count(&row.children);
+        }
+    }
 }
 
 #[derive(Default)]
@@ -306,6 +330,7 @@ impl Doc {
                 shape: true,
             },
             laid: OnceCell::new(),
+            todos: OnceCell::new(),
             stood_before: BTreeMap::new(),
         }
     }
@@ -711,9 +736,18 @@ impl Doc {
         Rc::clone(self.laid.get_or_init(lay))
     }
 
+    pub(crate) fn todos(&self) -> Todos {
+        *self.todos.get_or_init(|| {
+            let mut todos = Todos::default();
+            todos.count(&self.rows);
+            todos
+        })
+    }
+
     fn reshaped(&mut self) {
         self.moved.shape = true;
         self.laid = OnceCell::new();
+        self.todos = OnceCell::new();
     }
 
     pub(crate) fn take_moved(&mut self) -> Moved {
@@ -1408,6 +1442,7 @@ mod tests {
             is_recorded: false,
             moved: Moved::default(),
             laid: std::cell::OnceCell::new(),
+            todos: std::cell::OnceCell::new(),
             stood_before: BTreeMap::new(),
         }
     }

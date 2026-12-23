@@ -295,6 +295,30 @@ pub(crate) const PLAY: &str = "Play";
 pub(crate) const STOP: &str = "Stop";
 pub(crate) const PLAYING: &str = "Playing";
 pub(crate) const PAUSE: &str = "Pause";
+pub(crate) const VOICE: &str = "Voice message";
+pub(crate) const SAY_A_VOICE: &str = "Record a voice message";
+pub(crate) const RECORDING: &str = "Recording a voice message";
+pub(crate) const KEEP_VOICE: &str = "Stop and keep it";
+pub(crate) const DISCARD_VOICE: &str = "Discard the voice message";
+pub(crate) const STARTING_MICROPHONE: &str = "Starting the microphone";
+pub(crate) const MICROPHONE_OFF: &str = "The microphone is off for this app.";
+pub(crate) const MICROPHONE_BUSY: &str = "Another app is using the microphone.";
+pub(crate) const NO_MICROPHONE: &str = "No microphone is connected.";
+pub(crate) const MICROPHONE_GONE: &str = "The microphone was disconnected.";
+pub(crate) const MICROPHONE_FAILED: &str = "The microphone did not start.";
+pub(crate) const OPEN_SETTINGS: &str = "Open settings";
+pub(crate) const NOTHING_HEARD: &str = "Nothing was recorded.";
+pub(crate) const VOICE_FAILED: &str = "This voice message can’t be played here.";
+pub(crate) const VOICE_LOST: &str = "The recording is gone. Record it again.";
+
+pub(crate) fn lasted(ms: u64) -> String {
+    let seconds = ms / 1000;
+    format!("{}:{:02}", seconds / 60, seconds % 60)
+}
+
+pub(crate) fn lasts(ms: u64) -> String {
+    lasted(ms.next_multiple_of(1000))
+}
 pub(crate) const VIDEO_UNSUPPORTED: &str =
     "This device doesn't play videos here yet: Save it to watch it.";
 pub(crate) const VIDEO_FAILED: &str = "The video didn't play.";

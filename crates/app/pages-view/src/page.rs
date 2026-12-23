@@ -51,17 +51,8 @@ impl Pages {
         self.me = session.account;
         let kept = self.me.map(|me| format!("reader/{me}/fences-settled"));
         self.fences.screens().keep_at(kept, cx);
-        self.my_name = None;
         self.places.home = Reread::default();
         self.mine = Loadable::Idle;
-        if let Some(me) = self.me {
-            let read = store::name(cx.host(), me);
-            cx.land(read, |view, name, cx| {
-                view.my_name = name.ok().flatten();
-                cx.notify();
-            })
-            .detach();
-        }
         self.read_tree(cx);
         self.reseat(cx);
         self.read_discussion(cx);
@@ -134,26 +125,33 @@ impl Pages {
     pub(crate) fn read_names(&mut self, cx: &mut Context<Self>) {
         let kept = store::kept_names(cx.host());
         cx.land(kept, |view, kept, cx| {
-            let Ok(Some((names, roster))) = kept else {
+            let Ok(Some((accounts, roster))) = kept else {
                 return;
             };
-            if view.roster.heard() {
-                return;
+            if !view.roster.heard() {
+                view.take_names(&accounts, roster, cx);
             }
-            view.names = names;
-            view.roster = roster;
-            cx.notify();
         })
         .detach();
         let read = store::names(cx.host());
         cx.land(read, |view, names, cx| {
-            if let Ok((names, roster)) = names {
-                view.names = names;
-                view.roster = roster;
-                cx.notify();
+            if let Ok((accounts, roster)) = names {
+                view.take_names(&accounts, roster, cx);
             }
         })
         .detach();
+    }
+
+    fn take_names(
+        &mut self,
+        accounts: &[identity_contract::Account],
+        roster: conversations_contract::view::Names,
+        cx: &mut Context<Self>,
+    ) {
+        self.names = store::shown(accounts);
+        self.faces.list(accounts);
+        self.roster = roster;
+        cx.notify();
     }
 
     pub(crate) fn found(&self) -> Vec<Found> {
@@ -269,6 +267,7 @@ impl Pages {
         self.page_menu = None;
         self.selected.clear();
         self.talk = Default::default();
+        self.fresh = Default::default();
         self.editing = Default::default();
         self.history = Default::default();
         match left {
@@ -315,6 +314,7 @@ impl Pages {
         self.page_menu = None;
         self.side = crate::Side::None;
         self.talk = Default::default();
+        self.fresh = Default::default();
         self.editing = Default::default();
         self.history = Default::default();
         self.stand_pages(cx);

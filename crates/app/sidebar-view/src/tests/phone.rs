@@ -1,0 +1,303 @@
+//! The sidebar under a finger: the places its dock turns it to and what it tells back, Desk's rows
+//! and their marks, a Workspace line's sheet, the apps of Resources, and the sweep over all three.
+use super::*;
+use view::methods::{HostRoute, HostShowing, LinkOpen, LinkOpenFrom, SlotFolderList, Submit};
+use view::wire;
+
+fn phone() -> Workspace {
+    under_a_finger(notes_filed())
+}
+
+fn under_a_finger(mut held: Workspace) -> Workspace {
+    held.cx.simulate_touch(true);
+    held.cx.simulate_resize(390., 844.);
+    held.cx.run_until_parked();
+    held
+}
+
+fn finger(cx: &mut TestAppContext, key: &str, long_press: bool) {
+    let handler = (cx.interactivity(key).on_click).unwrap_or_else(|| panic!("{key} takes no tap"));
+    cx.tick(vec![wire::Event::Click {
+        handler,
+        event: wire::click::Click::Touch {
+            position: Default::default(),
+            tap_count: 1,
+            long_press,
+        },
+    }]);
+    cx.run_until_parked();
+}
+
+fn tap(cx: &mut TestAppContext, key: &str) {
+    finger(cx, key, false);
+}
+
+fn turned_to(cx: &mut TestAppContext, route: &str) {
+    cx.host().stream::<HostRoute>().send(route.to_owned());
+    cx.run_until_parked();
+}
+
+fn told_places(cx: &TestAppContext) -> Vec<String> {
+    cx.host().requests::<HostShowing>()
+}
+
+fn on_desk(phone: &mut Workspace, items: &[&str]) {
+    for item in items {
+        phone
+            .openings
+            .send(opened(0, "chat", item, &format!("#{item}")));
+    }
+    phone.cx.run_until_parked();
+}
+
+fn row(item: &str) -> String {
+    format!("row-{}", open_key("chat", item))
+}
+
+#[test]
+fn the_phone_starts_at_desk_and_each_place_the_dock_hands_is_shown_and_told_back() {
+    let Workspace { mut cx, .. } = phone();
+    assert_eq!(told_places(&cx), ["desk"]);
+    assert!(cx.has_text("Nothing on Desk yet"), "{:?}", cx.texts());
+    turned_to(&mut cx, "workspace");
+    assert!(cx.find("filed-chat/notes").is_some(), "{:?}", cx.texts());
+    turned_to(&mut cx, "resources");
+    assert!(cx.find("app-chat").is_some(), "{:?}", cx.texts());
+    turned_to(&mut cx, "elsewhere");
+    assert!(cx.find("app-chat").is_some(), "a route it has none of");
+    assert_eq!(told_places(&cx), ["desk", "workspace", "resources"]);
+}
+
+#[test]
+fn a_pointer_keeps_the_column_and_tells_no_place() {
+    let Workspace { cx, .. } = notes_filed();
+    assert!(told_places(&cx).is_empty());
+    assert!(cx.find("sidebar-place").is_none());
+}
+
+#[test]
+fn every_place_it_names_on_its_manifest_is_one_it_turns_to() {
+    let Workspace { mut cx, .. } = phone();
+    let routes: Vec<&str> = (crate::phone::PLACES.iter())
+        .map(|place| place.route)
+        .collect();
+    for route in routes.iter().rev() {
+        turned_to(&mut cx, route);
+        assert_eq!(told_places(&cx).last().map(String::as_str), Some(*route));
+    }
+}
+
+#[test]
+fn a_tapped_folder_unfolds_and_its_line_is_not_left_raised() {
+    let tree = Tree::default();
+    tree.put(Parent::Top, folder(1, "tf"));
+    tree.put(Parent::Folder(1), filed("chat/infra", Parent::Folder(1)));
+    let Workspace { mut cx, .. } = under_a_finger(sharing(tree));
+    turned_to(&mut cx, "workspace");
+    let ground = cx.style("folder-1").background.clone();
+    tap(&mut cx, "folder-1");
+    assert!(cx.find("filed-chat/infra").is_some(), "{:?}", cx.texts());
+    assert_eq!(cx.style("folder-1").background, ground);
+}
+
+#[test]
+fn a_tap_on_a_desk_row_opens_it_and_its_cross_takes_it_away() {
+    let mut phone = phone();
+    on_desk(&mut phone, &["notes", "general"]);
+    let Workspace { mut cx, .. } = phone;
+    tap(&mut cx, &row("notes"));
+    let opened = format!("{:?}", cx.host().requests::<LinkOpen>());
+    assert!(opened.contains("chat/notes"), "{opened}");
+    let cross = format!("remove-{}", open_key("chat", "notes"));
+    tap(&mut cx, &cross);
+    assert!(cx.find(&row("notes")).is_none());
+    assert!(cx.find(&row("general")).is_some());
+    assert_eq!(cx.host().requests::<LinkOpen>().len(), 1);
+}
+
+#[test]
+fn desks_unread_tab_leaves_only_what_is_unread() {
+    let mut phone = phone();
+    on_desk(&mut phone, &["notes", "general"]);
+    let Workspace { mut cx, .. } = phone;
+    let heard = cx.host().stream::<view::methods::WatchSlotUnread>();
+    heard.send(unread(&[("chat", "general", 3)]));
+    cx.run_until_parked();
+    tap(&mut cx, "desk-tabs-1");
+    assert!(cx.find(&row("notes")).is_none(), "{:?}", cx.texts());
+    assert!(cx.find(&row("general")).is_some(), "{:?}", cx.texts());
+    heard.send(unread(&[]));
+    cx.run_until_parked();
+    assert!(cx.has_text("Nothing unread"), "{:?}", cx.texts());
+    tap(&mut cx, "desk-tabs-0");
+    assert!(cx.find(&row("notes")).is_some(), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_long_press_on_a_workspace_line_offers_desk_and_star_on_a_sheet() {
+    let Workspace { mut cx, view, .. } = phone();
+    turned_to(&mut cx, "workspace");
+    finger(&mut cx, "filed-chat/notes", true);
+    assert!(cx.find("sidebar-menu/desk").is_some(), "{:?}", cx.texts());
+    assert!(
+        cx.host().requests::<LinkOpenFrom>().is_empty(),
+        "it opens nothing"
+    );
+    cx.simulate_back();
+    cx.run_until_parked();
+    assert!(cx.find("sidebar-menu/desk").is_none(), "Back closes it");
+    finger(&mut cx, "filed-chat/notes", true);
+    tap(&mut cx, "sidebar-menu/star");
+    assert!(view.read(|sidebar| sidebar.rows.is_starred("chat", "notes")));
+    turned_to(&mut cx, "desk");
+    let star = format!("star-{}", open_key("chat", "notes"));
+    let star = cx.find(&star).expect("a starred row ends in its star");
+    let drawn = format!("{star:?}");
+    assert!(drawn.contains("icons/star-fill.svg"), "{drawn}");
+}
+
+#[test]
+fn a_new_folder_asked_for_on_desk_is_named_in_workspace() {
+    let Workspace { mut cx, .. } = phone();
+    tap(&mut cx, "sidebar-new");
+    tap(&mut cx, "sidebar-menu/folder");
+    assert_eq!(told_places(&cx), ["desk", "workspace"]);
+    assert!(cx.find(crate::NAMING).is_some(), "{:?}", cx.texts());
+}
+
+#[test]
+fn resources_finds_an_app_by_name_and_tells_the_new_ones_apart() {
+    let Workspace { mut cx, .. } = phone();
+    let mut rail = chat_on_the_rail();
+    rail.rows[1].badge = 2;
+    cx.host().stream::<WatchSlotRail>().send(rail);
+    turned_to(&mut cx, "resources");
+    assert!(cx.has_text("2 apps"), "{:?}", cx.texts());
+    tap(&mut cx, "app-tabs-1");
+    assert!(cx.find("app-chat").is_none(), "{:?}", cx.texts());
+    assert!(cx.find("app-forge").is_some(), "{:?}", cx.texts());
+    tap(&mut cx, "app-tabs-0");
+    cx.simulate_input("app-find", "CHA");
+    cx.run_until_parked();
+    assert!(cx.find("app-forge").is_none(), "{:?}", cx.texts());
+    assert!(cx.find("app-chat").is_some(), "{:?}", cx.texts());
+    cx.simulate_input("app-find", "nothing here");
+    cx.run_until_parked();
+    assert!(cx.has_text("No app by that name"), "{:?}", cx.texts());
+    tap(&mut cx, "app-find-clear");
+    assert!(cx.find("app-forge").is_some(), "{:?}", cx.texts());
+    assert!(cx.find("app-find-clear").is_none(), "nothing to clear");
+}
+
+fn in_chats_list() -> (TestAppContext, view::Entity<Sidebar>) {
+    let tree = Tree::default();
+    tree.put(Parent::Top, filed("chat/notes", Parent::Top));
+    tree.ungrouped.borrow_mut().push("chat/general".to_owned());
+    let Workspace { mut cx, view, .. } = under_a_finger(sharing(tree));
+    let levels = cx.host().stream::<SlotFolderList>();
+    turned_to(&mut cx, "resources");
+    assert!(levels_asked(&cx).is_empty(), "the grid reads no list");
+    tap(&mut cx, "app-chat");
+    levels.send(chat_rooms(&["general", "notes"]));
+    cx.run_until_parked();
+    (cx, view)
+}
+
+#[test]
+fn a_program_with_a_list_shows_it_one_level_in_and_back_shows_the_grid() {
+    let (mut cx, _) = in_chats_list();
+    assert!(cx.find("entry-chat/notes").is_some(), "{:?}", cx.texts());
+    assert!(cx.find("program-chat").is_none(), "its name is the title");
+    assert!(cx.find("app-forge").is_none(), "{:?}", cx.texts());
+    assert!(cx.host().requests::<LinkOpen>().is_empty());
+    tap(&mut cx, "app-open");
+    assert_eq!(cx.host().requests::<LinkOpen>().len(), 1);
+    tap(&mut cx, "sidebar-back");
+    assert!(cx.find("app-chat").is_some(), "{:?}", cx.texts());
+    tap(&mut cx, "app-chat");
+    assert!(cx.find("app-open").is_some(), "{:?}", cx.texts());
+    cx.simulate_back();
+    cx.run_until_parked();
+    assert!(cx.find("app-chat").is_some(), "{:?}", cx.texts());
+}
+
+#[test]
+fn the_dock_shows_the_grid_again_from_a_programs_list() {
+    let (mut cx, _) = in_chats_list();
+    turned_to(&mut cx, "resources");
+    assert!(cx.find("app-chat").is_some(), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_program_with_no_list_opens() {
+    let Workspace { mut cx, .. } = phone();
+    turned_to(&mut cx, "resources");
+    tap(&mut cx, "app-forge");
+    let opened = format!("{:?}", cx.host().requests::<LinkOpen>());
+    assert!(opened.contains("forge"), "{opened}");
+    assert!(cx.find("app-forge").is_some(), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_long_press_in_a_programs_ungrouped_adds_it_to_workspace() {
+    let (mut cx, view) = in_chats_list();
+    cx.host().never::<Submit<Hierarchy>>();
+    tap(&mut cx, "ungrouped-chat");
+    finger(&mut cx, "filed-chat/general", true);
+    cx.simulate_back();
+    cx.run_until_parked();
+    assert!(cx.find("app-open").is_some(), "Back closes the sheet first");
+    finger(&mut cx, "filed-chat/general", true);
+    tap(&mut cx, "sidebar-menu/file");
+    assert_eq!(cx.host().requests::<Submit<Hierarchy>>().len(), 1);
+    assert_eq!(
+        told_places(&cx).last().map(String::as_str),
+        Some("workspace")
+    );
+    assert_eq!(view.read(|sidebar| sidebar.mode), crate::Mode::Workspace);
+}
+
+#[test]
+fn every_place_and_its_sheet_fit_a_finger_at_every_width() {
+    let mut phone = phone();
+    on_desk(&mut phone, &["notes", "general"]);
+    let Workspace { mut cx, .. } = phone;
+    let _levels = cx.host().stream::<SlotFolderList>();
+    view::testing::sweep(&mut cx, |cx| {
+        for place in ["workspace", "resources", "desk"] {
+            turned_to(cx, place);
+        }
+        tap(cx, "sidebar-new");
+        cx.simulate_back();
+        turned_to(cx, "resources");
+        tap(cx, "app-chat");
+    });
+}
+
+#[test]
+fn a_desk_row_comes_in_and_a_tab_turned_or_a_row_that_stood_does_not() {
+    let mut phone = phone();
+    on_desk(&mut phone, &["notes"]);
+    on_desk(&mut phone, &["general"]);
+    let Workspace { mut cx, .. } = phone;
+    assert!(comes_in(&cx, &row("general")));
+    assert!(!comes_in(&cx, &row("notes")));
+    tap(&mut cx, "desk-tabs-1");
+    assert!(cx.find(&row("notes")).is_none(), "{:?}", cx.texts());
+    tap(&mut cx, "desk-tabs-0");
+    assert!(!comes_in(&cx, &row("notes")));
+}
+
+#[test]
+fn a_desk_that_started_again_says_so_on_a_phone_until_it_is_put_away() {
+    use view::methods::StoreChanges;
+    const NOTE: &str = "files-settings/started-again";
+    let Workspace { mut cx, .. } = phone();
+    cx.host().keep(NOTE, &true);
+    cx.host().stream::<StoreChanges>().send(NOTE.to_string());
+    cx.run_until_parked();
+    assert!(cx.has_text("Your Desk started again"), "{:?}", cx.texts());
+    tap(&mut cx, "desk-started-again-heard");
+    assert!(cx.find("desk-started-again").is_none());
+    assert_eq!(cx.host().kept::<bool>(NOTE), None);
+}

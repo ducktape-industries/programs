@@ -28,6 +28,7 @@ impl Explorer {
         self.read_used(cx);
         self.read_page(cx);
         self.read_acted(cx);
+        self.read_days(cx);
         self.rows_of = None;
         self.manifest_of = None;
         self.read_manifest(cx);

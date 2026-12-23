@@ -30,6 +30,10 @@ the value at the block pointed at), a 0/half/top grid, a dashed cadence line, an
 picks one block on every chart. The block picked and Previous/Next block give its full timestamp
 and measurements.
 
+The heart by the network's name beats once for each block, its height rolls to the next, and a strip
+of the newest 26 intervals slides on by one (`ui/pulse.rs`). Nothing moves between blocks, and an
+older window has no strip.
+
 An interval requires consecutive heights, matching ancestry and strictly increasing timestamps.
 Missing facts or an unknown interval are not zero throughput and are shaded on the charts; a
 measured empty block can have zero throughput.

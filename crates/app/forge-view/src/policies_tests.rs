@@ -417,6 +417,29 @@ fn access_closed_to_its_owner(cx: &TestAppContext) {
     });
 }
 
+fn first_words(node: &view::wire::Node) -> Option<&str> {
+    match node {
+        view::wire::Node::Text(text) => Some(&text.content),
+        _ => node.children().iter().find_map(first_words),
+    }
+}
+
+#[test]
+fn a_program_that_may_write_wears_its_letter_and_everyone_wears_no_ones_face() {
+    let chat = ownership::Party::Program("chat".into());
+    let program = a_policy(6, 1, "Chat", Writers::Listed(vec![chat]));
+    let (mut cx, _) = opened_open(1, vec![(custody(), 1, program.clone())], vec![program]);
+    settings(&mut cx);
+    let row = cx.node("forge-writer-program-chat");
+    assert_eq!(first_words(row), Some("C"), "{:?}", cx.texts());
+
+    let open = a_policy(3, 1, "Open", Writers::Anyone);
+    let (mut cx, _) = opened_open(1, vec![(custody(), 1, open.clone())], vec![open]);
+    settings(&mut cx);
+    let row = cx.node("forge-writer-everyone");
+    assert_eq!(first_words(row), Some("Everyone"), "{:?}", cx.texts());
+}
+
 #[test]
 fn an_access_list_narrower_than_the_policy_is_what_the_writers_row_and_merge_follow() {
     let open = a_policy(3, 1, "Open", Writers::Anyone);

@@ -215,7 +215,7 @@ fn item(
     theme: &Theme,
     cx: &mut Context<Tasks>,
 ) -> Div {
-    let writer = view.who(Some(row.updated_by), cx);
+    let writer = view.face(row.updated_by, cx);
     let state = waits::state(view, row, theme, cx);
     let title = design::row_title(task_title(row.id, &row.title), ladder, theme);
     let ago = caption(design::ago(now, row.updated), ladder, theme);
@@ -232,7 +232,7 @@ fn item(
         .gap(design::space::SM)
         .min_w(px(0.))
         .child(state)
-        .child(design::avatar(&writer, ladder.icon_row, theme))
+        .child(design::face(writer, ladder.icon_row, theme))
         .child(caption(row.now.clone(), ladder, theme).truncate());
     div()
         .flex()

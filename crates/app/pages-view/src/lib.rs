@@ -12,6 +12,7 @@ mod edit;
 mod fence_tests;
 mod filed;
 mod find;
+mod fresh;
 mod history;
 mod inline;
 mod keys;
@@ -95,9 +96,9 @@ pub struct Pages {
     #[serde(skip)]
     pub(crate) me: Option<u64>,
     #[serde(skip)]
-    pub(crate) my_name: Option<String>,
-    #[serde(skip)]
     pub(crate) names: Names,
+    #[serde(skip)]
+    pub(crate) faces: view::faces::Faces,
     #[serde(skip)]
     pub(crate) roster: conversations_contract::view::Names,
     #[serde(skip)]
@@ -171,6 +172,8 @@ pub struct Pages {
     pub(crate) side: Side,
     #[serde(skip)]
     pub(crate) talk: discussion::Talk,
+    #[serde(skip)]
+    pub(crate) fresh: fresh::Fresh,
     #[serde(default)]
     pub(crate) side_w: f32,
     #[serde(default)]
@@ -232,8 +235,8 @@ impl Default for Pages {
             visits: Default::default(),
             chain: String::new(),
             me: None,
-            my_name: None,
             names: Names::new(),
+            faces: Default::default(),
             roster: conversations_contract::view::Names::empty(),
             editing: Default::default(),
             places: Default::default(),
@@ -270,6 +273,7 @@ impl Default for Pages {
             copied: false,
             side: Side::None,
             talk: discussion::Talk::default(),
+            fresh: fresh::Fresh::default(),
             side_w: 0.,
             comments_h: None,
             comments_drawn_h: None,
@@ -324,6 +328,7 @@ impl View for Pages {
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(360.);
 
     fn attach(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
+        self.faces = view::faces::Faces::new(cx);
         self.watch(cx);
         self.read_tree(cx);
         self.read_names(cx);
@@ -351,6 +356,7 @@ impl Render for Pages {
         self.rem = window.rem_size().into();
         view::unsent::Slots::settle(self, cx);
         self.lane_shown = ui::blocks::lane_fits(self, cx);
+        self.settle_fresh();
         self.touch = window.touch();
         self.settle_since();
         self.settle_pictures(cx);

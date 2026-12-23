@@ -283,6 +283,14 @@ async fn read<Q: Question>(
     }
 }
 
+pub async fn of_link<Q: Question>(host: &Host, link: &ducklink::Link) -> Option<Q::Answer> {
+    let paths = [link.tail.clone()];
+    match read::<Q>(host, &link.program, &paths, 1).await {
+        Read::Answered(mut answers) => answers.remove(&link.tail),
+        Read::Unasked | Read::Refused | Read::Unstood => None,
+    }
+}
+
 fn unasked<Q: Question>(program: &str, paths: &[Path]) -> BTreeMap<Path, Q::Answer> {
     paths
         .iter()

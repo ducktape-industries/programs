@@ -2,13 +2,17 @@
 //! door by, dynamic registration, the page where a person names the agent account and gets the code
 //! to confirm in their app, the approval's outcome sent back, and the code and refresh grants.
 use borsh::BorshDeserialize;
-use connect::{Agent, Asking, Client, Issuing, Op, Query, Reply, RequestState, host_of};
+use connect::{
+    Agent, Asking, Client, ClientRow, Issuing, Op, Query, Reply, RequestRow, RequestState, host_of,
+    redirects,
+};
 use program::{Ctx, Error};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
 use crate::hosted::{self, said};
-use crate::wire::{Answer, Asked, encoded, escaped, field};
+use crate::pages::{Naming, Waiting, Words, choosing, naming, stopped, waiting};
+use crate::wire::{Answer, Asked, encoded, field};
 
 type Served = Result<Answer, Answer>;
 
@@ -53,18 +57,6 @@ fn server_error(error: Error) -> Answer {
     Answer::json(500, &body)
 }
 
-fn page(status: u16, title: &str, body: &str) -> Answer {
-    let html = format!(
-        "<!doctype html><html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>{title}</title></head><body style=\"font-family:system-ui,sans-serif;max-width:34rem;margin:2rem auto;padding:0 1rem;line-height:1.5\"><h1>{title}</h1>{body}</body></html>"
-    );
-    Answer::html(status, html)
-}
-
-fn refused(why: &str) -> Answer {
-    let body = format!("<p>{}</p>", escaped(why));
-    page(400, "This connection cannot go on", &body)
-}
-
 async fn landed<T: BorshDeserialize>(ctx: &Ctx, op: &Op) -> Result<T, String> {
     let output = hosted::land(ctx, op).await.map_err(said)?;
     abi::decode(&output).map_err(|fault| fault.sentence)
@@ -72,11 +64,10 @@ async fn landed<T: BorshDeserialize>(ctx: &Ctx, op: &Op) -> Result<T, String> {
 
 pub(crate) fn resource(door: &Asked) -> Answer {
     let base = door.base();
-    let resource = format!("{base}/mcp");
     Answer::json(
         200,
         &json!({
-            "resource": resource,
+            "resource": connect::resource(&base),
             "authorization_servers": [base],
             "bearer_methods_supported": ["header"],
         }),
@@ -100,8 +91,15 @@ pub(crate) fn server(door: &Asked) -> Answer {
             "token_endpoint_auth_methods_supported": ["none"],
             "revocation_endpoint_auth_methods_supported": ["none"],
             "client_id_metadata_document_supported": true,
+            "jwks_uri": at("/jwks"),
+            "subject_types_supported": [],
+            "id_token_signing_alg_values_supported": [],
         }),
     )
+}
+
+pub(crate) fn keys() -> Answer {
+    Answer::json(200, &json!({ "keys": [] }))
 }
 
 fn uris(value: &Value) -> Vec<String> {
@@ -114,25 +112,25 @@ fn uris(value: &Value) -> Vec<String> {
         .collect()
 }
 
-pub(crate) async fn register(ctx: &Ctx, door: &Asked) -> Served {
+pub(crate) fn register(door: &Asked) -> Served {
     let asked: Value = serde_json::from_slice(&door.body)
         .map_err(|fault| failed("invalid_client_metadata", &fault.to_string()))?;
     let name = asked["client_name"]
         .as_str()
         .unwrap_or("an outside agent")
         .to_owned();
-    let redirect_uris = uris(&asked);
-    let op = Op::RegisterClient {
-        name: name.clone(),
-        redirect_uris: redirect_uris.clone(),
+    let client = ClientRow {
+        name,
+        redirect_uris: uris(&asked),
     };
-    let id: String = landed(ctx, &op)
-        .await
-        .map_err(|why| failed("invalid_client_metadata", &why))?;
+    if client.redirect_uris.is_empty() {
+        let why = "a client names at least one redirect URI";
+        return Err(failed("invalid_redirect_uri", why));
+    }
     let registered = json!({
-        "client_id": id,
-        "client_name": name,
-        "redirect_uris": redirect_uris,
+        "client_id": client.id(),
+        "client_name": client.name,
+        "redirect_uris": client.redirect_uris,
         "token_endpoint_auth_method": "none",
         "grant_types": ["authorization_code", "refresh_token"],
         "response_types": ["code"],
@@ -187,7 +185,7 @@ async fn known(ctx: &Ctx, id: &str, redirect_uri: &str) -> Result<Known, String>
         true => documented(ctx, id).await?,
         false => registered(ctx, id, redirect_uri).await?,
     };
-    if !redirect_uris.iter().any(|uri| uri == redirect_uri) {
+    if !redirects(&redirect_uris, redirect_uri) {
         return Err(format!("{redirect_uri} is no redirect URI of client {id}"));
     }
     Ok(Known { client, name, host })
@@ -209,7 +207,7 @@ fn authorizable(
     if challenge.is_empty() {
         return Err("a client connects with PKCE, and this request carries no challenge".into());
     }
-    let served = format!("{base}/mcp");
+    let served = connect::resource(base);
     if resource != served {
         return Err(format!(
             "this door serves the resource {served}, not {resource}"
@@ -218,88 +216,95 @@ fn authorizable(
     Ok(())
 }
 
-fn hidden(name: &str, value: &str) -> String {
-    format!(
-        "<input type=\"hidden\" name=\"{name}\" value=\"{}\">",
-        escaped(value)
-    )
-}
-
 pub(crate) async fn form(ctx: &Ctx, door: &Asked) -> Served {
+    let words = Words::of(door);
     let asked = &door.query;
     let get = |name: &str| field(asked, name).unwrap_or_default();
     let base = door.base();
-    let resource = field(asked, "resource").map_or_else(|| format!("{base}/mcp"), str::to_owned);
+    let served = connect::resource(&base);
+    let resource = field(asked, "resource").unwrap_or(&served);
     let method = get("code_challenge_method");
     authorizable(
         get("response_type"),
         method,
         get("code_challenge"),
-        &resource,
+        resource,
         &base,
     )
-    .map_err(|why| refused(&why))?;
+    .map_err(|why| stopped(words, &why))?;
     let known = known(ctx, get("client_id"), get("redirect_uri"))
         .await
-        .map_err(|why| refused(&why))?;
-    let carried: String = [
-        hidden("client_id", get("client_id")),
-        hidden("redirect_uri", get("redirect_uri")),
-        hidden("state", get("state")),
-        hidden("code_challenge", get("code_challenge")),
-        hidden("resource", &resource),
-        hidden("page", &hosted::random(ctx).await.map_err(server_error)?),
-    ]
-    .concat();
-    let body = format!(
-        "<p><b>{name}</b> at <b>{host}</b> asks to work on this network as an agent account of its own. You approve it once in your ducktape app; after that it acts as that account until you disconnect it.</p>\
-         <form method=\"post\" action=\"{action}\">{carried}\
-         <p><label>Your account number<br><input name=\"user\" inputmode=\"numeric\" required></label></p>\
-         <fieldset><legend>Make a new agent account</legend>\
-         <p><label>Its name<br><input name=\"name\"></label></p>\
-         <p><label>What it is for<br><input name=\"bio\"></label></p></fieldset>\
-         <fieldset><legend>Or reconnect an agent account it used before</legend>\
-         <p><label>That account's number<br><input name=\"account\" inputmode=\"numeric\"></label></p></fieldset>\
-         <p><button>Ask for my approval</button></p></form>",
-        name = escaped(&known.name),
-        host = escaped(&known.host),
-        action = escaped(&format!("{base}/authorize")),
-    );
-    Ok(page(200, "Connect an outside agent", &body))
+        .map_err(|why| stopped(words, &why))?;
+    let page = hosted::random(ctx).await.map_err(server_error)?;
+    let carried = [
+        ("client_id", get("client_id")),
+        ("redirect_uri", get("redirect_uri")),
+        ("state", get("state")),
+        ("code_challenge", get("code_challenge")),
+        ("resource", resource),
+        ("page", page.as_str()),
+    ];
+    let shown = Naming {
+        product: &known.name,
+        host: &known.host,
+        carried: &carried,
+    };
+    Ok(naming(words, &base, &shown))
 }
 
-fn agent(account: &str, name: &str, bio: &str) -> Result<Agent, String> {
-    match (account.is_empty(), name.is_empty()) {
-        (false, _) => account
-            .parse()
-            .map(|account| Agent::Existing { account })
-            .map_err(|_| "the agent account's number is a number, like 240".to_owned()),
-        (true, true) => {
-            Err("name the new agent account, or give the number of one it used before".into())
-        }
-        (true, false) => Ok(Agent::New {
-            name: name.to_owned(),
-            bio: (!bio.is_empty()).then(|| bio.to_owned()),
-        }),
+pub(crate) fn own_page(door: &Asked) -> Result<(), String> {
+    match door.header("origin") == Some(door.origin()) {
+        true => Ok(()),
+        false => Err("this form was sent from another site".to_owned()),
     }
 }
 
-fn waiting(base: &str, id: u64, code: &str, state: &str, confirm: &str) -> Answer {
-    let next = format!(
-        "{base}/authorize/continue?request={id}&code={}&state={}",
-        encoded(code),
-        encoded(state)
-    );
-    let body = format!(
-        "<p>Your confirm code is</p><p style=\"font-size:2.5rem;letter-spacing:.2em;margin:0\"><b>{confirm}</b></p>\
-         <p>Open your ducktape app: an approval from connect is waiting for you there. Approve it only if it shows this same code, then come back to this page.</p>\
-         <p><a href=\"{}\">I approved it, continue</a></p>",
-        escaped(&next)
-    );
-    page(200, "Approve it in your ducktape app", &body)
+const CARRIED: [&str; 7] = [
+    "client_id",
+    "redirect_uri",
+    "state",
+    "code_challenge",
+    "resource",
+    "page",
+    "name",
+];
+
+/// What a name typed on the page means: one agent account, or several for the person to choose from.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Meant {
+    One(Agent),
+    Several(Vec<u64>),
+}
+
+pub(crate) fn meant(name: &str, held: Vec<u64>, chosen: Option<&str>) -> Result<Meant, String> {
+    if let Some(chosen) = chosen {
+        let account = held.into_iter().find(|held| held.to_string() == chosen);
+        let account = account.ok_or_else(|| format!("account {chosen} is not named {name}"))?;
+        return Ok(Meant::One(Agent::Existing { account }));
+    }
+    Ok(match held.as_slice() {
+        [] => Meant::One(Agent::New {
+            name: name.to_owned(),
+            bio: None,
+        }),
+        [account] => Meant::One(Agent::Existing { account: *account }),
+        _ => Meant::Several(held),
+    })
+}
+
+async fn named(ctx: &Ctx, user: u64, form: &[(String, String)]) -> Result<Meant, String> {
+    let name = field(form, "name").unwrap_or_default().trim();
+    if name.is_empty() {
+        return Err("the agent account has no name".to_owned());
+    }
+    let held = hosted::named(ctx, user, name).await.map_err(said)?;
+    meant(name, held, field(form, "account"))
 }
 
 pub(crate) async fn asked(ctx: &Ctx, door: &Asked) -> Served {
+    let words = Words::of(door);
+    let wrong = |why: String| stopped(words, &why);
+    own_page(door).map_err(wrong)?;
     let form = door.form();
     let get = |name: &str| field(&form, name).unwrap_or_default().trim();
     let base = door.base();
@@ -310,14 +315,27 @@ pub(crate) async fn asked(ctx: &Ctx, door: &Asked) -> Served {
         get("resource"),
         &base,
     )
-    .map_err(|why| refused(&why))?;
+    .map_err(wrong)?;
     let known = known(ctx, get("client_id"), get("redirect_uri"))
         .await
-        .map_err(|why| refused(&why))?;
-    let user: u64 = get("user")
-        .parse()
-        .map_err(|_| refused("your account number is a number, like 18"))?;
-    let agent = agent(get("account"), get("name"), get("bio")).map_err(|why| refused(&why))?;
+        .map_err(wrong)?;
+    let owner = hosted::owner(ctx).await.map_err(server_error)?;
+    let user = owner.ok_or_else(|| wrong("no account owns this node".to_owned()))?;
+    let agent = match named(ctx, user, &form).await.map_err(wrong)? {
+        Meant::One(agent) => agent,
+        Meant::Several(accounts) => {
+            let carried: Vec<(&str, &str)> = CARRIED
+                .into_iter()
+                .filter_map(|name| Some((name, field(&form, name)?)))
+                .collect();
+            let shown = Naming {
+                product: &known.name,
+                host: &known.host,
+                carried: &carried,
+            };
+            return Ok(choosing(words, &base, &shown, get("name"), &accounts));
+        }
+    };
     let kept = hosted::page_secret(ctx).await.map_err(server_error)?;
     let secret = drawn(&kept, "code", &form);
     let confirm = confirm_code(&drawn(&kept, "confirm", &form));
@@ -331,48 +349,85 @@ pub(crate) async fn asked(ctx: &Ctx, door: &Asked) -> Served {
         confirm: confirm.clone(),
         resource: get("resource").to_owned(),
     };
-    let id: u64 = landed(ctx, &Op::Request(asking))
-        .await
-        .map_err(|why| refused(&why))?;
+    let id: u64 = landed(ctx, &Op::Request(asking)).await.map_err(wrong)?;
     let code = format!("{id}.{secret}");
-    Ok(waiting(&base, id, &code, get("state"), &confirm))
+    let asked = Waiting {
+        request: id,
+        code: &code,
+        state: get("state"),
+        client: get("client_id"),
+        redirect_uri: get("redirect_uri"),
+    };
+    Ok(waiting(words, &base, &asked, &confirm))
 }
 
-async fn declined(ctx: &Ctx, n: u64) -> bool {
-    let Ok(program) = ctx.env().role(abi::role::APPROVALS).cloned() else {
-        return false;
-    };
-    let asked = approvals_contract::Query::Approval { n };
-    match hosted::read::<_, approvals_contract::Reply>(ctx, &program, &asked).await {
-        Ok(approvals_contract::Reply::Approval(Some(approval))) => {
-            approval.state != approvals_contract::State::Open
-        }
-        _ => false,
+async fn row(ctx: &Ctx, door: &Asked) -> Result<(u64, Option<Box<RequestRow>>), Answer> {
+    let words = Words::of(door);
+    let unnamed = || stopped(words, "this link names no connection request");
+    let request = field(&door.query, "request").unwrap_or_default();
+    let id: u64 = request.parse().map_err(|_| unnamed())?;
+    let asked = Query::Request { id };
+    match hosted::connect(ctx, &asked).await.map_err(server_error)? {
+        Reply::Request(row) => Ok((id, row)),
+        _ => Err(unnamed()),
     }
 }
 
+pub(crate) async fn told(ctx: &Ctx, door: &Asked) -> Served {
+    let (_, row) = row(ctx, door).await?;
+    let waits = row.is_some_and(|row| row.state == RequestState::Pending);
+    let answer = Answer::json(200, &json!({ "waiting": waits }));
+    Ok(answer.with("cache-control", "no-store"))
+}
+
 pub(crate) async fn resumed(ctx: &Ctx, door: &Asked) -> Served {
+    let words = Words::of(door);
     let asked = &door.query;
     let get = |name: &str| field(asked, name).unwrap_or_default();
-    let id: u64 = get("request")
-        .parse()
-        .map_err(|_| refused("this link names no connection request"))?;
-    let reply = hosted::connect(ctx, &Query::Request { id })
-        .await
-        .map_err(server_error)?;
-    let Reply::Request(Some(row)) = reply else {
-        return Err(refused("this link names no connection request"));
+    let (request, row) = row(ctx, door).await?;
+    if row.is_none() {
+        known(ctx, get("client_id"), get("redirect_uri"))
+            .await
+            .map_err(|why| stopped(words, &why))?;
+    }
+    let asked = Waiting {
+        request,
+        code: get("code"),
+        state: get("state"),
+        client: get("client_id"),
+        redirect_uri: get("redirect_uri"),
     };
-    let state = get("state");
-    let back = |pairs: &[(&str, &str)]| Answer::redirect(&sent_back(&row.redirect_uri, pairs));
-    let denied = [("error", "access_denied"), ("state", state)];
+    Ok(standing(words, &door.base(), row.as_deref(), &asked))
+}
+
+pub(crate) fn standing(
+    words: &Words,
+    base: &str,
+    row: Option<&RequestRow>,
+    asked: &Waiting,
+) -> Answer {
+    let state = ("state", asked.state);
+    let denied = |to: &str| {
+        let why = [("error", "access_denied"), state];
+        Answer::redirect(&sent_back(to, &why))
+    };
+    let Some(row) = row else {
+        return denied(asked.redirect_uri);
+    };
     match row.state {
-        RequestState::Approved { .. } => Ok(back(&[("code", get("code")), ("state", state)])),
-        RequestState::Closed => Ok(back(&denied)),
-        RequestState::Pending => match declined(ctx, row.approval).await {
-            true => Ok(back(&denied)),
-            false => Ok(waiting(&door.base(), id, get("code"), state, &row.confirm)),
-        },
+        RequestState::Pending => {
+            let asked = Waiting {
+                client: &row.client,
+                redirect_uri: &row.redirect_uri,
+                ..*asked
+            };
+            waiting(words, base, &asked, &row.confirm)
+        }
+        RequestState::Closed => denied(&row.redirect_uri),
+        RequestState::Approved { .. } => {
+            let granted = [("code", asked.code), state];
+            Answer::redirect(&sent_back(&row.redirect_uri, &granted))
+        }
     }
 }
 

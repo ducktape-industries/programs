@@ -4,7 +4,7 @@
 use view::prelude::*;
 use view::{Div, Stateful};
 
-use super::parts::{self, face, quiet, waiting};
+use super::parts::{self, quiet, waiting};
 use crate::ChannelInfo;
 use crate::words;
 use crate::{Chat, Details, DetailsSheet, Room};
@@ -120,8 +120,8 @@ fn person(
     ladder: &Ladder,
 ) -> Option<AnyElement> {
     let peer = (chat.my_account()).and_then(|me| crate::names::dm_peer_of(me, &chat.room_id()))?;
-    let (name, agent) = chat.dm_peer()?;
-    let picture = chat.faces.of(peer, cx);
+    let (name, _) = chat.dm_peer()?;
+    let face = design::face(chat.faces.of(peer, cx), ladder.avatar, theme);
     let open = cx.listener(move |chat, _: &ClickEvent, _window, cx| {
         chat.open_link(peer.to_string(), cx);
     });
@@ -132,13 +132,7 @@ fn person(
             .aria_label(format!("Profile of {name}"))
             .focusable()
             .on_click(open)
-            .child(design::lead(face(
-                &name,
-                agent,
-                picture,
-                ladder.avatar,
-                theme,
-            )))
+            .child(design::lead(face))
             .child(
                 design::row_words(design::row_title(name, ladder, theme))
                     .child(design::row_caption("Profile", ladder, theme)),
@@ -268,18 +262,10 @@ fn member_row(
         _ => None,
     };
     let id = member_id(&principal);
-    let picture = principal
-        .account()
-        .and_then(|account| chat.faces.of(account, cx));
+    let face = design::face(chat.faces.by(&principal, cx), ladder.avatar, theme);
     design::row(id.clone(), ladder, theme)
         .when(!notes.is_empty(), |row| row.min_h(ladder.row_tall))
-        .child(design::lead(face(
-            &name,
-            agent,
-            picture,
-            ladder.avatar,
-            theme,
-        )))
+        .child(design::lead(face))
         .child(
             div()
                 .flex_1()

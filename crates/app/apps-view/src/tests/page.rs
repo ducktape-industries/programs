@@ -14,8 +14,9 @@ use valset::protocol::{Founding, Start};
 use valset::{Motion, Valset};
 use view::methods::catalog::{CatalogPage, Offered, PackPage, Packed};
 use view::methods::{
-    BlobSection, ChainCatalog, ChainHeads, ChainPack, ChainStatus, Changes, Head, HostMethods,
-    HostSession, Hosted, Method, NodeStatus, OpCatalogPut, Sectioned, Session, Submit, refusal,
+    BlobSection, ChainCatalog, ChainDoor, ChainHeads, ChainPack, ChainStatus, Changes, Head,
+    HostMethods, HostSession, Hosted, Method, NodeStatus, OpCatalogPut, Sectioned, Session, Submit,
+    refusal,
 };
 use view::prelude::Query as Asked;
 use view::prelude::*;
@@ -608,6 +609,7 @@ fn halo_answers(
 }
 
 fn opened(cx: &mut TestAppContext, touch: bool) {
+    cx.host().handle::<ChainDoor>(|_| Ok(None));
     cx.host().handle::<ChainStatus>(|_| {
         Ok(NodeStatus {
             height: HEIGHT,

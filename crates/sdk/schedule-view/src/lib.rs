@@ -4,7 +4,7 @@
 use programs_contract::{Change, Contract as Programs, Holder};
 use serde::{Deserialize, Serialize};
 use valset_contract::protocol::{Adoption, Start};
-use valset_contract::{Contract as Valset, Motion};
+use valset_contract::{Contract as Valset, Motion, PageRequest, Waiting};
 use view::methods::catalog::{CatalogAsk, Offered};
 use view::methods::{BulkStep, ChainCatalog, OpBulk, Session, Submit};
 use view::prelude::*;
@@ -108,6 +108,22 @@ pub async fn voices(host: &Host, reader: &Reader) -> Result<Vec<Vec<u8>>, Error>
         key: reader.signer.clone(),
     };
     host.query(asked).await
+}
+
+pub async fn motions(host: &Host) -> Result<(u64, Vec<Waiting>), Error> {
+    let (mut motions, mut after) = (Vec::new(), None);
+    loop {
+        let page = PageRequest {
+            after,
+            ..PageRequest::every()
+        };
+        let (needed, page) = host.query(valset_contract::ask::Waiting { page }).await?;
+        motions.extend(page.items.iter().filter_map(|row| row.read()));
+        match page.next {
+            Some(next) => after = Some(next),
+            None => return Ok((needed, motions)),
+        }
+    }
 }
 
 pub async fn whose(

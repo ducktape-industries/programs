@@ -5,7 +5,12 @@ use borsh::{BorshDeserialize, BorshSerialize};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
-use super::{Call, Change, HostMethods, HostWidget, Method as _, Pushed, Submitted};
+use super::{
+    BlobManifest, Call, Capability, Change, HostMethods, HostWidget, Manifested, Method as _,
+    Pushed, Submitted,
+};
+
+const LAST_CAPABILITY: Capability = Capability::Text;
 
 type Turned = Result<Vec<u8>, String>;
 
@@ -52,6 +57,7 @@ impl Bodies {
             "program.query" => Self::answered::<Call>(unmoved),
             "program.watch" => Self::answered::<Call>(pushed),
             "op.submit" => Self::of::<Call, Submitted>(),
+            BlobManifest::KIND => Self::answered::<String>(manifested),
             "program.changes" => Self::of::<String, Option<Change>>(),
             HostWidget::KIND | HostMethods::KIND => Self::UNMOVED,
             _ => super::listed(kind).unwrap_or(Self::UNMOVED),
@@ -77,6 +83,16 @@ fn pushed(bytes: &[u8]) -> Turned {
         Some(answer) => [vec![1], answer].concat(),
         None => vec![0],
     })
+}
+
+fn manifested(bytes: &[u8]) -> Turned {
+    let mut answer: Option<Manifested> = crate::decode(bytes)?;
+    let view = answer.as_mut().and_then(|held| held.view.as_mut());
+    if let Some(manifest) = view.and_then(|view| view.manifest.as_mut()) {
+        let read = |named: &Capability| *named as u8 <= LAST_CAPABILITY as u8;
+        manifest.capabilities.retain(read);
+    }
+    Ok(super::encode(&answer))
 }
 
 /// A request turned into the wire's codec.

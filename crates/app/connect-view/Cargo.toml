@@ -1,0 +1,34 @@
+[package]
+name = "connect-view"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish = false
+
+# A Rust-authored view, exported as a dynamically loaded wasm module by
+# `export_view!`; `unsafe_code` is not forbidden only because the module
+# exports need `#[unsafe(export_name)]`.
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+abi.workspace = true
+view = { path = "../../sdk/view" }
+connect-contract = { path = "../connect/contract" }
+# the reader's own halos, whether connect stands on them, and placing it there
+hosting-view = { path = "../../sdk/hosting-view" }
+schedule-view = { path = "../../sdk/schedule-view" }
+# the network's name as a product takes it
+ducklink.workspace = true
+halo-contract = { path = "../../system/halo/contract" }
+# connect's live code
+programs-contract = { path = "../../system/programs/contract" }
+serde.workspace = true
+
+[dev-dependencies]
+program = { path = "../../sdk/program" }
+valset-contract = { path = "../../system/valset/contract" }
+
+[package.metadata.ducktape]
+ships = true
+rides = "connect"

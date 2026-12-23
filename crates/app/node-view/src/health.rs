@@ -61,6 +61,8 @@ pub(crate) struct History {
     pub(crate) data: Loadable<Series>,
     #[serde(skip)]
     pub(crate) wanted: Option<(u64, Range)>,
+    #[serde(skip)]
+    pub(crate) came: design::Arrivals<u64>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

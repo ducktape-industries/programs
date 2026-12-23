@@ -23,7 +23,7 @@ impl Forge {
         let reader_changed = next.signer != self.session.signer;
         self.session = next;
         if reader_changed {
-            self.names = Reread::default();
+            self.roster = Reread::default();
             self.read_names(cx);
             self.data.clear();
             self.writers.clear();
@@ -96,11 +96,16 @@ impl Forge {
     }
 
     pub(crate) fn read_names(&mut self, cx: &mut Context<Self>) {
-        cx.reread(
+        cx.reread_then(
             self,
-            |forge| &mut forge.names,
+            |forge| &mut forge.roster,
             |_, reading| queries::roster(reading.host()),
             Forge::read_names,
+            |forge, _| {
+                if let Some(roster) = forge.roster.ready() {
+                    forge.faces.list(&roster.accounts);
+                }
+            },
         );
     }
 
@@ -108,21 +113,6 @@ impl Forge {
         self.writers.clear();
         self.sync(cx);
         cx.notify();
-    }
-
-    pub(crate) fn read_avatars(&mut self, cx: &mut Context<Self>) {
-        if self.pictures.is_none() {
-            self.pictures = Some(cx.new(|_| view::pictures::Pictures::default()));
-        }
-        cx.reread(
-            self,
-            |forge| &mut forge.avatars,
-            |_, reading| {
-                let host = reading.host();
-                identity_contract::view::avatars(move |ask| host.query(ask))
-            },
-            Forge::read_avatars,
-        );
     }
 
     pub(crate) fn retry_conversation(&mut self, cx: &mut Context<Self>) {

@@ -129,6 +129,9 @@ pub mod type_scale {
     }
 }
 
+mod face;
+pub use face::{Pattern, pattern};
+
 pub mod look;
 pub use look::Look;
 
@@ -331,6 +334,27 @@ pub struct Palette {
     /// an agent's identity tint
     pub agent: Color,
     pub agent_soft: Color,
+}
+
+/// The tile of a program whose view's manifest names `tint`: its ground and the ink on it. A tint
+/// the palette has a tone for takes that tone; an unknown one, or none, is the neutral tile.
+pub fn tile(tint: &str, dark: bool, palette: &Palette) -> [Color; 2] {
+    let hued = |light: [u32; 2], in_the_dark: [u32; 2]| match dark {
+        true => in_the_dark.map(hex),
+        false => light.map(hex),
+    };
+    match tint {
+        "blue" => hued([0xD8EDFF, 0x1762B6], [0x182E4B, 0x99CEFF]),
+        "teal" => hued([0xCBF6EF, 0x00786C], [0x003732, 0x6AE2D4]),
+        "green" => [palette.success_soft, palette.success],
+        "lime" => hued([0xE4F1D1, 0x546E0D], [0x27330E, 0xBAD787]),
+        "amber" => hued([0xFDEFBA, 0x8D6C00], [0x3B2F04, 0xF2D76C]),
+        "orange" => hued([0xFFE3D1, 0xA34100], [0x45240F, 0xFFB589]),
+        "red" => [palette.danger_soft, palette.danger],
+        "pink" => hued([0xFFE0EF, 0x9E366F], [0x442032, 0xFFADD5]),
+        "violet" => [palette.agent_soft, palette.agent],
+        _ => [palette.surface_raised, palette.foreground],
+    }
 }
 
 const fn hex(value: u32) -> Color {

@@ -37,6 +37,25 @@ pub enum Kind {
     },
 }
 
+impl Kind {
+    /// What an account of this kind is; none for another network's, which its card says
+    /// (`Query::Being`), and for a program account of a category this reader does not know.
+    pub fn being(&self) -> Option<Being> {
+        match self {
+            Self::User => Some(Being::Person),
+            Self::Program {
+                category: Category::Agent,
+                standing,
+                ..
+            } => Some(Being::Agent {
+                standing: *standing,
+            }),
+            Self::System(_) => Some(Being::Program),
+            Self::Program { .. } | Self::Foreign { .. } => None,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Script {
     pub calls: ProgramId,
@@ -166,6 +185,12 @@ pub fn agreements_needed_to_remove_a_senior_key(keys_held: usize) -> usize {
 
 pub const INVITE_NAMESPACE: &[u8] = b"ducktape:identity:invite";
 
+pub const ASKING_PLACES: u64 = 32 * 32 * 32;
+
+pub const ANSWERS_A_REQUEST_TAKES: u32 = 1024;
+
+pub const LONGEST_SEALED_CONSENT: usize = 4 + 48 + 8 + 8 + 4 + 16_224 + 16;
+
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Key {
     pub scheme: Scheme,
@@ -204,7 +229,7 @@ pub struct RemovalAgreement {
     pub agreeing: Vec<u8>,
 }
 
-/// A key that reads as its account and signs nothing: identity refuses every frame it signs.
+/// A key that reads as its account and signs nothing for it.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct ReaderKey {
     pub account: AccountNumber,
@@ -469,6 +494,11 @@ impl Account {
         }
     }
 
+    /// What this account is, as [`Kind::being`] says it.
+    pub fn being(&self) -> Option<Being> {
+        self.kind().being()
+    }
+
     pub fn nature(&self, halo: Option<AccountNumber>) -> Option<Nature> {
         match &self.control {
             Control::User { .. } => Some(Nature::Person),
@@ -522,6 +552,31 @@ impl InviteUse {
     pub fn preimage(&self) -> Vec<u8> {
         abi::encode(self)
     }
+}
+
+/// A request to join as it was made: its number, no other's ever, and the place it stands at.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Asked {
+    pub request: u64,
+    pub place: u64,
+}
+
+/// A key that asks to join an account, and how many answers its request took of those it takes.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Asking {
+    pub request: u64,
+    pub key: Vec<u8>,
+    pub scheme: Scheme,
+    pub hello: Vec<u8>,
+    pub answered: u32,
+    pub takes: u32,
+}
+
+/// What a device answers one that asks to join: its half of the exchange, and a sealed [`Consent`].
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct AskingAnswer {
+    pub hello: Vec<u8>,
+    pub sealed: Vec<u8>,
 }
 
 #[derive(
@@ -598,7 +653,7 @@ pub enum Op {
     },
     #[tool_op(description = "Revoke each of accounts as Revoke does, all or none: one validators' vote revokes a whole list.", example = examples::revoke_many)]
     RevokeMany { accounts: Vec<AccountNumber> },
-    #[tool_op(description = "Add a reader key to an account: a query it signs reads as the account, and every frame it signs is refused. What a device hands a server that reads the account's notices for it. The account itself, or a program account's manager; never a system account's or a revoked one's, nor an empty key or one that already belongs to an account. It keeps the key that signed this op (added_by) and goes when that key leaves its account. RemoveKey takes it away, and revoking the account or moving it to a new manager (SetManager) drops it.", example = examples::add_reader_key)]
+    #[tool_op(description = "Add a reader key to an account: a query it signs reads as the account while the account acts, and it signs nothing for it, so a frame it signs is one of a key on no account. What a device hands a server that reads the account's notices for it. The account itself, or a program account's manager; never a system account's or a revoked one's, nor an empty key or one that already belongs to an account. The key itself is not asked, so its own signature outranks this op: it stops being a reader key once it joins an account or gets one of its own (Create, AddKey, NodeAccount). It keeps the key that signed this op (added_by) and goes when that key leaves its account. RemoveKey takes it away, and revoking the account or moving it to a new manager (SetManager) drops it.", example = examples::add_reader_key)]
     AddReaderKey {
         account: AccountNumber,
         scheme: Scheme,
@@ -664,7 +719,7 @@ pub enum Op {
         epoch: u64,
         sealed: Vec<u8>,
     },
-    #[tool_op(description = "The program bound to the halo role, acting as itself, alone, for a node it lists by key. active gives an Ed25519 key that never held an account and is no reader key a program account halo manages (Agent, no script, named machine- and the key's first 8 hex digits, the key labelled halo node), and lets the account halo manages for the key act again; not active stops it acting, its key kept. active refuses, saying why, a key that is no Ed25519 key, a reader key, a key that held an account before and one whose account is revoked. A key on an account halo does not manage changes nothing, and so does the same state twice. Returns the account halo manages for the key, or null.", returns = Option<AccountNumber>, example = examples::node_account)]
+    #[tool_op(description = "The program bound to the halo role, acting as itself, alone, for a node it lists by key. active gives an Ed25519 key that never held an account a program account halo manages (Agent, no script, named machine- and the key's first 8 hex digits, the key labelled halo node), and lets the account halo manages for the key act again; not active stops it acting, its key kept. active refuses, saying why, a key that is no Ed25519 key, a key that held an account before and one whose account is revoked. A key on an account halo does not manage changes nothing, and so does the same state twice. Returns the account halo manages for the key, or null.", returns = Option<AccountNumber>, example = examples::node_account)]
     NodeAccount { key: Vec<u8>, active: bool },
     #[tool_op(description = "Make an invite: key is the 32-byte Ed25519 public key of the secret a device of yours made and hands, with the node's access info, to whom it invites. It stands under your account until CreateInvited or AddKeyInvited uses it up or you withdraw it; while it stands, a node's halo takes a device that proves that secret over the node's key and its own (node_seal::reach). Any account that acts may.", example = examples::invite)]
     Invite { key: Vec<u8> },
@@ -705,6 +760,16 @@ pub enum Op {
         card: Open<Crossing>,
         pictured: bool,
     },
+    #[tool_op(description = "Ask to join an account, signed by a key that holds none. Returns the request's number, which no other request ever has, and its place, one of 32,768, where a later request takes over once they went round. The device then shows a code of 8 letters (Crockford base32): the place in the first 3, highest first, and 5 it drew itself and sends nowhere. hello is side A's 33-byte message of SPAKE2 over Ed25519 with those 5 letters, upper case, as the password, borsh(the network's id as bytes, scheme, key) as A's identity and ducktape:device-code:v1 as B's. It hears answers with AskingAnswers, and joins with AddKey by the consent it opens. A device whose request took every answer, or lost its place, asks again only when its person says so: a code drawn unasked would give whoever guesses as many guesses again. The request ends when the key joins an account, at StopAsking or when the key asks again; nothing expires it. hello takes at most 16,312 bytes, as an answer's does.", returns = Asked, example = examples::ask_to_join)]
+    AskToJoin { scheme: Scheme, hello: Vec<u8> },
+    #[tool_op(description = "Take back the request to join an account of this number, which the key signing this frame made with AskToJoin. One that key made since stands.", example = examples::stop_asking)]
+    StopAsking { request: u64 },
+    #[tool_op(description = "Answer a request to join (AskToJoin), read with Asking at the place its code's first 3 letters name. hello is side B's 33-byte message of the same SPAKE2 exchange, by the code's last 5 letters, and sealed is borsh of the Consent that AddKey takes, for the key that asks, in ChaCha20-Poly1305 under the exchange's 32-byte key, with a zero nonce and the request's number, 8 bytes little-endian, as associated data. Only a device that shows that code opens it, and only for this request. Anyone: identity reads none of it, and AddKey judges the consent. A request takes 1,024 answers, each kept beside the others, so guessing at a code opens one in 32,768; hello and sealed each take at most 16,312 bytes, the longest a sealed Consent is (by an SLH-DSA-SHA2-192s key). They stay after the request ended, read by nobody, until a later request at its place writes over them.", example = examples::answer_asking)]
+    AnswerAsking {
+        request: u64,
+        hello: Vec<u8>,
+        sealed: Vec<u8>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -731,7 +796,7 @@ pub enum Query {
     /// not act), a program's account, one account's profile and every
     /// account's.
     #[ask(Reply::Number(Option<AccountNumber>))]
-    #[tool_query(description = "The account a key acts as, or null; refused while that account does not act, and for a reader key, which signs nothing.", example = examples::of_key)]
+    #[tool_query(description = "The account a key acts as, or null, as for a reader key, which acts as no account; refused while that account does not act.", example = examples::of_key)]
     OfKey { key: Vec<u8> },
     #[ask(Reply::Number(Option<AccountNumber>))]
     #[tool_query(description = "A program's own account number, or null.", example = examples::of_program)]
@@ -788,7 +853,7 @@ pub enum Query {
     #[tool_query(description = "The removals of a senior key an account's keys have agreed to and that have not happened yet: each the key to remove and the key that agreed.", example = examples::removal_agreements)]
     RemovalAgreements { account: AccountNumber },
     #[ask(Reply::Number(Option<AccountNumber>))]
-    #[tool_query(description = "The account a query signed by this key reads as: the account a key acts as (as OfKey), or a reader key's account; null for neither, refused while that account does not act.", example = examples::reads_as)]
+    #[tool_query(description = "The account a query signed by this key reads as: the account a key acts as (as OfKey, refused while that account does not act), or a reader key's account while it acts; null for any other key.", example = examples::reads_as)]
     ReadsAs { key: Vec<u8> },
     #[ask(Reply::ReaderKeys(PageResponse<ReaderKey>))]
     #[tool_query(description = "An account's reader keys, a page at a time.", example = examples::reader_keys)]
@@ -944,6 +1009,12 @@ pub enum Query {
     #[ask(Reply::Crossing(Option<Open<Crossing>>))]
     #[tool_query(description = "What a network tells linked networks of an account, whichever network it belongs to: its name, picture, when it changed there and what it is (a person, an agent or a node's machine with its standing, or a program's own account), kept as that network's identity wrote it, so a kind added later than this network's code is carried and read as unknown; null for no account and for another network's before its first card.", example = examples::crossing)]
     Crossing { number: AccountNumber },
+    #[ask(Reply::Asking(Option<Open<Asking>>))]
+    #[tool_query(description = "The request to join an account that stands at place: its number, the key that asks, the key's scheme, its device's hello, and how many answers it took of those it takes; null where none stands. A device whose request is at its place no more was let in, took it back, asked again or lost the place to a later request.", example = examples::asking)]
+    Asking { place: u64 },
+    #[ask(Reply::AskingAnswers(Vec<Open<AskingAnswer>>))]
+    #[tool_query(description = "The answers a request to join took, in the order they came, from the from-th (0 the first), at most limit; none once the request ended.", example = examples::asking_answers)]
+    AskingAnswers { request: u64, from: u32, limit: u32 },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -995,6 +1066,8 @@ pub enum Reply {
     RecoveryKeys(PageResponse<RecoveryKey>),
     RecoverySeals(PageResponse<RecoverySeal>),
     Crossing(Option<Open<Crossing>>),
+    Asking(Option<Open<Asking>>),
+    AskingAnswers(Vec<Open<AskingAnswer>>),
 }
 
 /// What the identity role says about an account a program is asked to name.
@@ -1128,7 +1201,46 @@ impl program::Interface for Contract {
 
 #[cfg(test)]
 mod tests {
-    use super::Op;
+    use abi::Scheme;
+
+    use super::{Consent, LONGEST_SEALED_CONSENT, Op};
+
+    fn key_and_proof(scheme: Scheme) -> (usize, usize) {
+        match scheme {
+            Scheme::Ed25519 => (32, 64),
+            Scheme::Secp256k1 | Scheme::Secp256r1 => (33, 64),
+            Scheme::Bls12381 => (48, 96),
+            Scheme::MlDsa65 => (1_952, 3_309),
+            Scheme::SlhDsaSha2_192s => (48, 16_224),
+        }
+    }
+
+    #[test]
+    fn the_longest_sealed_consent_is_the_one_of_the_scheme_with_the_longest_proof() {
+        const CIPHER_TAG: usize = 16;
+        let sealed = |scheme| {
+            let (key, proof) = key_and_proof(scheme);
+            let consent = Consent {
+                key: vec![0; key],
+                account: 1,
+                expires_at: u64::MAX,
+                proof: vec![0; proof],
+            };
+            abi::encode(&consent).len() + CIPHER_TAG
+        };
+        let longest = [
+            Scheme::Ed25519,
+            Scheme::Secp256k1,
+            Scheme::Secp256r1,
+            Scheme::Bls12381,
+            Scheme::MlDsa65,
+            Scheme::SlhDsaSha2_192s,
+        ]
+        .map(sealed)
+        .into_iter()
+        .max();
+        assert_eq!(longest, Some(LONGEST_SEALED_CONSENT));
+    }
 
     #[test]
     fn the_kernels_own_asks_decode_as_no_op_of_identitys() {
@@ -1208,6 +1320,9 @@ fn op_variants_only_append() {
             "PublishRecoveryKey",
             "SealToRecoveryKey",
             "Crossed",
+            "AskToJoin",
+            "StopAsking",
+            "AnswerAsking",
         ]
     );
 }
@@ -1262,6 +1377,8 @@ fn query_and_reply_variants_only_append() {
             "RecoverySeals",
             "FirstAccountOf",
             "Crossing",
+            "Asking",
+            "AskingAnswers",
         ]
     );
     assert_eq!(
@@ -1300,6 +1417,8 @@ fn query_and_reply_variants_only_append() {
             "RecoveryKeys",
             "RecoverySeals",
             "Crossing",
+            "Asking",
+            "AskingAnswers",
         ]
     );
 }

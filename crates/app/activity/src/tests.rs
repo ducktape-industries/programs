@@ -5,7 +5,7 @@ use ::program::{Env, MockHost, Program, code, hook};
 use programs_contract::mock::Renamer;
 use store::PageRequest;
 
-use crate::{Activity, Frame, Op, PROGRAM, Query, Reply, Used};
+use crate::{Activity, Day, Frame, Op, PROGRAM, Query, Reply, Used};
 
 mod frames;
 mod view;
@@ -271,4 +271,81 @@ fn a_rename_moves_only_the_counts_of_the_old_id_once_every_count_is_indexed() {
         counts(&host),
         [(5, "forge".to_owned(), 1), (5, "p/chat".to_owned(), 4)]
     );
+}
+
+const DAY: u64 = 86_400_000;
+const HOUR: u64 = 3_600_000;
+
+fn tell_at(host: &MockHost, height: u64, time: u64, account: u64) {
+    let env = Env {
+        time,
+        ..kernel(height)
+    };
+    let told = record(height, 0, ADA, Some(account), "chat");
+    ::program::hook::<Activity>(&host.exec(env), told).unwrap();
+}
+
+fn days(host: &MockHost, account: u64) -> Vec<(u64, Vec<(usize, u32)>)> {
+    let page = PageRequest::default();
+    let Reply::Days(page) = ask(host, Query::Days { account, page }) else {
+        panic!("Days answers Days");
+    };
+    let hours = |day: ::program::abi::open::Open<Day>| {
+        let day = day.read().unwrap();
+        let hours = day.hours.into_iter().enumerate();
+        (day.day, hours.filter(|(_, frames)| *frames > 0).collect())
+    };
+    page.items.into_iter().map(hours).collect()
+}
+
+#[test]
+fn each_day_an_account_acted_on_counts_its_frames_by_hour_newest_first() {
+    let host = MockHost::default();
+    tell_at(&host, 3, 400 * DAY + 23 * HOUR, 5);
+    tell_at(&host, 4, 401 * DAY, 5);
+    tell_at(&host, 5, 401 * DAY + HOUR - 1, 5);
+    tell_at(&host, 6, 401 * DAY + 9 * HOUR, 5);
+    tell_at(&host, 7, 403 * DAY, 8);
+    assert_eq!(
+        days(&host, 5),
+        [(401, vec![(0, 2), (9, 1)]), (400, vec![(23, 1)])]
+    );
+    assert_eq!(days(&host, 8), [(403, vec![(0, 1)])]);
+}
+
+#[test]
+fn the_walk_counts_every_earlier_frame_once_and_none_that_was_counted_as_it_came() {
+    let host = MockHost::default();
+    for (height, account) in [(3, 5), (4, 5), (5, 8)] {
+        tell_at(&host, height, height * DAY, account);
+    }
+    let whole = [days(&host, 5), days(&host, 8)];
+    let before_days_were_counted = [crate::rules::DAYS.prefix(), "counted-from"];
+    (host.borrow_mut().state).retain(|key, _| {
+        let counted = |prefix: &&str| key.starts_with(prefix.as_bytes());
+        !before_days_were_counted.iter().any(counted)
+    });
+    assert!(days(&host, 5).is_empty());
+    tell_at(&host, 6, 6 * DAY, 5);
+    let mut walked = 0;
+    loop {
+        let step = Op::CountDays { limit: 2 };
+        Activity::execute(&host.exec(MockHost::env(PROGRAM)), step).unwrap();
+        let done: bool = ::program::abi::decode(&host.take_output()).unwrap();
+        walked += 1;
+        if done {
+            break;
+        }
+    }
+    assert_eq!(
+        walked, 3,
+        "four frames, two a step, and the step that finds the end"
+    );
+    let today = (6, vec![(0, 1)]);
+    assert_eq!(days(&host, 5), [vec![today], whole[0].clone()].concat());
+    assert_eq!(days(&host, 8), whole[1]);
+    host.borrow_mut().touched.clear();
+    let again = Op::CountDays { limit: 2 };
+    Activity::execute(&host.exec(MockHost::env(PROGRAM)), again).unwrap();
+    assert!(host.borrow().touched.is_empty(), "the walk ended");
 }

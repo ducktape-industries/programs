@@ -8,7 +8,7 @@ use view::prelude::*;
 use view::{Div, FontWeight, Stateful};
 use working_view::{Hold, Names};
 
-use super::{agent_face, opened, toggler, waiting};
+use super::{opened, toggler, waiting};
 use crate::entries::{Asked, Entry};
 use crate::read::Roster;
 use crate::record::Drawn;
@@ -286,7 +286,7 @@ fn row(
     let named = view.work.named(&work.about);
     let title = named.and_then(|named| named.title.clone());
     let name = roster.name(lead.agent);
-    let face = agent_face(&name, view.picture(lead.agent, cx), ladder.avatar, theme);
+    let face = design::face(view.faces.of(lead.agent, cx), ladder.avatar, theme);
     let aside = match shelf {
         Shelf::Working => String::new(),
         _ => ago(roster.now.max(view.now), work.moved),
@@ -514,15 +514,8 @@ fn entry(
     let agent = roster.name(row.agent);
     let first = asked.first();
     let who = first.map(|asked| asker(asked, roster));
-    let face = match first.and_then(|asked| asked.by) {
-        Some(by) => design::avatar_with(
-            who.as_deref().unwrap_or_default(),
-            view.picture(by, cx),
-            ladder.avatar,
-            theme,
-        ),
-        None => agent_face(&agent, view.picture(row.agent, cx), ladder.avatar, theme),
-    };
+    let asked_by = first.and_then(|asked| asked.by).unwrap_or(row.agent);
+    let face = design::face(view.faces.of(asked_by, cx), ladder.avatar, theme);
     let title = match &who {
         Some(who) => format!("{who} → {agent}"),
         None => agent.clone(),

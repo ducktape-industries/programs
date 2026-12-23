@@ -95,7 +95,7 @@ pub struct Tasks {
     #[serde(skip)]
     chain: Option<String>,
     #[serde(skip)]
-    pub(crate) names: HashMap<u64, Option<identity_contract::Profile>>,
+    faces: view::faces::Faces,
     #[serde(skip)]
     naming: HashMap<u64, view::Task<()>>,
     #[serde(skip)]
@@ -272,6 +272,7 @@ impl View for Tasks {
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(320.);
 
     fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+        self.faces = view::faces::Faces::new(cx);
         cx.follow::<HostRoute>((), |view, route, cx| match route {
             Ok(route) => {
                 view.visits.routed();
@@ -634,24 +635,27 @@ impl Tasks {
         let Some(account) = account else {
             return "no one".to_owned();
         };
-        match self.names.get(&account) {
-            Some(Some(profile)) => return profile.name.clone(),
-            Some(None) => return format!("account {account}"),
-            None => {}
+        if let Some(name) = self.faces.name(account) {
+            return name.to_string();
         }
         if let std::collections::hash_map::Entry::Vacant(slot) = self.naming.entry(account) {
             let host = cx.host();
             slot.insert(cx.spawn(async move |this, cx| {
                 let read = host
-                    .query(identity_contract::ask::Profile { number: account })
+                    .query(identity_contract::ask::Get { number: account })
                     .await;
+                let Ok(Some(account)) = read else { return };
                 let _ = this.update(cx, |view, cx| {
-                    view.naming.remove(&account);
-                    view.names.insert(account, read.ok().flatten());
+                    view.faces.meet(&account);
                     cx.notify();
                 });
             }));
         }
         format!("account {account}")
+    }
+
+    pub(crate) fn face(&mut self, account: u64, cx: &mut Context<Self>) -> view::faces::Wearer {
+        self.who(Some(account), cx);
+        self.faces.of(account, cx)
     }
 }

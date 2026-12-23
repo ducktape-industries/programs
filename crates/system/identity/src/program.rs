@@ -171,6 +171,13 @@ impl Program for Identity {
                 epoch,
                 sealed,
             } => crate::recovery::seal(ctx, key, program, generation, epoch, sealed),
+            Op::AskToJoin { scheme, hello } => crate::asking::ask(ctx, scheme, hello),
+            Op::StopAsking { request } => crate::asking::stop(ctx, request),
+            Op::AnswerAsking {
+                request,
+                hello,
+                sealed,
+            } => crate::asking::answer(ctx, request, hello, sealed),
         }
     }
 
@@ -368,6 +375,12 @@ impl Program for Identity {
             Query::RecoverySeals { key, page } => {
                 Reply::RecoverySeals(crate::recovery::seals(ctx, key, &page)?)
             }
+            Query::Asking { place } => Reply::Asking(crate::asking::at(ctx, place)?),
+            Query::AskingAnswers {
+                request,
+                from,
+                limit,
+            } => Reply::AskingAnswers(crate::asking::answers(ctx, request, from, limit)?),
         })
     }
 }

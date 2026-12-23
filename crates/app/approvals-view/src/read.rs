@@ -8,6 +8,7 @@ use approvals_contract::{
     Answered, AnsweredRequest, Approval, LinkAction, LinkStatus, PageRequest, State, Target,
 };
 use futures::future::join_all;
+use view::faces::Faces;
 use view::methods::{ChainFacts, FactsAsk};
 use view::prelude::*;
 
@@ -19,7 +20,6 @@ use crate::words;
 pub(crate) struct Person {
     pub(crate) number: u64,
     pub(crate) name: String,
-    pub(crate) agent: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -75,6 +75,7 @@ impl Shown {
 
 #[derive(Default)]
 pub(crate) struct Held {
+    pub(crate) faces: Faces,
     people: HashMap<u64, Person>,
     asks: HashMap<u64, Rc<Asks>>,
     times: HashMap<u64, u64>,
@@ -99,25 +100,18 @@ impl Source {
         if let Some(person) = held {
             return person;
         }
-        let unnamed = Person {
-            number,
-            name: words::account(number),
-            agent: false,
-        };
-        let person = match self
-            .host
-            .query(identity_contract::ask::Profile { number })
-            .await
-        {
-            Ok(Some(profile)) => Person {
-                number,
-                name: profile.name,
-                agent: matches!(profile.kind, identity_contract::Kind::Program { .. }),
-            },
-            Ok(None) => unnamed,
-            Err(_) => return unnamed,
-        };
-        self.held.borrow_mut().people.insert(number, person.clone());
+        let read = self.host.query(identity_contract::ask::Get { number });
+        let read = read.await;
+        let account = read.as_ref().ok().and_then(Option::as_ref);
+        let name = account.map_or_else(|| words::account(number), |held| held.card.name.clone());
+        let person = Person { number, name };
+        if read.is_ok() {
+            let mut held = self.held.borrow_mut();
+            if let Some(account) = account {
+                held.faces.meet(account);
+            }
+            held.people.insert(number, person.clone());
+        }
         person
     }
 

@@ -2,12 +2,19 @@ use super::*;
 use arena::game::{GOAL, Game, Rush, VALUE};
 use view::testing::TestAppContext;
 
+fn answers(cx: &mut TestAppContext, court: Court, failure: Option<abi::session::Failure>) {
+    cx.host().handle::<Query<Arena>>(move |asked| {
+        assert!(matches!(asked, arena::Query::Lobby));
+        let failure = failure.clone();
+        Ok(Reply::Lobby(Lobby { court, failure }))
+    });
+}
+
 #[test]
 fn joining_is_explicit_and_recovery_replaces_the_entire_picture() {
     let mut cx = TestAppContext::new();
     let court = cx.host().stand::<Arena>();
-    cx.host()
-        .handle::<Query<Arena>>(|arena::Query::Court| Ok(Reply::Court(Court::Opening)));
+    answers(&mut cx, Court::Opening, None);
     cx.host().handle::<SessionSendInput>(|_| {
         Ok(Queued {
             key: vec![8; 32],
@@ -23,8 +30,7 @@ fn joining_is_explicit_and_recovery_replaces_the_entire_picture() {
     cx.run_until_parked();
     assert_eq!(court.standing(), 1);
     assert!(cx.host().requests::<SessionWatch>().is_empty());
-    cx.host()
-        .handle::<Query<Arena>>(|arena::Query::Court| Ok(Reply::Court(Court::Ready)));
+    answers(&mut cx, Court::Ready, None);
     court.moved();
     cx.run_until_parked();
     assert!(cx.host().requests::<SessionWatch>().is_empty());
@@ -179,6 +185,39 @@ fn keyboard_and_touch_can_take_warp_without_starting_a_public_watch() {
         cx.advance_input_clock(travel);
         cx.simulate_animation_frame(travel);
         assert!(cx.texts().iter().any(|line| line == "Yours: Warp"));
+        assert!(cx.host().requests::<SessionWatch>().is_empty());
+    }
+}
+
+#[test]
+fn a_failed_court_says_why_and_try_again_opens_it_once_more() {
+    for court in [Court::Opening, Court::Recovering] {
+        let mut cx = TestAppContext::new();
+        cx.host().never::<Submit<Arena>>();
+        let _ = cx.host().stand::<Arena>();
+        let failure = abi::session::Failure {
+            code: abi::BlobId::Sha256([3; 32]),
+            by: vec![7; 32],
+            height: 9,
+            reason: "code_missing".into(),
+            detail: "no such blob".into(),
+        };
+        answers(&mut cx, court, Some(failure));
+        let _pulse = cx.open::<Pulse>();
+        cx.host().stream::<HostSession>().send(Session {
+            connected: true,
+            account: Some(23),
+            ..Session::default()
+        });
+        cx.run_until_parked();
+        let shown = cx.texts();
+        let says = |line: &str| shown.iter().any(|text| text == line);
+        assert!(says("The court could not open"));
+        assert!(says("This network no longer holds the game's code"));
+        assert!(!says("Waiting for a host"));
+        cx.simulate_click("Try again");
+        cx.run_until_parked();
+        assert_eq!(cx.host().requests::<Submit<Arena>>().len(), 1);
         assert!(cx.host().requests::<SessionWatch>().is_empty());
     }
 }

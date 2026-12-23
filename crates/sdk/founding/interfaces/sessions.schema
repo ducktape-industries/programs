@@ -231,6 +231,56 @@
       }
     ],
     [
+      "Failed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "last",
+                "Failure"
+              ],
+              [
+                "tried",
+                "Vec<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Failure",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "code",
+                "BlobId"
+              ],
+              [
+                "by",
+                "Vec<u8>"
+              ],
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "reason",
+                "String"
+              ],
+              [
+                "detail",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Input",
       {
         "struct": {
@@ -328,6 +378,11 @@
               6,
               "Lift",
               "Op__Lift"
+            ],
+            [
+              7,
+              "Fail",
+              "Op__Fail"
             ]
           ]
         }
@@ -370,6 +425,33 @@
               [
                 "declared",
                 "Option<Declared>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Fail",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "session",
+                "Session"
+              ],
+              [
+                "code",
+                "BlobId"
+              ],
+              [
+                "reason",
+                "String"
+              ],
+              [
+                "detail",
+                "String"
               ]
             ]
           }
@@ -472,6 +554,26 @@
               1,
               "Some",
               "Declared"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Failure>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Failure"
             ]
           ]
         }
@@ -582,6 +684,11 @@
               3,
               "Barred",
               "Query__Barred"
+            ],
+            [
+              4,
+              "Failure",
+              "Query__Failure"
             ]
           ]
         }
@@ -624,6 +731,18 @@
                 "limit",
                 "u32"
               ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Failure",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Session"
             ]
           }
         }
@@ -685,6 +804,11 @@
               3,
               "Barred",
               "Reply__Barred"
+            ],
+            [
+              4,
+              "Failure",
+              "Reply__Failure"
             ]
           ]
         }
@@ -709,6 +833,18 @@
           "fields": {
             "unnamed_fields": [
               "Vec<(u64, Committed)>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Failure",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Failure>"
             ]
           }
         }
@@ -1097,6 +1233,10 @@
               [
                 "wrote/",
                 "Vec<u8>"
+              ],
+              [
+                "failure/",
+                "Failed"
               ]
             ]
           }

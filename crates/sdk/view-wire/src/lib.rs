@@ -29,7 +29,9 @@
 //! sets (`codec/write.rs`). A host that reads a frame from an untrusted
 //! module runs [`sanitize`] first.
 
-pub const WIRE_LEVEL: u32 = 95;
+pub const WIRE_LEVEL: u32 = 96;
+pub const SOUND_LEVEL: u32 = 96;
+pub const DRAWN_TOKEN_LEVEL: u32 = 96;
 pub const BODIES_LEVEL: u32 = 95;
 pub const TITLE_ROW_LEVEL: u32 = 94;
 pub const VOICE_SPEAKER_LEVEL: u32 = 93;
@@ -56,6 +58,7 @@ pub mod notifier;
 pub mod scenario;
 
 mod sanitization;
+pub use locale;
 pub use sanitization::SanitizeReport;
 
 pub mod text;
@@ -94,7 +97,6 @@ pub use rich_text::{
 };
 mod canvas;
 pub mod list;
-pub mod locale;
 pub use canvas::{
     CanvasCommand, CanvasLineCap, CanvasLineJoin, CanvasSegment, CanvasShape, CanvasStroke,
 };
@@ -107,7 +109,9 @@ pub mod web;
 pub use web::{Found, SocketEvent, WebCommand, WebCommandKind, WebState};
 pub mod media;
 pub mod track;
-pub use media::{MediaState, MediaStatus, MicCommand, Playback, TrackState, VideoFile};
+pub use media::{
+    MediaState, MediaStatus, MicCommand, Playback, TAKES, Taken, TrackState, VideoFile,
+};
 
 mod styled_nodes;
 pub use styled_nodes::{ContainerNode, TextNode, TextTransform};

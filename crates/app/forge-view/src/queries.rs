@@ -9,7 +9,7 @@ use view::host::{Page, all_pages, malformed};
 use view::prelude::*;
 
 use crate::api::Ask as Forge;
-use crate::state::{Conversation, Talk};
+use crate::state::{Conversation, Roster, Talk};
 use forge_contract::{CommitInfo, PageRequest, PageResponse, Query, Reply};
 use identity_contract::Ownership;
 
@@ -195,11 +195,19 @@ pub(crate) fn change_conversation(talk: &Talk) -> conversations_contract::Addres
     conversations_contract::Address::of(resource)
 }
 
-/// Every account's profile, folded into [`Names`](conversations_contract::view::Names).
-pub(crate) async fn roster(host: Host) -> Result<conversations_contract::view::Names, Error> {
-    let links = host.clone();
-    conversations_contract::view::roster(move |ask| host.query(ask), move |ask| links.query(ask))
-        .await
+/// Every account identity lists, and what each is called.
+pub(crate) async fn roster(host: Host) -> Result<Roster, Error> {
+    let accounts = host
+        .query_all(|after| identity_contract::ask::List {
+            page: identity_contract::PageRequest {
+                after,
+                ..identity_contract::PageRequest::every()
+            },
+        })
+        .await?;
+    let named = conversations_contract::view::named(accounts.clone(), |ask| host.query(ask));
+    let names = named.await?;
+    Ok(Roster { accounts, names })
 }
 
 #[cfg(test)]

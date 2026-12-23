@@ -9,6 +9,7 @@
 use std::ops::Range;
 
 use view::design::{Face, mono, space};
+use view::faces::Wearer;
 use view::prelude::*;
 use view::{Div, FontWeight, Stateful};
 
@@ -25,7 +26,6 @@ const NOTICE_ACTION_H: Pixels = px(30.);
 const NOTICE_REACH: Pixels = px(8.);
 const MORE_REACH: Pixels = px(12.);
 const LINK_REACH: Pixels = px(18.);
-const OFF_OPACITY: f32 = 0.5;
 const MARK: Pixels = px(8.);
 const TARGET_TEXT: Pixels = px(12.);
 
@@ -452,31 +452,8 @@ pub(super) fn small(
     .into_any_element()
 }
 
-pub(super) fn face(
-    account: &identity_contract::Account,
-    picture: Option<std::sync::Arc<view::Image>>,
-    size: Face,
-    k: &Look,
-) -> Div {
-    let kind = account.kind();
-    let off = design::note(&kind).is_some();
-    let name = &account.card.name;
-    let avatar = match kind {
-        identity_contract::Kind::System(_) => module_face(name, size, k),
-        identity_contract::Kind::Program { .. } => {
-            design::agent_avatar(name, picture, size, &k.theme)
-        }
-        identity_contract::Kind::User | identity_contract::Kind::Foreign { .. } => {
-            design::avatar_with(name, picture, size, &k.theme)
-        }
-    };
-    avatar.when(off, |avatar| avatar.opacity(OFF_OPACITY))
-}
-
 pub(super) fn module_face(name: &str, size: Face, k: &Look) -> Div {
-    design::avatar(name, size, &k.theme)
-        .rounded(px(0.))
-        .font_family(design::fonts::FAMILY_MONO)
+    design::face(Wearer::program(name.to_owned()), size, &k.theme)
 }
 
 pub(super) fn block_lines(view: &Explorer, most: usize, cx: Cx, k: &Look) -> Vec<Stateful<Div>> {

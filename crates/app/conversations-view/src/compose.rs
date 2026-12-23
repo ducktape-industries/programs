@@ -163,7 +163,7 @@ impl Conversation {
             "send" => {
                 let submitted = self.drafts.get_mut(&key);
                 if let Some(send) = submitted.and_then(|draft| draft.submitted.take()) {
-                    self.post_now(target, send, cx);
+                    self.send_what_is_said(target, send, cx);
                 }
             }
             "attach" => self.pick_files(target, cx),
@@ -195,6 +195,7 @@ impl Conversation {
             shown.extend(room.threads.keys().map(|root| post(Some(*root))));
         }
         shown.extend(self.editing().map(|target| target.key()));
+        self.settle_voices(&shown);
         self.drafts
             .retain(|key, draft| shown.contains(key) || !spent(key, draft));
         for key in shown {
@@ -400,6 +401,10 @@ impl Sent {
 /// send, and shows what a new one would. For an edit that is whatever it
 /// holds: opening the edit seeds it with the message again.
 pub(crate) fn spent(key: &str, draft: &Draft) -> bool {
+    draft.saying.is_none() && says_nothing(key, draft)
+}
+
+pub(crate) fn says_nothing(key: &str, draft: &Draft) -> bool {
     let unwritten = draft.field.text().is_empty()
         && draft.quote.is_none()
         && draft.note.is_empty()

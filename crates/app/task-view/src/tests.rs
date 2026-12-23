@@ -6,11 +6,12 @@ use ::task::{
 };
 use conversations::frame::{Given, LANDED, Landed, ROWS, Rows, RowsAsk, THREAD_OPEN, ThreadOpened};
 use view::methods::{
-    ChainHeads, FrameAnswer, FrameAnswering, Head, HostRoute, HostSession, HostShowing, HostTitle,
-    LinkPane, LinkWindow, Session,
+    BlobGet, ChainHeads, FrameAnswer, FrameAnswering, Head, HostRoute, HostSession, HostShowing,
+    HostTitle, LinkPane, LinkWindow, Session,
 };
 use view::prelude::{Error, Query as Asked};
 use view::testing::TestAppContext;
+use view::wire::Node;
 
 use super::*;
 
@@ -247,25 +248,44 @@ fn said(seq: u64, thread: Option<u64>) -> What {
     announced(None, address, conversations::POSTED_KIND, event)
 }
 
+fn account(number: u64) -> Option<identity::Account> {
+    let name = match number {
+        21 => "tech",
+        15 => "orthory",
+        17 => "chief",
+        18 => "eddy",
+        56 => "reviewer",
+        _ => return None,
+    };
+    let card = identity::Card {
+        name: name.into(),
+        avatar: None,
+        bio: None,
+        updated_at: 0,
+    };
+    let control = identity::Control::User { keys: Vec::new() };
+    Some(identity::Account {
+        number,
+        card,
+        control,
+    })
+}
+
 fn named(cx: &TestAppContext) {
+    pictured(cx, None);
+}
+
+fn pictured(cx: &TestAppContext, avatar: Option<harness::BlobId>) {
     cx.host()
-        .handle::<Asked<identity::Identity>>(|query| match query {
-            identity::Query::Profile { number } => {
-                let name = match number {
-                    21 => "tech",
-                    15 => "orthory",
-                    17 => "chief",
-                    18 => "eddy",
-                    56 => "reviewer",
-                    _ => return Ok(identity::Reply::Profile(None)),
-                };
-                Ok(identity::Reply::Profile(Some(identity::Profile {
-                    number,
-                    name: name.into(),
-                    kind: identity::Kind::User,
-                })))
+        .handle::<Asked<identity::Identity>>(move |query| match query {
+            identity::Query::Get { number } => {
+                let mut account = account(number);
+                if let Some(account) = &mut account {
+                    account.card.avatar = avatar;
+                }
+                Ok(identity::Reply::Account(account))
             }
-            _ => Ok(identity::Reply::Profile(None)),
+            _ => Ok(identity::Reply::Account(None)),
         });
 }
 
@@ -331,6 +351,24 @@ fn sessions_of_1111(cx: &TestAppContext) {
             )),
             other => panic!("unexpected harness query: {other:?}"),
         });
+}
+
+fn holds_picture(node: &Node) -> bool {
+    matches!(node, Node::Image { .. }) || node.children().iter().any(holds_picture)
+}
+
+#[test]
+fn each_row_wears_the_picture_of_who_wrote_its_now_and_it_is_read_once() {
+    let mut cx = hosted(false);
+    pictured(&cx, Some(harness::BlobId::Sha256([21; 32])));
+    cx.host()
+        .handle::<BlobGet>(|_| Ok(Some(b"\x89PNG\r\n\x1a\nface".to_vec())));
+    cx.open::<Tasks>();
+    in_session(&mut cx, false);
+    for row in ["task-1111", "task-1112"] {
+        assert!(holds_picture(cx.node(row)), "{row}: {:?}", cx.texts());
+    }
+    assert_eq!(cx.host().requests::<BlobGet>().len(), 1);
 }
 
 #[test]

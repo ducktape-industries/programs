@@ -1,0 +1,628 @@
+//! Outside agents on a fake host: from what a person presses to what the network and the products are
+//! given, at each kind of address and in both languages, and what moves while it is open.
+use super::*;
+use ::program::requires;
+use connect_contract::Product as Through;
+use halo_contract::Capability as Grant;
+use halo_contract::Contract as Halo;
+use std::cell::RefCell;
+use std::rc::Rc;
+use view::methods::{
+    BlobSection, ChainDoor, HaloDoor, HostMethods, Hosted as Answers, LinkOpen, Query as Asked,
+    Sectioned, refusal,
+};
+use view::testing::{Standings, TestAppContext, applied};
+
+const ME: u64 = 21;
+const HERE: [u8; 32] = [0xa1; 32];
+const THEIRS: [u8; 32] = [0xb2; 32];
+const NEAR: &str = "http://127.0.0.1:8844";
+const FAR: &str = "https://mina.example.org";
+const MCP: &str = "/v1/lane/ducktape-industries/connect/mcp/http/mcp";
+const NEEDS: [Grant; 4] = [Grant::Http, Grant::Lane, Grant::Secrets, Grant::Submit];
+
+struct Scene {
+    address: &'static str,
+    halo: Option<[u8; 32]>,
+    tells: bool,
+    owns: bool,
+    placed: bool,
+    shut: Vec<Grant>,
+    unaccepted: Vec<Grant>,
+    row: Vec<Grant>,
+    voters: u64,
+    votes: bool,
+    connected: Vec<Connection>,
+}
+
+impl Scene {
+    fn at(address: &'static str) -> Scene {
+        Scene {
+            address,
+            halo: Some(HERE),
+            tells: true,
+            owns: true,
+            placed: true,
+            shut: Vec::new(),
+            unaccepted: Vec::new(),
+            row: NEEDS.to_vec(),
+            voters: 1,
+            votes: false,
+            connected: Vec::new(),
+        }
+    }
+}
+
+fn through(account: u64, name: &str, product: &str) -> Connection {
+    Connection {
+        account,
+        name: name.into(),
+        products: vec![Open::from(Through {
+            name: product.into(),
+            host: "claude.ai".into(),
+        })],
+    }
+}
+
+fn halo_answers(
+    cx: &TestAppContext,
+    scene: &Scene,
+    placed: Rc<RefCell<bool>>,
+    row: Rc<RefCell<Vec<Grant>>>,
+) {
+    let grants = NEEDS.to_vec();
+    let mut open = grants.clone();
+    open.retain(|grant| !scene.shut.contains(grant));
+    let mut takes = open.clone();
+    takes.retain(|grant| !scene.unaccepted.contains(grant));
+    let owns = scene.owns;
+    let listed = halo_contract::Node {
+        key: HERE.to_vec(),
+        owner: Some(ME),
+        asks: None,
+        since: 1,
+    };
+    cx.host().handle::<Asked<Halo>>(move |query| {
+        use halo_contract::{Placement, Query, Reply};
+        let slot = placed.borrow().then(|| Placement {
+            id: 4,
+            node: HERE.to_vec(),
+            program: PROGRAM.into(),
+            code: abi::BlobId::Sha256([1; 32]),
+            grants: grants.clone(),
+            folder: None,
+            by: ME,
+            since: 2,
+        });
+        Ok(match query {
+            Query::Grants { .. } => {
+                let row = row.borrow().clone();
+                Reply::Grants((!row.is_empty()).then(|| halo_contract::Grants {
+                    grants: row,
+                    targets: Vec::new(),
+                }))
+            }
+            Query::Optional { .. } => Reply::Optional(Vec::new()),
+            Query::SlotsOf { .. } => Reply::SlotsOf {
+                height: 10,
+                placements: slot.into_iter().collect(),
+                next: None,
+            },
+            Query::SlotOf { .. } => Reply::SlotOf(slot),
+            Query::NodesOf { .. } => Reply::Nodes {
+                height: 10,
+                nodes: owns.then(|| listed.clone()).into_iter().collect(),
+                next: None,
+            },
+            Query::Hosting { .. } => Reply::Hosting(Some(halo_contract::Hosting {
+                node: listed.clone(),
+                chain_places: false,
+                allowed: open.clone(),
+                takes: takes.clone(),
+            })),
+            Query::Terms { .. } => Reply::Terms(None),
+            other => panic!("unexpected query: {other:?}"),
+        })
+    });
+}
+
+fn stated() -> Option<Vec<u8>> {
+    let halo = requires::StatedHalo {
+        grants: NEEDS.to_vec(),
+        targets: Vec::new(),
+        optional: Vec::new(),
+    };
+    let stated = requires::Stated {
+        programs: Vec::new(),
+        halo: Some(halo),
+    };
+    Some(requires::write(&stated))
+}
+
+fn valset_answers(cx: &TestAppContext, scene: &Scene, row: Rc<RefCell<Vec<Grant>>>) {
+    use valset_contract::{
+        Contract as Valset, Decision, Op, PageResponse, Query, Reply, Voted, Waiting,
+    };
+    let (votes, needed) = (scene.votes, scene.voters);
+    let pending = Rc::new(RefCell::new(Vec::new()));
+    let taken = pending.clone();
+    cx.host().handle::<Asked<Valset>>(move |query| {
+        Ok(match query {
+            Query::Voices { .. } => Reply::Voices(match votes {
+                true => vec![vec![9; 32]],
+                false => Vec::new(),
+            }),
+            Query::Decision { .. } => Reply::Decision(Some(Decision {
+                height: 1,
+                outcome: valset_contract::Outcome::Applied,
+            })),
+            Query::Waiting { .. } => Reply::Waiting {
+                needed,
+                page: PageResponse {
+                    height: 10,
+                    items: pending.borrow().clone(),
+                    next: None,
+                },
+            },
+            other => panic!("unexpected query: {other:?}"),
+        })
+    });
+    cx.host().handle::<Submit<Valset>>(move |op| {
+        let Op::Vote(motion) = op else {
+            panic!("a page of connections only votes: {op:?}");
+        };
+        match needed {
+            1 => drop(row.replace(NEEDS.to_vec())),
+            _ => taken.borrow_mut().push(Open::from(Waiting {
+                motion: motion.into(),
+                voters: vec![vec![9; 32]],
+            })),
+        }
+        Ok(applied(Vec::new()))
+    });
+    let voted = match needed {
+        1 => Voted::Enacted,
+        needed => Voted::Counted { votes: 1, needed },
+    };
+    cx.host()
+        .handle::<ChainTx>(move |_| Ok(Some(vote_at(&voted))));
+}
+
+fn vote_at(voted: &valset_contract::Voted) -> Located {
+    let output = abi::encode(voted);
+    Located {
+        tx: Tx {
+            target: valset_contract::PROGRAM.into(),
+            receipt: Some(Receipt {
+                program: valset_contract::PROGRAM.into(),
+                outcome: Outcome::Applied { output },
+                events: Vec::new(),
+                nested: Vec::new(),
+            }),
+            ..Tx::default()
+        },
+        ..Located::default()
+    }
+}
+
+fn without_doors(cx: &TestAppContext) {
+    let kinds: Vec<String> = view::methods::ALL
+        .iter()
+        .filter(|kind| **kind != ChainDoor::KIND)
+        .map(|kind| (*kind).to_owned())
+        .collect();
+    cx.host().handle::<HostMethods>(move |()| {
+        Ok(Answers {
+            level: view::wire::WIRE_LEVEL,
+            kinds: kinds.clone(),
+        })
+    });
+    cx.host()
+        .refuse::<ChainDoor>(refusal::UNKNOWN_REQUEST, "unknown request `chain.door`");
+}
+
+fn opened(scene: Scene, touch: bool, locale: &str) -> TestAppContext {
+    opened_beside(scene, touch, locale).0
+}
+
+struct Networks {
+    halo: Standings<Halo>,
+    valset: Standings<valset_contract::Contract>,
+    connect: Standings<Connect>,
+    connected: Rc<RefCell<Vec<Connection>>>,
+}
+
+fn opened_beside(scene: Scene, touch: bool, locale: &str) -> (TestAppContext, Networks) {
+    let mut cx = TestAppContext::new();
+    let session = cx.host().stream::<HostSession>();
+    let halo = scene.halo.map(|key| key.to_vec());
+    let address = scene.address.to_owned();
+    cx.host().handle::<ChainDoor>(move |at| {
+        Ok(match at {
+            HaloAt::Node => Some(HaloDoor {
+                address: Some(address.clone()),
+                halo: halo.clone(),
+            }),
+            HaloAt::Computer => None,
+        })
+    });
+    if !scene.tells {
+        without_doors(&cx);
+    }
+    let placed = Rc::new(RefCell::new(scene.placed));
+    let row = Rc::new(RefCell::new(scene.row.clone()));
+    halo_answers(&cx, &scene, placed.clone(), row.clone());
+    valset_answers(&cx, &scene, row);
+    cx.host().handle::<Submit<Halo>>(move |_| {
+        *placed.borrow_mut() = true;
+        Ok(applied(Vec::new()))
+    });
+    cx.host()
+        .handle::<BlobSection>(|_| Ok(Some(Sectioned { section: stated() })));
+    cx.host().handle::<Asked<programs_contract::Contract>>(|_| {
+        Ok(programs_contract::Reply::Program {
+            height: 10,
+            entry: Some(programs_contract::Entry {
+                program: PROGRAM.into(),
+                code: abi::BlobId::Sha256([1; 32]),
+                params: Vec::new(),
+            }),
+        })
+    });
+    let connected = Rc::new(RefCell::new(scene.connected));
+    let answered = connected.clone();
+    cx.host()
+        .handle::<Asked<Connect>>(move |query| match query {
+            connect_contract::Query::Connected { by: ME, .. } => Ok(
+                connect_contract::Reply::Connected(connect_contract::PageRows {
+                    items: answered.borrow().iter().map(Open::of).collect(),
+                    next: None,
+                }),
+            ),
+            other => panic!("unexpected query: {other:?}"),
+        });
+    cx.host()
+        .handle::<Submit<Connect>>(|_| Ok(applied(Vec::new())));
+    cx.host().handle::<ClipboardWrite>(|_| Ok(()));
+    cx.host().handle::<LinkOpen>(|_| Ok(()));
+    let networks = Networks {
+        halo: cx.host().stand::<Halo>(),
+        valset: cx.host().stand::<valset_contract::Contract>(),
+        connect: cx.host().stand::<Connect>(),
+        connected,
+    };
+    cx.open::<Outside>();
+    cx.simulate_locale(&[locale]);
+    cx.simulate_touch(touch);
+    session.send(Session {
+        connected: true,
+        chain_id: "mina#1f0c2ab4".into(),
+        account: Some(ME),
+        signer: "09".repeat(32),
+        endpoint: scene.address.into(),
+    });
+    cx.run_until_parked();
+    (cx, networks)
+}
+
+fn ordered(cx: &TestAppContext, names: &[&str]) -> bool {
+    let texts = cx.texts();
+    let places: Vec<Option<usize>> = names
+        .iter()
+        .map(|name| texts.iter().position(|text| text == name))
+        .collect();
+    places.iter().all(Option::is_some) && places.is_sorted()
+}
+
+#[test]
+fn on_ones_own_computer_claude_code_is_given_the_line_that_adds_it_and_signs_it_in() {
+    let mut cx = opened(Scene::at(NEAR), false, "ko-KR");
+    assert!(ordered(
+        &cx,
+        &["Claude Code", "Codex", "다른 제품", "Claude, ChatGPT"]
+    ));
+    assert!(cx.has_text("이 컴퓨터는 인터넷에서 바로 닿을 수 없어 연결할 수 없습니다."));
+    assert!(!cx.has_text("연결됨"), "{:?}", cx.texts());
+    cx.simulate_click("connect-claude-code");
+    cx.simulate_click("connect-copy");
+    let line = format!(
+        "claude mcp add --transport http --scope user mina-1f0c2ab4 {NEAR}{MCP}; claude mcp login mina-1f0c2ab4"
+    );
+    assert_eq!(cx.host().requests::<ClipboardWrite>(), [line]);
+    assert!(cx.has_text("복사됨"));
+}
+
+#[test]
+fn codex_is_given_its_own_line_and_another_product_the_address_alone() {
+    let mut cx = opened(Scene::at(NEAR), false, "en-US");
+    cx.simulate_click("connect-codex");
+    assert!(cx.has_text(&format!("codex mcp add mina-1f0c2ab4 --url {NEAR}{MCP}")));
+    cx.simulate_click("connect-other");
+    assert!(cx.has_text(&format!("{NEAR}{MCP}")), "{:?}", cx.texts());
+    assert!(!cx.has_text("Help ↗"));
+    cx.simulate_click("connect-other");
+    assert!(!cx.has_text(&format!("{NEAR}{MCP}")));
+}
+
+#[test]
+fn at_a_public_address_claude_is_given_the_address_and_its_makers_page() {
+    for touch in [false, true] {
+        let mut cx = opened(Scene::at(FAR), touch, "en-US");
+        assert!(ordered(&cx, &["Claude", "ChatGPT", "Another product"]));
+        assert_eq!(cx.has_text("Claude Code"), !touch);
+        cx.simulate_click("connect-claude");
+        assert!(cx.has_text(&format!("{FAR}{MCP}")));
+        cx.simulate_click("connect-page-of");
+        assert_eq!(
+            cx.host().requests::<LinkOpen>(),
+            ["https://claude.ai/customize/connectors"]
+        );
+    }
+}
+
+#[test]
+fn a_phone_beside_ones_own_computer_says_where_to_go_for_each_kind() {
+    let scene = Scene {
+        halo: Some(THEIRS),
+        ..Scene::at(FAR)
+    };
+    let cx = opened(scene, true, "ko-KR");
+    assert!(cx.has_text("Claude Code, Codex"));
+    assert!(cx.has_text("터미널에서 쓰는 제품이라, 컴퓨터에서 이 화면을 열어 연결하세요."));
+    assert!(cx.has_text("내 컴퓨터는 인터넷에서 바로 닿을 수 없어 연결할 수 없습니다."));
+}
+
+#[test]
+fn the_first_time_allow_puts_connect_on_the_readers_halo_and_the_line_follows() {
+    let scene = Scene {
+        placed: false,
+        ..Scene::at(NEAR)
+    };
+    let (mut cx, networks) = opened_beside(scene, false, "ko-KR");
+    cx.simulate_click("connect-codex");
+    assert!(!cx.texts().iter().any(|text| text.contains(MCP)));
+    cx.simulate_click("connect-allow");
+    cx.run_until_parked();
+    assert_eq!(
+        cx.host().requests::<Submit<Halo>>(),
+        [halo_contract::Op::PlaceOn {
+            node: HERE.to_vec(),
+            program: PROGRAM.into(),
+            folder: None,
+        }]
+    );
+    networks.halo.moved();
+    cx.run_until_parked();
+    assert!(
+        cx.texts().iter().any(|text| text.contains(MCP)),
+        "{:?}",
+        cx.texts()
+    );
+}
+
+#[test]
+fn what_its_owner_switched_off_is_said_before_allow_turns_it_back_on() {
+    let scene = Scene {
+        placed: false,
+        shut: vec![Grant::Http],
+        ..Scene::at(NEAR)
+    };
+    let mut cx = opened(scene, false, "ko-KR");
+    cx.simulate_click("connect-codex");
+    let opens = "이 컴퓨터에서 꺼 둔 권한도 다시 켜지고, 여기서 도는 다른 앱에도 적용됩니다.";
+    assert!(cx.has_text(opens), "{:?}", cx.texts());
+    cx.simulate_click("connect-allow");
+    cx.run_until_parked();
+    assert_eq!(
+        cx.host().requests::<Submit<Halo>>(),
+        [
+            halo_contract::Op::Allow {
+                node: HERE.to_vec(),
+                grants: vec![Grant::Lane, Grant::Secrets, Grant::Submit, Grant::Http],
+            },
+            halo_contract::Op::PlaceOn {
+                node: HERE.to_vec(),
+                program: PROGRAM.into(),
+                folder: None,
+            }
+        ]
+    );
+}
+
+#[test]
+fn a_product_shows_once_by_its_own_name_and_beside_the_name_a_person_gave() {
+    let scene = Scene {
+        connected: vec![through(41, "듀엣", "Claude"), through(42, "Codex", "Codex")],
+        ..Scene::at(FAR)
+    };
+    let cx = opened(scene, false, "ko-KR");
+    assert!(ordered(&cx, &["다른 제품", "연결됨", "듀엣"]));
+    let codex = cx.texts().iter().filter(|text| *text == "Codex").count();
+    assert_eq!(codex, 2, "its row to connect and its account");
+}
+
+#[test]
+fn accounts_that_share_a_name_are_told_apart_by_their_numbers() {
+    let scene = Scene {
+        connected: vec![
+            through(184, "듀엣", "Claude"),
+            through(185, "듀엣", "Claude"),
+            through(42, "Codex", "Codex"),
+        ],
+        ..Scene::at(FAR)
+    };
+    let cx = opened(scene, false, "ko-KR");
+    assert!(ordered(&cx, &["듀엣 #184", "듀엣 #185"]));
+    assert!(!cx.has_text("듀엣"));
+    assert!(!cx.has_text("Codex #42"));
+}
+
+#[test]
+fn disconnect_says_what_stays_first_and_takes_it_back_until_pressed_again() {
+    let scene = Scene {
+        connected: vec![through(42, "Codex", "Codex")],
+        ..Scene::at(NEAR)
+    };
+    let mut cx = opened(scene, false, "ko-KR");
+    let stays = "계정과 지금까지 쓴 글은 그대로 남습니다.";
+    cx.simulate_click("connect-leave-42");
+    assert!(cx.has_text(stays));
+    cx.simulate_click("connect-leave-42");
+    assert!(!cx.has_text(stays));
+    assert!(cx.host().requests::<Submit<Connect>>().is_empty());
+    cx.simulate_click("connect-leave-42");
+    cx.simulate_click("connect-disconnect-42");
+    cx.run_until_parked();
+    assert_eq!(
+        cx.host().requests::<Submit<Connect>>(),
+        [connect_contract::Op::Disconnect { account: 42 }]
+    );
+    assert!(!cx.has_text(stays));
+}
+
+#[test]
+fn a_disconnect_that_does_not_land_says_it_is_still_connected() {
+    let scene = Scene {
+        connected: vec![through(42, "Codex", "Codex")],
+        ..Scene::at(NEAR)
+    };
+    let mut cx = opened(scene, false, "ko-KR");
+    cx.host()
+        .refuse::<Submit<Connect>>("declined", "the person said no");
+    cx.simulate_click("connect-leave-42");
+    cx.simulate_click("connect-disconnect-42");
+    cx.run_until_parked();
+    assert!(cx.has_text("끊지 못했습니다. 다시 눌러 주세요."));
+    let said = cx.texts();
+    assert!(!said.iter().any(|text| text.contains("the person said no")));
+}
+
+#[test]
+fn what_the_vote_has_yet_to_allow_is_asked_of_who_votes_and_the_products_follow() {
+    let unvoted = |votes: bool, voters: u64| Scene {
+        placed: false,
+        row: Vec::new(),
+        votes,
+        voters,
+        ..Scene::at(NEAR)
+    };
+    let cx = opened(unvoted(false, 1), false, "ko-KR");
+    assert!(cx.has_text(
+        "이 네트워크를 운영하는 사람이 먼저 허용해야 합니다. 이 화면에서 허용을 눌러 달라고 하세요."
+    ));
+    assert!(cx.find("connect-allow").is_none());
+
+    let (mut cx, networks) = opened_beside(unvoted(true, 1), false, "ko-KR");
+    let anyone = "허용하면 이 네트워크의 누구나 자기 컴퓨터로 바깥 제품을 연결할 수 있습니다.";
+    assert!(cx.has_text(anyone), "{:?}", cx.texts());
+    cx.simulate_click("connect-allow");
+    cx.run_until_parked();
+    let row = halo_contract::Op::Grants {
+        program: PROGRAM.into(),
+        grants: Some(halo_contract::Grants {
+            grants: NEEDS.to_vec(),
+            targets: Vec::new(),
+        }),
+    };
+    let voted = valset_contract::Op::Vote(hosting_view::motion(&row));
+    assert_eq!(
+        cx.host().requests::<Submit<valset_contract::Contract>>(),
+        [voted]
+    );
+    assert!(cx.host().requests::<Submit<Halo>>().is_empty());
+    networks.halo.moved();
+    cx.run_until_parked();
+    assert!(cx.has_text("Codex"), "{:?}", cx.texts());
+    assert!(!cx.has_text(anyone));
+
+    let (mut cx, networks) = opened_beside(unvoted(true, 3), false, "ko-KR");
+    cx.simulate_click("connect-allow");
+    cx.run_until_parked();
+    networks.valset.moved();
+    cx.run_until_parked();
+    let counted = "내 허용은 들어갔습니다. 네트워크를 함께 운영하는 사람도 허용해야 합니다.";
+    assert!(cx.has_text(counted), "{:?}", cx.texts());
+    for gone in [anyone, "허용", "허용하지 못했습니다. 다시 눌러 주세요."] {
+        assert!(!cx.has_text(gone), "{gone}");
+    }
+    assert!(cx.find("connect-allow").is_none());
+}
+
+#[test]
+fn where_nothing_connects_one_line_says_why() {
+    let nothing = |scene: Scene| opened(scene, false, "ko-KR").texts();
+    let says = |texts: Vec<String>, line: &str| {
+        assert!(texts.iter().any(|text| text == line), "{line}: {texts:?}");
+        assert!(!texts.iter().any(|text| text == "Codex"), "{texts:?}");
+    };
+    let none = Scene {
+        owns: false,
+        ..Scene::at(NEAR)
+    };
+    says(
+        nothing(none),
+        "이 네트워크에 내 컴퓨터가 들어와 있어야 연결할 수 있습니다.",
+    );
+    let elsewhere = Scene {
+        halo: Some(THEIRS),
+        ..Scene::at(FAR)
+    };
+    says(
+        nothing(elsewhere),
+        "이 네트워크에 들어와 있는 내 컴퓨터에서 이 화면을 열어 연결하세요.",
+    );
+    let narrowed = Scene {
+        placed: false,
+        unaccepted: vec![Grant::Http, Grant::Lane],
+        ..Scene::at(NEAR)
+    };
+    says(
+        nothing(narrowed),
+        "이 컴퓨터의 halo-node.toml에서 accepts에 http, lane 권한을 더하고 다시 켜면 연결할 수 있습니다.",
+    );
+    let old = Scene {
+        halo: None,
+        ..Scene::at(NEAR)
+    };
+    says(
+        nothing(old),
+        "이 네트워크가 업데이트되면 여기서 연결할 수 있습니다.",
+    );
+}
+
+#[test]
+fn an_app_that_cannot_tell_a_door_asks_for_its_update() {
+    let scene = Scene {
+        tells: false,
+        ..Scene::at(NEAR)
+    };
+    let cx = opened(scene, false, "en-US");
+    assert!(cx.has_text("Update the app to connect one here."));
+}
+
+#[test]
+fn a_product_that_connects_or_leaves_while_the_page_is_open_shows_by_itself() {
+    let (mut cx, networks) = opened_beside(Scene::at(NEAR), false, "ko-KR");
+    assert!(!cx.has_text("연결됨"), "{:?}", cx.texts());
+    networks
+        .connected
+        .replace(vec![through(42, "듀엣", "Claude Code")]);
+    networks.connect.moved();
+    cx.run_until_parked();
+    assert!(ordered(&cx, &["다른 제품", "연결됨", "듀엣"]));
+    networks.connected.replace(Vec::new());
+    networks.connect.moved();
+    cx.run_until_parked();
+    assert!(!cx.has_text("연결됨"), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_reader_with_no_computer_here_is_told_before_any_door_is_asked() {
+    let scene = Scene {
+        owns: false,
+        ..Scene::at(NEAR)
+    };
+    let cx = opened(scene, false, "ko-KR");
+    assert!(cx.has_text("이 네트워크에 내 컴퓨터가 들어와 있어야 연결할 수 있습니다."));
+    assert!(cx.host().requests::<ChainDoor>().is_empty());
+}

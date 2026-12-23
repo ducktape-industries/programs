@@ -113,17 +113,24 @@ fn line(touch: bool, dark: bool) -> Line {
             name: name.into(),
             kind: identity::Kind::User,
         };
+        let account = |number, name: &str| {
+            let card = identity::Card {
+                name: name.into(),
+                avatar: None,
+                bio: None,
+                updated_at: 0,
+            };
+            identity::Reply::Account(Some(identity::Account {
+                number,
+                card,
+                control: identity::Control::User { keys: Vec::new() },
+            }))
+        };
         Ok(match query {
-            identity::Query::Profile { number: ADA } => {
-                identity::Reply::Profile(Some(person(ADA, "Ada Lovelace")))
-            }
-            identity::Query::Profile { number: BO } => {
-                identity::Reply::Profile(Some(person(BO, "Bo Diddley")))
-            }
-            identity::Query::Profile { number: CY } => {
-                identity::Reply::Profile(Some(person(CY, "Cy Twombly")))
-            }
-            identity::Query::Profile { .. } => identity::Reply::Profile(None),
+            identity::Query::Get { number: ADA } => account(ADA, "Ada Lovelace"),
+            identity::Query::Get { number: BO } => account(BO, "Bo Diddley"),
+            identity::Query::Get { number: CY } => account(CY, "Cy Twombly"),
+            identity::Query::Get { .. } => identity::Reply::Account(None),
             identity::Query::Profiles { .. } => identity::Reply::Profiles {
                 profiles: vec![person(ADA, "Ada Lovelace"), person(BO, "Bo Diddley")],
                 next: None,

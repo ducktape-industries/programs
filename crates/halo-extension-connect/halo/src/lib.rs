@@ -1,9 +1,10 @@
 //! connect's door: a node that places connect answers each plain HTTP request on lane
-//! ducktape-industries/connect/mcp, OAuth (`oauth.rs`) and MCP (`mcp.rs`), on the request's own
-//! stream (`wire.rs`), signing only connect's ops.
+//! ducktape-industries/connect/mcp, OAuth (`oauth.rs`, its two pages in `pages.rs`) and MCP
+//! (`mcp.rs`), on the request's own stream (`wire.rs`), signing only connect's ops.
 mod hosted;
 mod mcp;
 mod oauth;
+mod pages;
 #[cfg(test)]
 mod tests;
 mod wire;
@@ -19,6 +20,7 @@ const RESOURCE: &str = "/.well-known/oauth-protected-resource";
 const RESOURCE_OF_MCP: &str = "/.well-known/oauth-protected-resource/mcp";
 const SERVER: &str = "/.well-known/oauth-authorization-server";
 const OPENID: &str = "/.well-known/openid-configuration";
+const KEYS: &str = "/jwks";
 
 pub struct Door;
 
@@ -67,10 +69,12 @@ async fn served(ctx: &Ctx, door: &Asked) -> Answer {
     let served = match (door.method.as_str(), door.path.as_str()) {
         ("GET", RESOURCE | RESOURCE_OF_MCP) => Ok(oauth::resource(door)),
         ("GET", SERVER | OPENID) => Ok(oauth::server(door)),
-        ("POST", "/register") => oauth::register(ctx, door).await,
+        ("GET", KEYS) => Ok(oauth::keys()),
+        ("POST", "/register") => oauth::register(door),
         ("GET", "/authorize") => oauth::form(ctx, door).await,
         ("POST", "/authorize") => oauth::asked(ctx, door).await,
         ("GET", "/authorize/continue") => oauth::resumed(ctx, door).await,
+        ("GET", "/authorize/standing") => oauth::told(ctx, door).await,
         ("POST", "/token") => oauth::token(ctx, door).await,
         ("POST", "/revoke") => oauth::revoke(ctx, door).await,
         ("POST", "/mcp") => Ok(mcp::answered(ctx, door).await),

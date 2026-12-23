@@ -111,7 +111,9 @@ fn piece_view(
         Piece::Gallery(files) => {
             crate::ui::attachment::gallery::view(chat, id, &files, whose.holder, cx, theme, ladder)
         }
-        Piece::Embed(link, _) => crate::ui::embedded::view(chat, id, link, cx, theme, ladder),
+        Piece::Embed(link, _) => {
+            crate::ui::embedded::view(chat, id, link, whose.arrives, cx, theme, ladder)
+        }
         Piece::Remark(link) => {
             let said = match chat.remark(&link).and_then(|remark| remark.said) {
                 Some(row) => quoted(

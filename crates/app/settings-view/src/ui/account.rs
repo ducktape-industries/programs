@@ -6,6 +6,7 @@ use crate::queries::{Account, Agent, HARNESS};
 use crate::state::{AgentPick, Answering, Choice};
 use identity_contract::{Ownership, Standing};
 use view::design::Ladder;
+use view::faces::Wearer;
 
 pub(super) fn account(
     view: &Settings,
@@ -20,7 +21,7 @@ pub(super) fn account(
                 .child(who(
                     words::UNREGISTERED,
                     words::NO_ACCOUNT_YET,
-                    None,
+                    Wearer::unknown(),
                     None,
                     theme,
                 ))
@@ -37,35 +38,38 @@ pub(super) fn account(
                 .child(create_account(view, cx, theme, ladder))
                 .into_any_element()
         }
-        Loadable::Ready(Some(Seat::Stopped { key, name, note }))
-        | Loadable::Reloading(Some(Seat::Stopped { key, name, note }), _) => {
+        Loadable::Ready(Some(Seat::Stopped(stopped)))
+        | Loadable::Reloading(Some(Seat::Stopped(stopped)), _) => {
+            let wearer = view.stopped_face(stopped, cx);
             column("settings/account/data")
                 .gap_0()
-                .child(who(name, words::AGENT_KEY, None, None, theme))
+                .child(who(&stopped.name, words::AGENT_KEY, wearer, None, theme))
                 .child(group("settings/keys", words::KEYS, Some(1), theme))
                 .child(super::keys::row(
                     "Host key".into(),
-                    key,
+                    &stopped.key,
                     true,
                     false,
                     cx,
                     ladder,
                     theme,
                 ))
-                .child(secondary("settings/account/note", note, theme).pt(design::space::MD))
+                .child(
+                    secondary("settings/account/note", &stopped.note, theme).pt(design::space::MD),
+                )
                 .into_any_element()
         }
         Loadable::Ready(Some(Seat::Account(account)))
         | Loadable::Reloading(Some(Seat::Account(account)), _) => {
             let about = words::about(account.number, &account.kind);
             let keys = super::keys::rows(view, &account.keys, cx, ladder, theme);
-            let picture = view.picture(account.avatar, cx);
+            let wearer = view.own_face(account, cx);
             let has_picture = account.avatar.is_some();
             let presses =
                 super::photo::presses(view, account.number, has_picture, cx, ladder, theme);
             column("settings/account/data")
                 .gap_0()
-                .child(who(&account.name, &about, picture, presses, theme))
+                .child(who(&account.name, &about, wearer, presses, theme))
                 .child(keys_head(view, account.keys.len(), theme))
                 .children(keys)
                 .children(add_device_help(view, theme))
@@ -147,7 +151,7 @@ fn add_device_help(view: &Settings, theme: &Theme) -> Option<Stateful<Div>> {
 fn who(
     name: &str,
     about: &str,
-    picture: Option<std::sync::Arc<Image>>,
+    wearer: Wearer,
     presses: Option<Div>,
     theme: &Theme,
 ) -> Stateful<Div> {
@@ -160,7 +164,7 @@ fn who(
         .border_b_1()
         .border_color(theme.border)
         .child(
-            design::avatar_with(name, picture, design::size::AVATAR_LG, theme)
+            design::face(wearer, design::size::AVATAR_LG, theme)
                 .border_1()
                 .border_color(theme.border),
         )
@@ -460,12 +464,7 @@ fn agent(
             design::row_caption(words::account_keys(number, agent.keys), ladder, theme)
                 .id(format!("settings/agents/{number}/about")),
         );
-    let face = shared::agent_face(
-        agent,
-        view.picture(agent.avatar, cx),
-        design::size::AVATAR,
-        theme,
-    );
+    let face = design::face(view.agent_face(agent, cx), design::size::AVATAR, theme);
     let row = div()
         .id(row_id)
         .flex()
@@ -474,7 +473,7 @@ fn agent(
         .gap(design::space::LG)
         .py(design::space::MD)
         .child(face.font_weight(FontWeight::SEMIBOLD))
-        .child(body)
+        .child(body.when(revoked, |body| body.opacity(0.6)))
         .when(!revoked, |row| {
             row.child(actions(view, agent, renaming, cx, theme))
         });
@@ -497,7 +496,6 @@ fn agent(
         .id(format!("settings/agents/{number}/card"))
         .flex()
         .flex_col()
-        .when(revoked, |card| card.opacity(0.6))
         .child(
             design::section(theme)
                 .child(row)
@@ -839,12 +837,7 @@ fn agent_list(
         let pick = cx.listener(move |v: &mut Settings, _: &ClickEvent, _, cx| {
             v.pick_agent(AgentPick::Agent(number), cx)
         });
-        let face = shared::agent_face(
-            agent,
-            view.picture(agent.avatar, cx),
-            design::size::AVATAR_SM,
-            theme,
-        );
+        let face = design::face(view.agent_face(agent, cx), design::size::AVATAR_SM, theme);
         let named = design::row_words(design::row_title(agent.name.clone(), ladder, theme)).child(
             design::row_caption(words::account_keys(number, agent.keys), ladder, theme),
         );

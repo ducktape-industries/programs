@@ -12,7 +12,7 @@ use crate::select::{path_of, revision_name};
 use crate::state::{ChangeTab, verdict_label};
 use crate::ui::changes::state_chip;
 use crate::ui::components::{badge, button, heading, id, path_text, quiet, short_hex, waiting};
-use crate::ui::{PAGE_X, TAB_BAR_H, commits, diff, dock, pending, staged};
+use crate::ui::{PAGE_X, TAB_BAR_H, branch, commits, diff, dock, pending, staged};
 use crate::words;
 use forge_contract::{Change, ChangeState, FileDiff, Query, Reply, Verdict};
 use view::design::Ladder;
@@ -52,6 +52,9 @@ pub(crate) fn render(
         .flex_1()
         .min_h(px(0.))
         .child(header(forge, cx, theme, ladder))
+        .child(branch::branch_beside_its_target(
+            forge, change, cx, ladder, theme,
+        ))
         .child(tabs(forge, cx, theme, ladder))
         .child(pending(forge, &scope, theme));
     if let Some(form) = forge.change_form() {

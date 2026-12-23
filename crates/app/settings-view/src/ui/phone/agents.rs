@@ -22,10 +22,9 @@ use crate::Settings;
 use crate::queries::HARNESS;
 use crate::queries::{Agent, Seat};
 use crate::state::{Choice, Form, Sheet};
-use crate::ui::shared::{agent_face, ownership_choices};
+use crate::ui::shared::ownership_choices;
 use crate::words;
 
-const REVOKED_OPACITY: f32 = 0.5;
 const CREATE_NAME: &str = "settings/agents/create/name";
 const ANSWERS_DETENTS: [f32; 1] = [0.85];
 
@@ -122,7 +121,7 @@ fn agent_row(
     let open = cx.listener(move |v: &mut Settings, _: &ClickEvent, _, cx| {
         v.open_sheet(Sheet::Actions(number), cx)
     });
-    let face = agent_avatar(agent, view.picture(agent.avatar, cx), ladder.avatar, theme);
+    let face = design::face(view.agent_face(agent, cx), ladder.avatar, theme);
     design::row(row_id, ladder, theme)
         .min_h(ladder.row_tall)
         .role(Role::Button)
@@ -162,17 +161,6 @@ fn standing_badge(agent: &Agent, ladder: &Ladder, theme: &Theme) -> Stateful<Div
         foreground,
         background,
     )
-}
-
-fn agent_avatar(
-    agent: &Agent,
-    picture: Option<std::sync::Arc<view::Image>>,
-    face: design::Face,
-    theme: &Theme,
-) -> Div {
-    agent_face(agent, picture, face, theme).when(agent.standing() == Standing::Revoked, |face| {
-        face.opacity(REVOKED_OPACITY)
-    })
 }
 
 pub(super) fn sheet(
@@ -231,12 +219,7 @@ fn agent_sheet(
         words::account(number),
         words::standing(agent.standing())
     );
-    let face = agent_avatar(
-        agent,
-        view.picture(agent.avatar, cx),
-        ladder.avatar_sheet,
-        theme,
-    );
+    let face = design::face(view.agent_face(agent, cx), ladder.avatar_sheet, theme);
     let head = design::sheet_head(format!("settings/agents/{number}/head"), theme).child(named(
         face,
         name_line(&agent.name, ladder.body),

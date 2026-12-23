@@ -1,7 +1,7 @@
-//! A link a view opens, under its block: the view SDK's link card, folded by this view's folds, at most
-//! a third of the pane tall, or whole where its reader answers on it (`offers`). A link to a message is titled by
-//! its place, captioned by the message and opened there (`cards`); any other says how it stands (`linked`).
-use view::design::{Ladder, LinkCard, LinkStanding};
+//! A link a view opens, under its block: the SDK's link card, at most a third of the pane tall, or whole where
+//! its reader answers on it (`offers`). A message's card is titled by its place and captioned by its words
+//! (`cards`); any other says how its thing stands and turns to the new line when that changes (`linked`).
+use view::design::{Ladder, LinkCard, LinkMoved, LinkStanding};
 use view::prelude::*;
 
 use crate::Conversation;
@@ -10,6 +10,7 @@ pub(crate) fn view(
     chat: &Conversation,
     id: String,
     link: String,
+    arriving: bool,
     cx: &mut Context<Conversation>,
     theme: &Theme,
     ladder: &Ladder,
@@ -30,10 +31,17 @@ pub(crate) fn view(
         .or_else(|| chat.preview_label(&link));
     let standing = match &message {
         Some(_) => None,
-        None => chat.linked_line(&link),
+        None => chat.linked_line(&link, cx),
     };
+    let moved = standing.as_ref().and_then(|_| chat.linked_move(&link, cx));
     let standing = standing.map(|line| LinkStanding {
         words: line.words(),
+        moved: moved.map(|moved| LinkMoved {
+            from: working_view::line_at_rest(format!("{id}-stood"), &moved.from.0, theme, ladder)
+                .into_any_element(),
+            times: moved.times,
+            tone: line.tone(theme),
+        }),
         line: working_view::line(format!("{id}-stands"), &line, None, theme, ladder)
             .into_any_element(),
     });
@@ -44,6 +52,7 @@ pub(crate) fn view(
         standing,
         unfolded: chat.card_open(&id, &link),
         whole: chat.offer_stands(&link).whole,
+        arriving,
         frame_h: crate::peek::embed_cap,
     };
     design::link_card(&id, card, ladder, theme, toggle, open).into_any_element()

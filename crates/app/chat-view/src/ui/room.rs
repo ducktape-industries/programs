@@ -280,17 +280,9 @@ fn header(
     let direct = chat_contract::is_direct(&room.id);
     let peer = chat.dm_peer();
     let mut title = div().flex().items_center().gap(design::space::SM);
-    let picture = chat.dm_peer_picture(cx);
     if direct {
-        let (name, agent) = peer.clone().unwrap_or((name.clone(), false));
-        title = title.child(super::sidebar::avatar(
-            "chat-room-avatar",
-            &name,
-            agent,
-            picture,
-            theme.surface_raised,
-            theme,
-        ));
+        let face = design::face(chat.dm_peer_face(cx), design::size::AVATAR_LG, theme);
+        title = title.child(face.id("chat-room-avatar"));
     }
     title = title.child(
         div()

@@ -9,7 +9,7 @@
 //! the chip and the list's dragged width.
 use view::design::{Column, size, space, text, widths};
 use view::prelude::*;
-use view::{Div, FontWeight, Rems, Stateful};
+use view::{Div, FontWeight, Stateful};
 
 use crate::{
     Group, Members, Page, Roster, Row, explorer_account, explorer_tx, name, name_or_number, opens,
@@ -306,7 +306,6 @@ fn member_row(
         .when(!selected, |row| {
             row.hover(move |style| style.bg(theme.surface))
         })
-        // the name, not the avatar's initial drawn before it
         .aria_label(row.name.clone())
         .aria_description(if me {
             format!("{} · {kind}", words::YOU)
@@ -314,13 +313,7 @@ fn member_row(
             kind.clone()
         })
         .aria_selected(selected)
-        .child(avatar(
-            row,
-            view.picture(row, cx),
-            size::AVATAR,
-            dim,
-            &theme,
-        ))
+        .child(design::face(view.wearer(row, cx), size::AVATAR, &theme))
         .child(
             div()
                 .flex_shrink_0()
@@ -355,24 +348,6 @@ fn member_row(
     // the list holds focus and the arrows; the active row is the one
     // assistive technology is told is active
     items.item(index, row, Role::ListBoxOption)
-}
-
-// An account's initial, or its picture once read: round for a person,
-// tinted for an agent, square and monospaced for a program; faint when it
-// no longer acts.
-fn avatar(
-    row: &Row,
-    picture: Option<std::sync::Arc<view::Image>>,
-    size: Rems,
-    dim: bool,
-    theme: &Theme,
-) -> Div {
-    let pictured = picture.is_some();
-    let avatar = design::avatar_with(&row.name, picture, size, theme);
-    match dim {
-        true => avatar.bg(theme.background).text_color(theme.faint),
-        false => row.group().face(avatar, pictured, theme),
-    }
 }
 
 fn pad(inner: impl IntoElement) -> Div {
@@ -500,13 +475,7 @@ fn head(
         .min_w(px(0.))
         .items_start()
         .gap(space::LG)
-        .child(avatar(
-            row,
-            view.picture(row, cx),
-            design::rem(32.),
-            design::note(&row.kind).is_some(),
-            theme,
-        ))
+        .child(design::face(view.wearer(row, cx), design::rem(32.), theme))
         .child(
             div()
                 .flex_1()
@@ -692,16 +661,13 @@ fn manages(
             .cursor_pointer()
             .hover(move |style| style.bg(theme.surface))
             .role(Role::Button)
-            // the agent's name, not the avatar's initial drawn before it
             .aria_label(agent.name.clone())
             .aria_description(format!("{about} · {}", agent.life()))
             .focusable()
             .on_click(cx.listener(move |view, _: &ClickEvent, _, cx| view.select(number, cx)))
-            .child(avatar(
-                agent,
-                view.picture(agent, cx),
+            .child(design::face(
+                view.wearer(agent, cx),
                 size::AVATAR_SM,
-                design::note(&agent.kind).is_some(),
                 &theme,
             ))
             .child(design::cell(

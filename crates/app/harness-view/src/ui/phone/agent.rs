@@ -10,7 +10,6 @@ use super::parts::{actions, badged, fact, glyph, notice, opening_row, scroller, 
 use crate::policies::{CLAIM, CLAIM_HINT};
 use crate::read::{Detail, Roster};
 use crate::setup::Press;
-use crate::ui::agent_face;
 use crate::ui::setup::editor;
 use crate::ui::{
     BOUND_WORDS, agent_gone, bound_badge, closed_badge, current_badge, sessions_more,
@@ -96,9 +95,8 @@ fn detail(
         .p(space::BLOCK)
         .border_b_1()
         .border_color(theme.border)
-        .child(agent_face(
-            &name,
-            view.picture(agent, cx),
+        .child(design::face(
+            view.faces.of(agent, cx),
             ladder.avatar_detail,
             theme,
         ))
@@ -641,9 +639,8 @@ pub(super) fn sheet(
         .flex_row()
         .items_center()
         .gap(space::LG)
-        .child(agent_face(
-            &name,
-            view.picture(agent, cx),
+        .child(design::face(
+            view.faces.of(agent, cx),
             ladder.avatar_sheet,
             theme,
         ))

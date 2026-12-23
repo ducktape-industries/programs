@@ -94,7 +94,7 @@ impl Described for Ops {
             ),
             told(
                 "Unsigned",
-                "Anyone: show that the input at input of a commit's tick at position carries a proof its key did not make. That commit and the ones after it are voided, to be committed again without the input, and the node that first wrote the input is barred, never one that had to commit it again.",
+                "Anyone: show that the input at input of a commit's tick at position carries a proof its key did not make. That commit and the ones after it are voided, to be committed again, that one with only who joined and left, and the node that first wrote the input is barred, never one that had to commit it again. A voided commit still to be committed again can be shown too.",
                 Op::Unsigned {
                     session: town(),
                     commit: 0,
@@ -107,6 +107,17 @@ impl Described for Ops {
                 "Lift",
                 "The validators' vote alone: let a barred node key lead sessions again.",
                 Op::Lift { node: vec![0; 32] },
+                "",
+            ),
+            told(
+                "Fail",
+                "The leader: stop leading a session it cannot run, saying why: the code it was to run, a reason word (code_missing, code_refused, commit_refused, history_missing, no_account, not_granted, not_started, too_large) and a sentence. Kept until the session is committed to or ends; any other member may still lead it.",
+                Op::Fail {
+                    session: town(),
+                    code: BlobId::Sha256([0; 32]),
+                    reason: "code_missing".into(),
+                    detail: "this network names no such blob".into(),
+                },
                 "",
             ),
         ]
@@ -149,6 +160,12 @@ impl Described for Queries {
                     limit: 20,
                 },
                 "Barred",
+            ),
+            told(
+                "Failure",
+                "Why nobody leads a session: the last node's failure to run the code its program runs now; null while a node leads it or none failed. Once no member has a turn left to lead it, declaring the session again has every member try it afresh.",
+                Query::Failure(town()),
+                "Failure",
             ),
         ]
     }

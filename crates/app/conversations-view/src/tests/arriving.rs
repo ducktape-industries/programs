@@ -27,13 +27,17 @@ fn draft_key(at: &Address) -> String {
 }
 
 fn sends_a_picture_alone(cx: &mut TestAppContext, view: &Entity<Conversation>, at: &Address) {
-    cx.update(view, |chat, _, _| {
+    cx.update(view, |chat, _, cx| {
         let draft = chat.drafts.entry(draft_key(at)).or_default();
-        draft.attach(view::methods::Picked {
-            file: 12,
-            name: "cover.png".into(),
-            size: 5,
-        });
+        draft.attach(
+            view::methods::Picked {
+                file: 12,
+                name: "cover.png".into(),
+                size: 5,
+            },
+            None,
+        );
+        cx.notify();
     });
     post_at(cx, view, &at.place_key(), None, "");
 }
@@ -122,6 +126,7 @@ fn the_readers_own_post_rises_from_the_composer_and_keeps_its_row_once_delivered
 fn a_picture_sent_alone_rises_once_and_has_one_name_until_it_is_delivered() {
     let at = general();
     let (mut cx, view, talk) = opened_at(&at);
+    cx.host().never::<Ask<files::Files>>();
     sends_a_picture_alone(&mut cx, &view, &at);
     assert_eq!(rises(&cx, "message-1"), Some(22.));
     assert_eq!(waiting_names(&view, &at), ["message-1"], "still going up");

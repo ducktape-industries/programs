@@ -107,7 +107,7 @@ by_variant! {
         Field {
             id, multiline, value, cursor, generation, revision, tokens, claims, options,
             placeholder, secure, on_change, on_key, on_submit, style, marks, edge_claims,
-            conceal, language,
+            conceal, language, drawn_tokens, children,
         },
         Overlay { id, label, style, on_dismiss, children },
         Sheet { id, label, style, detents, on_dismiss, child, docks_below },
@@ -116,11 +116,13 @@ by_variant! {
         Camera { id, style, device, mirror, object_fit, on_state, publish },
         Microphone {
             id, style, device, output, monitor, revision, commands, on_state, publish, muted,
+            on_level,
         },
         Remote { id, style, track, media, on_state },
         Artifact { id, link, style, open },
         Screen { id, style, object_fit, on_state, publish, audio },
         Video { id, style, file, object_fit, paused, on_state },
         Embed { id, link, style, given: Bytes, on_ask, on_stopped, flows, retired_lend, fits, shares_layer, body },
+        Sound { id, file, paused, on_state },
     ],
 }

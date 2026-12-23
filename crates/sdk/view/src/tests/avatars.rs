@@ -1,8 +1,8 @@
-//! A person's picture by blob id: read once however many faces draw it,
-//! the initial in its place until it lands, and where it is no picture.
+//! A person's picture by blob id: read once however many faces draw it, the plain ground in its
+//! place until it lands, and the pattern of their name where it is no picture.
 use super::*;
+use crate::faces::{Card, Portraits};
 use crate::methods::BlobGet;
-use crate::pictures::Pictures;
 use program::abi::BlobId;
 
 const PNG: &[u8] = b"\x89PNG\r\n\x1a\nface";
@@ -10,27 +10,30 @@ const PNG: &[u8] = b"\x89PNG\r\n\x1a\nface";
 #[derive(Default, Serialize, Deserialize)]
 struct Faces {
     #[serde(skip)]
-    pictures: Option<Entity<Pictures>>,
+    portraits: Option<Entity<Portraits>>,
 }
 impl View for Faces {
     const NAME: &'static str = "Faces";
     const CAPABILITIES: &'static [wire::methods::Capability] = &[wire::methods::Capability::Blob];
     fn new(_: &mut Window, cx: &mut Context<Self>) -> Self {
         Self {
-            pictures: Some(cx.new(|_| Pictures::default())),
+            portraits: Some(cx.new(|_| Portraits::default())),
         }
     }
 }
 impl Render for Faces {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let pictures = self.pictures.clone().expect("new built it");
         let theme = Theme::default();
         let faces = [("ada", 1), ("bo", 1), ("cy", 2), ("di", 3)].map(|(name, blob)| {
-            let blob = BlobId::Sha256([blob; 32]);
-            let picture = pictures.update(cx, |pictures, cx| pictures.get(&blob, cx));
-            div()
-                .id(name)
-                .child(design::avatar_with(name, picture, px(32.), &theme))
+            let card = Card {
+                number: u64::from(blob),
+                being: Some(identity_contract::Being::Person),
+                name: name.into(),
+                avatar: Some(BlobId::Sha256([blob; 32])),
+            };
+            let wearer = card.worn(self.portraits.as_ref(), cx);
+            let face = design::face(wearer, px(32.), &theme);
+            div().id(name).child(face)
         });
         div().id("faces").children(faces)
     }
@@ -40,17 +43,25 @@ fn blob(byte: u8) -> String {
     format!("sha256:{}", format!("{byte:02x}").repeat(32))
 }
 
-fn pictures_drawn(cx: &TestAppContext) -> usize {
-    let mut drawn = 0;
-    cx.whole_frame()
-        .root
-        .expect("a tree")
-        .for_each_mut(&mut |node| {
-            if matches!(node, wire::Node::Image { .. }) {
-                drawn += 1;
-            }
-        });
-    drawn
+fn drawn(cx: &TestAppContext, counted: fn(&wire::Node) -> bool) -> usize {
+    fn within(node: &wire::Node, counted: fn(&wire::Node) -> bool) -> usize {
+        let its_own = usize::from(counted(node));
+        let falls_back_to_the_rest = is_picture(node);
+        if falls_back_to_the_rest {
+            return its_own;
+        }
+        let under = (node.children().iter()).map(|child| within(child, counted));
+        its_own + under.sum::<usize>()
+    }
+    within(cx.root(), counted)
+}
+
+fn is_picture(node: &wire::Node) -> bool {
+    matches!(node, wire::Node::Image { .. })
+}
+
+fn is_pattern(node: &wire::Node) -> bool {
+    matches!(node, wire::Node::Svg { .. })
 }
 
 #[test]
@@ -69,23 +80,22 @@ fn a_picture_is_read_once_per_blob_and_drawn_where_it_is_one() {
         [blob(1), blob(2), blob(3)],
         "one read per blob, however many faces draw it"
     );
-    assert_eq!(pictures_drawn(&cx), 2, "ada's and bo's");
-    assert!(
-        cx.has_text("C"),
-        "a blob that is no picture keeps the initial"
+    assert_eq!(drawn(&cx, is_picture), 2, "ada's and bo's");
+    assert_eq!(
+        drawn(&cx, is_pattern),
+        2,
+        "cy's blob is no picture and di's is not held"
     );
-    assert!(cx.has_text("D"), "a blob not held keeps the initial");
     cx.tick(vec![]);
     assert_eq!(cx.host().requests::<BlobGet>().len(), 3, "never read again");
 }
 
 #[test]
-fn every_face_draws_its_initial_while_its_picture_is_read() {
+fn nothing_stands_in_for_a_picture_while_it_is_read() {
     let mut cx = TestAppContext::new();
     cx.host().never::<BlobGet>();
     cx.open::<Faces>();
-    assert_eq!(pictures_drawn(&cx), 0);
-    for initial in ["A", "B", "C", "D"] {
-        assert!(cx.has_text(initial), "{initial}");
-    }
+    assert_eq!(drawn(&cx, is_picture), 0);
+    assert_eq!(drawn(&cx, is_pattern), 0);
+    assert!(cx.texts().is_empty());
 }

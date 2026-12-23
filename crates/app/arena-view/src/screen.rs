@@ -2,6 +2,7 @@
 //! outside the combat surface.
 
 use super::*;
+use abi::session::{Failure, unled};
 use arena_contract::game::{GOAL, SALVOS, VALUE};
 use arena_contract::relays::Power;
 use design::{Ladder, space, text};
@@ -22,15 +23,30 @@ impl Pulse {
         if ui.opening.is_some() {
             return Prompt::Waits("Opening the court");
         }
-        match ui.court {
-            None => Prompt::Waits("Checking the court"),
-            Some(Court::Closed) => {
+        let Some(lobby) = &ui.lobby else {
+            return Prompt::Waits("Checking the court");
+        };
+        if let Some(failure) = &lobby.failure {
+            return Prompt::Fails(cause(failure));
+        }
+        match lobby.court {
+            Court::Closed => {
                 Prompt::Says("Open a public court for this network", Some("Open court"))
             }
-            Some(Court::Opening) => Prompt::Waits("Waiting for a host"),
-            Some(Court::Recovering) => Prompt::Waits("Replaying the court before play resumes"),
-            Some(Court::Ready) => Prompt::Says("Public court open", Some("Join public")),
+            Court::Opening => Prompt::Waits("Waiting for a host"),
+            Court::Recovering => Prompt::Waits("Replaying the court before play resumes"),
+            Court::Ready => Prompt::Says("Public court open", Some("Join public")),
         }
+    }
+}
+
+fn cause(failure: &Failure) -> String {
+    match failure.reason.as_str() {
+        unled::CODE_MISSING => "This network no longer holds the game's code".into(),
+        unled::CODE_REFUSED => "The game's code cannot run".into(),
+        unled::COMMIT_REFUSED => "The network refused to save the game".into(),
+        unled::TOO_LARGE => "The game grew too large to save".into(),
+        _ => failure.detail.clone(),
     }
 }
 
@@ -107,6 +123,7 @@ impl Stage {
 enum Prompt {
     Says(&'static str, Option<&'static str>),
     Waits(&'static str),
+    Fails(String),
 }
 
 impl Render for Pulse {
@@ -247,6 +264,17 @@ impl Pulse {
                 Prompt::Waits(title) => (
                     design::spinner_after(div().id("prompt").child(title), title, t),
                     None,
+                ),
+                Prompt::Fails(cause) => (
+                    div()
+                        .id("prompt")
+                        .flex()
+                        .flex_col()
+                        .items_center()
+                        .gap(space::XS)
+                        .child("The court could not open")
+                        .child(design::quiet(cause, t)),
+                    Some("Try again"),
                 ),
             };
             let lobby = div()

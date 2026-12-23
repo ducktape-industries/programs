@@ -212,17 +212,12 @@ fn from(view: &Explorer, tx: &TxRow, cx: Cx, k: &Look) -> Div {
         return data(abi::hex(&tx.signer));
     };
     let which = words::key_line(account, at, &tx.signer);
-    let picture = view.picture(account, cx);
+    let face = design::face(view.wearer(account, cx), k.ladder.avatar_inline, &k.theme);
     div()
         .flex()
         .items_center()
         .gap(space::SM)
-        .child(design::avatar_with(
-            &account.card.name,
-            picture,
-            k.ladder.avatar_inline,
-            &k.theme,
-        ))
+        .child(face)
         .child(
             div()
                 .flex_1()
@@ -324,15 +319,9 @@ pub(super) fn value(view: &Explorer, shown: &Value, at: &str, cx: Cx, k: &Look) 
 }
 
 fn account_value(view: &Explorer, number: u64, at: &str, cx: Cx, k: &Look) -> AnyElement {
-    let face = view.account(number).map(|account| {
-        let picture = view.picture(account, cx);
-        design::avatar_with(
-            &account.card.name,
-            picture,
-            k.ladder.avatar_inline,
-            &k.theme,
-        )
-    });
+    let face = view
+        .account(number)
+        .map(|account| design::face(view.wearer(account, cx), k.ladder.avatar_inline, &k.theme));
     let shown = view.name_of(number);
     div()
         .flex()

@@ -2,7 +2,11 @@
 use super::*;
 use crate::decode::scheme;
 use identity_contract::Account;
+use view::Rems;
 use view::design::Ladder;
+
+const DAY_SIDE: f32 = 21.;
+const DAYS_PADDING: Rems = design::rem(20.);
 
 pub(super) fn accounts(view: &Explorer, cx: Cx, theme: &Theme, ladder: &Ladder) -> AnyElement {
     let listed = match &*view.accounts {
@@ -50,18 +54,13 @@ pub(super) fn accounts(view: &Explorer, cx: Cx, theme: &Theme, ladder: &Ladder) 
 fn account_row(view: &Explorer, account: &Account, cx: Cx, theme: &Theme) -> Stateful<Div> {
     let name = &account.card.name;
     let sent = view.sent_by(account.number);
-    let picture = view.picture(account, cx);
+    let face = design::face(view.wearer(account, cx), design::size::AVATAR, theme);
     row(
         SharedString::from(format!("explorer-account-{}", account.number)).into(),
         name.clone(),
         theme,
     )
-    .child(design::avatar_with(
-        name,
-        picture,
-        design::size::AVATAR,
-        theme,
-    ))
+    .child(face)
     .child(div().flex_1().truncate().child(name.clone()))
     .child(div().text_color(theme.muted).child(view.kind_of(account)))
     .child(mono(format!("#{}", account.number)).text_color(theme.faint))
@@ -111,6 +110,23 @@ fn acted(view: &Explorer, number: u64, cx: Cx, theme: &Theme, ladder: &Ladder) -
         .into_any_element()
 }
 
+fn days(
+    view: &Explorer,
+    number: u64,
+    cx: Cx,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Option<AnyElement> {
+    let sides = design::widths::SIDE + DAYS_PADDING * 2.;
+    let room = days::Room {
+        side: DAY_SIDE,
+        beside: sides.to_pixels(px(view.rem)) + design::size::SCROLLBAR,
+    };
+    let (of, now) = (view.days.of(number)?, view.chain.now());
+    let days = days::days(of, now, room, ladder, theme, cx)?;
+    Some(days.px(DAYS_PADDING).py_4().into_any_element())
+}
+
 pub(super) fn account(
     view: &Explorer,
     number: u64,
@@ -149,6 +165,7 @@ pub(super) fn account(
             recorded,
             theme,
         ))
+        .children(days(view, number, cx, theme, ladder))
         .child(acted(view, number, cx, theme, ladder));
     div()
         .id("explorer-account")
@@ -176,14 +193,14 @@ fn title(view: &Explorer, account: &Account, cx: Cx, theme: &Theme) -> impl Into
         view.kind_of(account),
         plural(account.keys().len() as u64, "device", "devices")
     );
-    let picture = view.picture(account, cx);
+    let face = design::face(view.wearer(account, cx), PAGE_AVATAR, theme);
     div()
         .flex()
         .items_center()
         .gap_4()
         .px_5()
         .py_4()
-        .child(design::avatar_with(name, picture, PAGE_AVATAR, theme))
+        .child(face)
         .child(
             div()
                 .flex()

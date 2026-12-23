@@ -1,19 +1,22 @@
 //! The sessions role's rules: a room program declares its rooms' sessions, a member node claims
-//! one and commits its periods (the log kept as a blob, every root derived from it), and anyone
-//! shows the kernel a forged tick, which voids it and what came after until they are committed again.
+//! one and commits its periods or says why it cannot, and anyone shows the kernel a forged tick,
+//! which voids it and what came after.
 use ::program::kernel::error_from;
 use ::program::{
     Error, ExecCtx, HashKind, QueryCtx, invalid, not_found, unauthorized, unexpected_reply,
     wrong_state,
 };
 
-use abi::Root;
 use abi::session::{
-    Commit, Committed, Declared, Event, Log, Replay, Row, Session, Standing, Tick, Tip, again,
-    input_statement, inputs_leaf, merkle, root_leaf, state_root,
+    Commit, Committed, Declared, Event, Failure, Log, Replay, Row, Session, Standing, Tick, Tip,
+    again, input_statement, inputs_leaf, merkle, root_leaf, state_root,
 };
 
 use abi::view_sign::VIEW_SIGN;
+use abi::{BlobId, Root};
+
+use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+
 use identity_contract as identity;
 use programs_contract as roster;
 use store::{Map, Set};
@@ -28,13 +31,23 @@ pub const SESSIONS: Map<Key, Row> = Map::new("session/");
 pub const COMMITS: Map<(Key, u64), Committed> = Map::new("commit/");
 pub const BARRED: Set<Vec<u8>> = Set::new("barred/");
 const WROTE: Map<(Key, u64), Vec<u8>> = Map::new("wrote/");
+pub const FAILURES: Map<Key, Failed> = Map::new("failure/");
+const CODE_LINES: &[u8] = b"code/";
 
 pub(crate) const TABLES: &[::program::schema::Table] = &[
     SESSIONS.table(),
     COMMITS.table(),
     BARRED.table(),
     WROTE.table(),
+    FAILURES.table(),
 ];
+
+/// The last failure to lead a session, and the nodes that failed on its code since it was opened.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Failed {
+    pub last: Failure,
+    pub tried: Vec<Vec<u8>>,
+}
 
 fn key_of(session: &Session) -> Key {
     (session.program.clone(), session.room.clone())
@@ -95,8 +108,10 @@ pub fn session(ctx: &QueryCtx, session: &Session) -> Result<Option<Row>, Error> 
 
 pub fn declare(ctx: &ExecCtx, room: String, declared: Option<Declared>) -> Result<(), Error> {
     let program = ctx.env().sending_program()?;
-    let key = (program, room);
+    let session = Session { program, room };
+    let key = key_of(&session);
     let Some(declared) = declared else {
+        FAILURES.remove(ctx, &key);
         if let Some(row) = SESSIONS.get(ctx, &key)? {
             let ended = Row {
                 leader: None,
@@ -115,11 +130,22 @@ pub fn declare(ctx: &ExecCtx, room: String, declared: Option<Declared>) -> Resul
         ));
     }
     let row = match SESSIONS.get(ctx, &key)? {
-        Some(row) => Row {
-            declared,
-            ended: false,
-            ..row
-        },
+        Some(row) => {
+            let since = match unled(ctx, &session)? {
+                Some(failed) if turns_over(ctx, &row, &failed.tried)? => {
+                    let tried = Vec::new();
+                    FAILURES.put(ctx, &key, &Failed { tried, ..failed });
+                    ctx.env().height
+                }
+                _ => row.since,
+            };
+            Row {
+                declared,
+                since,
+                ended: false,
+                ..row
+            }
+        }
         None => Row {
             declared,
             leader: None,
@@ -136,6 +162,22 @@ pub fn declare(ctx: &ExecCtx, room: String, declared: Option<Declared>) -> Resul
     };
     SESSIONS.put(ctx, &key, &row);
     Ok(())
+}
+
+fn turns_over(ctx: &QueryCtx, row: &Row, tried: &[Vec<u8>]) -> Result<bool, Error> {
+    let members = members(ctx)?;
+    let none_left = members
+        .iter()
+        .all(|node| tried.contains(node) || BARRED.has(ctx, node));
+    let periods = (members.len() as u64).saturating_sub(1);
+    let last_turn = row
+        .since
+        .saturating_add(row.declared.commit_every.saturating_mul(periods));
+    let over_after = match none_left {
+        true => row.since,
+        false => last_turn,
+    };
+    Ok(ctx.env().height > over_after)
 }
 
 fn lapsed(row: &Row, height: u64) -> bool {
@@ -181,15 +223,63 @@ pub fn claim(ctx: &ExecCtx, session: Session) -> Result<(), Error> {
     Ok(())
 }
 
-pub fn release(ctx: &ExecCtx, session: Session) -> Result<(), Error> {
+fn released(ctx: &ExecCtx, session: &Session) -> Result<(Vec<u8>, Row), Error> {
     let node = ctx.env().signer()?;
-    let mut row = row(ctx, &session)?;
+    let mut row = row(ctx, session)?;
     if row.leader.as_ref() != Some(&node) {
         return Err(unauthorized("only the node leading a session releases it"));
     }
     row.leader = None;
+    Ok((node, row))
+}
+
+pub fn release(ctx: &ExecCtx, session: Session) -> Result<(), Error> {
+    let (_, row) = released(ctx, &session)?;
     SESSIONS.put(ctx, &key_of(&session), &row);
     Ok(())
+}
+
+pub fn fail(
+    ctx: &ExecCtx,
+    session: Session,
+    code: BlobId,
+    reason: String,
+    detail: String,
+) -> Result<(), Error> {
+    let (by, mut row) = released(ctx, &session)?;
+    let height = ctx.env().height;
+    row.since = height;
+    let key = key_of(&session);
+    let mut tried = match FAILURES.get(ctx, &key)? {
+        Some(failed) if failed.last.code == code => failed.tried,
+        _ => Vec::new(),
+    };
+    if !tried.contains(&by) {
+        tried.push(by.clone());
+    }
+    let last = Failure {
+        code,
+        by,
+        height,
+        reason,
+        detail,
+    };
+    FAILURES.put(ctx, &key, &Failed { last, tried });
+    SESSIONS.put(ctx, &key, &row);
+    Ok(())
+}
+
+fn unled(ctx: &QueryCtx, session: &Session) -> Result<Option<Failed>, Error> {
+    let Some(failed) = FAILURES.get(ctx, &key_of(session))? else {
+        return Ok(None);
+    };
+    let led = row(ctx, session)?.leader.is_some();
+    let of_the_code_now = running_code(ctx, &session.program)? == Some(failed.last.code);
+    Ok((!led && of_the_code_now).then_some(failed))
+}
+
+pub fn failure(ctx: &QueryCtx, session: &Session) -> Result<Option<Failure>, Error> {
+    Ok(unled(ctx, session)?.map(|failed| failed.last))
 }
 
 fn sorted(mut accounts: Vec<u64>) -> Vec<u64> {
@@ -285,7 +375,7 @@ pub fn commit(ctx: &ExecCtx, log: Log) -> Result<u64, Error> {
             let same_inputs = inputs_again(ctx, &original)? == inputs_root;
             if !(same_ticks && same_inputs) {
                 return Err(invalid(format!(
-                    "commit {voided} was voided and is committed again first, with its same ticks and inputs, less any unsigned one"
+                    "commit {voided} was voided and is committed again first, with its same ticks and inputs, or only who joined and left where its node took an unsigned one"
                 )));
             }
             let wrote = wrote(ctx, &key, voided, &original)?;
@@ -299,6 +389,7 @@ pub fn commit(ctx: &ExecCtx, log: Log) -> Result<u64, Error> {
     let to = log.to;
     let body = abi::encode(&log);
     let line = COMMITS.key(&(key.clone(), index));
+    ctx.blob_hold_on(log.code, [CODE_LINES, line.as_slice()].concat())?;
     let blob = ctx.blob_put_on(HashKind::Sha256, LOG_KIND, body, line)?;
     let committed = Committed {
         commit: Commit {
@@ -327,6 +418,7 @@ pub fn commit(ctx: &ExecCtx, log: Log) -> Result<u64, Error> {
     if !row.redo.is_empty() {
         row.redo.remove(0);
     }
+    FAILURES.remove(ctx, &key);
     SESSIONS.put(ctx, &key, &row);
     Ok(index)
 }
@@ -337,7 +429,7 @@ fn wrote(ctx: &QueryCtx, key: &Key, index: u64, commit: &Committed) -> Result<Ve
 }
 
 /// The inputs root a voided commit is committed again with: its own, or, for one settled
-/// unsigned, its log's less that input.
+/// unsigned, that of what [`again`] leaves of its log.
 fn inputs_again(ctx: &QueryCtx, original: &Committed) -> Result<Root, Error> {
     if !matches!(original.standing, Standing::Unsigned { .. }) {
         return Ok(original.commit.inputs_root);
@@ -444,15 +536,19 @@ pub fn unsigned(
     input: u64,
 ) -> Result<(), Error> {
     let key = key_of(&session);
-    let row = row(ctx, &session)?;
+    let mut row = row(ctx, &session)?;
     let settled = COMMITS
         .get(ctx, &(key.clone(), index))?
         .ok_or_else(|| not_found(format!("commit {index} is not kept")))?;
-    if settled.standing != Standing::Standing {
-        return Err(wrong_state(format!(
-            "commit {index} is already settled or voided"
-        )));
-    }
+    let voided = match settled.standing {
+        Standing::Standing => false,
+        Standing::Forged { .. } | Standing::Voided { .. } if row.redo.contains(&index) => true,
+        Standing::Forged { .. } | Standing::Voided { .. } | Standing::Unsigned { .. } => {
+            return Err(wrong_state(format!(
+                "commit {index} is already found unsigned, or committed again"
+            )));
+        }
+    };
     let log = log_of(ctx, &settled.commit)?;
     let sent = log
         .ticks
@@ -479,8 +575,21 @@ pub fn unsigned(
         return Err(invalid("the input's proof is its key's"));
     }
     let unsigned = Standing::Unsigned { position, input };
-    BARRED.insert(ctx, &wrote(ctx, &key, index, &settled)?);
-    void(ctx, &key, row, index, settled, &log, unsigned)
+    let writer = wrote(ctx, &key, index, &settled)?;
+    BARRED.insert(ctx, &writer);
+    if !voided {
+        return void(ctx, &key, row, index, settled, &log, unsigned);
+    }
+    let found = Committed {
+        standing: unsigned,
+        ..settled
+    };
+    COMMITS.put(ctx, &(key.clone(), index), &found);
+    if row.leader.as_ref() == Some(&writer) {
+        row.leader = None;
+        SESSIONS.put(ctx, &key, &row);
+    }
+    Ok(())
 }
 
 fn void(

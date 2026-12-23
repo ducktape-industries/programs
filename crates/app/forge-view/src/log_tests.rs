@@ -88,6 +88,29 @@ fn listed(cx: &TestAppContext) -> usize {
     }
 }
 
+fn comes(cx: &TestAppContext, row: usize) -> bool {
+    let commit = cx.node(&format!("forge-commit-{row:040x}"));
+    let words = (commit.children().iter()).find(|node| node.key() == Some("words"));
+    let words = words.and_then(|words| words.interactivity());
+    words.is_some_and(|words| (words.motion.as_ref()).is_some_and(|motion| motion.enter.is_some()))
+}
+
+#[test]
+fn a_log_draws_down_its_line_as_it_opens_and_a_commit_scrolled_to_stands() {
+    let (mut cx, _) = opened("default");
+    serve_long_log(&cx);
+    cx.simulate_click("forge-tab-commits");
+    cx.run_until_parked();
+    assert!(comes(&cx, 0) && comes(&cx, 5));
+    cx.simulate_range("forge-log", 40..54);
+    assert!(!comes(&cx, 45));
+    cx.simulate_click("forge-tab-code");
+    cx.run_until_parked();
+    cx.simulate_click("forge-tab-commits");
+    cx.run_until_parked();
+    assert!(comes(&cx, 0), "opened again, it draws again");
+}
+
 #[test]
 fn a_long_log_reads_the_pages_its_list_shows() {
     let (mut cx, _) = opened("default");

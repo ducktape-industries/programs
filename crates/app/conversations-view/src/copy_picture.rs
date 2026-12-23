@@ -34,12 +34,13 @@ impl Conversation {
                     .offered(has(<view::methods::WatchReadParts as Method>::KIND));
                 chat.host_copies_pictures = has(<ClipboardImage as Method>::KIND);
                 chat.host_reads_links = has(<view::methods::LinkRead as Method>::KIND);
-                chat.host_plays_videos = hosted
-                    .as_ref()
-                    .is_some_and(|hosted| hosted.draws(NodeKind::Video));
-                chat.host_draws_embeds = hosted
-                    .as_ref()
-                    .is_some_and(|hosted| hosted.draws(NodeKind::Embed));
+                let draws = |node| hosted.as_ref().is_some_and(|hosted| hosted.draws(node));
+                chat.host_plays_videos = draws(NodeKind::Video);
+                chat.host_draws_embeds = draws(NodeKind::Embed);
+                chat.host_plays_voices = draws(NodeKind::Sound);
+                let can = |able: fn(&Hosted) -> bool| hosted.as_ref().is_some_and(able);
+                chat.host_keeps_voices = can(Hosted::records_takes);
+                chat.host_draws_tokens = can(Hosted::draws_field_tokens);
                 chat.shows = Some(view::file_preview::Shows::of(hosted.as_ref()));
                 cx.notify();
             });

@@ -1,6 +1,7 @@
 use super::*;
 use harness::{Asking, BoundConversation, Place, WaitFor};
 use store::standings::{On, Stage, Standing};
+use view::faces::Wearer;
 
 fn work(conversation: u64, root: Option<u64>, state: ActivityState) -> Mark {
     let place = match root {
@@ -219,7 +220,7 @@ fn stood_as(owner: Option<&Standing>, there: Option<&[&BoundConversation]>) -> O
         },
         place: &|channel| (channel == "eng").then(|| "#engineering".into()),
     };
-    Some(Line::of(&stood, &mut names, None).words())
+    Some(Line::of(&stood, &mut names, |_| Wearer::unknown(), None).words())
 }
 
 fn message(channel: &str, from: Option<u64>) -> WaitFor {

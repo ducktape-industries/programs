@@ -138,7 +138,7 @@ fn people(
     for account in &people.rows {
         let name = view.who(Some(*account), cx);
         stack = stack.child(
-            design::avatar(&name, ladder.icon_row, theme)
+            design::face(view.face(*account, cx), ladder.icon_row, theme)
                 .id(format!("person-{account}"))
                 .role(Role::Image)
                 .aria_label(name),
@@ -320,6 +320,7 @@ fn card(
         standing: None,
         unfolded: view.unfolded.contains(link),
         whole: false,
+        arriving: false,
         frame_h,
     };
     design::link_card(&format!("link-{index}"), card, ladder, theme, toggle, open)

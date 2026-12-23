@@ -24,6 +24,7 @@ pub struct Shown<'a> {
     pub running: bool,
     pub busy: bool,
     pub problem: Option<&'a str>,
+    pub here: Option<&'a [u8]>,
 }
 
 fn if_allowed(grant: Capability) -> String {
@@ -64,19 +65,19 @@ pub fn short(node: &[u8]) -> String {
     abi::hex(node.get(..2).unwrap_or(node))
 }
 
-fn named(node: &Mine) -> String {
-    match node.connected {
+fn named(node: &Mine, here: Option<&[u8]>) -> String {
+    match here == Some(node.key.as_slice()) {
         true => format!("{} · this app's node", short(&node.key)),
         false => short(&node.key),
     }
 }
 
-fn runs_on(hosted: &Hosted) -> String {
+fn runs_on(hosted: &Hosted, here: Option<&[u8]>) -> String {
     if hosted.runs_on.is_empty() {
         return NOWHERE.to_owned();
     }
     let name = |key: &Vec<u8>| match hosted.mine.iter().find(|node| node.key == *key) {
-        Some(node) => format!("Your node · {}", named(node)),
+        Some(node) => format!("Your node · {}", named(node, here)),
         None => short(key),
     };
     let shown: Vec<String> = hosted.runs_on.iter().take(SHOWN).map(name).collect();
@@ -167,7 +168,12 @@ pub fn section<V: 'static>(
     if !hosted.allowed {
         return section.children(problem);
     }
-    let section = section.child(design::fact("Runs on", runs_on(hosted), ladder, theme));
+    let section = section.child(design::fact(
+        "Runs on",
+        runs_on(hosted, shown.here),
+        ladder,
+        theme,
+    ));
     let offered = |node: &&Mine| node.slot.is_some() || never_run(hosted).is_none();
     let nodes: Vec<Div> = (hosted.mine.iter())
         .filter(offered)
@@ -200,7 +206,8 @@ fn node_row<V: 'static>(
             )
         }
         (None, true) => {
-            let row = row.child(design::fact("Your node", named(node), ladder, theme));
+            let name = named(node, shown.here);
+            let row = row.child(design::fact("Your node", name, ladder, theme));
             (
                 row,
                 "Run it on your node",
@@ -214,8 +221,9 @@ fn node_row<V: 'static>(
                 .iter()
                 .map(|grant| asks_to(*grant).to_lowercase());
             let refused = refused.collect::<Vec<_>>().join(", ");
+            let name = named(node, shown.here);
             return row
-                .child(design::fact("Your node", named(node), ladder, theme))
+                .child(design::fact("Your node", name, ladder, theme))
                 .child(wrong(
                     format!("Your node does not allow this app to {refused}."),
                     ladder,

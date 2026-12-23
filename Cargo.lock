@@ -2080,8 +2080,11 @@ dependencies = [
 name = "connect-contract"
 version = "0.1.0"
 dependencies = [
+ "abi",
+ "base64 0.22.1",
  "borsh",
  "program",
+ "store",
 ]
 
 [[package]]
@@ -2099,6 +2102,23 @@ dependencies = [
  "connect",
  "halo-extension-connect-halo",
  "program",
+]
+
+[[package]]
+name = "connect-view"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "connect-contract",
+ "ducklink",
+ "halo-contract",
+ "hosting-view",
+ "program",
+ "programs-contract",
+ "schedule-view",
+ "serde",
+ "valset-contract",
+ "view",
 ]
 
 [[package]]
@@ -4387,8 +4407,10 @@ dependencies = [
  "borsh",
  "borsh-json",
  "connect",
+ "design",
  "halo-contract",
  "identity-contract",
+ "locale",
  "program",
  "programs-contract",
  "serde",
@@ -6154,6 +6176,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "47d9d19d1d6efa0109d2f65ff4c85cddd50bd572e5a00127ab10987290bcefae"
 
 [[package]]
+name = "locale"
+version = "0.1.0"
+
+[[package]]
 name = "lock_api"
 version = "0.4.14"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6492,6 +6518,7 @@ dependencies = [
  "ed25519-dalek",
  "halo-contract",
  "halo-extension-model-contract",
+ "hosting-view",
  "identity",
  "identity-contract",
  "model",
@@ -9325,6 +9352,7 @@ dependencies = [
  "identity",
  "identity-contract",
  "notifications-contract",
+ "program",
  "programs",
  "programs-contract",
  "quickchat",
@@ -9334,6 +9362,9 @@ dependencies = [
  "serde_json",
  "sidebar",
  "sidebar-contract",
+ "store",
+ "subscriptions",
+ "subscriptions-contract",
  "view",
 ]
 
@@ -10724,6 +10755,7 @@ dependencies = [
  "ducklink",
  "error",
  "futures",
+ "identity-contract",
  "program",
  "programs-contract",
  "serde",
@@ -10779,6 +10811,7 @@ dependencies = [
  "borsh",
  "describe",
  "error",
+ "locale",
  "memchr",
  "program",
  "rmp-serde",

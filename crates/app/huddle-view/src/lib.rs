@@ -1,5 +1,5 @@
 //! Huddle discovery, explicit device checks, private invitations and live rooms.
-use std::collections::BTreeMap;
+use std::collections::BTreeSet;
 
 use identity_contract::Profile;
 use serde::{Deserialize, Serialize};
@@ -193,9 +193,11 @@ pub struct Huddle {
     /// on the check.
     #[serde(skip)]
     pub(crate) ringing: Reread<Vec<huddle_contract::Listed>>,
-    /// What identity calls each account the view has shown.
+    /// Who identity says each account the view has shown is, and the accounts asked of it.
     #[serde(skip)]
-    pub(crate) names: BTreeMap<u64, String>,
+    pub(crate) faces: view::faces::Faces,
+    #[serde(skip)]
+    pub(crate) asked: BTreeSet<u64>,
     /// The people Invite lists: identity's people, you aside.
     #[serde(skip)]
     pub(crate) invitable: Loadable<Vec<Profile>>,
@@ -245,7 +247,8 @@ impl View for Huddle {
     // refused device opens, and the log a refusal nothing waits on goes
     // to; `program` and `op`: the calls, and the ops that start, join and
     // leave them; `live`: the call's tracks, and the pieces that publish
-    // and play them; `clipboard`: Copy link
+    // and play them; `clipboard`: Copy link; `blob`: the pictures of the
+    // people in them
     const CAPABILITIES: &'static [Capability] = &[
         Capability::Camera,
         Capability::Microphone,
@@ -259,12 +262,14 @@ impl View for Huddle {
         Capability::Screen,
         Capability::Voice,
         Capability::Link,
+        Capability::Blob,
     ];
     /// The calls, and the names of the people in them.
     /// The check's two columns: the picture and the 272 px settings.
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(560.);
 
     fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+        self.faces = view::faces::Faces::new(cx);
         self.watch_calls(cx);
         cx.follow_running(
             self,

@@ -2,7 +2,7 @@
 //! account a typed name or number is, and whether each of its keys validates (valset). Rows keep
 //! what the programs said; they are worded only when drawn.
 use identity_contract::view::Removal;
-use identity_contract::{Kind, Ownership, PageRequest, Party, Reference, Script, Standing};
+use identity_contract::{Being, Kind, Ownership, PageRequest, Party, Reference, Script, Standing};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use view::host::malformed;
@@ -15,13 +15,22 @@ pub(crate) const HARNESS: &str = "ducktape-industries/harness";
 pub enum Seat {
     /// a key no account holds
     Bare(Key),
-    /// a key held by an agent that does not act: the agent's name and why
-    Stopped {
-        key: Key,
-        name: String,
-        note: String,
-    },
+    Stopped(Stopped),
     Account(Account),
+}
+
+/// A key held by an agent that does not act: the agent, and why.
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
+pub struct Stopped {
+    pub key: Key,
+    pub note: String,
+    pub name: String,
+    #[serde(default)]
+    pub number: u64,
+    #[serde(default, with = "view::borsh_bytes")]
+    pub being: Option<Being>,
+    #[serde(default, with = "view::borsh_bytes")]
+    pub avatar: Option<abi::BlobId>,
 }
 
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
@@ -139,11 +148,17 @@ pub(crate) async fn account(
         let held = held_by(&host, &key).await?;
         let key = key_of(&validators(&host).await?, key, None, Removal::Kept);
         return Ok(Some(match held {
-            Some((name, note)) => Seat::Stopped {
+            Some((agent, note)) => Seat::Stopped(Stopped {
                 key,
-                note: format!("This key belongs to {name}, {note} by its manager."),
-                name,
-            },
+                note: format!(
+                    "This key belongs to {}, {note} by its manager.",
+                    agent.card.name
+                ),
+                number: agent.number,
+                being: agent.being(),
+                avatar: agent.card.avatar,
+                name: agent.card.name,
+            }),
             None => Seat::Bare(key),
         }));
     };
@@ -182,7 +197,10 @@ pub(crate) async fn account(
 
 // The account holding `key` that does not act, by its name and why not
 // (`design::note`); `None` for a key no account holds.
-async fn held_by(host: &Host, key: &[u8]) -> Result<Option<(String, &'static str)>, Error> {
+async fn held_by(
+    host: &Host,
+    key: &[u8],
+) -> Result<Option<(identity_contract::Account, &'static str)>, Error> {
     let references = vec![Reference::Key(key.to_vec())];
     let resolved = host
         .query(identity_contract::ask::Resolve { references })
@@ -190,10 +208,11 @@ async fn held_by(host: &Host, key: &[u8]) -> Result<Option<(String, &'static str
     let Some(number) = resolved.into_iter().next().flatten() else {
         return Ok(None);
     };
-    let profile = host
-        .query(identity_contract::ask::Profile { number })
-        .await?;
-    Ok(profile.and_then(|p| Some((p.name, design::note(&p.kind)?))))
+    let held = host.query(identity_contract::ask::Get { number }).await?;
+    Ok(held.and_then(|account| {
+        let note = design::note(&account.kind())?;
+        Some((account, note))
+    }))
 }
 
 /// Every agent `manager` manages.

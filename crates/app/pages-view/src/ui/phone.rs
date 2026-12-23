@@ -2,6 +2,7 @@
 //! the keyboard while a block is being written in (a block, bold, italic, code, link, a list, a
 //! to-do, a comment), and the page's discussions and history in sheets.
 use view::design::{self, Nav, space};
+use view::faces::Wearer;
 use view::prelude::*;
 use view::wire::Mark;
 
@@ -89,10 +90,11 @@ fn places(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
         let place = view.home().unwrap_or(pages_contract::Place::Shared);
         view.new_page(place, cx)
     });
+    let reader = (view.me).map_or_else(Wearer::unknown, |me| view.faces.of(me, cx));
     design::page(
         "pages-places",
         words::PAGES,
-        Nav::root(view.my_name.clone().unwrap_or_default()),
+        Nav::root(reader),
         &k.ladder,
         &theme,
     )

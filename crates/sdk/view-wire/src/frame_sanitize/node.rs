@@ -93,7 +93,7 @@ fn sanitize_fields(
         Node::Container(crate::ContainerNode { style, .. })
         | Node::Sensor { style, .. }
         | Node::Text(crate::TextNode { style, .. }) => walk.style(*style)?,
-        Node::Space | Node::Unknown { .. } | Node::Deferred { .. } => {}
+        Node::Space | Node::Unknown { .. } | Node::Deferred { .. } | Node::Sound { .. } => {}
         Node::UniformList {
             id,
             path,
@@ -235,6 +235,8 @@ fn sanitize_fields(
             marks,
             edge_claims,
             conceal,
+            drawn_tokens,
+            children,
             ..
         } => {
             crate::validate_field(value, *cursor, tokens, claims)?;
@@ -242,6 +244,9 @@ fn sanitize_fields(
             crate::validate_conceal(value, tokens, conceal)?;
             crate::validate_edge_claims(edge_claims)?;
             walk.style(*style)?;
+            if drawn_tokens.len() != children.len() {
+                return Err("a field draws one child for each token id it names".into());
+            }
         }
     }
     for track in node.live_tracks() {

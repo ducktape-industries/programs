@@ -59,6 +59,7 @@ pub trait View: Render + Serialize + DeserializeOwned + Default {
     const ORDER: Option<u32> = None;
     const OPENS: &'static [&'static str] = &[];
     const DOORLESS: bool = false;
+    const PLACES: &'static [crate::Place] = &[];
     const CREATES: &'static [&'static str] = &[];
     const TAKES: &'static [&'static str] = &[];
     /// The `<capability>` halves of the method kinds this view asks

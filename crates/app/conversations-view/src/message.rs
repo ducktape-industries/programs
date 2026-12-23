@@ -42,8 +42,7 @@ pub struct ChatMessage {
     /// The first row posted since its sealed conversation started again, so that is said above it
     /// ([`mark_message_groups`]).
     pub starts_again: bool,
-    pub initial: String,
-    /// the author is an agent: its face wears the agent tint
+    /// the author is an agent
     pub agent: bool,
     /// what the author is beside a person, by its name: "Agent · managed
     /// by Dev", "Program · forge" ([`Names::badge`])
@@ -188,7 +187,6 @@ pub fn chat_message(
         show_author: true,
         opens_day: time.is_some(),
         starts_again: false,
-        initial: design::initial(&names.member(&row.author)),
         agent: agent(names, &row.author),
         badge: names.badge(&row.author),
         network: names.network(&row.author).map(str::to_owned),
@@ -204,8 +202,7 @@ pub fn chat_message(
     }
 }
 
-/// Whether the roster says `principal` is an agent: its face wears the
-/// agent tint.
+/// Whether the roster says `principal` is an agent.
 pub fn agent(names: &Names, principal: &chat_contract::Principal) -> bool {
     matches!(
         names.kind(principal),

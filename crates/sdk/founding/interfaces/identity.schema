@@ -171,6 +171,79 @@
       }
     ],
     [
+      "Asked",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "request",
+                "u64"
+              ],
+              [
+                "place",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Asking",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "request",
+                "u64"
+              ],
+              [
+                "key",
+                "Vec<u8>"
+              ],
+              [
+                "scheme",
+                "Scheme"
+              ],
+              [
+                "hello",
+                "Vec<u8>"
+              ],
+              [
+                "answered",
+                "u32"
+              ],
+              [
+                "takes",
+                "u32"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "AskingAnswer",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "hello",
+                "Vec<u8>"
+              ],
+              [
+                "sealed",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Being",
       {
         "enum": {
@@ -1253,6 +1326,21 @@
               35,
               "Crossed",
               "Op__Crossed"
+            ],
+            [
+              36,
+              "AskToJoin",
+              "Op__AskToJoin"
+            ],
+            [
+              37,
+              "StopAsking",
+              "Op__StopAsking"
+            ],
+            [
+              38,
+              "AnswerAsking",
+              "Op__AnswerAsking"
             ]
           ]
         }
@@ -1333,6 +1421,48 @@
               [
                 "label",
                 "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__AnswerAsking",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "request",
+                "u64"
+              ],
+              [
+                "hello",
+                "Vec<u8>"
+              ],
+              [
+                "sealed",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__AskToJoin",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "scheme",
+                "Scheme"
+              ],
+              [
+                "hello",
+                "Vec<u8>"
               ]
             ]
           }
@@ -1959,6 +2089,21 @@
       }
     ],
     [
+      "Op__StopAsking",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "request",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__Suspend",
       {
         "struct": {
@@ -1985,6 +2130,32 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Open<Asking>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<AskingAnswer>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
         }
       }
     ],
@@ -2209,6 +2380,26 @@
               1,
               "Some",
               "Leaf"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Open<Asking>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Open<Asking>"
             ]
           ]
         }
@@ -2990,6 +3181,16 @@
               44,
               "Crossing",
               "Query__Crossing"
+            ],
+            [
+              45,
+              "Asking",
+              "Query__Asking"
+            ],
+            [
+              46,
+              "AskingAnswers",
+              "Query__AskingAnswers"
             ]
           ]
         }
@@ -3027,6 +3228,44 @@
               [
                 "account",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Asking",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "place",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__AskingAnswers",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "request",
+                "u64"
+              ],
+              [
+                "from",
+                "u32"
+              ],
+              [
+                "limit",
+                "u32"
               ]
             ]
           }
@@ -4165,6 +4404,16 @@
               32,
               "Crossing",
               "Reply__Crossing"
+            ],
+            [
+              33,
+              "Asking",
+              "Reply__Asking"
+            ],
+            [
+              34,
+              "AskingAnswers",
+              "Reply__AskingAnswers"
             ]
           ]
         }
@@ -4213,6 +4462,30 @@
           "fields": {
             "unnamed_fields": [
               "Option<Ownership>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Asking",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Open<Asking>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__AskingAnswers",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<Open<AskingAnswer>>"
             ]
           }
         }
@@ -4631,6 +4904,10 @@
               [
                 "Crossed",
                 "u64"
+              ],
+              [
+                "AskToJoin",
+                "Asked"
               ]
             ]
           }
@@ -4950,6 +5227,22 @@
                 "()"
               ],
               [
+                "asking/",
+                "Asking"
+              ],
+              [
+                "asking-at/",
+                "u64"
+              ],
+              [
+                "asking-answer/",
+                "AskingAnswer"
+              ],
+              [
+                "next-request",
+                "u64"
+              ],
+              [
                 "k/",
                 "u64"
               ],
@@ -5179,6 +5472,19 @@
       {
         "sequence": {
           "elements": "Key",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Open<AskingAnswer>>",
+      {
+        "sequence": {
+          "elements": "Open<AskingAnswer>",
           "length_range": {
             "end": 4294967295,
             "start": 0

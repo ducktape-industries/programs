@@ -6,6 +6,7 @@ camera.devices None () -> Vec<CameraDevice>
 chain.block None BlockAsk -> Option<Block>
 chain.blocks None BlockPage -> BlockList
 chain.catalog None CatalogAsk -> CatalogPage
+chain.door None HaloAt -> Option<HaloDoor>
 chain.facts None FactsAsk -> FactsPage
 chain.heads None () -> Head
 chain.network None () -> NetworkStatus
@@ -203,7 +204,7 @@ Bulked__InDoubt = Struct { fields: NamedFields([("frame", "[u8; 32]"), ("until",
 Bulked__Refused = Struct { fields: NamedFields([("frame", "[u8; 32]"), ("until", "u64"), ("step", "u32"), ("refusal", "Error")]) }
 Call = Struct { fields: NamedFields([("target", "String"), ("body", "Vec<u8>")]) }
 CameraDevice = Struct { fields: NamedFields([("id", "String"), ("name", "String"), ("default", "bool"), ("facing", "Facing")]) }
-Capability = Enum { tag_width: 1, variants: [(0, "Chain", "Capability__Chain"), (1, "Program", "Capability__Program"), (2, "Op", "Capability__Op"), (3, "Invite", "Capability__Invite"), (4, "Link", "Capability__Link"), (5, "Blob", "Capability__Blob"), (6, "Host", "Capability__Host"), (7, "Clock", "Capability__Clock"), (8, "Clipboard", "Capability__Clipboard"), (9, "Notify", "Capability__Notify"), (10, "Store", "Capability__Store"), (11, "Web", "Capability__Web"), (12, "Live", "Capability__Live"), (13, "Camera", "Capability__Camera"), (14, "Microphone", "Capability__Microphone"), (15, "File", "Capability__File"), (16, "Artifact", "Capability__Artifact"), (18, "Key", "Capability__Key"), (19, "Voice", "Capability__Voice"), (20, "Sound", "Capability__Sound"), (21, "Perf", "Capability__Perf"), (22, "Screen", "Capability__Screen"), (23, "Browse", "Capability__Browse"), (24, "Recipient", "Capability__Recipient"), (25, "Session", "Capability__Session"), (26, "Lane", "Capability__Lane"), (27, "Code", "Capability__Code"), (28, "Slot", "Capability__Slot"), (29, "Text", "Capability__Text")] }
+Capability = Enum { tag_width: 1, variants: [(0, "Chain", "Capability__Chain"), (1, "Program", "Capability__Program"), (2, "Op", "Capability__Op"), (3, "Invite", "Capability__Invite"), (4, "Link", "Capability__Link"), (5, "Blob", "Capability__Blob"), (6, "Host", "Capability__Host"), (7, "Clock", "Capability__Clock"), (8, "Clipboard", "Capability__Clipboard"), (9, "Notify", "Capability__Notify"), (10, "Store", "Capability__Store"), (11, "Web", "Capability__Web"), (12, "Live", "Capability__Live"), (13, "Camera", "Capability__Camera"), (14, "Microphone", "Capability__Microphone"), (15, "File", "Capability__File"), (16, "Artifact", "Capability__Artifact"), (18, "Key", "Capability__Key"), (19, "Voice", "Capability__Voice"), (20, "Sound", "Capability__Sound"), (21, "Perf", "Capability__Perf"), (22, "Screen", "Capability__Screen"), (23, "Browse", "Capability__Browse"), (24, "Recipient", "Capability__Recipient"), (25, "Session", "Capability__Session"), (26, "Lane", "Capability__Lane"), (27, "Code", "Capability__Code"), (28, "Slot", "Capability__Slot"), (29, "Text", "Capability__Text"), (30, "Recording", "Capability__Recording")] }
 Capability__Artifact = Struct { fields: Empty }
 Capability__Blob = Struct { fields: Empty }
 Capability__Browse = Struct { fields: Empty }
@@ -225,6 +226,7 @@ Capability__Op = Struct { fields: Empty }
 Capability__Perf = Struct { fields: Empty }
 Capability__Program = Struct { fields: Empty }
 Capability__Recipient = Struct { fields: Empty }
+Capability__Recording = Struct { fields: Empty }
 Capability__Screen = Struct { fields: Empty }
 Capability__Session = Struct { fields: Empty }
 Capability__Slot = Struct { fields: Empty }
@@ -295,7 +297,11 @@ FrameLayout__Fit = Struct { fields: Empty }
 FrameLayout__Flow = Struct { fields: Empty }
 Framed = Struct { fields: NamedFields([("given", "Vec<u8>"), ("hears", "bool"), ("flows", "bool")]) }
 Framing = Struct { fields: NamedFields([("given", "Vec<u8>"), ("hears", "bool"), ("layout", "FrameLayout")]) }
+HaloAt = Enum { tag_width: 1, variants: [(0, "Node", "HaloAt__Node"), (1, "Computer", "HaloAt__Computer")] }
+HaloAt__Computer = Struct { fields: Empty }
+HaloAt__Node = Struct { fields: Empty }
 HaloCounts = Struct { fields: NamedFields([("bytes_received", "u64"), ("bytes_sent", "u64"), ("streams_opened", "u64"), ("streams_active", "u64"), ("datagrams_received", "u64"), ("datagrams_sent", "u64"), ("open_failures", "u64"), ("read_failures", "u64"), ("write_failures", "u64"), ("datagram_failures", "u64"), ("datagrams_dropped", "u64")]) }
+HaloDoor = Struct { fields: NamedFields([("address", "Option<String>"), ("halo", "Option<Vec<u8>>")]) }
 HaloKey = Struct { fields: NamedFields([("lane", "String"), ("peer", "Vec<u8>")]) }
 HaloPage = Struct { fields: NamedFields([("total", "HaloCounts"), ("rows", "Vec<HaloRow>"), ("next", "Option<HaloKey>")]) }
 HaloRow = Struct { fields: NamedFields([("key", "HaloKey"), ("counts", "HaloCounts")]) }
@@ -387,6 +393,7 @@ Option<CarriedView> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "So
 Option<Change> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Some", "Change")] }
 Option<Description> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Some", "Description")] }
 Option<Disk> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Some", "Disk")] }
+Option<HaloDoor> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Some", "HaloDoor")] }
 Option<HaloKey> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Some", "HaloKey")] }
 Option<Located> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Some", "Located")] }
 Option<Manifest> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Some", "Manifest")] }
@@ -1071,6 +1078,10 @@ Event enum
     handler: U32
   46 Locale struct
     tags: Seq(Str)
+  47 Level struct
+    handler: U32
+    level: F32
+    at_ms: U64
 FontFallbacks NewTypeStruct(Seq(Str))
 FontStyle enum
   0 Normal: Unit
@@ -1299,6 +1310,8 @@ MediaState struct
   track: TypeName("TrackState")
   audio: TypeName("TrackState")
   speaker_problem: Str
+  taken: Option(TypeName("Taken"))
+  at_ms: U64
 MediaStatus enum
   0 Starting: Unit
   1 Live: Unit
@@ -1312,6 +1325,8 @@ MicCommand enum
   0 Record struct
     seconds: U8
   1 Stop: Unit
+  2 Take: Unit
+  3 Keep: Unit
 Modifiers struct
   control: Bool
   alt: Bool
@@ -1533,6 +1548,8 @@ Node enum
     edge_claims: Seq(TypeName("EdgeClaim"))
     conceal: Seq(TypeName("TextConceal"))
     language: Option(Str)
+    drawn_tokens: Seq(Str)
+    children: Seq(TypeName("Node"))
   12 Space: Unit
   13 Overlay struct
     id: TypeName("WireRepr")
@@ -1580,6 +1597,7 @@ Node enum
     on_state: Option(U32)
     publish: Option(TypeName("LiveTrack"))
     muted: Bool
+    on_level: Option(U32)
   19 Remote struct
     id: TypeName("WireRepr")
     style: U32
@@ -1617,6 +1635,11 @@ Node enum
     fits: Bool
     shares_layer: Bool
     body: Bool
+  24 Sound struct
+    id: TypeName("WireRepr")
+    file: TypeName("VideoFile")
+    paused: Bool
+    on_state: Option(U32)
 NodeId NewTypeStruct(U64)
 Orientation enum
   0 horizontal: Unit
@@ -1929,6 +1952,9 @@ SvgTransformation struct
   scale: TupleArray { content: F32, size: 2 }
   translate: TupleArray { content: F32, size: 2 }
   rotate: F32
+Taken struct
+  file: TypeName("Picked")
+  ms: U64
 TextChange struct
   generation: U64
   revision: U64
@@ -2372,6 +2398,7 @@ creates
 takes
 acts
 doorless
+places
 
 # refusals: every code a host refuses a method with
 unknown_request

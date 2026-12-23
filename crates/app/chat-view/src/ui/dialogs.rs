@@ -373,9 +373,8 @@ fn choices_list(
         .flex_col()
         .gap_1()
         .children(choices.iter().enumerate().map(|(index, choice)| {
-            let account = choice.peer.account();
-            let picture = account.and_then(|account| chat.faces.of(account, cx));
-            choice_row(choice, (index, index == at), &items, picture, theme, ladder)
+            let wearer = chat.faces.by(&choice.peer, cx);
+            choice_row(choice, (index, index == at), &items, wearer, theme, ladder)
         }));
     div()
         .id("chat-dm-pick-scroll")
@@ -390,7 +389,7 @@ fn choice_row(
     choice: &DmChoice,
     (index, active): (usize, bool),
     items: &design::Items,
-    picture: Option<std::sync::Arc<view::Image>>,
+    wearer: view::faces::Wearer,
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
@@ -410,14 +409,7 @@ fn choice_row(
         .aria_label(choice.name.clone())
         .when(choice.agent, |row| row.aria_description(words::AGENT))
         .aria_selected(active)
-        .child(super::sidebar::avatar(
-            format!("{id}-avatar"),
-            &choice.name,
-            choice.agent,
-            picture,
-            theme.surface_raised,
-            theme,
-        ))
+        .child(design::face(wearer, design::size::AVATAR_LG, theme).id(format!("{id}-avatar")))
         .child(div().flex_1().truncate().child(choice.name.clone()))
         .when(choice.agent, |row| {
             row.child(super::badge(

@@ -150,6 +150,7 @@ impl Conversation {
                 return;
             };
             if chat.names.ready().is_none() {
+                chat.faces.list(&accounts);
                 chat.names =
                     Loadable::Ready(conversations_contract::view::Names::from_accounts(accounts));
                 cx.notify();
@@ -180,11 +181,7 @@ impl Conversation {
         let Some(roster) = self.roster.ready() else {
             return;
         };
-        let avatars: std::collections::BTreeMap<u64, abi::BlobId> = (roster.accounts.iter())
-            .filter_map(|account| Some((account.number, account.card.avatar?)))
-            .collect();
-        if *self.faces.avatars != avatars {
-            self.faces.avatars = std::rc::Rc::new(avatars);
+        if self.faces.list(&roster.accounts) {
             cx.notify();
         }
         if self.names.ready() != Some(&roster.names) {

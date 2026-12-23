@@ -556,6 +556,12 @@ pub fn div() -> Div {
 /// the host adopts the field's text when its generation moves, and whenever
 /// the host's text moves it lands in the field and the view renders. Its
 /// label is what assistive technology calls it: a field has one from birth.
+/// An element given with `token` is drawn wherever a token of that id
+/// stands in the text, in place of its words: the text, its caret and its
+/// edits stay the host's, and it takes no room of a line but its width.
+/// Only for a host whose
+/// [`Hosted::draws_field_tokens`](crate::methods::Hosted::draws_field_tokens):
+/// an older one holds no children of a field.
 pub struct Input {
     id: ElementId,
     multiline: bool,
@@ -571,7 +577,15 @@ pub struct Input {
     on_submit: Option<EventListener<()>>,
     quiet: bool,
     language: Option<String>,
+    over_text: Box<OverText>,
+}
+
+/// What a view lays over a field's text of its own accord: a find's matches, and what is drawn in
+/// place of tokens, by token id.
+#[derive(Default)]
+struct OverText {
     found: Vec<wire::TextMark>,
+    drawn: Vec<(String, AnyElement)>,
 }
 
 impl Input {
@@ -608,7 +622,7 @@ impl Input {
             on_submit: None,
             quiet: false,
             language: None,
-            found: Vec::new(),
+            over_text: Box::default(),
         }
     }
 
@@ -735,7 +749,13 @@ impl Input {
             range,
             mark: wire::Mark::Found { current },
         });
-        self.found.extend(marks);
+        self.over_text.found.extend(marks);
+        self
+    }
+
+    pub fn token(mut self, id: impl Into<String>, element: impl IntoElement) -> Self {
+        let drawn = (id.into(), element.into_any_element());
+        self.over_text.drawn.push(drawn);
         self
     }
 
@@ -794,10 +814,15 @@ impl Element for Input {
             wire::validate_edge_claims(&edge_claims).is_ok(),
             "an engine's key is claimable only at the edge where the engine has nothing to do"
         );
+        let (drawn_tokens, children): (Vec<_>, Vec<_>) = (this.over_text.drawn.into_iter())
+            .map(|(id, element)| (id, lowering.lower_element(element)))
+            .unzip();
         wire::Node::Field {
             id,
             multiline: this.multiline,
-            marks: (field.marks.into_iter()).chain(this.found).collect(),
+            marks: (field.marks.into_iter())
+                .chain(this.over_text.found)
+                .collect(),
             conceal: field.conceal.into(),
             edge_claims: edge_claims.into(),
             value: field.text,
@@ -814,6 +839,8 @@ impl Element for Input {
             on_submit,
             style: lowering.style(&this.style),
             language: this.language,
+            drawn_tokens: drawn_tokens.into(),
+            children,
         }
     }
 }
@@ -854,6 +881,10 @@ impl Textarea {
 
     pub fn read_only(self, read_only: bool) -> Self {
         Self(self.0.read_only(read_only))
+    }
+
+    pub fn token(self, id: impl Into<String>, element: impl IntoElement) -> Self {
+        Self(self.0.token(id, element))
     }
 
     /// See [`Input::quiet`].

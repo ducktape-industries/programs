@@ -6,6 +6,7 @@ use view::{Div, Paged, Stateful};
 use crate::Forge;
 use crate::queries::PAGE;
 use crate::select::summary_of;
+use crate::ui::branch::{self, Place};
 use crate::ui::components::{badge, button, empty_state, heading, id, quiet, short_hex, waiting};
 use crate::ui::{diff, fact, refused};
 use crate::words;
@@ -122,10 +123,17 @@ pub(crate) fn log(
                     return Vec::new();
                 };
                 log.show(range.clone(), cx);
+                let opening = &forge.opening;
                 range
                     .map(|index| match log.rows().get(index) {
                         Some(commit) => {
-                            row(commit, index, index == at, walked, &items, &theme, &ladder)
+                            let turn = opening.turn(&shown, index, cx);
+                            let place = Place::of(index, count, turn);
+                            let row = row(commit, place, &theme, &ladder)
+                                .active((index == at).then_some(0))
+                                .walked(walked)
+                                .made_by(&items, index);
+                            row.into_any_element()
                         }
                         None => reading_on(&more, &theme),
                     })
@@ -152,19 +160,20 @@ fn reading_on(key: &str, theme: &Theme) -> AnyElement {
 
 fn row(
     commit: &CommitInfo,
-    index: usize,
-    active: bool,
-    walked: bool,
-    items: &design::Items,
+    place: Place,
     theme: &Theme,
     ladder: &Ladder,
-) -> AnyElement {
+) -> crate::ui::components::Row {
     let oid = commit.oid.clone();
-    let mut row = crate::ui::components::row(format!("forge-commit-{oid}"), theme)
-        .active(active.then_some(0))
-        .walked(walked)
-        .made_by(items, index)
-        .cell(
+    let words = div()
+        .id("words")
+        .flex_1()
+        .min_w_0()
+        .flex()
+        .items_center()
+        .gap_2()
+        .when_some(place.words_arrive(), Stateful::motion)
+        .child(
             div()
                 .w(OID_W)
                 .whitespace_nowrap()
@@ -173,22 +182,24 @@ fn row(
                 .text_color(theme.muted)
                 .child(short_hex(&oid)),
         )
-        .cell(div().flex_1().truncate().child(summary_of(commit)))
-        .cell(quiet(
+        .child(div().flex_1().truncate().child(summary_of(commit)))
+        .child(quiet(
             String::from_utf8_lossy(&commit.author.name).into_owned(),
             theme,
         ))
-        .cell(quiet(authored(commit), theme));
-    if commit.parents.len() > 1 {
-        row = row.cell(badge(
+        .child(quiet(authored(commit), theme));
+    let merge = (commit.parents.len() > 1).then(|| {
+        badge(
             id(format!("forge-commit-merge-{oid}")),
             format!("{} parents", commit.parents.len()),
             ladder,
             theme.accent_foreground,
             theme.accent_soft,
-        ));
-    }
-    row.into_any_element()
+        )
+    });
+    crate::ui::components::row(format!("forge-commit-{oid}"), theme)
+        .cell(branch::stretch_with_its_dot(place, view::Rems(0.), theme))
+        .cell(words.children(merge))
 }
 
 fn facts(commit: &CommitInfo, theme: &Theme) -> Stateful<Div> {

@@ -80,3 +80,10 @@ pub(crate) async fn acted(
         .await?;
     Ok((page.items, page.next))
 }
+
+pub(crate) fn newest_days(account: u64, count: u64) -> activity_contract::ask::Days {
+    activity_contract::ask::Days {
+        account,
+        page: activity_contract::PageRequest::resume(None, count),
+    }
+}

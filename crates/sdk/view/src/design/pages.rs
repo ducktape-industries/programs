@@ -3,6 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::{Ladder, TextType, heading, space};
+use crate::faces::Wearer;
 use crate::interactivity::EventListener;
 use crate::prelude::*;
 use crate::{AnyElement, Div, FontWeight, Hsla, Stateful};
@@ -135,11 +136,10 @@ pub enum Nav {
     /// No other page draws the avatar. A pointer draws the first page as
     /// a [`Nav::Child`], with no avatar.
     ///
-    /// The name is the reader's account name, read as the view reads any
-    /// account's name (the session names only the account number). While
-    /// it is still being read it is empty, and the avatar draws `•`
-    /// ([`initial`](super::initial)).
-    Root(SharedString, Option<std::sync::Arc<crate::Image>>),
+    /// The reader is read as the view reads any account (the session names
+    /// only the account number); until they are, their face is the plain
+    /// ground ([`face`](super::face)).
+    Root(Wearer),
     /// A page under another, and the way back to it: a control
     /// (`{id}-back`, [`Ladder::hit`] each way, named "Back") that runs the
     /// listener, and the place it returns to beside it (`{id}-back-to`) when
@@ -162,17 +162,9 @@ pub enum Nav {
 }
 
 impl Nav {
-    /// [`Nav::Root`] with the reader's account name.
-    pub fn root(reader: impl Into<SharedString>) -> Self {
-        Self::Root(reader.into(), None)
-    }
-    // [`Nav::root`] with the reader's picture, which fills their avatar once
-    // read (`design::avatar_with`).
-    pub fn root_with(
-        reader: impl Into<SharedString>,
-        picture: Option<std::sync::Arc<crate::Image>>,
-    ) -> Self {
-        Self::Root(reader.into(), picture)
+    /// [`Nav::Root`] with the reader.
+    pub fn root(reader: Wearer) -> Self {
+        Self::Root(reader)
     }
     /// [`Nav::Back`] at `depth` over the root, running `back`.
     pub fn back(depth: usize, back: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static) -> Self {
@@ -207,12 +199,10 @@ pub fn page(
     let id = id.into();
     let own_back = matches!(nav, Nav::Back(..));
     let (root, depth, nav, nav_named) = match nav {
-        Nav::Root(reader, picture) => (
+        Nav::Root(reader) => (
             true,
             Some(0),
-            ladder
-                .touch
-                .then(|| account(&id, &reader, picture, ladder, theme)),
+            ladder.touch.then(|| account(&id, reader, ladder, theme)),
             false,
         ),
         Nav::Back(depth, to, back) => (
@@ -240,13 +230,7 @@ pub fn page(
     }
 }
 
-fn account(
-    id: &ElementId,
-    reader: &str,
-    picture: Option<std::sync::Arc<crate::Image>>,
-    ladder: &Ladder,
-    theme: &Theme,
-) -> AnyElement {
+fn account(id: &ElementId, reader: Wearer, ladder: &Ladder, theme: &Theme) -> AnyElement {
     let show = |_: &ClickEvent, _: &mut Window, cx: &mut App| {
         cx.host().notify::<HostShow>(Place::Account);
     };
@@ -261,7 +245,7 @@ fn account(
         .aria_label("Account")
         .focusable()
         .on_click(show)
-        .child(super::avatar_with(reader, picture, ladder.avatar, theme))
+        .child(super::face(reader, ladder.avatar, theme))
         .into_any_element()
 }
 

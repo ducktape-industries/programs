@@ -24,7 +24,7 @@ use view::{Div, FontWeight, Stateful};
 
 use crate::read::{Card, Roster};
 use crate::words::{thinking_short, thinking_words};
-use crate::{Agents, Look, Picture, Screen, State};
+use crate::{Agents, Look, Screen, State};
 
 const LIST: f32 = 400.;
 
@@ -225,15 +225,6 @@ pub(crate) fn caption(words: impl Into<SharedString>, theme: &Theme) -> Div {
         .text_size(text::CAPTION)
         .text_color(theme.muted)
         .child(words.into())
-}
-
-pub(crate) fn agent_face(
-    name: &str,
-    picture: Picture,
-    side: impl Into<view::design::Face>,
-    theme: &Theme,
-) -> Div {
-    design::agent_avatar(name, picture, side, theme)
 }
 
 pub(crate) fn fact(label: &'static str, value: impl Into<SharedString>, theme: &Theme) -> Div {

@@ -5,11 +5,12 @@ use view::prelude::*;
 use view::{Div, FontWeight, Stateful};
 
 use crate::Forge;
-use crate::select::{Picture, Standings};
+use crate::select::Standings;
 use crate::ui::components::{badge, id, path_text, quiet, short_hex, waiting};
 use crate::words;
 use forge_contract::{Mergeability, Verdict};
 use view::design::Ladder;
+use view::faces::Wearer;
 
 const SIDEBAR_W: view::Rems = design::widths::SIDE;
 
@@ -111,7 +112,7 @@ fn reviews(
         };
         section = section.child(person(
             forge.principal_name(who),
-            forge.picture(who, cx),
+            forge.faces.by(who, cx),
             badge(
                 id(format!("forge-reviewer-verdict-{index}")),
                 label,
@@ -125,7 +126,7 @@ fn reviews(
     for (index, who) in waiting.into_iter().enumerate() {
         section = section.child(person(
             forge.principal_name(who),
-            forge.picture(who, cx),
+            forge.faces.by(who, cx),
             badge(
                 id(format!("forge-reviewer-asked-{index}")),
                 words::ASKED,
@@ -139,14 +140,14 @@ fn reviews(
     section
 }
 
-/// A reviewer's line: avatar, name, their verdict on the right.
-fn person(name: String, picture: Picture, verdict: impl IntoElement, theme: &Theme) -> Div {
+/// A reviewer's line: face, name, their verdict on the right.
+fn person(name: String, wearer: Wearer, verdict: impl IntoElement, theme: &Theme) -> Div {
     div()
         .flex()
         .items_center()
         .gap(design::space::SM)
         .child(
-            design::avatar_with(&name, picture, design::size::AVATAR_SM, theme)
+            design::face(wearer, design::size::AVATAR_SM, theme)
                 .border_1()
                 .border_color(theme.border)
                 .font_weight(FontWeight::SEMIBOLD),

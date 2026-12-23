@@ -14,7 +14,7 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 # the @ picker every view shares, over chat's roster of who a mention may name
 mention-view = { path = "../../sdk/mention-view" }
-conversations-contract = { path = "../conversations/contract" }
+conversations-contract = { path = "../conversations/contract", features = ["document"] }
 view = { path = "../../sdk/view" }
 serde.workspace = true
 borsh.workspace = true

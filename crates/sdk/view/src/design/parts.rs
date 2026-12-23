@@ -24,7 +24,7 @@ pub enum Tone {
 }
 
 impl Tone {
-    fn colour(self, theme: &Theme) -> Hsla {
+    pub fn colour(self, theme: &Theme) -> Hsla {
         match self {
             Tone::Good => theme.success,
             Tone::Warning => theme.warning,
@@ -72,6 +72,7 @@ pub fn figure(
         value: value.into(),
         note: None,
         waiting: false,
+        rolls: false,
         ladder: *ladder,
         theme: *theme,
     }
@@ -79,13 +80,15 @@ pub fn figure(
 
 /// A number with its sentence-case label above it and, if it needs one, a
 /// note under it, the number in the UI face; a figure still being read
-/// moves beside its note.
+/// moves beside its note, and one that changes while it is watched rolls
+/// ([`rolling`](super::rolling)).
 pub struct Figure {
     id: ElementId,
     label: SharedString,
     value: SharedString,
     note: Option<SharedString>,
     waiting: bool,
+    rolls: bool,
     ladder: Ladder,
     theme: Theme,
 }
@@ -100,12 +103,21 @@ impl Figure {
         self.waiting = true;
         self
     }
+
+    pub fn rolls(mut self) -> Self {
+        self.rolls = true;
+        self
+    }
 }
 
 impl IntoElement for Figure {
     type Element = Stateful<Div>;
     fn into_element(self) -> Self::Element {
         let (ladder, theme) = (self.ladder, self.theme);
+        let value = match self.rolls {
+            true => super::rolling("value", self.value, ladder.title).into_any_element(),
+            false => self.value.into_any_element(),
+        };
         div()
             .id(self.id)
             .flex()
@@ -123,7 +135,7 @@ impl IntoElement for Figure {
                     .text_type(ladder.title)
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(theme.foreground)
-                    .child(self.value),
+                    .child(value),
             )
             .children(self.note.map(|note| {
                 let line = div()

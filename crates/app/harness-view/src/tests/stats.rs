@@ -93,3 +93,73 @@ fn the_desktop_home_follows_failures_without_opening_a_tab() {
     cx.run_until_parked();
     assert!(cx.find("stats-failing-7").is_some());
 }
+
+fn spent(agent: u64, input: u64) -> harness::UsageRecord {
+    let mut record = interval_usage::sample();
+    record.agent = agent;
+    if let harness::UsageKind::Model { usage, .. } = &mut record.kind {
+        usage.input = input;
+    }
+    record
+}
+
+fn keys(node: &view::wire::Node) -> Vec<&str> {
+    let within = node.children().iter().flat_map(keys);
+    node.key().into_iter().chain(within).collect()
+}
+
+fn rows(cx: &TestAppContext) -> Vec<u64> {
+    let agent = |key: &str| key.strip_prefix("stats-agent-")?.parse().ok();
+    keys(cx.root()).into_iter().filter_map(agent).collect()
+}
+
+#[test]
+fn a_press_on_a_column_orders_the_rows_and_a_second_turns_them() {
+    let net = Net {
+        usage: vec![spent(SCOUT, 100), spent(ATLAS, 900)],
+        ..Net::default()
+    };
+    let (mut cx, _) = seated(net, EDDY);
+    assert_eq!(rows(&cx), [ATLAS, SCOUT], "the most tokens first");
+    cx.simulate_click("stats-by-tokens");
+    assert_eq!(rows(&cx), [SCOUT, ATLAS]);
+    cx.simulate_click("stats-by-agent");
+    assert_eq!(rows(&cx), [ATLAS, SCOUT], "by name");
+    cx.simulate_click("stats-by-agent");
+    assert_eq!(rows(&cx), [SCOUT, ATLAS]);
+    let slides = cx.interactivity(&format!("stats-agent-{SCOUT}"));
+    assert!(
+        slides
+            .motion
+            .as_ref()
+            .is_some_and(|slides| slides.layout.is_some())
+    );
+}
+
+#[test]
+fn a_number_is_brushed_when_it_moves_and_not_when_another_range_is_asked() {
+    let mut three_days_ago = spent(SCOUT, 70_000);
+    three_days_ago.time -= 3 * 24 * 3_600_000;
+    let net = Net {
+        usage: vec![three_days_ago, spent(SCOUT, 100)],
+        ..Net::default()
+    };
+    let (mut cx, shared) = seated(net, EDDY);
+    let brushed = |cx: &TestAppContext| {
+        let arrows = keys(cx.root()).into_iter().filter(|key| *key == "went");
+        arrows.count()
+    };
+    assert_eq!(brushed(&cx), 0, "first shown");
+    shared.borrow_mut().usage.push(spent(SCOUT, 5_000));
+    cx.host().stand::<harness::Harness>().moved();
+    cx.run_until_parked();
+    let moved = brushed(&cx);
+    assert!(moved > 0, "{:?}", cx.texts());
+    cx.simulate_click("tokens-week");
+    cx.run_until_parked();
+    assert_eq!(
+        brushed(&cx),
+        0,
+        "a week's numbers did not move, they are others"
+    );
+}

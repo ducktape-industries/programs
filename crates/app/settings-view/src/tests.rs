@@ -217,17 +217,16 @@ fn seated(state: &str, dark: bool) -> (TestAppContext, StreamSender<HostSession>
                     assert_eq!(references, vec![identity::Reference::Key(vec![0xab, 0xcd])]);
                     identity::Reply::Resolved(vec![Some(12)])
                 }
-                identity::Query::Profile { number: 12 } => {
-                    identity::Reply::Profile(Some(identity::Profile {
-                        number: 12,
-                        name: "Scout".into(),
-                        kind: identity::Kind::Program {
-                            script: None,
-                            manager: 7,
-                            category: identity::Category::Agent,
-                            standing: identity::Standing::Suspended,
-                        },
-                    }))
+                identity::Query::Get { number: 12 } => {
+                    let mut scout = scout();
+                    scout.card.avatar = Some(abi::BlobId::Sha256([12; 32]));
+                    scout.control = identity::Control::Program {
+                        script: None,
+                        manager: 7,
+                        category: identity::Category::Agent,
+                        life: identity::Life::Suspended { keys: Vec::new() },
+                    };
+                    identity::Reply::Account(Some(scout))
                 }
                 q => panic!("unexpected query: {q:?}"),
             })

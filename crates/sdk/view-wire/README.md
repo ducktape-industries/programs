@@ -6,6 +6,34 @@ written against, the palette, and how keys, bytes and accounts read to a person
 (`short_hex`, `fingerprint`, `unhex`, `preview`, and an account's `badge` and `note`)
 
 
+At wire level 96 (`SOUND_LEVEL`) a view can keep a voice, on a device whose `host.methods` lists
+`mic/Take` (`Hosted::records_takes`). A `Node::Microphone` told
+`MicCommand::Take`, in a frame a press or key brought, records until `MicCommand::Keep`; the host
+writes the sound itself, as an Ogg Opus file at 32 kbit/s, and hands it over in
+`MediaState.taken`: a `Picked` file, which the view puts on the network, reads and releases as it
+does one the person picked, and its length. `MicCommand::Stop`, or the piece leaving the tree,
+throws the take away; a microphone that goes away or fails keeps it. A take is as long as the
+person makes it. While one goes on the host tells `on_level` how loud it is and how long the take is
+by then (`Event::Level`), ten times a second at most and fewer when the window is busy, so a view
+reads the length from there and never counts levels. The view draws the voice and stores that
+drawing beside the file, and whoever reads the file later decodes nothing to draw it. A piece that
+takes or hears a level needs the `recording` capability beside `microphone`: a take is the one sound
+of the microphone a view can read, and a view with `microphone` alone gets none. Whether a person
+speaks is told to any piece, a microphone's or a remote voice's (`MediaState.speaking`): the level
+held over the host's threshold, with the host's hysteresis.
+A `Node::Sound` plays a sound file (Ogg Opus with WAV, FLAC, Ogg Vorbis and MP3) while it is
+placed, held where it is while `paused`, and says where it is in `MediaState.at_ms` as it begins,
+at each second of it, as it is held and at its end: a view moves its picture from one to the next
+and keeps no clock. A host that plays one lists the node (`Hosted::draws(NodeKind::Sound)`).
+`sound.play` stays as it is, for a sound nobody pauses.
+
+At wire level 96 (`DRAWN_TOKEN_LEVEL`) a `Node::Field` can have children: the child at the place of
+an id in `drawn_tokens` is drawn wherever a token of that id stands in the text, in place of its
+words, as gpui-kit's own `Textarea::token` draws one. The text, the caret and every edit stay the
+host's; what is drawn gives the line its width and takes no press. A field with more ids than
+children, or fewer, is refused. A host below it holds no children of a field, and a patch to one
+would be lost, so a view gives them only to a host at that level (`Hosted::draws_field_tokens`).
+
 At wire level 94 a phone puts its own controls in the title row a view marks
 (`Interactivity.title_row`), in place of floating them over the view. The mark says one thing:
 whether the row leads with the view's own Back. The host gives the row the right padding it has
@@ -28,7 +56,8 @@ linear when it names none. The host plays it with its toolkit's native animation
 never waits on it: the view's state is already the new one when the motion starts, and a node
 that leaves is drawn by the host as a ghost that takes no input and that the view never hears
 of. Every value of a style that has an in-between is interpolated, and one that has none
-switches at the end. A `repeat` stands for as long as what it tells of, so it costs no render:
+switches at the end. One that changes again on its way starts from where it stands on
+screen. A `repeat` stands for as long as what it tells of, so it costs no render:
 a host plays it in its scene, over the pane it last drew, and never lays the pane out or draws
 it again for it. So a repeat's pose changes only what paints: opacity, a solid colour the node
 itself sets (its background, border or text), a scale, a turn, an offset, and a left or top in
@@ -68,8 +97,8 @@ At wire level 87 the host tells a view the reader's languages, `Event::Locale`: 
 most wanted first, ahead of the first tick and on every change, as it tells the UTC offset. The
 host owns the fact (the OS's languages, or the one its reader chose); a view reads it through
 the SDK's `Window::language`, which matches the tags against the languages the view offers in
-one place, `locale::pick`, which a host's own words read too: the same tag first, else the same language, in the reader's
-order. A view a host never told, a host before this level, or a reader's languages the view
+one place, `pick` of `crates/lib/locale`, which a host's own words and a page a node serves to a
+browser read too: the same tag first, else the same language, in the reader's order. A view a host never told, a host before this level, or a reader's languages the view
 does not offer: the view reads as it was written. A view before this level is never sent it.
 
 Wire level 85 carried `store.personal` and `store.scan`, which no published host answered;
@@ -314,6 +343,15 @@ Each page is one current observation with its time; the node keeps no history,
 so growth needs earlier observations of the same node. Unknown values stay
 unknown, not zero.
 
+`chain.door` is an optional Chain method, discoverable through `host.methods`. It answers
+where a halo's lanes take plain HTTP from this computer and the halo's key, for the halo at the
+address the app reaches the network by (`HaloAt::Node`) or the one the app runs itself
+(`HaloAt::Computer`). A node's key is not its halo's: `chain.status` names the node, and only
+this method names the halo a person's `halo` placements stand on. An address is this computer's to
+use; `127.0.0.1` in it reaches nothing from another. There is none where nothing
+answers as that node at the address the app knows it by, so that only its coordinators reach it: no
+plain HTTP arrives that way.
+
 At wire level 89 a view can offer acts: things a person, or an agent the person let use the
 app's windows, can run on what the view shows right now, such as unstarring one Desk row. The
 view sends its whole list on `host.acts`, then what changed, each act under a key of its own that
@@ -357,6 +395,14 @@ back, or leaves it for when it goes itself. The host judges a farewell when it i
 `op.submit`, and refuses one the person would have to confirm. A crash or a kill sends nothing: the
 program still ends what nobody said goodbye to by its own rule. Before level 94 a host answers
 `unknown_request`, and a view closed without a word stays in what it was in, as before.
+
+At wire level 96 a view can name places inside it that a phone offers in its dock: its manifest's
+`places` line lists each as a route, an icon and a label (`manifest::places`). A phone draws the
+view of the program in the network's `sidebar` role as its main screen, one dock cell per place
+before its own Notifications and Settings. A pressed cell hands its route to the view on
+`host.route`, and the cell whose route the view names on `host.showing` is lit, so which place
+shows is the view's alone. A manifest without the line, or with one that does not read, names no
+place, and the phone keeps its own dock; a host before level 96 reads the line past.
 
 ## Scenarios
 

@@ -55,9 +55,9 @@ pub use list::{List, ListState, list};
 mod keyed;
 pub use keyed::keyed;
 pub use media::{
-    Camera, MediaState, MediaStatus, MicHandle, Microphone, Playback, RemoteAudio, RemoteVideo,
-    Screen, TrackState, Video, VideoFile, camera, microphone, remote_audio, remote_video, screen,
-    video,
+    Camera, Level, MediaState, MediaStatus, MicHandle, Microphone, Playback, RemoteAudio,
+    RemoteVideo, Screen, Sound, Taken, TrackState, Video, VideoFile, camera, microphone,
+    remote_audio, remote_video, screen, sound, video,
 };
 pub use primitives::{
     Anchored, Canvas, Deferred, ImageSource, ImageStyle, Img, StyledImage, Svg, Transformation,
@@ -111,6 +111,7 @@ pub mod bulk;
 pub mod create;
 pub mod described;
 pub mod design;
+pub mod faces;
 pub mod file_preview;
 pub mod find;
 pub mod host;
@@ -176,6 +177,16 @@ pub struct Manifested {
     pub creates: &'static [&'static str],
     pub takes: &'static [&'static str],
     pub doorless: bool,
+    pub places: &'static [Place],
+}
+
+/// A place inside a view a phone's dock offers as a cell: the route the shell hands as `host.route`
+/// when it is picked, an icon as [`View::ICON`] names one, and its label.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Place {
+    pub route: &'static str,
+    pub icon: &'static str,
+    pub name: &'static str,
 }
 
 impl Manifested {
@@ -195,6 +206,7 @@ impl Manifested {
             creates: V::CREATES,
             takes: V::TAKES,
             doorless: V::DOORLESS,
+            places: V::PLACES,
         }
     }
 
@@ -214,6 +226,7 @@ impl Manifested {
             creates: &[],
             takes: &[],
             doorless: false,
+            places: &[],
         }
     }
 
@@ -267,13 +280,20 @@ impl Manifested {
         }
         len += 1;
         len += 1 + self.doorless as usize + 1;
+        let mut i = 0;
+        while i < self.places.len() {
+            let place = &self.places[i];
+            len += place.route.len() + 1 + place.icon.len() + 1 + place.name.len() + 1;
+            i += 1;
+        }
+        len += 1;
         len
     }
 
     // The manifest text (`view_wire::manifest`: header, name, description,
     // capabilities, min width, [`wire::WIRE_LEVEL`], an empty line 7, icon,
     // tint, width, an empty line, root, group, opens, height, order, an empty line, creates, takes,
-    // an empty line, doorless), at compile time: a window
+    // an empty line, doorless, places), at compile time: a window
     // width under the min width, a window height under 1 px, an icon that is not an asset path
     // ([`wire::manifest::is_icon`]) or a group on more than one line fails
     // the build.
@@ -376,6 +396,22 @@ impl Manifested {
             at = put(&mut out, at, b"1");
         }
         at = put(&mut out, at, b"\n");
+        let mut i = 0;
+        while i < self.places.len() {
+            let place = &self.places[i];
+            assert!(
+                wire::manifest::is_place(place.route, place.icon, place.name),
+                "PLACES names each a route and an icon with no space or comma, and a label of one line with no comma (desk, icons/house.svg, Desk)"
+            );
+            at = put(&mut out, at, place.route.as_bytes());
+            at = put(&mut out, at, b" ");
+            at = put(&mut out, at, place.icon.as_bytes());
+            at = put(&mut out, at, b" ");
+            at = put(&mut out, at, place.name.as_bytes());
+            at = put(&mut out, at, b",");
+            i += 1;
+        }
+        at = put(&mut out, at, b"\n");
         assert!(at == N);
         out
     }
@@ -386,14 +422,14 @@ pub const fn manifest_len<V: View>() -> usize {
     Manifested::of_view::<V>().encoded_len()
 }
 
-const _: () = assert!(wire::manifest::LINES.len() == 21);
+const _: () = assert!(wire::manifest::LINES.len() == 22);
 
 // The manifest text of a view ([`Manifested::bytes`]), from what its
 // [`View`] impl says: [`View::NAME`], [`View::DESCRIPTION`],
 // [`View::CAPABILITIES`], [`View::MIN_WINDOW_WIDTH`],
 // [`View::ICON`], [`View::TINT`], [`View::WINDOW_WIDTH`],
 // [`View::GROUP`], [`View::OPENS`], [`View::WINDOW_HEIGHT`], [`View::ORDER`],
-// [`View::CREATES`], [`View::TAKES`], [`View::DOORLESS`].
+// [`View::CREATES`], [`View::TAKES`], [`View::DOORLESS`], [`View::PLACES`].
 pub const fn manifest_bytes<V: View, const N: usize>() -> [u8; N] {
     Manifested::of_view::<V>().bytes()
 }

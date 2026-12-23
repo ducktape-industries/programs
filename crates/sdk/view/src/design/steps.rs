@@ -63,6 +63,6 @@ pub fn step(
         (Step::Done, _) => None,
     };
     drawn
-        .children(stood.map(|stood| swept(stood, ring, tone, ground)))
+        .children(stood.map(|stood| swept(1., Some(stood), ring, tone, ground)))
         .child(closed_ring(ring, stood.is_some(), theme))
 }

@@ -81,6 +81,8 @@ fn input(label: &str) -> Node {
         conceal: Default::default(),
         edge_claims: Default::default(),
         language: None,
+        drawn_tokens: Default::default(),
+        children: Vec::new(),
     }
 }
 

@@ -27,6 +27,7 @@ use std::cmp::Ordering;
 use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
+use view::faces::{Faces, Wearer};
 use view::methods::{Bulked, ClipboardWrite, HostShowing, Submitted};
 use view::prelude::*;
 
@@ -133,7 +134,7 @@ pub struct Agents {
     #[serde(skip)]
     conversations_policy: policy_view::Editing<Self>,
     #[serde(skip)]
-    pictures: Option<Entity<view::pictures::Pictures>>,
+    faces: Faces,
     #[serde(skip)]
     results: Option<Entity<results::Results>>,
     #[serde(skip)]
@@ -143,8 +144,6 @@ pub struct Agents {
 }
 
 const THREAD_PLACE: &str = "thread/";
-
-pub(crate) type Picture = Option<std::sync::Arc<view::Image>>;
 
 #[derive(Default)]
 pub(crate) struct Wanted {
@@ -325,9 +324,7 @@ impl View for Agents {
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(480.);
 
     fn attach(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
-        if self.pictures.is_none() {
-            self.pictures = Some(cx.new(|_| view::pictures::Pictures::default()));
-        }
+        self.faces = Faces::new(cx);
         if self.results.is_none() {
             self.results = Some(cx.new(|_| results::Results::default()));
         }
@@ -477,6 +474,11 @@ impl Agents {
     }
 
     fn roster_landed(&mut self, cx: &mut Context<Self>) {
+        if let Some(roster) = self.roster.ready()
+            && self.faces.list(&roster.accounts)
+        {
+            cx.notify();
+        }
         self.work_due(cx);
         self.age(cx);
     }
@@ -1285,17 +1287,6 @@ impl Agents {
         cx.notify();
     }
 
-    pub(crate) fn home(&self) -> Option<&str> {
-        let me = self.me?;
-        self.roster.ready()?.names.get(&me).map(String::as_str)
-    }
-
-    pub(crate) fn picture(&self, number: u64, cx: &mut Context<Self>) -> Picture {
-        let blob = self.roster.ready()?.avatars.get(&number)?;
-        let pictures = self.pictures.as_ref()?;
-        pictures.update(cx, |pictures, cx| pictures.get(blob, cx))
-    }
-
     fn read_results_again(&self, cx: &mut Context<Self>) {
         if let Some(results) = &self.results {
             results.update(cx, |results, cx| results.read_again(cx));
@@ -1313,28 +1304,23 @@ impl Agents {
         kept.update(cx, |kept, cx| kept.get(blob, cx))
     }
 
-    pub(crate) fn author_picture(
+    pub(crate) fn author_face(
         &self,
         body: &harness_contract::Body,
         cx: &mut Context<Self>,
-    ) -> Picture {
-        match body {
+    ) -> Wearer {
+        let author = match body {
             #[allow(deprecated)]
-            harness_contract::Body::Post {
-                author: harness_contract::Principal::Account(number),
-                ..
-            }
-            | harness_contract::Body::Light {
-                author: harness_contract::Principal::Account(number),
-                ..
-            } => self.picture(*number, cx),
+            harness_contract::Body::Post { author, .. }
+            | harness_contract::Body::Light { author, .. } => Some(author),
             harness_contract::Body::Heard { items } => {
-                match items.first().map(|told| &told.envelope.author) {
-                    Some(harness_contract::Principal::Account(number)) => self.picture(*number, cx),
-                    Some(harness_contract::Principal::Root) | None => None,
-                }
+                items.first().map(|told| &told.envelope.author)
             }
             _ => None,
+        };
+        match author {
+            Some(author) => self.faces.by(author, cx),
+            None => Wearer::program("harness"),
         }
     }
 

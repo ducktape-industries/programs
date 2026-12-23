@@ -11,9 +11,8 @@ use super::create::input;
 use super::list::{ROW, pressable};
 use super::setup::editor;
 use super::{
-    BOUND_WORDS, agent_face, agent_gone, back, bound_badge, caption, closed_badge, current_badge,
-    fact, fold, meter, no_node, opened, panel, sessions_more, sessions_toggle, state_badge,
-    waiting,
+    BOUND_WORDS, agent_gone, back, bound_badge, caption, closed_badge, current_badge, fact, fold,
+    meter, no_node, opened, panel, sessions_more, sessions_toggle, state_badge, waiting,
 };
 use crate::policies::{CLAIM, CLAIM_HINT};
 use crate::read::{Detail, Roster};
@@ -100,7 +99,7 @@ fn detail(
         .flex_wrap()
         .items_start()
         .gap(space::LG)
-        .child(agent_face(&name, view.picture(agent, cx), px(40.), theme))
+        .child(design::face(view.faces.of(agent, cx), px(40.), theme))
         .child(
             div()
                 .flex_1()

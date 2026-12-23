@@ -1,10 +1,10 @@
 //! Apps: every app this node's pack offers beside what the network runs, and the one act each takes
 //! in its own pane: adding it, updating it, or taking a change back before it lands (README).
-use hosting_view::{Hosted, Press, Row};
+use hosting_view::{Door, Hosted, Press, Row};
 use programs_contract::Op;
 use schedule_view::{Reader, Way};
 use serde::{Deserialize, Serialize};
-use view::methods::{BulkStep, ChainHeads, HostSession, Session, Submit};
+use view::methods::{BulkStep, ChainHeads, HaloAt, HostSession, Session, Submit};
 use view::prelude::*;
 
 pub mod adding;
@@ -80,6 +80,8 @@ pub struct Apps {
     #[serde(skip)]
     picked: Reread<Picked>,
     #[serde(skip)]
+    here: Reread<Door>,
+    #[serde(skip)]
     reader: Reader,
     #[serde(skip)]
     checked: Option<Checked>,
@@ -123,6 +125,7 @@ impl Apps {
     fn read_again(&mut self, cx: &mut Context<Self>) {
         self.reread(cx);
         self.reread_nodes(cx);
+        self.read_here(cx);
     }
 
     fn reread(&mut self, cx: &mut Context<Self>) {
@@ -159,6 +162,15 @@ impl Apps {
             |view| &mut view.picked,
             |view, reading| picked::read(reading.host(), view.reader.clone(), pack, app),
             Self::read_picked,
+        );
+    }
+
+    fn read_here(&mut self, cx: &mut Context<Self>) {
+        cx.reread(
+            self,
+            |view| &mut view.here,
+            |_, reading| hosting_view::door(reading.host(), HaloAt::Node),
+            Self::read_here,
         );
     }
 

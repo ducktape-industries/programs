@@ -105,13 +105,14 @@ pointer. Pick the ladder once per render, then hand it to every piece.
 | A phone page writes | What it is |
 |---|---|
 | `let ladder = design::ladder(window.touch());` | The sizes for this device: the Expo app's under a finger, the desktop's under a pointer. Every `design` piece takes `&ladder`. |
-| `design::page(id, title, nav, &ladder, &theme)` | A screen that fills a phone: its title row over its body. Every such screen draws one (the paragraph below). `nav` is `Nav::back(taps, step)` for a page with a Back, `Nav::Child` for a view's first page and `Nav::Root(name, picture)` for one the reader's avatar leads; `.caption(..)` and `.trailing(..)` add a line under the title and a button beside it. |
+| `design::page(id, title, nav, &ladder, &theme)` | A screen that fills a phone: its title row over its body. Every such screen draws one (the paragraph below). `nav` is `Nav::back(taps, step)` for a page with a Back, `Nav::Child` for a view's first page and `Nav::root(reader)` for one the reader's face leads; `.caption(..)` and `.trailing(..)` add a line under the title and a button beside it. |
 | `design::title_row(id, TitleRow { back }, &ladder, &theme)` | The title row alone, for a screen whose row holds something else, such as a search field: fill it and set it over the body. `back` says whether what you put in it leads with a Back. |
 | `design::row(id, &ladder, &theme)` with `design::row_words(design::row_title(..)).child(design::row_caption(..))`, `design::lead(..)`, `design::chevron(..)` | A list row and its words; a row with a caption is `.min_h(ladder.row_tall)`. |
 | `design::field(Input::new(..), &ladder, &theme).label(..).caption(..)` | A text field in its box; `.problem(..)` marks it invalid and says why, `.lead(glyph)` puts a glyph before the text. |
 | `design::section(&theme)` and `design::section_bar(title, aside)` | A ruled column and a wrapping bar inside one. For a bar that is the whole section, use `design::Section::REGULAR.title_bar(title, action, &ladder, &theme)` or `COMPACT` for tighter spacing. The view supplies a full-size action or `None` when the enclosing surface handles it. A touch action sets the row height without extra vertical padding; pointer and title-only bars keep their insets. |
 | `design::sheet(..)` holding `design::sheet_title(..)`, `design::sheet_row(..)`, `design::form_verbs(cancel, verb)` | A sheet, its head, its actions (`.icon`, `.hint`, `.danger`) and a form's Cancel and verb. |
 | `design::strip(composite, &ladder, &theme)` of `design::tab(..)`s | A bar of tabs under a page head. |
+| `design::disc_button(id, glyph, name, side, click, &ladder, &theme)` | A round button in ink around a glyph, as the one that plays a voice; it takes a press as wide as a finger's whatever its side, and with no `click` it stands grey. |
 | `design::dense(row)` | A dense list's row (a chat message, a diff line) keeps its own height; the sweep lets it through. |
 | `design::sentence(&refusal)`, `design::failure(&answer)` | What a refusal and a write that did not land say, in the same words on every page. |
 
@@ -191,7 +192,7 @@ Ours, defined in this crate:
 - `div`, `uniform_list`, `list`, `Input`, `Textarea`, `img`/`Img`, `svg`/`Svg`,
   `canvas`/`Canvas`, `InteractiveText`/`StyledText`, `sensor`,
   `resize_handle`, `modal_overlay`, `web`, `artifact`, `camera`, `microphone`,
-  `remote_video`, `remote_audio`, `video` (`src/element.rs`, `src/list.rs`,
+  `remote_video`, `remote_audio`, `video`, `sound` (`src/element.rs`, `src/list.rs`,
   `src/primitives/`, `src/rich_text.rs`, `src/behavior.rs`, `src/web.rs`,
   `src/media.rs`):
   each lowers to a `view_wire::Node`, with handlers kept view-side and
@@ -523,7 +524,8 @@ the whole view however many readers in it ask at once, so the code itself stays 
 reads again when the program writes or its code changes; `label(link)` is what to draw. A
 program with no `link_previews` labels its links `program · path`; a failed read labels nothing.
 `labels::Standings` is the same reader of `link_standings` (`store::standings`): `answer(link)` is how
-what a link names stands, none for a program with no such query.
+what a link names stands, none for a program with no such query. `labels::of_link::<Q>(host, link)` asks
+either of one link inside a view's own read, for a reader that must know before it draws the line at all.
 It needs `Program`, `Store` and `Blob`. chat-view, pages-view, forge-view and files-view draw
 through it; a markdown document's bare links are `markdown::labels`.
 
@@ -554,12 +556,33 @@ program refuses `stale` (it was handed out before a write): the read starts
 over from the first page, and the refusal is never shown. Any other refusal
 is the answer.
 
-A person's picture is a blob (identity's card names it, `avatar`). A
-`pictures::Pictures` entity reads each blob id once with `blob.get` and
-keeps what it read; `get(&blob, cx)` answers the picture once it lands and
-notifies then, and `design::avatar_with(name, picture, size, theme)` draws
-it round, with the initial in its place until then and where it is no
-picture the app draws. `design::avatar` is the initial alone.
+Every account's face is drawn by `design::face(wearer, size, theme)`, whoever
+it is and whichever view draws it, so one account looks the same everywhere:
+a `faces::Wearer` says what the account is (identity's own `Being`: a person,
+an agent with its standing, a program), the name it goes by and what is known
+of its picture. A person with none wears a pattern drawn from their name
+(`design::pattern`), an agent its tinted letter, a program its letter on a
+square. An agent that no longer acts, suspended or revoked, wears its face
+faded, on every screen. While the picture is on its way, and while the name or
+the being is not read, the face is the plain ground: nothing stands in for a
+face that is about to come. An account identity cannot say the being of wears
+its first letter in grey, neither a person's face nor an agent's. Words that
+name no account are no one's face: `design::initialed` draws the same letter.
+
+A view that reads every account keeps a `faces::Faces`: `list(&accounts)`
+takes them as identity lists them, and `of(account, cx)` answers that
+account's `Wearer`, whose first ask reads its picture; the view redraws when
+it lands. A view that reads accounts one at a time, as it comes to need them,
+hands each to the same `Faces` with `meet(&account)`. A view that shows one
+account alone asks `Wearer::of(&account, portraits, cx)` with a
+`faces::Portraits` entity of its own, and one that keeps rows of its own
+builds a `faces::Card` of each. Every way each blob id is read once, with
+`blob.get`: a picture is a blob (identity's card names it, `avatar`), so a view
+that draws faces declares `Capability::Blob`. What an account of a linked
+network is, its row does not say (`Account::being` answers none): the same
+entity asks identity `Being` for it as its face is first drawn, and follows the
+answer. Identity has none until that network sends a card that says it, which
+may be never.
 
 A picture the network holds as blobs (a file's chunks, in order) is
 `blob_img(ids)`, each id `sha256:<hex>`: the view hands the host the ids,
@@ -775,6 +798,26 @@ is drawn, `Live` after, `Gone` once it has played to its end, and
 `Unsupported` on a host that plays no video (`Failed` says why one did not
 play).
 
+`sound(id, file)` plays a sound file the same way and draws nothing, so a view
+places it at its root and draws its own player: `.paused(true)` holds it where
+it is, and `MediaState::at_ms` says where that is as it begins, at each second,
+as it is held and at its end (`Gone`). It goes away with the element, so one in
+a list's row would stop as the row scrolls off.
+
+A voice the view keeps is a take. A `microphone(id).track(&mic)` with
+`Capability::Recording` beside `Capability::Microphone` records from
+`mic.take()`, called in a press, to `mic.keep()`. `on_level` hears how loud it
+is meanwhile and how long it is by then (`Level`): a level may stand for more
+than a tenth of a second, so the length is read, never counted.
+`MediaState::taken` hands over the file and its length once it is kept. The file
+is held as a picked one is (`file.read`, `op.put`, `file.release`). `mic.stop()`,
+or a frame without the piece, throws it away. Both ask the host first:
+`Hosted::records_takes`, `Hosted::draws(NodeKind::Sound)`.
+
+`Textarea::token(id, element)` and `Input::token` draw `element` in place of
+every token of that id in the text, a mention as its person's face and name;
+`Hosted::draws_field_tokens` says whether the host does.
+
 ## When a view renders, and who decides
 
 A view renders on the tick after it called `cx.notify()`, once however many
@@ -935,8 +978,9 @@ small, named as `svg().path(..)` names one the app bundles, the Lucide set
 as `"icons/<lucide name>.svg"`; `""` by default, and then, or for a name the
 app lacks, the app shows the name's initial; the test host refuses a view
 naming one the app lacks), `TINT` (the colour of its tile
-where the app lists it, a phone's Home: a `Tint` by name, `Tint::Blue`, whose
-light and dark values are the app's; `Tint::None` by default, the neutral
+where a list of programs shows it: a `Tint` by name, `Tint::Blue`, whose light
+and dark values are `design::tile`'s, which a view reads as `theme.tile(tint)`
+and the app reads too; `Tint::None` by default, the neutral
 tile), `CAPABILITIES` (the `methods::Capability`
 halves of the kinds it asks through, `&[]` by default: a method whose
 capability is not listed is refused `undeclared_capability`; a view lists no
@@ -1011,7 +1055,13 @@ them may drop the words or the reason they were refused.
 - **`Records`, for what a press sends**: a form, a review, a prompt. The view says what stands
   written (`Writes::written`), a record a thing, and takes up what the store holds
   (`Writes::take_up`), so every pane shows the same words and none sends them by itself. A pane
-  typed in since, or whose write is still out, does not give way to what the store says.
+  typed in since, or whose write is still out, does not give way to what the store says. Until the
+  store has answered a view for its writer, words that show there and were not typed or pressed in
+  it are from before the view kept records: they stand where the store has none for the same thing,
+  and give way where it has some, which were written since. So `Writes::written` may say more once
+  the writer or a room is known, and the old words it then shows are not taken for new ones.
+  `Records::settle` belongs in `render`, after what was typed has reached `written`: the store's
+  answer is weighed there, so what is typed in the tick it lands in counts.
 - **`Slots`, for what the view sends by itself**: a page being edited, a drawing. Two panes that
   both held it would both send it, so a thing lies in the slot of the one pane that sends it, whose
   turn (`store.turn`) that pane holds. Once the pane is gone its turn passes, and the pane that gets
@@ -1095,11 +1145,20 @@ only motions that repeat are the marks of work under way (`pulses`, `turns`, `br
 | A mark changes to another | `design::swapped_icon(resting, swapped, is_swapped, side)` crosses them; `design::struck_icon(glyph, struck, side)` draws the stroke of `<glyph>-off` over `<glyph>`; `design::tick(on, side, mark, &theme)` fills a box and draws its check. Both marks stay in the tree, so none plays when a screen first shows one. |
 | A row changes its place | `.motion(design::reorders())`, or `design::slides()` for a row whose ground follows the pointer and must not lag it. Everything the rows push down slides too: the heads, the lines and the rows, and never a box as well as the rows in it, which would move them twice. |
 | A row comes in | `design::appears_in_turn(turn, rests)`, with `turn` from the list's `design::Arrivals`: `self.arrivals.turns(ids, cx)`, asked in every render that draws the list. A list first shown or shown again stands still, and later rows come one after another. A list that draws only its first rows asks `turns_of_first(drawn, ids, cx)` with every row it knows, so a row reached by scrolling stands still. |
-| A row shows something else than it did | `design::Moves`: `self.moves.of(rows, cx)`, or `.row(id, shown, cx)` for one row of a `list`, asked in every render that draws it, answers what the row showed before. A row first shown has not moved. |
+| A link's card comes in with its message | `design::link_card` of a `LinkCard` whose `arriving` is true: a line draws along its top, the folded card opens under it and its words follow in turn. It waits for the row's own entrance (`ARRIVE`) and opens to a height in pixels, because a size with no bound has no in-between. |
+| A list draws itself as it opens | `design::Opening`: `self.opening.turn(&list, row, cx)`, asked for each row in every render that draws it, answers the row's turn while it has been on screen since the list opened, and none for a row scrolled to. The view times the turns. |
+| A number changes while it is watched | `design::rolling(id, value, ladder.title)`, or `.rolls()` on a `design::figure`: each digit turns to the next, the last place first. The view keeps nothing; a figure it reads again is drawn again. |
+| A row shows something else than it did | `design::Moves`: `self.moves.of(rows, cx)`, or `.row(id, shown, cx)` for one row of a `list`, asked in every render that draws it, answers what the row showed before (`from`) and how often it has moved (`times`). A row first shown has not moved. |
+| A row's value goes up or down | `design::lit(cell, ("turns", times), tone, words, design::LIT)` washes the cell in that tone once; its id names the cell and the move, since cells of one row are siblings. |
+| A share of something gets done | `design::done_ring(id, done, of, was, side, &theme)` sweeps from the share `was` and closes with a check at the whole. |
+| What a link names comes to stand another way | `moved: Some(LinkMoved { .. })` in the `design::LinkStanding` its card is given: the line turns over from the old words to the new and the card is washed once in the new state's tone. The view says when, with `design::Moves` over what the card stands as. |
 | A step of a job waits, runs and ends | `design::step(id, label, step, was, &ladder, &theme)`, with `was` from a `design::Moves` of the steps: an empty ring, an arc that goes round it, a ring that closes with a check. The arc keeps its length while the step runs, since nobody knows how far it has come. A step that failed is not one of these: it takes a still mark. |
 | A line is finished | `design::wipes_off(id, cover, design::STRIKE)` over the words as they end up, with `cover` a copy of them as they were on the row's own ground: it is wiped off from the start of the line, and the line and its colour come from under it together. The cover stays in the tree unseen, so the view takes it away before the row is drawn anew. |
 | A finished row goes to its place | `.motion(design::sinks())` on the rows in the render that moves them and the one after, and `design::stands()` in every other, so a resize never plays the slow slide. A row that goes out of sight is drawn where it goes with `design::sinks_from(above)`. |
 | A part has to know whether it stood on screen | `design::Stood`: `stood.until(cx)` says whether the last render drew it too. |
+
+A ground that only clears is painted once for each shade it passes through (`design::a_step_a_shade`): an
+eased curve would paint the pane at the display's rate until the ground is gone, and show nothing more.
 
 A turn stays with its row until more rows come, because a frame without it would cut the entrance
 short. A row that keeps itself with `cx.memo` holds its turn in its `deps`. Only a node with an `id`
@@ -1153,7 +1212,14 @@ no comma or space each, or the build fails); then an empty line, where a view fr
 to 88 named its actions (a view offers acts at run time through `view::acts` instead); then `DOORLESS`, `1` where the view has no
 door of its own, or empty for one that has (`manifest::doorless`, since level 90: a view that shows
 only what a link names, such as one conversation of any place, which the app then lists in none of
-its lists of doors, the sidebar's Resources included, while a link still opens it); the line list is
+its lists of doors, the sidebar's Resources included, while a link still opens it); then `PLACES`,
+the places inside the view a phone's dock offers as cells, each its route, its icon (as `ICON` names
+one) and its label, space-separated and followed by a comma, or empty for none (`manifest::places`,
+since level 96: while the view's program fills the `sidebar` role, the phone's dock draws one cell per place
+before its own Notifications and Settings, hands the picked place's route to the view as its
+`host.route`, and lights the cell whose route the view's `host.showing` names; a view naming none
+leaves the dock the app's own; route and icon with no space or comma, the label one line with no
+comma, or the build fails); the line list is
 `manifest::LINES`, part of `schema.txt`).
 
 `export_view!(View, dress)` exports a view that several crates draw differently: `dress` is a
@@ -1260,9 +1326,10 @@ is why a field appended since also carries `#[borsh(skip)]`.
 longer than it is declared.
 
 What this app can do on this device, `host.methods` lists: the kinds it
-answers (`Hosted::has`), the nodes it draws (`Hosted::draws(NodeKind::Video)`)
-and the commands its web pages carry out (`Hosted::carries_out`). Ask before
-offering a control that needs one; a level says when a thing entered the wire,
+answers (`Hosted::has`), the nodes it draws (`Hosted::draws(NodeKind::Video)`),
+the commands its web pages carry out (`Hosted::carries_out`) and whether its
+microphone keeps a take (`Hosted::records_takes`). Ask before offering a control
+that needs one; a level says when a thing entered the wire,
 not whether this device has it.
 
 A kind taken off the wire leaves its name in `methods::GONE`: no view asks for
@@ -1274,7 +1341,7 @@ A few facts are the app's or the view's alone, and are named so:
   picks the face; any other family name is that family.
 - A sheet says the width under which it docks to the bottom edge
   (`design::sheet`, `Node::Sheet`'s `docks_below`), in the view's own pixels.
-- A video names how many bytes each blob of its file holds
+- A video or a placed sound names how many bytes each blob of its file holds
   (`VideoFile::lengths`; for a file of the `files` program,
   `files_contract::chunk_lengths`).
 - When a tooltip shows is the app's.

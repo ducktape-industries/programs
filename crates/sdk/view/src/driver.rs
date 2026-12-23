@@ -49,6 +49,20 @@ impl<V: View> Default for Driver<V> {
         Self::new()
     }
 }
+fn is_by_hand(event: &wire::Event) -> bool {
+    match event {
+        wire::Event::Text { change, .. } => change.edit.is_some(),
+        wire::Event::Message(_)
+        | wire::Event::Click { .. }
+        | wire::Event::AuxClick { .. }
+        | wire::Event::KeyDown { .. }
+        | wire::Event::Select { .. }
+        | wire::Event::FileDrop { .. }
+        | wire::Event::A11yAction { .. } => true,
+        _ => false,
+    }
+}
+
 impl<V: View> Driver<V> {
     pub fn new() -> Self {
         Self::initialize_in(App::for_driver(), None)
@@ -124,6 +138,7 @@ impl<V: View> Driver<V> {
     fn tick_wire(&mut self, events: Vec<wire::Event>) -> wire::Frame {
         self.busy = false;
         executor::begin_tick(&mut self.app.inner.tasks.borrow_mut());
+        self.app.inner.by_hand.set(events.iter().any(is_by_hand));
         self.settle();
         for event in events {
             if let Some(callback) = self.dispatch(event) {
@@ -364,6 +379,11 @@ impl<V: View> Driver<V> {
                 None
             }
             wire::Event::Media { handler, state } => self.route(handler, &state),
+            wire::Event::Level {
+                handler,
+                level: loudest,
+                at_ms,
+            } => self.route(handler, &crate::Level { loudest, at_ms }),
             wire::Event::AnimationFrame {
                 elapsed_micros,
                 requests_through,

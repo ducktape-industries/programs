@@ -189,11 +189,14 @@ pub(super) fn stage_pictures(cx: &mut TestAppContext, chat_view: &Entity<Convers
     cx.update(chat_view, |chat, _, cx| {
         let draft = chat.drafts.get_mut(key).expect("the composer's draft");
         for file in 0..12 {
-            draft.attach(view::methods::Picked {
-                file: 100 + file,
-                name: format!("shot-{file}.png"),
-                size: 5,
-            });
+            draft.attach(
+                view::methods::Picked {
+                    file: 100 + file,
+                    name: format!("shot-{file}.png"),
+                    size: 5,
+                },
+                None,
+            );
         }
         cx.notify();
     });
@@ -216,7 +219,11 @@ pub(super) fn text_and_files_scroll_in_the_composers_share(cx: &TestAppContext, 
         "and scroll inside it"
     );
     let children = cx.node(&format!("{key}/text")).children();
-    assert_eq!(children.len(), 2, "the field, then its staged files");
+    assert_eq!(
+        children.len(),
+        3,
+        "the field, the strip a voice is said into, then its staged files"
+    );
     for child in children {
         let shrinks = child.style().and_then(|id| cx.styles()[id].flex_shrink);
         assert_eq!(

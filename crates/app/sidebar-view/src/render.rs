@@ -1,4 +1,4 @@
-//! What the sidebar draws: Desk, then the mode picker and the + button over the lines of Workspace
+//! What the sidebar draws: Now, Desk, then the mode picker and the + button over the lines of Workspace
 //! or Resources, and the menu.
 use std::rc::Rc;
 
@@ -20,16 +20,28 @@ use crate::{
     Target, Writing, spot_of, target_of,
 };
 
-type Menus = Rc<[Option<(String, Target)>]>;
+pub(crate) type Menus = Rc<[Option<(String, Target)>]>;
 
-const DESK_STARTED_AGAIN: &str = "Your Desk started again";
-const DESK_STARTED_AGAIN_WHY: &str =
+pub(crate) struct Drawn {
+    pub(crate) icon: Option<String>,
+    pub(crate) tint: Tint,
+}
+
+pub(crate) struct OfferFace {
+    pub(crate) slug: String,
+    pub(crate) label: String,
+    pub(crate) glyph: &'static str,
+    pub(crate) danger: bool,
+}
+
+pub(crate) const DESK_STARTED_AGAIN: &str = "Your Desk started again";
+pub(crate) const DESK_STARTED_AGAIN_WHY: &str =
     "No device of yours could open the old one, so what only it held is gone.";
 
 impl Render for Sidebar {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *cx.global::<Theme>();
-        let ladder = design::POINTER;
+        let ladder = design::ladder(window.touch());
         self.desk_row = ladder.row.to_pixels(window.rem_size());
         let row = ladder.row_tall.to_pixels(window.rem_size());
         let fits = cx.measure(move |size| (size.height / row).floor() as u32);
@@ -37,7 +49,11 @@ impl Render for Sidebar {
             self.fits = fits;
             self.refit(cx);
         }
+        if ladder.touch {
+            return self.phone(&theme, &ladder, cx);
+        }
         let started_again = self.started_again(&theme, cx);
+        let now = self.happening(&ladder, &theme, cx);
         let desk = self.desk(&ladder, &theme, cx);
         let head = self.head(&ladder, &theme, cx);
         let body = match self.mode {
@@ -65,6 +81,7 @@ impl Render for Sidebar {
                 }
             }))
             .children(started_again)
+            .children(now)
             .children(desk)
             .child(head)
             .child(body);
@@ -76,6 +93,7 @@ impl Render for Sidebar {
             .size_full()
             .child(overlay)
             .children(self.preview_card(&theme))
+            .into_any_element()
     }
 }
 
@@ -142,7 +160,7 @@ impl Sidebar {
             .on_bounds(placed)
     }
 
-    fn list(
+    pub(crate) fn list(
         &self,
         id: &'static str,
         label: &'static str,
@@ -164,7 +182,18 @@ impl Sidebar {
                     view.pick(spot.clone(), cx);
                 }
             }))
-            .on_press(cx.listener(move |view, press: &design::Press, _, cx| {
+            .on_press(cx.listener(move |view, press: &design::Press, window, cx| {
+                if let ClickEvent::Touch(touch) = &press.click {
+                    let target =
+                        (named.get(press.index).cloned().flatten()).map(|(_, target)| target);
+                    match (touch.long_press, target, pressed.get(press.index)) {
+                        (true, Some(target), _) => view.open_menu(target, None, window, cx),
+                        (false, _, Some(spot)) => view.press(spot, cx),
+                        _ => {}
+                    }
+                    view.picked = None;
+                    return;
+                }
                 let is_a_second_click = press.click.click_count() == 2;
                 let item_put_on_desk = match named.get(press.index) {
                     Some(Some((_, Target::Item(item)))) if is_a_second_click => Some(item.clone()),
@@ -302,11 +331,11 @@ impl Sidebar {
         self.shared.started_again().then_some(note)
     }
 
-    fn page(&self, ladder: &Ladder) -> Rems {
+    pub(crate) fn page(&self, ladder: &Ladder) -> Rems {
         view::Rems(ladder.row_tall.0 * self.fits.max(1) as f32)
     }
 
-    fn desk_sensor(
+    pub(crate) fn desk_sensor(
         &self,
         id: &'static str,
         heard: fn(&mut Sidebar, Bounds<Pixels>),
@@ -517,7 +546,7 @@ impl Sidebar {
             .aria_label(label)
             .aria_selected(true)
             .child(field);
-        design::item(row, view::Role::ListBoxOption, true).into_any_element()
+        design::item(row, view::Role::ListBoxOption, false).into_any_element()
     }
 
     fn item_row(
@@ -618,7 +647,7 @@ impl Sidebar {
         }
     }
 
-    fn lines(
+    pub(crate) fn lines(
         &self,
         lines: Vec<(usize, Line)>,
         ladder: &Ladder,
@@ -694,7 +723,8 @@ impl Sidebar {
                 children.push(self.naming_row(writing, *depth, gaps[index], ladder, theme, cx));
                 continue;
             }
-            let active = line_spots[index].is_some() & (line_spots[index] == picked);
+            let under_the_cursor = line_spots[index].is_some() & (line_spots[index] == picked);
+            let active = under_the_cursor & !ladder.touch;
             let landing = self.lands_on_line(&ids[index]);
             let wears = match line {
                 Line::Filed { program, item, .. } | Line::Entry { program, item, .. } => {
@@ -718,7 +748,11 @@ impl Sidebar {
                 self.page(ladder),
             ));
         }
-        self.dragged(list, ids, cx).children(children)
+        let list = match ladder.touch {
+            true => list,
+            false => self.dragged(list, ids, cx),
+        };
+        list.children(children)
     }
 
     fn preview_card(&self, theme: &Theme) -> Option<AnyElement> {
@@ -789,78 +823,86 @@ impl Sidebar {
     ) -> Option<design::Menu> {
         let at = menu.at?;
         let moved = cx.processor(|view, index: usize, _, cx| view.move_in_menu(index, cx));
-        let label = match &menu.target {
-            Target::Folder(Some(_)) => "Folder",
-            Target::Folder(None) => "New",
-            Target::Item(_) => "Item",
-            Target::Leaving => "Leave Personal Workspace",
-            Target::Tidier { .. } => "Tidy with",
-        };
-        let popup = design::menu(MENU, label, at, theme)
+        let popup = design::menu(MENU, menu.target.label(), at, theme)
             .active(menu.active)
             .on_move(moved);
         let offers = self.offers(menu).into_iter();
         Some(offers.fold(popup, |popup, offer| {
-            let (slug, label, glyph) = match offer {
-                Offer::NewFolder => ("folder".to_owned(), "New folder".to_owned(), "folder"),
-                Offer::NewKept => (
-                    "personal".to_owned(),
-                    "New Personal Workspace".to_owned(),
-                    "lock",
-                ),
-                Offer::Leave => (
-                    "leave".to_owned(),
-                    "Move out, readable by others".to_owned(),
-                    "lock-open",
-                ),
-                Offer::Stay => (
-                    "stay".to_owned(),
-                    "Keep it in Personal Workspace".to_owned(),
-                    "lock",
-                ),
-                Offer::New(at) => {
-                    let made = (self.creatables.rows.get(at))
-                        .map_or_else(String::new, |row| row.label.to_lowercase());
-                    (format!("new-{made}"), format!("New {made}"), "plus")
-                }
-                Offer::Rename => ("rename".to_owned(), "Rename".to_owned(), "pencil"),
-                Offer::Describe => ("describe".to_owned(), "Describe".to_owned(), "info"),
-                Offer::Delete => ("delete".to_owned(), "Delete".to_owned(), "trash-2"),
-                Offer::Desk => ("desk".to_owned(), "Put on Desk".to_owned(), "plus"),
-                Offer::File => (
-                    "file".to_owned(),
-                    "Add to Workspace".to_owned(),
-                    "folder-plus",
-                ),
-                Offer::Star => match &menu.target {
-                    Target::Item(item) if self.rows.is_starred(&item.program, &item.item) => {
-                        ("star".to_owned(), "Unstar".to_owned(), "star-off")
-                    }
-                    _ => ("star".to_owned(), "Star".to_owned(), "star"),
-                },
-                Offer::Tidier(at) => {
-                    let agent = self.tidy.agents.get(at);
-                    let picked = agent.is_some_and(|agent| Some(agent.agent) == self.tidier());
-                    let glyph = match picked {
-                        true => "check",
-                        false => "bot",
-                    };
-                    let name = agent.map_or_else(String::new, |agent| agent.name.clone());
-                    let slug = agent.map_or(0, |agent| agent.agent);
-                    (format!("tidier-{slug}"), name, glyph)
-                }
-            };
-            let danger = matches!(offer, Offer::Delete | Offer::Leave);
+            let face = self.offer_face(menu, offer);
             let run = cx.listener(move |view, _: &ClickEvent, window, cx| {
                 view.run_offer(offer, window, cx)
             });
-            let item =
-                design::menu_item(format!("{MENU}/{slug}"), label, ladder, theme, run).icon(glyph);
-            popup.item(match danger {
+            let item = design::menu_item(
+                format!("{MENU}/{}", face.slug),
+                face.label,
+                ladder,
+                theme,
+                run,
+            )
+            .icon(face.glyph);
+            popup.item(match face.danger {
                 true => item.danger(),
                 false => item,
             })
         }))
+    }
+
+    pub(crate) fn offer_face(&self, menu: &Menu, offer: Offer) -> OfferFace {
+        let (slug, label, glyph) = match offer {
+            Offer::NewFolder => ("folder".to_owned(), "New folder".to_owned(), "folder"),
+            Offer::NewKept => (
+                "personal".to_owned(),
+                "New Personal Workspace".to_owned(),
+                "lock",
+            ),
+            Offer::Leave => (
+                "leave".to_owned(),
+                "Move out, readable by others".to_owned(),
+                "lock-open",
+            ),
+            Offer::Stay => (
+                "stay".to_owned(),
+                "Keep it in Personal Workspace".to_owned(),
+                "lock",
+            ),
+            Offer::New(at) => {
+                let made = (self.creatables.rows.get(at))
+                    .map_or_else(String::new, |row| row.label.to_lowercase());
+                (format!("new-{made}"), format!("New {made}"), "plus")
+            }
+            Offer::Rename => ("rename".to_owned(), "Rename".to_owned(), "pencil"),
+            Offer::Describe => ("describe".to_owned(), "Describe".to_owned(), "info"),
+            Offer::Delete => ("delete".to_owned(), "Delete".to_owned(), "trash-2"),
+            Offer::Desk => ("desk".to_owned(), "Put on Desk".to_owned(), "plus"),
+            Offer::File => (
+                "file".to_owned(),
+                "Add to Workspace".to_owned(),
+                "folder-plus",
+            ),
+            Offer::Star => match &menu.target {
+                Target::Item(item) if self.rows.is_starred(&item.program, &item.item) => {
+                    ("star".to_owned(), "Unstar".to_owned(), "star-off")
+                }
+                _ => ("star".to_owned(), "Star".to_owned(), "star"),
+            },
+            Offer::Tidier(at) => {
+                let agent = self.tidy.agents.get(at);
+                let picked = agent.is_some_and(|agent| Some(agent.agent) == self.tidier());
+                let glyph = match picked {
+                    true => "check",
+                    false => "bot",
+                };
+                let name = agent.map_or_else(String::new, |agent| agent.name.clone());
+                let slug = agent.map_or(0, |agent| agent.agent);
+                (format!("tidier-{slug}"), name, glyph)
+            }
+        };
+        OfferFace {
+            slug,
+            label,
+            glyph,
+            danger: matches!(offer, Offer::Delete | Offer::Leave),
+        }
     }
 }
 
@@ -884,6 +926,6 @@ fn desk_group(name: &str, theme: &Theme) -> Stateful<Div> {
         .child(design::sidebar_caption(name.to_owned(), theme))
 }
 
-fn pressable(press: Stateful<Div>, name: impl Into<SharedString>) -> Stateful<Div> {
+pub(crate) fn pressable(press: Stateful<Div>, name: impl Into<SharedString>) -> Stateful<Div> {
     press.role(view::Role::Button).aria_label(name).focusable()
 }

@@ -44,6 +44,12 @@ pub struct Send {
     pub to_channel: bool,
 }
 
+impl Send {
+    pub(crate) fn says_something(&self) -> bool {
+        !self.body.is_empty() || self.quote.is_some()
+    }
+}
+
 /// A send sealing holds until the room can seal, with sealing's reason, sent
 /// whole, files and message id, once it can.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -123,6 +129,10 @@ pub struct Draft {
     pub unsettled: Vec<(Call, Send)>,
     #[serde(skip)]
     pub minting: bool,
+    #[serde(skip)]
+    pub(crate) saying: Option<crate::voice::Saying>,
+    #[serde(skip)]
+    pub(crate) picked: Option<String>,
     // what the last frame drew of it, which a change the host shows alone leaves standing
     #[serde(skip)]
     pub drawn_as: Option<Drawn>,
@@ -136,6 +146,7 @@ pub struct Draft {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Drawn {
     commit_enabled: bool,
+    can_send: bool,
     words: bool,
     pub(crate) typed: Option<(char, String)>,
     highlight: mention_view::Highlight,
@@ -143,6 +154,7 @@ pub struct Drawn {
     looks_restyled: u64,
     selects: bool,
     formats: Vec<&'static str>,
+    tokens: Vec<String>,
 }
 
 fn markers(tag: &str) -> Option<(&'static str, &'static str, usize)> {
@@ -279,6 +291,7 @@ impl Draft {
     pub(crate) fn drawn(&self, key: &str) -> Drawn {
         Drawn {
             commit_enabled: self.commit_enabled(key),
+            can_send: self.can_send(),
             words: !self.body().is_empty(),
             typed: self.typed(),
             highlight: self.highlight.clone(),
@@ -286,7 +299,14 @@ impl Draft {
             looks_restyled: self.looks_restyled,
             selects: !self.field.selection().is_empty(),
             formats: self.formats(),
+            tokens: self.token_ids(),
         }
+    }
+
+    pub(crate) fn token_ids(&self) -> Vec<String> {
+        (self.field.tokens().into_iter())
+            .map(|token| token.id)
+            .collect()
     }
 
     pub(crate) fn formats(&self) -> Vec<&'static str> {
@@ -335,8 +355,17 @@ impl Draft {
 
     pub fn can_send(&self) -> bool {
         let failed = self.attachments.iter().any(|file| file.failed().is_some());
+        !failed && self.holds_something()
+    }
+
+    pub(crate) fn holds_something(&self) -> bool {
         let files = !self.kept.is_empty() || self.attachments.iter().any(|file| !file.sent);
-        !failed && (files || self.quote.is_some() || !self.body().trim().is_empty())
+        let says = self.quote.is_some() || !self.body().trim().is_empty();
+        files || says || self.sends_a_voice()
+    }
+
+    pub(crate) fn is_written(&self) -> bool {
+        self.holds_something() || !self.cleared.is_empty()
     }
 
     // the pasted `text` over the selection: one edit, which the host undoes
@@ -583,9 +612,10 @@ impl Draft {
             }
             // the picked row, or the one the press named
             "mention" => match self.menu(choices) {
-                Some((matches, selected)) => matches
-                    .get(selected)
-                    .map_or_else(Vec::new, |choice| self.mention(choice, &target)),
+                Some((matches, selected)) => {
+                    let picked = matches.get(selected).map(|choice| (*choice).clone());
+                    picked.map_or_else(Vec::new, |choice| self.mention(&choice, &target))
+                }
                 None => Vec::new(),
             },
             _ => match (markers(tag), tag.strip_prefix("mention:")) {
@@ -632,7 +662,8 @@ impl Draft {
 
     /// The `@name` being typed becomes the mention `choice`, a space after
     /// it for the next word.
-    fn mention(&self, choice: &MentionChoice, target: &ElementId) -> Vec<wire::WidgetCommand> {
+    fn mention(&mut self, choice: &MentionChoice, target: &ElementId) -> Vec<wire::WidgetCommand> {
+        self.picked = Some(choice.token.clone());
         mention_view::pick(&self.field, target, choice)
     }
 
@@ -765,7 +796,10 @@ impl Draft {
         }
         for file in &mut self.attachments {
             if file.landed().is_none() && file.failed().is_none() {
-                let cut = "The upload was cut off; remove the file and attach it again";
+                let cut = match file.voice {
+                    Some(_) => crate::words::VOICE_LOST,
+                    None => "The upload was cut off; remove the file and attach it again",
+                };
                 file.fail(cut.into());
             }
         }

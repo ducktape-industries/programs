@@ -149,6 +149,7 @@ fn an_undeclared_piece_is_found_in_the_tree_a_patch_and_a_tooltip() {
         on_state: None,
         publish: None,
         muted: false,
+        on_level: None,
     };
     let camera = Node::Camera {
         id: ElementIdWire::Name("camera".into()),
@@ -259,6 +260,7 @@ fn a_piece_on_a_live_track_needs_the_live_capability() {
                 name: "mic/1".into(),
             }),
             muted: true,
+            on_level: None,
         }),
         ..Frame::default()
     };
@@ -312,4 +314,65 @@ fn a_piece_on_a_track_out_of_its_rule_refuses_the_frame() {
         };
         assert_eq!(sanitize_plain(&mut frame).as_ref().err(), Some(refused));
     }
+}
+
+#[test]
+fn a_take_needs_recording_beside_the_microphone() {
+    use crate::methods::Capability::{Live, Microphone, Recording};
+    let placed = |commands: Vec<crate::MicCommand>, on_level, publish| Frame {
+        root: Some(Node::Microphone {
+            id: ElementIdWire::Name("me".into()),
+            style: StyleId(0),
+            device: None,
+            output: None,
+            monitor: false,
+            revision: 1,
+            commands,
+            on_state: None,
+            publish,
+            muted: false,
+            on_level,
+        }),
+        ..Frame::default()
+    };
+    let track = crate::methods::LiveTrack {
+        room: "call".into(),
+        name: "mic/1".into(),
+    };
+    let played_back = placed(vec![crate::MicCommand::Record { seconds: 5 }], None, None);
+    assert_eq!(played_back.undeclared(&[Microphone]), None);
+    let taken = placed(vec![crate::MicCommand::Take], None, None);
+    assert_eq!(taken.undeclared(&[Microphone]), Some(Recording));
+    assert_eq!(taken.undeclared(&[Recording]), Some(Microphone));
+    assert_eq!(taken.undeclared(&[Microphone, Recording]), None);
+    let heard = placed(Vec::new(), Some(3), None);
+    assert_eq!(heard.undeclared(&[Microphone]), Some(Recording));
+    let published = placed(Vec::new(), Some(3), Some(track));
+    assert_eq!(published.undeclared(&[Microphone, Recording]), Some(Live));
+    assert_eq!(published.undeclared(&[Microphone, Live, Recording]), None);
+}
+
+#[test]
+fn a_field_draws_one_child_for_each_token_id_it_names() {
+    let drawing = |ids: &[&str], children: Vec<Node>| {
+        let mut node = field("body", "hi @al", "");
+        if let Node::Field {
+            drawn_tokens,
+            children: drawn,
+            ..
+        } = &mut node
+        {
+            *drawn_tokens = ids.iter().map(|id| id.to_string()).collect();
+            *drawn = children;
+        }
+        Frame {
+            root: Some(node),
+            ..Frame::default()
+        }
+    };
+    let mut whole = drawing(&["<@1>"], vec![text("al")]);
+    assert!(sanitize_plain(&mut whole).is_ok());
+    assert_eq!(whole.root.unwrap().children(), [text("al")]);
+    assert!(sanitize_plain(&mut drawing(&["<@1>"], Vec::new())).is_err());
+    assert!(sanitize_plain(&mut drawing(&[], vec![text("al")])).is_err());
 }

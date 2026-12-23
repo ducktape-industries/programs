@@ -12,8 +12,8 @@ use valset::protocol::{Founding, Start};
 use valset::{Motion, Valset};
 use view::methods::catalog::{CatalogCode, CatalogPage, CatalogPut, Offered};
 use view::methods::{
-    BlobSection, ChainCatalog, ChainPack, ChainStatus, HostSession, NodeStatus, OpCatalogPut,
-    Sectioned, Session, Submit, refusal,
+    BlobSection, ChainCatalog, ChainDoor, ChainPack, ChainStatus, HaloDoor, HostSession,
+    NodeStatus, OpCatalogPut, Sectioned, Session, Submit, refusal,
 };
 use view::prelude::Query as Asked;
 use view::prelude::*;
@@ -177,9 +177,14 @@ fn node(cx: &TestAppContext, voices: bool, namespace: Option<Holder>) {
     hosting(cx, Hosting::default());
     cx.host()
         .handle::<BlobSection>(|_| Ok(Some(Sectioned { section: None })));
+    cx.host().handle::<ChainDoor>(|_| {
+        Ok(Some(HaloDoor {
+            address: Some("http://127.0.0.1:8844".into()),
+            halo: Some(HERE.to_vec()),
+        }))
+    });
     cx.host().handle::<ChainStatus>(|_| {
         Ok(NodeStatus {
-            identity: HERE.to_vec(),
             height: HEIGHT,
             time: TEN_BLOCKS_IN_AT_3_40_PM,
             block_time_ms: 1000,

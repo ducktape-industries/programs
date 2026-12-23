@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 use view::Paged;
 use view::borsh_bytes;
 use view::design::Pages;
+use view::faces::Wearer;
 use view::methods::CarriedView;
 use view::prelude::*;
 use view::wire::manifest::Manifest;
@@ -248,6 +249,8 @@ pub struct Explorer {
     /// time (`read_acted`), and whose it is
     #[serde(skip)]
     pub(crate) acted: Option<(u64, Paged<activity_contract::Frame, Explorer>)>,
+    #[serde(skip)]
+    pub(crate) days: crate::days::Days,
     /// a block opened outside the window
     #[serde(skip)]
     pub(crate) opened: Loadable<Option<BlockRow>>,
@@ -318,7 +321,7 @@ pub struct Explorer {
     pub(crate) chat: view::Running,
     // each account's picture, read by its blob id as a face first draws it
     #[serde(skip)]
-    pub(crate) pictures: Option<Entity<view::pictures::Pictures>>,
+    pub(crate) portraits: Option<Entity<view::faces::Portraits>>,
 }
 
 /// A sheet the phone opens over the Programs page (Expo `programs.tsx`);
@@ -409,15 +412,17 @@ impl Explorer {
             .map_or(&[][..], |accounts| accounts.list.as_slice())
     }
 
-    // The picture on `account`'s card, once read.
-    pub(crate) fn picture(
+    pub(crate) fn wearer(
         &self,
         account: &identity_contract::Account,
         cx: &mut Context<Explorer>,
-    ) -> Option<std::sync::Arc<view::Image>> {
-        let blob = account.card.avatar?;
-        let pictures = self.pictures.clone()?;
-        pictures.update(cx, |pictures, cx| pictures.get(&blob, cx))
+    ) -> Wearer {
+        Wearer::of(account, self.portraits.as_ref(), cx)
+    }
+
+    pub(crate) fn signer(&self, key: &[u8], cx: &mut Context<Explorer>) -> Wearer {
+        let holder = self.holder(key);
+        holder.map_or_else(Wearer::unknown, |(account, _)| self.wearer(account, cx))
     }
 
     fn every_account(&self) -> impl Iterator<Item = &identity_contract::Account> {

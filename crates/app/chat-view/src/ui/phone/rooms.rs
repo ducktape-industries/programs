@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use view::prelude::*;
 use view::{Div, Rems, Stateful};
 
-use super::parts::{face, quiet};
+use super::parts::quiet;
 use crate::ChannelInfo;
 use crate::Chat;
 use crate::room_list::{DmEntry, FolderLine, Line};
@@ -33,11 +33,10 @@ pub(super) fn screen(
         chat.begin_create();
         cx.notify();
     });
-    let reader = chat.my_account().and_then(|me| chat.faces.of(me, cx));
     let page = design::page(
         "chat-rooms-page",
         words::CHAT,
-        design::Nav::root_with(chat.reader_name(), reader),
+        design::Nav::root(chat.reader_face(cx)),
         ladder,
         theme,
     )
@@ -338,16 +337,10 @@ fn dm_row(
         })
         .when(unread, |tail| tail.child(dot(&id, theme)));
     let room = entry.info.channel.id.clone();
-    let picture = (peer.account()).and_then(|account| chat.faces.of(account, cx));
+    let face = design::face(chat.faces.by(peer, cx), ladder.avatar, theme);
     row(&id, name.clone(), room, came, cx, theme, ladder)
         .when(agent, |row| row.aria_description(words::AGENT))
-        .child(design::lead(face(
-            &name,
-            agent,
-            picture,
-            ladder.avatar,
-            theme,
-        )))
+        .child(design::lead(face))
         .child(title(name, theme, ladder))
         .child(tail)
         .into_any_element()

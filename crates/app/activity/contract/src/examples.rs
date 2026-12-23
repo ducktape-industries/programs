@@ -14,6 +14,10 @@ pub(crate) fn index() -> Op {
     Op::Index { limit: 500 }
 }
 
+pub(crate) fn count_days() -> Op {
+    Op::CountDays { limit: 5_000 }
+}
+
 fn page() -> PageRequest {
     PageRequest {
         after: None,
@@ -23,6 +27,13 @@ fn page() -> PageRequest {
 
 pub(crate) fn acted() -> Query {
     Query::Acted {
+        account: 21,
+        page: page(),
+    }
+}
+
+pub(crate) fn days() -> Query {
+    Query::Days {
         account: 21,
         page: page(),
     }

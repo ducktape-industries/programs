@@ -1,0 +1,832 @@
+//! The sidebar under a finger: one place at a time, Desk, Workspace or Resources, picked by the
+//! phone's dock (`View::PLACES`, `host.route`) and told back (`host.showing`), each under its title.
+//! A program pressed in Resources shows its list one level in.
+use files_sealed::settings::Shared;
+use view::design::{self, Ladder, Orientation, space};
+use view::methods::{HostShowing, SlotRow};
+use view::prelude::*;
+use view::{Div, FontWeight, Rems, Stateful, relative};
+
+use crate::model::OpenItem;
+use crate::render::{DESK_STARTED_AGAIN, DESK_STARTED_AGAIN_WHY, Drawn};
+use crate::resources::{self, Line, Picked};
+use crate::{DESK, Longer, MENU, Mode, Sidebar, Spot, Target};
+
+const TILE: Rems = design::rem(44.);
+const TILE_ICON: Rems = design::rem(22.);
+const ROW_TILE: Rems = design::rem(36.);
+const HAIRLINE: Pixels = view::px(1.);
+
+pub(crate) const PLACES: &[view::Place] = &[
+    view::Place {
+        route: "desk",
+        icon: "icons/panels-top-left.svg",
+        name: "Desk",
+    },
+    view::Place {
+        route: "workspace",
+        icon: "icons/folders.svg",
+        name: "Workspace",
+    },
+    view::Place {
+        route: "resources",
+        icon: "icons/layout-grid.svg",
+        name: "Resources",
+    },
+];
+
+/// A place the phone's dock offers.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum Place {
+    #[default]
+    Desk,
+    Workspace,
+    Resources,
+}
+
+impl Place {
+    fn of(route: &str) -> Option<Self> {
+        match route {
+            "desk" => Some(Place::Desk),
+            "workspace" => Some(Place::Workspace),
+            "resources" => Some(Place::Resources),
+            _ => None,
+        }
+    }
+
+    fn route(self) -> &'static str {
+        match self {
+            Place::Desk => "desk",
+            Place::Workspace => "workspace",
+            Place::Resources => "resources",
+        }
+    }
+
+    fn mode(self) -> Option<Mode> {
+        match self {
+            Place::Desk => None,
+            Place::Workspace => Some(Mode::Workspace),
+            Place::Resources => Some(Mode::Resources),
+        }
+    }
+}
+
+/// What the phone shows: its place, the place it last told the shell, the program whose list
+/// Resources is in, Desk's and Resources' second tab, and the words an app is looked for by.
+pub(crate) struct Phone {
+    pub(crate) place: Place,
+    told: Option<Place>,
+    within: Option<String>,
+    unread_alone: bool,
+    new_alone: bool,
+    find: TextField,
+}
+
+impl Default for Phone {
+    fn default() -> Self {
+        Self {
+            place: Place::default(),
+            told: None,
+            within: None,
+            unread_alone: false,
+            new_alone: false,
+            find: TextField::new(""),
+        }
+    }
+}
+
+impl Phone {
+    pub(crate) fn mode(&self) -> Option<Mode> {
+        self.told.and(self.place.mode())
+    }
+
+    pub(crate) fn held(&self) -> bool {
+        self.told.is_some()
+    }
+
+    pub(crate) fn entered(&self, program: &str) -> bool {
+        self.held() & (self.within.as_deref() == Some(program))
+    }
+}
+
+struct Tabs {
+    id: &'static str,
+    label: &'static str,
+    names: [String; 2],
+    second: bool,
+    pick: fn(&mut Phone, bool),
+}
+
+impl Sidebar {
+    pub(crate) fn turn_to(&mut self, route: &str, cx: &mut Context<Self>) {
+        let Some(place) = Place::of(route) else {
+            return;
+        };
+        self.phone.place = place;
+        self.menu = None;
+        self.enter(None, cx);
+        if let Some(mode) = place.mode() {
+            self.set_mode(mode, cx);
+        }
+        cx.notify();
+    }
+
+    fn enter(&mut self, program: Option<String>, cx: &mut Context<Self>) {
+        if self.phone.within == program {
+            return;
+        }
+        (self.phone.within, self.picked) = (program, None);
+        self.follow_unfolded(cx);
+        cx.notify();
+    }
+
+    fn press_app(&mut self, program: String, cx: &mut Context<Self>) {
+        match self.by_level(&program) {
+            Some(_) => self.enter(Some(program), cx),
+            None => self.open_app(&program, cx),
+        }
+    }
+
+    fn open_app(&mut self, program: &str, cx: &mut Context<Self>) {
+        let link = self.link(program, &[]);
+        self.open(link, cx);
+    }
+
+    fn entered_app(&self) -> Option<&SlotRow> {
+        let mut apps = self
+            .offered()
+            .filter(|row| self.phone.entered(&row.program));
+        apps.next().filter(|row| {
+            (self.phone.place == Place::Resources) & self.by_level(&row.program).is_some()
+        })
+    }
+
+    pub(crate) fn draws_the_list(&self) -> bool {
+        match self.phone.place {
+            _ if !self.phone.held() => true,
+            Place::Workspace => true,
+            Place::Resources => self.entered_app().is_some(),
+            Place::Desk => false,
+        }
+    }
+
+    fn step_back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        match self.menu.is_some() {
+            true => self.close_menu(window, cx),
+            false => self.enter(None, cx),
+        }
+    }
+
+    pub(crate) fn phone(
+        &mut self,
+        theme: &Theme,
+        ladder: &Ladder,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let place = self.phone.place;
+        if self.phone.told != Some(place) {
+            self.phone.told = Some(place);
+            cx.host().notify::<HostShowing>(place.route().to_owned());
+        }
+        let theme = &on_the_window(*theme);
+        let entered = self.entered_app();
+        let body = match (place, entered) {
+            (Place::Desk, _) => self.phone_desk(theme, ladder, cx),
+            (Place::Workspace, _) => self.phone_workspace(theme, ladder, cx),
+            (Place::Resources, Some(row)) => self.phone_list(row, theme, ladder, cx),
+            (Place::Resources, None) => self.phone_resources(theme, ladder, cx),
+        };
+        let sheet = self.phone_menu(theme, ladder, cx);
+        let steps_back = sheet.is_some() | entered.is_some();
+        let back = steps_back
+            .then(|| cx.listener(|view, _: &BackEvent, window, cx| view.step_back(window, cx)));
+        let screen = div()
+            .id("sidebar")
+            .role(Role::Group)
+            .aria_label("Sidebar")
+            .size_full()
+            .flex()
+            .flex_col()
+            .bg(theme.background)
+            .text_color(theme.foreground)
+            .text_type(ladder.body)
+            .child(body);
+        div()
+            .id("sidebar-root")
+            .size_full()
+            .when_some(back, |root, back| root.on_back(back))
+            .child(screen)
+            .children(sheet)
+            .into_any_element()
+    }
+
+    fn phone_menu(
+        &self,
+        theme: &Theme,
+        ladder: &Ladder,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        let menu = self.menu.as_ref()?;
+        let title = match &menu.target {
+            Target::Item(item) => item.title.clone(),
+            Target::Folder(Some(folder)) => (self.folder_row(*folder))
+                .map_or_else(|| menu.target.label().to_owned(), |row| row.name.clone()),
+            target => target.label().to_owned(),
+        };
+        let close = cx.listener(|view, _: &(), window, cx| view.close_menu(window, cx));
+        let mut rows: Vec<AnyElement> = Vec::new();
+        for offer in self.offers(menu) {
+            let face = self.offer_face(menu, offer);
+            let run = cx.listener(move |view, _: &ClickEvent, window, cx| {
+                view.run_offer(offer, window, cx)
+            });
+            let id = SharedString::from(format!("{MENU}/{}", face.slug));
+            let row = design::sheet_row(id, face.label, ladder, theme, run).icon(face.glyph);
+            let row = match face.danger {
+                true => row.danger(),
+                false => row,
+            };
+            rows.push(row.into_any_element());
+        }
+        let head = design::sheet_title("sidebar-menu-head", title, ladder, theme);
+        let sheet = design::sheet(MENU, menu.target.label(), ladder, theme)
+            .on_dismiss(close)
+            .child(div().flex().flex_col().child(head).children(rows));
+        Some(sheet.into_any_element())
+    }
+
+    fn phone_desk(&self, theme: &Theme, ladder: &Ladder, cx: &mut Context<Self>) -> AnyElement {
+        let kept = self.rows.shown();
+        let none_kept = kept.is_empty();
+        let came = self
+            .on_desk
+            .turns(kept.iter().map(|(key, _)| (*key).clone()), cx);
+        let rows: Vec<(&String, &OpenItem)> = (kept.into_iter())
+            .filter(|(_, item)| {
+                !self.phone.unread_alone | self.rows.is_unread(&item.program, &item.item)
+            })
+            .collect();
+        let tabs = Tabs {
+            id: "desk-tabs",
+            label: "Desk",
+            names: ["All".to_owned(), "Unread".to_owned()],
+            second: self.phone.unread_alone,
+            pick: |phone, second| phone.unread_alone = second,
+        };
+        let now = self.happening(ladder, theme, cx);
+        let page = page("phone-desk", 0, theme)
+            .child(title(
+                "Desk",
+                Some(self.phone_new(ladder, theme, cx)),
+                theme,
+                ladder,
+            ))
+            .children(self.phone_refused(theme, ladder, cx))
+            .children(self.phone_started_again(theme, ladder, cx))
+            .children(now.map(|now| now.px(space::SM)))
+            .child(self.phone_tabs(tabs, theme, ladder, cx));
+        if rows.is_empty() {
+            let says = match (self.loaded, none_kept) {
+                (false, _) => return page.into_any_element(),
+                (true, true) => design::empty_state(
+                    "desk-empty",
+                    "panels-top-left",
+                    "Nothing on Desk yet",
+                    "What you open and what you are told of stays here.",
+                    ladder,
+                    theme,
+                ),
+                (true, false) => design::empty_state(
+                    "desk-empty",
+                    "bell",
+                    "Nothing unread",
+                    "What is new shows here until you read it.",
+                    ladder,
+                    theme,
+                ),
+            };
+            return page.child(says).into_any_element();
+        }
+        let shows = self.desk_shows();
+        let more = rows.len() > shows as usize;
+        let rows: Vec<_> = rows.into_iter().take(shows as usize).collect();
+        let spots: Vec<Spot> = (rows.iter())
+            .map(|(key, _)| Spot::Row((*key).clone()))
+            .collect();
+        let menus = (rows.iter())
+            .map(|(key, item)| Some(((*key).clone(), Target::Item(picked(item)))))
+            .collect();
+        let at = self.picked_at(&spots);
+        let (list, items) = self.list(DESK, "Desk", spots, menus, at, cx);
+        let mut children: Vec<AnyElement> = Vec::new();
+        let (mut group, mut starred) = (None, None);
+        for (index, (key, item)) in rows.iter().enumerate() {
+            let leaves_the_stars = (starred == Some(true)) & !item.favourite;
+            if leaves_the_stars {
+                let line = rule(theme).id("desk-stars-end").motion(design::slides());
+                children.push(line.into_any_element());
+            }
+            starred = Some(item.favourite);
+            let shown = item.shown_group();
+            if let Some(name) = shown.filter(|_| shown != group) {
+                let id = SharedString::from(format!("desk-group-{name}"));
+                let head = design::section_head(id, name.to_owned(), ladder, theme);
+                children.push(head.motion(design::slides()).into_any_element());
+            }
+            group = shown;
+            let row = self.phone_row(key, item, theme, ladder, cx);
+            let turn = came.get(*key).copied();
+            let row = row.motion(design::appears_in_turn(turn, design::slides()));
+            children.push(
+                items
+                    .item(index, row, Role::ListBoxOption)
+                    .into_any_element(),
+            );
+        }
+        if more {
+            let near = cx.listener(move |view, _: &Bounds<Pixels>, _, cx| {
+                view.reach(&Longer::Desk, shows, cx)
+            });
+            let id = Longer::Desk.mark(shows);
+            let line = resources::more(id, 0, self.page(ladder), ladder, theme, near);
+            children.push(line.into_any_element());
+        }
+        page.child(list.children(children)).into_any_element()
+    }
+
+    fn phone_row(
+        &self,
+        key: &str,
+        item: &OpenItem,
+        theme: &Theme,
+        ladder: &Ladder,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let unread = self.rows.is_unread(&item.program, &item.item);
+        let said = item.shown_title();
+        let title = design::row_title(said.clone(), ladder, theme)
+            .when(unread, |title| title.font_weight(theme.strong));
+        let words = design::row_words(title).child(design::row_caption(
+            self.program_label(&item.program),
+            ladder,
+            theme,
+        ));
+        let end = match item.favourite {
+            true => {
+                let (program, id, name) =
+                    (item.program.clone(), item.item.clone(), item.title.clone());
+                end_mark(
+                    format!("star-{key}"),
+                    "star-fill",
+                    "Unstar",
+                    theme.accent,
+                    ladder,
+                )
+                .on_click(cx.listener(move |view, _: &ClickEvent, _, cx| {
+                    view.star(&program, &id, &name, cx);
+                }))
+            }
+            false => {
+                let key = key.to_owned();
+                end_mark(format!("remove-{key}"), "x", "Remove", theme.muted, ladder).on_click(
+                    cx.listener(move |view, _: &ClickEvent, _, cx| {
+                        view.remove(&key, cx);
+                    }),
+                )
+            }
+        };
+        let dot = unread.then(|| {
+            let id = SharedString::from(format!("unread-{key}"));
+            design::sidebar_mark(id, None, theme).flex_none()
+        });
+        let row = design::row(SharedString::from(format!("row-{key}")), ladder, theme);
+        design::pressed(row, ladder)
+            .min_h(ladder.row_tall)
+            .pr(space::XXS)
+            .border_b_0()
+            .aria_label(said)
+            .aria_selected(false)
+            .child(self.tile(&item.program, ROW_TILE, ladder.icon_row, theme, ladder))
+            .child(words)
+            .children(dot)
+            .child(end)
+    }
+
+    fn phone_workspace(
+        &self,
+        theme: &Theme,
+        ladder: &Ladder,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let lines = self.workspace_lines();
+        let lines = self.lines(lines, ladder, theme, cx).px(space::SM);
+        page("phone-workspace", 0, theme)
+            .child(title(
+                "Workspace",
+                Some(self.phone_new(ladder, theme, cx)),
+                theme,
+                ladder,
+            ))
+            .child(lines)
+            .into_any_element()
+    }
+
+    fn phone_list(
+        &self,
+        row: &SlotRow,
+        theme: &Theme,
+        ladder: &Ladder,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let lines = (self.resource_lines().into_iter())
+            .filter(|(_, line)| !matches!(line, Line::Program { .. }))
+            .map(|(depth, line)| (depth.saturating_sub(1), line))
+            .collect();
+        let lines = self.lines(lines, ladder, theme, cx).px(space::SM);
+        let leaves = cx.listener(|view, _: &ClickEvent, _, cx| view.enter(None, cx));
+        let arrow = design::icon("arrow-left", ladder.icon);
+        let back = design::icon_button("sidebar-back", arrow, "Back", ladder, theme, leaves);
+        let program = row.program.clone();
+        let opens = cx.listener(move |view, _: &ClickEvent, _, cx| view.open_app(&program, cx));
+        let open = design::button("app-open", "Open", ladder, theme, opens).small();
+        let head = title(
+            row.label.clone(),
+            Some(open.into_any_element()),
+            theme,
+            ladder,
+        );
+        let head = div()
+            .flex_none()
+            .flex()
+            .items_center()
+            .pl(space::XS)
+            .child(back)
+            .child(head.flex_1().min_w_0().pl(space::XS));
+        page("phone-list", 1, theme)
+            .child(head)
+            .child(lines)
+            .into_any_element()
+    }
+
+    fn phone_refused(
+        &self,
+        theme: &Theme,
+        ladder: &Ladder,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        let refused = self.refused.clone()?;
+        let clears = cx.listener(|view, _: &ClickEvent, _, cx| {
+            view.refused = None;
+            cx.notify();
+        });
+        let row = design::row("phone-refused", ladder, theme)
+            .role(Role::Button)
+            .aria_label(format!("Dismiss: {refused}"))
+            .on_click(clears)
+            .child(design::row_words(design::row_caption(
+                refused, ladder, theme,
+            )))
+            .child(design::icon("x", ladder.icon_row).text_color(theme.muted));
+        Some(design::pressed(row, ladder).into_any_element())
+    }
+
+    fn phone_started_again(
+        &self,
+        theme: &Theme,
+        ladder: &Ladder,
+        cx: &mut Context<Self>,
+    ) -> Option<Stateful<Div>> {
+        let heard = cx.listener(|view, _: &ClickEvent, _, cx| {
+            Shared::heard_started_again(view, cx);
+        });
+        let heard =
+            design::button("desk-started-again-heard", "Dismiss", ladder, theme, heard).small();
+        let why = div().text_color(theme.muted).child(DESK_STARTED_AGAIN_WHY);
+        let words = div()
+            .flex_1()
+            .min_w_0()
+            .text_type(ladder.secondary)
+            .child(DESK_STARTED_AGAIN)
+            .child(why);
+        let note = div()
+            .id("desk-started-again")
+            .role(Role::Status)
+            .aria_live(view::accesskit::Live::Polite)
+            .flex_none()
+            .flex()
+            .items_center()
+            .gap(space::SM)
+            .px(space::BLOCK)
+            .py(space::SM)
+            .child(words)
+            .child(heard);
+        self.shared.started_again().then_some(note)
+    }
+
+    fn phone_resources(
+        &self,
+        theme: &Theme,
+        ladder: &Ladder,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let mut apps: Vec<&SlotRow> = self.offered().collect();
+        apps.sort_by_cached_key(|row| row.label.to_lowercase());
+        let is_new = |row: &&SlotRow| row.badge > 0;
+        let (count, new) = (apps.len(), apps.iter().filter(|row| is_new(row)).count());
+        let words = self.phone.find.text().trim().to_lowercase();
+        let answers = |row: &&SlotRow| {
+            row.label.to_lowercase().contains(&words) || row.program.contains(&words)
+        };
+        let shown: Vec<&SlotRow> = (apps.into_iter())
+            .filter(|row| !self.phone.new_alone | is_new(row))
+            .filter(answers)
+            .collect();
+        let counted = (count > 0).then(|| {
+            let says = match count {
+                1 => "1 app".to_owned(),
+                count => format!("{count} apps"),
+            };
+            div()
+                .flex_none()
+                .text_type(ladder.small)
+                .text_color(theme.muted)
+                .child(says)
+                .into_any_element()
+        });
+        let find = Input::new("app-find", &self.phone.find, "Find an app")
+            .placeholder("Find an app")
+            .virtual_keyboard(VirtualKeyboard::Search)
+            .input_action(TextInputAction::Search);
+        let clears = cx.listener(|view, _: &ClickEvent, _, cx| {
+            view.phone.find.reset("");
+            cx.notify();
+        });
+        let cross = design::icon("x", ladder.icon);
+        let clear = design::icon_button("app-find-clear", cross, "Clear", ladder, theme, clears);
+        let field = design::field(find, ladder, theme).lead("search");
+        let find = div()
+            .flex_none()
+            .flex()
+            .items_center()
+            .px(space::BLOCK)
+            .pt(space::SM)
+            .child(div().flex_1().min_w_0().child(field))
+            .children((!self.phone.find.text().is_empty()).then_some(clear));
+        let tabs = Tabs {
+            id: "app-tabs",
+            label: "Apps",
+            names: [
+                "All".to_owned(),
+                match new {
+                    0 => "New".to_owned(),
+                    new => format!("New {new}"),
+                },
+            ],
+            second: self.phone.new_alone,
+            pick: |phone, second| phone.new_alone = second,
+        };
+        let page = page("phone-resources", 0, theme)
+            .child(title("Resources", counted, theme, ladder))
+            .children(self.phone_refused(theme, ladder, cx))
+            .child(find)
+            .child(self.phone_tabs(tabs, theme, ladder, cx));
+        if shown.is_empty() {
+            let says = match (count, words.is_empty()) {
+                (0, _) => crate::LOADING,
+                (_, false) => "No app by that name",
+                (_, true) => "Nothing new",
+            };
+            let says = div()
+                .id("apps-none")
+                .p(space::BLOCK)
+                .text_type(ladder.secondary)
+                .text_color(theme.muted)
+                .child(says);
+            return page.child(says).into_any_element();
+        }
+        let mut tiles: Vec<Stateful<Div>> = Vec::new();
+        for row in shown {
+            tiles.push(self.phone_app(row, theme, ladder, cx));
+        }
+        let grid = div()
+            .id("apps")
+            .role(Role::Group)
+            .aria_label("Apps")
+            .flex_1()
+            .min_h_0()
+            .overflow_y_scroll()
+            .child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .px(space::SM)
+                    .py(space::LG)
+                    .children(tiles),
+            );
+        page.child(grid).into_any_element()
+    }
+
+    fn phone_app(
+        &self,
+        row: &SlotRow,
+        theme: &Theme,
+        ladder: &Ladder,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let new = row.badge > 0;
+        let program = row.program.clone();
+        let presses = cx.listener(move |view, _: &ClickEvent, _, cx| {
+            view.press_app(program.clone(), cx);
+        });
+        let dot = new.then(|| {
+            let id = SharedString::from(format!("new-{}", row.program));
+            div()
+                .absolute()
+                .top(-space::XXS)
+                .right(-space::XXS)
+                .child(design::sidebar_mark(id, None, theme))
+        });
+        let tile = self
+            .tile(&row.program, TILE, TILE_ICON, theme, ladder)
+            .relative()
+            .children(dot);
+        let name = match new {
+            true => format!("{}, new", row.label),
+            false => row.label.clone(),
+        };
+        let app = div()
+            .id(SharedString::from(format!("app-{}", row.program)))
+            .w(relative(0.25))
+            .min_h(ladder.hit)
+            .flex()
+            .flex_col()
+            .items_center()
+            .gap(space::SM)
+            .py(space::SM)
+            .px(space::XXS)
+            .role(Role::Button)
+            .aria_label(name)
+            .focusable()
+            .on_click(presses)
+            .child(tile)
+            .child(
+                div()
+                    .max_w_full()
+                    .truncate()
+                    .text_type(ladder.small)
+                    .text_color(theme.foreground)
+                    .child(row.label.clone()),
+            );
+        design::pressed(app, ladder)
+    }
+
+    fn tile(&self, program: &str, side: Rems, glyph: Rems, theme: &Theme, ladder: &Ladder) -> Div {
+        let Drawn { icon, tint } = self.drawn(program);
+        let [ground, ink] = theme.tile(tint);
+        let tile = div()
+            .size(side)
+            .flex_none()
+            .flex()
+            .items_center()
+            .justify_center()
+            .bg(ground)
+            .text_color(ink);
+        match icon {
+            Some(icon) => tile.child(view::svg().path(icon).size(glyph).text_color(ink)),
+            None => {
+                let label = self.program_label(program);
+                let initial: String = (label.chars().take(1))
+                    .flat_map(char::to_uppercase)
+                    .collect();
+                tile.text_type(ladder.body).child(initial)
+            }
+        }
+    }
+
+    fn phone_new(&self, ladder: &Ladder, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
+        let opens = cx.listener(|view, _: &ClickEvent, window, cx| {
+            view.open_menu(Target::Folder(None), None, window, cx)
+        });
+        let plus = design::icon("plus", ladder.icon);
+        design::icon_button("sidebar-new", plus, "New", ladder, theme, opens).into_any_element()
+    }
+
+    fn phone_tabs(
+        &self,
+        tabs: Tabs,
+        theme: &Theme,
+        ladder: &Ladder,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let Tabs {
+            id,
+            label,
+            names,
+            second,
+            pick,
+        } = tabs;
+        let at = usize::from(second);
+        let bar = design::composite(id, Role::TabList, label)
+            .orientation(Orientation::Horizontal)
+            .wrap()
+            .active(at, names.len())
+            .on_move(cx.processor(move |view, index: usize, _, cx| {
+                pick(&mut view.phone, index == 1);
+                cx.notify();
+            }));
+        let items = bar.items();
+        let mut bar = design::strip(bar.build(), ladder, theme);
+        for (index, name) in names.into_iter().enumerate() {
+            let tab_id = SharedString::from(format!("{id}-{index}"));
+            let on = index == at;
+            let tab = design::tab(tab_id, name, on, ladder, theme, items.click(index));
+            bar = bar.child(design::item(tab, Role::Tab, on));
+        }
+        bar
+    }
+}
+
+fn picked(item: &OpenItem) -> Picked {
+    Picked {
+        program: item.program.clone(),
+        item: item.item.clone(),
+        title: item.shown_title(),
+    }
+}
+
+fn on_the_window(mut theme: Theme) -> Theme {
+    theme.sidebar = theme.background;
+    theme.sidebar_foreground = theme.foreground;
+    theme.sidebar_muted = theme.muted;
+    theme.sidebar_raised = theme.surface_raised;
+    theme.sidebar_border = theme.border;
+    theme
+}
+
+fn page(id: &'static str, depth: u32, theme: &Theme) -> Stateful<Div> {
+    div()
+        .id(id)
+        .page_depth(depth)
+        .size_full()
+        .min_h_0()
+        .flex()
+        .flex_col()
+        .bg(theme.background)
+}
+
+fn title(
+    name: impl Into<SharedString>,
+    end: Option<AnyElement>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Div {
+    div()
+        .flex_none()
+        .min_h(ladder.header)
+        .flex()
+        .items_center()
+        .justify_between()
+        .gap(space::SM)
+        .pl(space::BLOCK)
+        .pr(space::BLOCK)
+        .child(
+            design::heading("sidebar-place", name, 1, theme)
+                .text_type(ladder.display)
+                .letter_spacing(view::px(0.))
+                .min_w_0()
+                .truncate()
+                .font_weight(FontWeight::MEDIUM),
+        )
+        .children(end)
+}
+
+fn rule(theme: &Theme) -> Div {
+    div()
+        .flex_none()
+        .h(HAIRLINE)
+        .mx(space::BLOCK)
+        .my(space::XS)
+        .bg(theme.border)
+}
+
+fn end_mark(
+    id: String,
+    glyph: &'static str,
+    name: &'static str,
+    ink: Hsla,
+    ladder: &Ladder,
+) -> Stateful<Div> {
+    let mark = div()
+        .id(SharedString::from(id))
+        .size(ladder.hit)
+        .flex_none()
+        .flex()
+        .items_center()
+        .justify_center()
+        .role(Role::Button)
+        .aria_label(name)
+        .focusable()
+        .consumes_click()
+        .child(design::icon(glyph, ladder.icon_row).text_color(ink));
+    design::pressed(mark, ladder)
+}

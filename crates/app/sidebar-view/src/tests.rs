@@ -22,6 +22,9 @@ use attribution::Filed;
 use hierarchy::{Hierarchy, Parent, Placed};
 use std::rc::Rc;
 
+mod phone;
+mod screens;
+
 fn windows(here: u32, front: u32, panes: &[(u32, &str, &str)]) -> SlotWindows {
     let mut windows: Vec<SlotWindow> = Vec::new();
     for (window, program, item) in panes {
@@ -1983,7 +1986,7 @@ struct Shot {
 }
 
 #[derive(Default)]
-struct Tree {
+pub(crate) struct Tree {
     rows: std::cell::RefCell<Vec<(Parent, Placed)>>,
     height: std::cell::Cell<u64>,
     asked_where: std::cell::RefCell<std::collections::BTreeSet<String>>,
@@ -2322,11 +2325,12 @@ fn filed(address: &str, parent: Parent) -> Placed {
     })
 }
 
-fn shared(cx: &TestAppContext, tree: &Rc<Tree>) {
+pub(crate) fn shared(cx: &TestAppContext, tree: &Rc<Tree>) {
     let answering = tree.clone();
     cx.host()
         .handle::<Asked<Hierarchy>>(move |asked| Ok(answering.answer(asked)));
     cx.host().never::<Asked<Programs>>();
+    cx.host().never::<Asked<subscriptions::Subscriptions>>();
 }
 
 fn network_running(cx: &TestAppContext, runs: &'static [&'static str]) {
@@ -3183,12 +3187,16 @@ struct Workspace {
 }
 
 fn notes_filed() -> Workspace {
-    use view::methods::{HostSession, Session, WatchSlotFolderListed, WatchSlotListed};
-    let mut cx = TestAppContext::new();
-    let tree = Rc::new(Tree::default());
+    let tree = Tree::default();
     tree.put(Parent::Top, filed("chat/notes", Parent::Top));
     tree.put(Parent::Top, filed("chat/general", Parent::Top));
-    shared(&cx, &tree);
+    sharing(tree)
+}
+
+fn sharing(tree: Tree) -> Workspace {
+    use view::methods::{HostSession, Session, WatchSlotFolderListed, WatchSlotListed};
+    let mut cx = TestAppContext::new();
+    shared(&cx, &Rc::new(tree));
     let _node = cx.host().stand::<Hierarchy>();
     let session = cx.host().stream::<HostSession>();
     let rail = cx.host().stream::<WatchSlotRail>();
@@ -3924,6 +3932,7 @@ fn direct_rooms_that_could_not_be_read_say_so_under_their_head() {
             asked => Ok(answering.answer(asked)),
         });
     cx.host().never::<Asked<Programs>>();
+    cx.host().never::<Asked<subscriptions::Subscriptions>>();
     let _node = cx.host().stand::<Hierarchy>();
     seated_in_workspace(&mut cx);
     assert!(cx.find("head-direct").is_some());

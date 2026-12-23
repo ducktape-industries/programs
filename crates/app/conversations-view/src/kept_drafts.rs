@@ -10,7 +10,7 @@ use view::methods::{self, HostId, StoreChanges, StoreSet};
 use view::prelude::*;
 use view::wire::TextRange;
 
-use crate::compose::spent;
+use crate::compose::{says_nothing, spent};
 use crate::composer::{Draft, Target, Upload};
 use crate::delivery::{Outbox, Stage};
 use crate::seals::Seal;
@@ -147,7 +147,7 @@ impl Conversation {
 
     fn words_under(&self, label: &str) -> Vec<u8> {
         let said: BTreeMap<&String, Value> = (self.carriers(label))
-            .filter(|(key, draft)| !spent(key, draft))
+            .filter(|(key, draft)| !says_nothing(key, draft))
             .map(|(key, draft)| (key, words(draft)))
             .collect();
         match said.is_empty() {
@@ -201,7 +201,7 @@ impl Conversation {
             }
         }
         let unnamed: Vec<String> = (self.drafts.iter())
-            .filter(|(key, draft)| draft.record.is_none() & !spent(key, draft))
+            .filter(|(key, draft)| draft.record.is_none() & !says_nothing(key, draft))
             .filter(|(key, _)| !self.records.naming.contains(*key))
             .map(|(key, _)| key.clone())
             .collect();

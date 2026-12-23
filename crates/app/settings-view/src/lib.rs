@@ -41,8 +41,8 @@ impl View for Settings {
     }
 
     fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
-        if self.pictures.is_none() {
-            self.pictures = Some(cx.new(|_| view::pictures::Pictures::default()));
+        if self.portraits.is_none() {
+            self.portraits = Some(cx.new(|_| view::faces::Portraits::default()));
         }
         cx.follow::<view::methods::HostRoute>((), |view, route, cx| match route {
             Ok(route) => view.route_to(&route, cx),

@@ -69,3 +69,31 @@ fn an_element_a_builder_method_moves_is_small() {
         "(element, bytes, the most it may be): {grown:?}"
     );
 }
+
+#[test]
+fn a_field_draws_an_element_in_place_of_a_token() {
+    let mut app = App::for_driver();
+    let mut window = app.window();
+    let body = crate::TextField::default();
+    body.clone().reset_with_tokens(
+        "hi @Ada",
+        vec![wire::TextToken {
+            range: wire::TextRange { start: 3, end: 7 },
+            id: "<@7>".into(),
+        }],
+    );
+    let field = Textarea::new("body", &body, "Message").token("<@7>", div().child("Ada"));
+    let node = Lowering::new(&mut window, &mut app).lower(field);
+    let wire::Node::Field {
+        drawn_tokens,
+        children,
+        tokens,
+        ..
+    } = &node
+    else {
+        panic!("a field")
+    };
+    assert_eq!(drawn_tokens[..], [tokens[0].id.clone()]);
+    assert_eq!(children.len(), 1);
+    assert_eq!(node.children(), &children[..]);
+}

@@ -1,17 +1,19 @@
-//! Who may act as whom: a node that places connect registers clients and takes a person's request
-//! to connect, and that node alone then issues, refreshes, revokes and acts with the request's code
-//! and tokens; the user approves, and the account's manager disconnects it, voiding all before.
+//! Who may act as whom: a node that places connect takes a person's request to connect, and that
+//! node alone then issues, refreshes, revokes and acts with the request's code and tokens; the user
+//! approves or declines it, and the account's manager disconnects it, voiding all before.
 use ::program::{
-    AccountNumber, Ctx, Error, ExecCtx, QueryCtx, already_exists, invalid, not_found, stale,
-    unauthorized, unexpected_reply, wrong_state,
+    AccountNumber, Ctx, Error, ExecCtx, QueryCtx, Reply as Wanted, already_exists, invalid,
+    not_found, stale, unauthorized, unexpected_reply, wrong_state,
 };
+use abi::open::Open;
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use identity_contract::{Account, Control, Script};
+use identity_contract::{Account, Control, Life, Script};
 
-use crate::state::{ASKED, CLIENTS, GENERATION, NEXT_CLIENT, NEXT_REQUEST, REQUESTS, TOKENS};
+use crate::state::{ASKED, CLIENTS, GENERATION, ISSUED, NEXT_REQUEST, REQUESTS, TOKENS, UNTRADED};
 use crate::{
-    Agent, Asking, Client, ClientRow, Issuing, Op, RequestRow, RequestState, TokenRow, host_of,
+    Agent, Asking, Client, ClientRow, Connection, Issuing, Op, PageRequest, PageRows, Product,
+    RequestRow, RequestState, TokenRow, host_of, redirects, runs_named,
 };
 
 fn own(ctx: &QueryCtx) -> String {
@@ -63,11 +65,17 @@ fn owned_by(ctx: &QueryCtx, door: &[u8], user: AccountNumber) -> Result<(), Erro
     }
 }
 
-fn manager_of(ctx: &QueryCtx, number: AccountNumber) -> Result<AccountNumber, Error> {
+fn managed(ctx: &QueryCtx, number: AccountNumber) -> Result<(AccountNumber, bool), Error> {
     match account(ctx, number)?.control {
-        Control::Program { manager, .. } => Ok(manager),
+        Control::Program {
+            manager, script, ..
+        } => Ok((manager, runs(ctx, script.as_ref()))),
         _ => Err(invalid(format!("account {number} is no agent account"))),
     }
+}
+
+fn runs(ctx: &QueryCtx, script: Option<&Script>) -> bool {
+    script.is_some_and(|script| script.calls == own(ctx))
 }
 
 fn reads_as(ctx: &QueryCtx, key: &[u8]) -> Result<Option<AccountNumber>, Error> {
@@ -127,6 +135,20 @@ fn current(ctx: &QueryCtx, account: AccountNumber, generation: u64) -> Result<()
     }
 }
 
+fn issued(ctx: &QueryCtx, hash: &[u8], manager: AccountNumber) -> Result<Option<TokenRow>, Error> {
+    let Some(row) = TOKENS.get(ctx, &hash.to_vec())? else {
+        return Ok(None);
+    };
+    let now = GENERATION.get(ctx, &row.account)?.unwrap_or(0);
+    let listed = ISSUED.has(ctx, &(row.account, hash.to_vec()));
+    let current = [!row.refresh, row.generation == now, listed];
+    if current.contains(&false) {
+        return Ok(None);
+    }
+    let owned = owner_of(ctx, &row.door)? == Some(manager);
+    Ok(owned.then_some(row))
+}
+
 pub(crate) fn live(ctx: &QueryCtx, hash: &[u8], door: &[u8]) -> Result<Option<TokenRow>, Error> {
     let Some(row) = TOKENS.get(ctx, &hash.to_vec())? else {
         return Ok(None);
@@ -134,13 +156,60 @@ pub(crate) fn live(ctx: &QueryCtx, hash: &[u8], door: &[u8]) -> Result<Option<To
     if row.door != door {
         return Ok(None);
     }
-    let now = GENERATION.get(ctx, &row.account)?.unwrap_or(0);
-    let current = !row.refresh && row.generation == now;
-    if !current {
+    let (manager, _) = managed(ctx, row.account)?;
+    issued(ctx, hash, manager)
+}
+
+pub(crate) fn connected(
+    ctx: &QueryCtx,
+    by: AccountNumber,
+    page: PageRequest,
+) -> Result<PageRows<Open<Connection>>, Error> {
+    let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
+    let asked = identity_contract::Query::Managed { by, page };
+    let accounts = match ctx.query(identity.clone(), &asked)? {
+        identity_contract::Reply::Accounts(accounts) => accounts,
+        other => return Err(unexpected_reply(&identity, "Managed", &other)),
+    };
+    let mut items = Vec::new();
+    for account in accounts.items {
+        items.extend(connection(ctx, by, account)?.map(Open::from));
+    }
+    Ok(PageRows {
+        items,
+        next: accounts.next,
+    })
+}
+
+fn connection(
+    ctx: &QueryCtx,
+    by: AccountNumber,
+    account: Account,
+) -> Result<Option<Connection>, Error> {
+    let Control::Program {
+        script,
+        life: Life::Active { .. },
+        ..
+    } = &account.control
+    else {
+        return Ok(None);
+    };
+    if !runs(ctx, script.as_ref()) {
         return Ok(None);
     }
-    let owned = owner_of(ctx, &row.door)? == Some(manager_of(ctx, row.account)?);
-    Ok(owned.then_some(row))
+    let mut products = Vec::new();
+    for ((_, hash), product) in ISSUED.scan(ctx, ISSUED.prefix_of(&account.number))? {
+        let new = !products.contains(&product);
+        if new && issued(ctx, &hash, by)?.is_some() {
+            products.push(product);
+        }
+    }
+    let connected = !products.is_empty();
+    Ok(connected.then_some(Connection {
+        account: account.number,
+        name: account.card.name,
+        products: products.iter().map(Open::of).collect(),
+    }))
 }
 
 fn used(ctx: &QueryCtx, token: &[u8], resource: &str) -> Result<TokenRow, Error> {
@@ -172,6 +241,7 @@ fn unused(ctx: &QueryCtx, access: &[u8], refresh: &[u8]) -> Result<(), Error> {
 struct Pair {
     account: AccountNumber,
     client: String,
+    product: Product,
     resource: String,
     generation: u64,
     door: Vec<u8>,
@@ -190,33 +260,36 @@ impl Pair {
         };
         TOKENS.put(ctx, &access, &row(false, &refresh));
         TOKENS.put(ctx, &refresh, &row(true, &access));
+        for hash in [access, refresh] {
+            ISSUED.put(ctx, &(self.account, hash), &self.product);
+        }
     }
 }
 
-pub(crate) fn register_client(
-    ctx: &ExecCtx,
-    name: String,
-    redirect_uris: Vec<String>,
-) -> Result<(), Error> {
-    placed(ctx)?;
-    if redirect_uris.is_empty() {
-        return Err(invalid("a client names at least one redirect URI"));
+fn untraded(ctx: &ExecCtx, id: u64, row: &RequestRow) {
+    REQUESTS.remove(ctx, &id);
+    ASKED.remove(ctx, &row.code);
+    if let RequestState::Approved { account, .. } = row.state {
+        UNTRADED.remove(ctx, &(account, id));
     }
-    let n = NEXT_CLIENT.get(ctx)?.unwrap_or(0) + 1;
-    NEXT_CLIENT.put(ctx, &n);
-    let id = format!("dcr-{n}");
-    let row = ClientRow {
-        name,
-        redirect_uris,
-    };
-    CLIENTS.put(ctx, &id, &row);
-    ctx.set_return_data(abi::encode(&id));
-    Ok(())
+}
+
+fn dropped(ctx: &ExecCtx, account: AccountNumber, pair: [Vec<u8>; 2]) {
+    for hash in pair {
+        TOKENS.remove(ctx, &hash);
+        ISSUED.remove(ctx, &(account, hash));
+    }
+}
+
+pub(crate) fn registered(ctx: &QueryCtx, id: &str) -> Result<Option<ClientRow>, Error> {
+    match ClientRow::carried(id) {
+        Some(row) => Ok(Some(row)),
+        None => CLIENTS.get(ctx, &id.to_owned()),
+    }
 }
 
 pub(crate) async fn request(ctx: Ctx, asking: Asking) -> Result<(), Error> {
     let door = placed(&ctx)?;
-    let asked = ctx.sha256(abi::encode(&(&door, &asking))).to_vec();
     let Asking {
         client,
         redirect_uri,
@@ -233,8 +306,7 @@ pub(crate) async fn request(ctx: Ctx, asking: Asking) -> Result<(), Error> {
     }
     let (client, name, redirect_uris, host) = match client {
         Client::Registered { id } => {
-            let row = CLIENTS
-                .get(&ctx, &id)?
+            let row = registered(&ctx, &id)?
                 .ok_or_else(|| not_found(format!("no client {id} is registered")))?;
             let host = host_of(&redirect_uri).map(str::to_owned);
             (id, row.name, row.redirect_uris, host)
@@ -249,39 +321,12 @@ pub(crate) async fn request(ctx: Ctx, asking: Asking) -> Result<(), Error> {
         }
     };
     let host = host.ok_or_else(|| invalid(format!("client {client} names no host")))?;
-    if !redirect_uris.contains(&redirect_uri) {
+    if !redirects(&redirect_uris, &redirect_uri) {
         return Err(invalid(format!(
             "{redirect_uri} is no redirect URI of client {client}"
         )));
     }
-    if let Some(id) = ASKED.get(&ctx, &asked)? {
-        waiting(&ctx, id)?;
-        ctx.set_return_data(abi::encode(&id));
-        return Ok(());
-    }
-    let id = NEXT_REQUEST.get(&ctx)?.unwrap_or(0) + 1;
-    NEXT_REQUEST.put(&ctx, &id);
-    ASKED.put(&ctx, &asked, &id);
-    let whom = match &agent {
-        Agent::New {
-            name: agent_name, ..
-        } => format!("a new agent account named {agent_name}, which you will manage"),
-        Agent::Existing { account } => format!("your agent account {account} again"),
-    };
-    let why = format!(
-        "{name} at {host} asks to act on this network as {whom}. Approve it only if the page that sent you here shows confirm code {confirm}."
-    );
-    let approvals = ctx.env().role(abi::role::APPROVALS)?.clone();
-    let ask = approvals_contract::Op::Ask {
-        target: approvals_contract::Target::Op {
-            program: own(&ctx),
-            payload: abi::encode(&Op::Approve { id }),
-        },
-        why,
-        signers: vec![user],
-    };
-    let approval: u64 = ctx.call(approvals, &ask).await?;
-    let row = RequestRow {
+    let mut row = RequestRow {
         client,
         name,
         host,
@@ -292,10 +337,54 @@ pub(crate) async fn request(ctx: Ctx, asking: Asking) -> Result<(), Error> {
         code,
         confirm,
         resource,
-        approval,
+        approval: 0,
         door,
         state: RequestState::Pending,
     };
+    if let Some(id) = ASKED.get(&ctx, &row.code)? {
+        let held = waiting(&ctx, id)?;
+        row.approval = held.approval;
+        if row != held {
+            return Err(already_exists(format!(
+                "connection request {id} holds this code and asks for something else"
+            )));
+        }
+        ctx.set_return_data(abi::encode(&id));
+        return Ok(());
+    }
+    let id = NEXT_REQUEST.get(&ctx)?.unwrap_or(0) + 1;
+    NEXT_REQUEST.put(&ctx, &id);
+    ASKED.put(&ctx, &row.code, &id);
+    let whom = match &row.agent {
+        Agent::New { name, .. } => format!(
+            "{name}, a new agent account you will manage, or the one of that name you have by then"
+        ),
+        Agent::Existing { account: number } => {
+            let name = account(&ctx, *number)?.card.name;
+            format!("your agent account {name} #{number} again")
+        }
+    };
+    let RequestRow {
+        name,
+        host,
+        confirm,
+        ..
+    } = &row;
+    let why = format!(
+        "{name} at {host} asks to act on this network as {whom}. Approve it only if the page that sent you here shows confirm code {confirm}."
+    );
+    let approvals = ctx.env().role(abi::role::APPROVALS)?.clone();
+    let ask = approvals_contract::Op::Ask {
+        target: approvals_contract::Target::Choice {
+            program: own(&ctx),
+            key: id.to_string(),
+            approve: abi::encode(&Op::Approve { id }),
+            decline: abi::encode(&Op::Decline { id }),
+        },
+        why,
+        signers: vec![row.user],
+    };
+    row.approval = ctx.call(approvals, &ask).await?;
     REQUESTS.put(&ctx, &id, &row);
     ctx.set_return_data(abi::encode(&id));
     Ok(())
@@ -313,17 +402,47 @@ fn waiting(ctx: &QueryCtx, id: u64) -> Result<RequestRow, Error> {
     }
 }
 
-pub(crate) async fn approve(ctx: Ctx, id: u64) -> Result<(), Error> {
-    let mut row = waiting(&ctx, id)?;
+fn answered(ctx: &ExecCtx, id: u64) -> Result<RequestRow, Error> {
+    let row = waiting(ctx, id)?;
     let sender = ctx.sender_account()?;
-    if sender != row.user {
-        return Err(unauthorized(format!(
-            "only account {} approves connection request {id}",
+    match sender == row.user {
+        true => Ok(row),
+        false => Err(unauthorized(format!(
+            "only account {} answers connection request {id}",
             row.user
-        )));
+        ))),
     }
+}
+
+fn settle(ctx: &ExecCtx, id: u64, by: AccountNumber, approved: bool) -> Result<(), Error> {
+    let approvals = ctx.env().role(abi::role::APPROVALS)?.clone();
+    let settled = approvals_contract::Op::Settle {
+        key: id.to_string(),
+        by,
+        approved,
+    };
+    ctx.emit(approvals, &settled, Wanted::None);
+    Ok(())
+}
+
+pub(crate) fn decline(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
+    let row = answered(ctx, id)?;
+    untraded(ctx, id, &row);
+    settle(ctx, id, row.user, false)
+}
+
+pub(crate) async fn approve(ctx: Ctx, id: u64) -> Result<(), Error> {
+    let mut row = answered(&ctx, id)?;
     let account = match &row.agent {
-        Agent::New { name, bio } => made(&ctx, name, bio.clone(), row.user).await?,
+        Agent::New { name, bio } => match held(&ctx, row.user, name)?.as_slice() {
+            [] => made(&ctx, name, bio.clone(), row.user).await?,
+            [one] => *one,
+            _ => {
+                return Err(wrong_state(format!(
+                    "several of your agent accounts are named {name}: start again from your agent product and choose one"
+                )));
+            }
+        },
         Agent::Existing { account } => reused(&ctx, *account, row.user)?,
     };
     let generation = GENERATION.get(&ctx, &account)?.unwrap_or(0);
@@ -332,8 +451,32 @@ pub(crate) async fn approve(ctx: Ctx, id: u64) -> Result<(), Error> {
         generation,
     };
     REQUESTS.put(&ctx, &id, &row);
+    UNTRADED.insert(&ctx, &(account, id));
+    settle(&ctx, id, row.user, true)?;
     ctx.set_return_data(abi::encode(&account));
     Ok(())
+}
+
+fn held(ctx: &QueryCtx, user: AccountNumber, name: &str) -> Result<Vec<AccountNumber>, Error> {
+    let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
+    let mut page = identity_contract::PageRequest::every();
+    let mut held = Vec::new();
+    loop {
+        let asked = identity_contract::Query::Managed {
+            by: user,
+            page: page.clone(),
+        };
+        let accounts = match ctx.query(identity.clone(), &asked)? {
+            identity_contract::Reply::Accounts(accounts) => accounts,
+            other => return Err(unexpected_reply(&identity, "Managed", &other)),
+        };
+        let ours = (accounts.items.iter()).filter(|one| runs_named(one, &own(ctx), name));
+        held.extend(ours.map(|one| one.number));
+        if accounts.next.is_none() {
+            return Ok(held);
+        }
+        page.after = accounts.next;
+    }
 }
 
 async fn made(
@@ -375,28 +518,18 @@ fn reused(
     number: AccountNumber,
     user: AccountNumber,
 ) -> Result<AccountNumber, Error> {
-    let Control::Program {
-        manager,
-        script: Some(script),
-        ..
-    } = account(ctx, number)?.control
-    else {
-        return Err(invalid(format!(
-            "account {number} is no agent account that connect runs"
-        )));
-    };
+    let (manager, runs) = managed(ctx, number)?;
     if manager != user {
         return Err(unauthorized(format!(
             "account {user} does not manage agent account {number}"
         )));
     }
-    if script.calls != own(ctx) {
-        return Err(invalid(format!(
-            "agent account {number}'s script calls {}, not connect",
-            script.calls
-        )));
+    match runs {
+        true => Ok(number),
+        false => Err(invalid(format!(
+            "agent account {number}'s script does not call connect"
+        ))),
     }
-    Ok(number)
 }
 
 pub(crate) fn issue(ctx: &ExecCtx, issuing: Issuing) -> Result<(), Error> {
@@ -410,7 +543,7 @@ pub(crate) fn issue(ctx: &ExecCtx, issuing: Issuing) -> Result<(), Error> {
         access,
         refresh,
     } = issuing;
-    let mut row = REQUESTS
+    let row = REQUESTS
         .get(ctx, &request)?
         .ok_or_else(|| not_found(format!("there is no connection request {request}")))?;
     at_door(&row.door, &node)?;
@@ -420,7 +553,7 @@ pub(crate) fn issue(ctx: &ExecCtx, issuing: Issuing) -> Result<(), Error> {
     } = row.state
     else {
         return Err(wrong_state(format!(
-            "connection request {request} is not approved, or its code was used"
+            "connection request {request} is not approved"
         )));
     };
     let matched = [
@@ -436,11 +569,14 @@ pub(crate) fn issue(ctx: &ExecCtx, issuing: Issuing) -> Result<(), Error> {
     }
     current(ctx, account, generation)?;
     unused(ctx, &access, &refresh)?;
-    row.state = RequestState::Closed;
-    REQUESTS.put(ctx, &request, &row);
+    untraded(ctx, request, &row);
     let pair = Pair {
         account,
         client,
+        product: Product {
+            name: row.name,
+            host: row.host,
+        },
         resource: row.resource,
         generation,
         door: node,
@@ -469,11 +605,16 @@ pub(crate) fn renew(
     }
     current(ctx, row.account, row.generation)?;
     unused(ctx, &access, &new_refresh)?;
-    TOKENS.remove(ctx, &row.partner);
-    TOKENS.remove(ctx, &refresh);
+    let product = ISSUED
+        .get(ctx, &(row.account, refresh.clone()))?
+        .ok_or_else(|| {
+            stale("this connection is from before connect kept its product: connect it again")
+        })?;
+    dropped(ctx, row.account, [row.partner, refresh]);
     let pair = Pair {
         account: row.account,
         client: row.client,
+        product,
         resource: row.resource,
         generation: row.generation,
         door: row.door,
@@ -502,6 +643,7 @@ pub(crate) async fn reader(
     key: Vec<u8>,
 ) -> Result<(), Error> {
     let row = used(&ctx, &token, &resource)?;
+    let product = ISSUED.get(&ctx, &(row.account, token))?;
     let read_as = reads_as(&ctx, &key)?;
     if read_as == Some(row.account) {
         return Ok(());
@@ -516,8 +658,8 @@ pub(crate) async fn reader(
     let add = identity_contract::Op::AddReaderKey {
         account: row.account,
         scheme: ::program::Scheme::Ed25519,
-        key,
-        label: Some(format!("connect · {}", row.client)),
+        key: key.clone(),
+        label: product.map(|product| format!("connect · {}", product.name)),
     };
     ctx.call_raw_as(row.account, identity, abi::encode(&add))
         .await?;
@@ -526,12 +668,7 @@ pub(crate) async fn reader(
 
 pub(crate) async fn disconnect(ctx: Ctx, number: AccountNumber) -> Result<(), Error> {
     let sender = ctx.sender_account()?;
-    let Control::Program {
-        manager, script, ..
-    } = account(&ctx, number)?.control
-    else {
-        return Err(invalid(format!("account {number} is no agent account")));
-    };
+    let (manager, runs) = managed(&ctx, number)?;
     if manager != sender {
         return Err(unauthorized(format!(
             "only agent account {number}'s manager disconnects it"
@@ -539,12 +676,24 @@ pub(crate) async fn disconnect(ctx: Ctx, number: AccountNumber) -> Result<(), Er
     }
     let next = GENERATION.get(&ctx, &number)?.unwrap_or(0) + 1;
     GENERATION.put(&ctx, &number, &next);
-    let runs = script.is_some_and(|script| script.calls == own(&ctx));
-    let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
-    if !runs {
-        return Ok(());
+    for ((_, hash), _) in ISSUED.scan(&ctx, ISSUED.prefix_of(&number))? {
+        TOKENS.remove(&ctx, &hash);
+        ISSUED.remove(&ctx, &(number, hash));
     }
-    for key in reader_keys(&ctx, number)? {
+    for (_, id) in UNTRADED.scan(&ctx, UNTRADED.prefix_of(&number))? {
+        if let Some(row) = REQUESTS.get(&ctx, &id)? {
+            untraded(&ctx, id, &row);
+        }
+    }
+    match runs {
+        true => unread(&ctx, number).await,
+        false => Ok(()),
+    }
+}
+
+async fn unread(ctx: &Ctx, number: AccountNumber) -> Result<(), Error> {
+    let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
+    for key in reader_keys(ctx, number)? {
         let remove = identity_contract::Op::RemoveKey {
             account: number,
             key,
@@ -559,8 +708,7 @@ pub(crate) fn revoke(ctx: &ExecCtx, token: Vec<u8>) -> Result<(), Error> {
     let node = placed(ctx)?;
     if let Some(row) = TOKENS.get(ctx, &token)? {
         at_door(&row.door, &node)?;
-        TOKENS.remove(ctx, &row.partner);
-        TOKENS.remove(ctx, &token);
+        dropped(ctx, row.account, [row.partner, token]);
     }
     Ok(())
 }

@@ -12,6 +12,7 @@ use forge_contract::{
     Query, RefInfo, Reply, RepoInfo, Review, Revision, Side, Tally, Verdict,
 };
 use identity_contract::{Ownership, Party};
+use view::faces::Wearer;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct CheckGroup {
@@ -102,10 +103,6 @@ pub(crate) enum Stage<'a, T = Reply> {
 }
 
 const UNLISTED: &Ownership = &Ownership::Anyone;
-
-// A face's picture, once read: `None` while it is read, and for an
-// account with none.
-pub(crate) type Picture = Option<std::sync::Arc<view::Image>>;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Writer {
@@ -597,10 +594,14 @@ impl Forge {
         self.me_principal().into_iter().collect()
     }
 
+    pub(crate) fn names(&self) -> Option<&conversations_contract::view::Names> {
+        self.roster.ready().map(|roster| &roster.names)
+    }
+
     /// What a person or chat author is called: their account name once
     /// the roster has landed.
     pub(crate) fn principal_name(&self, principal: &Principal) -> String {
-        match self.names.ready() {
+        match self.names() {
             Some(names) => names.member(principal),
             None => conversations_contract::view::unnamed(principal),
         }
@@ -608,7 +609,7 @@ impl Forge {
 
     pub(crate) fn said(&self, row: &conversations_contract::MsgRow) -> Vec<::markdown::Block> {
         let mentions = conversations_contract::document::Mentions::NameOnly;
-        match self.names.ready() {
+        match self.names() {
             Some(names) => conversations_contract::document::read(&row.blocks, names, mentions),
             None => conversations_contract::document::read(
                 &row.blocks,
@@ -618,18 +619,11 @@ impl Forge {
         }
     }
 
-    // `who`'s picture, once read: their card's; its first ask reads it.
-    pub(crate) fn picture(&self, who: &Principal, cx: &mut Context<Self>) -> Picture {
-        let blob = self.avatars.ready()?.get(&who.account()?)?;
-        let pictures = self.pictures.as_ref()?;
-        pictures.update(cx, |pictures, cx| pictures.get(blob, cx))
-    }
-
-    // A writer's picture: an account's, once read.
-    pub(crate) fn writer_picture(&self, writer: &Writer, cx: &mut Context<Self>) -> Picture {
+    pub(crate) fn writer_face(&self, writer: &Writer, cx: &mut Context<Self>) -> Wearer {
         match writer {
-            Writer::Party(Party::Account(number)) => self.picture(&Principal::Account(*number), cx),
-            Writer::Party(Party::Program(_)) | Writer::Everyone => None,
+            Writer::Party(Party::Account(number)) => self.faces.of(*number, cx),
+            Writer::Party(Party::Program(program)) => Wearer::program(program.clone()),
+            Writer::Everyone => Wearer::unknown(),
         }
     }
 
@@ -710,10 +704,7 @@ impl Forge {
     }
 
     pub(crate) fn is_forge_line(&self, row: &conversations_contract::MsgRow) -> bool {
-        let program = self
-            .names
-            .ready()
-            .and_then(|names| names.program(&row.author));
+        let program = self.names().and_then(|names| names.program(&row.author));
         program == Some(forge_contract::PROGRAM)
     }
 
@@ -835,7 +826,7 @@ impl Forge {
 
     /// Whether the roster names `who` an agent.
     pub(crate) fn is_agent(&self, who: &Principal) -> bool {
-        self.names.ready().is_some_and(|names| {
+        self.names().is_some_and(|names| {
             matches!(
                 names.kind(who),
                 Some(chat_contract::Kind::Program {

@@ -1,10 +1,11 @@
-//! The network's pane: its height, block time, throughput and validators, the History of the
-//! window shown (each block's interval and transactions, the slow blocks' processing), and the vote.
+//! The network's pane: its height, block time, throughput and validators, the newest blocks'
+//! intervals (`pulse`), the History of the window shown (each block's interval and transactions, the
+//! slow blocks' processing), and the vote.
 use view::design::{Ladder, Series, Span};
 use view::prelude::*;
 use view::{Div, Stateful};
 
-use super::processing;
+use super::{processing, pulse};
 use crate::health::{Range, Sample, Series as Window};
 use crate::row::Status;
 use crate::words::{self, EpochPlace};
@@ -17,6 +18,7 @@ pub(super) fn render(view: &Nodes, ladder: &Ladder, theme: &Theme, cx: &mut Cont
     let pane = match view.status.ready().cloned() {
         Some(status) => pane
             .child(summary(view, &status, ladder, theme))
+            .children(pulse::strip(view, ladder, theme, cx))
             .child(history(view, &status, ladder, theme, cx)),
         None => pane.child(design::section(theme).child(design::waiting(
             "nodes-network-loading",
@@ -79,28 +81,40 @@ fn summary(view: &Nodes, status: &NodeStatus, ladder: &Ladder, theme: &Theme) ->
         .motions
         .ready()
         .map(|motions| design::plural(motions.waiting.len() as u64, "motion", "motions"));
-    let mut caption = vec![format!("block {}", design::grouped(status.height))];
-    caption.extend(
-        epoch
-            .as_ref()
-            .map(|epoch| format!("epoch {}", design::grouped(epoch.epoch))),
-    );
-    caption.extend(motions);
+    let place = epoch
+        .as_ref()
+        .map(|epoch| format!("epoch {}", design::grouped(epoch.epoch)));
+    let after = place.into_iter().chain(motions);
+    let block = div()
+        .flex()
+        .flex_wrap()
+        .text_type(ladder.caption)
+        .text_color(theme.muted)
+        .child("block ")
+        .child(design::rolling(
+            "nodes-pane-block",
+            design::grouped(status.height),
+            ladder.caption,
+        ))
+        .children(after.map(|fact| format!(" · {fact}")));
     let answering = view.answering();
     let tone = match answering {
         true => design::Tone::Good,
         false => design::Tone::Danger,
     };
-    let head = design::status_line(
-        design::row_title(status.chain_id.clone(), ladder, theme),
-        Some(
-            design::status("nodes-pane-pulse", words::pulse(answering), tone, theme)
-                .into_any_element(),
-        ),
-        None,
-        Some(caption.join(" · ").into()),
-        ladder,
-        theme,
+    let named = div()
+        .flex()
+        .items_center()
+        .gap(design::space::MD)
+        .min_w_0()
+        .child(pulse::heart(status.height, theme))
+        .child(
+            design::row_words(design::row_title(status.chain_id.clone(), ladder, theme))
+                .child(block),
+        );
+    let head = design::section_bar(
+        named,
+        design::status("nodes-pane-pulse", words::pulse(answering), tone, theme),
     );
     let height = design::figure(
         "nodes-status-height",
@@ -108,7 +122,8 @@ fn summary(view: &Nodes, status: &NodeStatus, ladder: &Ladder, theme: &Theme) ->
         design::grouped(status.height),
         ladder,
         theme,
-    );
+    )
+    .rolls();
     let height = match &epoch {
         Some(epoch) => height.note(format!(
             "Epoch {} · {}",

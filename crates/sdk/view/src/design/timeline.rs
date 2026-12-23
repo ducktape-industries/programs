@@ -1,16 +1,13 @@
-//! A timeline as forge's change and a task draw it: a line's head (the avatar, the name, what they
+//! A timeline as forge's change and a task draw it: a line's head (the face, the name, what they
 //! did and when), the body under the name, an event of one line, and the reply box that ends it.
-use std::sync::Arc;
-
-use super::{Kind, Ladder, avatar_with, button, mono, quiet, size, space, text};
+use super::{Kind, Ladder, button, mono, quiet, size, space, text};
 use crate::prelude::*;
-use crate::{Div, FontWeight, Image, Pixels, Stateful, TextField, Textarea};
+use crate::{Div, FontWeight, Pixels, Stateful, TextField, Textarea};
 
 pub const UNDER_NAME: Pixels = px(::design::height::AVATAR as f32 + ::design::spacing::SM as f32);
 
 pub fn timeline_head(
-    avatar: &str,
-    picture: Option<Arc<Image>>,
+    face: Div,
     who: Option<String>,
     what: &str,
     when: impl Into<SharedString>,
@@ -21,8 +18,7 @@ pub fn timeline_head(
         .items_center()
         .gap(space::SM)
         .child(
-            avatar_with(avatar, picture, size::AVATAR, theme)
-                .border_1()
+            face.border_1()
                 .border_color(theme.border)
                 .font_weight(FontWeight::SEMIBOLD),
         )
@@ -38,16 +34,15 @@ pub fn timeline_head(
 
 pub fn timeline_event(
     id: impl Into<ElementId>,
+    face: Div,
     who: Option<String>,
-    picture: Option<Arc<Image>>,
     what: &str,
     when: impl Into<SharedString>,
     theme: &Theme,
 ) -> Stateful<Div> {
-    let avatar = who.clone().unwrap_or_default();
     div()
         .id(id)
-        .child(timeline_head(&avatar, picture, who, what, when, theme))
+        .child(timeline_head(face, who, what, when, theme))
 }
 
 pub fn timeline_body(body: impl IntoElement) -> Div {

@@ -45,26 +45,20 @@ pub(crate) fn account(ctx: &QueryCtx, number: AccountNumber) -> Result<Account, 
 }
 
 pub(crate) fn of_key(ctx: &QueryCtx, key: &Vec<u8>) -> Result<Option<AccountNumber>, Error> {
-    if let Some(reader) = READER_KEYS.get(ctx, key)? {
-        return Err(unauthorized(format!(
-            "this key only reads as account {}: it signs nothing",
-            reader.account
-        )));
+    match OF_KEY.get(ctx, key)? {
+        Some(number) => acts(ctx, number),
+        None => Ok(None),
     }
-    let Some(number) = OF_KEY.get(ctx, key)? else {
-        return Ok(None);
-    };
-    acts(ctx, number)
 }
 
 pub(crate) fn reads_as(ctx: &QueryCtx, key: &Vec<u8>) -> Result<Option<AccountNumber>, Error> {
     if let Some(number) = OF_KEY.get(ctx, key)? {
         return acts(ctx, number);
     }
-    match READER_KEYS.get(ctx, key)? {
-        Some(reader) => acts(ctx, reader.account),
-        None => Ok(None),
-    }
+    let Some(reader) = READER_KEYS.get(ctx, key)? else {
+        return Ok(None);
+    };
+    Ok(may_act(ctx, reader.account)?.then_some(reader.account))
 }
 
 pub(crate) fn reader_keys(
@@ -82,16 +76,17 @@ pub(crate) fn reader_keys(
 }
 
 fn acts(ctx: &QueryCtx, number: AccountNumber) -> Result<Option<AccountNumber>, Error> {
-    match account(ctx, number)?.control {
-        Control::User { .. }
-        | Control::System { .. }
-        | Control::Foreign { .. }
-        | Control::Program {
-            life: Life::Active { .. },
-            ..
-        } => Ok(Some(number)),
-        Control::Program { .. } => Err(suspended(number)),
+    match may_act(ctx, number)? {
+        true => Ok(Some(number)),
+        false => Err(suspended(number)),
     }
+}
+
+fn may_act(ctx: &QueryCtx, number: AccountNumber) -> Result<bool, Error> {
+    Ok(match account(ctx, number)?.control {
+        Control::User { .. } | Control::System { .. } | Control::Foreign { .. } => true,
+        Control::Program { life, .. } => matches!(life, Life::Active { .. }),
+    })
 }
 
 pub(crate) fn resolve(
@@ -135,11 +130,22 @@ fn next_number(ctx: &ExecCtx) -> Result<AccountNumber, Error> {
     Ok(number)
 }
 
+fn belongs(ctx: &QueryCtx, key: &Vec<u8>) -> bool {
+    OF_KEY.has(ctx, key) || READER_KEYS.has(ctx, key)
+}
+
+pub(crate) fn already_belongs() -> Error {
+    already_exists("this key already belongs to an account")
+}
+
 fn admit_key(ctx: &ExecCtx, key: &Vec<u8>, number: AccountNumber) -> Result<(), Error> {
-    let held = OF_KEY.has(ctx, key) || READER_KEYS.has(ctx, key);
-    if held {
-        return Err(already_exists("this key already belongs to an account"));
+    if OF_KEY.has(ctx, key) {
+        return Err(already_belongs());
     }
+    if let Some(reader) = READER_KEYS.get(ctx, key)? {
+        forget_reader_key(ctx, reader);
+    }
+    crate::asking::forget(ctx, key)?;
     OF_KEY.put(ctx, key, &number);
     GENERATION.put(ctx, key, &(generation(ctx, key)? + 1));
     Ok(())
@@ -397,7 +403,7 @@ pub(crate) fn create(ctx: &ExecCtx, name: String, scheme: Scheme) -> Result<(), 
     let signer = env.signer()?;
     let card = fresh_named_card(ctx, name)?;
     if OF_KEY.has(ctx, &signer) {
-        return Err(already_exists("this key already belongs to an account"));
+        return Err(already_belongs());
     }
     let number = next_number(ctx)?;
     admit_key(ctx, &signer, number)?;
@@ -648,12 +654,6 @@ fn first_node_account(
         return Err(invalid(format!(
             "a node's key is a {ED25519_KEY_BYTES}-byte Ed25519 key: this one has {} bytes",
             key.len()
-        )));
-    }
-    if let Some(reader) = READER_KEYS.get(ctx, &key)? {
-        return Err(wrong_state(format!(
-            "this key only reads as account {}: run the node under a new key",
-            reader.account
         )));
     }
     if generation(ctx, &key)? != 0 {
@@ -992,9 +992,8 @@ pub(crate) fn add_reader_key(
             "a reader key is not empty: an unsigned query is signed by the empty key",
         ));
     }
-    let held = OF_KEY.has(ctx, &key) || READER_KEYS.has(ctx, &key);
-    if held {
-        return Err(already_exists("this key already belongs to an account"));
+    if belongs(ctx, &key) {
+        return Err(already_belongs());
     }
     let added_by = ctx.env().signer().unwrap_or_default();
     let reader = ReaderKey {
@@ -1192,6 +1191,9 @@ pub(crate) fn needs(op: &Op) -> Vec<Need> {
         | Op::NodeAccount { .. }
         | Op::PublishRecoveryKey { .. }
         | Op::SealToRecoveryKey { .. }
+        | Op::AskToJoin { .. }
+        | Op::StopAsking { .. }
+        | Op::AnswerAsking { .. }
         | Op::RemoveKey { .. } => Vec::new(),
     }
 }

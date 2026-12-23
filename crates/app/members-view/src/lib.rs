@@ -12,7 +12,7 @@
 //!   the roster and one member, a page at a time with Back.
 //!
 //! The model holds what both trees read (the roster's state, the page
-//! stack, the links, the badges and the face's look), and `words` every
+//! stack, the links and the badges), and `words` every
 //! sentence they show; neither tree imports from the other.
 //!
 //! The screen is read-only: suspending, revoking, renaming and keys live in
@@ -34,6 +34,7 @@ mod words;
 use programs_contract::PageRequest;
 use serde::{Deserialize, Serialize};
 use view::design::{self, Ladder, Pages};
+use view::faces::Wearer;
 use view::prelude::*;
 use view::{Div, Stateful};
 
@@ -97,7 +98,7 @@ pub struct Members {
     list: Option<f32>,
     // each card's picture, read once per blob as a face first draws it
     #[serde(skip)]
-    pictures: Option<Entity<view::pictures::Pictures>>,
+    portraits: Option<Entity<view::faces::Portraits>>,
     #[serde(skip)]
     owned: owned::Owned,
 }
@@ -123,7 +124,7 @@ impl Default for Members {
             signs: None,
             touch: false,
             list: None,
-            pictures: None,
+            portraits: None,
             owned: owned::Owned::default(),
         }
     }
@@ -201,16 +202,6 @@ impl Group {
             Group::People => words::USER,
             Group::Agents => words::AGENT,
             Group::Programs => words::PROGRAM,
-        }
-    }
-
-    fn face(self, avatar: Div, pictured: bool, theme: &Theme) -> Div {
-        match self {
-            Group::People => avatar,
-            Group::Agents => design::agent_tint(avatar, pictured, theme),
-            Group::Programs => avatar
-                .rounded_none()
-                .font_family(design::fonts::FAMILY_MONO),
         }
     }
 }
@@ -420,8 +411,8 @@ impl View for Members {
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(320.);
 
     fn attach(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
-        if self.pictures.is_none() {
-            self.pictures = Some(cx.new(|_| view::pictures::Pictures::default()));
+        if self.portraits.is_none() {
+            self.portraits = Some(cx.new(|_| view::faces::Portraits::default()));
         }
         cx.follow::<HostSession>((), |view, session, cx| match session {
             Ok(session) => {
@@ -486,11 +477,14 @@ impl Render for Members {
 }
 
 impl Members {
-    // `row`'s picture, once read.
-    fn picture(&self, row: &Row, cx: &mut Context<Self>) -> Option<std::sync::Arc<view::Image>> {
-        let blob = row.avatar.as_ref()?;
-        let pictures = self.pictures.as_ref()?;
-        pictures.update(cx, |pictures, cx| pictures.get(blob, cx))
+    fn wearer(&self, row: &Row, cx: &mut Context<Self>) -> Wearer {
+        let card = view::faces::Card {
+            number: row.number,
+            being: row.kind.being(),
+            name: row.name.clone().into(),
+            avatar: row.avatar,
+        };
+        card.worn(self.portraits.as_ref(), cx)
     }
 
     fn read(&mut self, cx: &mut Context<Self>) {

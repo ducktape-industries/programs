@@ -7,13 +7,20 @@ use view::{Div, FontWeight, Stateful};
 
 use super::{Draw, key, scope};
 use crate::Chat;
-use crate::widget::{Badge, fill, tone};
+use crate::widget::{Badge, fill, named, tone};
+
+// Words a row carries, beside the face of the account they name.
+#[derive(Clone)]
+struct Chip {
+    said: String,
+    account: Option<u64>,
+}
 
 // A row's parts as the file's templates fill them; an empty one is left out.
 struct Parts<'a> {
     title: String,
     lead: Option<String>,
-    chip: Option<String>,
+    chip: Option<Chip>,
     trail: Option<String>,
     badge: Option<&'a Badge>,
 }
@@ -27,7 +34,7 @@ impl Parts<'_> {
         let parts = [
             self.lead.clone(),
             Some(self.title.clone()),
-            self.chip.clone(),
+            self.chip.as_ref().map(|chip| chip.said.clone()),
         ];
         let parts = parts.into_iter().chain([self.trail.clone(), badge]);
         parts.flatten().collect::<Vec<_>>().join(", ")
@@ -152,7 +159,13 @@ impl Draw<'_> {
         Parts {
             title: self.item(row),
             lead: filled(&self.shape.lead),
-            chip: filled(&self.shape.chip),
+            chip: filled(&self.shape.chip).map(|said| {
+                let template = self.shape.chip.as_deref().unwrap_or_default();
+                Chip {
+                    said,
+                    account: named(template, row, self.chat.my_account()),
+                }
+            }),
             trail: filled(&self.shape.trail),
             badge: self.shape.badge_of(row, &scope),
         }
@@ -223,12 +236,13 @@ impl Draw<'_> {
                     .children(mark)
                     .children(lead)
                     .child(title)
-                    .children(parts.chip.clone().map(|chip| self.chip(chip)))
+                    .children(parts.chip.clone().map(|chip| self.chip(chip, cx)))
                     .children(trail)
             }
             true => {
-                let meta = [&parts.lead, &parts.chip, &parts.trail];
-                let meta: Vec<String> = meta.into_iter().flatten().cloned().collect();
+                let chip = parts.chip.as_ref().map(|chip| chip.said.clone());
+                let meta = [parts.lead.clone(), chip, parts.trail.clone()];
+                let meta: Vec<String> = meta.into_iter().flatten().collect();
                 let meta = (!meta.is_empty()).then(|| {
                     div()
                         .truncate()
@@ -254,8 +268,11 @@ impl Draw<'_> {
         self.pressable(element, parts.label(), row, cx)
     }
 
-    // An account as a small initial and its name.
-    fn chip(&self, name: String) -> Div {
+    fn chip(&self, chip: Chip, cx: &mut Context<Chat>) -> Div {
+        let face = chip.account.map(|account| {
+            let wearer = self.chat.faces.of(account, cx);
+            design::face(wearer, self.ladder.avatar_inline, self.theme)
+        });
         div()
             .flex_none()
             .flex()
@@ -263,8 +280,8 @@ impl Draw<'_> {
             .gap(design::space::XXS)
             .text_type(self.ladder.caption)
             .text_color(self.theme.muted)
-            .child(design::avatar(&name, self.ladder.avatar_inline, self.theme))
-            .child(name)
+            .children(face)
+            .child(chip.said)
     }
 
     // A row that opens where the file says pressing goes; any other stays words.

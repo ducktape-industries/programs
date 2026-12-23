@@ -399,6 +399,15 @@ pub fn every_event() -> Vec<Event> {
                 track: TrackState::Up { subscribers: 2 },
                 audio: TrackState::Waiting,
                 speaker_problem: "No speaker found.".into(),
+                taken: Some(view_wire::Taken {
+                    file: methods::Picked {
+                        name: "recording.ogg".into(),
+                        size: 4_096,
+                        file: 2,
+                    },
+                    ms: 1_020,
+                }),
+                at_ms: 2_000,
             },
         },
         Event::Media {
@@ -410,6 +419,11 @@ pub fn every_event() -> Vec<Event> {
                 },
                 ..MediaState::default()
             },
+        },
+        Event::Level {
+            handler: 26,
+            level: 0.5,
+            at_ms: 1_200,
         },
         Event::FileDrop {
             handler: 21,
@@ -560,6 +574,7 @@ pub fn event_variant(event: &Event) -> &'static str {
         Event::FrameStopped { .. } => "FrameStopped",
         Event::PressCancel { .. } => "PressCancel",
         Event::Locale { .. } => "Locale",
+        Event::Level { .. } => "Level",
         Event::Unknown { .. } => unreachable!("an event this build cannot read never crosses"),
     }
 }

@@ -14,6 +14,7 @@ mod node;
 mod parts;
 mod peer;
 mod processing;
+mod pulse;
 
 pub(crate) fn render(view: &mut Nodes, touch: bool, cx: &mut Context<Nodes>) -> impl IntoElement {
     let theme = *cx.global::<Theme>();

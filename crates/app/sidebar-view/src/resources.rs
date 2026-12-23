@@ -304,11 +304,13 @@ pub(crate) fn line(
         )
         .child(
             design::sidebar_caption(words.clone(), theme)
+                .text_type(ladder.caption)
                 .flex_1()
                 .min_w_0(),
         )
         .child(
             design::sidebar_caption(TRY_AGAIN, theme)
+                .text_type(ladder.caption)
                 .flex_none()
                 .text_color(theme.sidebar_foreground),
         ),
@@ -316,13 +318,15 @@ pub(crate) fn line(
             design::sidebar_row(id.clone(), active, ladder, theme),
             depth,
         )
-        .child(design::sidebar_caption(words.clone(), theme)),
+        .child(design::sidebar_caption(words.clone(), theme).text_type(ladder.caption)),
         Line::Reading(_) => indented(
             design::sidebar_row(id.clone(), active, ladder, theme),
             depth,
         )
         .child(design::spinner_after(
-            design::sidebar_caption(crate::LOADING, theme).id("sidebar-reading"),
+            design::sidebar_caption(crate::LOADING, theme)
+                .text_type(ladder.caption)
+                .id("sidebar-reading"),
             crate::LOADING,
             theme,
         )),
@@ -344,6 +348,7 @@ pub(crate) fn line(
         Line::Reading(_) | Line::More { .. } => crate::LOADING.to_owned(),
     };
     let (hovered, drawn, menu) = (raise.clone(), raise.clone(), raise.clone());
+    let hovers = !ladder.touch;
     let placed = sensor(format!("bounds-{id}"), div().size_full())
         .absolute()
         .inset_0()
@@ -359,7 +364,7 @@ pub(crate) fn line(
         .aria_label(name)
         .aria_selected(wears.front)
         .on_hover(move |over: &bool, window: &mut Window, app: &mut App| {
-            if *over {
+            if *over & hovers {
                 hovered(&Raised::Hovered(at), window, app)
             }
         })
@@ -395,7 +400,7 @@ pub(crate) fn more(
         .relative()
         .aria_label(crate::LOADING)
         .aria_selected(false)
-        .child(design::sidebar_caption(crate::LOADING, theme))
+        .child(design::sidebar_caption(crate::LOADING, theme).text_type(ladder.caption))
         .child(page_above);
     design::item(row, view::Role::ListBoxOption, false)
 }
@@ -432,8 +437,16 @@ fn folder(
         true => row.aria_description("Only you can read what is here"),
         false => row,
     };
+    let named = design::sidebar_folder_name(name.to_owned(), ladder.touch, theme);
+    let row = match ladder.touch {
+        true => {
+            let glyph = design::icon("folder", ladder.icon_row);
+            row.child(design::sidebar_lead(glyph, true, theme))
+                .child(named.text_type(ladder.body))
+        }
+        false => row.child(named),
+    };
     row.aria_expanded(unfolded)
-        .child(design::sidebar_folder_name(name.to_owned(), false, theme))
         .children(kept.then(|| kept_mark(&id, ladder, theme)))
         .child(design::sidebar_fold(
             format!("{id}-fold"),
@@ -495,6 +508,7 @@ pub(crate) fn face<E: ParentElement>(
     let strong = wears.front | wears.unread;
     let place = place.map(|name| {
         design::sidebar_title(format!("{name} /"), false, theme)
+            .text_type(ladder.body)
             .id(SharedString::from(format!("place-{key}")))
             .text_color(theme.faint)
             .flex_none()
@@ -528,7 +542,9 @@ pub(crate) fn titled<E: ParentElement>(
         }
         None => into,
     };
-    let named = design::sidebar_title(title.to_owned(), strong, theme).min_w_0();
+    let named = design::sidebar_title(title.to_owned(), strong, theme)
+        .text_type(ladder.body)
+        .min_w_0();
     let Some(place) = place else {
         return into.child(named.flex_1());
     };

@@ -305,6 +305,8 @@ pub enum Node {
     /// claimed ([`KeyClaim::engine_owned`]). Enter in a one-line field is
     /// `on_submit`, as [`Event::Message`]. `conceal` is markup the host hides
     /// outside the caret's span ([`TextConceal`]), carried over its own edits.
+    /// `drawn_tokens` names token ids by [`TextToken::id`], and the child at the same place is
+    /// drawn wherever a token of that id stands in the text, in place of its words.
     Field {
         id: ElementIdWire,
         multiline: bool,
@@ -329,6 +331,10 @@ pub enum Node {
         conceal: Box<[TextConceal]>,
         #[serde(default)]
         language: Option<String>,
+        #[serde(default)]
+        drawn_tokens: Box<[String]>,
+        #[serde(default)]
+        children: Vec<Node>,
     },
     /// Nothing: what an empty view renders as, and what stands in for a
     /// subtree the host cut.
@@ -450,10 +456,12 @@ pub enum Node {
     },
     /// A microphone's level, drawn by the host as a meter in the node's
     /// box: a bar from the left in the style's text colour over its
-    /// background. The level never crosses: it moves faster than a view
-    /// should draw. Only a view whose manifest declares the `microphone`
-    /// capability may send one; a host refuses the frame of any other
-    /// ([`Frame::undeclared`]).
+    /// background. The level moves faster than a view should draw, so it
+    /// crosses only during a take, ten times a second at most, to
+    /// `on_level` ([`crate::Event::Level`]). Only a view whose manifest
+    /// declares the `microphone` capability may send one, and `recording`
+    /// beside it for a piece that takes or hears a level; a host refuses
+    /// the frame of any other ([`Frame::undeclared`]).
     ///
     /// The microphone opens as a [`Node::Camera`]'s camera does, by
     /// `device` (an input `microphone.devices` listed), and is released
@@ -468,7 +476,8 @@ pub enum Node {
     /// headphones on, and the host stops it when the sound falls to one
     /// ([`crate::MediaState::monitor_stopped`]). `commands`
     /// apply in order, once, when `revision` moves (a [`Node::List`]'s
-    /// pattern): [`crate::MicCommand::Record`] records, then plays back.
+    /// pattern): [`crate::MicCommand::Record`] records, then plays back,
+    /// and [`crate::MicCommand::Take`] records for the view to keep.
     /// `on_state` hears the microphone and the recording as
     /// [`Event::Media`].
     ///
@@ -493,6 +502,8 @@ pub enum Node {
         on_state: Option<u32>,
         publish: Option<crate::methods::LiveTrack>,
         muted: bool,
+        #[serde(default)]
+        on_level: Option<u32>,
     },
     /// A person's track from the view's room, played by the host: a
     /// picture drawn in the node's box ([`RemoteMedia::Video`]), or a
@@ -569,6 +580,13 @@ pub enum Node {
         #[serde(default)]
         body: bool,
     },
+    /// A sound file the host fetches and plays on the app's speaker while placed, held still where it is while `paused`. It draws nothing and takes no room. Another `file` is another sound, from its start. `on_state` hears it as [`Event::Media`]: `Starting` until it sounds or stands held, `Live` while it plays or is held, `Gone` once it has played to its end, `Failed` with why; [`crate::MediaState::at_ms`] says where it is.
+    Sound {
+        id: ElementIdWire,
+        file: crate::VideoFile,
+        paused: bool,
+        on_state: Option<u32>,
+    },
     // A node this build cannot read, in a frame a later build wrote: its
     // kind, or a value in it, is a variant this build does not know
     // (`codec.rs`, "Appends"). A host draws nothing for it and logs `what`;
@@ -606,6 +624,7 @@ impl NodeKind {
             Self::Screen => 16,
             Self::Video => 32,
             Self::Embed => 46,
+            Self::Sound => crate::SOUND_LEVEL,
             _ => 0,
         }
     }
