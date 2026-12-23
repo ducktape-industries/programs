@@ -9,13 +9,15 @@
 # of the line every change staged without it. Release bytes are built once where they ship: a deploy's
 # `make wasm-program` and each pack. Each job that builds runs cargo through the rust toolchain's
 # target-used and ends with its sweep, so each job's cache line keeps only the units its build used.
+# Every change behind a landing waits for its slowest job, so these ask for a slot labelled `merge`,
+# which only the network's fastest machines carry (docs/development.md).
 name = "gates"
 
 [on]
 
 [[jobs]]
 id = "harness"
-runs-on = ["check"]
+runs-on = ["merge"]
 image = "rust-1.96.1"
 steps = ["""
 target-used cargo test --locked --no-fail-fast -p harness
@@ -24,7 +26,7 @@ target-used sweep
 
 [[jobs]]
 id = "wasm"
-runs-on = ["check"]
+runs-on = ["merge"]
 image = "rust-1.96.1"
 steps = ["""
 git config --global --add safe.directory '*'
@@ -35,7 +37,7 @@ target-used sweep
 
 [[jobs]]
 id = "guide"
-runs-on = ["check"]
+runs-on = ["merge"]
 image = "rust-1.96.1"
 steps = ["""
 git config --global --add safe.directory '*'

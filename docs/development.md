@@ -187,8 +187,11 @@ rots unrun:
 
 A new check goes in one of them, and its `runs-on` is `["check"]`: all it leaves is pass or fail, so every
 build computer takes it, one with faulty memory included. A job whose output ships or is committed asks for
-`["pods"]` instead, and that computer never takes it. A network that hosts this repository rules the label
-`check` on the terms of the compute slots that take its checks (halo `terms`), or they wait in compute's
+`["pods"]` instead, and that computer never takes it. A job the merge line runs for minutes asks for
+`["merge"]` in place of `check`, as `gates` and `interfaces` do: every change behind a landing waits for its
+slowest job, and compute hands a run to the machine holding the fewest, however fast that machine is. A
+network that hosts this repository rules the label `check` on the terms of the compute slots that take its
+checks (halo `terms`), and `merge` on the slots of its fastest machines alone, or they wait in compute's
 queue. The merge line runs a job of its two only while the repository requires
 that job's status (forge's `RequireStatus`, context `gates.toml#<job>`, reported by ci), so whoever merges
 a new one requires it as soon as the merge is on main, and not before: a change staged on a main without the
