@@ -298,7 +298,7 @@ Every listing takes a `PageRequest` (limit, 20 when null, and a cursor).
   comments; null for a removed page or block or any
   other part), `PlaceOf { kind, id }` (where an object pages tells attribution about is
   discussed: a page and a version at the page's own conversation, a block `<page>.<block>` at the
-  page's `[block:<id>]` part, so an agent a block's mention woke shows as working beside that
+  page's `[block:<id>]` part, so an agent a block's mention woke shows as working under that
   block; null for a removed or missing page or block), `Held { limit }` (the next rows of the hand stream) and
   `Holds { message_id }` (whether a note by that message id has not been handed yet).
 - `Editing { page, list }` (in block order, each block an open run holds with that run's
@@ -360,6 +360,6 @@ The pages view (`crates/app/pages-view`) and its sidebar notifier keep each plac
 number and title (`Titles`), an answer an edit to a page's blocks leaves as it was, to the byte, so
 nothing is sent or drawn for an edit of another page. Of the open
 page the view keeps its editors (`Editing`), its comment counts (conversations `Parts`) and who
-works beside each block (harness `MarksInParts`). Each stands on the node, which answers again as
+works for each block (harness `MarksInParts`). Each stands on the node, which answers again as
 a block moves the answer, wherever the answering program keeps it: the view names no table. A
 block's commenters are read again whole when that block's comments move.

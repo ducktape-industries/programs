@@ -32,9 +32,10 @@ pub(crate) fn measured<T: PartialEq + Clone + 'static>(
         Side::None => None,
         _ => Some(beside(view)),
     };
+    let drawn = view.rem / design::ROOT as f32;
     cx.measure(move |size| {
         let side = side.map_or(0., |side| side.width(size.width));
-        of(f32::from(size.width) - side)
+        of((f32::from(size.width) - side) / drawn)
     })
 }
 

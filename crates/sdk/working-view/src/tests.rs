@@ -106,6 +106,63 @@ fn a_mark_says_whose_it_is_and_what_it_does() {
 }
 
 #[test]
+fn a_mark_wider_than_its_row_wraps_its_words_instead_of_running_past_it() {
+    let running = turn(
+        9,
+        "reading every program this network runs and what each is for",
+    );
+    let shown = Shown::of(
+        &work(4, Some(7), ActivityState::Tools),
+        Some(&running),
+        "tech".into(),
+    );
+    let (node, styles, _) = view::testing::lower(|_: &mut Context<()>| {
+        under(
+            "row",
+            [mark("mark", &shown, &Theme::light(), &design::TOUCH)],
+        )
+    });
+    let mut whole = div().max_w_full().min_w_0().flex_wrap();
+    let whole = whole.style().clone();
+    let look = |node: &view::wire::Node| styles[node.style().expect("a styled node")].clone();
+    assert_eq!(look(&node).flex_wrap, whole.flex_wrap);
+    let mark = &node.children()[0];
+    assert_eq!(look(mark).max_size.width, whole.max_size.width);
+    assert_eq!(look(mark).flex_shrink, None, "it shrinks to its row");
+    assert_eq!(look(mark).text.white_space, None);
+    let said = &mark.children()[1];
+    assert_eq!(look(said).min_size.width, whole.min_size.width);
+    let words = shown.doing.words();
+    let mut holders = Vec::new();
+    assert!(
+        around(mark, &words, &mut holders),
+        "the mark says {words:?}"
+    );
+    for holder in holders {
+        let Some(style) = holder.style().map(|id| &styles[id]) else {
+            continue;
+        };
+        let at = holder.key().unwrap_or("a box with no name");
+        assert_eq!(style.size.height, None, "{at} cuts a second line");
+        assert_eq!(style.max_size.height, None, "{at} cuts a second line");
+        assert_eq!(style.text.white_space, None, "{at} keeps one line");
+    }
+}
+
+fn around<'a>(
+    node: &'a view::wire::Node,
+    words: &str,
+    holders: &mut Vec<&'a view::wire::Node>,
+) -> bool {
+    let holds = (node.text() == Some(words))
+        | (node.children().iter()).any(|child| around(child, words, holders));
+    if holds {
+        holders.push(node);
+    }
+    holds
+}
+
+#[test]
 fn a_work_link_names_the_conversation_by_its_number() {
     let link = work_link("garage#0a1b2c3d", 21, 5280).unwrap();
     let parsed = ducklink::Link::parse(&link).unwrap();

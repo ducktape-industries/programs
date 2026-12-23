@@ -197,7 +197,7 @@ impl Shown {
 }
 
 /// The mark's face: the agent's name and what it does, on the agent tint. The caller gives it its
-/// role and what pressing it does.
+/// role and what pressing it does. Words longer than the row it stands in go on to its next line.
 pub fn mark(
     id: impl Into<ElementId>,
     shown: &Shown,
@@ -206,6 +206,7 @@ pub fn mark(
 ) -> Stateful<Div> {
     let said = div()
         .id(SharedString::from(format!("{}-said", shown.key)))
+        .min_w_0()
         .child(shown.doing.words());
     let said = match shown.doing.under_way() {
         true => design::breathing(said, theme.agent, theme),
@@ -215,7 +216,7 @@ pub fn mark(
         .id(id)
         .motion(design::appears())
         .flex()
-        .flex_none()
+        .max_w_full()
         .items_center()
         .gap(design::space::XXS)
         .px(design::space::SM)
@@ -224,11 +225,10 @@ pub fn mark(
         .bg(theme.agent_soft)
         .text_color(theme.agent)
         .text_type(ladder.caption)
-        .whitespace_nowrap()
         .cursor_pointer()
         .aria_live(view::accesskit::Live::Polite)
         .aria_label(shown.said())
-        .child(format!("{} ·", shown.name))
+        .child(div().flex_none().child(format!("{} ·", shown.name)))
         .child(said)
 }
 

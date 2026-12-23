@@ -117,17 +117,24 @@ fn drawn_line(view: &Pages, line: Line, marks: &Marks, cx: Cx, k: &Kit) -> AnyEl
             Some(row) => kept_table_line(view, row, at, marks, cx, k),
             None => div().into_any_element(),
         },
-        Line::End => end(cx),
+        Line::End => under_the_words(view, k).child(end(cx)).into_any_element(),
     }
+}
+
+fn words_w(view: &Pages, k: &Kit) -> view::Rems {
+    view::Rems(rem(column_w(view) as f64).0 - 2. * paper_inset(&k.ladder).0)
 }
 
 fn placed(view: &Pages, line: Line, first: bool, drawn: AnyElement, k: &Kit) -> AnyElement {
     let joined = matches!(line, Line::Table(_, at) if at > 0);
-    let column = div()
-        .w_full()
-        .min_w_0()
-        .max_w(rem(column_w(view) as f64))
-        .px(paper_inset(&k.ladder))
+    let column_w = rem(column_w(view) as f64);
+    let inset = paper_inset(&k.ladder);
+    let column = div().id("pages-column").min_w_0().pl(inset);
+    let column = match view.lane_shown {
+        true => column.flex_1().flex_basis(column_w),
+        false => column.w_full().max_w(column_w).pr(inset),
+    };
+    let column = column
         .when(first, |column| column.pt(space::XL))
         .when(!first & !joined, |column| column.pt(space::XS))
         .when(line == Line::End, |column| column.pb(space::XL))
@@ -138,7 +145,9 @@ fn placed(view: &Pages, line: Line, first: bool, drawn: AnyElement, k: &Kit) -> 
         .flex()
         .child(div().id("pages-margin-left").flex_1())
         .child(column)
-        .child(div().id("pages-margin-right").flex_1())
+        .when(!view.lane_shown, |row| {
+            row.child(div().id("pages-margin-right").flex_1())
+        })
         .into_any_element()
 }
 
@@ -267,14 +276,11 @@ fn block(view: &Pages, row: &Row, depth: usize, marks: &Marks, cx: Cx, k: &Kit) 
         line = line.child(lead);
     }
     line = line.child(kept_words(view, row, cx, k));
-    match view.lane_shown {
-        true => line = line.children(lane(view, id, marks, cx, k)),
-        false => {
-            let drawn = section.and_then(|section| section_marks(view, id, section, k));
-            line = line
-                .children(drawn)
-                .children(comments(view, id, count, cx, k));
-        }
+    if !view.lane_shown {
+        let drawn = section.and_then(|section| section_marks(view, id, section, k));
+        line = line
+            .children(drawn)
+            .children(comments(view, id, count, cx, k));
     }
     if view.history.changed.contains_key(&id) {
         line = line.child(
@@ -331,25 +337,30 @@ fn block(view: &Pages, row: &Row, depth: usize, marks: &Marks, cx: Cx, k: &Kit) 
         .then(|| super::discussion::bubble(view, id, cx, k))
         .flatten();
     let working = working_marks(id, marks, k);
-    let under = (!view.lane_shown & !working.is_empty()).then(|| {
-        div()
-            .id(ElementId::Name(format!("pages-row-{id}-working").into()))
-            .pl(rem(24. * indent as f64))
-            .flex()
-            .flex_wrap()
-            .gap(space::XS)
-            .children(working)
+    let under = (!working.is_empty()).then(|| {
+        let key = ElementId::Name(format!("pages-row-{id}-working").into());
+        working_view::under(key, working).pl(rem(24. * indent as f64))
     });
-    let line = band(view, format!("pages-row-{id}-band"), line);
-    let stacked = (open & !row.children.is_empty()) | card.is_some() | under.is_some();
+    let lane = (view.lane_shown)
+        .then(|| lane(view, id, marks, cx, k))
+        .flatten();
+    let line = band(view, format!("pages-row-{id}-band"), line, lane, k);
+    let below = (card.is_some() | under.is_some()).then(|| {
+        under_the_words(view, k)
+            .flex()
+            .flex_col()
+            .gap(space::XS)
+            .children(under)
+            .children(card)
+    });
+    let stacked = (open & !row.children.is_empty()) | below.is_some();
     match stacked {
         true => div()
             .flex()
             .flex_col()
             .gap(space::XS)
             .child(line)
-            .children(under)
-            .children(card)
+            .children(below)
             .children(
                 (row.children.iter())
                     .filter(|_| open)
@@ -524,8 +535,9 @@ fn section_marks(view: &Pages, head: u64, section: &Section, k: &Kit) -> Option<
     Some(
         div()
             .id(ElementId::Name(format!("pages-section-{head}").into()))
-            .flex_none()
+            .max_w_full()
             .flex()
+            .flex_wrap()
             .items_center()
             .gap(space::XXS)
             .children(faces)
@@ -559,7 +571,7 @@ impl Render for Tip {
     }
 }
 
-fn faces(view: &Pages, id: u64, byline: &Byline, k: &Kit) -> Stateful<Div> {
+fn faces(view: &Pages, id: u64, byline: &Byline, k: &Kit) -> Vec<Stateful<Div>> {
     let theme = k.theme;
     let author = name_of(view, byline.author);
     let changer = byline.changer.map(|by| (by, name_of(view, by)));
@@ -588,7 +600,11 @@ fn faces(view: &Pages, id: u64, byline: &Byline, k: &Kit) -> Stateful<Div> {
         .aria_label(said.clone())
         .child(design::avatar(&author, k.ladder.avatar, &theme))
         .children(ring);
-    let commenters = byline.commenters.iter().enumerate().map(|(at, by)| {
+    let mut faces = vec![tipped(written, said, theme)];
+    if byline.commenters.is_empty() {
+        return faces;
+    }
+    let commenters = byline.commenters.iter().map(|by| {
         let name = name_of(view, *by);
         let said: SharedString = words::commented(&name).into();
         let face = div()
@@ -596,20 +612,24 @@ fn faces(view: &Pages, id: u64, byline: &Byline, k: &Kit) -> Stateful<Div> {
                 format!("pages-row-{id}-commented-by-{by}").into(),
             ))
             .flex_none()
-            .when(at > 0, |face| face.ml(-space::SM))
+            .ml(-space::SM)
             .role(Role::Image)
             .aria_label(said.clone())
             .child(design::avatar(&name, k.ladder.avatar, &theme));
         tipped(face, said, theme)
     });
-    div()
-        .id(ElementId::Name(format!("pages-row-{id}-faces").into()))
-        .flex_none()
-        .flex()
-        .items_center()
-        .gap(space::XS)
-        .child(tipped(written, said, theme))
-        .child(div().flex().items_center().children(commenters))
+    faces.push(
+        div()
+            .id(ElementId::Name(format!("pages-row-{id}-commenters").into()))
+            .max_w_full()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap_y(space::XXS)
+            .pl(space::SM)
+            .children(commenters),
+    );
+    faces
 }
 
 fn working_marks(id: u64, marks: &Marks, k: &Kit) -> Vec<Stateful<Div>> {
@@ -623,17 +643,15 @@ fn working_marks(id: u64, marks: &Marks, k: &Kit) -> Vec<Stateful<Div>> {
         .collect()
 }
 
-fn lane(view: &Pages, id: u64, marks: &Marks, cx: Cx, k: &Kit) -> Option<AnyElement> {
+fn lane(view: &Pages, id: u64, marks: &Marks, cx: Cx, k: &Kit) -> Option<Stateful<Div>> {
     let theme = k.theme;
     let count = marks.comments.get(&id).copied().unwrap_or_default();
     let section = marks.sections.get(&id);
     let byline = marks.bylines.get(&id);
-    let working = working_marks(id, marks, k);
     let live = live_editor(view, id, section);
     let section = section.and_then(|section| section_marks(view, id, section, k));
     let quiet = (count == 0) & !offers_comment(view, id, k);
-    let empty = byline.is_none() & live.is_none() & quiet & section.is_none();
-    if empty & working.is_empty() {
+    if byline.is_none() & live.is_none() & quiet & section.is_none() {
         return None;
     }
     let byline = byline.map(|byline| faces(view, id, byline, k));
@@ -650,19 +668,17 @@ fn lane(view: &Pages, id: u64, marks: &Marks, cx: Cx, k: &Kit) -> Option<AnyElem
     Some(
         div()
             .id(ElementId::Name(format!("pages-row-{id}-lane").into()))
-            .absolute()
-            .top_0()
-            .left_full()
+            .flex_1()
+            .min_w_0()
             .ml(px(GUTTER))
             .flex()
+            .flex_wrap()
             .items_center()
             .gap(space::XS)
-            .children(byline)
+            .children(byline.into_iter().flatten())
             .children(live)
             .children(bubble)
-            .children(section)
-            .children(working)
-            .into_any_element(),
+            .children(section),
     )
 }
 
@@ -674,17 +690,30 @@ fn offers_comment(view: &Pages, id: u64, k: &Kit) -> bool {
     !k.ladder.touch | held_under_a_finger(view, id, k)
 }
 
-fn band(view: &Pages, key: String, line: Stateful<Div>) -> Stateful<Div> {
-    let lane_room = GUTTER + LANE_ROOM;
+fn band(
+    view: &Pages,
+    key: String,
+    line: Stateful<Div>,
+    lane: Option<Stateful<Div>>,
+    k: &Kit,
+) -> Stateful<Div> {
+    let line = match view.lane_shown {
+        true => line.flex_none().w(words_w(view, k)),
+        false => line.flex_1().min_w_0(),
+    };
     div()
         .id(ElementId::Name(key.into()))
         .group(BAND)
         .flex()
-        .child(line.flex_1().min_w_0())
-        .when(view.lane_shown, |band| {
-            band.mr(px(-lane_room))
-                .child(div().flex_none().w(px(lane_room)))
-        })
+        .items_start()
+        .child(line)
+        .children(lane)
+}
+
+fn under_the_words(view: &Pages, k: &Kit) -> Div {
+    div()
+        .w_full()
+        .when(view.lane_shown, |under| under.max_w(words_w(view, k)))
 }
 
 fn shown_when_pointed_at(control: Stateful<Div>) -> Stateful<Div> {
@@ -1251,6 +1280,7 @@ struct LineLook {
     selected: bool,
     count: usize,
     lane: bool,
+    wide: bool,
     offers: bool,
     revealed: Option<u64>,
 }
@@ -1278,6 +1308,7 @@ fn kept_table_line(
         selected: view.selected.contains(&id),
         count,
         lane: view.lane_shown,
+        wide: view.wide,
         offers: offers_comment(view, id, k),
         revealed: reveal_on(view, row, line),
     };
@@ -1344,7 +1375,7 @@ fn table_line_row(
         .child(div().flex_1().min_w_0().child(drawn))
         .children(room)
         .children(reveal);
-    band(view, format!("pages-row-{id}-{line}-band"), at).into_any_element()
+    band(view, format!("pages-row-{id}-{line}-band"), at, None, k).into_any_element()
 }
 
 fn comment_room(view: &Pages, id: u64, count: usize, k: &Kit) -> Option<Div> {
@@ -2111,6 +2142,32 @@ mod row_tests {
     }
 
     #[test]
+    fn every_line_of_a_table_takes_the_pages_width_as_it_turns_wide_and_back() {
+        let mut cx = TestAppContext::new();
+        let host = cx.host();
+        host.never::<view::methods::Query<pages::Pages>>();
+        host.never::<view::methods::Query<identity::Identity>>();
+        host.never::<view::methods::Query<chat::Chat>>();
+        let pages = cx.open::<Pages>();
+        cx.simulate_resize(1800., 1000.);
+        for (wide, column) in [(false, 720.), (true, 960.), (false, 720.)] {
+            cx.update(&pages, |view, _, cx| {
+                view.me = Some(15);
+                if view.doc.is_none() {
+                    view.doc = Some(Doc::of(page(), Sync::of(1, 0, table()), 100));
+                }
+                view.wide = wide;
+                cx.notify();
+            });
+            cx.run_until_parked();
+            let words = Some(words_in(column).into());
+            for line in ["pages-row-5", "pages-row-6", "pages-row-6-1"] {
+                assert_eq!(cx.style(line).size.width, words, "{line} wide {wide}");
+            }
+        }
+    }
+
+    #[test]
     fn an_arrow_on_a_focused_column_edge_keeps_one_step_at_once() {
         let mut cx = TestAppContext::new();
         let host = cx.host();
@@ -2811,6 +2868,11 @@ mod row_tests {
         discussed_on(width, false, set)
     }
 
+    fn words_in(column: f64) -> view::Rems {
+        let paper = crate::ui::blocks::rem(column).0;
+        view::Rems(paper - 2. * view::design::space::XL.0)
+    }
+
     fn discussed_on(width: f32, touch: bool, set: impl FnOnce(&mut Pages)) -> TestAppContext {
         let mut cx = TestAppContext::new();
         let host = cx.host();
@@ -2940,12 +3002,8 @@ mod row_tests {
             );
             let band = format!("pages-row-{id}-band");
             assert_eq!(cx.interactivity(&band).group.as_deref(), Some(super::BAND));
-            let room = px(-(super::GUTTER + super::LANE_ROOM));
-            assert_eq!(
-                cx.style(&band).margin.right,
-                Some(room.into()),
-                "over the lane"
-            );
+            let lane = format!("pages-row-{id}-lane");
+            assert!(holds(&cx, &band, &lane), "over the lane");
         }
         cx.simulate_click("pages-row-5-comment");
         cx.run_until_parked();
@@ -3135,20 +3193,112 @@ mod row_tests {
         format!("pages-row-{block}-working-{}", working_view::mark_key(work))
     }
 
+    fn holds(cx: &TestAppContext, outer: &str, inner: &str) -> bool {
+        fn within(node: &Node, key: &str) -> bool {
+            (node.key() == Some(key)) | node.children().iter().any(|child| within(child, key))
+        }
+        within(cx.node(outer), inner)
+    }
+
     #[test]
-    fn an_agent_a_blocks_mention_woke_stands_beside_that_block_and_under_it_on_a_phone() {
+    fn an_agent_a_blocks_mention_woke_stands_under_that_block_on_every_width() {
         let mark = mark_on(5, &at_work(5, 17));
-        let cx = discussed(2000., working);
-        assert!(cx.find("pages-row-5-lane").is_some());
-        assert!(cx.find(&mark).is_some(), "in block 5's lane");
-        assert!(cx.find("pages-row-5-working").is_none(), "nothing under it");
-        assert!(cx.has_text("thinking"), "{:?}", cx.texts());
-        let cx = discussed_on(390., true, working);
-        assert!(cx.find("pages-row-5-lane").is_none());
-        assert!(cx.find("pages-row-5-working").is_some(), "under block 5");
-        assert!(cx.find(&mark).is_some());
+        for (width, touch) in [(2000., false), (864., false), (863., false), (390., true)] {
+            let cx = discussed_on(width, touch, working);
+            assert!(holds(&cx, "pages-row-5-working", &mark), "{width}");
+            assert!(cx.has_text("thinking"), "{:?}", cx.texts());
+            let laned = width >= 864.;
+            assert_eq!(cx.find("pages-row-5-lane").is_some(), laned, "{width}");
+        }
         let cx = discussed(2000., |_| {});
         assert!(cx.find(&mark).is_none(), "no one works");
+        assert!(cx.find("pages-row-5-working").is_none());
+    }
+
+    #[test]
+    fn what_stands_by_a_block_goes_on_to_a_next_line_and_never_past_the_panes_edge() {
+        let mut row = div().flex_wrap().max_w_full().flex_1().min_w_0();
+        let row = row.style().clone();
+        let words = Some(words_in(720.).into());
+        for (width, laned) in [(864., true), (2000., true), (863., false), (600., false)] {
+            let cx = discussed(width, |view| {
+                view.roster = agent_named();
+                let held = harness::Mark {
+                    state: harness::ActivityState::Held,
+                    ..at_work(5, 17)
+                };
+                view.working = view::Reread::from(Loadable::Ready(vec![held, at_work(5, 18)]));
+                *view.editing =
+                    Loadable::Ready((28..38).map(|by| pages::Editor { block: 5, by }).collect());
+                view.talk.commenters = [(
+                    5,
+                    crate::discussion::Commenters {
+                        asked: 2,
+                        by: (18..28).collect(),
+                    },
+                )]
+                .into();
+                *view.talk.parts = Loadable::Ready(vec![heard(5, 2)]);
+            });
+            assert!(cx.has_text("received, waiting its turn"), "{width}");
+            let under = cx.style("pages-row-5-working");
+            assert_eq!(under.flex_wrap, row.flex_wrap, "{width}");
+            for agent in [17, 18] {
+                let mark = mark_on(5, &at_work(5, agent));
+                assert!(holds(&cx, "pages-row-5-working", &mark), "{width}");
+                let mark = cx.style(&mark);
+                assert_eq!(mark.max_size.width, row.max_size.width, "{width}");
+                assert_eq!(mark.text.white_space, None, "its words wrap: {width}");
+            }
+            let editors = format!("pages-section-{}", pages::TITLE);
+            let wraps = |many: &str| {
+                let many = cx.style(many);
+                assert_eq!(many.flex_wrap, row.flex_wrap, "{width}");
+                assert_eq!(many.max_size.width, row.max_size.width, "{width}");
+                assert_eq!(many.flex_shrink, None, "{width}");
+            };
+            wraps(&editors);
+            assert_eq!(cx.find("pages-row-5-lane").is_some(), laned, "{width}");
+            if !laned {
+                continue;
+            }
+            wraps("pages-row-5-commenters");
+            let overlap = view::design::space::SM;
+            let commenters = cx.style("pages-row-5-commenters");
+            assert_eq!(commenters.padding.left, Some(overlap.into()));
+            for by in 18..28 {
+                let face = cx.style(&format!("pages-row-5-commented-by-{by}"));
+                assert_eq!(
+                    face.margin.left,
+                    Some((-overlap).into()),
+                    "first on a line or not"
+                );
+            }
+            for held in ["pages-row-5-commented-by-19", "pages-row-5-comments"] {
+                assert!(holds(&cx, "pages-row-5-lane", held), "{held} at {width}");
+            }
+            let lane = cx.style("pages-row-5-lane");
+            assert_eq!(lane.position, None, "in the row's flow: {width}");
+            assert_eq!(lane.flex_wrap, row.flex_wrap, "{width}");
+            assert_eq!(
+                (lane.flex_grow, lane.min_size.width),
+                (row.flex_grow, row.min_size.width),
+                "the lane is the room right of the words: {width}"
+            );
+            assert_eq!(cx.style("pages-row-5").size.width, words, "{width}");
+        }
+    }
+
+    #[test]
+    fn what_stands_by_a_block_shows_only_where_the_pane_has_its_room_at_the_size_it_is_drawn() {
+        let mut cx = discussed(864., |_| {});
+        assert!(cx.find("pages-row-5-lane").is_some());
+        cx.simulate_rem_size(16.);
+        assert!(cx.find("pages-row-5-lane").is_none(), "drawn larger");
+        cx.simulate_resize(1063., 1000.);
+        assert!(cx.find("pages-row-5-lane").is_none());
+        cx.simulate_resize(1064., 1000.);
+        assert!(cx.find("pages-row-5-lane").is_some());
     }
 
     #[test]
@@ -3271,9 +3421,17 @@ mod row_tests {
                 );
             }
             let left = cx.style("pages-margin-left").flex_grow;
-            let right = cx.style("pages-margin-right");
+            let laned = width >= 864.;
+            let right = match laned {
+                true => cx.style("pages-column"),
+                false => cx.style("pages-margin-right"),
+            };
             assert_eq!(left, right.flex_grow, "{width} {on}");
-            assert_eq!(right.min_size.width, None, "{width} {on}");
+            assert_eq!(
+                cx.find("pages-margin-right").is_none(),
+                laned,
+                "{width} {on}"
+            );
         }
     }
 }

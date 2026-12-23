@@ -514,6 +514,7 @@ fn accessory(
 fn cell(control_id: &str, enabled: bool, control: impl IntoElement) -> AnyElement {
     div()
         .id(format!("{control_id}-cell"))
+        .max_w_full()
         .role(view::Role::GridCell)
         .when(!enabled, |cell| cell.aria_disabled(true))
         .child(control)

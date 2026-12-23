@@ -23,11 +23,14 @@ What an agent is doing in a conversation, and beside which message: what every c
   `Marks` holds one row for each conversation and place: a conversation working in one place
   while it holds a message said in another has two marks. A view names each mark's element by it
   and finds a row again by it, never by the conversation alone.
-- `Shown` and `mark`: the mark's key, words and face on the agent tint. The view gives the mark its
+- `Shown` and `mark`: the mark's key, words and face on the agent tint. The words are as long as a
+  tool says them, so a mark wider than its row goes on to its own next line instead of past the
+  row's end. The view gives the mark its
   role, and pressing it opens the agent's conversation at `work_link`, harness's link naming the
   conversation by its number, which the agents view opens.
-- `under`: the row a message's marks stand in, under its text, on every pane width, so a mark
-  takes no width from the text and covers none of it.
+- `under`: the row the marks of a message, or of a page's block, stand in, under its text, on every
+  pane width, so a mark takes no width from the text, covers none of it and never moves as its
+  words change. Marks that do not fit one line go on to the next.
 - `Stood`, `Hold`, `Line` and `line` (`src/stands.rs`): how the thing a duck:// link names stands, for
   a view that draws the link. `Stood::of` composes it from its program's own `Standing`
   (`store::standings`), the open conversations bound there (harness's `StandingAt`) and their turns: over

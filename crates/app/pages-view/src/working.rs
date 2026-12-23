@@ -1,4 +1,4 @@
-//! Who works beside each block (harness MarksInParts), each agent's mark beside its block saying
+//! Who works for each block (harness MarksInParts), each agent's mark under its block saying
 //! what its turn is doing (WorkingTurns).
 use std::collections::BTreeMap;
 
@@ -91,7 +91,7 @@ mod tests {
     }
 
     #[test]
-    fn a_work_stands_beside_the_block_its_part_names_and_nowhere_else() {
+    fn a_work_stands_at_the_block_its_part_names_and_nowhere_else() {
         let block = pages::discussed::block_address(1, 5);
         assert_eq!(
             at(Place::Part {

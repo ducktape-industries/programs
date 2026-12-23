@@ -197,6 +197,8 @@ pub struct Pages {
     #[serde(skip)]
     pub(crate) pending_focus: Option<u64>,
     #[serde(skip)]
+    pub(crate) rem: f32,
+    #[serde(skip)]
     pub(crate) lane_shown: bool,
     #[serde(skip)]
     pub(crate) touch: bool,
@@ -275,6 +277,7 @@ impl Default for Pages {
             link_under: None,
             pending: Vec::new(),
             pending_focus: None,
+            rem: design::ROOT as f32,
             lane_shown: false,
             touch: false,
             showing: None,
@@ -336,6 +339,7 @@ impl View for Pages {
 impl Render for Pages {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.find_fresh();
+        self.rem = window.rem_size().into();
         self.lane_shown = ui::blocks::lane_fits(self, cx);
         self.touch = window.touch();
         self.settle_since();

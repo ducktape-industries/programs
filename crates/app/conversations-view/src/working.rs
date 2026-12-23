@@ -180,6 +180,7 @@ pub(crate) fn draw_end(
     )
     .child(
         div()
+            .w_full()
             .flex()
             .flex_wrap()
             .justify_end()
