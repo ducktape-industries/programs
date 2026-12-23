@@ -3,7 +3,7 @@ use abi::role::halo::http::{Head, Method};
 pub fn json_head(method: Method, target: String) -> Head {
     let headers = match method {
         Method::Post => vec![("content-type".into(), "application/json".into())],
-        Method::Get | Method::Delete | Method::Put | Method::Patch => Vec::new(),
+        _ => Vec::new(),
     };
     Head {
         method,
