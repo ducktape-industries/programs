@@ -131,6 +131,9 @@ impl App {
     pub fn host(&self) -> Host {
         self.inner.host.clone()
     }
+    pub fn haptic(&self, haptic: crate::methods::Haptic) {
+        self.host().notify::<crate::methods::HostHaptic>(haptic);
+    }
     // What the view keeps on this device (`store`): `cx.store().get(key)`.
     pub fn store(&self) -> crate::store::Store {
         crate::store::Store(self.host())

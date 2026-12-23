@@ -45,10 +45,15 @@ impl Conversation {
             let opens_panes = hosted.has(<view::methods::LinkPane as view::methods::Method>::KIND);
             let names_items =
                 hosted.has(<view::methods::WatchItemAsks as view::methods::Method>::KIND);
+            let is_felt = hosted.has(<view::methods::HostFelt as view::methods::Method>::KIND);
             let _ = this.update(cx, |chat, cx| {
                 chat.opens_panes = opens_panes;
                 if names_items {
                     chat.follow_item_asks(cx);
+                }
+                chat.hears_pulls(is_felt);
+                if is_felt {
+                    chat.follow_murmurs(cx);
                 }
                 cx.notify();
             });

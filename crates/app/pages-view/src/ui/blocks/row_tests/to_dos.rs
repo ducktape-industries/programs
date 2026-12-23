@@ -129,6 +129,8 @@ fn a_press_on_a_todos_box_strikes_it_and_sinks_it_and_another_takes_both_back() 
     cx.simulate_click("pages-check-5");
     cx.run_until_parked();
     assert_eq!(order(&cx), stood, "the app has not told how high it is");
+    let felt = [view::methods::Haptic::Done];
+    assert_eq!(cx.host().requests::<view::methods::HostHaptic>(), felt);
     assert_eq!(struck(&cx), [5]);
     drawn(&mut cx);
     let sunk = lines([6, 7, 5]);

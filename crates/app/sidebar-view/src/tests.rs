@@ -8,8 +8,8 @@ use abi::BlobId;
 use abi::open::Open;
 use programs::Programs;
 use view::methods::{
-    BlobManifest, CarriedView, Manifested, SlotRail, SlotRow, SlotShowingFrom, WatchSlotRail,
-    WatchSlotShowingFrom,
+    BlobManifest, CarriedView, Haptic, HostHaptic, Manifested, SlotRail, SlotRow, SlotShowingFrom,
+    WatchSlotRail, WatchSlotShowingFrom,
 };
 use view::prelude::Query as Asked;
 use view::testing::TestAppContext;
@@ -859,9 +859,15 @@ fn an_open_row_dragged_onto_another_of_its_section_takes_its_place() {
         x: view::px(100.),
         y: view::px(15. + 30. * row as f32),
     };
+    let felt = |cx: &TestAppContext| cx.host().requests::<HostHaptic>();
     cx.simulate_mouse_down(&format!("row-{}", keys[0]), press(at(0)));
-    cx.simulate_mouse_move(&format!("row-{}", keys[2]), moved(at(2)));
+    cx.simulate_mouse_move(&format!("row-{}", keys[0]), moved(at(0)));
+    assert!(felt(&cx).is_empty(), "it is over its own place");
+    for _ in 0..2 {
+        cx.simulate_mouse_move(&format!("row-{}", keys[2]), moved(at(2)));
+    }
     cx.run_until_parked();
+    assert_eq!(felt(&cx), [Haptic::Tick]);
     let onto = keys[2].clone();
     let lands = view.read(move |sidebar| sidebar.landing(&onto));
     assert_eq!(lands, Some(true), "from above, it lands below");
@@ -3107,6 +3113,40 @@ fn a_held_line_or_folder_lands_before_after_or_inside_where_it_is_let_go() {
             },
         ]
     );
+}
+
+#[test]
+fn a_held_line_clicks_once_for_each_place_it_would_land_and_not_where_it_stands() {
+    let mut cx = TestAppContext::new();
+    let tree = Rc::new(Tree::default());
+    for room in ["chat/a", "chat/b", "chat/c"] {
+        tree.put(Parent::Top, filed(room, Parent::Top));
+    }
+    shared(&cx, &tree);
+    let _node = cx.host().stand::<Hierarchy>();
+    cx.host().never::<Asked<Programs>>();
+    cx.open::<Sidebar>();
+    cx.run_until_parked();
+    for (row, room) in ["chat/a", "chat/b", "chat/c"].iter().enumerate() {
+        let sensor = format!("bounds-filed-{room}");
+        cx.simulate_bounds(&sensor, (0., 40. * row as f32), (200., 40.));
+    }
+    let at = |y: f32| view::Point {
+        x: view::px(100.),
+        y: view::px(y),
+    };
+    cx.simulate_mouse_down("filed-chat/a", press(at(20.)));
+    let mut felt_at = |y: f32| {
+        cx.simulate_mouse_move("filed-chat/a", moved(at(y)));
+        cx.run_until_parked();
+        cx.host().requests::<HostHaptic>().len()
+    };
+    assert_eq!(felt_at(45.), 0, "before b is where a stands");
+    assert_eq!(felt_at(75.), 1, "after b");
+    assert_eq!(felt_at(85.), 1, "before c is after b");
+    assert_eq!(felt_at(115.), 2, "after c");
+    assert_eq!(felt_at(85.), 3, "back after b");
+    assert_eq!(felt_at(45.), 3, "back where it stands");
 }
 
 #[test]

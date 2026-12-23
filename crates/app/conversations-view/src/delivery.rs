@@ -174,6 +174,11 @@ impl Waiting {
     }
 
     pub fn reattach(&mut self) {
+        self.cut_off();
+        self.is_failure_told = self.stopped();
+    }
+
+    fn cut_off(&mut self) {
         self.checking = false;
         self.stage = match &self.stage {
             Stage::Direct(_) | Stage::Held => Stage::Recover,
@@ -192,6 +197,15 @@ impl Waiting {
             Stage::Embedded => Stage::Failed(crate::words::CUT_OFF.into()),
             _ => return,
         };
+    }
+
+    fn tells_a_failure(&mut self) -> bool {
+        let is_news = self.here && self.stopped() && !self.is_failure_told;
+        self.is_failure_told = match self.here {
+            true => self.stopped(),
+            false => self.is_failure_told,
+        };
+        is_news
     }
 
     fn refused(error: &Error) -> Stage {
@@ -367,6 +381,7 @@ impl Conversation {
             naming: false,
             here: true,
             is_taken_up: false,
+            is_failure_told: false,
         };
         draft.to_channel = false;
         let row = delivery.projection();
@@ -592,10 +607,15 @@ impl Conversation {
 
     pub(crate) fn project(&mut self, cx: &mut Context<Self>) {
         self.retire_indexed(cx);
+        let mut has_failed = false;
         for draft in self.drafts.values_mut() {
             for post in &mut draft.waiting {
                 post.here = post.belongs(&self.session);
+                has_failed |= post.tells_a_failure();
             }
+        }
+        if has_failed {
+            cx.haptic(Haptic::Failed);
         }
         if let Some(room) = &self.room {
             let rows = self.waiting_rows(&room.id);

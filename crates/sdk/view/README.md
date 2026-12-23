@@ -1209,6 +1209,26 @@ do not slide. A page's to-dos do by being set back within their rows first (`cra
 "What a tick does"). A sensor stands around a sliding row and not in it: it is told the row's new
 place once instead of every frame on the way.
 
+## What is felt
+
+A phone, and a Mac's trackpad under a resting finger, can answer a moment to the hand
+(`view-wire`'s README, `host.haptic`). `cx.haptic(Haptic::..)` says one, named by how it feels and
+never by what it is for; the host plays it, or nothing at all, by the device, its settings and
+whether the view is on screen, so a view sends it wherever it runs and says nothing in words of it.
+
+| What happened | A view writes |
+|---|---|
+| What a person wrote leaves at their press | `Haptic::Tap`, at the press and not at the answer |
+| A mark they put on something | `Haptic::Touch` |
+| What they hold and move passes one step of many | `Haptic::Tick` for each step; for something dragged that is each new place it would land, where before one row and after the row above are one place and where it already stands is none; for the rows a finger scrolls past the view writes nothing: `design::row` and `design::sidebar_row` are detents on touch, and any other node becomes one with `.detent()` |
+| What they hold comes to where letting go does something | `Haptic::Catch`, each time it comes there |
+| Something of theirs is finished, or what they approved went through | `Haptic::Done`, once for a batch |
+| What they sent did not go | `Haptic::Failed`, once for each, and not again as the view opens over it |
+| An answer is being written | `Haptic::Murmur` as each part comes. It is off until a person turns it on, so a view that would read only for this follows `host.felt` first (`crates/app/conversations-view/src/working.rs`) |
+
+A haptic goes with something the screen shows. Nothing a person only watches is felt but the murmur,
+and nothing that happens on a clock.
+
 ## Exporting
 
 The packer (`pack::embed`) lifts a view's manifests out of its module and puts

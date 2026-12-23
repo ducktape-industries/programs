@@ -140,6 +140,8 @@ pub struct Interactivity {
     /// its own controls in the first such row of a screen.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub title_row: Option<TitleRow>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub detent: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

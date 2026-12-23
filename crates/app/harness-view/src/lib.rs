@@ -736,7 +736,13 @@ impl Agents {
         let grew = drafted
             .as_ref()
             .is_some_and(|draft| !draft.pieces.is_empty());
+        let is_written = drafted.as_ref().is_some_and(Drafted::is_written);
         shown.drafted(drafted);
+        let was_followed = std::mem::replace(&mut shown.is_followed, true);
+        let is_written_now = was_followed && is_written;
+        if is_written_now {
+            cx.haptic(Haptic::Murmur);
+        }
         if grew {
             self.follow_draft(cx);
         }

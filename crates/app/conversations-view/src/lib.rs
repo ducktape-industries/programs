@@ -54,6 +54,7 @@ mod snippets;
 mod stamped;
 mod state;
 mod statuses;
+mod swipe;
 mod tagged;
 mod threads_open;
 mod titles;

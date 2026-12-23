@@ -13,9 +13,9 @@ use approvals::{
     Reply, State, Target, Tone,
 };
 use view::methods::{
-    BlobSection, BulkStep, Bulked, Call, ChainFacts, Description, Facts, FactsPage, Field,
-    HostRoute, HostSession, NamedSubmit, OpBulk, ProgramDescribe, Sectioned, Session, Submitted,
-    Value,
+    BlobSection, BulkStep, Bulked, Call, ChainFacts, Description, Facts, FactsPage, Field, Haptic,
+    HostHaptic, HostRoute, HostSession, NamedSubmit, OpBulk, ProgramDescribe, Sectioned, Session,
+    Submitted, Value,
 };
 use view::prelude::Query as Asks;
 use view::testing::TestAppContext;
@@ -456,6 +456,7 @@ fn approve_sends_the_op_and_its_record_as_one() {
     assert!(cx.has_text("Asked by tech"), "{:?}", cx.texts());
     assert!(shows(&cx, "approval-signature"));
     assert!(!shows(&cx, "approval-verb-0"));
+    assert_eq!(cx.host().requests::<HostHaptic>(), [Haptic::Done]);
 }
 
 #[test]
@@ -480,6 +481,7 @@ fn a_refused_op_leaves_the_request_waiting_and_says_why_in_the_programs_own_word
     assert!(cx.has_text("Try again"));
     assert!(!shows(&cx, "approval-badge"));
     assert!(cx.host().requests::<NamedSubmit>().is_empty());
+    assert!(cx.host().requests::<HostHaptic>().is_empty());
     book.relent(3);
     press(&mut cx, "approval-verb-0");
     assert!(shows(&cx, "approval-badge"), "{:?}", cx.texts());

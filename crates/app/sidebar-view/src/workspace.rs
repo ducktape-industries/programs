@@ -669,6 +669,52 @@ impl Sidebar {
         in_the_tree & !next_to_itself & !where_a_folder_never_goes & !a_direct_room
     }
 
+    /// What a level is drawn to hold, in order, and whether that is all of it.
+    fn siblings(&self, level: &Holder, drawn_under: &DrawnUnder) -> Option<(Vec<Child>, bool)> {
+        let rows = self.levels.get(level).and_then(Held::shown)?;
+        let children = (rows.page.items.iter())
+            .filter(|row| drawn_under.get(&as_holder(row)) == Some(level))
+            .map(as_child)
+            .collect();
+        Some((children, rows.page.next.is_none()))
+    }
+
+    /// `landing` said one way for each place: right after what comes before it, or first. Before a
+    /// row and after the row above it are one place.
+    pub(crate) fn settled(&self, held: &Child, landing: &Landing) -> Landing {
+        let Landing::In(level, place) = landing else {
+            return landing.clone();
+        };
+        let Some((mut others, is_all)) = self.siblings(level, &self.drawn_under()) else {
+            return landing.clone();
+        };
+        others.retain(|child| child != held);
+        let place = match place {
+            Place::Before(sibling) => match others.iter().position(|child| child == sibling) {
+                Some(at) => right_after(others[..at].last()),
+                None => place.clone(),
+            },
+            Place::Last if is_all => right_after(others.last()),
+            Place::Last | Place::First | Place::After(_) => place.clone(),
+        };
+        Landing::In(level.clone(), place)
+    }
+
+    /// Where a row stands now, said as [`Self::settled`] says a landing.
+    pub(crate) fn stands(&self, child: &Child) -> Option<Landing> {
+        let drawn_under = self.drawn_under();
+        let level = drawn_under.get(&holder_of(child))?;
+        if let Holder::Ungrouped(_) = level {
+            return Some(Landing::Ungrouped);
+        }
+        let (children, _) = self.siblings(level, &drawn_under)?;
+        let at = children.iter().position(|other| other == child)?;
+        Some(Landing::In(
+            level.clone(),
+            right_after(children[..at].last()),
+        ))
+    }
+
     fn folder_within(&self, inner: u64, outer: u64) -> bool {
         let mut at = Some(inner);
         while let Some(folder) = at {
@@ -750,9 +796,27 @@ pub(crate) fn mark_on(landing: &Landing, line: &Line) -> Option<Mark> {
     }
 }
 
-fn as_holder(row: &Row) -> Holder {
-    match row {
-        Row::Folder(folder) => Holder::Folder(folder.id),
-        Row::Entry(address) => Holder::Entry(address.clone()),
+fn right_after(sibling: Option<&Child>) -> Place {
+    match sibling {
+        Some(sibling) => Place::After(sibling.clone()),
+        None => Place::First,
     }
+}
+
+fn as_child(row: &Row) -> Child {
+    match row {
+        Row::Folder(folder) => Child::Folder(folder.id),
+        Row::Entry(address) => Child::Entry(address.clone()),
+    }
+}
+
+fn holder_of(child: &Child) -> Holder {
+    match child {
+        Child::Folder(folder) => Holder::Folder(*folder),
+        Child::Entry(address) => Holder::Entry(address.clone()),
+    }
+}
+
+fn as_holder(row: &Row) -> Holder {
+    holder_of(&as_child(row))
 }

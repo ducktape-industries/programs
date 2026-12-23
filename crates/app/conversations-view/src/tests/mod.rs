@@ -25,6 +25,7 @@ mod follows;
 mod forming;
 mod frame;
 mod gates;
+mod haptics;
 mod hearing;
 mod held;
 mod kept_drafts;

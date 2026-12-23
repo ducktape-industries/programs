@@ -34,6 +34,14 @@ pub(crate) struct Destination {
     pub(crate) after: Option<PageId>,
 }
 
+impl Destination {
+    /// The top keeps no order, so everywhere in it is one place.
+    fn is_the_same_place_as(self, other: Destination) -> bool {
+        let both_at_the_top = self.parent.is_none() && other.parent.is_none();
+        both_at_the_top || self == other
+    }
+}
+
 pub(crate) fn spot_at(fraction_down_the_row: f32) -> Spot {
     if fraction_down_the_row < 0.25 {
         return Spot::Before;
@@ -180,21 +188,30 @@ impl Pages {
     }
 
     pub(crate) fn drag_row(&mut self, at: Point<Pixels>, drawn: &[PageId], cx: Cx) {
-        let Some(page) = self.drag.as_ref().map(|drag| drag.page) else {
+        let Some(Drag { page, onto: was }) = self.drag.clone() else {
             return;
         };
         let Some((over, spot)) = self.row_at(at, drawn) else {
             return;
         };
-        let lands = self
-            .place_of(page)
-            .and_then(|found| destination(found, page, over, spot))
-            .is_some();
-        let onto = lands.then_some((over, spot));
-        if let Some(drag) = self.drag.as_mut().filter(|drag| drag.onto != onto) {
-            drag.onto = onto;
-            cx.notify();
+        let lands = |(over, spot)| {
+            self.place_of(page)
+                .and_then(|found| destination(found, page, over, spot))
+        };
+        let to = lands((over, spot));
+        let onto = to.map(|_| (over, spot));
+        if was == onto {
+            return;
         }
+        let is_a_new_place = to.is_some_and(|to| {
+            let from = was.and_then(lands);
+            from.is_none_or(|from| !from.is_the_same_place_as(to))
+        });
+        if is_a_new_place {
+            cx.haptic(Haptic::Tick);
+        }
+        self.drag = Some(Drag { page, onto });
+        cx.notify();
     }
 
     pub(crate) fn drop_row(&mut self, cx: Cx) {

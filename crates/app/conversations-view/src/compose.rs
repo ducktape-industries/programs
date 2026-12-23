@@ -239,6 +239,7 @@ impl Conversation {
     }
 
     pub(crate) fn post_now(&mut self, target: Target, send: Send, cx: &mut Context<Self>) {
+        cx.haptic(Haptic::Tap);
         if matches!(target, Target::Post { .. }) {
             let posting = target.clone();
             if self.capture(target, send, cx) {
@@ -292,6 +293,7 @@ impl Conversation {
                     }
 
                     Sent::Refused(said) => {
+                        cx.haptic(Haptic::Failed);
                         draft.note = said;
                         draft.failed(send);
                         draft.unsent_files(&files, message);

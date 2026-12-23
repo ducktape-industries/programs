@@ -71,7 +71,8 @@ Each request is answered in a frame of its own, oldest first, so one refused lea
 standing. The refused one stays in Waiting with its reason, and offers Try again and Decline where
 it was told. A request that no longer waits by its turn is not sent. One send is out at a time in
 the view: while it is, nothing else starts. Before each request stands a ring: empty until its turn,
-going round while it is sent, and closing into a check as it lands.
+going round while it is sent, and closing into a check as it lands. An approval that went through is
+felt (`Haptic::Done`), once however many went together; a refused one and a decline are not.
 
 The app asks the person itself about an identity removal, and one press opens one such question.
 Of several removals the first is asked; the host refuses the others with `needs_gesture`, unsent,

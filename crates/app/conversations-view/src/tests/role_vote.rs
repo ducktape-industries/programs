@@ -69,7 +69,7 @@ fn an_approved_vote_is_told_at_the_change_that_carries_it_and_no_block_before_it
                         .await,
                 )
             },
-            move |_, said, _| *result.borrow_mut() = Some(said.unwrap()),
+            move |_, answered, _| *result.borrow_mut() = answered.ok(),
         )
         .detach();
     });
@@ -85,7 +85,9 @@ fn an_approved_vote_is_told_at_the_change_that_carries_it_and_no_block_before_it
         keys: Vec::new(),
     }));
     cx.run_until_parked();
-    let said = answer.take().unwrap();
+    let approved = answer.take().expect("the vote is answered");
+    assert!(!approved.went_through);
+    let said = approved.said;
     assert!(crate::words::is_outcome(&said));
     assert!(said.contains("Vote passed, change refused"));
     assert!(said.contains("cannot change the room rules"));

@@ -40,12 +40,14 @@ host.cards None () -> Vec<Vec<String>>
 host.create_asks None () -> CreateAsk
 host.created None CreateAnswer -> ()
 host.debug None () -> bool
+host.felt None Haptic -> bool
 host.float None Float -> Placement
 host.frame_answer None FrameAnswering -> ()
 host.frame_ask None FrameAsking -> Vec<u8>
 host.frame_tell None FrameAsking -> ()
 host.framed None () -> Framed
 host.framing None () -> Framing
+host.haptic None Haptic -> ()
 host.id None String -> String
 host.item None ItemIs -> ()
 host.items None () -> ItemAsk
@@ -314,6 +316,14 @@ HaloDoor = Struct { fields: NamedFields([("address", "Option<String>"), ("halo",
 HaloKey = Struct { fields: NamedFields([("lane", "String"), ("peer", "Vec<u8>")]) }
 HaloPage = Struct { fields: NamedFields([("total", "HaloCounts"), ("rows", "Vec<HaloRow>"), ("next", "Option<HaloKey>")]) }
 HaloRow = Struct { fields: NamedFields([("key", "HaloKey"), ("counts", "HaloCounts")]) }
+Haptic = Enum { tag_width: 1, variants: [(0, "Tap", "Haptic__Tap"), (1, "Touch", "Haptic__Touch"), (2, "Tick", "Haptic__Tick"), (3, "Catch", "Haptic__Catch"), (4, "Done", "Haptic__Done"), (5, "Failed", "Haptic__Failed"), (6, "Murmur", "Haptic__Murmur")] }
+Haptic__Catch = Struct { fields: Empty }
+Haptic__Done = Struct { fields: Empty }
+Haptic__Failed = Struct { fields: Empty }
+Haptic__Murmur = Struct { fields: Empty }
+Haptic__Tap = Struct { fields: Empty }
+Haptic__Tick = Struct { fields: Empty }
+Haptic__Touch = Struct { fields: Empty }
 Head = Struct { fields: NamedFields([("height", "u64"), ("time", "u64"), ("id", "[u8; 32]")]) }
 Held = Enum { tag_width: 1, variants: [(0, "Now", "Held__Now"), (1, "Ended", "Held__Ended")] }
 HeldEnd = Struct { fields: NamedFields([("call", "Call"), ("answer", "Result<Submitted, Error>")]) }
@@ -1219,6 +1229,7 @@ Interactivity struct
   on_press_cancel: Option(U32)
   motion: Option(TypeName("Motion"))
   title_row: Option(TypeName("TitleRow"))
+  detent: Bool
 Invalid enum
   0 true: Unit
   1 grammar: Unit

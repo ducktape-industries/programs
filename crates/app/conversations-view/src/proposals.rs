@@ -404,7 +404,12 @@ impl Conversation {
             Ok(approval_reply(&host, vote, sent).await)
         };
         cx.land(result, move |chat, answer, cx| match answer {
-            Ok(said) => chat.post_outcome(place, said, cx),
+            Ok(answer) => {
+                if answer.went_through {
+                    cx.haptic(Haptic::Done);
+                }
+                chat.post_outcome(place, answer.said, cx);
+            }
             Err(refusal) => {
                 chat.set_mine(&place, Mine::Unsent(design::sentence(&refusal)));
                 cx.notify();
@@ -470,22 +475,38 @@ impl Conversation {
     }
 }
 
+/// What an approval came to: the words posted for it, and whether what it approved went through.
+pub(crate) struct Approved {
+    pub said: String,
+    pub went_through: bool,
+}
+
 pub(crate) async fn approval_reply(
     host: &Host,
     vote: Option<(String, Vec<u8>)>,
     sent: Submitted,
-) -> String {
-    match sent {
+) -> Approved {
+    let (went_through, said) = match sent {
         Submitted::Applied { frame, until, .. } => match vote {
             Some((voter, vote)) => {
                 let vote = vote_view::resolve(host, &voter, &vote, frame, until).await;
-                words::approved_vote(&vote.message(), &abi::hex(&frame))
+                let stands = matches!(
+                    vote,
+                    vote_view::RoleVote::Counted { .. } | vote_view::RoleVote::Applied
+                );
+                (
+                    stands,
+                    words::approved_vote(&vote.message(), &abi::hex(&frame)),
+                )
             }
-            None => words::approved_applied(&abi::hex(&frame)),
+            None => (true, words::approved_applied(&abi::hex(&frame))),
         },
-        Submitted::Refused { refusal, .. } => words::approved_refused(&design::sentence(&refusal)),
-        Submitted::InDoubt { frame, .. } => words::approved_in_doubt(&abi::hex(&frame)),
-    }
+        Submitted::Refused { refusal, .. } => {
+            (false, words::approved_refused(&design::sentence(&refusal)))
+        }
+        Submitted::InDoubt { frame, .. } => (false, words::approved_in_doubt(&abi::hex(&frame))),
+    };
+    Approved { said, went_through }
 }
 
 async fn read_op(host: &Host, proposed: Proposed) -> Read {

@@ -396,6 +396,7 @@ impl Conversation {
             // the pointer
             self.hovered = None;
             self.tapped = None;
+            self.lets_go_of_a_pull();
             // a refusal is said where it happened: another room lets it go
             for draft in self.drafts.values_mut() {
                 draft.hush();

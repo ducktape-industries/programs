@@ -327,7 +327,8 @@ while only the device that asked read the answer. A row's section is whether it 
 Desk sits at the top, above the mode picker, the same in every mode: every row, the starred ones
 pinned first, then the rest in the order they came, each group gathered under its muted name
 where its first row comes. A row dragged onto another of its section takes its place and, when
-unstarred, that row's group (none when that row has none). A starred row draws outside its group
+unstarred, that row's group (none when that row has none). Here and in Workspace each new place it
+would land clicks under the hand (`Haptic::Tick`). A starred row draws outside its group
 and goes back into it when unstarred. Its head folds it (kept in the store) and, while an
 unstarred row is there, offers Clear and, while quickchat runs, Tidy. Until its height is set it takes at most half the column's
 height and scrolls inside it past that. The line under it sets that height: pressed and dragged it

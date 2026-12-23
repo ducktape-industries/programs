@@ -560,6 +560,9 @@ impl Pages {
     pub(crate) fn check(&mut self, id: u64, cx: &mut Context<Self>) {
         if let Some(is_done) = self.doc.as_mut().and_then(|doc| doc.check(id)) {
             self.shows_tick(id, is_done);
+            if is_done {
+                cx.haptic(Haptic::Done);
+            }
         }
         self.edited(cx);
         cx.notify();

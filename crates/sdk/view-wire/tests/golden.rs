@@ -1067,6 +1067,14 @@ fn every_method() -> Vec<Sampled> {
         ),
         exchange::<methods::LowerHostCard>(vec!["1961".into()], ()),
         exchange::<methods::WatchHostCards>((), vec![vec!["call".into(), "c1".into()]]),
+        exchange::<HostHaptic>(Haptic::Tap, ()),
+        exchange::<HostHaptic>(Haptic::Touch, ()),
+        exchange::<HostHaptic>(Haptic::Tick, ()),
+        exchange::<HostHaptic>(Haptic::Catch, ()),
+        exchange::<HostHaptic>(Haptic::Done, ()),
+        exchange::<HostHaptic>(Haptic::Failed, ()),
+        exchange::<HostHaptic>(Haptic::Murmur, ()),
+        exchange::<HostFelt>(Haptic::Murmur, true),
         exchange::<methods::FrameGiven>(
             (),
             methods::Framed {

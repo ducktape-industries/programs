@@ -22,6 +22,10 @@ pub struct Conversation {
     #[serde(skip)]
     pub(crate) origins: crate::origins::Origins,
     #[serde(skip)]
+    pub(crate) murmurs: crate::working::Murmurs,
+    #[serde(skip)]
+    pub(crate) swipe: crate::swipe::Swipe,
+    #[serde(skip)]
     pub(crate) previews: crate::previews::Previews,
     #[serde(skip)]
     pub(crate) linked: crate::linked::Linked,

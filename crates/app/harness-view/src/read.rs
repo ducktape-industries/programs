@@ -519,6 +519,8 @@ pub(crate) struct Transcript {
     pub setup: Option<AgentSetup>,
     pub partial: Option<Partial>,
     pub reply: u64,
+    /// Whether the reply forming was read since this opened: what it held then was not written now.
+    pub is_followed: bool,
     pub topic: Option<String>,
     pub tally: Tally,
     pub waits: Option<Vec<Wait>>,
@@ -586,6 +588,7 @@ impl Transcript {
             setup: parts.setup,
             partial: None,
             reply: 0,
+            is_followed: false,
             topic: parts.topic,
             tally: parts.tally,
             waits: None,
@@ -878,6 +881,20 @@ pub(crate) struct Drafted {
     pub reply: u64,
     pub head: Partial,
     pub pieces: Vec<harness_contract::Piece>,
+}
+
+impl Drafted {
+    pub fn is_written(&self) -> bool {
+        let is_the_answer = |piece: &harness_contract::Piece| {
+            let block = usize::try_from(piece.block).ok();
+            let said = block.and_then(|block| self.head.said.get(block));
+            matches!(
+                said,
+                Some(harness_contract::Said::Text(_) | harness_contract::Said::Cited { .. })
+            )
+        };
+        self.pieces.iter().any(is_the_answer)
+    }
 }
 
 pub(crate) async fn partial_since(

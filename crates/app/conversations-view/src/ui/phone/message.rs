@@ -140,8 +140,9 @@ pub(super) fn row(
             cx,
             (theme, ladder),
         ));
+    let row = crate::swipe::shifted(chat, message, pane, row, ladder);
     let row = design::dense(row);
-    match message.pending {
+    let row = match message.pending {
         true => row.into_any_element(),
         false => {
             let chat = cx.weak_entity();
@@ -157,7 +158,8 @@ pub(super) fn row(
                 )
                 .into_any_element()
         }
-    }
+    };
+    crate::swipe::around(chat, message, pane, row, cx, (theme, ladder))
 }
 
 fn marks(

@@ -2622,6 +2622,8 @@ methods! {
     /// device, all of them an item, the first at subscribe. Listed and `unknown_request` as
     /// `host.card`.
     WatchHostCards, "host.cards", (), Vec<Vec<String>>;
+    HostHaptic, "host.haptic", Haptic, ();
+    HostFelt, "host.felt", Haptic, bool;
 }
 
 /// One thing of the asking view's program as `host.card` shows it: its link path, decoded, and how
@@ -2633,6 +2635,39 @@ pub struct CardAsk {
     pub path: Vec<String>,
     pub query: u8,
     pub reply: u8,
+}
+
+/// What the device under the reader's hand does for a moment, named for how it feels
+/// (`host.haptic`).
+#[derive(
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Serialize,
+    Deserialize,
+    BorshSerialize,
+    BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub enum Haptic {
+    /// One light tap: what the reader did has gone out.
+    Tap,
+    /// Lighter than [`Haptic::Tap`]: something small was put on.
+    Touch,
+    /// One click of a dial: a list, a date or a value went one step on.
+    Tick,
+    /// One firm stop: from here, letting go does it.
+    Catch,
+    /// A light tap, then a clear one: it is done.
+    Done,
+    /// Three short taps: it did not go through.
+    Failed,
+    /// Barely there, sent again and again while something is on its way.
+    Murmur,
 }
 
 /// The request of `host.navigate`. A place is bytes only the view that names it reads; the empty place is the view's root, where a view that has named no place stands.

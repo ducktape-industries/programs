@@ -165,6 +165,60 @@ fn a_reply_that_grows_is_asked_for_from_after_the_pieces_held() {
 }
 
 #[test]
+fn an_answers_words_murmur_as_they_come_and_not_those_it_opened_on_or_its_thinking() {
+    use view::methods::{Haptic, HostHaptic};
+    let piece = |block, seq| harness::Piece {
+        block,
+        seq,
+        text: "more".into(),
+        starts: false,
+    };
+    let net = Net {
+        partials: vec![(7, streaming())],
+        pieces: vec![piece(1, 13)],
+        ..Net::default()
+    };
+    let (mut cx, shared) = seated(net, EDDY);
+    let changes = cx.host().stand::<harness::Harness>();
+    let comes = |cx: &mut TestAppContext, block, seq| {
+        let grown = Partial {
+            next_seq: seq + 1,
+            ..streaming()
+        };
+        shared.borrow_mut().partials = vec![(7, grown)];
+        shared.borrow_mut().pieces.push(piece(block, seq));
+        changes.moved();
+        cx.run_until_parked();
+        cx.host().requests::<HostHaptic>()
+    };
+    open_thread(&mut cx);
+    assert!(
+        cx.host().requests::<HostHaptic>().is_empty(),
+        "it was written before"
+    );
+    assert!(comes(&mut cx, 0, 14).is_empty(), "it is thinking");
+    assert_eq!(comes(&mut cx, 1, 15), [Haptic::Murmur]);
+}
+
+#[test]
+fn a_reply_that_begins_while_its_conversation_is_open_murmurs_from_its_first_words() {
+    use view::methods::{Haptic, HostHaptic};
+    let (mut cx, shared) = seated(Net::default(), EDDY);
+    let changes = cx.host().stand::<harness::Harness>();
+    open_thread(&mut cx);
+    shared.borrow_mut().partials = vec![(7, streaming())];
+    shared.borrow_mut().pieces = vec![harness::Piece {
+        block: 1,
+        seq: 13,
+        text: "The slowdown".into(),
+        starts: true,
+    }];
+    changes.moved();
+    cx.run_until_parked();
+    assert_eq!(cx.host().requests::<HostHaptic>(), [Haptic::Murmur]);
+}
+
+#[test]
 fn the_list_asks_each_agent_once_and_a_write_asks_none() {
     let (mut cx, shared) = seated(Net::default(), EDDY);
     let changes = cx.host().stand::<harness::Harness>();

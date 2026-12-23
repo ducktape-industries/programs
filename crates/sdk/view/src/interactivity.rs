@@ -106,6 +106,7 @@ pub(crate) struct Interactions {
     pans: Option<wire::Pans>,
     motion: Option<Box<crate::motion::Motion>>,
     pub(crate) title_row: Option<wire::TitleRow>,
+    detent: bool,
 }
 
 /// Add GPUI's stateless and stateful interactivity declarations to an element.
@@ -807,6 +808,10 @@ pub trait StatefulInteractiveElement: InteractiveElement {
     }
     fn pans(mut self, way: wire::Pans) -> Self {
         self.interactivity().interactions().pans = Some(way);
+        self
+    }
+    fn detent(mut self) -> Self {
+        self.interactivity().interactions().detent = true;
         self
     }
     fn hover_listener_mode(mut self, mode: gpui::HoverListenerMode) -> Self {

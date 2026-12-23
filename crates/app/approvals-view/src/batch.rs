@@ -193,6 +193,9 @@ impl Requests {
     fn all_sent(&mut self, cx: &mut Context<Self>) {
         if let Some(batch) = self.batch.as_mut() {
             batch.out = None;
+            if batch.landed(Verb::Approve) > 0 {
+                cx.haptic(Haptic::Done);
+            }
         }
         cx.notify();
     }

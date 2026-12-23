@@ -121,7 +121,9 @@ the numbers in it and one question for each row drawn:
   numbers, so every row shown is followed.
 - An open conversation asks its own parts (`read::parts`) and the reply forming from after the pieces
   it holds (`PartialSince`). Model's open calls are read once as it moves and never stood: that
-  answer holds every agent's calls and moves at each.
+  answer holds every agent's calls and moves at each. As words of the answer itself come, not its
+  thinking or a tool's input, the view sends `Haptic::Murmur`, which only a reader who turned it on
+  feels; what was written before the conversation was opened sends none.
 - Usage of the hours that are over and of the hour being spent are two questions. A table is the
   first rows of the hours that are over and, for each name `UsageNames` says is used now, one
   `UsageSums` (`usage::ranked`): a name in neither cannot rank above those rows. Only the open tab is

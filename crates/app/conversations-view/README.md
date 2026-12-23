@@ -342,6 +342,11 @@ the whole conversation as one standing question (`working.rs`), and the turns of
 conversations it holds (`TurnsNow`) as another; where a mark stands, what it
 says and how it is drawn is `working-view`'s, shared with chat-view.
 
+A reader who turned the murmur on feels an answer being written here. While `host.felt` says so and
+the view is on screen, each conversation whose mark says writing has a question of its own
+(`PartialSince`, one piece) and `Haptic::Murmur` goes out as that reply grows; for everyone else
+nothing more is read.
+
 ## What someone is up to
 
 The custom status an account sets on its profile (identity's `Statuses`) stands last in the line over
@@ -458,6 +463,19 @@ offered in a sealed place, which takes no files, or in an app that records none
 **A mention in the draft is a pill** with the face of whom it names (`ui/pill.rs`), where the app
 draws a field's tokens (`Hosted::draws_field_tokens`); elsewhere it stays the text it is. The one just
 picked turns into it from the name as it was typed, and one read back with its draft stands.
+
+A press of Send taps (`Haptic::Tap`), or, where a post waits for its voice, its leaving does; a reaction put on touches, and a post or an edit that did not
+go says so to the hand as it says Not sent (`Haptic::Failed`), once: a post that had already failed
+when the view opened says nothing.
+
+## Pulling a message aside
+
+On a phone a finger pulls a message to the left to answer it (`src/swipe.rs`). The row goes with the
+finger as far as a control is wide, where it catches (`Haptic::Catch`) and its mark takes the accent;
+let go there, its thread opens with the keyboard in the reply, and let go short of it the host slides
+the row back. It is Reply in thread and is offered where that is. The host gives the row the drag
+only when it goes left and no scroller inside, a code block, has room that way (`pans`), so a
+scroll up or down never reaches the view; an app older than that is offered no pull.
 
 ## Gates
 

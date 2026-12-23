@@ -167,6 +167,7 @@ impl Interactions {
             page: self.page,
             pans: self.pans,
             title_row: self.title_row,
+            detent: self.detent,
             motion: self
                 .motion
                 .map(|motion| Box::new(motion.into_wire(lowering))),

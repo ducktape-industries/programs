@@ -67,6 +67,8 @@ mod rim;
 mod ring;
 mod rolling;
 mod rolls;
+#[cfg(test)]
+mod row_tests;
 mod side_pane;
 mod steps;
 mod stirring;
@@ -1037,6 +1039,7 @@ pub fn lead(child: impl IntoElement) -> Div {
 pub fn row(id: impl Into<ElementId>, ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
     div()
         .id(id)
+        .when(ladder.touch, Stateful::detent)
         .motion(changes())
         .w_full()
         .min_h(ladder.row)
@@ -1109,6 +1112,7 @@ pub fn sidebar_row(
     let hovered = theme.sidebar_raised;
     div()
         .id(id)
+        .when(ladder.touch, Stateful::detent)
         .flex()
         .w_full()
         .items_center()

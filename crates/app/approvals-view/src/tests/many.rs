@@ -3,7 +3,8 @@
 use approvals::{Answered, Approval, Target};
 use view::host::Error;
 use view::methods::{
-    BulkStep, Bulked, Changes, HostSession, NamedSubmit, OpBulk, Submitted, refusal,
+    BulkStep, Bulked, Changes, Haptic, HostHaptic, HostSession, NamedSubmit, OpBulk, Submitted,
+    refusal,
 };
 use view::testing::TestAppContext;
 use view::wire::Node;
@@ -117,6 +118,11 @@ fn one_press_approves_every_alike_request_each_on_its_own_oldest_first() {
     ];
     assert_eq!(sent, expected);
     assert!(cx.has_text("3 approved"), "{:?}", cx.texts());
+    assert_eq!(
+        cx.host().requests::<HostHaptic>(),
+        [Haptic::Done],
+        "once for them all"
+    );
     assert!(!shows(&cx, "approval-alike-3"));
     assert!(shows(&cx, "approval-waiting-5"));
     press(&mut cx, "approval-done");
@@ -184,6 +190,7 @@ fn decline_records_each_and_sends_no_op_of_theirs() {
     press(&mut cx, "approval-alike-3");
     press(&mut cx, "approval-decline-all");
     assert!(cx.host().requests::<OpBulk>().is_empty());
+    assert!(cx.host().requests::<HostHaptic>().is_empty());
     let sent = cx.host().requests::<NamedSubmit>();
     let declined = [3, 4, 6].map(|n| super::here(approvals::Op::Decline { n }).op);
     let bodies: Vec<Vec<u8>> = sent.into_iter().map(|call| call.body).collect();

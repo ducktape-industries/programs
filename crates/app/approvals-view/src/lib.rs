@@ -431,21 +431,26 @@ impl Requests {
             return;
         };
         let held = self.stopped.remove(&n);
+        let approves = action.label == approvals_contract::APPROVE;
         let host = cx.host();
         let acting = cx.land(
             async move { Ok(send::act(&host, &action, held.as_ref()).await) },
-            move |view, sent, cx| view.acted(n, sent, cx),
+            move |view, sent, cx| view.acted(n, approves, sent, cx),
         );
         self.acting = Some((n, at, acting));
         cx.notify();
     }
 
-    fn acted(&mut self, n: u64, sent: Result<Sent, Error>, cx: &mut Context<Self>) {
+    fn acted(&mut self, n: u64, approves: bool, sent: Result<Sent, Error>, cx: &mut Context<Self>) {
         self.acting = None;
         let stop = match sent {
             Ok(sent) => sent.err(),
             Err(refused) => Some(Stop::refused(&refused)),
         };
+        let is_approved = approves && stop.is_none();
+        if is_approved {
+            cx.haptic(Haptic::Done);
+        }
         self.stopped.extend(stop.map(|stop| (n, stop)));
         cx.notify();
     }

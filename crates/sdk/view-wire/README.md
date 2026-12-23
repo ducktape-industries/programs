@@ -291,6 +291,23 @@ wheel drags with a finger's sideways pan, `Left` or `Right`. A swipe of the
 host's own that begins over the node the other way is the host's: on a phone,
 a rightward swipe over a row that drags left is Back. Absent, the node takes a
 sideways pan either way, and no swipe of the host's begins over it.
+From level 97 a node that says its one way takes part in a scroll as a
+scroller does: a gesture belongs to one of them, the innermost with room the
+way it goes, and the node's `on_scroll_wheel` hears only the gestures that are
+its own, cut to their sideways part. So it hears nothing of a scroll up or down
+over it, nor of a drag a block inside it scrolls by. A host below 97, and any
+host for a node that names no way, sends it every scroll over it.
+
+`Interactivity.detent` (wire level 97) says a node is one step of what a finger
+scrolls: a row of a list, the line a new day opens with. On a device with a
+haptic engine the host clicks once (`Haptic::Tick`) as such a node comes to
+stand across the top edge of what shows it, either way, while a finger or the
+glide it left scrolls what the node stands in, and at no other time: not for a
+scroll the view or the host made, for a drag that is another node's, for rows
+that arrive, or for a screen first drawn. The mark counts on
+a node with an id, which is what the host knows it by from one frame to the
+next. The view hears nothing of it and need not know which rows are drawn. A
+host below 97, and one whose reader scrolls with a pointer, skips the mark.
 
 `KeyDown.inside` and `Interactivity.consumes_own_keys` (wire level 49) say
 where the keyboard is. A key goes up the focus path, the focused node first:
@@ -427,6 +444,19 @@ while the app is closed, so a card is the same whatever program it is of and a v
 none that is up. The person puts one up, by a press, and nothing else does. A device without such cards
 and a host before level 97 list none of the three in `host.methods` and answer them `unknown_request`;
 a view looks there first, and where they are missing asks for none and offers no card.
+
+At wire level 97 a view can have the device under the reader's hand answer a moment: `host.haptic`
+names how it feels (`Haptic`), and the host plays the nearest thing its device has. The view that
+knows the moment sends it, once, whatever the device: a program names no platform and asks for no
+setting. The host plays it only for a view on screen in the app in front, and only while the
+reader's own switch is on; `Murmur`, which repeats while something is on its way, has a switch of
+its own that starts off. A Mac's trackpad is felt only while a finger rests on it, so a Mac plays
+`Tick` and `Catch` alone, the two that come while something is held and moved. Everywhere else and
+for everything unplayed the answer is the same `()`, so a view never says in words that something
+was felt. A view that would read or do something only to know when to send one follows `host.felt`
+first: whether the reader would feel that haptic here (this device can play it and its switch is
+on), an item per change. Nothing else is worth asking it for. Before level 97 a host answers
+`unknown_request` to both.
 
 ## Scenarios
 

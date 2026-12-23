@@ -27,6 +27,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use abi::BlobId;
 use borsh::{BorshDeserialize, BorshSerialize};
 use files_sealed::settings::Shared;
+use hierarchy_contract::Child;
 use notifications_contract::{Notice, PageRequest, PageResponse};
 use serde::{Deserialize, Serialize};
 use view::design;
@@ -399,6 +400,16 @@ pub(crate) enum Holding {
     Row(String),
     Resource(String),
     Folder(u64),
+}
+
+impl Holding {
+    fn child(&self) -> Option<Child> {
+        match self {
+            Holding::Row(_) => None,
+            Holding::Resource(address) => Some(Child::Entry(address.clone())),
+            Holding::Folder(folder) => Some(Child::Folder(*folder)),
+        }
+    }
 }
 
 /// Where a held row would land if let go now: onto another row of its section, or in the
@@ -1796,10 +1807,29 @@ impl Sidebar {
                 landing.map(Onto::Land)
             }
         };
-        if let Some(drag) = self.drag.as_mut().filter(|drag| drag.onto != onto) {
-            drag.onto = onto;
-            cx.notify();
+        if drag.onto == onto {
+            return;
         }
+        if self.is_a_new_place(drag, onto.as_ref()) {
+            cx.haptic(Haptic::Tick);
+        }
+        let held = drag.held.clone();
+        self.drag = Some(Drag { held, onto });
+        cx.notify();
+    }
+
+    /// Whether `onto` puts what is held somewhere it neither stands nor would have landed already.
+    fn is_a_new_place(&self, drag: &Drag, onto: Option<&Onto>) -> bool {
+        let settled = |onto: &Onto| match (drag.held.child(), onto) {
+            (Some(child), Onto::Land(landing)) => Onto::Land(self.settled(&child, landing)),
+            _ => onto.clone(),
+        };
+        let stands = match &drag.held {
+            Holding::Row(key) => Some(Onto::Row(key.clone())),
+            held => (held.child()).and_then(|child| self.stands(&child).map(Onto::Land)),
+        };
+        let to = onto.map(settled);
+        to.is_some() && to != stands && to != drag.onto.as_ref().map(settled)
     }
 
     fn fraction_down(&self, key: &str, at: Point<Pixels>) -> Option<f32> {

@@ -1,8 +1,9 @@
 //! Where agents are working in the open conversation: harness's Marks, one standing question for
 //! the whole conversation, each mark beside the message it answers or at the end of its pane,
-//! saying what its turn is doing.
+//! saying what its turn is doing, and felt as it writes by a reader who asked to feel it.
 use crate::{Conversation, Pane};
-use harness_contract::{Mark, PageRequest, PageResponse};
+use harness_contract::{ActivityState, Mark, PageRequest, PageResponse, PartialDelta};
+use std::collections::{BTreeMap, BTreeSet};
 use view::design::Ladder;
 use view::prelude::*;
 use working_view::{Doing, Shown, Spot};
@@ -12,6 +13,18 @@ use working_view::{Doing, Shown, Spot};
 pub(crate) struct Work {
     marks: Vec<Mark>,
     more: bool,
+}
+
+/// The answers being written here, each followed only while its reader feels it grow.
+#[derive(Default)]
+pub(crate) struct Murmurs {
+    is_felt: bool,
+    written: BTreeMap<u64, Written>,
+}
+
+struct Written {
+    to: Option<(u64, u64)>,
+    _heard: view::Standing,
 }
 
 impl From<PageResponse<Mark>> for Work {
@@ -72,6 +85,63 @@ impl Conversation {
             working,
             cx,
         );
+    }
+
+    pub(crate) fn follow_murmurs(&mut self, cx: &mut Context<Self>) {
+        cx.follow::<HostFelt>(Haptic::Murmur, |chat, felt, cx| {
+            chat.murmurs.is_felt = felt.unwrap_or(false);
+            chat.follow_writing(cx);
+        })
+        .detach();
+    }
+
+    pub(crate) fn follow_writing(&mut self, cx: &mut Context<Self>) {
+        let writing: BTreeSet<u64> = match self.murmurs.is_felt && self.reads.visible {
+            true => (works(self).iter())
+                .filter(|work| work.state == ActivityState::Answering)
+                .map(|work| work.conversation)
+                .collect(),
+            false => BTreeSet::new(),
+        };
+        let written = &mut self.murmurs.written;
+        written.retain(|conversation, _| writing.contains(conversation));
+        for conversation in writing {
+            self.murmurs.written.entry(conversation).or_insert_with(|| {
+                let asked = harness_contract::ask::PartialSince {
+                    thread: conversation,
+                    after: None,
+                    page: PageRequest::first(1),
+                };
+                let heard = cx.watch(asked, move |chat, partial, cx| {
+                    chat.answer_grew(conversation, partial, cx);
+                });
+                Written {
+                    to: None,
+                    _heard: heard,
+                }
+            });
+        }
+    }
+
+    fn answer_grew(
+        &mut self,
+        conversation: u64,
+        partial: Result<Option<PartialDelta>, Error>,
+        cx: &mut Context<Self>,
+    ) {
+        let partial = match partial {
+            Ok(partial) => partial,
+            Err(refusal) => return cx.log_refused("an answer being written", &refusal),
+        };
+        let Some(written) = self.murmurs.written.get_mut(&conversation) else {
+            return;
+        };
+        let to = partial.map(|partial| (partial.reply, partial.head.next_seq));
+        let grew = written.to.is_some() && to > written.to;
+        written.to = to;
+        if grew {
+            cx.haptic(Haptic::Murmur);
+        }
     }
 
     pub(crate) fn open_work(&mut self, agent: u64, conversation: u64, cx: &mut Context<Self>) {

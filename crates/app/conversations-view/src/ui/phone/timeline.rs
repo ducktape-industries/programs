@@ -353,6 +353,7 @@ fn separator(
     };
     div()
         .id(id)
+        .when(!danger, view::Stateful::detent)
         .flex()
         .items_center()
         .gap(design::space::LG)
