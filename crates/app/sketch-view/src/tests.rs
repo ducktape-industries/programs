@@ -160,7 +160,10 @@ fn open(inline: bool, cancel: bool) -> (TestAppContext, Entity<Sketches>) {
             } else {
                 view::wire::PRESS_CANCEL_LEVEL - 1
             },
-            kinds: vec![],
+            kinds: match cancel {
+                true => vec![<HostNavigate as view::methods::Method>::KIND.to_owned()],
+                false => vec![],
+            },
         })
     });
     cx.host().handle::<Asked<sketch::Sketch>>(|query| {

@@ -401,6 +401,10 @@ impl Secrets {
                 ladder,
                 theme,
             )
+            .role(Role::Button)
+            .aria_label(listed.name.clone())
+            .focusable()
+            .cursor_pointer()
             .when(selected, |row| row.bg(theme.sidebar_raised))
             .on_click(pick)
             .child(design::row_title(listed.name.clone(), ladder, theme))
