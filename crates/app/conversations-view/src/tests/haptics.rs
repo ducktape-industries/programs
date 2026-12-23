@@ -121,6 +121,10 @@ fn a_message_let_go_short_of_it_or_taken_from_the_finger_goes_back_unanswered() 
 #[test]
 fn a_message_taken_down_under_the_finger_stands_in_its_place() {
     let talk = Talk::new();
+    talk.replies.borrow_mut().push(MsgRow {
+        thread: Some(2),
+        ..row(4, 8, "a reply keeps it drawn")
+    });
     let rows = talk.rows.clone();
     let (mut cx, view) = on_a_phone_of(talk, |_| {});
     drag(&mut cx, TouchPhase::Started, -60.);
@@ -172,7 +176,8 @@ fn an_answer_being_written_murmurs_as_it_grows_for_a_reader_who_feels_it() {
                     }],
                     next: None,
                 })),
-                harness::Query::WorkingTurns { .. } => Ok(harness::Reply::WorkingTurns(Vec::new())),
+                harness::Query::TurnsNow { .. } => Ok(harness::Reply::TurnsNow(Vec::new())),
+                harness::Query::Drafts { .. } => Ok(harness::Reply::Drafts(Vec::new())),
                 harness::Query::PostDetails { .. } => Ok(harness::Reply::PostDetails(empty())),
                 harness::Query::PartialSince { thread, .. } => {
                     assert_eq!(thread, 42);
