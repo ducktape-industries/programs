@@ -6,6 +6,8 @@ license.workspace = true
 
 [dependencies]
 forge-contract = { path = "contract" }
+# the role a required status that names forge itself stands for
+ci-contract = { path = "../ci/contract" }
 programs-contract = { path = "../../system/programs/contract" }
 identity-contract = { path = "../../system/identity/contract" }
 ownership-contract = { path = "../../system/ownership/contract" }
@@ -18,13 +20,12 @@ files-contract = { path = "../files/contract" }
 serde = { workspace = true }
 text-reads = { path = "../../lib/text-reads" }
 gitcore = { workspace = true }
-# its CI: workflow files, the compute runs it asks for, the block after it queues a check, and
-# where a red check is told; conversations is also each change's own conversation
-toml = { workspace = true }
-compute = { package = "halo-extension-compute-contract", path = "../../halo-extension-compute/contract" }
+# a long op's next page, booked for the block after
 scheduler-contract = { path = "../../system/scheduler/contract" }
-chat-contract = { path = "../chat/contract" }
+# each change's own conversation
 conversations-contract = { path = "../conversations/contract" }
+# whom a repository admits, where a program fills the access role
+access-contract = { path = "../../system/access/contract" }
 # the notifications role's interface: the reviewers a change still asks are reported there
 notifications-contract = { path = "../attribution/contract" }
 ducklink = { workspace = true }
@@ -39,7 +40,6 @@ halo-queue = { path = "../../lib/halo-queue" }
 ownership = { path = "../../system/ownership" }
 programs = { path = "../../system/programs" }
 files = { path = "../files" }
-chat = { path = "../chat" }
 conversations = { path = "../conversations" }
 # `conformance::labels`: link_previews read as a view reads it
 conformance = { path = "../../sdk/conformance" }

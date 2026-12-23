@@ -22,6 +22,7 @@ pub use told::{Accepted, Alive, Ended, KeptAt, Logged, Note, Put, Refused, Reque
 
 pub const PROGRAM: &str = "ducktape-industries/compute";
 pub const AT_ONCE: u32 = 8;
+pub const TAKES_CHECKS: [u8; 1] = [21];
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Offer {
@@ -172,6 +173,8 @@ pub enum Op {
     Hear = 19,
     #[tool_op(description = "A node, with its own key, says that a cancelled run it was handed is stopped or never started there: the row that asks the node to stop it goes. assigned is the block the run was handed to it at.", example = crate::examples::stopped)]
     Stopped { id: u64, assigned: u64 } = 20,
+    #[tool_op(description = "A CI program asks compute to run one of its checks, by its own contract for a runner: compute runs the check it is offered as one run of that program's, claims it naming the run's duck:// address, says how it ended with its log and outputs, and answers the call when the run ends; it cancels the run of a check withdrawn. Any other caller asks Run.", example = crate::examples::check)]
+    Check(ci_contract::runner::Asked) = 21,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]

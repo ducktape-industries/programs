@@ -1,6 +1,5 @@
 //! forge's wire: the ops, queries and replies a view and a git client speak, the tables a view
 //! follows, the forge_* tools' arguments, and how a git object is named among the network's blobs.
-mod ci_contract;
 mod contract;
 mod conversation;
 mod examples;
@@ -12,7 +11,6 @@ pub mod tables;
 mod told;
 pub mod tool;
 
-pub use ci_contract::*;
 pub use contract::*;
 pub use conversation::{NOTICE, change_conversation, change_id, change_named};
 pub use links::{CheckLink, change_link, change_path, check_link, line_range, names_a_commit};
@@ -97,14 +95,14 @@ fn op_variants_only_append() {
             "MergeAsk",
             "MergeLeave",
             "MergeStage",
-            "Trigger",
-            "Rerun",
-            "Claim",
-            "Report",
-            "Outputs",
-            "Ask",
-            "Heard",
-            "AdoptRequired",
+            "-",
+            "-",
+            "-",
+            "-",
+            "-",
+            "-",
+            "-",
+            "-",
             "Discuss",
             "Unwatch",
             "Retarget",
@@ -115,6 +113,7 @@ fn op_variants_only_append() {
             "Transferred",
             "SetFileLimit",
             "Unstage",
+            "LetChecksGo",
         ]
     );
 }

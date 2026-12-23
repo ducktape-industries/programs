@@ -3,7 +3,7 @@
 # network's node (tests found their own local network), what no workspace test reaches (the fuzz corpora
 # and the vendored openmls), and every artifact built twice to the same bytes, with the fast profile,
 # whose paths and builds are the release's. None is a merge-line status. A started run goes on to its end
-# whatever lands after it (forge's default, so no `on.supersede` here): it says whether its own commit is
+# whatever lands after it (ci's default, so no `on.supersede` here): it says whether its own commit is
 # sound, and replacing it would leave main untested for as long as merges come faster than it ends.
 name = "tests"
 

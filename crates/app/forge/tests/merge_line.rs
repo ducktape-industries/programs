@@ -1,4 +1,5 @@
 mod common;
+use common::sandbox::{CHECKS, CHECKS_ACCOUNT};
 use common::story::*;
 use common::*;
 use forge::{CheckState, MergeLeft, MergeWaiting, OpReply, Principal, StagedMerge, Watched};
@@ -548,4 +549,171 @@ fn a_superseded_required_status_takes_the_change_out_and_never_lands() {
     );
     assert_eq!(main_head(&rig), Some(story.root.clone()));
     assert!(merged(&rig).is_empty());
+}
+
+fn with_checks() -> (Rig, Story) {
+    let mut rig = Rig::start_on(MemorySandbox::with_checks(), bounds(), HashKind::Sha1);
+    let story = Story::pushed(&mut rig);
+    rig.execute(&story.open("Teach")).unwrap();
+    (rig, story)
+}
+
+fn require_of(rig: &mut Rig, account: u64) {
+    rig.execute(&Op::RequireStatus {
+        repo: REPO.into(),
+        context: MERGE.into(),
+        reporter: Principal::Account(account),
+        required: true,
+    })
+    .unwrap();
+}
+
+fn let_checks_go(rig: &mut Rig) {
+    rig.execute(&Op::LetChecksGo {
+        after: None,
+        limit: 100,
+    })
+    .unwrap();
+}
+
+fn told_staged(rig: &Rig) -> Vec<(u64, String)> {
+    let told = rig.sandbox.told_to_checks().into_iter();
+    told.filter_map(|event| match event {
+        Watched::Staged { n, commit, .. } => Some((n, commit)),
+        _ => None,
+    })
+    .collect()
+}
+
+#[test]
+fn a_squash_ci_refuses_takes_its_change_out_in_cis_words() {
+    let (mut rig, story) = with_checks();
+    require_of(&mut rig, CHECKS_ACCOUNT);
+    rig.sandbox.checks_refuse_change(1);
+
+    asked(&mut rig, 1, &story.feature);
+
+    let left = last_left(&rig, 1).expect("nothing would ever have reported on its squash");
+    let said = format!("ci, whose statuses {REPO} requires, refused its merge commit ");
+    assert!(left.reason.starts_with(&said), "{}", left.reason);
+    assert!(
+        left.reason.ends_with(": it runs no checks here"),
+        "{}",
+        left.reason
+    );
+    assert_eq!(line(&rig), (None, Vec::new()));
+}
+
+#[test]
+fn a_squash_ci_refuses_that_waits_for_another_reporter_stays_and_lands() {
+    let (mut rig, story) = with_checks();
+    require_merge(&mut rig);
+    rig.sandbox.checks_refuse_change(1);
+
+    asked(&mut rig, 1, &story.feature);
+
+    let commit = staged(&rig).commit;
+    report(&mut rig, &commit, CheckState::Passed);
+    assert_eq!(last_left(&rig, 1), None);
+    assert_eq!(main_head(&rig), Some(commit));
+}
+
+const FORGE_ACCOUNT: u64 = 900;
+
+fn reported_by(rig: &Rig, program: &str, commit: &str, state: CheckState) {
+    let status = Op::Status {
+        repo: REPO.into(),
+        commit: commit.into(),
+        context: MERGE.into(),
+        state,
+        url: None,
+    };
+    let origin = Origin::Program(program.into());
+    rig.sandbox
+        .chain
+        .submit(origin, forge::PROGRAM, &status)
+        .unwrap();
+}
+
+#[test]
+fn a_status_required_of_forge_itself_is_the_word_of_the_program_in_the_ci_role() {
+    let (mut rig, story) = with_checks();
+    require_of(&mut rig, FORGE_ACCOUNT);
+    let query = Query::StatusRequired {
+        repo: REPO.into(),
+        page: PageRequest::default(),
+    };
+    match rig.sandbox.chain.query(forge::PROGRAM, &query).unwrap() {
+        Reply::StatusRequired { page, .. } => {
+            let of_ci = (MERGE.into(), Principal::Account(CHECKS_ACCOUNT));
+            assert_eq!(page.items, [of_ci]);
+        }
+        other => panic!("{other:?}"),
+    }
+
+    asked(&mut rig, 1, &story.feature);
+    let commit = staged(&rig).commit;
+    reported_by(&rig, forge::PROGRAM, &commit, CheckState::Passed);
+    assert_eq!(staged(&rig).commit, commit);
+    reported_by(&rig, CHECKS, &commit, CheckState::Passed);
+    assert_eq!(main_head(&rig), Some(commit));
+}
+
+#[test]
+fn a_status_required_of_forge_itself_where_nothing_runs_checks_takes_the_change_out() {
+    let mut rig = Rig::start(bounds(), HashKind::Sha1);
+    let story = Story::pushed(&mut rig);
+    rig.execute(&story.open("Teach")).unwrap();
+    require_of(&mut rig, FORGE_ACCOUNT);
+
+    asked(&mut rig, 1, &story.feature);
+    let left = last_left(&rig, 1).expect("nobody would ever report on its squash");
+    let said = format!("{MERGE} is required of the program that runs this network's checks");
+    assert!(left.reason.starts_with(&said), "{}", left.reason);
+    assert_eq!(line(&rig), (None, Vec::new()));
+}
+
+#[test]
+fn a_program_that_takes_the_role_is_told_the_squash_that_waits_for_its_first_word() {
+    let (mut rig, story) = with_checks();
+    require_of(&mut rig, FORGE_ACCOUNT);
+    asked(&mut rig, 1, &story.feature);
+    let commit = staged(&rig).commit;
+    reported_by(&rig, forge::PROGRAM, &commit, CheckState::Pending);
+
+    let_checks_go(&mut rig);
+
+    let told_twice = vec![(1, commit.clone()), (1, commit.clone())];
+    assert_eq!(told_staged(&rig), told_twice);
+    assert_eq!(staged(&rig).commit, commit);
+    assert_eq!(staged_events(&rig), [(1, commit.clone())]);
+
+    reported_by(&rig, CHECKS, &commit, CheckState::Pending);
+    let_checks_go(&mut rig);
+    assert_eq!(told_staged(&rig), told_twice);
+}
+
+#[test]
+fn a_program_that_takes_the_role_and_refuses_what_waits_frees_the_line_for_the_one_behind() {
+    let (mut rig, story) = with_checks();
+    open_clean(&mut rig);
+    require_of(&mut rig, FORGE_ACCOUNT);
+    asked(&mut rig, 1, &story.feature);
+    asked(&mut rig, 2, &story.clean);
+    assert_eq!(staged(&rig).n, 1);
+    rig.sandbox.checks_refuse_change(1);
+
+    let_checks_go(&mut rig);
+
+    let left = last_left(&rig, 1).expect("the program it waited for checks nothing");
+    assert!(
+        left.reason.ends_with(": it runs no checks here"),
+        "{}",
+        left.reason
+    );
+    let next = staged(&rig);
+    assert_eq!(next.n, 2);
+    assert_eq!(told_staged(&rig).last(), Some(&(2, next.commit.clone())));
+    reported_by(&rig, CHECKS, &next.commit, CheckState::Passed);
+    assert_eq!(main_head(&rig), Some(next.commit));
 }

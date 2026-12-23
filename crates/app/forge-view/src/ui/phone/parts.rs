@@ -472,7 +472,7 @@ const NOTICE_SLOP: Rems = design::rem(8.);
 /// so the word sits where Expo's does.
 // SDK gap: the kit's `Notice` action (`design::refused` has its Retry
 // alone); the SDK builds it later
-fn notice_action(
+pub(crate) fn notice_action(
     id: impl Into<ElementId>,
     label: &'static str,
     tone: Tone,

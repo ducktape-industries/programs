@@ -562,10 +562,18 @@ pub(crate) fn booted_beside(
     account: u64,
     other: &TestAppContext,
 ) -> (TestAppContext, Entity<Forge>) {
+    booted_with(account, other, |cx| configure(cx, mode))
+}
+
+fn booted_with(
+    account: u64,
+    other: &TestAppContext,
+    hosted: impl FnOnce(&mut TestAppContext),
+) -> (TestAppContext, Entity<Forge>) {
     let mut cx = TestAppContext::new();
     cx.host().share_store(&other.host());
     cx.simulate_resize(1180., 760.);
-    configure(&mut cx, mode);
+    hosted(&mut cx);
     let props = cx.host().stream::<HostSession>();
     let view = cx.open::<Forge>();
     cx.run_until_parked();
@@ -2179,6 +2187,9 @@ mod policies_tests;
 
 #[path = "faces_tests.rs"]
 mod faces_tests;
+
+#[path = "ci_tests.rs"]
+mod ci_tests;
 
 #[path = "link_tests.rs"]
 mod link_tests;

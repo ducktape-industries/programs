@@ -12,6 +12,8 @@ use ::identity;
 
 use crate::*;
 
+mod checks;
+
 const NODE: [u8; 32] = [7; 32];
 const RESERVED: [u8; 32] = [8; 32];
 const OWNER_KEY: &[u8] = b"owner-key";

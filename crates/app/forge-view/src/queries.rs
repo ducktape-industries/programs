@@ -84,9 +84,7 @@ fn next_cursor(reply: &Reply) -> Option<&Vec<u8>> {
         Reply::Lines { page, .. } => page.next.as_ref(),
         Reply::StatusRequired { page, .. } => page.next.as_ref(),
         Reply::MergeLine { page, .. } => page.next.as_ref(),
-        Reply::Checks { page, .. } => page.next.as_ref(),
-        Reply::Runs { page, .. } => page.next.as_ref(),
-        Reply::Queued { page, .. } => page.next.as_ref(),
+        Reply::Folder { page, .. } => page.next.as_ref(),
         // a log is never read whole: `log_page`
         Reply::Log { .. }
         | Reply::Repo { .. }
@@ -111,15 +109,12 @@ fn next_cursor(reply: &Reply) -> Option<&Vec<u8>> {
         | Reply::Link(_)
         | Reply::Review { .. }
         | Reply::Boundaries { .. }
-        | Reply::Check { .. }
-        | Reply::Needs { .. }
-        | Reply::CheckOutputs { .. }
+        | Reply::Admits { .. }
         | Reply::Tool { .. }
         | Reply::Discussable(_)
         | Reply::Label(_)
         | Reply::Conversation(_)
-        | Reply::Words(_)
-        | Reply::Run { .. } => None,
+        | Reply::Words(_) => None,
     }
 }
 

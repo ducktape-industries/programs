@@ -3,7 +3,6 @@ use crate::{
     Bounds, Change, CommitStatus, MergeLeft, MergeWaiting, ObjectKind, Principal, Repo, Review,
     StagedMerge, Unreached,
 };
-use crate::{CiCheck, CiForgeInput, CiNeed, CiOutputs, CiRun, CiTarget};
 use ::program::{BlobId, ProgramId};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use ownership_contract::Party;
@@ -100,29 +99,16 @@ pub const MERGE_STAGED: Map<(String, Vec<u8>), StagedMerge> = Map::new("merge-st
 pub const MERGE_BY_COMMIT: Map<(String, String), Vec<u8>> = Map::new("merge-commit/");
 pub const MERGE_ASKS: Item<u64> = Item::new("merge-asks");
 pub const MERGE_STAGING: Map<u64, (String, Vec<u8>)> = Map::new("merge-staging/");
-pub const CI_LAST_RUN: Item<u64> = Item::new("ci-last-run");
-pub const CI_LAST_CHECK: Item<u64> = Item::new("ci-last-check");
-pub const CI_RUNS: Map<u64, CiRun> = Map::new("ci-runs/");
-pub const CI_TARGETS: Map<u64, CiTarget> = Map::new("ci-targets/");
-pub const CI_FORGE_INPUTS: Map<(u64, String), Vec<CiForgeInput>> = Map::new("ci-forge-inputs/");
-pub const CI_KEEPS_OUTPUTS_AS: Map<(u64, String), String> = Map::new("ci-keeps-outputs-as/");
-pub const CI_KEEPS_OUTPUTS_IN_FILES: Set<(u64, String)> = Set::new("ci-keeps-outputs-in-files/");
-pub const CI_CHECKS: Map<u64, CiCheck> = Map::new("ci-checks/");
-pub const CI_BY_COMMIT: Set<(String, String, u64)> = Set::new("ci-by-commit/");
-pub const CI_BY_RUN: Set<(u64, u64)> = Set::new("ci-by-run/");
-pub const CI_BY_EVENT: Set<(String, Vec<u8>, u64)> = Set::new("ci-by-event/");
-pub const CI_LINES: Set<(String, Vec<u8>, u64)> = Set::new("ci-lines/");
-pub const CI_KEEP_STARTED: Set<u64> = Set::new("ci-keep-started/");
-// The change whose merge made each commit, and the newest run a check passed in on each branch, by
-// repository, ref and context.
-pub const CI_LANDED: Map<(String, String), u64> = Map::new("ci-landed/");
-pub const CI_PASSED: Map<(String, Vec<u8>, String), u64> = Map::new("ci-passed/");
-pub const CI_QUEUED_FOR: Set<(u64, u64)> = Set::new("ci-queued-for/");
-pub const CI_MET: Map<u64, Vec<CiNeed>> = Map::new("ci-met/");
-pub const CI_OUTPUTS: Map<u64, CiOutputs> = Map::new("ci-outputs/");
-pub const CI_HOLDING: Set<(Vec<u8>, u64)> = Set::new("ci-holding/");
-pub const CI_ASKING: Map<u64, u64> = Map::new("ci-asking/");
-pub const CI_COMPUTE_RUNS: Map<u64, u64> = Map::new("ci-compute-runs/");
+pub const TELLING_CI: Map<u64, ToldCi> = Map::new("telling-ci/");
+
+/// A commit the program in the role `ci` is told of, by the message that tells it; `into` is the
+/// branch whose merge line staged it.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSchema, BorshSerialize, BorshDeserialize)]
+pub struct ToldCi {
+    pub repo: String,
+    pub commit: String,
+    pub into: Option<Vec<u8>>,
+}
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSchema, BorshSerialize, BorshDeserialize)]
 pub struct RepoIndex {
@@ -195,7 +181,7 @@ impl Kind for SettingsCustody {
 }
 
 pub const RETIRED_PREFIXES: [&str; 16] = [
-    "ci-asked/",
+    "ci-",
     "collect-again",
     "collect-frontier/",
     "collect-kept/",

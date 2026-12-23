@@ -17,6 +17,7 @@ use super::tabs;
 use crate::Forge;
 use crate::Stage;
 use crate::actions::MergeBlock;
+use crate::ci;
 use crate::id;
 use crate::markdown;
 use crate::select::{ChangeEvent, Standings};
@@ -1249,7 +1250,12 @@ fn close_for_good(cx: &mut Context<Forge>, ladder: &Ladder, theme: &Theme) -> Di
         ))
 }
 
-fn checks(forge: &Forge, ladder: &Ladder, theme: &Theme, cx: &App) -> Vec<AnyElement> {
+fn checks(
+    forge: &Forge,
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &mut Context<Forge>,
+) -> Vec<AnyElement> {
     let groups = forge.check_groups();
     if groups.is_empty() {
         return Vec::new();
@@ -1301,7 +1307,8 @@ fn checks(forge: &Forge, ladder: &Ladder, theme: &Theme, cx: &App) -> Vec<AnyEle
             ),
             Stage::Failed(refusal) => drawn.push(said("refused", design::sentence(refusal))),
             Stage::Ready(Reply::Statuses { page, .. }) if page.items.is_empty() => {
-                drawn.push(said("none", words::NO_CHECKS.to_owned()))
+                let unsaid = forge.ci_shown().is_none();
+                drawn.extend(unsaid.then(|| said("none", words::NO_CHECKS.to_owned())));
             }
             Stage::Ready(Reply::Statuses { page, .. }) => {
                 drawn.extend(page.items.iter().map(|status| {
@@ -1339,7 +1346,28 @@ fn checks(forge: &Forge, ladder: &Ladder, theme: &Theme, cx: &App) -> Vec<AnyEle
             Stage::Ready(_) => {}
         }
     }
+    let ci = forge.ci_shown();
+    drawn.extend(ci.map(|ci| ci_line(forge, ci, cx, ladder, theme)));
     drawn
+}
+
+fn ci_line(
+    forge: &Forge,
+    ci: ci::Shown,
+    cx: &mut Context<Forge>,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> AnyElement {
+    let press = cx.listener(|forge, _: &ClickEvent, _, cx| forge.start_what_did_not_run(cx));
+    let verb = ci.press.filter(|_| !parts::sending(forge));
+    let action = verb.map(|label| {
+        let look = (ladder, theme);
+        parts::notice_action(id("forge-ci-start"), label, Tone::Quiet, look, press)
+            .text_color(theme.foreground)
+    });
+    parts::notice(id("forge-ci"), ci.said, Tone::Quiet, ladder, theme)
+        .children(action)
+        .into_any_element()
 }
 
 fn check_tint(state: &CheckState) -> Tint {

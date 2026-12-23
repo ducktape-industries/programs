@@ -157,6 +157,8 @@ pub struct Forge {
     #[serde(skip)]
     pub(crate) settings_policy: policy_view::Editing<Self>,
     #[serde(skip)]
+    pub(crate) ci: crate::ci::Ci,
+    #[serde(skip)]
     pub(crate) labels: view::labels::Labels,
     #[serde(skip)]
     pub(crate) drawn_links: std::cell::RefCell<BTreeSet<String>>,

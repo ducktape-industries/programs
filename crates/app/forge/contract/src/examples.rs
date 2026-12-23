@@ -194,7 +194,7 @@ pub fn status() -> Op {
     Op::Status {
         repo: repo(),
         commit: oid(),
-        context: "ci/test".into(),
+        context: "gates.toml#tests".into(),
         state: CheckState::Passed,
         url: None,
     }
@@ -203,7 +203,7 @@ pub fn status() -> Op {
 pub(crate) fn set_train() -> Op {
     let train = Train {
         length: 4,
-        tip: vec!["ci/test".into()],
+        tip: vec!["gates.toml#tests".into()],
     };
     Op::SetTrain {
         repo: repo(),
@@ -254,7 +254,7 @@ pub fn conversation() -> Query {
 pub fn migrate() -> Op {
     Op::Migrate {
         height: 300_000,
-        first: Some("ducktape-industries/actions".into()),
+        first: Some("ducktape-industries/ci".into()),
         last: None,
     }
 }
@@ -546,7 +546,7 @@ pub fn require_review() -> Op {
 pub(crate) fn require_status() -> Op {
     Op::RequireStatus {
         repo: "project".into(),
-        context: "ci/test".into(),
+        context: "gates.toml#tests".into(),
         reporter: Principal::Account(17),
         required: true,
     }
@@ -637,103 +637,6 @@ pub fn merge_left() -> Query {
     Query::MergeLeft { repo: repo(), n: 1 }
 }
 
-pub fn trigger() -> Op {
-    Op::Trigger {
-        repo: repo(),
-        commit: oid(),
-    }
-}
-
-pub fn rerun() -> Op {
-    Op::Rerun { check: 42 }
-}
-
-pub fn claim() -> Op {
-    Op::Claim { check: 42 }
-}
-
-pub fn report() -> Op {
-    Op::Report {
-        check: 42,
-        state: crate::CiState::Passed,
-        summary: "ok".into(),
-        log: Some("/home/signer/checks/42/log".into()),
-    }
-}
-
-pub fn outputs() -> Op {
-    Op::Outputs {
-        check: 42,
-        files: vec![crate::CiOutput {
-            path: "app.tar.zst".into(),
-            blob: ::program::BlobId::Sha256([7; 32]),
-            size: 1024,
-        }],
-    }
-}
-
-pub fn ask() -> Op {
-    Op::Ask { check: 42 }
-}
-
-pub fn heard() -> Op {
-    Op::Heard {
-        check: 42,
-        event: compute::Event {
-            id: 7,
-            seq: 1,
-            data: b"event: ended\ndata: {\"outcome\":\"passed\"}".to_vec(),
-        },
-    }
-}
-
-pub fn adopt_required() -> Op {
-    Op::AdoptRequired {
-        from: "ducktape-industries/actions".into(),
-        after: None,
-        limit: 50,
-    }
-}
-
-pub fn check() -> Query {
-    Query::Check { id: 42 }
-}
-
-pub fn checks() -> Query {
-    Query::Checks {
-        repo: repo(),
-        commit: oid(),
-        page: page(),
-    }
-}
-
-pub fn runs() -> Query {
-    Query::Runs {
-        repo: repo(),
-        event: crate::CiEvent::Manual,
-        page: page(),
-    }
-}
-
-pub fn run() -> Query {
-    Query::Run { id: 7 }
-}
-
-pub fn queued() -> Query {
-    Query::Queued {
-        account: 63,
-        page: page(),
-    }
-}
-
-pub fn needs() -> Query {
-    Query::Needs { check: 42 }
-}
-
-pub(crate) fn check_outputs() -> Query {
-    Query::CheckOutputs { check: 42 }
-}
-
 pub(crate) fn link_standings() -> Query {
     Query::LinkStandings(::store::standings::LinkStandings {
         paths: vec![vec!["programs".into(), "change".into(), "7".into()]],
@@ -798,5 +701,30 @@ pub(crate) fn words() -> Query {
             cause: Cause::Direct,
             height: 4_200_000,
         })),
+    }
+}
+
+pub(crate) fn admits() -> Query {
+    Query::Admits {
+        repo: repo(),
+        account: 21,
+        right: crate::Right::Settings,
+    }
+}
+
+pub(crate) fn folder() -> Query {
+    Query::Folder {
+        repo: repo(),
+        at: oid(),
+        into: None,
+        path: b"docs".to_vec(),
+        page: page(),
+    }
+}
+
+pub(crate) fn let_checks_go() -> Op {
+    Op::LetChecksGo {
+        after: None,
+        limit: 200,
     }
 }

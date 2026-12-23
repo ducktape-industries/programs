@@ -65,120 +65,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "actions"
-version = "0.1.0"
-dependencies = [
- "abi",
- "access",
- "actions-contract",
- "borsh",
- "chat",
- "chat-contract",
- "conversations",
- "conversations-contract",
- "describe",
- "ducklink",
- "forge",
- "forge-contract",
- "gitcore",
- "identity-contract",
- "ownership",
- "program",
- "programs",
- "programs-contract",
- "scheduler",
- "serde",
- "sessions-contract",
- "store",
- "subscriptions",
- "subscriptions-contract",
- "toml 1.1.6+spec-1.1.0",
-]
-
-[[package]]
-name = "actions-contract"
-version = "0.1.0"
-dependencies = [
- "borsh",
- "describe",
- "forge-contract",
- "program",
- "store",
- "subscriptions-contract",
-]
-
-[[package]]
-name = "actions-describe"
-version = "0.1.0"
-dependencies = [
- "actions",
- "describe",
-]
-
-[[package]]
-name = "actions-pods"
-version = "0.1.0"
-dependencies = [
- "abi",
- "access",
- "actions",
- "actions-contract",
- "actions-pods-contract",
- "awaits",
- "awaits-contract",
- "borsh",
- "describe",
- "forge",
- "forge-contract",
- "halo-extension-compute-contract",
- "identity",
- "program",
- "programs",
- "programs-contract",
- "scheduler",
- "scheduler-contract",
- "serde_json",
- "store",
- "valset",
- "valset-contract",
-]
-
-[[package]]
-name = "actions-pods-contract"
-version = "0.1.0"
-dependencies = [
- "actions-contract",
- "borsh",
- "halo-extension-compute-contract",
- "program",
- "store",
-]
-
-[[package]]
-name = "actions-pods-describe"
-version = "0.1.0"
-dependencies = [
- "actions-pods",
- "describe",
-]
-
-[[package]]
-name = "actions-pods-program"
-version = "0.1.0"
-dependencies = [
- "actions-pods",
- "program",
-]
-
-[[package]]
-name = "actions-program"
-version = "0.1.0"
-dependencies = [
- "actions",
- "program",
-]
-
-[[package]]
 name = "activity"
 version = "0.1.0"
 dependencies = [
@@ -1526,6 +1412,62 @@ dependencies = [
 ]
 
 [[package]]
+name = "ci"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "access",
+ "awaits",
+ "awaits-contract",
+ "borsh",
+ "ci-contract",
+ "conversations-contract",
+ "describe",
+ "ducklink",
+ "files-contract",
+ "forge",
+ "forge-contract",
+ "gitcore",
+ "identity-contract",
+ "ownership",
+ "program",
+ "programs-contract",
+ "scheduler",
+ "scheduler-contract",
+ "serde",
+ "store",
+ "toml 1.1.6+spec-1.1.0",
+]
+
+[[package]]
+name = "ci-contract"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "borsh",
+ "describe",
+ "forge-contract",
+ "program",
+ "store",
+]
+
+[[package]]
+name = "ci-describe"
+version = "0.1.0"
+dependencies = [
+ "ci",
+ "describe",
+]
+
+[[package]]
+name = "ci-program"
+version = "0.1.0"
+dependencies = [
+ "ci",
+ "program",
+]
+
+[[package]]
 name = "ciborium"
 version = "0.2.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2027,6 +1969,7 @@ dependencies = [
  "awaits",
  "blob",
  "borsh",
+ "ci-contract",
  "describe",
  "ducklink",
  "files",
@@ -3730,12 +3673,12 @@ version = "0.1.0"
 dependencies = [
  "abi",
  "access",
+ "access-contract",
  "attribution",
  "awaits",
  "awaits-contract",
  "borsh",
- "chat",
- "chat-contract",
+ "ci-contract",
  "conformance",
  "conversations",
  "conversations-contract",
@@ -3746,7 +3689,6 @@ dependencies = [
  "files-contract",
  "forge-contract",
  "gitcore",
- "halo-extension-compute-contract",
  "halo-queue",
  "identity-contract",
  "notifications-contract",
@@ -3763,7 +3705,6 @@ dependencies = [
  "store",
  "subscriptions-contract",
  "text-reads",
- "toml 1.1.6+spec-1.1.0",
 ]
 
 [[package]]
@@ -3776,13 +3717,11 @@ dependencies = [
  "describe",
  "ducklink",
  "gitcore",
- "halo-extension-compute-contract",
  "identity-contract",
  "notifications-contract",
  "ownership-contract",
  "program",
  "programs-contract",
- "scheduler-contract",
  "serde",
  "serde_json",
  "store",
@@ -3878,6 +3817,7 @@ dependencies = [
  "borsh",
  "chat",
  "chat-contract",
+ "ci-contract",
  "conversations",
  "conversations-contract",
  "ducklink",
@@ -3894,6 +3834,7 @@ dependencies = [
  "policy-view",
  "program",
  "programs",
+ "programs-contract",
  "rig",
  "schema-view",
  "serde",
@@ -3917,8 +3858,6 @@ version = "0.1.0"
 dependencies = [
  "abi",
  "access",
- "actions",
- "actions-pods",
  "activity",
  "approvals",
  "arena",
@@ -3929,6 +3868,7 @@ dependencies = [
  "borsh",
  "borsh-json",
  "chat",
+ "ci",
  "compute",
  "connect",
  "conversations",
@@ -4411,6 +4351,7 @@ version = "0.1.0"
 dependencies = [
  "abi",
  "borsh",
+ "ci-contract",
  "halo-queue",
  "identity-contract",
  "program",

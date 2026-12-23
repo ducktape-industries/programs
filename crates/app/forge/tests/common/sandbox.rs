@@ -75,11 +75,55 @@ impl Program for Watcher {
     }
 }
 
+pub const CHECKS: &str = "checks";
+pub const CHECKS_ACCOUNT: u64 = 905;
+
+const EVENTS: store::Item<Vec<forge::Watched>> = store::Item::new("events");
+const REFUSED_CHANGE: store::Item<u64> = store::Item::new("refused-change");
+const REFUSES_ALL: store::Item<bool> = store::Item::new("refuses-all");
+
+/// What fills the role `ci`: it keeps each event forge tells it, and refuses those it was told to.
+pub struct Checks;
+
+impl Program for Checks {
+    const NAME: &'static str = CHECKS;
+    type Op = ci_contract::Op;
+    type Query = ();
+    type Reply = Vec<forge::Watched>;
+
+    fn execute(ctx: &ExecCtx, op: ci_contract::Op) -> Result<(), Error> {
+        let ci_contract::Op::Heard(event) = op else {
+            return Ok(());
+        };
+        let refused = REFUSED_CHANGE.get(ctx)?;
+        let of_it = matches!(event, forge::Watched::Staged { n, .. } if Some(n) == refused);
+        if of_it {
+            return Err(program::wrong_state("it runs no checks here"));
+        }
+        if REFUSES_ALL.get(ctx)?.unwrap_or(false) {
+            return Err(program::wrong_state("it is broken\nand says more"));
+        }
+        let mut events = EVENTS.get(ctx)?.unwrap_or_default();
+        events.push(event);
+        EVENTS.put(ctx, &events);
+        Ok(())
+    }
+
+    fn query(ctx: &QueryCtx, (): ()) -> Result<Vec<forge::Watched>, Error> {
+        Ok(EVENTS.get(ctx)?.unwrap_or_default())
+    }
+}
+
 /// The person every agent of the roster is managed by.
 pub const AGENT_MANAGER: u64 = 11;
 
 /// The account identity registered for each program.
-pub const PROGRAMS: [(&str, u64); 3] = [(forge::PROGRAM, 900), ("watcher", 901), ("access", 902)];
+pub const PROGRAMS: [(&str, u64); 4] = [
+    (forge::PROGRAM, 900),
+    ("watcher", 901),
+    ("access", 902),
+    (CHECKS, CHECKS_ACCOUNT),
+];
 
 /// The program whose account `number` is.
 pub fn program_of(number: u64) -> Option<&'static str> {
@@ -105,6 +149,7 @@ impl MemorySandbox {
         let watcher = chain.seat::<Watcher>(WATCHER);
         let access = chain.seat::<access::Access>("access");
         let runner = chain.seat::<Runner>(RUNNER);
+        chain.seat::<Checks>(CHECKS);
         chain.seat::<scheduler::Scheduler>(scheduler::PROGRAM);
         for (key, account) in super::HOLDERS {
             chain.hold(key, account);
@@ -123,6 +168,26 @@ impl MemorySandbox {
 }
 
 impl MemorySandbox {
+    pub fn with_checks() -> Self {
+        MemorySandbox::with_roles(MockHost::roles_with(ci_contract::ROLE, CHECKS))
+    }
+
+    pub fn checks_refuse_change(&self, n: u64) {
+        REFUSED_CHANGE.put(&self.checks(), &n);
+    }
+
+    pub fn checks_refuse_all(&self) {
+        REFUSES_ALL.put(&self.checks(), &true);
+    }
+
+    fn checks(&self) -> ExecCtx {
+        self.chain.host(CHECKS).exec(MockHost::env(CHECKS))
+    }
+
+    pub fn told_to_checks(&self) -> Vec<forge::Watched> {
+        self.chain.query(CHECKS, &()).unwrap()
+    }
+
     pub fn list_writers(
         &self,
         owner: &[u8],

@@ -138,7 +138,7 @@ fn placed_node(ctx: &ExecCtx) -> Result<(), Error> {
     let node = ctx.env().signer()?;
     let placed_by = halo_queue::placed_on(ctx, &node)?.map(|placement| placement.by);
     let validators = ctx.env().role(abi::role::VALIDATORS)?.clone();
-    let vote = crate::ci::account_of(ctx, &validators)?;
+    let vote = identity_contract::account_of(ctx, &validators)?;
     let chain_places = halo_queue::chain_places(ctx, &node)?;
     if chosen_by_vote(placed_by, vote, chain_places) {
         return Ok(());

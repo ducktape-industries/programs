@@ -15,8 +15,6 @@ borsh = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 gitcore = { workspace = true }
-compute = { package = "halo-extension-compute-contract", path = "../../../halo-extension-compute/contract" }
-scheduler-contract = { path = "../../../system/scheduler/contract" }
 ducklink = { workspace = true }
 store = { path = "../../../sdk/store" }
 text-reads = { path = "../../../lib/text-reads" }

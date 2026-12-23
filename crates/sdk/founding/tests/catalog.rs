@@ -56,3 +56,18 @@ fn the_shipped_founding_founds_the_workspace_tree_in_its_role_for_each_reader_th
         );
     }
 }
+
+#[test]
+fn an_update_of_forge_brings_the_program_that_runs_its_checks_in_its_role() {
+    let programs = programs();
+    let offer = |id: &str| {
+        let offered = programs
+            .iter()
+            .find(|program| program["id"].as_str() == Some(id));
+        offered.unwrap_or_else(|| panic!("the shipped catalog offers no {id}"))
+    };
+    let needs = offer(forge::PROGRAM)["needs"].as_array().unwrap();
+    assert!(needs.iter().any(|need| need.as_str() == Some(ci::PROGRAM)));
+    assert_eq!(offer(ci::PROGRAM)["roles"][0].as_str(), Some(ci::ROLE));
+    assert_eq!(offer(ci::PROGRAM)["params"].as_str(), Some("ci.params"));
+}

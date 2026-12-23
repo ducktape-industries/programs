@@ -3,8 +3,7 @@
 use crate::objects::{ObjectStore, object_not_held};
 use crate::ops::{cap, refusal_of};
 use crate::state::{
-    ACTIVITY, REFS, STATUS_REQUIRED, STATUSES, load_repo, parse_oid, ref_key, repo_hash, resolve,
-    storage,
+    ACTIVITY, REFS, STATUSES, load_repo, parse_oid, ref_key, repo_hash, resolve, storage,
 };
 use crate::*;
 use ::program::Error;
@@ -537,8 +536,7 @@ fn head_commit(
 
 fn required_checks(ctx: &QueryCtx, name: &str, oid: &str) -> Result<Checks, Error> {
     let mut checks = Checks::default();
-    let required = STATUS_REQUIRED.scan(ctx, STATUS_REQUIRED.prefix_of(&name.to_owned()))?;
-    for ((_, context), reporter) in required {
+    for (context, reporter) in crate::checks::required(ctx, name)? {
         let row = (name.to_owned(), oid.to_owned(), reporter, context);
         match STATUSES.get(ctx, &row)?.map(|status| status.state) {
             Some(CheckState::Passed) => checks.passed += 1,

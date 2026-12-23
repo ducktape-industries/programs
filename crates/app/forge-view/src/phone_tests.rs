@@ -20,6 +20,12 @@ fn phone_answered(
     seat_phone(cx)
 }
 
+pub(super) fn phone_with(account: u64, hosted: impl FnOnce(&mut TestAppContext)) -> TestAppContext {
+    let mut cx = TestAppContext::new();
+    hosted(&mut cx);
+    seat_view(cx, Some(account)).0
+}
+
 fn seat_phone(cx: TestAppContext) -> TestAppContext {
     seat_view(cx, Some(1)).0
 }
@@ -77,7 +83,7 @@ fn repository(mode: &'static str) -> TestAppContext {
     cx
 }
 
-fn change(mode: &'static str) -> TestAppContext {
+pub(super) fn change(mode: &'static str) -> TestAppContext {
     let mut cx = repository(mode);
     press(&mut cx, "forge-tab-changes");
     press(&mut cx, "forge-change-project-1");

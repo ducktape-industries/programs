@@ -155,6 +155,7 @@ impl Forge {
         }
         self.settle_badge(cx);
         self.sync_writers(cx);
+        self.settle_ci(cx);
         let Some(channel) = self.open_talk() else {
             self.messages.clear();
             return;
@@ -267,8 +268,7 @@ impl Forge {
             return wanted;
         };
         wanted.extend(self.compare_query());
-        let talking = self.touch || self.nav.change_tab == ChangeTab::Conversation;
-        if talking {
+        if self.shows_checks() {
             wanted.extend(self.check_reads());
         }
         if self.nav.change_tab == ChangeTab::Commits {

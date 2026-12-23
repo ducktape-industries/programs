@@ -80,7 +80,7 @@ fn follow(
 }
 
 pub(crate) fn tell(ctx: &ExecCtx, event: &Watched) -> Result<(), Error> {
-    crate::ci::heard(ctx, event)?;
+    crate::ci::tell(ctx, event);
     crate::conversation::tell(ctx, event)?;
     crate::told::heard(ctx, event)?;
     crate::announced::announce(ctx, event)

@@ -74,8 +74,8 @@ fn an_app_is_added_with_the_needs_it_finds_missing_in_catalog_order() {
         vec![
             offered("sessions", &[], &["sessions"], false),
             offered("ducktape-industries/town", &["sessions"], &[], false),
-            offered("actions", &["actions-pods"], &[], false),
-            offered("actions-pods", &["actions"], &[], false),
+            offered("letters", &["stamps"], &[], false),
+            offered("stamps", &["letters"], &[], false),
         ]
     };
     let ids =
@@ -84,8 +84,8 @@ fn an_app_is_added_with_the_needs_it_finds_missing_in_catalog_order() {
     let mut pack = offers(catalog(), &[]);
     assert_eq!(ids(with_needs(&pack, town)), ["sessions", town]);
     assert_eq!(ids(to_add(&pack, town)), ["sessions", town]);
-    let pods = with_needs(&pack, "actions-pods");
-    assert_eq!(ids(pods), ["actions", "actions-pods"]);
+    let stamps = with_needs(&pack, "stamps");
+    assert_eq!(ids(stamps), ["letters", "stamps"]);
     assert!(with_needs(&pack, "board").is_empty());
     pack.landing.push(Landing {
         app: "sessions".into(),

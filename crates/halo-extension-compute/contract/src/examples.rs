@@ -146,3 +146,10 @@ pub(crate) fn lost() -> Op {
         limit: 64,
     }
 }
+
+pub(crate) fn check() -> Op {
+    Op::Check(ci_contract::runner::Asked::Withdrawn {
+        check: 42,
+        at: Some("@ducktape-industries/compute/run/7".into()),
+    })
+}

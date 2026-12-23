@@ -26,6 +26,7 @@ view::export_notifier!(ForgeItems);
 
 mod api;
 mod blob;
+mod ci;
 mod commit;
 mod drafts;
 mod editor;

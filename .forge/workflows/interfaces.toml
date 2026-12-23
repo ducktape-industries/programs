@@ -1,6 +1,6 @@
 # forge's merge line requires interfaces.toml#schema on a change's squash and runs it there: the
 # committed interfaces/ must be what the programs build, and view-wire's golden, run at main and then
-# at the squash, holds every sample main's wire wrote to read the same here. forge trigger runs it too.
+# at the squash, holds every sample main's wire wrote to read the same here. ci's trigger runs it too.
 name = "interfaces"
 
 [on]

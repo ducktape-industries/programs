@@ -18,6 +18,7 @@
 //! - `objects.rs`: git objects over the store's blobs; `file_limit.rs`: the most bytes a new file
 //!   holds, asked of every blob before it is stored
 //! - `description.rs`: [`describe()`], an op in a person's words
+mod admits;
 mod adopt;
 mod announced;
 mod change_heads;
@@ -32,8 +33,10 @@ mod covers;
 mod description;
 mod diffs;
 mod file_limit;
+mod folder;
 mod halo;
 mod kept;
+mod let_checks_go;
 mod line;
 mod links;
 mod listing;

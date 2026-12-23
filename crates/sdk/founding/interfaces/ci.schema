@@ -1,0 +1,3254 @@
+{
+  "declaration": "Stateful<Op, Query, Reply, Returns<Op>, Tables<ducktape-industries/ci>>",
+  "definitions": [
+    [
+      "()",
+      {
+        "primitive": 0
+      }
+    ],
+    [
+      "(String, Open<Enrolment>)",
+      {
+        "tuple": {
+          "elements": [
+            "String",
+            "Open<Enrolment>"
+          ]
+        }
+      }
+    ],
+    [
+      "(String, String)",
+      {
+        "tuple": {
+          "elements": [
+            "String",
+            "String"
+          ]
+        }
+      }
+    ],
+    [
+      "Beside",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "branch",
+                "String"
+              ],
+              [
+                "commit",
+                "String"
+              ],
+              [
+                "ahead",
+                "u64"
+              ],
+              [
+                "behind",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "BlobId",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Sha256",
+              "BlobId__Sha256"
+            ],
+            [
+              1,
+              "Sha1",
+              "BlobId__Sha1"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "BlobId__Sha1",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "[u8; 20]"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "BlobId__Sha256",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "[u8; 32]"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Branch",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "name",
+                "String"
+              ],
+              [
+                "commit",
+                "String"
+              ],
+              [
+                "depth",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Cache",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "line",
+                "String"
+              ],
+              [
+                "writes",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Cached",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "branch",
+                "String"
+              ],
+              [
+                "writes",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Check",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "id",
+                "u64"
+              ],
+              [
+                "run",
+                "u64"
+              ],
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "commit",
+                "String"
+              ],
+              [
+                "workflow",
+                "String"
+              ],
+              [
+                "job",
+                "String"
+              ],
+              [
+                "attempt",
+                "u32"
+              ],
+              [
+                "state",
+                "State"
+              ],
+              [
+                "runners",
+                "Vec<u64>"
+              ],
+              [
+                "claimant",
+                "Option<u64>"
+              ],
+              [
+                "queued",
+                "u64"
+              ],
+              [
+                "started",
+                "Option<u64>"
+              ],
+              [
+                "finished",
+                "Option<u64>"
+              ],
+              [
+                "summary",
+                "String"
+              ],
+              [
+                "log",
+                "Option<String>"
+              ],
+              [
+                "at",
+                "Option<String>"
+              ],
+              [
+                "needs",
+                "Vec<Need>"
+              ],
+              [
+                "outputs",
+                "Vec<CheckOutput>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "CheckOffer",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "check",
+                "u64"
+              ],
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "commit",
+                "String"
+              ],
+              [
+                "workflow",
+                "String"
+              ],
+              [
+                "job",
+                "String"
+              ],
+              [
+                "attempt",
+                "u32"
+              ],
+              [
+                "runs_on",
+                "Vec<String>"
+              ],
+              [
+                "toolchain",
+                "Option<String>"
+              ],
+              [
+                "folder",
+                "String"
+              ],
+              [
+                "steps",
+                "Vec<String>"
+              ],
+              [
+                "env",
+                "Vec<(String, String)>"
+              ],
+              [
+                "inputs",
+                "Vec<Input>"
+              ],
+              [
+                "keep",
+                "String"
+              ],
+              [
+                "outputs",
+                "Keep"
+              ],
+              [
+                "cache",
+                "Cache"
+              ],
+              [
+                "ahead",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "CheckOutput",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "path",
+                "String"
+              ],
+              [
+                "blob",
+                "BlobId"
+              ],
+              [
+                "size",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "CheckRow",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "id",
+                "u64"
+              ],
+              [
+                "run",
+                "u64"
+              ],
+              [
+                "job",
+                "String"
+              ],
+              [
+                "attempt",
+                "u32"
+              ],
+              [
+                "state",
+                "State"
+              ],
+              [
+                "handed",
+                "Option<Handed>"
+              ],
+              [
+                "claimant",
+                "Option<u64>"
+              ],
+              [
+                "at",
+                "Option<String>"
+              ],
+              [
+                "queued",
+                "u64"
+              ],
+              [
+                "started",
+                "Option<u64>"
+              ],
+              [
+                "finished",
+                "Option<u64>"
+              ],
+              [
+                "summary",
+                "String"
+              ],
+              [
+                "log",
+                "Option<String>"
+              ],
+              [
+                "met",
+                "Vec<Need>"
+              ],
+              [
+                "outputs",
+                "Vec<CheckOutput>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "CheckState",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Pending",
+              "CheckState__Pending"
+            ],
+            [
+              1,
+              "Passed",
+              "CheckState__Passed"
+            ],
+            [
+              2,
+              "Failed",
+              "CheckState__Failed"
+            ],
+            [
+              3,
+              "Errored",
+              "CheckState__Errored"
+            ],
+            [
+              4,
+              "Superseded",
+              "CheckState__Superseded"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "CheckState__Errored",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "CheckState__Failed",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "CheckState__Passed",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "CheckState__Pending",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "CheckState__Superseded",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "by",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "CommitStatus",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "reporter",
+                "Principal"
+              ],
+              [
+                "context",
+                "String"
+              ],
+              [
+                "state",
+                "CheckState"
+              ],
+              [
+                "url",
+                "Option<String>"
+              ],
+              [
+                "height",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Ended",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Passed",
+              "Ended__Passed"
+            ],
+            [
+              1,
+              "Failed",
+              "Ended__Failed"
+            ],
+            [
+              2,
+              "Errored",
+              "Ended__Errored"
+            ],
+            [
+              3,
+              "Superseded",
+              "Ended__Superseded"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Ended__Errored",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Ended__Failed",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Ended__Passed",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Ended__Superseded",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Enrolment",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "by",
+                "u64"
+              ],
+              [
+                "height",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Event",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Push",
+              "Event__Push"
+            ],
+            [
+              1,
+              "Opened",
+              "Event__Opened"
+            ],
+            [
+              2,
+              "Updated",
+              "Event__Updated"
+            ],
+            [
+              3,
+              "Trigger",
+              "Event__Trigger"
+            ],
+            [
+              4,
+              "Dispatch",
+              "Event__Dispatch"
+            ],
+            [
+              5,
+              "Merge",
+              "Event__Merge"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Event__Dispatch",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "event_type",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Event__Merge",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "n",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Event__Opened",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "n",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Event__Push",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "reference",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Event__Trigger",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Event__Updated",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "n",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "From",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Forge",
+              "From__Forge"
+            ],
+            [
+              1,
+              "Files",
+              "From__Files"
+            ],
+            [
+              2,
+              "Blob",
+              "From__Blob"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "From__Blob",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "BlobId"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "From__Files",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "path",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "From__Forge",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "commit",
+                "String"
+              ],
+              [
+                "depth",
+                "u64"
+              ],
+              [
+                "beside",
+                "Option<Branch>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Handed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "deliver",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Input",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "path",
+                "String"
+              ],
+              [
+                "from",
+                "From"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Job",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "id",
+                "String"
+              ],
+              [
+                "runs_on",
+                "Vec<String>"
+              ],
+              [
+                "toolchain",
+                "Option<String>"
+              ],
+              [
+                "steps",
+                "Vec<String>"
+              ],
+              [
+                "env",
+                "Vec<(String, String)>"
+              ],
+              [
+                "inputs",
+                "Vec<Input>"
+              ],
+              [
+                "needs",
+                "Vec<String>"
+              ],
+              [
+                "runners",
+                "Vec<u64>"
+              ],
+              [
+                "outputs",
+                "Keep"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Keep",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Files",
+              "Keep__Files"
+            ],
+            [
+              1,
+              "Blobs",
+              "Keep__Blobs"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Keep__Blobs",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "kind",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Keep__Files",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Need",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "job",
+                "String"
+              ],
+              [
+                "check",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Enroll",
+              "Op__Enroll"
+            ],
+            [
+              1,
+              "Trigger",
+              "Op__Trigger"
+            ],
+            [
+              2,
+              "Rerun",
+              "Op__Rerun"
+            ],
+            [
+              3,
+              "Claim",
+              "Op__Claim"
+            ],
+            [
+              4,
+              "Report",
+              "Op__Report"
+            ],
+            [
+              5,
+              "Heard",
+              "Op__Heard"
+            ],
+            [
+              6,
+              "Act",
+              "Op__Act"
+            ],
+            [
+              7,
+              "Make",
+              "Op__Make"
+            ],
+            [
+              8,
+              "Hand",
+              "Op__Hand"
+            ],
+            [
+              9,
+              "Withdraw",
+              "Op__Withdraw"
+            ],
+            [
+              10,
+              "Start",
+              "Op__Start"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Op__Act",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "event",
+                "Watched"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Claim",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "check",
+                "u64"
+              ],
+              [
+                "at",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Enroll",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "change",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Hand",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "check",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Heard",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Watched"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Make",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "event",
+                "Watched"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Report",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "check",
+                "u64"
+              ],
+              [
+                "ended",
+                "Ended"
+              ],
+              [
+                "summary",
+                "String"
+              ],
+              [
+                "log",
+                "Option<String>"
+              ],
+              [
+                "outputs",
+                "Vec<CheckOutput>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Rerun",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "check",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Start",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "change",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Trigger",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "commit",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Withdraw",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Open<Check>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<CheckOffer>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<Enrolment>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<Run>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Option<Beside>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Beside"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Branch>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Branch"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Cached>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Cached"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Handed>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Handed"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Open<Check>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Open<Check>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Open<CheckOffer>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Open<CheckOffer>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Open<Enrolment>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Open<Enrolment>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Open<Run>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Open<Run>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Place>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Place"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Principal>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Principal"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<String>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "String"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Target>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Target"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Unstarted>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Unstarted"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Vec<u8>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Vec<u8>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<u64>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "u64"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "PageRequest",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "after",
+                "Option<Vec<u8>>"
+              ],
+              [
+                "limit",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<(String, Open<Enrolment>)>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<(String, Open<Enrolment>)>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<Open<Check>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Open<Check>>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<Open<CheckOffer>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Open<CheckOffer>>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<Open<Run>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Open<Run>>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Place",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "kind",
+                "String"
+              ],
+              [
+                "id",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Principal",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Account",
+              "Principal__Account"
+            ],
+            [
+              1,
+              "Root",
+              "Principal__Root"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Principal__Account",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "u64"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Principal__Root",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Query",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Enrolled",
+              "Query__Enrolled"
+            ],
+            [
+              1,
+              "Repos",
+              "Query__Repos"
+            ],
+            [
+              2,
+              "Run",
+              "Query__Run"
+            ],
+            [
+              3,
+              "Runs",
+              "Query__Runs"
+            ],
+            [
+              4,
+              "Check",
+              "Query__Check"
+            ],
+            [
+              5,
+              "Checks",
+              "Query__Checks"
+            ],
+            [
+              6,
+              "Offered",
+              "Query__Offered"
+            ],
+            [
+              7,
+              "Offer",
+              "Query__Offer"
+            ],
+            [
+              8,
+              "Unstarted",
+              "Query__Unstarted"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Query__Check",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "id",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Checks",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "commit",
+                "String"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Enrolled",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Offer",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "check",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Offered",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Repos",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Run",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "id",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Runs",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "event",
+                "Event"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Unstarted",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "change",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Enrolled",
+              "Reply__Enrolled"
+            ],
+            [
+              1,
+              "Repos",
+              "Reply__Repos"
+            ],
+            [
+              2,
+              "Run",
+              "Reply__Run"
+            ],
+            [
+              3,
+              "Runs",
+              "Reply__Runs"
+            ],
+            [
+              4,
+              "Check",
+              "Reply__Check"
+            ],
+            [
+              5,
+              "Checks",
+              "Reply__Checks"
+            ],
+            [
+              6,
+              "Offered",
+              "Reply__Offered"
+            ],
+            [
+              7,
+              "Offer",
+              "Reply__Offer"
+            ],
+            [
+              8,
+              "Unstarted",
+              "Reply__Unstarted"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Reply__Check",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Open<Check>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Checks",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<Open<Check>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Enrolled",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Open<Enrolment>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Offer",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Open<CheckOffer>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Offered",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<Open<CheckOffer>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Repos",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<(String, Open<Enrolment>)>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Run",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Open<Run>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Runs",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<Open<Run>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Unstarted",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Unstarted>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Returns<Op>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "Enroll",
+                "u64"
+              ],
+              [
+                "Start",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Revision",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Ref",
+              "Revision__Ref"
+            ],
+            [
+              1,
+              "Oid",
+              "Revision__Oid"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Revision__Oid",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Revision__Ref",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<u8>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Run",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "id",
+                "u64"
+              ],
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "commit",
+                "String"
+              ],
+              [
+                "workflow",
+                "String"
+              ],
+              [
+                "name",
+                "Option<String>"
+              ],
+              [
+                "event",
+                "Event"
+              ],
+              [
+                "by",
+                "Option<Principal>"
+              ],
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "error",
+                "Option<String>"
+              ],
+              [
+                "target",
+                "Option<Target>"
+              ],
+              [
+                "jobs",
+                "Vec<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "RunRow",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "id",
+                "u64"
+              ],
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "commit",
+                "String"
+              ],
+              [
+                "workflow",
+                "String"
+              ],
+              [
+                "name",
+                "Option<String>"
+              ],
+              [
+                "event",
+                "Event"
+              ],
+              [
+                "by",
+                "Option<Principal>"
+              ],
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "error",
+                "Option<String>"
+              ],
+              [
+                "notify",
+                "Option<Place>"
+              ],
+              [
+                "target",
+                "Option<Beside>"
+              ],
+              [
+                "goes_on",
+                "bool"
+              ],
+              [
+                "cache",
+                "Option<Cached>"
+              ],
+              [
+                "jobs",
+                "Vec<Job>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "State",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Queued",
+              "State__Queued"
+            ],
+            [
+              1,
+              "Running",
+              "State__Running"
+            ],
+            [
+              2,
+              "Passed",
+              "State__Passed"
+            ],
+            [
+              3,
+              "Failed",
+              "State__Failed"
+            ],
+            [
+              4,
+              "Errored",
+              "State__Errored"
+            ],
+            [
+              5,
+              "Superseded",
+              "State__Superseded"
+            ],
+            [
+              6,
+              "Waiting",
+              "State__Waiting"
+            ],
+            [
+              7,
+              "Skipped",
+              "State__Skipped"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "State__Errored",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "State__Failed",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "State__Passed",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "State__Queued",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "State__Running",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "State__Skipped",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "State__Superseded",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "State__Waiting",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Stateful<Op, Query, Reply, Returns<Op>, Tables<ducktape-industries/ci>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "op",
+                "Op"
+              ],
+              [
+                "query",
+                "Query"
+              ],
+              [
+                "reply",
+                "Reply"
+              ],
+              [
+                "returns",
+                "Returns<Op>"
+              ],
+              [
+                "tables",
+                "Tables<ducktape-industries/ci>"
+              ],
+              [
+                "reads_for",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "String",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Tables<ducktape-industries/ci>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "enrolled/",
+                "Enrolment"
+              ],
+              [
+                "booked/",
+                "u64"
+              ],
+              [
+                "last-run",
+                "u64"
+              ],
+              [
+                "last-check",
+                "u64"
+              ],
+              [
+                "runs/",
+                "RunRow"
+              ],
+              [
+                "checks/",
+                "CheckRow"
+              ],
+              [
+                "at-commit/",
+                "()"
+              ],
+              [
+                "of-run/",
+                "()"
+              ],
+              [
+                "by-event/",
+                "()"
+              ],
+              [
+                "lines/",
+                "()"
+              ],
+              [
+                "going/",
+                "()"
+              ],
+              [
+                "offered/",
+                "()"
+              ],
+              [
+                "handing/",
+                "u64"
+              ],
+              [
+                "holding/",
+                "()"
+              ],
+              [
+                "landed/",
+                "u64"
+              ],
+              [
+                "passed/",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Target",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "branch",
+                "String"
+              ],
+              [
+                "commit",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Unstarted",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Off",
+              "Unstarted__Off"
+            ],
+            [
+              1,
+              "Missed",
+              "Unstarted__Missed"
+            ],
+            [
+              255,
+              "Other",
+              "Unstarted__Other"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Unstarted__Missed",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Unstarted__Off",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Unstarted__Other",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Vec<(String, Open<Enrolment>)>",
+      {
+        "sequence": {
+          "elements": "(String, Open<Enrolment>)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<(String, String)>",
+      {
+        "sequence": {
+          "elements": "(String, String)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<CheckOutput>",
+      {
+        "sequence": {
+          "elements": "CheckOutput",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Input>",
+      {
+        "sequence": {
+          "elements": "Input",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Job>",
+      {
+        "sequence": {
+          "elements": "Job",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Need>",
+      {
+        "sequence": {
+          "elements": "Need",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Open<Check>>",
+      {
+        "sequence": {
+          "elements": "Open<Check>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Open<CheckOffer>>",
+      {
+        "sequence": {
+          "elements": "Open<CheckOffer>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Open<Run>>",
+      {
+        "sequence": {
+          "elements": "Open<Run>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Principal>",
+      {
+        "sequence": {
+          "elements": "Principal",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<String>",
+      {
+        "sequence": {
+          "elements": "String",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<u64>",
+      {
+        "sequence": {
+          "elements": "u64",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<u8>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Verdict",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Approve",
+              "Verdict__Approve"
+            ],
+            [
+              1,
+              "RequestChanges",
+              "Verdict__RequestChanges"
+            ],
+            [
+              2,
+              "Comment",
+              "Verdict__Comment"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Verdict__Approve",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Verdict__Comment",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Verdict__RequestChanges",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Watched",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Moved",
+              "Watched__Moved"
+            ],
+            [
+              1,
+              "Opened",
+              "Watched__Opened"
+            ],
+            [
+              3,
+              "Closed",
+              "Watched__Closed"
+            ],
+            [
+              4,
+              "Merged",
+              "Watched__Merged"
+            ],
+            [
+              5,
+              "Reviewed",
+              "Watched__Reviewed"
+            ],
+            [
+              7,
+              "Dispatched",
+              "Watched__Dispatched"
+            ],
+            [
+              8,
+              "Status",
+              "Watched__Status"
+            ],
+            [
+              9,
+              "Edited",
+              "Watched__Edited"
+            ],
+            [
+              10,
+              "Head",
+              "Watched__Head"
+            ],
+            [
+              11,
+              "Staged",
+              "Watched__Staged"
+            ],
+            [
+              12,
+              "Left",
+              "Watched__Left"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Watched__Closed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "n",
+                "u64"
+              ],
+              [
+                "by",
+                "Principal"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Watched__Dispatched",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "event_type",
+                "String"
+              ],
+              [
+                "payload",
+                "Vec<u8>"
+              ],
+              [
+                "commit",
+                "String"
+              ],
+              [
+                "by",
+                "Principal"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Watched__Edited",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "n",
+                "u64"
+              ],
+              [
+                "asked",
+                "Vec<Principal>"
+              ],
+              [
+                "by",
+                "Option<Principal>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Watched__Head",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "n",
+                "u64"
+              ],
+              [
+                "head",
+                "String"
+              ],
+              [
+                "by",
+                "Option<Principal>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Watched__Left",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "n",
+                "u64"
+              ],
+              [
+                "into",
+                "Vec<u8>"
+              ],
+              [
+                "reason",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Watched__Merged",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "n",
+                "u64"
+              ],
+              [
+                "oid",
+                "String"
+              ],
+              [
+                "by",
+                "Principal"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Watched__Moved",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "reference",
+                "Vec<u8>"
+              ],
+              [
+                "old",
+                "Option<String>"
+              ],
+              [
+                "new",
+                "Option<String>"
+              ],
+              [
+                "by",
+                "Option<Principal>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Watched__Opened",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "n",
+                "u64"
+              ],
+              [
+                "from",
+                "Revision"
+              ],
+              [
+                "into",
+                "Vec<u8>"
+              ],
+              [
+                "head",
+                "String"
+              ],
+              [
+                "by",
+                "Principal"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Watched__Reviewed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "n",
+                "u64"
+              ],
+              [
+                "id",
+                "u64"
+              ],
+              [
+                "verdict",
+                "Verdict"
+              ],
+              [
+                "by",
+                "Principal"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Watched__Staged",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "n",
+                "u64"
+              ],
+              [
+                "into",
+                "Vec<u8>"
+              ],
+              [
+                "commit",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Watched__Status",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "commit",
+                "String"
+              ],
+              [
+                "status",
+                "CommitStatus"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "[u8; 20]",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 20,
+            "start": 20
+          },
+          "length_width": 0
+        }
+      }
+    ],
+    [
+      "[u8; 32]",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 32,
+            "start": 32
+          },
+          "length_width": 0
+        }
+      }
+    ],
+    [
+      "bool",
+      {
+        "primitive": 1
+      }
+    ],
+    [
+      "u32",
+      {
+        "primitive": 4
+      }
+    ],
+    [
+      "u64",
+      {
+        "primitive": 8
+      }
+    ],
+    [
+      "u8",
+      {
+        "primitive": 1
+      }
+    ]
+  ]
+}

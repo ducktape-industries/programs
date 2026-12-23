@@ -192,14 +192,7 @@ pub(crate) fn governed<'o>(ctx: &QueryCtx, op: &'o Op) -> Option<&'o str> {
         | Op::Transferred { .. }
         | Op::Unstage { .. }
         | Op::MergeStage { .. }
-        | Op::Trigger { .. }
-        | Op::Rerun { .. }
-        | Op::Claim { .. }
-        | Op::Report { .. }
-        | Op::Outputs { .. }
-        | Op::Ask { .. }
-        | Op::Heard { .. }
-        | Op::AdoptRequired { .. }
+        | Op::LetChecksGo { .. }
         | Op::SetFileLimit { .. }
         | Op::Tool(_) => None,
     }
@@ -266,14 +259,7 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         | Op::Unwatch { .. }
         | Op::Migrate { .. }
         | Op::MergeStage { .. }
-        | Op::Trigger { .. }
-        | Op::Rerun { .. }
-        | Op::Claim { .. }
-        | Op::Report { .. }
-        | Op::Outputs { .. }
-        | Op::Ask { .. }
-        | Op::Heard { .. }
-        | Op::AdoptRequired { .. }
+        | Op::LetChecksGo { .. }
         | Op::Unreached { .. }
         | Op::SetFileLimit { .. }
         | Op::TellReviews { .. }

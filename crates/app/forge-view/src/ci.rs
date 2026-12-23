@@ -1,0 +1,216 @@
+//! Checks that have not run: whether the open change holds workflow files that started nothing, as
+//! the program in the `ci` role answers, why, and the press that starts them. A network with no
+//! program in that role shows nothing of it.
+use ci_contract::{Op, Query, Reply, Unstarted};
+use policy_view::item;
+use view::methods::{Call, NamedQuery, NamedSubmit, Submitted};
+use view::methods::{decode, encode};
+use view::prelude::*;
+
+use crate::state::{Answer, ChangeTab, Forge, change_key};
+use crate::words;
+
+#[derive(Default)]
+pub(crate) struct Ci {
+    asked: Option<Asked>,
+    unstarted: Reread<Option<NotRun>>,
+    waits_for_a_push: Option<Asked>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Asked {
+    repo: String,
+    change: u64,
+    head: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct NotRun {
+    program: String,
+    why: Unstarted,
+}
+
+pub(crate) struct Shown {
+    pub said: String,
+    pub press: Option<&'static str>,
+}
+
+impl Asked {
+    fn query(&self) -> Query {
+        Query::Unstarted {
+            repo: self.repo.clone(),
+            change: self.change,
+        }
+    }
+}
+
+async fn not_run(host: Host, query: Query) -> Result<Option<NotRun>, Error> {
+    let roles = host.query(programs_contract::ask::Roles).await?;
+    let Some(program) = roles.get(ci_contract::ROLE).cloned() else {
+        return Ok(None);
+    };
+    let call = Call {
+        target: program.clone(),
+        body: encode(&query),
+    };
+    let answered = host.ask::<NamedQuery>(call).await?;
+    match decode::<Reply>(&answered) {
+        Ok(Reply::Unstarted(why)) => Ok(why.map(|why| NotRun { program, why })),
+        Ok(_) => Err(view::host::malformed(
+            "Unstarted answered as another query".to_owned(),
+        )),
+        Err(why) => Err(view::host::malformed(why)),
+    }
+}
+
+fn runs_started(answer: &Answer) -> Option<u64> {
+    match answer {
+        Ok(Submitted::Applied { output, .. }) => decode(output).ok(),
+        Ok(Submitted::Refused { .. } | Submitted::InDoubt { .. }) | Err(_) => None,
+    }
+}
+
+impl Forge {
+    pub(crate) fn shows_checks(&self) -> bool {
+        self.touch || self.nav.change_tab == ChangeTab::Conversation
+    }
+
+    fn ci_question(&self) -> Option<Asked> {
+        let change = self.nav.change.filter(|_| self.shows_checks())?;
+        Some(Asked {
+            repo: self.nav.repo.clone()?,
+            change,
+            head: self.checked_head()?,
+        })
+    }
+
+    pub(crate) fn settle_ci(&mut self, cx: &mut Context<Self>) {
+        let question = self.ci_question();
+        if self.ci.asked != question {
+            self.ci.asked = question;
+            self.ci.unstarted = Reread::default();
+        }
+        if matches!(*self.ci.unstarted, Loadable::Idle) {
+            self.read_unstarted(cx);
+        }
+    }
+
+    fn read_unstarted(&mut self, cx: &mut Context<Self>) {
+        let Some(asked) = self.ci.asked.clone() else {
+            return;
+        };
+        cx.reread_then(
+            self,
+            |forge| &mut forge.ci.unstarted,
+            move |_, reading| not_run(reading.host(), asked.query()),
+            Self::read_unstarted,
+            |forge, cx| {
+                if let Loadable::Failed(refusal) = &*forge.ci.unstarted {
+                    cx.log_refused("whether a change's checks ran", refusal);
+                }
+            },
+        );
+    }
+
+    fn not_run(&self) -> Option<&NotRun> {
+        self.ci.unstarted.ready()?.as_ref()
+    }
+
+    pub(crate) fn ci_shown(&self) -> Option<Shown> {
+        let question = self.ci_question()?;
+        let answers_it = self.ci.asked.as_ref() == Some(&question);
+        if let Some(not_run) = self.not_run().filter(|_| answers_it) {
+            return Some(match not_run.why {
+                Unstarted::Off => self.ci_off(),
+                Unstarted::Missed => self.checks_missed(),
+                Unstarted::Other(_) => Shown {
+                    said: words::CHECKS_NOT_RUN.to_owned(),
+                    press: None,
+                },
+            });
+        }
+        let waits = self.ci.waits_for_a_push.as_ref() == Some(&question);
+        waits.then(|| Shown {
+            said: words::CI_WAITS_FOR_A_PUSH.to_owned(),
+            press: None,
+        })
+    }
+
+    fn ci_off(&self) -> Shown {
+        match self.may_configure() {
+            true => Shown {
+                said: words::CI_OFF.to_owned(),
+                press: Some(words::TURN_ON),
+            },
+            false => Shown {
+                said: words::ci_off_for(&self.who_may_configure()),
+                press: None,
+            },
+        }
+    }
+
+    fn checks_missed(&self) -> Shown {
+        match self.may_change_repo() {
+            true => Shown {
+                said: words::CHECKS_NOT_RUN.to_owned(),
+                press: Some(words::START_CHECKS),
+            },
+            false => Shown {
+                said: words::WHO_MAY_START_CHECKS.to_owned(),
+                press: None,
+            },
+        }
+    }
+
+    fn who_may_configure(&self) -> String {
+        let reader = self.settings_policy.reader.as_ref();
+        let recorded = [&self.settings_policy, &self.repo_policy]
+            .into_iter()
+            .filter_map(|policy| policy.standing.ready())
+            .find(|standing| standing.record.is_some());
+        match (recorded, self.repo()) {
+            (Some(standing), _) => item::about(standing, reader),
+            (None, Some((info, _))) => words::only(&self.principal_name(&info.repo.owner)),
+            (None, None) => words::only(words::ITS_OWNER),
+        }
+    }
+
+    pub(crate) fn start_what_did_not_run(&mut self, cx: &mut Context<Self>) {
+        let (Some(asked), Some(not_run)) = (self.ci.asked.clone(), self.not_run().cloned()) else {
+            return;
+        };
+        let scope = change_key(&asked.repo, asked.change);
+        if self.busy(&scope) {
+            return;
+        }
+        let Asked { repo, change, .. } = asked.clone();
+        let (op, pressed) = match not_run.why {
+            Unstarted::Off => {
+                let change = Some(change);
+                (Op::Enroll { repo, change }, words::TURNING_ON_CI)
+            }
+            Unstarted::Missed => (Op::Start { repo, change }, words::START_CHECKS),
+            Unstarted::Other(_) => return,
+        };
+        let id = self.issue(scope, None, pressed, cx);
+        let call = Call {
+            target: not_run.program.clone(),
+            body: encode(&op),
+        };
+        let submit = cx.host().ask::<NamedSubmit>(call);
+        cx.land(submit, move |forge, answer, cx| {
+            cx.notify();
+            let started = runs_started(&answer);
+            if !forge.settle(id, answer) {
+                return;
+            }
+            forge.pending.retain(|op| op.id != id);
+            let turned_on = not_run.why == Unstarted::Off;
+            let nothing_to_start = turned_on.then_some(started) == Some(Some(0));
+            forge.ci.waits_for_a_push = nothing_to_start.then_some(asked);
+            forge.ci.unstarted = Loadable::Ready(None).into();
+            forge.read_unstarted(cx);
+        })
+        .detach();
+    }
+}

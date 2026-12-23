@@ -94,6 +94,11 @@ title = "Compute"
 summary = "confined runs on members' machines, each claimed by a node that offers it"
 
 [[programs]]
+id = "ducktape-industries/ci"
+title = "CI"
+summary = "runs a repository's workflows once someone turns them on, and reports each job on its commit"
+
+[[programs]]
 id = "ducktape-industries/model"
 title = "Models"
 summary = "model calls answered by the nodes that hold a provider's accounts"
@@ -241,11 +246,3 @@ summary = "a board of strokes and connected shapes for people and agents to edit
 [[left_out]]
 id = "ducktape-industries/huddle"
 why = "calls are not finished enough to offer yet; once they are, they are an entry above"
-
-[[left_out]]
-id = "ducktape-industries/actions"
-why = "a check runs only on a runner, and the one built here (actions-pods) needs params only a running network can write; both are added once a node offers compute"
-
-[[left_out]]
-id = "ducktape-industries/actions-pods"
-why = "its params map a workflow's labels to the network's own compute slots, so it is added, after actions, once a node offers compute"

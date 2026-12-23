@@ -112,7 +112,7 @@ impl Forge {
         id
     }
 
-    fn issue(
+    pub(crate) fn issue(
         &mut self,
         scope: String,
         of: Option<Thing>,
@@ -135,7 +135,7 @@ impl Forge {
         id
     }
 
-    fn settle(&mut self, id: u64, answer: Answer) -> bool {
+    pub(crate) fn settle(&mut self, id: u64, answer: Answer) -> bool {
         let Some(op) = self.pending.iter_mut().find(|op| op.id == id) else {
             return false;
         };

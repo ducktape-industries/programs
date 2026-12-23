@@ -367,6 +367,23 @@ pub(crate) const VERDICTS: [(Verdict, &str, &str); 3] = [
 pub(crate) const CHECKS: &str = "Checks";
 pub(crate) const READING_CHECKS: &str = "Reading the checks";
 pub(crate) const NO_CHECKS: &str = "Nothing has reported on this commit yet.";
+pub(crate) const CI_OFF: &str = "Workflow files are here, but CI is off.";
+pub(crate) const TURN_ON: &str = "Turn on";
+pub(crate) const TURNING_ON_CI: &str = "Turn on CI";
+pub(crate) const CI_WAITS_FOR_A_PUSH: &str = "CI is on. It begins with the next push.";
+pub(crate) const CHECKS_NOT_RUN: &str = "The checks of this change have not run.";
+pub(crate) const WHO_MAY_START_CHECKS: &str =
+    "The checks of this change have not run. Anyone who can push here can start them.";
+pub(crate) const START_CHECKS: &str = "Start checks";
+pub(crate) const ITS_OWNER: &str = "its owner";
+
+pub(crate) fn only(who: &str) -> String {
+    format!("Only {who}")
+}
+
+pub(crate) fn ci_off_for(who: &str) -> String {
+    format!("{CI_OFF} {who} can turn it on.")
+}
 
 pub(crate) fn checked_on(commit: &str) -> String {
     format!("On the head {}", design::short_hex(commit))

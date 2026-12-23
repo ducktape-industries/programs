@@ -1,5 +1,6 @@
 //! Read projections: paths and source text are bytes, exactly as Git
 //! stores them.
+use abi::open::Open;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
 #[derive(
@@ -287,4 +288,38 @@ pub struct Compared {
 pub enum Tally {
     Counted(Comparison),
     Refused(String),
+}
+
+/// What a repository's policy lets an account do: push, or change its settings.
+#[derive(
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    BorshSerialize,
+    BorshDeserialize,
+    BorshSchema,
+)]
+pub enum Right {
+    Push,
+    Settings,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct FolderFile {
+    pub name: Vec<u8>,
+    pub read: Open<FileRead>,
+}
+
+/// A file's text, or why there is none: it is not text, it is longer than `Bounds::blob_bytes`, or
+/// both sides changed it and it does not merge.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum FileRead {
+    Text(String),
+    Binary,
+    Oversize { size: u64 },
+    Unmerged,
 }

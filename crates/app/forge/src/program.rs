@@ -47,6 +47,7 @@ impl Program for Forge {
             conversations_contract::PROGRAM,
             ownership_contract::PROGRAM,
             scheduler_contract::PROGRAM,
+            ci_contract::PROGRAM,
         ],
         halo: None,
     };
@@ -62,6 +63,7 @@ impl Program for Forge {
     }
 
     fn reply(ctx: &ExecCtx, id: &MessageId, outcome: &Outcome) -> Result<(), Error> {
+        crate::ci::answered(ctx, id, outcome)?;
         crate::line::replied(ctx, id, outcome)
     }
 
@@ -290,30 +292,6 @@ impl Program for Forge {
                 height,
                 page: owned_repos(ctx, &bounds, owner, &listing(page)?)?,
             },
-            Query::Check { id } => Reply::Check {
-                height,
-                check: crate::ci::check(ctx, *id)?,
-            },
-            Query::Checks { repo, commit, page } => Reply::Checks {
-                height,
-                page: crate::ci::checks(ctx, repo, commit, &listing(page)?)?,
-            },
-            Query::Runs { repo, event, page } => Reply::Runs {
-                height,
-                page: crate::ci::runs(ctx, repo, event, &listing(page)?)?,
-            },
-            Query::Queued { account, page } => Reply::Queued {
-                height,
-                page: crate::ci::queued(ctx, *account, &listing(page)?)?,
-            },
-            Query::Needs { check } => Reply::Needs {
-                height,
-                needs: crate::ci::needs(ctx, *check)?,
-            },
-            Query::CheckOutputs { check } => Reply::CheckOutputs {
-                height,
-                outputs: crate::ci::outputs_of(ctx, *check)?,
-            },
             Query::Bounds => Reply::Bounds { height, bounds },
             Query::FileLimit => Reply::FileLimit {
                 height,
@@ -329,9 +307,23 @@ impl Program for Forge {
             Query::Conversation { repo, n } => {
                 Reply::Conversation(crate::conversation::conversation(ctx, repo, *n)?)
             }
-            Query::Run { id } => Reply::Run {
+            Query::Admits {
+                repo,
+                account,
+                right,
+            } => Reply::Admits {
                 height,
-                run: crate::ci::run(ctx, *id)?,
+                admitted: crate::admits::admits(ctx, repo, *account, *right)?,
+            },
+            Query::Folder {
+                repo,
+                at,
+                into,
+                path,
+                page,
+            } => Reply::Folder {
+                height,
+                page: crate::folder::folder(ctx, repo, at, into.as_deref(), path, &listing(page)?)?,
             },
             Query::Collection { .. } => Reply::Collection {
                 height,
@@ -370,7 +362,6 @@ impl Program for Forge {
 impl Awaiting for Forge {
     async fn execute(ctx: Ctx, op: Op) -> Result<(), Error> {
         match op {
-            Op::Ask { check } => crate::ci::ask(&ctx, check).await,
             Op::MergeAsk { ref repo, n, .. } => {
                 let repo = repo.clone();
                 ran(&ctx, op)?;
@@ -598,23 +589,11 @@ pub(crate) fn ran(ctx: &ExecCtx, op: Op) -> Result<Option<Vec<u8>>, Error> {
         } => crate::line::enter(ctx, actor, &repo, n, &expected_from).map(|()| None),
         Op::MergeLeave { repo, n } => crate::line::leave(ctx, &repo, n).map(Some),
         Op::MergeStage { repo, into } => crate::line::stage(ctx, &repo, &into).map(|()| None),
-        Op::Trigger { repo, commit } => crate::ci::trigger(ctx, &repo, &commit).map(|()| None),
-        Op::Rerun { check } => crate::ci::rerun(ctx, check).map(|()| None),
-        Op::Claim { check } => crate::ci::claim(ctx, check).map(|()| None),
-        Op::Report {
-            check,
-            state,
-            summary,
-            log,
-        } => crate::ci::report(ctx, check, state, summary, log).map(|()| None),
-        Op::Outputs { check, files } => crate::ci::outputs(ctx, check, files).map(|()| None),
-        Op::Ask { .. } => Err(::program::invalid(
-            "Ask awaits compute, so forge runs it in its awaiting execute",
-        )),
-        Op::Heard { check, event } => crate::ci::heard_event(ctx, check, event).map(|()| None),
-        Op::AdoptRequired { from, after, limit } => {
-            crate::ci::adopt_required(ctx, &from, after, limit).map(|()| None)
-        }
+        Op::LetChecksGo { after, limit } => crate::let_checks_go::let_checks_go(ctx, after, limit)
+            .map(|next| {
+                ctx.set_return_data(abi::encode(&next));
+                None
+            }),
     }?;
     if let Some(repo) = &governed {
         crate::state::kept(ctx, repo, changes_settings)?;

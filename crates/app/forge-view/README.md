@@ -101,11 +101,22 @@ again when a block moves it, behind another pane as in front of it. A value once
 its read again is refused; a read that never landed one says why, until its answer moves or the
 reader retries. The Refs tab reads every branch's
 standing in one `Compares`. A change's conversation carries its checks: forge's
-`Statuses` of its head, and, while it is open, of its latest `Preview`'s squash,
-marked stale when either head that Preview read (the change's or its target's)
-has since moved, as forge's merge gate then refuses it. A check that ends while its row is on
-screen closes its ring into a check once; one that had ended before the row was drawn stands closed,
-and one that failed, or was superseded, takes a still mark.
+`Statuses` of its head. A check that ends while its row is on screen closes its ring into a check
+once; one that had ended before the row was drawn stands closed, and one that failed, or was
+superseded, takes a still mark.
+
+## Checks that have not run
+Beneath a change's checks, one line says why its workflow files started nothing (`ci.rs`), and a
+press ends it:
+
+- Nobody turned CI on for the repository. Whoever may change its settings turns it on, which also
+  starts what opening this change would have, or says CI begins with the next push where that is
+  nothing; anyone else reads who can turn it on.
+- CI is on and none of them ran at the change's head. Whoever may push starts them; anyone else reads
+  who can.
+
+The view asks the program that fills the `ci` role, by `ci_contract`, whatever its name, so a network
+that fills none shows no line.
 
 ## Links
 The pane names a change it shows `<repo>/change/<n>` (`forge_contract::change_path`, the path forge's

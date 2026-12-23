@@ -1,0 +1,223 @@
+# ci
+
+ci runs the checks of forge repositories. Each file of a repository's `.forge/workflows/` starts on
+the events it names, each of its jobs is one check, and each check is reported to forge as the
+commit's status `<file>#<job>` of ci's own account. It runs nothing in a repository until someone
+who may change the repository's settings turns it on there, so a mirror runs none of its source's
+jobs.
+
+ci, forge and whoever runs the checks know each other by contract alone:
+
+- **forge** tells the program in the role `ci` what happened (`Heard`, its `Watched` events) and takes
+  statuses. Which statuses a merge requires, and what a merge line does with them, is forge's.
+- **ci** decides what an event starts and ends, keeps each run and check as one row, and is the one
+  place that says why a check ended.
+- **a runner** takes a check and says how it ended, by `ci_contract::runner`: the program ci's
+  params name (`Params::runner`; a founding names compute), or an account a job names.
+
+Shapes: `contract/`. Code, in reading order:
+
+- `events.rs`: what forge tells, booked in its write and acted on a block later
+- `enrolment.rs`: which repositories ci acts in; `forge.rs`: what it reads of forge
+- `workflow.rs`: a workflow file; `runs.rs` starts one, `lines.rs` says when an older one gives way,
+  `checks.rs` is each job's life
+- `offers.rs`: a check handed to its runner and back; `keeps.rs`: the outputs it holds
+- `red.rs`: who is told of a red push; `state.rs`: the rows; `queries.rs`: its answers
+
+## Arriving on a network
+
+As ci begins (`init`) it books one ask of forge for the next block (`LetChecksGo`), because on a
+network that is updated ci begins beside the forge of before, whose code is replaced later in the same
+block. forge then tells ci of each staged squash that waits for its word, so no merge line goes on
+waiting for a check forge began itself, and lets go of the checks it ran before there was a ci: each
+still pending ends, and what forge kept of them goes. Whatever program takes the role later asks the
+same as it arrives. Nothing is turned on by that. A repository whose
+workflows forge ran starts none until someone turns them on here, since forge ran the files of a
+mirror just the same, and a merge that waits for a check is let go with the words that say what to do.
+
+## Turning it on
+
+`Enroll { repo, change }` and `Withdraw { repo }` answer to forge's `Admits { repo, account, right:
+Settings }`, the rule forge judges a change of the repository's settings by. Turning on starts nothing
+by itself, but for the open change it names: that one's head starts what its opening would have, and
+the answer is how many runs that made. Turning off ends every check still going there, and stops only
+what starts: where a change closes, merges or leaves its line after that, ci still ends what it ran
+for it and lets go of the outputs it held. `Enrolled { repo }` and `Repos` say where it is on.
+
+Workflow files that ran nothing are never silent. `Unstarted { repo, change }` says why a change that
+holds some has no checks, and forge's view says so where they would be, with the button that ends it:
+
+- `Off`: nobody turned the repository on here. `Enroll` with the change turns it on and starts them.
+- `Missed`: it is on, and none ran at the change's head, because ci refused the news of it, came
+  later, or was off then. `Start { repo, change }` starts them, for whoever may push. A status of a
+  workflow file at that head says it ran, whoever ran it, unless all of them gave way; and while the
+  step ci booked for that commit is still to come, nothing is missed.
+
+Whoever pushes straight to a branch, with no change open, reads `Off` nowhere, because forge shows a
+commit's checks on a change alone. A reader finds ci by
+the role `ci` it fills, so a network that runs no ci shows nothing, and one that runs another
+program in that role shows what that one answers.
+
+## A fault here never reaches a push
+
+forge tells ci inside the write that moved the ref, in a message whose refusal undoes nothing of
+forge's. ci does two things there: it checks that the repository is turned on and books its own step
+for the next block (`Heard`), so a push pays for no more. In that block `Act` calls `Make`, which
+starts and ends runs. Where `Make` is refused, everything it wrote is undone and `Act` writes a run
+whose `error` says why, with an `Errored` status on the commit. A status forge does not take, and a
+notice a conversation does not take, undo nothing.
+
+Where `Heard` itself is refused, by a fault of ci or because ci could not book its step, ci can write
+nothing, so forge says it (`forge/src/ci.rs`): an `Errored` status of its own on the commit, with the
+refusal in its context, and the change whose squash it was leaves its merge line with the same words.
+
+One event ci refuses on purpose: a squash staged (`Staged`) in a repository that requires statuses of
+ci and is not turned on, whose change would otherwise wait for a status nobody sends. Where ci is
+turned off after it took a squash and before it acted on it, each status the line waits for is
+`Errored`, and the run says the same words.
+
+## A workflow file
+
+`name`, `on`, `notify` and `[[jobs]]`. Any other key makes the file a run with an error and no check.
+
+| `on` | starts the file |
+|---|---|
+| `push` | a push or merge moved a branch it names; a trailing `*` takes every branch that starts so |
+| `change` | a change `opened` or `updated` (a new head) |
+| `dispatch` | a `Dispatch` of forge's with an event type it names |
+| `trigger` | `Trigger { repo, commit }`; true unless set false |
+| `supersede` | `"latest"`: a push or dispatch of the file ends its older runs at once, even started ones (see Runs); any other text is the default |
+
+A push, a dispatch and a trigger read the files at the run's commit. A change's run (`Opened`,
+`Updated`) reads them as merging the change into its target would leave them, so its steps may be
+ones its commit never held. Whoever trusts a run by its commit, as core's signer does, takes only the
+first three; an event added later says here which it is.
+
+`notify` is a conversation, `{program, kind, id}`: a red push or dispatch of the file is told there.
+
+| A job's key | |
+|---|---|
+| `id`, `steps` | its name, and shell lines run in order in one shell that stops at the first that fails |
+| `runs-on` | the labels its machine must have; `pods`, which named the runner before compute, asks for none |
+| `image` | the toolchain, by the name its runner offers it under |
+| `env` | variables; a dispatch adds its payload as `DISPATCH_PAYLOAD`, and a payload that is not UTF-8 text is a run with an error |
+| `inputs` | `{path, files}`, a file of files, or `{path, forge: {repo, rev}}`, a commit of a forge repository, one commit deep; `rev` is a branch, a full ref or a commit id, read once as the run starts |
+| `needs` | jobs of this file that must pass first, whose outputs are placed for it |
+| `runners` | the accounts that may take it; left out, the program ci's params name |
+| `outputs` | the kind its outputs are kept as blobs of, such as `program` for code a Set can name |
+| `keep` | `"blobs"` (the default), or `"files"`: under `out/` beside the check's log, so no job can need it |
+
+## Runs
+
+An event starts one run per file that names it, and a run reads everything once, as it starts: its
+jobs, their inputs' commits, the branch its commit is read against, its cache line.
+
+A change's run reads its files as a merge would leave them (forge's `Folder` with `into`), so a
+branch cut before its target dropped a job does not run it. A file both sides changed that does not
+merge is a run with an error. What the target drops later goes with the change's next head.
+
+A run stands on a line: a branch, a dispatch's event type, a change, or a change's merge line. When
+something newer happens on that line, one rule says what an older run does (`src/lines.rs`):
+
+- It gives way at once, and what it still runs ends `Superseded`.
+- The one exception is a run of a push or a dispatch that has started: it goes on, until a newer run
+  of its file passes whole. `supersede = "latest"` takes the exception away, for the file's older runs
+  too.
+- A run already doing what the event asks (the same commit, file, jobs, payload and input commits,
+  still going or passed) stands for the newer one, and no other starts. A dispatch still gets a run of
+  its own, which starts nothing and says which one answers it.
+
+The line ends with its change, and every run on it gives way. One that gave way is not run again,
+but for those the exception covers. A trigger stands on no line, so nothing newer ends its run.
+
+A merge line's squash runs only the jobs the repository requires of ci's account, and what they need.
+A required file or job that is not there reports `Errored` on its context, so the line takes the
+change out.
+
+`Trigger`, `Rerun` and `Start` are for whoever may push (forge's `Admits … Push`). `Trigger` is refused
+at the squash a merge line is checking: its own checks decide it.
+
+## A check
+
+`Waiting` until every job it needs passed (`Skipped` once one ended otherwise), then `Queued`,
+`Running`, and `Passed`, `Failed`, `Errored` (its runner broke, not the code) or `Superseded`. forge
+is told `Pending` as it is queued and how it ended, with its log. A check that gives way says nothing
+where a newer one at its commit has the same context, since that one owns the status. Running a check
+again is a new attempt, and one that passes brings back the jobs its failure skipped.
+
+## Runners
+
+An offer (`runner::CheckOffer`) is a check whole, so a runner needs to ask ci nothing else. Beside the
+check's number and what it is of (`repo`, `commit`, `workflow`, `job`, `attempt`), it holds:
+
+| An offer's field | |
+|---|---|
+| `runs_on` | the labels the machine it runs on must have |
+| `toolchain` | the toolchain its steps need, by the name the runner offers it under |
+| `inputs` | what is placed at each `path` of the work tree before the steps run: a forge commit with `depth` commits of history and, `beside` it, the branch it is read against, a file of files, or a blob |
+| `folder` | the folder of the work tree its steps start in |
+| `steps` | shell lines, run in order in one shell that stops at the first that fails; `OUT` names the folder of what it leaves, `NEEDS` the work tree's `needs` |
+| `env` | its variables |
+| `keep` | the files folder its log goes in, as `log` |
+| `outputs` | where what it leaves in `OUT` goes: files under `keep`'s `out`, named in no report, or a blob each, of this kind, named in its report |
+| `cache` | the line of build state it starts from, and whether a pass writes it |
+| `ahead` | whether a merge line waits on it, so it goes before a check nothing waits on |
+
+An offer, like each row ci answers, stands in an `Open`, so it can gain a field at its end and a runner
+built before still takes it. A runner passes such a field over, so what it must not pass over is a new
+kind of `Asked` instead, which it refuses.
+
+ci puts an offer together once, in a frame of its own (`Hand`). One that cannot be put together ends
+its check `Errored`, saying why, so what a runner finds in `Offered` can always be read.
+
+**A program** is named by ci's params with the bytes put before each call (`deliver`). ci calls it
+with `deliver ++ borsh(Asked::Offered(offer))` and waits. The runner keeps that call open while it
+has the check, sends `Claim { check, at }`, `at` where it runs as a `duck://` path
+(`@ducktape-industries/compute/run/1`), then `Report`, and lets the call end. A runner that refuses
+the call, or lets it end without a report, ends the check `Errored` with its words; one whose code
+declares no op at `deliver` is older than this contract, and the check says to update it.
+`Asked::Withdrawn { check, at }` asks it to stop, and whatever it reports afterwards is refused.
+Another runner takes compute's place by a Set of ci's params: nothing in ci names compute.
+
+**An account** a job names in `runners` reads its work with `Offered { account }`, each an offer whole,
+takes one with `Claim` and answers with the same `Report`. Only the claimant reports a check; one it
+never claimed it may end only `Errored` or `Superseded`.
+
+A checkout is the repository at `<repo>/` at the check's commit, with the branch it is read against
+beside it: a change's target, the head a squash was built on, or a pushed branch's previous head. Each
+side reaches down to the two commits' merge base and no further. What the jobs it needs left is at
+`needs/<job>/<path>`. Its log is kept under `/home/<ci's id>/checks/<repo>/<commit>/<file>/<job>-<attempt>`.
+
+A job's cache line is `<repo>/<file>/<job> <branch>`. A push to a protected branch (or the
+repository's head), a dispatch or trigger of a commit one holds, and a merge line's squash into one
+write that branch's line. Any other check only reads its target's line, or the head's.
+
+## What checks leave
+
+ci holds each blob a check reports until a newer run of the same file and event passes whole, and what
+a squash's checks left until its change lands or closes. So what is to outlive a merge is built by a
+push of the branch it lands on. Outputs that cannot be held make a pass `Errored`, saying so.
+
+## Who hears of a red check
+
+A red check or run of a push, or a run that could not start, is told in the conversation of the
+change whose merge made the commit on that branch (`src/red.rs`): one notice of kind `check` that
+tags the change's author, so an agent that wrote it hears it as its turn. It names the commit, the
+job, how the check ended and the commit that check last passed at on the branch, and links its log.
+An older run may give way before it says anything, so what broke may be any change landed after that
+last pass. A commit no change's merge made is told in no change, and neither is a dispatch. Where the
+file names a `notify`, each red push or dispatch is told there too, to whoever pushed or dispatched,
+tagging no one, so it hands no agent its turn.
+
+## Who may call each op
+
+| Op | Who |
+|---|---|
+| `Enroll`, `Withdraw` | an account that may change the repository's settings in forge |
+| `Trigger`, `Rerun`, `Start` | an account that may push to the repository, where ci is on |
+| `Claim`, `Report` | the accounts a check's job names, or the program it was offered to; once claimed, the claimant |
+| `Heard` | the program in the forge role |
+| `Act`, `Make`, `Hand` | ci itself |
+
+Queries answer anyone: `Checks { repo, commit }`, `Check`, `Run`, `Runs { repo, event }`, `Offered`,
+`Offer`, `Enrolled`, `Repos`, `Unstarted`. Lists come a page at a time, oldest first.

@@ -1,6 +1,6 @@
 //! Exact-commit statuses reported by their senders, and each repository's required ones, which
 //! its merge lines read on the commit they land.
-use ::program::{Error, ExecCtx, QueryCtx, capacity, invalid};
+use ::program::{Error, ExecCtx, ProgramId, QueryCtx, capacity, invalid};
 use store::Listing;
 
 use crate::state::{STATUS_REQUIRED, STATUSES, load_bounds, load_repo, parse_oid, repo_hash};
@@ -45,13 +45,27 @@ pub(crate) fn status(
             "a status is at most {bound} bytes (Bounds.record_bytes)"
         )));
     }
-    let key = (repo.to_owned(), commit, actor.clone(), row.context.clone());
-    STATUSES.put(ctx, &key, &row);
-    let (repo, commit, _, _) = key;
+    record(ctx, repo.to_owned(), commit, row)
+}
+
+pub(crate) fn record(
+    ctx: &ExecCtx,
+    repo: String,
+    commit: String,
+    status: CommitStatus,
+) -> Result<(), Error> {
+    let of = (
+        repo,
+        commit,
+        status.reporter.clone(),
+        status.context.clone(),
+    );
+    STATUSES.put(ctx, &of, &status);
+    let (repo, commit, _, _) = of;
     let event = Watched::Status {
         repo: repo.clone(),
         commit: commit.clone(),
-        status: row,
+        status,
     };
     crate::watchers::tell(ctx, &event)?;
     crate::line::status_reported(ctx, &repo, &commit)
@@ -70,15 +84,88 @@ pub(crate) fn statuses(
         .map(|(_, status)| status))
 }
 
+fn account_of(ctx: &QueryCtx, program: &ProgramId) -> Result<Option<Principal>, Error> {
+    let account = identity_contract::account_of(ctx, program)?;
+    Ok(account.map(Principal::Account))
+}
+
+pub(crate) fn itself(ctx: &QueryCtx) -> Result<Option<Principal>, Error> {
+    account_of(ctx, &ctx.env().program)
+}
+
+fn whose_word_counts(
+    ctx: &QueryCtx,
+    mut required: Vec<(String, Principal)>,
+) -> Result<Vec<(String, Principal)>, Error> {
+    if required.is_empty() {
+        return Ok(required);
+    }
+    let env = ctx.env();
+    let Some(runs_checks) = env.roles.get(ci_contract::ROLE) else {
+        return Ok(required);
+    };
+    let (Some(forge), Some(ci)) = (itself(ctx)?, account_of(ctx, runs_checks)?) else {
+        return Ok(required);
+    };
+    for (_, reporter) in &mut required {
+        if *reporter == forge {
+            *reporter = ci.clone();
+        }
+    }
+    Ok(required)
+}
+
+pub(crate) fn required(ctx: &QueryCtx, repo: &str) -> Result<Vec<(String, Principal)>, Error> {
+    let rows = STATUS_REQUIRED.scan(ctx, STATUS_REQUIRED.prefix_of(&repo.to_owned()))?;
+    let required = rows
+        .into_iter()
+        .map(|((_, context), reporter)| (context, reporter));
+    whose_word_counts(ctx, required.collect())
+}
+
+pub(crate) fn waits_for_ci(ctx: &QueryCtx, repo: &str, commit: &str) -> Result<bool, Error> {
+    let Some(ci) = ctx.env().roles.get(ci_contract::ROLE).cloned() else {
+        return Ok(false);
+    };
+    let Some(reporter) = account_of(ctx, &ci)? else {
+        return Ok(false);
+    };
+    let is_required = required(ctx, repo)?
+        .iter()
+        .any(|(_, named)| *named == reporter);
+    if !is_required {
+        return Ok(false);
+    }
+    let of = (repo.to_owned(), commit.to_owned(), reporter);
+    let said = STATUSES.scan(ctx, STATUSES.prefix_of(&of).limit(1))?;
+    Ok(said.is_empty())
+}
+
+pub(crate) fn never_comes(
+    ctx: &QueryCtx,
+    context: &str,
+    reporter: &Principal,
+) -> Result<Option<String>, Error> {
+    let nobody_runs_checks = itself(ctx)?.as_ref() == Some(reporter);
+    Ok(nobody_runs_checks.then(|| {
+        format!(
+            "{context} is required of the program that runs this network's checks, and none fills the role {} here",
+            ci_contract::ROLE
+        )
+    }))
+}
+
 pub(crate) fn required_statuses(
     ctx: &QueryCtx,
     repo: &str,
     listing: &Listing,
 ) -> Result<PageResponse<(String, Principal)>, Error> {
     load_repo(ctx, repo)?;
-    Ok(STATUS_REQUIRED
+    let mut page = STATUS_REQUIRED
         .page_of(ctx, &repo.to_owned(), listing)?
-        .map(|((_, context), reporter)| (context, reporter)))
+        .map(|((_, context), reporter)| (context, reporter));
+    page.items = whose_word_counts(ctx, page.items)?;
+    Ok(page)
 }
 
 pub(crate) fn set_required(

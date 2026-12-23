@@ -1586,7 +1586,9 @@ fn deliver_ready(
     deliver: Vec<u8>,
     ready: Vec<Event>,
 ) {
-    if ready.is_empty() {
+    let asked_to_hear_none = deliver.is_empty();
+    let nothing_to_tell = ready.is_empty() || asked_to_hear_none;
+    if nothing_to_tell {
         return;
     }
     if let Delivery::Batches { .. } = delivery {

@@ -17,12 +17,15 @@ view = { path = "../../sdk/view" }
 abi.workspace = true
 borsh.workspace = true
 chat-contract = { path = "../chat/contract" }
+# what the program in the ci role answers
+ci-contract = { path = "../ci/contract" }
 conversations-contract = { path = "../conversations/contract", features = ["document"] }
 ducklink = { workspace = true }
 forge-contract = { path = "../forge/contract" }
 identity-contract = { path = "../../system/identity/contract" }
 ownership-contract = { path = "../../system/ownership/contract" }
 policy-view = { path = "../../sdk/policy-view" }
+programs-contract = { path = "../../system/programs/contract" }
 # documents read, highlighted and drawn: the SDK's, with its parser
 markdown = { path = "../../sdk/markdown", features = ["parse"] }
 # a document's fenced blocks drawn as the pictures they write

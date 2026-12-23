@@ -1,6 +1,7 @@
 //! The compute extension's chain side: a node's owner offers confined runs; compute hands each run to
 //! the node with room whose offer and slot's terms take it, holding fewest, else queues it by kind till
 //! a place frees and its account's turn comes; its node's beats, kept files and end answer it; Lost hands it again.
+mod checks;
 mod migrate;
 #[cfg(test)]
 mod tests;
@@ -15,6 +16,7 @@ use ::program::{
 };
 use abi::role::halo::{Capability, MAX_PAGE};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+pub use checks::CHECK_OF;
 pub use contract::*;
 use halo_queue::claimed_owner;
 use identity_contract::{self as identity, AccountNumber};
@@ -53,6 +55,7 @@ const OWN: &[Table] = &[
     ROOMS.table(),
     ROOM_OF.table(),
     AHEAD.table(),
+    CHECK_OF.table(),
     migrate::STOPPING.table(),
     STOPS.table(),
 ];
@@ -145,12 +148,6 @@ impl Awaiting for Compute {
                 wait,
                 unclaimed,
             } => {
-                if segments(&keep).is_none() {
-                    return Err(invalid(format!(
-                        "a run keeps to an absolute files folder, like /shared/jobs/J-1-x/runs/r1, not {keep:?}"
-                    )));
-                }
-                let read = Body::read(&body).map_err(invalid)?;
                 let run = Run {
                     account: asker(&ctx)?,
                     body,
@@ -158,31 +155,18 @@ impl Awaiting for Compute {
                     every,
                     keep,
                 };
-                let unheld = match read.toolchain {
-                    Some(named) if !held_by_an_offer(&ctx, &named)? => Some(named),
-                    _ => None,
+                let delivery = Delivery::Events { deliver };
+                let accepted = |id| {
+                    let note = Note {
+                        line: format!("compute accepted run {id}"),
+                        accepted: Some(Accepted { run: id }),
+                        ..Note::default()
+                    };
+                    halo_queue::tell_queued(&ctx, id, Told::Note(note).event())
                 };
-                if let Some(named) = unheld {
-                    return Err(invalid(format!(
-                        "no node's offer holds toolchain {named:?}, so no node would take this run: compute's Offers names the toolchains offered"
-                    )));
-                }
-                let node = roomiest(&ctx, &Kind::of(&run))?;
-                let queue = halo_queue::Queue {
-                    ask: abi::encode(&run),
-                    delivery: Delivery::Events { deliver },
-                    wait,
-                    unclaimed: unclaimed.filter(|_| node.is_none()),
-                };
-                let id = halo_queue::queue(&ctx, queue, expiring).await?;
-                let note = Note {
-                    line: format!("compute accepted run {id}"),
-                    accepted: Some(Accepted { run: id }),
-                    ..Note::default()
-                };
-                halo_queue::tell_queued(&ctx, id, Told::Note(note).event())?;
-                handed_to(&ctx, id, &run, node).await
+                run_it(&ctx, run, delivery, wait, unclaimed, accepted).await
             }
+            Op::Check(asked) => checks::asked(&ctx, asked).await,
             Op::Cancel { id } => cancel(&ctx, id).await,
             Op::Events(events) => {
                 halo_queue::events_saying(&ctx, events, expiring, last_word).await
@@ -228,6 +212,42 @@ impl Awaiting for Compute {
         acted?;
         freed(&ctx, held).await
     }
+}
+
+async fn run_it(
+    ctx: &Ctx,
+    run: Run,
+    delivery: Delivery,
+    wait: Option<u64>,
+    unclaimed: Option<u64>,
+    accepted: impl FnOnce(u64) -> Result<(), Error>,
+) -> Result<(), Error> {
+    if segments(&run.keep).is_none() {
+        return Err(invalid(format!(
+            "a run keeps to an absolute files folder, like /shared/jobs/J-1-x/runs/r1, not {:?}",
+            run.keep
+        )));
+    }
+    let read = Body::read(&run.body).map_err(invalid)?;
+    let unheld = match read.toolchain {
+        Some(named) if !held_by_an_offer(ctx, &named)? => Some(named),
+        _ => None,
+    };
+    if let Some(named) = unheld {
+        return Err(invalid(format!(
+            "no node's offer holds toolchain {named:?}, so no node would take this run: compute's Offers names the toolchains offered"
+        )));
+    }
+    let node = roomiest(ctx, &Kind::of(&run))?;
+    let queue = halo_queue::Queue {
+        ask: abi::encode(&run),
+        delivery,
+        wait,
+        unclaimed: unclaimed.filter(|_| node.is_none()),
+    };
+    let id = halo_queue::queue(ctx, queue, |id| Op::Expire { id }).await?;
+    accepted(id)?;
+    handed_to(ctx, id, &run, node).await
 }
 
 async fn freed(ctx: &Ctx, held: Vec<(u64, Vec<u8>)>) -> Result<(), Error> {
@@ -862,12 +882,10 @@ async fn keep(
     }
     let run = run_of(&row.ask)?;
     let committed = committed(ctx, id, &run, &kept).await;
-    let outcome = match (&committed, kept.outcome) {
-        (Err(_), Outcome::Passed) => Outcome::Errored,
-        (_, outcome) => outcome,
-    };
-    let data = Told::Ended(ended(id, &run.keep, &kept, committed)).event();
-    let line = format!("run {id} ended: {}", kept.line);
+    let ended = ended(id, &run.keep, &kept, committed);
+    checks::kept(ctx, id, &row.requester, &run, &kept, &ended)?;
+    let (outcome, line) = (ended.outcome, ended.line.clone());
+    let data = Told::Ended(ended).event();
     announce_end(ctx, id, Some(run.account), outcome, line);
     let at = events.max(halo_queue::stream_next(ctx, id)?);
     let said = Event { id, seq: at, data };
@@ -890,6 +908,7 @@ fn said_last(
     outcome: Outcome,
     answer: &Result<Vec<u8>, Error>,
 ) -> Option<Vec<u8>> {
+    CHECK_OF.remove(ctx, &id);
     let why = answer.as_ref().err()?;
     let data = Told::Ended(unanswered(id, outcome, why)).event();
     let line = format!("run {id} ended: {}", why.message);
@@ -966,6 +985,22 @@ pub fn describe(op: &Op) -> describe::Description {
             "Ask for a confined run".to_owned(),
             vec![field("body", Value::count(body.len() as u64))],
         ),
+        Op::Check(asked) => match asked {
+            ci_contract::runner::Asked::Offered(offer) => match offer.read() {
+                Some(offer) => (
+                    format!(
+                        "Run check {}, {}'s {} at {}",
+                        offer.check, offer.repo, offer.job, offer.commit
+                    ),
+                    vec![field("check", Value::count(offer.check))],
+                ),
+                None => ("Run a check that does not read".to_owned(), Vec::new()),
+            },
+            ci_contract::runner::Asked::Withdrawn { check, .. } => (
+                format!("Stop check {check}"),
+                vec![field("check", Value::count(*check))],
+            ),
+        },
         Op::Cancel { id } => run(format!("Cancel run {id}"), *id),
         Op::Events(events) => (
             format!("Send {} events of runs", events.len()),

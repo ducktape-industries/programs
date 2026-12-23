@@ -4,9 +4,10 @@ use view::prelude::*;
 
 use crate::Forge;
 use crate::Stage;
+use crate::ci;
 use crate::select::{ChangeEvent, CheckGroup};
 use crate::state::verdict_verb;
-use crate::ui::components::{badge, check_mark, empty_state, id, quiet, waiting};
+use crate::ui::components::{badge, button, check_mark, empty_state, id, quiet, waiting};
 use crate::ui::scroller;
 use crate::words;
 use forge_contract::{CheckState, CommitStatus, Reply};
@@ -274,7 +275,12 @@ fn composer(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladd
     .into_any_element()
 }
 
-fn checks(forge: &Forge, theme: &Theme, ladder: &Ladder, cx: &App) -> Option<AnyElement> {
+fn checks(
+    forge: &Forge,
+    theme: &Theme,
+    ladder: &Ladder,
+    cx: &mut Context<Forge>,
+) -> Option<AnyElement> {
     let groups = forge.check_groups();
     if groups.is_empty() {
         return None;
@@ -296,7 +302,34 @@ fn checks(forge: &Forge, theme: &Theme, ladder: &Ladder, cx: &App) -> Option<Any
     for group in &groups {
         block = block.child(check_group(forge, group, theme, ladder, cx));
     }
-    Some(block.into_any_element())
+    let ci = forge
+        .ci_shown()
+        .map(|ci| ci_line(forge, ci, cx, theme, ladder));
+    Some(block.children(ci).into_any_element())
+}
+
+fn ci_line(
+    forge: &Forge,
+    ci: ci::Shown,
+    cx: &mut Context<Forge>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> AnyElement {
+    let press = cx.listener(|forge, _: &ClickEvent, _, cx| forge.start_what_did_not_run(cx));
+    let free = !forge.open_change_key().is_some_and(|key| forge.busy(&key));
+    let verb = ci.press.map(|label| {
+        button(id("forge-ci-start"), label, ladder, theme, press)
+            .kind(design::Kind::Outline)
+            .enabled(free)
+    });
+    div()
+        .id(id("forge-ci"))
+        .flex()
+        .items_center()
+        .gap(design::space::MD)
+        .child(quiet(ci.said, theme))
+        .children(verb)
+        .into_any_element()
 }
 
 fn check_group(
@@ -325,7 +358,9 @@ fn check_group(
         Stage::Loading => vec![waiting(words::READING_CHECKS, theme)],
         Stage::Failed(refusal) => vec![quiet(design::sentence(refusal), theme)],
         Stage::Ready(Reply::Statuses { page, .. }) if page.items.is_empty() => {
-            vec![quiet(words::NO_CHECKS, theme)]
+            let unsaid = forge.ci_shown().is_none();
+            let none = unsaid.then(|| quiet(words::NO_CHECKS, theme));
+            none.into_iter().collect()
         }
         Stage::Ready(Reply::Statuses { page, .. }) => page
             .items

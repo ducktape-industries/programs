@@ -41,6 +41,57 @@
       }
     ],
     [
+      "Asked",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Offered",
+              "Asked__Offered"
+            ],
+            [
+              1,
+              "Withdrawn",
+              "Asked__Withdrawn"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Asked__Offered",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Open<CheckOffer>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Asked__Withdrawn",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "check",
+                "u64"
+              ],
+              [
+                "at",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "BlobId",
       {
         "enum": {
@@ -85,6 +136,48 @@
       }
     ],
     [
+      "Branch",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "name",
+                "String"
+              ],
+              [
+                "commit",
+                "String"
+              ],
+              [
+                "depth",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Cache",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "line",
+                "String"
+              ],
+              [
+                "writes",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Call",
       {
         "struct": {
@@ -113,6 +206,81 @@
               [
                 "assigned",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "CheckOffer",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "check",
+                "u64"
+              ],
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "commit",
+                "String"
+              ],
+              [
+                "workflow",
+                "String"
+              ],
+              [
+                "job",
+                "String"
+              ],
+              [
+                "attempt",
+                "u32"
+              ],
+              [
+                "runs_on",
+                "Vec<String>"
+              ],
+              [
+                "toolchain",
+                "Option<String>"
+              ],
+              [
+                "folder",
+                "String"
+              ],
+              [
+                "steps",
+                "Vec<String>"
+              ],
+              [
+                "env",
+                "Vec<(String, String)>"
+              ],
+              [
+                "inputs",
+                "Vec<Input>"
+              ],
+              [
+                "keep",
+                "String"
+              ],
+              [
+                "outputs",
+                "Keep"
+              ],
+              [
+                "cache",
+                "Cache"
+              ],
+              [
+                "ahead",
+                "bool"
               ]
             ]
           }
@@ -310,6 +478,85 @@
       }
     ],
     [
+      "From",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Forge",
+              "From__Forge"
+            ],
+            [
+              1,
+              "Files",
+              "From__Files"
+            ],
+            [
+              2,
+              "Blob",
+              "From__Blob"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "From__Blob",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "BlobId"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "From__Files",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "path",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "From__Forge",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "commit",
+                "String"
+              ],
+              [
+                "depth",
+                "u64"
+              ],
+              [
+                "beside",
+                "Option<Branch>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "HeldCall",
       {
         "struct": {
@@ -325,6 +572,68 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Input",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "path",
+                "String"
+              ],
+              [
+                "from",
+                "From"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Keep",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Files",
+              "Keep__Files"
+            ],
+            [
+              1,
+              "Blobs",
+              "Keep__Blobs"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Keep__Blobs",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "kind",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Keep__Files",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -721,6 +1030,11 @@
               20,
               "Stopped",
               "Op__Stopped"
+            ],
+            [
+              21,
+              "Check",
+              "Op__Check"
             ]
           ]
         }
@@ -755,6 +1069,18 @@
                 "id",
                 "u64"
               ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Check",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Asked"
             ]
           }
         }
@@ -1014,6 +1340,19 @@
       }
     ],
     [
+      "Open<CheckOffer>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Option<(u64, End)>",
       {
         "enum": {
@@ -1028,6 +1367,26 @@
               1,
               "Some",
               "(u64, End)"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Branch>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Branch"
             ]
           ]
         }
@@ -1088,6 +1447,26 @@
               1,
               "Some",
               "State"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<String>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "String"
             ]
           ]
         }
@@ -2068,6 +2447,10 @@
                 "()"
               ],
               [
+                "check_of/",
+                "u64"
+              ],
+              [
                 "stopping/",
                 "()"
               ],
@@ -2209,6 +2592,19 @@
       {
         "sequence": {
           "elements": "Event",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Input>",
+      {
+        "sequence": {
+          "elements": "Input",
           "length_range": {
             "end": 4294967295,
             "start": 0

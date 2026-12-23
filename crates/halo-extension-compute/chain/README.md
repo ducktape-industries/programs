@@ -69,8 +69,9 @@ id as the programs roster names it, the one this guide was read under.
    `read` the host folders a run may read beyond its own folders (on Linux the system's
    `/usr`, `/bin`, `/sbin`, `/lib` and `/etc`, where a run's commands and libraries are), `toolchains` each a name and a folder the host holds, `connect` the TCP ports
    a run may reach (`null` any, `[]` none). `offer {node, offer: null}` withdraws it.
-7. **Try it.** A run is a program's call (below), so try it through forge: push to a forge
-   repository a commit holding `.forge/workflows/try.toml`:
+7. **Try it.** A run is a program's call (below), so try it through ci: turn ci on for a forge
+   repository (ci's `enroll {repo, change: null}`) and push to it a commit holding, as `try.toml`
+   among its workflow files:
 
    ```toml
    [on]
@@ -83,9 +84,9 @@ id as the programs roster names it, the one this guide was read under.
    keep = "files"
    ```
 
-   forge runs the job as one compute run and reports it as the commit's check `try`; it passed
-   when the check passed and files holds the check's `log`, with what the job wrote to `$OUT`
-   in the `out` folder beside it.
+   ci hands the job to compute, which runs it as one run, and reports it to forge as the
+   commit's status `try.toml#try`; it passed when the status says so and files holds the check's
+   `log`, with what the job wrote to `$OUT` in the `out` folder beside it.
 
 | The halo's log, a refused `place_on` or a run's end says | Fix |
 |---|---|
@@ -173,9 +174,12 @@ Every run is asked of its halo as one `Steps` ask; a halo whose `process.takes` 
 - `run`: a program's call, never a key's own frame: compute delivers the run's events to its
   caller and answers the call when the run ends, so a signed `run` is refused `wrong_state`. The
   run is the account the calling program acts for, or the program's own account. An account
-  runs through a program that calls compute for it: forge runs each job of a commit's
-  `.forge/workflows` as one (forge's guide, CI), and harness runs an agent's tool step that names
+  runs through a program that calls compute for it: harness runs an agent's tool step that names
   `compute` (harness's tool files).
+- `check`: a program's call, by the contract a CI program keeps with whoever runs its checks
+  (`ci_contract::runner`). An offered check is one run of the calling program's own account:
+  compute claims the check with the run's `duck://` address, tells the program nothing of the run's
+  beats, and reports how it ended. A check withdrawn cancels its run.
 - `offer`: the node's owner.
 - `cancel`: the account the run is for, or the program it was asked through.
 - `stopped`: a node, of its own runs alone.

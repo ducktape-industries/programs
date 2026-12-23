@@ -181,11 +181,19 @@ pub fn again_next_block(
     ctx: &program::ExecCtx,
     op: &impl BorshSerialize,
 ) -> Result<(), program::Error> {
+    next_block(ctx, &ctx.env().program, op)
+}
+
+pub fn next_block(
+    ctx: &program::ExecCtx,
+    target: &program::ProgramId,
+    op: &impl BorshSerialize,
+) -> Result<(), program::Error> {
     let env = ctx.env();
     let scheduler = env.role(abi::role::SCHEDULER)?.clone();
     let next = Op::Schedule {
         height: env.height.saturating_add(1),
-        target: env.program.clone(),
+        target: target.clone(),
         payload: abi::encode(op),
     };
     ctx.emit(scheduler, &next, program::Reply::None);

@@ -41,17 +41,6 @@
       }
     ],
     [
-      "(String, String)",
-      {
-        "tuple": {
-          "elements": [
-            "String",
-            "String"
-          ]
-        }
-      }
-    ],
-    [
       "(String, Vec<u8>)",
       {
         "tuple": {
@@ -694,534 +683,6 @@
       }
     ],
     [
-      "CiCheck",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "id",
-                "u64"
-              ],
-              [
-                "run",
-                "u64"
-              ],
-              [
-                "repo",
-                "String"
-              ],
-              [
-                "commit",
-                "String"
-              ],
-              [
-                "workflow",
-                "String"
-              ],
-              [
-                "attempt",
-                "u32"
-              ],
-              [
-                "job",
-                "CiJob"
-              ],
-              [
-                "state",
-                "CiState"
-              ],
-              [
-                "claimant",
-                "Option<u64>"
-              ],
-              [
-                "reporter",
-                "Option<Principal>"
-              ],
-              [
-                "queued",
-                "u64"
-              ],
-              [
-                "started",
-                "Option<u64>"
-              ],
-              [
-                "finished",
-                "Option<u64>"
-              ],
-              [
-                "summary",
-                "String"
-              ],
-              [
-                "log",
-                "Option<String>"
-              ],
-              [
-                "run_at",
-                "Option<String>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "CiEvent",
-      {
-        "enum": {
-          "tag_width": 1,
-          "variants": [
-            [
-              0,
-              "Push",
-              "CiEvent__Push"
-            ],
-            [
-              1,
-              "Opened",
-              "CiEvent__Opened"
-            ],
-            [
-              2,
-              "Updated",
-              "CiEvent__Updated"
-            ],
-            [
-              3,
-              "Manual",
-              "CiEvent__Manual"
-            ],
-            [
-              4,
-              "Dispatch",
-              "CiEvent__Dispatch"
-            ],
-            [
-              5,
-              "Merge",
-              "CiEvent__Merge"
-            ]
-          ]
-        }
-      }
-    ],
-    [
-      "CiEvent__Dispatch",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "event_type",
-                "String"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "CiEvent__Manual",
-      {
-        "struct": {
-          "fields": "empty"
-        }
-      }
-    ],
-    [
-      "CiEvent__Merge",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "n",
-                "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "CiEvent__Opened",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "n",
-                "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "CiEvent__Push",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "reference",
-                "Vec<u8>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "CiEvent__Updated",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "n",
-                "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "CiForgeInput",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "path",
-                "String"
-              ],
-              [
-                "repo",
-                "String"
-              ],
-              [
-                "commit",
-                "String"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "CiInput",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "path",
-                "String"
-              ],
-              [
-                "files",
-                "String"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "CiJob",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "id",
-                "String"
-              ],
-              [
-                "runs_on",
-                "Vec<String>"
-              ],
-              [
-                "image",
-                "String"
-              ],
-              [
-                "steps",
-                "Vec<String>"
-              ],
-              [
-                "env",
-                "Vec<(String, String)>"
-              ],
-              [
-                "inputs",
-                "Vec<CiInput>"
-              ],
-              [
-                "needs",
-                "Vec<String>"
-              ],
-              [
-                "runners",
-                "Vec<u64>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "CiNeed",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "job",
-                "String"
-              ],
-              [
-                "check",
-                "Option<u64>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "CiOutput",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "path",
-                "String"
-              ],
-              [
-                "blob",
-                "BlobId"
-              ],
-              [
-                "size",
-                "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "CiOutputs",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "by",
-                "Principal"
-              ],
-              [
-                "files",
-                "Vec<CiOutput>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "CiRun",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "id",
-                "u64"
-              ],
-              [
-                "repo",
-                "String"
-              ],
-              [
-                "commit",
-                "String"
-              ],
-              [
-                "workflow",
-                "String"
-              ],
-              [
-                "name",
-                "Option<String>"
-              ],
-              [
-                "event",
-                "CiEvent"
-              ],
-              [
-                "by",
-                "Option<Principal>"
-              ],
-              [
-                "height",
-                "u64"
-              ],
-              [
-                "error",
-                "Option<String>"
-              ],
-              [
-                "notify",
-                "Option<String>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "CiState",
-      {
-        "enum": {
-          "tag_width": 1,
-          "variants": [
-            [
-              0,
-              "Queued",
-              "CiState__Queued"
-            ],
-            [
-              1,
-              "Running",
-              "CiState__Running"
-            ],
-            [
-              2,
-              "Passed",
-              "CiState__Passed"
-            ],
-            [
-              3,
-              "Failed",
-              "CiState__Failed"
-            ],
-            [
-              4,
-              "Errored",
-              "CiState__Errored"
-            ],
-            [
-              5,
-              "Superseded",
-              "CiState__Superseded"
-            ],
-            [
-              6,
-              "Waiting",
-              "CiState__Waiting"
-            ],
-            [
-              7,
-              "Skipped",
-              "CiState__Skipped"
-            ]
-          ]
-        }
-      }
-    ],
-    [
-      "CiState__Errored",
-      {
-        "struct": {
-          "fields": "empty"
-        }
-      }
-    ],
-    [
-      "CiState__Failed",
-      {
-        "struct": {
-          "fields": "empty"
-        }
-      }
-    ],
-    [
-      "CiState__Passed",
-      {
-        "struct": {
-          "fields": "empty"
-        }
-      }
-    ],
-    [
-      "CiState__Queued",
-      {
-        "struct": {
-          "fields": "empty"
-        }
-      }
-    ],
-    [
-      "CiState__Running",
-      {
-        "struct": {
-          "fields": "empty"
-        }
-      }
-    ],
-    [
-      "CiState__Skipped",
-      {
-        "struct": {
-          "fields": "empty"
-        }
-      }
-    ],
-    [
-      "CiState__Superseded",
-      {
-        "struct": {
-          "fields": "empty"
-        }
-      }
-    ],
-    [
-      "CiState__Waiting",
-      {
-        "struct": {
-          "fields": "empty"
-        }
-      }
-    ],
-    [
-      "CiTarget",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "branch",
-                "String"
-              ],
-              [
-                "commit",
-                "String"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "CollectPhase",
       {
         "enum": {
@@ -1833,29 +1294,6 @@
       }
     ],
     [
-      "Event",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "id",
-                "u64"
-              ],
-              [
-                "seq",
-                "u64"
-              ],
-              [
-                "data",
-                "Vec<u8>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "FileArg",
       {
         "struct": {
@@ -1985,6 +1423,79 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "FileRead",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Text",
+              "FileRead__Text"
+            ],
+            [
+              1,
+              "Binary",
+              "FileRead__Binary"
+            ],
+            [
+              2,
+              "Oversize",
+              "FileRead__Oversize"
+            ],
+            [
+              3,
+              "Unmerged",
+              "FileRead__Unmerged"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "FileRead__Binary",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "FileRead__Oversize",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "size",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "FileRead__Text",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "FileRead__Unmerged",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -2135,6 +1646,25 @@
               [
                 "cursor",
                 "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "FolderFile",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "name",
+                "Vec<u8>"
+              ],
+              [
+                "read",
+                "Open<FileRead>"
               ]
             ]
           }
@@ -3782,46 +3312,6 @@
               "Op__MergeStage"
             ],
             [
-              38,
-              "Trigger",
-              "Op__Trigger"
-            ],
-            [
-              39,
-              "Rerun",
-              "Op__Rerun"
-            ],
-            [
-              40,
-              "Claim",
-              "Op__Claim"
-            ],
-            [
-              41,
-              "Report",
-              "Op__Report"
-            ],
-            [
-              42,
-              "Outputs",
-              "Op__Outputs"
-            ],
-            [
-              43,
-              "Ask",
-              "Op__Ask"
-            ],
-            [
-              44,
-              "Heard",
-              "Op__Heard"
-            ],
-            [
-              45,
-              "AdoptRequired",
-              "Op__AdoptRequired"
-            ],
-            [
               46,
               "Discuss",
               "Op__Discuss"
@@ -3870,6 +3360,11 @@
               55,
               "Unstage",
               "Op__Unstage"
+            ],
+            [
+              56,
+              "LetChecksGo",
+              "Op__LetChecksGo"
             ]
           ]
         }
@@ -4073,29 +3568,6 @@
       }
     ],
     [
-      "Op__AdoptRequired",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "from",
-                "String"
-              ],
-              [
-                "after",
-                "Option<(String, String)>"
-              ],
-              [
-                "limit",
-                "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Op__Archive",
       {
         "struct": {
@@ -4108,21 +3580,6 @@
               [
                 "archived",
                 "bool"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__Ask",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "check",
-                "u64"
               ]
             ]
           }
@@ -4238,21 +3695,6 @@
       }
     ],
     [
-      "Op__Claim",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "check",
-                "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Op__Configure",
       {
         "struct": {
@@ -4349,18 +3791,14 @@
       }
     ],
     [
-      "Op__Heard",
+      "Op__IndexRepos",
       {
         "struct": {
           "fields": {
             "named_fields": [
               [
-                "check",
+                "limit",
                 "u64"
-              ],
-              [
-                "event",
-                "Event"
               ]
             ]
           }
@@ -4368,11 +3806,15 @@
       }
     ],
     [
-      "Op__IndexRepos",
+      "Op__LetChecksGo",
       {
         "struct": {
           "fields": {
             "named_fields": [
+              [
+                "after",
+                "Option<Vec<u8>>"
+              ],
               [
                 "limit",
                 "u64"
@@ -4506,25 +3948,6 @@
       }
     ],
     [
-      "Op__Outputs",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "check",
-                "u64"
-              ],
-              [
-                "files",
-                "Vec<CiOutput>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Op__Protect",
       {
         "struct": {
@@ -4625,33 +4048,6 @@
       }
     ],
     [
-      "Op__Report",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "check",
-                "u64"
-              ],
-              [
-                "state",
-                "CiState"
-              ],
-              [
-                "summary",
-                "String"
-              ],
-              [
-                "log",
-                "Option<String>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Op__RequireReview",
       {
         "struct": {
@@ -4691,21 +4087,6 @@
               [
                 "required",
                 "bool"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__Rerun",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "check",
-                "u64"
               ]
             ]
           }
@@ -4940,25 +4321,6 @@
       }
     ],
     [
-      "Op__Trigger",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "repo",
-                "String"
-              ],
-              [
-                "commit",
-                "String"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Op__Unreached",
       {
         "struct": {
@@ -5019,22 +4381,28 @@
       }
     ],
     [
-      "Option<(String, String)>",
+      "Open<FileRead>",
       {
-        "enum": {
-          "tag_width": 1,
-          "variants": [
-            [
-              0,
-              "None",
-              "()"
-            ],
-            [
-              1,
-              "Some",
-              "(String, String)"
-            ]
-          ]
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<FolderFile>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
         }
       }
     ],
@@ -5133,66 +4501,6 @@
               1,
               "Some",
               "ChangeState"
-            ]
-          ]
-        }
-      }
-    ],
-    [
-      "Option<CiCheck>",
-      {
-        "enum": {
-          "tag_width": 1,
-          "variants": [
-            [
-              0,
-              "None",
-              "()"
-            ],
-            [
-              1,
-              "Some",
-              "CiCheck"
-            ]
-          ]
-        }
-      }
-    ],
-    [
-      "Option<CiOutputs>",
-      {
-        "enum": {
-          "tag_width": 1,
-          "variants": [
-            [
-              0,
-              "None",
-              "()"
-            ],
-            [
-              1,
-              "Some",
-              "CiOutputs"
-            ]
-          ]
-        }
-      }
-    ],
-    [
-      "Option<CiRun>",
-      {
-        "enum": {
-          "tag_width": 1,
-          "variants": [
-            [
-              0,
-              "None",
-              "()"
-            ],
-            [
-              1,
-              "Some",
-              "CiRun"
             ]
           ]
         }
@@ -5933,52 +5241,6 @@
       }
     ],
     [
-      "PageResponse<CiCheck>",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "height",
-                "u64"
-              ],
-              [
-                "items",
-                "Vec<CiCheck>"
-              ],
-              [
-                "next",
-                "Option<Vec<u8>>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "PageResponse<CiRun>",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "height",
-                "u64"
-              ],
-              [
-                "items",
-                "Vec<CiRun>"
-              ],
-              [
-                "next",
-                "Option<Vec<u8>>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "PageResponse<CommitInfo>",
       {
         "struct": {
@@ -6083,6 +5345,29 @@
               [
                 "items",
                 "Vec<MergeWaiting>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<Open<FolderFile>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Open<FolderFile>>"
               ],
               [
                 "next",
@@ -6803,36 +6088,6 @@
               "Query__MergeLine"
             ],
             [
-              42,
-              "Check",
-              "Query__Check"
-            ],
-            [
-              43,
-              "Checks",
-              "Query__Checks"
-            ],
-            [
-              44,
-              "Runs",
-              "Query__Runs"
-            ],
-            [
-              45,
-              "Queued",
-              "Query__Queued"
-            ],
-            [
-              46,
-              "Needs",
-              "Query__Needs"
-            ],
-            [
-              47,
-              "CheckOutputs",
-              "Query__CheckOutputs"
-            ],
-            [
               48,
               "Discussable",
               "Query__Discussable"
@@ -6846,11 +6101,6 @@
               50,
               "Conversation",
               "Query__Conversation"
-            ],
-            [
-              51,
-              "Run",
-              "Query__Run"
             ],
             [
               52,
@@ -6906,8 +6156,41 @@
               62,
               "Words",
               "Query__Words"
+            ],
+            [
+              63,
+              "Admits",
+              "Query__Admits"
+            ],
+            [
+              64,
+              "Folder",
+              "Query__Folder"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Query__Admits",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "right",
+                "Right"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -7046,59 +6329,6 @@
               [
                 "filter",
                 "ChangeFilter"
-              ],
-              [
-                "page",
-                "PageRequest"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Query__Check",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "id",
-                "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Query__CheckOutputs",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "check",
-                "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Query__Checks",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "repo",
-                "String"
-              ],
-              [
-                "commit",
-                "String"
               ],
               [
                 "page",
@@ -7348,6 +6578,37 @@
       }
     ],
     [
+      "Query__Folder",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "at",
+                "String"
+              ],
+              [
+                "into",
+                "Option<String>"
+              ],
+              [
+                "path",
+                "Vec<u8>"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__History",
       {
         "struct": {
@@ -7532,21 +6793,6 @@
       }
     ],
     [
-      "Query__Needs",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "check",
-                "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Query__OwnedRepos",
       {
         "struct": {
@@ -7574,25 +6820,6 @@
               [
                 "repo",
                 "String"
-              ],
-              [
-                "page",
-                "PageRequest"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Query__Queued",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "account",
-                "u64"
               ],
               [
                 "page",
@@ -7787,44 +7014,6 @@
               [
                 "repo",
                 "String"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Query__Run",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "id",
-                "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Query__Runs",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "repo",
-                "String"
-              ],
-              [
-                "event",
-                "CiEvent"
-              ],
-              [
-                "page",
-                "PageRequest"
               ]
             ]
           }
@@ -8325,36 +7514,6 @@
               "Reply__MergeLine"
             ],
             [
-              39,
-              "Check",
-              "Reply__Check"
-            ],
-            [
-              40,
-              "Checks",
-              "Reply__Checks"
-            ],
-            [
-              41,
-              "Runs",
-              "Reply__Runs"
-            ],
-            [
-              42,
-              "Queued",
-              "Reply__Queued"
-            ],
-            [
-              43,
-              "Needs",
-              "Reply__Needs"
-            ],
-            [
-              44,
-              "CheckOutputs",
-              "Reply__CheckOutputs"
-            ],
-            [
               45,
               "Discussable",
               "Reply__Discussable"
@@ -8368,11 +7527,6 @@
               47,
               "Conversation",
               "Reply__Conversation"
-            ],
-            [
-              48,
-              "Run",
-              "Reply__Run"
             ],
             [
               49,
@@ -8428,8 +7582,37 @@
               59,
               "Words",
               "Reply__Words"
+            ],
+            [
+              60,
+              "Admits",
+              "Reply__Admits"
+            ],
+            [
+              61,
+              "Folder",
+              "Reply__Folder"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Reply__Admits",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "admitted",
+                "bool"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -8572,63 +7755,6 @@
               [
                 "page",
                 "PageResponse<ChangeSummary>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Reply__Check",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "height",
-                "u64"
-              ],
-              [
-                "check",
-                "Option<CiCheck>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Reply__CheckOutputs",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "height",
-                "u64"
-              ],
-              [
-                "outputs",
-                "Option<CiOutputs>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Reply__Checks",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "height",
-                "u64"
-              ],
-              [
-                "page",
-                "PageResponse<CiCheck>"
               ]
             ]
           }
@@ -8871,6 +7997,25 @@
       }
     ],
     [
+      "Reply__Folder",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "page",
+                "PageResponse<Open<FolderFile>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__Label",
       {
         "struct": {
@@ -9015,25 +8160,6 @@
       }
     ],
     [
-      "Reply__Needs",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "height",
-                "u64"
-              ],
-              [
-                "needs",
-                "Vec<CiNeed>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Reply__OwnedRepos",
       {
         "struct": {
@@ -9065,25 +8191,6 @@
               [
                 "page",
                 "PageResponse<Vec<u8>>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Reply__Queued",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "height",
-                "u64"
-              ],
-              [
-                "page",
-                "PageResponse<CiCheck>"
               ]
             ]
           }
@@ -9301,44 +8408,6 @@
               [
                 "required",
                 "bool"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Reply__Run",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "height",
-                "u64"
-              ],
-              [
-                "run",
-                "Option<CiRun>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Reply__Runs",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "height",
-                "u64"
-              ],
-              [
-                "page",
-                "PageResponse<CiRun>"
               ]
             ]
           }
@@ -9733,6 +8802,10 @@
               [
                 "Unstage",
                 "bool"
+              ],
+              [
+                "LetChecksGo",
+                "Option<Vec<u8>>"
               ]
             ]
           }
@@ -9865,6 +8938,42 @@
               "Vec<u8>"
             ]
           }
+        }
+      }
+    ],
+    [
+      "Right",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Push",
+              "Right__Push"
+            ],
+            [
+              1,
+              "Settings",
+              "Right__Settings"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Right__Push",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Right__Settings",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -10504,88 +9613,12 @@
                 "(String, Vec<u8>)"
               ],
               [
-                "ci-last-run",
-                "u64"
-              ],
-              [
-                "ci-last-check",
-                "u64"
-              ],
-              [
-                "ci-runs/",
-                "CiRun"
-              ],
-              [
-                "ci-targets/",
-                "CiTarget"
-              ],
-              [
-                "ci-forge-inputs/",
-                "Vec<CiForgeInput>"
-              ],
-              [
-                "ci-keeps-outputs-as/",
-                "String"
-              ],
-              [
-                "ci-keeps-outputs-in-files/",
-                "()"
-              ],
-              [
-                "ci-checks/",
-                "CiCheck"
+                "telling-ci/",
+                "ToldCi"
               ],
               [
                 "ci-by-commit/",
                 "()"
-              ],
-              [
-                "ci-by-run/",
-                "()"
-              ],
-              [
-                "ci-by-event/",
-                "()"
-              ],
-              [
-                "ci-lines/",
-                "()"
-              ],
-              [
-                "ci-keep-started/",
-                "()"
-              ],
-              [
-                "ci-queued-for/",
-                "()"
-              ],
-              [
-                "ci-met/",
-                "Vec<CiNeed>"
-              ],
-              [
-                "ci-outputs/",
-                "CiOutputs"
-              ],
-              [
-                "ci-holding/",
-                "()"
-              ],
-              [
-                "ci-asking/",
-                "u64"
-              ],
-              [
-                "ci-compute-runs/",
-                "u64"
-              ],
-              [
-                "ci-landed/",
-                "u64"
-              ],
-              [
-                "ci-passed/",
-                "u64"
               ],
               [
                 "file-limit",
@@ -10635,6 +9668,29 @@
           "fields": {
             "unnamed_fields": [
               "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "ToldCi",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "commit",
+                "String"
+              ],
+              [
+                "into",
+                "Option<Vec<u8>>"
+              ]
             ]
           }
         }
@@ -11192,19 +10248,6 @@
       }
     ],
     [
-      "Vec<(String, String)>",
-      {
-        "sequence": {
-          "elements": "(String, String)",
-          "length_range": {
-            "end": 4294967295,
-            "start": 0
-          },
-          "length_width": 4
-        }
-      }
-    ],
-    [
       "Vec<(String, u32)>",
       {
         "sequence": {
@@ -11248,84 +10291,6 @@
       {
         "sequence": {
           "elements": "ChangeSummary",
-          "length_range": {
-            "end": 4294967295,
-            "start": 0
-          },
-          "length_width": 4
-        }
-      }
-    ],
-    [
-      "Vec<CiCheck>",
-      {
-        "sequence": {
-          "elements": "CiCheck",
-          "length_range": {
-            "end": 4294967295,
-            "start": 0
-          },
-          "length_width": 4
-        }
-      }
-    ],
-    [
-      "Vec<CiForgeInput>",
-      {
-        "sequence": {
-          "elements": "CiForgeInput",
-          "length_range": {
-            "end": 4294967295,
-            "start": 0
-          },
-          "length_width": 4
-        }
-      }
-    ],
-    [
-      "Vec<CiInput>",
-      {
-        "sequence": {
-          "elements": "CiInput",
-          "length_range": {
-            "end": 4294967295,
-            "start": 0
-          },
-          "length_width": 4
-        }
-      }
-    ],
-    [
-      "Vec<CiNeed>",
-      {
-        "sequence": {
-          "elements": "CiNeed",
-          "length_range": {
-            "end": 4294967295,
-            "start": 0
-          },
-          "length_width": 4
-        }
-      }
-    ],
-    [
-      "Vec<CiOutput>",
-      {
-        "sequence": {
-          "elements": "CiOutput",
-          "length_range": {
-            "end": 4294967295,
-            "start": 0
-          },
-          "length_width": 4
-        }
-      }
-    ],
-    [
-      "Vec<CiRun>",
-      {
-        "sequence": {
-          "elements": "CiRun",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -11521,6 +10486,19 @@
       {
         "sequence": {
           "elements": "ObjectEntry",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Open<FolderFile>>",
+      {
+        "sequence": {
+          "elements": "Open<FolderFile>",
           "length_range": {
             "end": 4294967295,
             "start": 0

@@ -31,8 +31,6 @@ pack = { path = "../pack" }
 parts = { path = "../parts" }
 serde_json = { workspace = true }
 access = { path = "../../system/access" }
-actions = { path = "../../app/actions" }
-actions-pods = { path = "../../app/actions-pods" }
 activity = { path = "../../app/activity" }
 approvals = { path = "../../app/approvals" }
 arena = { path = "../../app/arena" }
@@ -40,6 +38,7 @@ attribution = { path = "../../app/attribution" }
 awaits = { path = "../../system/awaits" }
 blobs = { path = "../../system/blobs" }
 chat = { path = "../../app/chat" }
+ci = { path = "../../app/ci" }
 compute = { path = "../../halo-extension-compute/chain" }
 connect = { path = "../../app/connect" }
 conversations = { path = "../../app/conversations" }

@@ -209,6 +209,46 @@ pub(crate) fn replied(ctx: &ExecCtx, id: &MessageId, outcome: &Outcome) -> Resul
     step_refused(ctx, &line, &refused.message)
 }
 
+pub(crate) fn ci_refused(
+    ctx: &ExecCtx,
+    repo: &str,
+    into: &[u8],
+    commit: &str,
+    refusal: &str,
+) -> Result<(), Error> {
+    let staged = MERGE_STAGED.get(ctx, &line_of(repo, into))?;
+    let still = staged.filter(|staged| staged.commit == commit);
+    let Some(staged) = still else {
+        return Ok(());
+    };
+    if !crate::checks::waits_for_ci(ctx, repo, commit)? {
+        return Ok(());
+    }
+    let reason = format!(
+        "ci, whose statuses {repo} requires, refused its merge commit {}: {refusal}",
+        short(commit)
+    );
+    left(ctx, repo, staged.n, &reason).map(|_| ())
+}
+
+pub(crate) fn tell_ci_what_waits_for_it(ctx: &ExecCtx) -> Result<(), Error> {
+    for ((repo, into), staged) in MERGE_STAGED.all(ctx)? {
+        if crate::checks::waits_for_ci(ctx, &repo, &staged.commit)? {
+            crate::ci::tell(ctx, &staged_event(&repo, &into, &staged));
+        }
+    }
+    Ok(())
+}
+
+fn staged_event(repo: &str, into: &[u8], staged: &StagedMerge) -> Watched {
+    Watched::Staged {
+        repo: repo.to_owned(),
+        n: staged.n,
+        into: into.to_vec(),
+        commit: staged.commit.clone(),
+    }
+}
+
 fn step_refused(ctx: &ExecCtx, line: &Line, refusal: &str) -> Result<(), Error> {
     let Some((_, waiting)) = front(ctx, line)? else {
         return Ok(());
@@ -257,14 +297,8 @@ pub(crate) fn stage(ctx: &ExecCtx, repo: &str, into: &[u8]) -> Result<(), Error>
     };
     MERGE_STAGED.put(ctx, &line, &staged);
     MERGE_BY_COMMIT.put(ctx, &(repo.to_owned(), commit.clone()), &into.to_vec());
-    crate::collect::reached(ctx, &crate::collect::hex_roots([&Some(commit.clone())]))?;
-    let event = Watched::Staged {
-        repo: repo.to_owned(),
-        n: staged.n,
-        into: into.to_vec(),
-        commit,
-    };
-    crate::watchers::tell(ctx, &event)?;
+    crate::collect::reached(ctx, &crate::collect::hex_roots([&Some(commit)]))?;
+    crate::watchers::tell(ctx, &staged_event(repo, into, &staged))?;
     settle(ctx, &line)
 }
 
@@ -302,19 +336,23 @@ fn settle(ctx: &ExecCtx, line: &Line) -> Result<(), Error> {
         return Ok(());
     };
     let repo = &line.0;
-    let required = STATUS_REQUIRED.scan(ctx, STATUS_REQUIRED.prefix_of(repo))?;
     let mut waiting = false;
-    for ((_, context), reporter) in required {
+    for (context, reporter) in crate::checks::required(ctx, repo)? {
         let key = (
             repo.clone(),
             staged.commit.clone(),
-            reporter,
+            reporter.clone(),
             context.clone(),
         );
         let state = STATUSES.get(ctx, &key)?.map(|status| status.state);
         match state {
             Some(CheckState::Passed) => {}
-            Some(CheckState::Pending) | None => waiting = true,
+            Some(CheckState::Pending) | None => {
+                if let Some(why) = crate::checks::never_comes(ctx, &context, &reporter)? {
+                    return left(ctx, repo, staged.n, &why).map(|_| ());
+                }
+                waiting = true;
+            }
             Some(ended) => {
                 let reason = format!(
                     "{context} {} on its merge commit {}",

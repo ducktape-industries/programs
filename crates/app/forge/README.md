@@ -56,13 +56,10 @@ only.
   ("Collecting objects no root reaches").
 - Each change has its own conversation in conversations, at kind `change` and id
   `<repo>:<n>` (see "A change's conversation"): forge registers its changes there and
-  leaves each thing that happens to a change there as a notice. The same events go to
-  forge's watchers (see "Watchers"). Its CI tells a red check itself: in the conversation of the
-  change whose merge made the commit, and in the room its workflow's `notify.channel` names
-  (see "CI").
-- forge runs a repository's CI itself (see "CI"): each job of `.forge/workflows` is a check
-  whose state is its commit's status `<file>#<job>` from forge's own account, run by compute
-  or by the accounts the job names.
+  leaves each thing that happens to a change there as a notice. The same events are
+  announced at the subscriptions role (see "Announced").
+- forge runs no checks. The program in the role `ci` does: forge tells it what happened, and it
+  reports what it found as commit statuses (see "What a CI program uses").
 - A review is owned by its author (`Owned<Review>`, kind `forge.review`): the
   ownership role records it as theirs. A review is one immutable operation: verdict, body, pinned head and base, and
   its line comments. An anchor is `(path, side, line)`;
@@ -350,15 +347,15 @@ not independent object-retention roots; a surviving change is what needs its OID
 | --- | --- |
 | `Create { repo: r, hash: HashKind::Sha1 }` | actor owns a new repo; a name in a space (~account/name) needs the space's key; empty output |
 | `RequireReview { repo: r, required: true }` | repository settings writers opt into independent approval of the source for both merge APIs; `ReviewRequired { repo: r }` reads the flag; empty output |
-| `RequireStatus { repo: r, context: "ci/test".into(), reporter, required: true }` | repository settings writers require that context's `Passed` status from `reporter` on the commit a merge line lands, and `Merge` and `SquashMerge` refuse and `Push` moves none of its protected branches while one is required (`required: false` drops it); `StatusRequired { repo: r, page }` lists them; empty output |
+| `RequireStatus { repo: r, context: "gates.toml#tests".into(), reporter, required: true }` | repository settings writers require that context's `Passed` status from `reporter` on the commit a merge line lands, and `Merge` and `SquashMerge` refuse and `Push` moves none of its protected branches while one is required (`required: false` drops it); `StatusRequired { repo: r, page }` lists them; empty output |
 | `Configure { repo: r, settings: Settings::default() }` | owner configures default ref and force/delete policy; empty output |
 | `Push { repo: r, request: receive_pack_commands, pack: Some(pack) }` | Git receive-pack: the ref commands in `request`, the objects in the held `pack`; Git's report |
 | `Stage { repo: r, pack }` | stores the held pack's objects and moves no ref; empty output |
 | `Unstage { repo: r }` | drops the sender's own stages in the repository, a page of them: an upload given up; whether more are left |
-| `ChangeOpen { repo: r, from: feature, into: b"refs/heads/main".to_vec(), title: "Fix parser".into(), body: "Why this changes".into(), reviewers: vec![reviewer] }` | assigns `n`, stores body, tells watchers `Opened`; `OpReply::Change { height, n }` |
+| `ChangeOpen { repo: r, from: feature, into: b"refs/heads/main".to_vec(), title: "Fix parser".into(), body: "Why this changes".into(), reviewers: vec![reviewer] }` | assigns `n`, stores body, announces `Opened`; `OpReply::Change { height, n }` |
 | `ChangeEdit { repo: r, n: 1, title: None, body: Some("Updated rationale".into()), reviewers: None }` | `None` leaves a field unchanged; `Some(vec![])` clears requests; `OpReply::Change` |
-| `ChangeClose { repo: r, n: 1 }` | open to closed, retains both endpoint OIDs and tells watchers `Closed`; `OpReply::Change` |
-| `ReviewSubmit { repo: r, n: 1, review: ReviewDraft { commit_oid: b, base_oid: Some(a), verdict: Verdict::RequestChanges, body: "Please check this".into(), comments: vec![LineComment { path: b"src/lib.rs".to_vec(), side: Side::New, line: 12, body: "Check this bound".into() }] } }` | one immutable review and all comments, told to watchers as `Reviewed`; `OpReply::Review { height, n, id }` |
+| `ChangeClose { repo: r, n: 1 }` | open to closed, retains both endpoint OIDs and announces `Closed`; `OpReply::Change` |
+| `ReviewSubmit { repo: r, n: 1, review: ReviewDraft { commit_oid: b, base_oid: Some(a), verdict: Verdict::RequestChanges, body: "Please check this".into(), comments: vec![LineComment { path: b"src/lib.rs".to_vec(), side: Side::New, line: 12, body: "Check this bound".into() }] } }` | one immutable review and all comments, announced as `Reviewed`; `OpReply::Review { height, n, id }` |
 | `Merge { repo: r, into: b"refs/heads/main".to_vec(), from: feature, expected_into: a, expected_from: b, result: client_result_oid, change: Some(1) }` | both-head CAS and open to merged together, the change's source branch deleted; `OpReply::Merged { height, oid, change }` |
 | `SquashMerge { repo: r, into: b"refs/heads/main".to_vec(), from: feature, expected_into: a, expected_from: b, message: None, change: Some(1) }` | one squash commit built in consensus on `a`, the same CAS, open to merged together, the change's source branch deleted; `OpReply::Merged { height, oid, change }` |
 | `Rebase { repo: r, n: 1, onto: main, expected_head: b }` | one squash commit of the change on `onto`, and the change's source moved to it under a CAS on `b`; `OpReply::Rebased { height, n, oid }` |
@@ -371,7 +368,7 @@ not independent object-retention roots; a surviving change is what needs its OID
 | `Transferred { event }` | what ownership sends when an item of forge's is handed over: a repository is listed under the owner its record names now; empty output |
 | `SetFileLimit { bytes: Some(10485760) }` | the validators' vote or an account holding forge's name limits each new file in git, in every repository (`None`: lifts the limit); empty output |
 | `Protect { repo: r, branch: b"refs/heads/dev".to_vec(), protected: true }` | adds (`false`: removes) a protected branch; empty output |
-| `Status { repo: r, commit: c, context: "ci/test".into(), state: CheckState::Passed, url: Some(log) }` | the sender's status of `c` in that context; empty output |
+| `Status { repo: r, commit: c, context: "gates.toml#tests".into(), state: CheckState::Passed, url: Some(log) }` | the sender's status of `c` in that context; empty output |
 | `Archive { repo: r, archived: true }` | archives the repository (`false`: restores it); empty output |
 
 A push's objects never ride inside its frame. The client puts git's pack as a
@@ -427,7 +424,7 @@ With `RequireStatus { context, reporter, required: true }`, `Merge` and `SquashM
 repository's policy admits, under the same review requirement as a merge) puts change `n` at the
 end of its target's line while its source is still at `expected_from`. forge sends itself
 `MergeStage { repo, into }` (forge's own op; anyone else is refused), which builds the squash of
-the line's front change on the target's current head, keeps it and tells watchers
+the line's front change on the target's current head, keeps it and announces
 `Staged { repo, n, into, commit }`. When a status lands on that commit and every required context
 is `Passed` from its reporter, forge checks the review again, moves the target to the commit and
 marks the change merged; a status of the same context from anyone else does not count. A required
@@ -570,11 +567,7 @@ writer dispatched `event_type` at the commit `at` resolves to: a branch ref goes
 and an oid must be a full commit id forge holds; any other `at`, and an empty `event_type`,
 is refused, telling no one. It answers to the gate a `Push` answers to (the same access
 need on the repository, and its custody written again for the ownership guard), so whoever
-may push may dispatch and nobody else. `payload` reaches subscribers in the event as given; forge's CI runs
-the workflows whose `on.dispatch` names `event_type` at that commit.
-Before reusing a run, forge resolves every job’s forge inputs once.
-An earlier run of the same workflow at that commit answers the same event and payload only if every job’s pinned inputs match and its latest attempt is still going or passed.
-If any input moved, the new run uses the commits just resolved, even for a job that starts later.
+may push may dispatch and nobody else. `payload` reaches subscribers and ci in the event as given.
 
 ### Collecting objects no root reaches
 
@@ -685,7 +678,7 @@ restoring one that is not, is `wrong_state`.
 ### A change's new heads
 
 A push or a merge moving a change's source branch, `Rebase` and `ChangeRepoint` to another
-commit tell watchers `Head` for the change. forge finds the open changes a
+commit announce `Head` for the change. forge finds the open changes a
 moved branch is the source of in an index of open changes by source branch, kept as each change
 is saved. The first time a branch of a repository moves under a forge that keeps the index, forge
 indexes that repository's open changes once, so a change opened before the index existed is told
@@ -806,110 +799,42 @@ kept.
 | `Merged { n, oid, by }` | a merge naming the change |
 | `Reviewed { n, id, verdict, by }` | `ReviewSubmit` |
 | `Status { commit, status }` | `Status`: a reporter set `status` (its `CommitStatus` row) on `commit` |
+| `Dispatched { event_type, payload, commit, by }` | `Dispatch` |
+| `Staged { n, into, commit }` | the squash of change `n`, front of `into`'s merge line, stands on `into`'s head as `commit` |
+| `Left { n, into, reason }` | change `n` left its merge line without landing |
 
-### CI
+### What a CI program uses
 
-forge reads a commit's `.forge/workflows/*.toml` itself when one of its own events names that
-commit, and runs each job as one check. A file is `name`, `on` (`push`: branches, a trailing `*`
-taking every branch that starts so; `change`: `opened` and `updated`; `dispatch`: event types;
-`trigger`, true unless set false), `notify.channel` and `[[jobs]]`, each `id`, `runs-on` (labels), `image` (the
-toolchain), `steps`, `env`, `inputs` (`{path, files}`, a file of files, or `{path, forge: {repo, rev}}`, a commit of
-a forge repository, `rev` a branch, a full ref or a commit id, read once as its run starts and
-placed one commit deep; a branch or ref forge cannot resolve makes the run an error with no check, and a commit id is placed as named, so one forge does not hold fails its check when compute places it), `needs`, `runners`, `outputs` (the blob kind compute keeps the job's outputs as, such as `program` for code a Set can name; left out, compute's own) and `keep` (`"blobs"`, the default, or `"files"`: compute commits what the job wrote to `$OUT` in files under `out/` beside the check's `log`, as files any reader opens, and keeps no blob of it, so a job keeping files names no `outputs` kind and no job needs it); `cpu`,
-`memory` and `scratch` are read and ignored, and any other key makes the file a run with an error and no
-check. A ref moved by a push or merge starts the files whose `on.push` takes the branch; a change
-opened or given a new head starts `on.change`; a `Dispatch` starts `on.dispatch`; `Trigger {
-repo, commit }` (any account) starts every file with `on.trigger`. A newer run of the same file
-on the same line (the branch, `change/<n>`, `merge/<n>` or `dispatch/<type>`) ends the older
-runs' checks as `Superseded`, as the line says: a newer head of a change, or a newer squash on a
-merge line, ends every going run; a newer push to a branch, or a newer dispatch, ends a run only
-while none of its checks has started, and a started run goes on to its end unless a newer run of
-the same file on its line passes whole first, which ends what it still runs.
-A file with `on.supersede = "latest"` instead replaces the entire previous run of that
-file on the same branch or dispatch type, even after a job starts. Other strings keep
-the default. The dispatch first reuses an answering run with the same commit, payload
-and pinned inputs, even if still queued. Supersession withdraws the compute jobs,
-including those still looking for a machine, and removes the checks offered to named
-runners. Completed jobs keep their results. A retired latest-only run cannot be rerun;
-its late reports cannot start dependent jobs.
+forge holds no run and no check. The program that does fills the role `ci`, whatever its name (this
+suite's is `crates/app/ci`), and needs four things of forge:
 
-A change's runs read `.forge/workflows` as the change merges it: the change's and the target
-head's folders merged three ways from their merge base, as a squash merges them, so a branch cut
-before its target dropped or added a job runs the target's jobs; a file both changed that does
-not merge is a run with an error and no check. A push
-to a branch ends, as `Superseded`, every going check of its open changes whose job the files
-read so no longer define, and cancels its compute run; a change that closes or merges ends
-every going check of its line.
+- **What happened**: forge calls that program with `ci_contract::Op::Heard` and each event but
+  `Status`, as it happens (`src/ci.rs`). Its refusal undoes nothing of forge's, so no fault of it
+  refuses a push, and is not lost: forge puts an `Errored` status of its own, `ci refused this commit:
+  <why>`, on the commit it told of, and where the commit is a staged squash that waits for that
+  program's word, which will not come now, takes the change out of the line with the same words.
+- **What a commit holds**: `Folder { repo, at, into, path, page }`, the files right under a folder at a
+  commit, each as text or why it is not; with `into`, as a merge of the two would leave them,
+  `Unmerged` where both sides changed one and the two do not merge.
+- **Whom a repository lets in**: `Admits { repo, account, right }`, whether forge would take a push
+  (`Push`) or a change of its settings (`Settings`) from the account now.
+- **What it found**: `Status`, one state per commit, context and reporter. `RequireStatus` names the
+  reporter's account, so only that program's word counts.
 
-Each check is `Waiting` until every job it `needs` passed (`Skipped` once one ended otherwise),
-then `Queued`, `Running`, and ends `Passed`, `Failed`, `Errored` (its runner broke, not the
-code) or `Superseded`. Every change of state is the commit's status `<file>#<job>` reported by
-forge's own account (a superseded check's is `Superseded { by }`, naming the commit the newer run
-checks, or none when its change left its merge line, closed or merged, or its target stopped
-defining its job; a check superseded by a run at its own commit,
-a rerun or a newer dispatch there, reports nothing, since that run owns the commit's status), so
-`RequireStatus` names forge's account as the reporter. A job naming
-`runners` (account numbers) is queued for those accounts alone: one of them sends `Claim {
-check }`, `Outputs { check, files }` and `Report { check, state, summary, log }`, only the
-claimant once it is claimed, and nobody claims a job naming none. Any other job is a compute
-run: in forge's own scheduled `Ask { check }` the block after it is queued (anyone else's is
-refused), forge calls compute `Run` and awaits it until the run ends, wanting the job's `runs-on` labels (`pods`, the old runner's
-label, dropped), keeping to `/home/<forge's account>/checks/<repo>/<commit>/<file>/<job>-<attempt>`
-and delivering its events to forge as `Heard { check, event }`, which only compute sends. The
-check's `run_at` is then the run's duck:// address; its `ended` event's outcome is the check's
-verdict and its outputs the check's, and forge cancels a run whose check ended otherwise. The
-outs of the jobs a check needs are its blob inputs at `needs/<job>/<path>`. A need written
-`<file>#<job>` names that job of another run at the same commit: as the check leaves `Waiting`
-it takes the newest check of that file and job that another run of the commit passed and still
-keeps (one that produced no outputs counts as kept), holds those outputs for its own run as
-well, and is `Skipped` when there is none, since no run waits on another. One place decides
-where a run holds its outputs, whenever a check of it ends: on its own lane (repository, file and
-event) until a newer run of that lane passes whole; a merge line's run while its change is
-open; once the change merges, the run whose squash landed is its target branch's, held until a
-newer run of its file on that branch passes whole; and every other merge line run of the
-change, or all of them when it closes unmerged, lets go of what it held and holds nothing it
-produces later.
+forge ran CI itself once, so a repository may require a status of forge's own account, which reports
+no check any more. It stands for whatever program fills the role `ci`: `StatusRequired` answers that
+program's account, its word is the one a merge line takes, and a network that gives the role to
+another program changes no repository. Where nothing fills the role, a change that needs such a
+status leaves its merge line, saying so. `LetChecksGo { after, limit }` (anyone's, a page a block,
+sending itself the next; a program that takes the role sends it as it arrives) tells that program,
+alone, of each staged squash that waits for its word and has none, so what a merge line already
+waited for is checked, and puts the rest away: it deletes the runs and checks forge kept, lets go of
+the blobs it held for them, and marks the statuses of forge's own account still `Pending` as
+`Superseded`, so whoever waits on one hears it ended.
 
-A compute run's work tree holds the repository at `<repo>/`, checked out at the check's commit
-with forge as its `origin`, and with the run's target as `origin/<branch>`: for a change opened
-or given a new head, its target branch at the commit it held then; for a merge line's squash,
-the target head the squash was built on; for a push, the branch's previous head. A push that
-makes a branch, a `Trigger` and a `Dispatch` name no target, and their checkout holds the commit
-alone. Each side reaches down to the two commits' merge base and no further: forge counts the
-commits each holds that the other lacks, as `Compare` does within `Bounds.log_walk`, and asks
-compute for one more than that on each side, so `git merge-base HEAD origin/<branch>` finds the
-base. A pair forge cannot count, or one with no common base, is fetched one commit deep on each
-side. Starting a check reads each commit of these histories once: the depths and the cache line
-below are answered from the same read.
-
-A run's cache line is its job's own, `<repo>/<workflow>/<job> <branch>` (the job its label
-names), so one job's run never sweeps away another job's units: a check of a commit a protected branch (or the
-repository's head) already holds, or of a commit a merge line staged into a protected target,
-writes that branch's line; any other reads its change's target's line, or the head's, and
-writes nothing. A merge line's runs ask compute to go `ahead` of forge's other queued runs, since
-every change behind them in the line waits on them. A merge line's staged commit runs only the
-jobs the repository requires
-(`RequireStatus` contexts `<file>#<job>` reported by forge) and what they need; a required
-file or job that cannot run there reports `Errored` on its context, so the line takes the
-change out rather than waiting, and a changed requirement restages the line. `Rerun { check
-}` (any account) queues an ended check again, with the jobs that need it; a change's check
-whose job the change's workflow files, read as above, no longer define is refused.
-
-A red check or run of a push is told in the conversation of the change whose merge made the commit
-on that branch (`src/ci/red.rs`), as one notice of kind `check` that tags the change's author, so
-an agent that wrote it hears it as its turn: its detail names the commit, the job, how the check
-ended and the commit that check last passed at on the branch, and its link is the check's log. An
-older run may give way before it says anything, so what broke may be any change landed after that
-last pass. A commit no change's merge made is told in no change, and neither is a dispatch. A
-workflow that names a `notify.channel` has each red check or run of a push or dispatch told in that
-room too; that notice concerns whoever pushed or dispatched and tags no one, so it hands no agent
-its turn.
-
-`AdoptRequired { from, after, limit }` (the validators' vote or an account holding
-forge's name; forge's own next page) asks every required status the program `from`'s account
-reported of forge's account instead, `limit` rows a page, and restages each repository's
-lines. `Check`, `Checks`, `Run`, `Runs`, `Queued`, `Needs` and `CheckOutputs` read it, a page at a
-time; `Run { id }` is one run, with who started it, so a runner can judge a check by its run.
+An update of forge brings ci with it: forge's code names the role, so where nothing fills it a
+release of forge waits for review (`crates/app/release/README.md`), and the pack's catalog lists ci
+among what forge needs, so the Updates view lands both at one block.
 
 Review OIDs and anchors receive syntactic validation, not object reads in
 consensus. Paths must be relative, lines positive, bodies nonblank, and anchors
