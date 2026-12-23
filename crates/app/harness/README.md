@@ -1250,7 +1250,10 @@ beside it.
   result arrives later as an input of its own that wakes the conversation. Never call again to
   fetch it. `async` asks the model again as soon as a result or a message arrives, while other
   calls may still be outstanding. It is the intended way to work: it keeps a model free while
-  long calls run. Start the long call (a build, a wait) and the turn rests, free for messages,
+  long calls run. A model asked with nothing to do before the calls still open answer ends its
+  turn with no call, and each answer wakes it as it comes; a `wait_for` on a block count beside
+  them only adds a turn with nothing learned, so the manual and that tool's description say to end
+  the turn. Start the long call (a build, a wait) and the turn rests, free for messages,
   until its news arrives; make the calls of other work in the same turn, or give the long call
   `detach: true` to be asked again as soon as it has started.
   `sync` waits until every outstanding tool call has a terminal result, except calls made with

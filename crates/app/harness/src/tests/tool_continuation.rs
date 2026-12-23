@@ -567,6 +567,19 @@ fn a_refused_nil_tool_arrives_as_an_input() {
 }
 
 #[test]
+fn the_model_is_told_to_end_its_turn_beside_a_call_still_running() {
+    let world = world();
+    let chain = &world.chain;
+    world.opened("m1", "list both", Some(WINDOW));
+    chain.at(3, 0);
+    let ends = "end the turn with no call";
+    assert!(described(chain, "wait_for").contains(ends));
+    let (request, _) = open_request(chain);
+    let system = provider_body(chain, &request)["system"].to_string();
+    assert!(system.contains(ends), "{system}");
+}
+
+#[test]
 fn a_detached_call_holds_no_sync_turn_and_asks_nothing_until_its_result() {
     let world = world();
     let chain = &world.chain;

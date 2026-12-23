@@ -305,7 +305,7 @@ pub(crate) fn answer(ctx: &dyn Keeps, agent: AccountNumber, name: &str) -> Answe
     }
 }
 
-pub(crate) const DETACH_STARTED: &str = "true to be asked again at once, to go on with other work meanwhile; left out, a turn that made only such calls rests here, and what it waits for or any message wakes this conversation by itself";
+pub(crate) const DETACH_STARTED: &str = "true to be asked again at once, to go on with other work meanwhile; left out, its start does not ask you again, and what comes of it wakes this conversation by itself";
 
 pub(crate) fn offered(mut schema: Value, answer: Answer) -> Value {
     let detach = match answer {
