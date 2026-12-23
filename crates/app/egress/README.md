@@ -20,24 +20,28 @@ is no copy to bring back in step. `ServingPage` answers that same reading. What 
 own: who registered a service, who may answer it, its endpoint and its open requests.
 
 A node answers a service by its endpoint, so a service that names none is answered by no node and a
-request to it is refused at once. `http` alone needs none where the vote chose who answers it: its
-requests name their own url, and a node answers them with the `http` grant.
+request to it is refused at once. `http` alone takes none: its requests name their own url, and a
+node answers them with the `http` grant.
 
 ## The public web
 
-A new network has the public web from its first block: egress names `http`'s endpoint as it starts
-(its own live code, needs `[http]`, no base), and its code states `http` among the grants a node may
-hand it (`Program::REQUIRES`, optional, since a node whose owner keeps `http` back still serves the
-rest). Each node egress is placed on with that grant then answers `http`.
+A new network has the public web from its first block: egress chooses `Servers` `Anyone` for `http`
+as it starts, and its code states `http` among the grants a node may hand it (`Program::REQUIRES`,
+optional, since a node whose owner keeps `http` back still serves the rest). Each node egress is
+placed on with that grant then answers `http`, whoever owns the node.
 
-The validators' vote turns it off with `Endpoint { service: http, endpoint: null }`, whoever was
-chosen to answer it, and a request to `http` is then refused with the words of
-`egress_contract::WEB_OFF`. The same vote naming the endpoint again turns it on: a standing `Assign`
-list still decides who answers it, else every node placed with the grant does. The Nodes view has the
-switch (`node-view`), for whoever votes. A network that ran egress before it stated this keeps what
-it had, since a program starts once: where no vote chose who answers `http`, the web is off there
-until halo's `Optional` (or `Grants`) names `http` for egress and that vote names the endpoint. The
-switch sends both, the first read from what egress's running code states.
+Who answers `http` is the whole switch, and the validators' vote sets it: `Servers { service: http,
+servers: nobody }` turns the web off, and a request to `http` is then refused with the words of
+`egress_contract::WEB_OFF`; `anyone` turns it on. Either replaces an `Assign` list, so one vote is
+enough whatever stood before. An `Endpoint` for `http` is refused, naming `Servers`, so the switch
+has one owner. The Nodes view has it (`node-view`), for whoever votes.
+
+A network that ran egress before it stated this keeps what it had, since a program starts once: the
+web is off there where no vote chose who answers `http`, and where the nodes an old `Assign` list
+names no longer run egress (`Servers` answers null, `ServingPage` no node, and a request is refused
+saying the list is why). It is on once halo's `Optional` (or `Grants`) names `http` for egress and
+the vote chooses `anyone`. The switch sends both, the first read from what egress's running code
+states.
 
 Turning it off stops `http` alone. A service someone registered has an endpoint and servers of its
 own, so it still reaches the web it names: any account may register one, and closing them all with
@@ -93,8 +97,8 @@ HTTP errors such as 429 or 503 remain HTTP responses, not egress errors.
 |---|---|
 | `Register { service }` | any account for a new name; it owns the service from then on. Who owns it is ownership's record of its row (`service/<name>`), so an ownership `Transfer` hands it on: `Service`/`Services` report that owner as a party (`RegisteredService.owner`), and `Assign`, `Endpoint` and `Unregister` are its; a row ownership never recorded (no ownership program runs, or the vote registered it) is its registrant's. For a service owned by a group or the vote, access names no owner for `services/<name>` (the lists set there decide), and `Unregister` is refused `wrong_state`, since an unregistered name stays reserved to one account: transfer it to an account first. An unregistered name stays reserved to its last owner: that owner or the validators’ vote may register it again, retaining that owner |
 | `Assign { service, nodes }` | the service's owner, or whom the access list on `services/<name>` names; for `http`, `relay` and `crosspond`, the validators' vote. A non-empty list admits only the nodes it names, by key; an empty one admits nobody. Either replaces the service's `Servers` |
-| `Servers { service, servers }` | the same write as `Assign`. `Nobody` (where `Register` starts a service), `Anyone`, or `Policy(id)`: a key is elected only when identity names its account (`OfKey`) and ownership `Admits` that account under the policy, asked at each election, so an edit of the policy counts from the next request and a key it no longer admits is passed over until it admits it again. An election asks `Admits` of the nodes that run egress in turn from where the last one left off, so it costs one ask per node the policy passes over. A key with no acting account is never admitted. A retired or unknown policy is refused. Replaces the `Assign` list; the `Servers` query answers it (null while a key list decides). A service with neither (`http`, `relay` and `crosspond` until the vote sets them, or one registered before `Servers` whose `Assign` list is empty) is answered by any node whose egress placement holds its endpoint's needs, and by nobody while it has none |
-| `Endpoint { service, endpoint }` | the same service-key write as `Assign`: its owner, or whom its policy admits; for `http`, `relay` and `crosspond`, the validators' vote. `Some(Endpoint { code, needs })` names a code (a blob on the network, which `Coded` lists services by) and the capabilities a node's egress placement needs; a node runs egress's live code (halo follows the programs roster), so the code chooses no server; a request to it is elected only to a node whose placement holds `needs`. `None` clears it, and no node answers the service until it has one again. `Unregister` drops it with the service |
+| `Servers { service, servers }` | the same write as `Assign`. `Nobody` (where `Register` starts a service), `Anyone`, or `Policy(id)`: a key is elected only when identity names its account (`OfKey`) and ownership `Admits` that account under the policy, asked at each election, so an edit of the policy counts from the next request and a key it no longer admits is passed over until it admits it again. An election asks `Admits` of the nodes that run egress in turn from where the last one left off, so it costs one ask per node the policy passes over. A key with no acting account is never admitted. A retired or unknown policy is refused. Replaces the `Assign` list; the `Servers` query answers it (null while a key list decides). A service with neither (`relay` and `crosspond` until the vote sets them, or one registered before `Servers` whose `Assign` list is empty) is answered by any node whose egress placement holds its endpoint's needs, and by nobody while it has none. `http` with neither is answered by nobody |
+| `Endpoint { service, endpoint }` | the same service-key write as `Assign`: its owner, or whom its policy admits; for `relay` and `crosspond`, the validators' vote; refused for `http`, which takes none. `Some(Endpoint { code, needs })` names a code (a blob on the network, which `Coded` lists services by) and the capabilities a node's egress placement needs; a node runs egress's live code (halo follows the programs roster), so the code chooses no server; a request to it is elected only to a node whose placement holds `needs`. `None` clears it, and no node answers the service until it has one again. `Unregister` drops it with the service |
 | `Request { request, delivery, wait }` | programs only: a call from another program (`Cause::Call`), which awaits the answer. An account's own frame is refused, so an account off the chain reaches a service only through a program (agents through harness). One that names a `wait` needs a scheduler role on the network |
 | `Rejoin { delivery }`, `Withdraw { delivery }` | the program that made a request, naming it by the delivery it asked for: wait on it again from this run, or end it. A streamed request is named by its `deliver`, one answered whole by the name it was asked with (`Delivery::Named`); `Delivery::Whole` names nothing, so its caller waits until it ends |
 | `Lost { node, limit }` | anyone: it does nothing while the node holds egress's placement, and answers whether more of its requests are left |

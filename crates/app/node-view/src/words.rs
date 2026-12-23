@@ -70,8 +70,7 @@ pub(crate) const WEB_NEEDS_NODE: &str = "Web access is on, but no node here answ
 pub(crate) const WEB_NEEDS_UPDATE: &str = "egress, which opens web addresses for agents here, is too old for this. Update it in Updates first.";
 pub(crate) const TURN_ON: &str = "Turn on";
 pub(crate) const TURN_OFF: &str = "Turn off";
-pub(crate) const WEB_TURNS_ON: &str =
-    "Turn web access on: agents here can open public web addresses";
+pub(crate) const WEB_TURNS_ON: &str = "Turn web access on: agents here can open public web addresses, through every node that runs egress with the web permission, other people’s computers among them";
 pub(crate) const WEB_TURNS_OFF: &str = "Turn web access off: agents here can’t open public web addresses. Services someone registered still reach the web; taking a node’s web permission away stops them on that node";
 pub(crate) const WEB_SERVICES: &str = "Services someone registered still reach the web; taking a node’s web permission away stops them on that node.";
 pub(crate) const WEB_COMPUTERS: &str =

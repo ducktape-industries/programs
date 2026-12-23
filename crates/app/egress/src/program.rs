@@ -34,7 +34,8 @@ impl Program for Egress {
     };
 
     fn init(ctx: &ExecCtx, _params: &[u8]) -> Result<(), Error> {
-        open_web(ctx)
+        open_web(ctx);
+        Ok(())
     }
 
     fn tools() -> Tools {

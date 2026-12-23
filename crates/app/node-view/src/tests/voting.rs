@@ -166,7 +166,6 @@ fn sheet_showing(
 #[derive(Clone)]
 struct WebNow {
     served: bool,
-    endpoint: bool,
     servers: Option<egress::Servers>,
     offered: bool,
     states: bool,
@@ -174,7 +173,6 @@ struct WebNow {
 
 const FOUNDED: WebNow = WebNow {
     served: true,
-    endpoint: true,
     servers: Some(egress::Servers::Anyone),
     offered: true,
     states: true,
@@ -182,7 +180,6 @@ const FOUNDED: WebNow = WebNow {
 
 const TURNED_OFF: WebNow = WebNow {
     served: false,
-    endpoint: false,
     servers: Some(egress::Servers::Nobody),
     offered: true,
     states: true,
@@ -191,7 +188,6 @@ const TURNED_OFF: WebNow = WebNow {
 fn web_is(cx: &TestAppContext, now: WebNow) {
     let WebNow {
         served,
-        endpoint,
         servers,
         offered,
         states,
@@ -202,10 +198,6 @@ fn web_is(cx: &TestAppContext, now: WebNow) {
                 assert_eq!(service, egress::HTTP);
                 let keys = served.then(|| THIS.to_vec()).into_iter().collect();
                 Ok(egress::Reply::ServingPage(page(keys)))
-            }
-            egress::Query::Endpoint { service } => {
-                assert_eq!(service, egress::HTTP);
-                Ok(egress::Reply::Endpoint(endpoint.then(answered)))
             }
             egress::Query::Servers { service } => {
                 assert_eq!(service, egress::HTTP);
@@ -244,14 +236,6 @@ fn web_is(cx: &TestAppContext, now: WebNow) {
             section: states.then(|| requires::write(&stated)),
         }))
     });
-}
-
-fn answered() -> egress::Endpoint {
-    egress::Endpoint {
-        code: abi::BlobId::Sha256(NOW),
-        needs: vec![Grant::Http],
-        base: None,
-    }
 }
 
 pub(super) fn submitted(cx: &TestAppContext) -> Vec<Op> {
@@ -836,10 +820,10 @@ fn a_vote_says_what_it_came_to() {
     );
 }
 
-fn switched(endpoint: Option<egress::Endpoint>) -> Op {
-    let op = egress::Op::Endpoint {
+fn switched(servers: egress::Servers) -> Op {
+    let op = egress::Op::Servers {
         service: egress::HTTP.into(),
-        endpoint,
+        servers,
     };
     Op::Vote(Motion::Role {
         role: abi::role::EGRESS.into(),
@@ -885,11 +869,11 @@ fn a_voter_turns_web_access_off_and_on_again_from_the_networks_pane() {
     assert!(cx.has_text(&format!("{off}. {still}")), "{:?}", cx.texts());
     web_is(&cx, TURNED_OFF);
     click(&mut cx, "nodes-confirm-yes");
-    assert_eq!(submitted(&cx), [switched(None)]);
+    assert_eq!(submitted(&cx), [switched(egress::Servers::Nobody)]);
     assert_eq!(texts_of(&cx, "nodes-web-state"), IS_OFF);
     click(&mut cx, "nodes-web-turn");
     click(&mut cx, "nodes-confirm-yes");
-    assert_eq!(submitted(&cx)[1..], [switched(Some(answered()))]);
+    assert_eq!(submitted(&cx)[1..], [switched(egress::Servers::Anyone)]);
 }
 
 fn turned_on_from(now: WebNow) -> Vec<Op> {
@@ -909,23 +893,38 @@ fn turning_the_web_on_first_votes_egress_the_grant_its_code_states_and_halo_does
         offered: false,
         ..TURNED_OFF
     };
-    let both = [offers_http(), switched(Some(answered()))];
+    let both = [offers_http(), switched(egress::Servers::Anyone)];
     assert_eq!(turned_on_from(unoffered), both);
-    let endpoint_alone = WebNow {
+    let chosen_alone = WebNow {
         served: false,
         offered: false,
         ..FOUNDED
     };
-    assert_eq!(turned_on_from(endpoint_alone), [offers_http()]);
+    assert_eq!(turned_on_from(chosen_alone), [offers_http()]);
 }
 
 #[test]
-fn a_network_whose_chosen_list_answers_nothing_is_off_until_the_endpoint_is_named() {
+fn a_list_that_answers_nothing_reads_as_off_and_one_vote_turns_the_web_on_off_and_on() {
     let old_list = WebNow {
         servers: None,
         ..TURNED_OFF
     };
-    assert_eq!(turned_on_from(old_list), [switched(Some(answered()))]);
+    let mut cx = TestAppContext::new();
+    node(&mut cx);
+    let (mut cx, _) = sheet_with_web(cx, old_list);
+    let presses = [
+        (egress::Servers::Anyone, FOUNDED, "On"),
+        (egress::Servers::Nobody, TURNED_OFF, "Off"),
+        (egress::Servers::Anyone, FOUNDED, "On"),
+    ];
+    assert_eq!(texts_of(&cx, "nodes-web-state"), IS_OFF);
+    for (sent, (servers, now, reads)) in presses.into_iter().enumerate() {
+        web_is(&cx, now);
+        click(&mut cx, "nodes-web-turn");
+        click(&mut cx, "nodes-confirm-yes");
+        assert_eq!(submitted(&cx)[sent..], [switched(servers)]);
+        assert_eq!(texts_of(&cx, "nodes-web-state")[1], reads);
+    }
 }
 
 #[test]
@@ -941,7 +940,7 @@ fn the_votes_that_turn_the_web_on_say_what_each_one_allows() {
     let asked = texts_of(&cx, "nodes-confirm");
     let allows =
         "Let ducktape-industries/egress, on a node whose owner also allows it, call out to the web";
-    let names = "Turn web access on: agents here can open public web addresses";
+    let names = "Turn web access on: agents here can open public web addresses, through every node that runs egress with the web permission, other people’s computers among them";
     assert_eq!(asked[..2], [allows, names]);
 }
 

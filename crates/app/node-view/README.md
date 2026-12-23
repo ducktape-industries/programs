@@ -56,14 +56,14 @@ the screen it was pressed on. Web access follows them where the network runs egr
 three ways to the web it does not switch (a service someone registered, a computer an agent works on,
 and the server tools in an agent's own setup):
 
-- On where a node serves `http` now (egress `ServingPage`), and one button votes its `Endpoint` away;
-- Needs a node where the endpoint is named, `Servers` is not `Nobody` and halo offers egress `http`,
-  but no node serves it;
-- Off otherwise. The button votes what egress's running code states and halo's row lacks
-  (`hosting_view::row`), then the endpoint where it is not named, with the code egress runs now. An
-  endpoint alone turns nothing on where halo offers egress no `http`, as on a network founded before
-  egress stated it. Where the running code does not state `http` either, there is no button: egress
-  is updated first.
+- On where a node serves `http` now (egress `ServingPage`), and one button votes its `Servers` to
+  `Nobody`;
+- Needs a node where `Servers` names someone and halo offers egress `http`, but no node serves it;
+- Off otherwise, an old `Assign` list whose nodes no longer run egress among it. The button votes
+  what egress's running code states and halo's row lacks (`hosting_view::row`), then `Servers`
+  `Anyone` where it names no one, which replaces such a list. That vote alone turns nothing on where
+  halo offers egress no `http`, as on a network founded before egress stated it. Where the running
+  code does not state `http` either, there is no button: egress is updated first.
 
 It is read again when egress writes who serves, when halo's rows or slots move and after a vote. A
 press that takes several votes asks once, naming each, and sends them in order. A role vote shows the operation’s own result, including a refusal even when the vote passed. A protocol vote names either the first import and earliest

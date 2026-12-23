@@ -15,7 +15,8 @@ pub const OWNED: [&str; 1] = [<state::Service as store::Kind>::KIND];
 
 pub const CATALOG_BASE: &str = "catalog:";
 pub const HTTP: &str = "http";
-pub const WEB_OFF: &str = "the public web is off on this network, so service http reaches nothing: the validators' vote turns it on with egress Endpoint for service http, naming egress's own live code, needs [http] and no base; a node then answers it where halo grants its egress placement http";
+pub const WEB_OFF: &str = "the public web is off on this network, so service http reaches nothing: the validators' vote turns it on with egress Servers for service http, servers anyone; a node then answers it where halo grants its egress placement http";
+pub const WEB_TAKES_NO_ENDPOINT: &str = "service http takes no endpoint, since its requests name their own url: egress Servers for service http turns the web on (anyone) or off (nobody)";
 pub const RELAY: &str = "relay";
 pub const CROSSPOND: &str = "crosspond";
 pub const RESERVED: [&str; 3] = [HTTP, RELAY, CROSSPOND];
@@ -252,16 +253,16 @@ pub enum Query {
     #[tool_query(description = "The account an open request was sent as, or null.", example = crate::tools::sender)]
     Sender { id: u64 },
     #[ask(Reply::Endpoint(Option<Endpoint>))]
-    #[tool_query(description = "A service's endpoint: the code id it names, the grants a node's egress placement needs to answer it and the base its requests go under, or null for none, which no node answers (http alone needs none).", example = crate::tools::endpoint)]
+    #[tool_query(description = "A service's endpoint: the code id it names, the grants a node's egress placement needs to answer it and the base its requests go under, or null for none, which no node answers. http has none: its requests name their own url.", example = crate::tools::endpoint)]
     Endpoint { service: String },
     #[ask(Reply::Coded(PageResponse<String>))]
     #[tool_query(description = "The services whose endpoint is the code a blob id names, a page at a time.", example = crate::tools::coded)]
     Coded { code: BlobId, page: PageRequest },
     #[ask(Reply::ServingPage(PageResponse<Vec<u8>>))]
-    #[tool_query(description = "The nodes that may answer a service now, by key, a page at a time: each runs egress on halo with every grant the service's endpoint needs, and is admitted by its Servers or named by its Assign list (the vote's for http, relay and crosspond). Read from halo as it is asked, so it is always where egress runs now. A page may hold fewer keys than its limit and still have next.", example = crate::tools::serving_page)]
+    #[tool_query(description = "The nodes that may answer a service now, by key, a page at a time: each runs egress on halo with every grant the service's endpoint needs (for http, the http grant), and is admitted by its Servers or named by its Assign list (the vote's for http, relay and crosspond). Read from halo as it is asked, so it is always where egress runs now. A page may hold fewer keys than its limit and still have next.", example = crate::tools::serving_page)]
     ServingPage { service: String, page: PageRequest },
     #[ask(Reply::Servers(Option<Servers>))]
-    #[tool_query(description = "Who may serve a service: nobody, anyone, or the keys whose identity account an ownership policy admits; null for a service still on its Assign key list (Service's nodes). A service with neither answers anyone while it has an endpoint (any node that runs egress with the grants it needs) and nobody while it has none, as http, relay and crosspond do until the vote sets them. Refused for a name not registered, but for http, relay and crosspond.", example = crate::tools::servers)]
+    #[tool_query(description = "Who may serve a service: nobody, anyone, or the keys whose identity account an ownership policy admits; null for a service still on its Assign key list (Service's nodes), whose nodes may all have left egress: ServingPage names those that answer now. A service with neither answers anyone while it has an endpoint (any node that runs egress with the grants it needs) and nobody while it has none, as relay and crosspond do until the vote sets them. http takes no endpoint, so with neither it is nobody; a new network starts it at anyone. Refused for a name not registered, but for http, relay and crosspond.", example = crate::tools::servers)]
     Servers { service: String },
     #[ask(Reply::Injects(Vec<Inject>))]
     #[tool_query(description = "Retired: always empty, since no request takes a secret.", example = crate::tools::injects)]

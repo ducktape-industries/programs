@@ -236,26 +236,6 @@ fn by_the_vote(chain: &MockChain, op: &Op) {
 }
 
 #[test]
-fn turning_the_web_off_stops_the_nodes_the_vote_chose_and_turning_it_on_gives_them_back() {
-    let chain = founded(MockHost::roles());
-    for key in [ADA, BO] {
-        register_node(&chain, key);
-        place(&chain, key, vec![Capability::Http]);
-    }
-    only(&chain, HTTP, BO);
-    assert_eq!(serving(&chain, HTTP), [BO.to_vec()]);
-    let off = Op::Endpoint {
-        service: HTTP.into(),
-        endpoint: None,
-    };
-    by_the_vote(&chain, &off);
-    assert!(serving(&chain, HTTP).is_empty());
-    let on = endpoint_needing(&chain, HTTP, vec![Capability::Http]);
-    by_the_vote(&chain, &on);
-    assert_eq!(serving(&chain, HTTP), [BO.to_vec()]);
-}
-
-#[test]
 fn a_registered_service_outlives_the_web_and_stops_on_a_node_whose_owner_takes_http_back() {
     let chain = policed_chain();
     let endpoint = endpoint_needing(&chain, SERVICE, vec![Capability::Http]);
@@ -263,9 +243,9 @@ fn a_registered_service_outlives_the_web_and_stops_on_a_node_whose_owner_takes_h
     choose(&chain, Servers::Anyone).unwrap();
     register_node(&chain, ADA);
     place(&chain, ADA, vec![Capability::Http]);
-    let off = Op::Endpoint {
+    let off = Op::Servers {
         service: HTTP.into(),
-        endpoint: None,
+        servers: Servers::Nobody,
     };
     by_the_vote(&chain, &off);
     assert!(serving(&chain, HTTP).is_empty());
@@ -292,25 +272,26 @@ fn a_service_no_one_chose_servers_for_is_answered_by_any_node_with_its_endpoints
         };
         servers
     };
-    runs_egress(&chain, ADA);
+    register_node(&chain, ADA);
+    place(&chain, ADA, vec![Capability::Submit]);
     for service in RESERVED {
         assert_eq!(unchosen(service), Some(Servers::Nobody), "{service}");
         assert!(serving(&chain, service).is_empty(), "{service}");
     }
-    ask(&chain, http_request(HTTP, MESSAGES, Vec::new()));
+    ask(&chain, relay(b""));
     assert_eq!(refusals(&chain), [code::NOT_FOUND]);
-    let endpoint = endpoint_needing(&chain, HTTP, vec![Capability::Http]);
+    let endpoint = endpoint_needing(&chain, RELAY, vec![Capability::Http]);
     let refused = submit(&chain, OWNER, &endpoint).unwrap_err();
     assert_eq!(refused.code, code::UNAUTHORIZED);
     by_the_vote(&chain, &endpoint);
-    assert_eq!(unchosen(HTTP), Some(Servers::Anyone));
+    assert_eq!(unchosen(RELAY), Some(Servers::Anyone));
     assert!(
-        serving(&chain, HTTP).is_empty(),
+        serving(&chain, RELAY).is_empty(),
         "a node whose egress lacks the grant does not answer"
     );
     place(&chain, ADA, vec![Capability::Http]);
-    assert_eq!(serving(&chain, HTTP), [ADA.to_vec()]);
-    ask(&chain, http_request(HTTP, MESSAGES, Vec::new()));
+    assert_eq!(serving(&chain, RELAY), [ADA.to_vec()]);
+    ask(&chain, relay(b""));
     assert_eq!(assigned(&chain, ADA).len(), 1);
 }
 
@@ -324,7 +305,8 @@ fn http_alone_is_answered_without_an_endpoint_and_only_with_the_http_grant() {
         };
         by_the_vote(&chain, &open);
     }
-    runs_egress(&chain, ADA);
+    register_node(&chain, ADA);
+    place(&chain, ADA, vec![Capability::Submit]);
     assert!(serving(&chain, HTTP).is_empty());
     place(&chain, ADA, vec![Capability::Http]);
     assert_eq!(serving(&chain, HTTP), [ADA.to_vec()]);

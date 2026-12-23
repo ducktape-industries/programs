@@ -190,8 +190,10 @@ fn chain_with(roles: Roles) -> MockChain {
             servers: Servers::Anyone,
         };
         chain.submit(vote.clone(), PROGRAM, &open).unwrap();
-        let endpoint = endpoint_needing(&chain, service, Vec::new());
-        chain.submit(vote.clone(), PROGRAM, &endpoint).unwrap();
+        if service != HTTP {
+            let endpoint = endpoint_needing(&chain, service, Vec::new());
+            chain.submit(vote.clone(), PROGRAM, &endpoint).unwrap();
+        }
     }
     chain
 }
@@ -378,7 +380,7 @@ fn runs_egress(chain: &MockChain, key: [u8; 32]) {
     };
     if placements.is_empty() {
         register_node(chain, key);
-        place(chain, key, vec![Capability::Submit]);
+        place(chain, key, vec![Capability::Submit, Capability::Http]);
     }
 }
 
@@ -1166,22 +1168,34 @@ fn a_relay_asked_as_events_is_refused() {
     assert_eq!(request_row(&chain, 1), None);
 }
 
+fn web(chain: &MockChain, servers: Servers) {
+    let vote = Origin::Program(MockHost::role(abi::role::VALIDATORS));
+    let op = Op::Servers {
+        service: HTTP.into(),
+        servers,
+    };
+    chain.submit(vote, PROGRAM, &op).unwrap();
+}
+
+fn fetch(chain: &MockChain) {
+    ask(chain, http_request(HTTP, MESSAGES, Vec::new()));
+}
+
+fn refused(chain: &MockChain) -> (String, String) {
+    let refused = answers(chain).pop().unwrap().unwrap_err();
+    (refused.code.as_str().to_owned(), refused.message)
+}
+
 #[test]
 fn a_network_with_the_web_off_says_how_it_is_turned_on_and_the_vote_turns_it_on_so() {
     let chain = founded(MockHost::roles());
-    let fetch = || ask(&chain, http_request(HTTP, MESSAGES, Vec::new()));
-    fetch();
-    let refused = answers(&chain).remove(0).unwrap_err();
-    assert_eq!(
-        (refused.code.as_str(), refused.message.as_str()),
-        (code::NOT_FOUND, crate::WEB_OFF)
-    );
     register_node(&chain, ADA);
     place(&chain, ADA, vec![Capability::Submit, Capability::Http]);
-    let open = endpoint_needing(&chain, HTTP, vec![Capability::Http]);
-    let vote = Origin::Program(MockHost::role(abi::role::VALIDATORS));
-    chain.submit(vote, PROGRAM, &open).unwrap();
-    fetch();
+    let off = (code::NOT_FOUND.to_owned(), crate::WEB_OFF.to_owned());
+    fetch(&chain);
+    assert_eq!(refused(&chain), off);
+    web(&chain, Servers::Anyone);
+    fetch(&chain);
     assert_eq!(assigned(&chain, ADA).len(), 1);
 }
 
@@ -1191,31 +1205,62 @@ fn a_new_network_has_the_web_and_its_vote_turns_it_off_and_on_again() {
     chain.init(PROGRAM, &()).unwrap();
     register_node(&chain, ADA);
     place(&chain, ADA, vec![Capability::Submit, Capability::Http]);
-    let fetch = || ask(&chain, http_request(HTTP, MESSAGES, Vec::new()));
-    fetch();
+    fetch(&chain);
     assert_eq!(assigned(&chain, ADA).len(), 1);
-    let asked = Query::Endpoint {
-        service: HTTP.into(),
-    };
-    let Reply::Endpoint(Some(opened)) = chain.query(PROGRAM, &asked).unwrap() else {
-        panic!("http has its endpoint from the first block")
-    };
-    let switch = |endpoint: Option<Endpoint>| {
-        let vote = Origin::Program(MockHost::role(abi::role::VALIDATORS));
-        let op = Op::Endpoint {
-            service: HTTP.into(),
-            endpoint,
-        };
-        chain.submit(vote, PROGRAM, &op).unwrap();
-    };
-    switch(None);
+    web(&chain, Servers::Nobody);
     assert!(serving(&chain, HTTP).is_empty());
-    fetch();
-    let refused = answers(&chain).remove(0).unwrap_err();
-    assert_eq!(refused.message, crate::WEB_OFF);
-    switch(Some(opened));
-    fetch();
+    fetch(&chain);
+    assert_eq!(refused(&chain).1, crate::WEB_OFF);
+    web(&chain, Servers::Anyone);
+    fetch(&chain);
     assert_eq!(assigned(&chain, ADA).len(), 2);
+}
+
+#[test]
+fn a_list_whose_node_left_egress_leaves_the_web_off_until_one_vote_turns_it_on() {
+    let chain = founded(MockHost::roles());
+    register_node(&chain, ADA);
+    place(&chain, ADA, vec![Capability::Submit, Capability::Http]);
+    only(&chain, HTTP, BO);
+    fetch(&chain);
+    let (_, why) = refused(&chain);
+    assert_eq!(
+        why,
+        "none of the nodes Assign named for http runs egress with the grants it needs: Servers or Assign chooses again"
+    );
+    assert!(serving(&chain, HTTP).is_empty());
+    web(&chain, Servers::Anyone);
+    assert_eq!(serving(&chain, HTTP), [ADA.to_vec()]);
+    web(&chain, Servers::Nobody);
+    fetch(&chain);
+    assert_eq!(refused(&chain).1, crate::WEB_OFF);
+    web(&chain, Servers::Anyone);
+    fetch(&chain);
+    assert_eq!(assigned(&chain, ADA).len(), 1);
+}
+
+#[test]
+fn http_takes_no_endpoint_and_the_refusal_names_its_switch() {
+    let chain = founded(MockHost::roles());
+    register_node(&chain, ADA);
+    place(&chain, ADA, vec![Capability::Submit, Capability::Http]);
+    let vote = || Origin::Program(MockHost::role(abi::role::VALIDATORS));
+    let named = endpoint_needing(&chain, HTTP, vec![Capability::Http]);
+    let cleared = Op::Endpoint {
+        service: HTTP.into(),
+        endpoint: None,
+    };
+    for (servers, serves) in [(Servers::Nobody, false), (Servers::Anyone, true)] {
+        web(&chain, servers);
+        for op in [&named, &cleared] {
+            let refused = chain.submit(vote(), PROGRAM, op).unwrap_err();
+            assert_eq!(
+                (refused.code.as_str(), refused.message.as_str()),
+                (code::INVALID_INPUT, crate::WEB_TAKES_NO_ENDPOINT)
+            );
+            assert_eq!(!serving(&chain, HTTP).is_empty(), serves);
+        }
+    }
 }
 
 #[test]

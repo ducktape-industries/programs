@@ -5,7 +5,7 @@
 use ::program::kernel::error_from;
 use ::program::{
     BlobId, Cause, Ctx, Error, ExecCtx, Need, Ownership, Party, QueryCtx, Resource, invalid,
-    not_found, unauthorized, unexpected_reply, wrong_state,
+    not_found, unauthorized, wrong_state,
 };
 use abi::role::halo::{Capability, MAX_PAGE, Placement};
 use programs_contract::renames::ReadRenames as _;
@@ -15,7 +15,8 @@ use store::{PageRequest, PageResponse};
 use crate::state::{Asked, CODED, ELECTED, ENDPOINTS, RESERVED_NODES, RETIRED, SERVERS, SERVICES};
 use crate::{
     AccountNumber, Answer, CROSSPOND, Delivery, Endpoint, Event, HTTP, Op, RELAY, RESERVED,
-    RegisteredService, Request, RequestRow, Servers, ServiceRow, StreamEnd, WEB_OFF, http,
+    RegisteredService, Request, RequestRow, Servers, ServiceRow, StreamEnd, WEB_OFF,
+    WEB_TAKES_NO_ENDPOINT, http,
 };
 
 fn service_name(service: &str) -> Result<(), Error> {
@@ -308,13 +309,12 @@ pub(crate) fn set_endpoint(
         true => voted(ctx, &name)?,
         false => steered(ctx, &name)?,
     }
+    if name == HTTP {
+        return Err(invalid(WEB_TAKES_NO_ENDPOINT));
+    }
     uncoded(ctx, &name)?;
-    let the_web = name == HTTP;
     let Some(mut endpoint) = endpoint else {
         ENDPOINTS.remove(ctx, &name);
-        if the_web {
-            SERVERS.put(ctx, &name, &Servers::Nobody);
-        }
         return Ok(());
     };
     check_parts(ctx, &[endpoint.code])?;
@@ -323,48 +323,19 @@ pub(crate) fn set_endpoint(
     }
     endpoint.needs.sort();
     endpoint.needs.dedup();
-    keep_endpoint(ctx, &name, &endpoint);
-    let web_was_off = Eligible::of(ctx, &name)?.web_is_off();
-    if web_was_off {
-        SERVERS.remove(ctx, &name);
-    }
-    Ok(())
-}
-
-fn keep_endpoint(ctx: &ExecCtx, name: &str, endpoint: &Endpoint) {
-    let name = name.to_owned();
     CODED.insert(ctx, &(abi::encode(&endpoint.code), name.clone()));
-    ENDPOINTS.put(ctx, &name, endpoint);
+    ENDPOINTS.put(ctx, &name, &endpoint);
+    Ok(())
 }
 
-pub(crate) fn open_web(ctx: &ExecCtx) -> Result<(), Error> {
-    use programs_contract::{Query, Reply};
-    let roster = ctx.env().role(abi::role::PROGRAMS)?.clone();
-    let asked = Query::Program(ctx.env().program.clone());
-    let live = match ctx.query::<Query, Reply>(&roster, &asked)? {
-        Reply::Program {
-            entry: Some(live), ..
-        } => live,
-        other => return Err(unexpected_reply(&roster, "Program", &other)),
-    };
-    let endpoint = Endpoint {
-        code: live.code,
-        needs: vec![Capability::Http],
-        base: None,
-    };
-    keep_endpoint(ctx, HTTP, &endpoint);
-    Ok(())
+pub(crate) fn open_web(ctx: &ExecCtx) {
+    SERVERS.put(ctx, &HTTP.to_owned(), &Servers::Anyone);
 }
 
 fn check_base(service: &str, base: &str) -> Result<(), Error> {
     let catalog = base == crate::CATALOG_BASE && !RESERVED.contains(&service);
     if catalog {
         return Ok(());
-    }
-    if service == HTTP {
-        return Err(invalid(
-            "http is asked with whole urls: its endpoint names no base",
-        ));
     }
     let head = abi::role::halo::http::Head {
         method: abi::role::halo::http::Method::Get,
@@ -416,16 +387,16 @@ impl Eligible {
                 .map(|row| row.nodes)
                 .unwrap_or_default(),
         };
-        let endpoint = endpoint(ctx, &service)?;
+        let the_web = service == HTTP;
+        let needs = match the_web {
+            true => Some(vec![Capability::Http]),
+            false => endpoint(ctx, &service)?.map(|endpoint| endpoint.needs),
+        };
         let (listed, servers) = match SERVERS.get(ctx, &service)? {
             Some(servers) => (None, Some(servers)),
             None if !listed.is_empty() => (Some(listed), None),
-            None if endpoint.is_some() => (None, Some(Servers::Anyone)),
+            None if !the_web && needs.is_some() => (None, Some(Servers::Anyone)),
             None => (None, Some(Servers::Nobody)),
-        };
-        let needs = match endpoint {
-            Some(endpoint) => Some(endpoint.needs),
-            None => (service == HTTP).then(|| vec![Capability::Http]),
         };
         Ok(Eligible {
             service,
@@ -538,6 +509,9 @@ impl Eligible {
             (Some(_), Some(Servers::Nobody)) => {
                 format!("no one chose who answers {service}: Servers or Assign does")
             }
+            (Some(_), None) => format!(
+                "none of the nodes Assign named for {service} runs egress with the grants it needs: Servers or Assign chooses again"
+            ),
             (Some(needs), _) => {
                 let needs: Vec<&str> = needs.iter().map(|need| need.as_str()).collect();
                 format!(
