@@ -799,7 +799,10 @@ opening carries has arrived with it and takes no lock.
 
 A placed run's `Err` says the work it was handed is still to be done. The halo hands that work
 again at each head until a run over it ends well: blocks as `Unfinished`, a follow's writes as
-`Unanswered`, with the last run's reason. Return `Err` for work a later run may finish. For work
+`Unanswered`, with the last run's reason. A follow is its program and prefixes: `Unanswered` names it
+by the `id` your code asks it by now, so a new version may number its follows anew. Writes of a
+follow it no longer asks wait until it does, and a follow it asks for the first time is seeded with
+every row. Return `Err` for work a later run may finish. For work
 that can never be done, tell the chain so and return `Ok`; an `Err` there comes back at every head.
 A run whose `SUBMIT` frame no block came to hold has its work handed again too, though it returned
 `Ok`. A frame its program refused has not: a run that must know what the chain answered awaits

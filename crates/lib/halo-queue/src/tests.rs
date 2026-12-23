@@ -861,6 +861,60 @@ fn the_calls_a_load_left_and_the_ones_a_refused_run_left_stay_apart_until_asked_
     assert!(assigned.left.is_empty() && assigned.refused.is_empty());
 }
 
+fn node_of(chain: &MockChain) -> MockHost {
+    let node = MockHost::default();
+    let worker = chain.host(WORKER).clone();
+    let scanned: ::program::Sibling = Box::new(move |_, request| {
+        let scan: abi::Scan = abi::decode(request).expect("a node asks a scan of rows");
+        let rows = (worker.borrow().state.iter())
+            .filter(|(key, _)| scan.admits(key))
+            .map(|(key, value)| abi::role::halo::Row {
+                key: key.clone(),
+                value: value.clone(),
+            })
+            .collect();
+        Ok(abi::encode(&abi::role::halo::Rows { rows, next: None }))
+    });
+    node.borrow_mut().siblings.insert(WORKER.into(), scanned);
+    node
+}
+
+fn handed_again(chain: &MockChain, call: u64) -> Vec<(u64, String)> {
+    let key = state::ASSIGNED.key(&(NODE.to_vec(), call));
+    let unanswered = abi::role::halo::Event::Unanswered {
+        id: FOLLOWED,
+        since: 0,
+        height: 100,
+        why: "refused".to_owned(),
+        writes: vec![(key, Some(Vec::new()))],
+    };
+    let ctx = node_of(chain).query(MockHost::env(WORKER));
+    let assigned = placed_assigned(&ctx, unanswered)
+        .unwrap()
+        .expect("the follow of assigned calls was handed");
+    assert!(assigned.due.is_empty() && assigned.left.is_empty());
+    (assigned.refused.into_iter())
+        .map(|(row, why)| (row.id, why))
+        .collect()
+}
+
+#[test]
+fn a_refused_runs_call_is_handed_again_while_it_is_open_and_never_once_the_chain_closed_it() {
+    let answered = chain();
+    ask(&answered, asked(NODE, Delivery::Whole, Some(3)));
+    let open = [(1, "refused".to_owned())];
+    assert_eq!(handed_again(&answered, 1), open);
+    answered.at(3, 0);
+    work(&answered, NODE, &done(1)).unwrap();
+    assert_eq!(handed_again(&answered, 1), []);
+
+    let expired = chain();
+    ask(&expired, asked(NODE, Delivery::Whole, Some(3)));
+    assert_eq!(handed_again(&expired, 1), open);
+    expired.at(5, 0);
+    assert_eq!(handed_again(&expired, 1), []);
+}
+
 fn call_with_no_expiry(chain: &MockChain, id: u64, node: [u8; 32], delivery: Delivery) {
     let queue = Queue {
         ask: b"asked".to_vec(),
