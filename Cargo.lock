@@ -335,6 +335,8 @@ version = "0.1.0"
 dependencies = [
  "abi",
  "borsh",
+ "crosspond",
+ "crosspond-contract",
  "futures",
  "halo",
  "halo-contract",
@@ -8497,6 +8499,7 @@ dependencies = [
  "notifications-contract",
  "program",
  "programs-contract",
+ "protocol",
  "release-protocol",
  "store",
 ]
@@ -8803,6 +8806,7 @@ name = "schedule-view"
 version = "0.1.0"
 dependencies = [
  "abi",
+ "identity-contract",
  "ownership-contract",
  "programs",
  "programs-contract",

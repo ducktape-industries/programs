@@ -9,7 +9,7 @@ use super::{
     On, adding, codes, computers, danger, group, heading, problems, released, update, warning,
 };
 use crate::pack::{Checked, Stands};
-use crate::{Apps, Busy, old_page};
+use crate::{Apps, Busy, following, old_page};
 
 pub const NOT_ON_A_NODE: &str = "Not allowed on a node yet";
 const UP_TO_DATE: &str = "Up to date with what this node offers.";
@@ -128,11 +128,16 @@ pub fn pane(on: On, app: &str, cx: &mut Context<Apps>) -> Stateful<Div> {
         theme,
         ..
     } = on;
-    let (word, tone) = state(on, app);
+    let following = shelf.following.as_ref();
+    if let Some(following) = following.filter(|_| app == following::ID) {
+        return super::following::pane(on, following, cx);
+    }
+    let status = state(on, app);
+    let status = status.map(|(word, tone)| design::status("app-detail-state", word, tone, theme));
     let line = design::status_line(
         design::row_title(shelf.title(app).to_owned(), ladder, theme)
             .font_weight(FontWeight::MEDIUM),
-        Some(design::status("app-detail-state", word, tone, theme).into_any_element()),
+        status.map(IntoElement::into_any_element),
         None,
         Some(app.to_owned().into()),
         ladder,

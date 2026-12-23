@@ -8,8 +8,8 @@ use release_protocol::{Answer, ReleasePeer, Released};
 
 use crate::rules::{self, Publishing, Subscribing};
 use crate::state::{
-    ANSWERS, ARRIVALS, CAUGHT_UP_TO, FOLLOWS, LATEST, NEWEST, NEXT_ARRIVAL, NEXT_IN, NOTES,
-    PENDING, PUBLISHED, SENT_TO, SOURCES, SUBSCRIBERS, TOLD_GO,
+    ANSWERS, ARRIVALS, AUTO, CAUGHT_UP_TO, FOLLOWS, HEARD, HELD_FOR, LATEST, NEWEST, NEXT_ARRIVAL,
+    NEXT_IN, NOTES, PENDING, PUBLISHED, SENT_TO, SOURCES, SUBSCRIBERS, TOLD_GO, WAITING,
 };
 use crate::{Op, PROGRAM, Query, Reply};
 
@@ -71,6 +71,10 @@ impl Program for Release {
         NOTES.table(),
         PENDING.table(),
         TOLD_GO.table(),
+        AUTO.table(),
+        WAITING.table(),
+        HELD_FOR.table(),
+        HEARD.table(),
     ];
 
     const CROSSPOND: Option<::program::crosspond::Entry> =
@@ -174,6 +178,7 @@ impl Program for Release {
             Query::Words { change } => {
                 Ok(Reply::Words(rules::words(ctx, &change.0)?.map(Box::new)))
             }
+            Query::Followable { page } => Ok(Reply::Followable(rules::followable(ctx, &page)?)),
             Query::Latest { page, asker } => Ok(Reply::Latest(rules::latest(ctx, &page, asker)?)),
         }
     }

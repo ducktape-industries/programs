@@ -6,6 +6,7 @@ use std::rc::Rc;
 use ::program::requires;
 use halo::Capability;
 use halo_contract::Contract as Halo;
+use identity::Identity;
 use programs::{Holder, NOTICE, Op, Pending, Programs};
 use schedule_view::{PAGE, Way, adds as change};
 use valset::protocol::{Founding, Start};
@@ -119,6 +120,10 @@ fn takes(waiting: &Waiting, sent: Op, by: Option<u64>) {
 }
 
 fn programs_answer(cx: &TestAppContext, namespace: Option<Holder>, waiting: Waiting) {
+    cx.host().handle::<Asked<Identity>>(|query| match query {
+        identity::Query::OfProgram { .. } => Ok(identity::Reply::Number(None)),
+        other => panic!("unexpected query: {other:?}"),
+    });
     cx.host().handle::<Asked<Programs>>(move |query| {
         Ok(match query {
             programs::Query::Roster => programs::Reply::Roster {

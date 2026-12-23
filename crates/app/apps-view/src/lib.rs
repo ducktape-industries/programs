@@ -6,7 +6,7 @@ use hosting_view::{Door, Hosted, Press, Row};
 use programs_contract::Op;
 use schedule_view::{Reader, Way};
 use serde::{Deserialize, Serialize};
-use view::methods::{BulkStep, ChainHeads, HaloAt, HostSession, OpCorePut, Session, Submit};
+use view::methods::{ChainHeads, HaloAt, HostSession, OpCorePut, Session, Submit};
 use view::prelude::*;
 
 pub mod adding;
@@ -14,6 +14,7 @@ pub mod by_vote;
 pub mod channel;
 pub mod clock;
 pub mod core_row;
+pub mod following;
 mod names;
 pub mod nodes;
 mod old_page;
@@ -26,6 +27,8 @@ mod web_app;
 #[cfg(test)]
 mod tests;
 
+use channel::Channels;
+use following::{Act, Network};
 use nodes::Nodes;
 use pack::{Asked, Checked, Next, Pack};
 use picked::{Picked, Shown};
@@ -56,8 +59,8 @@ enum Busy {
     Checking,
     Bringing { done: usize, of: usize },
     Updating,
-    Releasing,
-    Going,
+    Fetching { all: bool },
+    Following { link: u64, act: Act },
     TakingBack,
     Allowing,
     Adding,
@@ -207,6 +210,12 @@ impl Apps {
         Some(&self.shelf.ready()?.pack)
     }
 
+    fn channels(&self) -> Channels {
+        let shelf = self.shelf.ready();
+        let channels = shelf.and_then(|shelf| shelf.channels.clone());
+        channels.unwrap_or_default()
+    }
+
     fn lacks(&self, app: &str) -> Option<&Row> {
         self.nodes.ready()?.lacks.get(app)
     }
@@ -229,9 +238,9 @@ impl Apps {
 
     fn grouped<'a>(&self, shelf: &'a Shelf) -> Vec<(Group, Vec<&'a str>)> {
         let of = |group: Group| {
-            let apps = shelf.apps().into_iter();
-            let apps: Vec<&str> = apps.filter(|app| self.group(shelf, app) == group).collect();
-            (group, apps)
+            let rows = shelf.rows().into_iter();
+            let rows: Vec<&str> = rows.filter(|row| self.group(shelf, row) == group).collect();
+            (group, rows)
         };
         [
             Group::Updates,
@@ -246,7 +255,7 @@ impl Apps {
 
     fn app(&self) -> Option<String> {
         let shelf = self.shelf.ready()?;
-        let is_listed = |id: &&str| shelf.apps().contains(id);
+        let is_listed = |id: &&str| shelf.rows().contains(id);
         let selected = self.selected.as_deref().filter(is_listed);
         let groups = self.grouped(shelf).into_iter();
         let first = groups.flat_map(|(_, apps)| apps).next();
@@ -268,10 +277,18 @@ impl Apps {
     }
 
     fn said(&self, acts: &[Busy]) -> &[String] {
+        self.said_where(|act| acts.contains(&act))
+    }
+
+    fn said_of_following(&self) -> &[String] {
+        self.said_where(|act| matches!(act, Busy::Following { .. }))
+    }
+
+    fn said_where(&self, is_one: impl Fn(Busy) -> bool) -> &[String] {
         let picked = self.app();
         let is_shown = |said: &&Said| {
             let is_here = said.app.is_none() || said.app == picked;
-            acts.contains(&said.act) && is_here
+            is_one(said.act) && is_here
         };
         let said = self.said.as_ref().filter(is_shown);
         said.map_or(&[], |said| &said.problems)
@@ -312,31 +329,15 @@ impl Apps {
     }
 
     fn update_all(&mut self, cx: &mut Context<Self>) {
-        let released = self.shelf.ready().map_or(0, Shelf::released_to_go);
-        if released == 0 {
-            return self.update_the_packs(cx);
+        let to_fetch = self.shelf.ready().map(Shelf::to_fetch);
+        let to_fetch = to_fetch.unwrap_or_default();
+        match to_fetch.is_empty() {
+            true => self.update_what_is_here(cx),
+            false => self.fetch(to_fetch, true, cx),
         }
-        let host = cx.host();
-        let work = async move {
-            let problem = channel::go_latest(&host).await?;
-            Ok(problem.into_iter().collect())
-        };
-        self.act(Busy::Releasing, work, cx);
     }
 
-    fn go(&mut self, cx: &mut Context<Self>) {
-        let app = self.app();
-        let shelf = self.shelf.ready();
-        let update = app.and_then(|app| shelf?.released(&app));
-        let Some(arrival) = update.map(|update| update.arrival) else {
-            return;
-        };
-        let host = cx.host();
-        let work = async move { Ok(channel::go(&host, arrival).await.into_iter().collect()) };
-        self.act(Busy::Going, work, cx);
-    }
-
-    fn update_the_packs(&mut self, cx: &mut Context<Self>) {
+    fn update_what_is_here(&mut self, cx: &mut Context<Self>) {
         let asked = self.shelf.ready().map(Shelf::outdated);
         let asked = asked.unwrap_or_default();
         let Some(first) = asked.first().cloned() else {
@@ -344,6 +345,22 @@ impl Apps {
         };
         self.select(first, cx);
         self.check(Asked::All(asked), cx);
+    }
+
+    fn fetch(&mut self, arrivals: Vec<u64>, all: bool, cx: &mut Context<Self>) {
+        let bulks = self.pack().is_some_and(|pack| pack.bulks);
+        let work = channel::fetch(cx.host(), bulks, arrivals);
+        self.act(Busy::Fetching { all }, work, cx);
+    }
+
+    fn follow(&mut self, network: Network, act: Act, cx: &mut Context<Self>) {
+        let shelf = self.shelf.ready();
+        let Some(following) = shelf.and_then(|shelf| shelf.following.clone()) else {
+            return;
+        };
+        let link = network.link;
+        let work = following::send(cx.host(), following, network, act);
+        self.act(Busy::Following { link, act }, work, cx);
     }
 
     fn check(&mut self, asked: Asked, cx: &mut Context<Self>) {
@@ -431,6 +448,7 @@ impl Apps {
         let (Some(pack), Some(checked)) = (self.pack().cloned(), self.checked.clone()) else {
             return;
         };
+        let channels = self.channels();
         let (host, reader) = (cx.host(), self.reader.clone());
         let work = async move {
             let pack = read_again(&host, &reader, pack).await?;
@@ -445,8 +463,18 @@ impl Apps {
                 true => allows(&host, &pack, &checked, &steps).await?,
                 false => Vec::new(),
             };
+            let beside_it = beside.iter().map(|(app, _)| app.as_str());
+            let sent = steps.iter().filter_map(|(op, _)| pack::app_of(op));
+            let sent: Vec<&str> = sent.chain(beside_it).collect();
+            let settles = channels.arrivals_of(&sent);
             let votes = beside.into_iter().map(|(_, vote)| vote).collect();
-            Ok(send(&host, &pack, steps, allows, votes).await)
+            let sending = Sending {
+                steps,
+                allows,
+                votes,
+                settles,
+            };
+            Ok(send(&host, &pack, sending).await)
         };
         self.act(Busy::Updating, work, cx);
     }
@@ -455,11 +483,19 @@ impl Apps {
         let Some((app, pack)) = self.app().zip(self.pack().cloned()) else {
             return;
         };
+        let channels = self.channels();
         let (host, reader) = (cx.host(), self.reader.clone());
         let work = async move {
             let pack = read_again(&host, &reader, pack).await?;
             let steps = pack.take_back(&reader, &app);
-            Ok(send(&host, &pack, steps, Vec::new(), Vec::new()).await)
+            let cancels = steps.iter().filter_map(|(op, _)| pack::app_of(op));
+            let cancels: Vec<&str> = cancels.collect();
+            let sending = Sending {
+                settles: channels.arrivals_of(&cancels),
+                steps,
+                ..Sending::default()
+            };
+            Ok(send(&host, &pack, sending).await)
         };
         self.act(Busy::TakingBack, work, cx);
     }
@@ -509,7 +545,8 @@ impl Apps {
             return;
         }
         let picked = self.keep_picked();
-        let app = picked.filter(|_| busy != Busy::Releasing);
+        let is_about_all = busy == Busy::Fetching { all: true };
+        let app = picked.filter(|_| !is_about_all);
         self.busy = Some(busy);
         self.said = None;
         cx.land(work, move |view, answer: Result<Vec<String>, Error>, cx| {
@@ -523,9 +560,9 @@ impl Apps {
             });
             cx.notify();
             view.read_again(cx);
-            let packs_are_left = busy == Busy::Releasing && is_done;
-            if packs_are_left {
-                view.update_the_packs(cx);
+            let goes_on = is_about_all && is_done;
+            if goes_on {
+                view.update_what_is_here(cx);
             }
         })
         .detach();
@@ -557,27 +594,38 @@ async fn allows(
     Ok(votes.collect())
 }
 
-async fn send(
-    host: &Host,
-    pack: &Pack,
+/// What one press sends: changes to what runs, the votes that allow what their code newly does on a
+/// node, the votes on what goes up by one of its own, and the arrivals release then reads anew.
+#[derive(Default)]
+struct Sending {
     steps: Vec<(Op, Way)>,
     allows: Vec<(String, halo_contract::Op)>,
     votes: Vec<valset_contract::Op>,
-) -> Vec<String> {
-    let several = steps.len() + allows.len() + votes.len() > 1;
+    settles: Vec<u64>,
+}
+
+async fn send(host: &Host, pack: &Pack, sending: Sending) -> Vec<String> {
+    let Sending {
+        steps,
+        allows,
+        votes,
+        settles,
+    } = sending;
+    let settles = settles.into_iter();
+    let settles = settles.map(|arrival| release_contract::Op::Settle { arrival });
+    let several = steps.len() + allows.len() + votes.len() + settles.len() > 1;
     let go_as_one = pack.bulks && several;
     if go_as_one {
-        let step = |target: &str, body: Vec<u8>| BulkStep {
-            target: target.to_owned(),
-            body,
-            fills: Vec::new(),
-        };
-        let votes = votes
-            .iter()
-            .map(|vote| step(valset_contract::PROGRAM, abi::encode(vote)));
-        let whole = step(updates_contract::PROGRAM, abi::encode(&pack.whole(&steps)));
+        let votes = votes.iter().map(abi::encode);
+        let votes = votes.map(|vote| schedule_view::step(valset_contract::PROGRAM, vote));
+        let whole = (!steps.is_empty()).then(|| {
+            let whole = abi::encode(&pack.whole(&steps));
+            schedule_view::step(updates_contract::PROGRAM, whole)
+        });
+        let settles = settles
+            .map(|settle| schedule_view::step(release_contract::PROGRAM, abi::encode(&settle)));
         let allowing = allows.iter().map(|(_, op)| hosting_view::motion(op));
-        let beside = votes.chain([whole]).collect();
+        let beside = votes.chain(settles).chain(whole).collect();
         let sent = schedule_view::send_as_one(host, &steps, allowing.collect(), beside).await;
         let Err(undone) = sent else {
             return Vec::new();
@@ -598,6 +646,10 @@ async fn send(
     }
     for (op, way) in steps {
         problem.extend(schedule_view::send(host, op, way).await.err());
+    }
+    for settle in settles {
+        let sent = host.ask::<Submit<release_contract::Contract>>(settle).await;
+        problem.extend(design::failure(&sent));
     }
     problem
 }

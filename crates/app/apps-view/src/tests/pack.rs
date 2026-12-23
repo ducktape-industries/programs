@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use abi::open::Open;
 use programs::{Change, NOTICE, Op, Scheduled};
 use schedule_view::{Reader, Way, Whose};
@@ -636,13 +638,8 @@ fn a_set_judged_together_goes_back_whole_from_the_pane_of_any_app_in_it() {
 }
 
 #[test]
-fn a_change_release_scheduled_is_never_taken_back_from_here() {
+fn an_update_no_followed_network_sent_is_not_taken_back_where_the_node_cannot_say_it_is_newer() {
     let mut pack = pack(1, true);
-    let release = Runs {
-        code: code(1),
-        params: Vec::new(),
-    };
-    pack.runs.insert(release_contract::PROGRAM.into(), release);
     pack.offered.push(offered("sessions", &["sessions"]));
     let needs_sessions = pack.offered.iter_mut().find(|app| app.id == "x/chat");
     needs_sessions.unwrap().needs = vec!["sessions".into()];
@@ -650,10 +647,13 @@ fn a_change_release_scheduled_is_never_taken_back_from_here() {
         landing("sessions", HEIGHT + 60, None),
         landing("x/chat", HEIGHT + 120, Some(7)),
     ];
+    pack.brought = Some(BTreeSet::new());
     assert!(taken_back(&pack, "x/chat").is_empty());
     assert_eq!(taken_back(&pack, "sessions"), ["sessions"]);
-    pack.runs.remove(release_contract::PROGRAM);
-    assert_eq!(taken_back(&pack, "sessions"), ["x/chat", "sessions"]);
+    for brought in [None, Some(["x/chat".to_owned()].into())] {
+        pack.brought = brought;
+        assert_eq!(taken_back(&pack, "sessions"), ["x/chat", "sessions"]);
+    }
 }
 
 const OLD_PAGE: &str = "ducktape-industries/apps";

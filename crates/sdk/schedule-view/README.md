@@ -9,11 +9,15 @@ change back (apps-view): whose a name is to change, and sending changes that way
   `InGroup`), or nobody holds the name or its namespace, so the reader's change claims it; a change
   that publishes roles is never the reader's. programs answers the account of a key that holds a
   name, so a key it still answers has none and is nobody's: whom the key acts as now holds nothing
-  by it;
+  by it. Nor is a program the reader holds while it may put new code under every name that runs
+  (programs `MayUpdate` of the account identity `OfProgram` names), which programs leaves to the vote;
 - else the validators' vote's, where the reader's key has a voice (valset `Voices`, read by
   `voices`);
 - else neither (`NotYours`); and a free name without a namespace only at founding (`AtFounding`),
   since programs refuses a new id that names no owner, by vote too.
+
+`holds_name` says only whether the reader holds a name, for a page that sends that program's own ops
+rather than changing its code. `known` turns the refusal of a program older than a question into none.
 
 `motions` reads every vote that waits for more voices, a page at a time (valset `Waiting`), with how
 many one needs.
@@ -33,9 +37,11 @@ at is the caller's.
 
 Several ops go out by `send_as_one`, one `op.bulk` the person confirms once and the network takes
 whole or not at all: the changes, the votes the caller sends with them (what an update newly needs
-halo to allow), and the steps that follow. A vote is taken as a step once valset counts it, even where programs then
-refuses the change it passed (vote-view), so the caller gives the steps that follow the ops, of which
-the last ends the bulk and refuses it then (crates/app/updates `Whole`). A set that was not kept answers `Undone`: the frame's
-refusal, and each change or vote not taken, by its place in the set, with its own reason. A network runs a bulk from protocol
-`abi::version::Version::Bulk`; `protocol` reads the versions a network
+halo to allow), and the steps that follow. `send_whole` does the same for steps that are no change
+to what runs, each the reader's own op or their vote (`Step`), and `cast` sends one vote alone. A
+vote is taken as a step once valset counts it, even where programs then refuses the change it passed
+(vote-view), so the caller gives the steps that follow the ops, of which the last ends the bulk and
+refuses it then (crates/app/updates `Whole`). A set that was not kept answers `Undone`: the frame's
+refusal, and each change or vote not taken, by its place in the set, with its own reason. A network
+runs a bulk from protocol `abi::version::Version::Bulk`; `protocol` reads the versions a network
 recorded from valset (`ProtocolStart`, `Upgrades`), and `Protocol::bulks` says it of one height.

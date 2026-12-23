@@ -24,7 +24,9 @@ program = { path = "../../sdk/program" }
 hosting-view = { path = "../../sdk/hosting-view" }
 halo-contract = { path = "../../system/halo/contract" }
 futures.workspace = true
-# the name of who reviews an update release holds
+# the name each linked network goes by
+crosspond-contract = { path = "../../system/crosspond/contract" }
+# release's own account, which the vote lets install by itself
 identity-contract = { path = "../../system/identity/contract" }
 programs-contract = { path = "../../system/programs/contract" }
 valset-contract = { path = "../../system/valset/contract" }
@@ -38,6 +40,7 @@ programs = { path = "../../system/programs" }
 halo = { path = "../../system/halo" }
 valset = { path = "../../system/valset" }
 release = { path = "../release" }
+crosspond = { path = "../../system/crosspond" }
 updates = { path = "../updates" }
 # the interfaces and calls a fake host answers as code sections
 borsh.workspace = true

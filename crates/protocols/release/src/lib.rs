@@ -109,7 +109,7 @@ pub enum Params {
 pub enum Arrival {
     /// Taken: the receiving network acts on it.
     Announced = 0,
-    /// Its code runs there already, or is being fetched or applied.
+    /// Its code runs there already or is being fetched or applied, or a newer release of the app came before it.
     AlreadyHave = 1,
     /// That network takes this program's code from another channel.
     NotSource = 2,

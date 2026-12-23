@@ -390,3 +390,97 @@ fn a_release_told_again_never_undoes_what_someone_set_since() {
     assert_eq!(stands(&chain, 1), State::Landed);
     assert_eq!(chat_runs(&chain), code(&chain, 3).blob);
 }
+
+fn by_the_vote_alone(chain: &MockChain) {
+    let to_the_vote = programs::Op::Own {
+        program: CHAT.into(),
+        holder: Holder::Vote,
+    };
+    vote(chain, "programs", &to_the_vote);
+}
+
+fn automatic(chain: &MockChain, auto: bool) {
+    let settings = Op::Settings {
+        link: OPENED,
+        channel: STABLE.into(),
+        auto,
+        ring: Some(RING),
+    };
+    vote(chain, PROGRAM, &settings);
+}
+
+fn may_update(chain: &MockChain) -> Option<bool> {
+    let asked = programs::Query::MayUpdate { account: OWN };
+    match chain.query("programs", &asked).unwrap() {
+        programs::Reply::MayUpdate(may) => may,
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn a_channel_turned_automatic_by_the_vote_sets_every_name_until_it_is_turned_off() {
+    let chain = founded();
+    by_the_vote_alone(&chain);
+    automatic(&chain, true);
+    let let_update = programs::Op::LetUpdate {
+        account: OWN,
+        may: true,
+    };
+    vote(&chain, "programs", &let_update);
+    let first = code(&chain, 1);
+    told_release(&chain, 1, &first).unwrap();
+    fetch_ends(&chain, 1);
+    assert_eq!(stands(&chain, 1), State::Scheduled { at: 1 + NOTICE });
+    chain.at(2 + NOTICE, 0);
+    assert_eq!(chat_runs(&chain), first.blob);
+    assert_eq!(stands(&chain, 1), State::Landed);
+    assert_eq!(may_update(&chain), Some(true));
+    automatic(&chain, false);
+    assert_eq!(may_update(&chain), None);
+    let validators = Origin::Program(MockHost::role(abi::role::VALIDATORS));
+    let passes_late = chain.submit(validators, "programs", &let_update);
+    assert_eq!(passes_late.unwrap_err().code, code::WRONG_STATE);
+    assert_eq!(may_update(&chain), None);
+    told_release(&chain, 2, &code(&chain, 2)).unwrap();
+    fetch_ends(&chain, 2);
+    assert_eq!(stands(&chain, 2), State::ReadyToSet);
+    chain.at(3 + 2 * NOTICE, 0);
+    assert_eq!(chat_runs(&chain), first.blob);
+}
+
+#[test]
+fn an_update_a_person_sets_with_their_own_right_lands_as_theirs_and_one_taken_back_waits_again() {
+    let chain = founded();
+    by_the_vote_alone(&chain);
+    automatic(&chain, false);
+    let first = code(&chain, 1);
+    told_release(&chain, 1, &first).unwrap();
+    fetch_ends(&chain, 1);
+    assert_eq!(stands(&chain, 1), State::ReadyToSet);
+    let update = programs::Op::ScheduleOverIn {
+        blocks: NOTICE,
+        change: Change::Set(Entry {
+            program: CHAT.into(),
+            code: first.blob,
+            params: vec![7],
+        }),
+        expected: Some(chat_runs(&chain)),
+    };
+    let settle = Op::Settle { arrival: 1 };
+    let ring = || Origin::Signed(RING_KEY.to_vec());
+    vote(&chain, "programs", &update);
+    chain.submit(ring(), PROGRAM, &settle).unwrap();
+    assert_eq!(stands(&chain, 1), State::Scheduled { at: 1 + NOTICE });
+    let cancel = programs::Op::Cancel {
+        height: 1 + NOTICE,
+        program: CHAT.into(),
+    };
+    vote(&chain, "programs", &cancel);
+    chain.submit(ring(), PROGRAM, &settle).unwrap();
+    assert_eq!(stands(&chain, 1), State::ReadyToSet);
+    vote(&chain, "programs", &update);
+    chain.submit(ring(), PROGRAM, &settle).unwrap();
+    chain.at(2 + NOTICE, 0);
+    assert_eq!(chat_runs(&chain), first.blob);
+    assert_eq!(stands(&chain, 1), State::Landed);
+}

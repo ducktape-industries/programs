@@ -7,10 +7,11 @@ use store::{Item, Map};
 
 use super::*;
 
-const LAST_REPORT: Item<Report> = Item::new("report");
+const REPORTS: Map<(String, String), Report> = Map::new("reports/");
 const LINK_CLOSED: Item<bool> = Item::new("closed");
 const LAST_REQUEST: Item<u64> = Item::new("last");
 const REQUESTS: Map<u64, Asked> = Map::new("requests/");
+const LANDS: u64 = 1 + programs::NOTICE;
 
 #[derive(borsh::BorshSerialize, borsh::BorshDeserialize)]
 struct Asked {
@@ -34,13 +35,17 @@ impl Program for Attribution {
                 "release reports its arrivals worded",
             ));
         };
-        let reported = LAST_REPORT
-            .get(ctx)?
+        let object = (
+            report.object.kind().to_owned(),
+            report.object.id().to_owned(),
+        );
+        let reported = REPORTS
+            .get(ctx, &object)?
             .is_some_and(|last| report.revision <= last.revision);
         if reported {
             return Err(wrong_state("a later revision was reported"));
         }
-        LAST_REPORT.put(ctx, &report);
+        REPORTS.put(ctx, &object, &report);
         Ok(())
     }
 
@@ -136,7 +141,7 @@ fn ended(ctx: &ExecCtx, request: u64, state: Carrying) -> Result<(), Error> {
     Ok(())
 }
 
-fn announced(blob: BlobId) -> MockChain {
+fn withdrawn(blob: BlobId) -> MockChain {
     let mut chain = MockChain::founded(roles());
     chain.seat::<Attribution>(ATTRIBUTION);
     chain.seat::<scheduler::Scheduler>(scheduler::PROGRAM);
@@ -146,7 +151,7 @@ fn announced(blob: BlobId) -> MockChain {
     scripted(&host);
     chain.register(PROGRAM, OWN);
     chain.hold(vec![RING as u8; 32], RING);
-    follow(&host, STABLE, false);
+    follow(&host, STABLE, true);
     arrive(
         &host,
         &peer(THEIRS),
@@ -154,6 +159,8 @@ fn announced(blob: BlobId) -> MockChain {
     )
     .unwrap();
     host.take_emitted();
+    by_the_ring_account(&chain, Op::Withdraw { arrival: 1 });
+    assert_eq!(state(&chain), State::Withdrawn);
     chain
 }
 
@@ -182,32 +189,39 @@ fn state(chain: &MockChain) -> State {
     arrival(chain.host(PROGRAM), 1).state
 }
 
-const LANDS: u64 = 1 + programs::NOTICE;
-
-fn is_scheduled(chain: &MockChain) {
-    ends(
-        chain,
-        State::Scheduled { at: LANDS },
-        &format!("It lands at block {LANDS}"),
-    );
-}
-
-#[track_caller]
-fn ends(chain: &MockChain, ended: State, said: &str) {
-    assert_eq!(state(chain), ended);
-    let last = LAST_REPORT.get(&rows_of(chain, ATTRIBUTION)).unwrap();
-    let told: Vec<(AccountNumber, String)> = last
-        .expect("a report of the arrival")
+fn told_of(chain: &MockChain, arrival: &str) -> Vec<(AccountNumber, String)> {
+    let object = (crate::OBJECT.to_owned(), arrival.to_owned());
+    let last = REPORTS.get(&rows_of(chain, ATTRIBUTION), &object).unwrap();
+    last.expect("a report of the object")
         .relations
         .into_iter()
         .map(|noted| (noted.recipient, String::from_utf8(noted.detail).unwrap()))
-        .collect();
-    assert_eq!(told, [(RING, format!("A new release of {CHAT}. {said}"))]);
+        .collect()
+}
+
+#[track_caller]
+fn ends(chain: &MockChain, ended: State, says: String) {
+    assert_eq!(state(chain), ended);
+    let told = told_of(chain, "1");
+    let says = format!("A new release of {CHAT}. {says}");
+    assert_eq!(told, [(RING, says)]);
+}
+
+#[track_caller]
+fn is_scheduled(chain: &MockChain) {
+    let says = format!("It lands at block {LANDS}");
+    ends(chain, State::Scheduled { at: LANDS }, says);
+}
+
+#[track_caller]
+fn fails(chain: &MockChain, why: String) {
+    let says = format!("It could not be fetched, so try it again in Apps: {why}");
+    ends(chain, State::Failed { why }, says);
 }
 
 #[test]
 fn a_release_told_go_is_scheduled_once_its_bytes_arrive() {
-    let chain = announced(NEW);
+    let chain = withdrawn(NEW);
     go(&chain);
     assert_eq!(state(&chain), State::Requesting);
     received(&chain, 1);
@@ -217,7 +231,7 @@ fn a_release_told_go_is_scheduled_once_its_bytes_arrive() {
 #[test]
 fn a_reviewed_release_told_go_is_scheduled_or_says_why_programs_refused_it() {
     let review = || {
-        let chain = announced(BREAKS);
+        let chain = withdrawn(BREAKS);
         go(&chain);
         received(&chain, 1);
         assert!(matches!(state(&chain), State::Review { .. }));
@@ -230,23 +244,22 @@ fn a_reviewed_release_told_go_is_scheduled_or_says_why_programs_refused_it() {
     LIVE_CODE.set(OTHER);
     go(&refused);
     let why = "another code runs".to_owned();
-    let said = format!("It could not be applied: {why}");
-    ends(&refused, State::SetRefused { why }, &said);
+    let says = format!("It could not be applied: {why}");
+    ends(&refused, State::SetRefused { why }, says);
 }
 
 #[test]
 fn a_request_crosspond_refuses_fails_the_arrival() {
-    let chain = announced(NEW);
+    let chain = withdrawn(NEW);
     LINK_CLOSED.put(&rows_of(&chain, CROSSPOND), &true);
     go(&chain);
     let why = "crosspond refused the request: the link is closed".to_owned();
-    let said = format!("It could not be fetched: {why}");
-    ends(&chain, State::Failed { why }, &said);
+    fails(&chain, why);
 }
 
 #[test]
 fn a_failed_fetch_fails_the_arrival_and_a_go_fetches_it_again() {
-    let chain = announced(NEW);
+    let chain = withdrawn(NEW);
     go(&chain);
     let why = "the other network holds it no more".to_owned();
     let failed = crosspond_contract::Op::Failed {
@@ -254,8 +267,7 @@ fn a_failed_fetch_fails_the_arrival_and_a_go_fetches_it_again() {
         why: why.clone(),
     };
     crosspond(&chain, failed);
-    let said = format!("It could not be fetched: {why}");
-    ends(&chain, State::Failed { why }, &said);
+    fails(&chain, why);
     go(&chain);
     received(&chain, 2);
     is_scheduled(&chain);
@@ -263,7 +275,7 @@ fn a_failed_fetch_fails_the_arrival_and_a_go_fetches_it_again() {
 
 #[test]
 fn an_arrival_that_never_heard_its_request_end_is_withdrawn_and_told_go_again() {
-    let chain = announced(NEW);
+    let chain = withdrawn(NEW);
     go(&chain);
     let ended_unheard = Asked {
         told: Vec::new(),

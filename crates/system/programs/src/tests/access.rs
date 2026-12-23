@@ -3,6 +3,8 @@
 // and what the vote's word does to the changes accounts made.
 
 use ::program::{AccountNumber, Error, ExecCtx, Principal, QueryCtx};
+use identity_contract::mock::HostIdentity;
+use identity_contract::{Kind, Profile};
 
 use super::*;
 use crate::rules::{BY, OWNERS};
@@ -11,6 +13,7 @@ use crate::{Holder, NOTICE, Pending};
 const CAROL: AccountNumber = 7;
 const DAN: AccountNumber = 8;
 const EVE: AccountNumber = 9;
+const FORGES_OWN: AccountNumber = 40;
 const TIP: u64 = 10;
 const EARLIEST: u64 = TIP + 1 + NOTICE;
 
@@ -30,6 +33,11 @@ fn seated() -> (MockHost, BlobId) {
         ),
     )
     .unwrap();
+    store.identity(vec![Profile {
+        number: FORGES_OWN,
+        name: "forge".into(),
+        kind: Kind::System("forge".into()),
+    }]);
     let blobs = blobs_role(&store);
     fold_to(&store, TIP + 1);
     let handed = [
@@ -810,6 +818,13 @@ fn a_program_that_sends_as_other_accounts_changes_by_the_vote_alone() {
         "{}",
         refused.message
     );
+    let_updates(&store, DAN);
+    let refused = refusal(&store, by(DAN), at(EARLIEST, set("chat", code)));
+    assert_eq!(
+        refused.code,
+        code::UNAUTHORIZED,
+        "an account let update every other name that runs"
+    );
     run(&store, vote(), own("chat", Holder::Vote)).unwrap();
     run(&store, vote(), at(EARLIEST, set("chat", code))).unwrap();
 }
@@ -830,4 +845,204 @@ fn the_approvals_role_is_held_like_any_other_role() {
     run(&store, vote(), own("chat", Holder::Account(CAROL))).unwrap();
     assert_eq!(owner(&store, "chat"), Some(Holder::Account(CAROL)));
     run(&store, by(CAROL), at(EARLIEST, set("chat", code))).unwrap();
+}
+
+fn let_update(account: AccountNumber, may: bool) -> Op {
+    Op::LetUpdate { account, may }
+}
+
+fn may_update(store: &MockHost, account: AccountNumber) -> Option<bool> {
+    let asked = Query::MayUpdate { account };
+    match Programs::query(&store.query(env(TIP + 1, Origin::Root)), asked).unwrap() {
+        Reply::MayUpdate(may) => may,
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn only_the_vote_lets_an_account_update_what_runs_and_the_account_gives_it_back() {
+    let (store, code) = seated();
+    assert_eq!(
+        refused(&store, by(CAROL), let_update(DAN, true)),
+        code::UNAUTHORIZED,
+        "a stranger lets it"
+    );
+    run(&store, by(DAN), let_update(DAN, true)).unwrap();
+    assert_eq!(may_update(&store, DAN), Some(false), "asking lets nobody");
+    assert_eq!(
+        refused(&store, by(DAN), at(EARLIEST, set("chat", code))),
+        code::UNAUTHORIZED,
+        "it only asked"
+    );
+    run(&store, vote(), let_update(DAN, true)).unwrap();
+    assert_eq!(may_update(&store, DAN), Some(true));
+    run(&store, by(DAN), let_update(DAN, true)).unwrap();
+    assert_eq!(
+        may_update(&store, DAN),
+        Some(true),
+        "asking again takes nothing back"
+    );
+    assert_eq!(may_update(&store, EVE), None);
+    assert_eq!(
+        refused(&store, by(CAROL), let_update(DAN, false)),
+        code::UNAUTHORIZED,
+        "a stranger takes it back"
+    );
+    run(&store, by(DAN), let_update(DAN, false)).unwrap();
+    assert_eq!(may_update(&store, DAN), None);
+    assert_eq!(
+        refused(&store, by(DAN), at(EARLIEST, set("chat", code))),
+        code::UNAUTHORIZED,
+        "it gave the right back"
+    );
+    assert_eq!(
+        refused(&store, vote(), let_update(DAN, true)),
+        code::WRONG_STATE,
+        "a vote that passes once it asks no more"
+    );
+    assert_eq!(may_update(&store, DAN), None);
+    let_updates(&store, DAN);
+    run(&store, vote(), let_update(DAN, false)).unwrap();
+    assert_eq!(may_update(&store, DAN), Some(false), "it asks on");
+    run(&store, vote(), let_update(DAN, true)).unwrap();
+    assert_eq!(may_update(&store, DAN), Some(true), "it asked all along");
+}
+
+fn let_updates(store: &MockHost, account: AccountNumber) {
+    run(store, by(account), let_update(account, true)).unwrap();
+    run(store, vote(), let_update(account, true)).unwrap();
+}
+
+#[test]
+fn an_account_let_update_what_runs_puts_new_code_under_every_name_and_does_nothing_else() {
+    let (store, code) = seated();
+    let_updates(&store, DAN);
+    run(&store, by(CAROL), at(EARLIEST, set("o/later", code))).unwrap();
+    let updated = EARLIEST + 1;
+    for name in ["chat", "files", "o/later"] {
+        run(&store, by(DAN), at(updated, set(name, code))).unwrap();
+        assert_eq!(code_at(&store, updated, name), Some(code), "{name}");
+    }
+    run(&store, by(DAN), at(updated, view_of("lens", code))).unwrap();
+    let params = Entry {
+        params: vec![1],
+        ..entry("chat", code)
+    };
+    let more_than_new_code = [
+        Change::Set(params),
+        set("o/new", code),
+        view_of("o/market", code),
+        Change::Remove("chat".into()),
+        Change::RemoveView("lens".into()),
+        Change::SetHook("chat".into()),
+        publish("chat", code, &[]),
+        Change::Rename {
+            from: "chat".into(),
+            to: "o/chat".into(),
+        },
+    ];
+    for change in more_than_new_code {
+        let shown = format!("{change:?}");
+        assert!(
+            run(&store, by(DAN), at(updated + 1, change)).is_err(),
+            "{shown}"
+        );
+    }
+    assert_eq!(
+        refused(&store, by(DAN), own("chat", Holder::Account(DAN))),
+        code::UNAUTHORIZED
+    );
+    assert!(
+        run(&store, by(DAN), at(EARLIEST - 1, set("activity", code))).is_err(),
+        "sooner than the notice"
+    );
+    let kept = ["chat", "files", "o/later"].map(|name| owner(&store, name));
+    let holders = [
+        Some(Holder::Account(CAROL)),
+        Some(Holder::Vote),
+        Some(Holder::Account(CAROL)),
+    ];
+    assert_eq!(kept, holders);
+    run(&store, by(CAROL), cancel_at(updated, "chat")).unwrap();
+    assert_ne!(
+        code_at(&store, updated, "chat"),
+        Some(code),
+        "its holder cancels it"
+    );
+}
+
+#[test]
+fn an_update_records_a_name_with_no_record_as_the_votes_not_the_updaters() {
+    let (store, code) = seated();
+    let_updates(&store, DAN);
+    OWNERS.remove(&store.exec(env(TIP, Origin::Root)), &"files".to_owned());
+    run(&store, by(DAN), at(EARLIEST, set("files", code))).unwrap();
+    assert_eq!(owner(&store, "files"), Some(Holder::Vote));
+}
+
+#[test]
+fn the_program_that_acts_with_the_right_is_the_votes_alone_to_change_while_it_has_it() {
+    let (store, code) = seated();
+    let forge = || at(EARLIEST, set("forge", code));
+    run(&store, by(DAN), forge()).unwrap();
+    run(&store, by(FORGES_OWN), let_update(FORGES_OWN, true)).unwrap();
+    assert_eq!(
+        refused(&store, vote(), let_update(FORGES_OWN, true)),
+        code::WRONG_STATE,
+        "its holder's change waits, which the vote may not have seen"
+    );
+    assert_eq!(may_update(&store, FORGES_OWN), Some(false));
+    run(&store, by(DAN), cancel_at(EARLIEST, "forge")).unwrap();
+    run(&store, by(CAROL), at(EARLIEST, set("chat", code))).unwrap();
+    run(&store, vote(), let_update(FORGES_OWN, true)).unwrap();
+    let its_holders = [
+        set("forge", code),
+        Change::Remove("forge".into()),
+        publish("forge", code, &[]),
+        Change::Rename {
+            from: "forge".into(),
+            to: "o/forge".into(),
+        },
+    ];
+    for change in its_holders {
+        let refused = refusal(&store, by(DAN), at(EARLIEST, change.clone()));
+        assert_eq!(refused.code, code::UNAUTHORIZED, "{change:?}");
+        let says = &refused.message;
+        assert!(says.contains("only the validators' vote"), "{says}");
+    }
+    run(&store, by(DAN), at(EARLIEST, set("o/new", code))).unwrap();
+    run(&store, by(FORGES_OWN), forge()).unwrap();
+    run(&store, by(DAN), cancel_at(EARLIEST, "forge")).unwrap();
+    run(&store, vote(), forge()).unwrap();
+    run(&store, vote(), cancel_at(EARLIEST, "forge")).unwrap();
+    run(&store, by(FORGES_OWN), let_update(FORGES_OWN, false)).unwrap();
+    run(&store, by(DAN), forge()).unwrap();
+}
+
+#[test]
+fn a_name_removed_while_its_program_had_the_right_is_not_its_holders_to_take_again() {
+    let (store, code) = seated();
+    let_updates(&store, FORGES_OWN);
+    run(&store, vote(), at(TIP + 2, Change::Remove("forge".into()))).unwrap();
+    fold_to(&store, TIP + 2);
+    run(&store, vote(), own("chat", Holder::Account(DAN))).unwrap();
+    let later = Env {
+        height: TIP + 2,
+        ..by(DAN)
+    };
+    let takes_it = [
+        set("forge", code),
+        publish("forge", code, &[]),
+        Change::Rename {
+            from: "chat".into(),
+            to: "forge".into(),
+        },
+    ];
+    for change in takes_it {
+        assert_eq!(
+            refused(&store, later.clone(), at(EARLIEST + 1, change.clone())),
+            code::UNAUTHORIZED,
+            "{change:?}"
+        );
+    }
 }

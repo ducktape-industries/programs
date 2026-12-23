@@ -68,6 +68,14 @@ pub struct Pack {
     pub by_vote: Vec<ByVote>,
     pub newest: Option<Newest>,
     pub core: Option<Core>,
+    pub brought: Option<BTreeSet<String>>,
+}
+
+/// What the page offers beside what runs.
+pub struct Offers {
+    pub apps: Vec<Offered>,
+    pub newest: Option<Newest>,
+    pub brought: Option<BTreeSet<String>>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -258,8 +266,8 @@ impl Pack {
     }
 
     pub fn differs(&self, app: &Offered) -> bool {
-        let is_the_packs_to_change = !self.names_in_the_pack.contains_key(&app.id);
-        is_the_packs_to_change
+        let is_left = self.is_only_the_nodes(&app.id) || self.waits_for_its_name(&app.id);
+        !is_left
             && match self.by_vote(&app.id) {
                 Some(item) => item.goes.is_some(),
                 None => self.code(&app.id) != Some(app.code.as_str()),
@@ -303,7 +311,10 @@ impl Pack {
         let Some(app) = self.offer(id) else {
             return Stands::NotOffered;
         };
-        if self.names_in_the_pack.contains_key(id) {
+        if self.is_only_the_nodes(id) {
+            return Stands::Same;
+        }
+        if self.waits_for_its_name(id) {
             return Stands::OtherwiseNamed;
         }
         let lands = self
@@ -350,15 +361,24 @@ impl Pack {
 
     fn ours(&self) -> impl Iterator<Item = &Landing> {
         let ours = move |landing: &&Landing| {
-            let is_the_packs = self.offers(&landing.app, &landing.code);
-            is_the_packs && !self.is_releases(&landing.app)
+            let is_offered = self.offers(&landing.app, &landing.code);
+            is_offered && !self.is_only_the_nodes(&landing.app)
         };
         self.landing.iter().filter(ours)
     }
 
-    pub fn is_releases(&self, app: &str) -> bool {
-        let runs_release = self.runs.contains_key(release_contract::PROGRAM);
-        runs_release && self.is_an_update(app)
+    pub fn is_brought(&self, app: &str) -> bool {
+        let brought = self.brought.as_ref();
+        brought.is_some_and(|brought| brought.contains(app))
+    }
+
+    fn waits_for_its_name(&self, app: &str) -> bool {
+        self.names_in_the_pack.contains_key(app) && !self.is_brought(app)
+    }
+
+    fn is_only_the_nodes(&self, app: &str) -> bool {
+        let follows_others = self.brought.is_some() && self.is_an_update(app);
+        follows_others && self.by_vote(app).is_none() && !self.is_brought(app)
     }
 
     fn is_an_update(&self, app: &str) -> bool {
@@ -541,7 +561,8 @@ impl Pack {
     /// Whether the network runs another code of `id` than the one offered, scheduled or not.
     fn runs_another(&self, id: &str) -> bool {
         let runs = self.runs.get(id);
-        runs.zip(self.offer(id))
+        let offered = self.offer(id).filter(|_| !self.is_only_the_nodes(id));
+        runs.zip(offered)
             .is_some_and(|(runs, offered)| runs.code != offered.code)
     }
 
@@ -961,7 +982,7 @@ pub async fn check(
     let mut later: BTreeMap<String, String> = asked.ids().iter().filter_map(waits).collect();
     let now = asked.ids().iter();
     let now = now.filter(|id| !later.contains_key(*id));
-    let first = later.values().filter(|id| !pack.is_releases(id));
+    let first = later.values().filter(|id| pack.runs_another(id));
     let now: Vec<String> = now.chain(first).cloned().collect();
     let mut goes = judge.fitting(&now).await?;
     let new: Vec<usize> = goes
@@ -1001,7 +1022,7 @@ pub async fn check(
         .collect();
     let brings = apps
         .iter()
-        .filter(|(id, whose)| *whose == Whose::By(Way::Vote) && !pack.is_releases(id))
+        .filter(|(id, whose)| *whose == Whose::By(Way::Vote) && !pack.is_brought(id))
         .filter_map(|(id, _)| pack.by_vote(id))
         .flat_map(ByVote::binaries)
         .collect();
@@ -1116,7 +1137,7 @@ impl Codes<'_> {
     async fn put(&mut self, pack: &Pack, apps: &BTreeSet<usize>) -> Result<(), Error> {
         let is_the_packs = |at: &usize| {
             let app = &pack.offered[*at];
-            !app.code.is_empty() && !pack.is_releases(&app.id)
+            !app.code.is_empty() && !pack.is_brought(&app.id)
         };
         let unput = apps.difference(&self.put).copied().filter(is_the_packs);
         let unput: BTreeSet<usize> = unput.collect();
@@ -1259,11 +1280,15 @@ pub async fn read(
     host: &Host,
     reader: &Reader,
     height: u64,
-    offered: Vec<Offered>,
-    newest: Option<Newest>,
+    offers: Offers,
     mut runs: BTreeMap<String, Runs>,
     renames: &BTreeMap<String, String>,
 ) -> Result<Pack, Error> {
+    let Offers {
+        apps: offered,
+        newest,
+        brought,
+    } = offers;
     let voices = schedule_view::voices(host, reader).await?;
     let protocol = schedule_view::protocol(host).await?;
     let mut offered = old_page::replaced(offered, &runs);
@@ -1336,6 +1361,7 @@ pub async fn read(
         by_vote,
         newest,
         core,
+        brought,
     })
 }
 

@@ -98,6 +98,17 @@ pub(crate) fn own_namespace() -> Op {
     }
 }
 
+pub(crate) fn let_update() -> Op {
+    Op::LetUpdate {
+        account: 41,
+        may: true,
+    }
+}
+
+pub(crate) fn may_update() -> Query {
+    Query::MayUpdate { account: 41 }
+}
+
 pub(crate) fn namespace() -> Query {
     Query::Namespace("ducktape-industries".to_owned())
 }

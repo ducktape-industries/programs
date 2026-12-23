@@ -3,7 +3,7 @@
 use halo_contract::{Capability, Contract as Halo, Grants, PlacementId, asks_to};
 use program::requires::{self, StatedHalo};
 use schedule_view::Reader;
-use valset_contract::{Contract as Valset, Motion, PageRequest};
+use valset_contract::{Motion, PageRequest};
 use view::methods::{BlobSection, SectionAsk, Submit};
 use view::prelude::*;
 use vote_view::RoleVote;
@@ -301,10 +301,7 @@ pub fn motion(op: &halo_contract::Op) -> Motion {
 }
 
 pub async fn vote(host: &Host, op: &halo_contract::Op) -> Result<RoleVote, String> {
-    let motion = motion(op);
-    let voted = valset_contract::Op::Vote(motion.clone());
-    let sent = host.ask::<Submit<Valset>>(voted).await;
-    vote_view::submitted(host, motion, sent).await
+    schedule_view::cast(host, motion(op)).await
 }
 
 pub async fn allow(host: &Host, rows: &[halo_contract::Op]) -> Option<String> {

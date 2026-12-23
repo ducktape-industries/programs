@@ -1,10 +1,12 @@
 //! The page over a fake host: a pack whose programs calls its identity and that its crosspond, on a
-//! network that runs the old of them all, and release's arrivals on one that runs release.
+//! network that runs the old of them all, or, on one that runs release, what the networks it follows
+//! sent.
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use abi::open::Open;
 use abi::version::Version;
+use crosspond::Crosspond;
 use halo::{Capability, Contract as Halo, Grants};
 use identity::Identity;
 use program::requires::{self, Stated, StatedHalo};
@@ -26,9 +28,14 @@ use view::testing::TestAppContext;
 
 use crate::{Apps, core_row};
 
+mod releases;
+
 const CROSSPOND: &str = "ducktape-industries/crosspond";
 const OLD_PAGE: &str = "ducktape-industries/apps";
 const HEIGHT: u64 = 10;
+const RELEASE: u64 = 55;
+const SEALPOND: u64 = 3;
+const SEALGARDEN: u64 = 4;
 const TEN_BLOCKS_IN_AT_3_40_PM: u64 = 56_400_000;
 const LIVE: u8 = 1;
 const WEB: u8 = 21;
@@ -211,6 +218,18 @@ struct Network {
     does: Vec<Capability>,
     rows: Rows,
     node_refuses: bool,
+    releases: Option<Releases>,
+}
+
+/// What a network that runs release follows, and what was sent to it.
+struct Releases {
+    follows: Vec<release::Follow>,
+    linked: Option<Vec<u64>>,
+    may_update: Option<bool>,
+    has_asked: bool,
+    arrivals: Vec<release::Arrival>,
+    ring: u64,
+    is_held: bool,
 }
 
 /// What the network's node offers of its core, what its validators voted and what each node says.
@@ -316,6 +335,7 @@ impl Default for Network {
             does: vec![Capability::Submit, Capability::Lane],
             rows: Vec::new(),
             node_refuses: false,
+            releases: None,
         }
     }
 }
@@ -333,6 +353,7 @@ struct Chain {
     core: Option<Cores>,
     adopted: Vec<Upgrade>,
     rows: Rows,
+    releases: Option<Releases>,
 }
 
 type Held = Rc<RefCell<Chain>>;
@@ -357,8 +378,18 @@ impl Chain {
             Op::Cancel { program, .. } => self
                 .waiting
                 .retain(|pending| pending.change.program() != program),
+            Op::LetUpdate { may, .. } => {
+                let release = self.release();
+                assert!(release.has_asked, "programs refuses the vote then");
+                release.may_update = Some(may);
+            }
             other => panic!("unexpected op: {other:?}"),
         }
+    }
+
+    fn release(&mut self) -> &mut Releases {
+        let releases = self.releases.as_mut();
+        releases.expect("a network that runs release")
     }
 
     fn votes(&mut self, op: Op, rule: Rule) {
@@ -386,6 +417,11 @@ impl Chain {
         };
         self.decided.push((asked, decided));
         self.steps.push(enacted(became));
+    }
+
+    fn votes_release(&mut self, op: Vec<u8>) {
+        self.release().takes(abi::decode(&op).unwrap());
+        self.decides(op, Ok(()));
     }
 
     fn votes_web(&mut self, archive: abi::BlobId) {
@@ -482,6 +518,63 @@ impl Chain {
             }
         }
         self.before_the_frame.clear();
+    }
+}
+
+fn is_over(follow: &release::Follow, link: u64, channel: &str) -> bool {
+    follow.link == link && follow.channel == channel
+}
+
+impl Releases {
+    fn takes(&mut self, op: release::Op) {
+        match op {
+            release::Op::Follow {
+                link,
+                channel,
+                auto,
+                ring,
+            } => self.follows.push(release::Follow {
+                link,
+                channel,
+                auto,
+                ring,
+                state: release::Following::Following,
+            }),
+            release::Op::Unfollow { link, channel } => {
+                let follows = &mut self.follows;
+                follows.retain(|follow| !is_over(follow, link, &channel));
+            }
+            release::Op::Settings {
+                link,
+                channel,
+                auto,
+                ring,
+            } => {
+                let mut follows = self.follows.iter_mut();
+                let follow = follows.find(|follow| is_over(follow, link, &channel));
+                let follow = follow.expect("a followed channel");
+                (follow.auto, follow.ring) = (auto, ring);
+            }
+            release::Op::Go { arrival } => {
+                let mut arrivals = self.arrivals.iter_mut();
+                let arrived = arrivals.find(|arrived| arrived.n == arrival);
+                arrived.expect("an arrival").state = release::State::Requesting;
+            }
+            release::Op::Settle { .. } => {}
+            other => panic!("unexpected op: {other:?}"),
+        }
+        let is_automatic = self.follows.iter().any(|follow| follow.auto);
+        self.has_asked = is_automatic;
+        self.may_update = self.may_update.map(|may| may && is_automatic);
+    }
+
+    fn newest(&self, asker: Option<u64>) -> Vec<release::Newest> {
+        let newest = self.arrivals.iter().map(|arrived| release::Newest {
+            arrival: arrived.clone(),
+            waits_for_go: matches!(arrived.state, release::State::Announced),
+            gives_go: asker == Some(self.ring),
+        });
+        newest.collect()
     }
 }
 
@@ -645,8 +738,82 @@ fn programs_answer(
                 height: HEIGHT,
                 holder: Some(match name.as_str() {
                     CROSSPOND => Holder::Account(21),
+                    release::PROGRAM if chain.borrow_mut().release().is_held => Holder::Account(21),
                     _ => Holder::Vote,
                 }),
+            },
+            programs::Query::MayUpdate { .. } => {
+                let mut chain = chain.borrow_mut();
+                let release = chain.release();
+                let Some(may) = release.may_update else {
+                    return Err(is_older_than_that(programs::PROGRAM));
+                };
+                programs::Reply::MayUpdate(release.has_asked.then_some(may))
+            }
+            other => panic!("unexpected query: {other:?}"),
+        })
+    });
+}
+
+fn is_older_than_that(program: &str) -> Error {
+    let why = format!("{program}: Query did not decode");
+    Error::new(abi::reason::INVALID_INPUT, why)
+}
+
+fn one_page<T>(items: Vec<T>) -> PageResponse<T> {
+    PageResponse {
+        height: HEIGHT,
+        items,
+        next: None,
+    }
+}
+
+fn linked_to(link: u64) -> crosspond::Link {
+    let name = match link {
+        SEALPOND => "sealpond",
+        SEALGARDEN => "sealgarden",
+        other => panic!("unexpected link: {other}"),
+    };
+    crosspond::Link {
+        network: [2; 32],
+        peer: Some(link),
+        name: name.into(),
+        epoch_length: 64,
+        trusted: 0,
+        header: None,
+        next_in: 1,
+        next_out: 1,
+        refused: None,
+        closed: false,
+        validators: Vec::new(),
+    }
+}
+
+fn release_answers(cx: &TestAppContext, chain: Held) {
+    cx.host().handle::<Asked<Identity>>(|query| match query {
+        identity::Query::OfProgram { program } => {
+            let account = (program == release::PROGRAM).then_some(RELEASE);
+            Ok(identity::Reply::Number(account))
+        }
+        other => panic!("unexpected query: {other:?}"),
+    });
+    cx.host().handle::<Asked<Crosspond>>(|query| match query {
+        crosspond::Query::Link { link } => Ok(crosspond::Reply::Link(Some(linked_to(link)))),
+        other => panic!("unexpected query: {other:?}"),
+    });
+    cx.host().handle::<Asked<Release>>(move |query| {
+        let mut chain = chain.borrow_mut();
+        let release = chain.release();
+        Ok(match query {
+            release::Query::Latest { asker, .. } => {
+                release::Reply::Latest(one_page(release.newest(asker)))
+            }
+            release::Query::Follows { .. } => {
+                release::Reply::Follows(one_page(release.follows.clone()))
+            }
+            release::Query::Followable { .. } => match release.linked.clone() {
+                Some(links) => release::Reply::Followable(one_page(links)),
+                None => return Err(is_older_than_that(release::PROGRAM)),
             },
             other => panic!("unexpected query: {other:?}"),
         })
@@ -840,6 +1007,8 @@ fn on_chain(network: Network) -> (TestAppContext, Held) {
     cx.host().handle::<OpCatalogPut>(|_| Ok(()));
     chain.borrow_mut().rows = network.rows;
     halo_answers(&cx, chain.clone(), network.takes_connections, network.does);
+    chain.borrow_mut().releases = network.releases;
+    release_answers(&cx, chain.clone());
     takes_submits(&cx, &chain, network.programs_rule, network.node_refuses);
     opened(&mut cx, network.touch);
     (cx, chain)
@@ -858,12 +1027,24 @@ fn takes_submits(cx: &TestAppContext, chain: &Held, rule: Rule, node_refuses: bo
         held.borrow_mut().takes(op, Some(21));
         Ok(view::testing::applied(Vec::new()))
     });
+    let told = chain.clone();
+    cx.host().handle::<Submit<Release>>(move |op| {
+        let mut told = told.borrow_mut();
+        let goes_beside_votes = !matches!(op, release::Op::Go { .. });
+        told.release().takes(op);
+        let taken = goes_beside_votes.then(|| receipt(release::PROGRAM, done(), vec![]));
+        told.steps.extend(taken);
+        Ok(view::testing::applied(Vec::new()))
+    });
     let voted = chain.clone();
     cx.host().handle::<Submit<Valset>>(move |op| {
         let mut voted = voted.borrow_mut();
         match op {
             valset::Op::Vote(Motion::Role { role, op }) if role == abi::role::HALO => {
                 voted.allows(abi::decode(&op).unwrap(), node_refuses);
+            }
+            valset::Op::Vote(Motion::Role { role, op }) if role == release::ROLE => {
+                voted.votes_release(op);
             }
             valset::Op::Vote(Motion::Role { op, .. }) => {
                 voted.votes(abi::decode(&op).unwrap(), rule);
@@ -2341,384 +2522,6 @@ fn the_votes_to_allow_go_beside_the_web_apps_in_one_frame() {
     );
 }
 
-fn released_code(byte: u8) -> release::Code {
-    release::Code {
-        blob: blob(byte),
-        len: 3,
-    }
-}
-
-fn released(n: u64, app: &str, state: release::State) -> release::Arrival {
-    let what = release::What::Program {
-        name: app.into(),
-        code: released_code(NEW_CROSSPOND),
-        params: release::Params::Kept,
-    };
-    let note = format!("{app} keeps a draft per thread.");
-    arrival(n, what, &note, state)
-}
-
-fn arrival(n: u64, what: release::What, note: &str, state: release::State) -> release::Arrival {
-    release::Arrival {
-        n,
-        link: 3,
-        released: release::Released {
-            channel: "stable".into(),
-            n: 40 + n,
-            what,
-            note: note.into(),
-            source: None,
-            tag: None,
-        },
-        height: 9,
-        fetches: Vec::new(),
-        state,
-        revision: 1,
-    }
-}
-
-fn arrivals() -> Vec<(release::Arrival, bool)> {
-    let review = release::State::Review {
-        why: "! op::Carry: a field moved".into(),
-        over: blob(LIVE),
-    };
-    vec![
-        (released(1, "identity", release::State::Announced), true),
-        (released(2, CROSSPOND, review), false),
-    ]
-}
-
-fn channels(ring: u64, follows: bool, touch: bool) -> TestAppContext {
-    channels_on(ring, follows, touch, false, Vec::new()).0
-}
-
-fn channels_on(
-    ring: u64,
-    follows: bool,
-    touch: bool,
-    lists_the_old_page: bool,
-    renames: Vec<(&'static str, &'static str)>,
-) -> (TestAppContext, Held) {
-    let chain = runs_release(renames);
-    if lists_the_old_page {
-        chain.borrow_mut().views.push(the_old_page());
-    }
-    let brought = Brought {
-        ring,
-        follows,
-        arrivals: follows.then(arrivals).unwrap_or_default(),
-        protocol: Version::Bulk as u64,
-        offers: Vec::new(),
-    };
-    (follows_channels(brought, touch, &chain), chain)
-}
-
-fn runs_as(renames: &[(&'static str, &'static str)], id: &'static str) -> &'static str {
-    let renamed = renames.iter().find(|(from, _)| *from == id);
-    renamed.map_or(id, |(_, to)| *to)
-}
-
-fn runs_release(renames: Vec<(&'static str, &'static str)>) -> Held {
-    let runs = [
-        ("identity", 5),
-        (CROSSPOND, 6),
-        ("files", 7),
-        (release::PROGRAM, 8),
-    ]
-    .map(|(id, params)| (runs_as(&renames, id), params));
-    let chain = Chain::running(&runs, Vec::new());
-    chain.borrow_mut().renames = Some(renames);
-    chain
-}
-
-/// What the channels of a network that runs release brought it.
-struct Brought {
-    ring: u64,
-    follows: bool,
-    arrivals: Vec<(release::Arrival, bool)>,
-    protocol: u64,
-    /// What its node's catalog offers after the apps of every test.
-    offers: Vec<Offered>,
-}
-
-fn follows_channels(brought: Brought, touch: bool, chain: &Held) -> TestAppContext {
-    let Brought {
-        ring,
-        follows,
-        arrivals,
-        protocol,
-        offers,
-    } = brought;
-    let mut cx = TestAppContext::new();
-    catalog(&cx, IDENTITY, NEW_CROSSPOND, offers);
-    offers_core(&cx, None);
-    let height = Rc::new(Cell::new(HEIGHT));
-    cx.host().handle::<Asked<Identity>>(|query| {
-        let identity::Query::Profile { number } = query else {
-            panic!("unexpected query: {query:?}");
-        };
-        Ok(identity::Reply::Profile(Some(identity::Profile {
-            number,
-            name: "mina".into(),
-            kind: identity::Kind::User,
-        })))
-    });
-    cx.host().handle::<OpCatalogPut>(|_| Ok(()));
-    takes_submits(&cx, chain, |_, _| Ok(()), false);
-    programs_answer(&cx, height, Vec::new(), chain.clone());
-    let renames = chain.borrow().renames.clone().unwrap_or_default();
-    let taken = ["identity", CROSSPOND, release::PROGRAM];
-    let taken = taken.map(|id| (runs_as(&renames, id), row(AFTER)));
-    chain.borrow_mut().rows = taken.into_iter().chain([("files", row(BEFORE))]).collect();
-    let does = vec![Capability::Submit, Capability::Lane];
-    halo_answers(&cx, chain.clone(), vec![LIVE], does);
-    valset_answers(&cx, protocol, true, 1, Vec::new(), chain.clone());
-    cx.host().handle::<Asked<Release>>(move |query| {
-        Ok(match query {
-            release::Query::Latest { asker, .. } => {
-                let newest =
-                    arrivals
-                        .clone()
-                        .into_iter()
-                        .map(|(arrival, waits_for_go)| release::Newest {
-                            arrival,
-                            waits_for_go,
-                            gives_go: asker == Some(ring),
-                        });
-                release::Reply::Latest(PageResponse {
-                    height: HEIGHT,
-                    items: newest.collect(),
-                    next: None,
-                })
-            }
-            release::Query::Follows { .. } => {
-                let follow = release::Follow {
-                    link: 3,
-                    channel: "stable".into(),
-                    auto: false,
-                    ring: Some(ring),
-                    state: release::Following::Following,
-                };
-                release::Reply::Follows(PageResponse {
-                    height: HEIGHT,
-                    items: follows.then_some(follow).into_iter().collect(),
-                    next: None,
-                })
-            }
-            other => panic!("unexpected release query: {other:?}"),
-        })
-    });
-    let pages = Cell::new(0);
-    cx.host().handle::<Submit<Release>>(move |_| {
-        let next = (pages.get() == 0).then(|| "program:identity".to_owned());
-        pages.set(pages.get() + 1);
-        Ok(view::testing::applied(abi::encode(&next)))
-    });
-    opened(&mut cx, touch);
-    cx
-}
-
-fn newer_core() -> release::What {
-    let platform = |platform: Platform| release::Platform {
-        name: platform.name,
-        node: released_code(NEW_CORE),
-        halo: released_code(NEW_CORE + 1),
-    };
-    release::What::Core {
-        protocol: RUNNING,
-        platforms: platforms(NEW_CORE).into_iter().map(platform).collect(),
-    }
-}
-
-fn brought_by_a_channel(state: release::State) -> TestAppContext {
-    let web = release::What::Web {
-        code: released_code(WEB),
-    };
-    let note = "Nodes keep themselves current.";
-    let arrivals = [newer_core(), web].into_iter().zip(1..);
-    let arrivals = arrivals.map(|(what, n)| (arrival(n, what, note, state.clone()), false));
-    let brought = Brought {
-        ring: 21,
-        follows: true,
-        arrivals: arrivals.collect(),
-        protocol: RUNNING,
-        offers: Vec::new(),
-    };
-    let chain = runs_release(Vec::new());
-    chain.borrow_mut().serves = Serves::NoneVoted;
-    chain.borrow_mut().core = Some(Cores::default());
-    follows_channels(brought, false, &chain)
-}
-
-#[test]
-fn a_core_and_a_web_app_a_channel_brought_are_each_put_up_by_a_validators_press() {
-    let mut cx = brought_by_a_channel(release::State::ReadyToSet);
-    press(&mut cx, "app-core");
-    reads(
-        &cx,
-        &[
-            "5 running · 2 to add · 2 updates from stable · 1 not allowed yet · you hold a validator vote",
-            "Nodes keep themselves current.",
-            PAUSES,
-        ],
-    );
-    press(&mut cx, "apps-update");
-    press(&mut cx, "app-web");
-    press(&mut cx, "apps-update");
-    assert_eq!(
-        cx.host().requests::<Submit<Valset>>(),
-        vec![core_vote(), voted_web()]
-    );
-    assert!(cx.host().requests::<OpCorePut>().is_empty());
-    assert!(cx.host().requests::<OpCatalogPut>().is_empty());
-    press(&mut cx, "app-core");
-    reads(&cx, &["Updating", "0 of 1 computer"]);
-}
-
-#[test]
-fn a_core_a_channel_has_not_brought_whole_yet_is_not_put_to_the_vote() {
-    let mut cx = brought_by_a_channel(release::State::Announced);
-    press(&mut cx, "app-core");
-    assert!(cx.find("apps-update").is_none(), "{:?}", cx.texts());
-    assert!(cx.find("apps-update-all").is_none(), "{:?}", cx.texts());
-}
-
-#[test]
-fn a_core_that_waits_for_the_valset_its_channel_brought_names_it_and_votes_nothing() {
-    let core = arrival(1, newer_core(), "", release::State::ReadyToSet);
-    let valset = released(2, "valset", release::State::Announced);
-    let chain = runs_release(Vec::new());
-    chain.borrow_mut().runs.push(entry("valset", 4));
-    chain.borrow_mut().core = Some(Cores {
-        heard: false,
-        ..Cores::default()
-    });
-    let brought = Brought {
-        ring: 21,
-        follows: true,
-        arrivals: vec![(core, false), (valset, true)],
-        protocol: RUNNING,
-        offers: vec![offered("valset", "Validators", LIVE)],
-    };
-    let mut cx = follows_channels(brought, false, &chain);
-    press(&mut cx, "app-core");
-    press(&mut cx, "apps-update");
-    reads(
-        &cx,
-        &[
-            "Network software goes after Validators: the Validators this network runs now does not know the vote for it yet. Update Network software once Validators has landed.",
-        ],
-    );
-    assert!(cx.host().requests::<Submit<Valset>>().is_empty());
-}
-
-#[test]
-fn update_all_says_go_page_by_page_and_leaves_the_update_in_review_to_its_agent() {
-    for touch in [false, true] {
-        let mut cx = channels(21, true, touch);
-        reads(
-            &cx,
-            &[
-                "3 running · 2 to add · 2 updates from stable · 1 not allowed yet · you hold a validator vote",
-                "Update",
-                "In review",
-                "Update all · 1",
-                "1 update breaks what runs now, so an agent reviews it first.",
-            ],
-        );
-        press(&mut cx, "apps-update-all");
-        assert_eq!(
-            cx.host().requests::<Submit<Release>>(),
-            vec![
-                release::Op::GoLatest { after: None },
-                release::Op::GoLatest {
-                    after: Some("program:identity".into())
-                },
-            ]
-        );
-    }
-}
-
-#[test]
-fn an_update_shows_its_release_its_code_and_where_it_stands() {
-    let mut cx = channels(21, true, false);
-    press(&mut cx, "app-ducktape-industries/crosspond");
-    reads(
-        &cx,
-        &[
-            "ducktape-industries/crosspond keeps a draft per thread.",
-            "stable · release 42",
-            "The new code would break apps that run here, so it is held.",
-            "You review it, and it updates once you apply it. Until then it runs as it does now.",
-        ],
-    );
-    press(&mut cx, "apps-code");
-    reads(
-        &cx,
-        &[
-            &code(LIVE),
-            &code(NEW_CROSSPOND),
-            "! op::Carry: a field moved",
-        ],
-    );
-    assert!(cx.find("apps-update").is_none(), "{:?}", cx.texts());
-}
-
-#[test]
-fn a_release_that_names_an_app_as_it_was_before_its_rename_updates_the_app_that_runs() {
-    let runs_as = "mallard/crosspond";
-    let (mut cx, _) = channels_on(21, true, false, false, vec![(CROSSPOND, runs_as)]);
-    let as_released = cx.find(&format!("app-{CROSSPOND}"));
-    assert!(as_released.is_none(), "{:?}", cx.texts());
-    press(&mut cx, &format!("app-{runs_as}"));
-    reads(&cx, &["stable · release 42"]);
-}
-
-#[test]
-fn a_reader_the_release_channel_does_not_tell_reads_whose_updates_they_are() {
-    let mut cx = channels(15, true, false);
-    for id in ["apps-update-all", "apps-update"] {
-        assert!(cx.find(id).is_none(), "{id}: {:?}", cx.texts());
-    }
-    reads(
-        &cx,
-        &[
-            "Updates are applied by the account the release channel tells, or by whoever holds release's name.",
-        ],
-    );
-    press(&mut cx, "app-ducktape-industries/crosspond");
-    reads(
-        &cx,
-        &[
-            "mina reviews it, and Crosspond updates once mina applies it. Until then it runs as it does now.",
-        ],
-    );
-}
-
-#[test]
-fn a_network_that_follows_no_channel_says_nothing_arrives_until_it_does() {
-    let cx = channels(21, false, false);
-    reads(
-        &cx,
-        &[
-            "3 running · 2 to add · no release channel followed · 1 not allowed yet · you hold a validator vote",
-            "This network follows no release channel, so nothing arrives until it does.",
-        ],
-    );
-    assert!(cx.find("apps-update-all").is_none(), "{:?}", cx.texts());
-}
-
-#[test]
-fn an_update_from_a_channel_goes_by_a_press_in_its_own_pane() {
-    let mut cx = channels(21, true, false);
-    press(&mut cx, "app-identity");
-    press(&mut cx, "apps-update");
-    assert_eq!(
-        cx.host().requests::<Submit<Release>>(),
-        vec![release::Op::Go { arrival: 1 }]
-    );
-}
-
 fn removes_the_old_page(at: u64) -> Op {
     Op::ScheduleOver {
         scheduled: Scheduled {
@@ -2855,19 +2658,6 @@ fn the_old_page_does_not_wait_for_the_packs_programs() {
     let sent = scheduled_by_vote(&cx);
     let named: Vec<&str> = sent.iter().map(Change::program).collect();
     assert_eq!(named, ["programs", "identity", CROSSPOND, OLD_PAGE]);
-}
-
-#[test]
-fn update_all_where_release_runs_says_go_then_removes_the_old_page() {
-    let (mut cx, chain) = channels_on(21, true, false, true, Vec::new());
-    reads(&cx, &["Update all · 2"]);
-    press(&mut cx, "apps-update-all");
-    assert_eq!(cx.host().requests::<Submit<Release>>().len(), 2);
-    let at = HEIGHT + 2 * NOTICE;
-    let removed = voted(&removes_the_old_page(at));
-    assert_eq!(cx.host().requests::<Submit<Valset>>(), vec![removed]);
-    chain.borrow_mut().lands();
-    assert!(chain.borrow().views.is_empty());
 }
 
 #[test]

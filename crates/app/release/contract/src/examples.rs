@@ -128,6 +128,12 @@ pub(crate) fn follows() -> Query {
     }
 }
 
+pub(crate) fn followable() -> Query {
+    Query::Followable {
+        page: PageRequest::default(),
+    }
+}
+
 pub(crate) fn sources() -> Query {
     Query::Sources {
         page: PageRequest::default(),

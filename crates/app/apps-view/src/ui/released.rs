@@ -1,80 +1,80 @@
-//! What waits on an app whose update came from a release channel: what it changes, and going on with
-//! it, or who reviews it first (README).
+//! What a followed network sent for an app: what it changes, why it was not put on by itself, and
+//! having it brought here where its bytes are not here yet (README).
 use view::Div;
 use view::design::Kind;
 use view::prelude::*;
 
-use super::words::{NOT_YOURS_TO_RELEASE, UNTIL_THEN, around};
+use super::words::{NOT_YOURS_TO_FETCH, UNTIL_THEN, around};
 use super::{On, danger, group, heading, problems};
 use crate::channel::{Stands, Update};
-use crate::{Apps, Busy};
+use crate::{Apps, Busy, pack};
 
-const HELD: &str = "The new code would break apps that run here, so it is held.";
+const HELD: &str =
+    "It was not installed by itself, because the new code may not fit what runs here.";
+const BROUGHT_FIRST: &str = "Updating brings it here first. It is put on by the press after that.";
+const GOES_ON_BY_ITSELF: &str = "Updating brings it here, and it is then put on by itself.";
+const CHANGES_SETTINGS: &str = "It also changes the app's own settings, which this page does not do. Whoever holds the app's name puts it on.";
 
 fn facts(on: On, update: &Update) -> Div {
-    let release = design::grouped(update.release);
-    let from = format!("{} · release {release}", update.channel);
+    let release = format!("release {}", design::grouped(update.release));
+    let from = match on.shelf.sender(update) {
+        Some(sender) => format!("{sender} · {release}"),
+        None => release,
+    };
+    let changes = (!update.note.is_empty()).then(|| {
+        let note = update.note.clone();
+        design::fact("What changes", note, on.ladder, on.theme)
+    });
     group()
-        .child(design::fact(
-            "What changes",
-            update.note.clone(),
-            on.ladder,
-            on.theme,
-        ))
+        .children(changes)
         .child(design::fact("From", from, on.ladder, on.theme))
 }
 
-fn review(on: On, update: &Update) -> Div {
-    let title = on.shelf.title(&update.app);
-    let whose = match (update.yours, update.reviewer.as_deref()) {
-        (true, _) => "You review it, and it updates once you apply it.".to_owned(),
-        (false, Some(name)) => {
-            format!("{name} reviews it, and {title} updates once {name} applies it.")
-        }
-        (false, None) => {
-            format!(
-                "Whoever holds release's name reviews it, and {title} updates once they apply it."
-            )
-        }
-    };
-    group()
-        .child(heading("In review", on))
-        .child(design::quiet(HELD, on.theme))
-        .child(design::quiet(format!("{whose} {UNTIL_THEN}"), on.theme))
-}
-
-fn stands_words(on: On, stands: &Stands) -> Div {
-    let quiet = |words: &'static str| design::quiet(words, on.theme);
-    match stands {
-        Stands::Failed(why) => danger(format!("Fetching its code failed: {why}"), on),
+fn trouble(on: On, update: &Update) -> Option<Div> {
+    let still_waits = on.shelf.pack.stands(&update.app) == pack::Stands::Differs;
+    let words = match &update.stands {
         Stands::Refused(why) => danger(format!("The network refused it: {why}"), on),
         Stands::NotLanded(why) => danger(format!("It did not update: {why}"), on),
-        Stands::Fetching => quiet("Its new code is being fetched."),
+        Stands::Review(_) => design::quiet(HELD, on.theme),
+        _ => return None,
+    };
+    still_waits.then_some(words)
+}
+
+fn stands_words(on: On, update: &Update) -> Option<Div> {
+    let quiet = |words: &'static str| Some(design::quiet(words, on.theme));
+    match &update.stands {
+        Stands::Failed(why) => Some(danger(format!("Bringing it here failed: {why}"), on)),
+        Stands::Fetching => quiet("Its new code is being brought here."),
         Stands::Setting => quiet("Its new code is here, and its update is being scheduled."),
-        Stands::ReadyToSet => quiet("Its new code is here. Whoever holds its name schedules it."),
-        Stands::Waits | Stands::Lands(_) | Stands::Review(_) => {
-            quiet("Updating fetches the new code and schedules it.")
+        Stands::Waits if update.changes_settings => quiet(CHANGES_SETTINGS),
+        Stands::Waits => quiet(match on.shelf.goes_on_by_itself(update) {
+            true => GOES_ON_BY_ITSELF,
+            false => BROUGHT_FIRST,
+        }),
+        Stands::ReadyToSet | Stands::Refused(_) | Stands::NotLanded(_) | Stands::Review(_) => {
+            quiet(CHANGES_SETTINGS)
         }
+        Stands::Lands(_) => None,
     }
 }
 
-fn go(on: On, update: &Update, cx: &mut Context<Apps>) -> Option<Div> {
-    if !update.goes_by_the_reader() {
+fn fetch(on: On, update: &Update, cx: &mut Context<Apps>) -> Option<Div> {
+    if !update.is_the_readers_to_fetch() {
         return None;
     }
-    let has_failed = matches!(
-        update.stands,
-        Stands::Failed(_) | Stands::Refused(_) | Stands::NotLanded(_)
-    );
-    let label = match has_failed {
-        true => "Try again",
-        false => "Update",
+    let label = match &update.stands {
+        Stands::Failed(_) => "Try again",
+        _ => "Update",
     };
-    let pressed = cx.listener(|view: &mut Apps, _: &ClickEvent, _, cx| view.go(cx));
+    let arrival = update.arrival;
+    let pressed = cx.listener(move |view: &mut Apps, _: &ClickEvent, _, cx| {
+        view.fetch(vec![arrival], false, cx);
+    });
     let verb = design::button("apps-update", label, on.ladder, on.theme, pressed)
         .kind(Kind::Primary)
         .enabled(on.view.busy.is_none())
-        .busy(on.view.busy == Some(Busy::Going));
+        .busy(on.view.busy == Some(Busy::Fetching { all: false }));
     Some(div().flex().child(verb))
 }
 
@@ -83,26 +83,23 @@ pub fn groups(on: On, app: &str, cx: &mut Context<Apps>) -> Vec<Div> {
         return Vec::new();
     };
     let facts = facts(on, update);
-    match &update.stands {
-        Stands::Review(_) => vec![facts, review(on, update)],
-        Stands::Lands(at) => {
-            let head = heading(format!("Updates {}", around(on, *at)), on);
-            let lands = group()
-                .child(head)
-                .child(design::quiet(UNTIL_THEN, on.theme));
-            vec![facts, lands]
-        }
-        stands => {
-            let is_anothers = update.waits && !update.yours;
-            let anothers = is_anothers.then(|| design::quiet(NOT_YOURS_TO_RELEASE, on.theme));
-            let goes_by_vote_here = on.shelf.packed(app).is_some();
-            let says = (!goes_by_vote_here).then(|| stands_words(on, stands));
-            let facts = facts
-                .children(says)
-                .children(anothers)
-                .children(problems(on.view.said(&[Busy::Going]), on))
-                .children(go(on, update, cx));
-            vec![facts]
-        }
+    if update.is_here {
+        return vec![facts.children(trouble(on, update))];
     }
+    let lands = match &update.stands {
+        Stands::Lands(at) => Some(
+            group()
+                .child(heading(format!("Updates {}", around(on, *at)), on))
+                .child(design::quiet(UNTIL_THEN, on.theme)),
+        ),
+        _ => None,
+    };
+    let is_anothers = update.waits_to_be_fetched() && !update.yours;
+    let anothers = is_anothers.then(|| design::quiet(NOT_YOURS_TO_FETCH, on.theme));
+    let facts = facts
+        .children(stands_words(on, update))
+        .children(anothers)
+        .children(problems(on.view.said(&[Busy::Fetching { all: false }]), on))
+        .children(fetch(on, update, cx));
+    [facts].into_iter().chain(lands).collect()
 }

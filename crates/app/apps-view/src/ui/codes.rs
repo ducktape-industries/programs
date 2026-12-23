@@ -1,12 +1,19 @@
 //! The closed row at the end of an app's pane, for a reader who checks code: the codes, where the new
-//! one comes from, the block a change lands at, and why release holds one.
+//! one comes from, the block a change lands at, and why release did not put one on by itself.
 use view::Div;
 use view::prelude::*;
 
 use super::{On, code, heading};
 use crate::adding::with_needs;
-use crate::channel::Stands;
+use crate::channel::{Stands, Update};
 use crate::{Apps, core_row, old_page};
+
+fn why_held(update: &Update) -> Option<String> {
+    match &update.stands {
+        Stands::Review(why) => Some(why.clone()),
+        _ => None,
+    }
+}
 
 fn rows(on: On, app: &str) -> Vec<Div> {
     let On {
@@ -26,22 +33,23 @@ fn rows(on: On, app: &str) -> Vec<Div> {
     let live = pack.runs.get(app).filter(|runs| !runs.code.is_empty());
     let mut rows = Vec::new();
     rows.extend(live.map(|runs| codes("Live code".to_owned(), &runs.code)));
-    if let Some(update) = shelf.released(app) {
+    if let Some(update) = shelf.released(app).filter(|update| !update.is_here) {
         rows.push(codes("New code".to_owned(), &update.code));
-        rows.extend(match &update.stands {
-            Stands::Lands(at) => Some(block(*at)),
-            Stands::Review(why) => Some(said("Why held", why.clone())),
-            _ => None,
-        });
-        return rows;
     }
     let offer = pack.offer(app);
     if let Some(offer) = offer.filter(|_| shelf.packed(app).is_some()) {
         rows.push(codes("New code".to_owned(), &offer.code));
-        rows.push(said("From", "This node's pack".to_owned()));
+        let is_the_packs = !pack.is_brought(app);
+        rows.extend(is_the_packs.then(|| said("From", "This node's pack".to_owned())));
         let is_program = !offer.view;
         rows.extend(is_program.then(|| said("Settings", "kept as they are".to_owned())));
     }
+    rows.extend(
+        shelf
+            .released(app)
+            .and_then(why_held)
+            .map(|why| said("Why held", why)),
+    );
     if !shelf.runs(app) {
         let adds = with_needs(pack, app).into_iter();
         rows.extend(adds.map(|add| match add.id == app {

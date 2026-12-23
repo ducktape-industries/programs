@@ -2,7 +2,7 @@
 //! the validators voted, what each computer says it runs, and what a press sends (README).
 use abi::carrier::Runs;
 use abi::version::Version;
-use schedule_view::{Protocol, code_id, code_of};
+use schedule_view::{Protocol, code_id, code_of, known};
 use serde::{Deserialize, Serialize};
 use valset_contract::protocol::{Activation, Binary, Platform};
 use view::methods::catalog::{CoreBinary, CoreOffer, CorePlatform, Offered};
@@ -108,15 +108,6 @@ pub fn platforms(offered: &[CorePlatform]) -> Option<Vec<Platform>> {
             })
         })
         .collect()
-}
-
-/// None where the network's valset is older than the question.
-fn known<T>(answer: Result<T, Error>) -> Result<Option<T>, Error> {
-    match answer {
-        Ok(answer) => Ok(Some(answer)),
-        Err(refused) if refused.code == abi::reason::INVALID_INPUT => Ok(None),
-        Err(refused) => Err(refused),
-    }
 }
 
 /// Where the network stands beside the newest core, and what moves it there; none where it recorded

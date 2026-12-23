@@ -89,6 +89,19 @@
       }
     ],
     [
+      "BTreeSet<u64>",
+      {
+        "sequence": {
+          "elements": "u64",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "BlobId",
       {
         "enum": {
@@ -2056,6 +2069,11 @@
               10,
               "Words",
               "Query__Words"
+            ],
+            [
+              11,
+              "Followable",
+              "Query__Followable"
             ]
           ]
         }
@@ -2097,6 +2115,21 @@
     ],
     [
       "Query__Arrivals",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Followable",
       {
         "struct": {
           "fields": {
@@ -2360,6 +2393,11 @@
               10,
               "Words",
               "Reply__Words"
+            ],
+            [
+              11,
+              "Followable",
+              "Reply__Followable"
             ]
           ]
         }
@@ -2396,6 +2434,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<Arrival>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Followable",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<u64>"
             ]
           }
         }
@@ -2897,6 +2947,22 @@
               [
                 "told_go/",
                 "()"
+              ],
+              [
+                "auto/",
+                "()"
+              ],
+              [
+                "waiting/",
+                "Waiting"
+              ],
+              [
+                "held_for/",
+                "()"
+              ],
+              [
+                "heard/",
+                "u64"
               ]
             ]
           }
@@ -3118,6 +3184,25 @@
             "start": 0
           },
           "length_width": 4
+        }
+      }
+    ],
+    [
+      "Waiting",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "arrivals",
+                "BTreeSet<u64>"
+              ],
+              [
+                "revision",
+                "u64"
+              ]
+            ]
+          }
         }
       }
     ],

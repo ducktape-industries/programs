@@ -22,15 +22,36 @@ pub fn describe(op: &Op) -> describe::Description {
             format!("Publish {} in {channel}", what.subject()),
             vec![field("note", Value::text(note.clone()))],
         ),
-        Op::Follow { link, channel, .. } => {
-            (format!("Follow {channel} over link {link}"), Vec::new())
-        }
+        Op::Follow {
+            link,
+            channel,
+            auto,
+            ..
+        } => (
+            match auto {
+                true => {
+                    format!("Follow {channel} over link {link} and install what it sends by itself")
+                }
+                false => format!("Follow {channel} over link {link}"),
+            },
+            Vec::new(),
+        ),
         Op::Unfollow { link, channel } => (
             format!("Stop following {channel} over link {link}"),
             Vec::new(),
         ),
-        Op::Settings { channel, auto, .. } => (
-            format!("Apply {channel}'s releases by themselves: {auto}"),
+        Op::Settings {
+            link,
+            channel,
+            auto,
+            ..
+        } => (
+            match auto {
+                true => format!("Install what {channel} sends over link {link} by itself"),
+                false => {
+                    format!("Leave what {channel} sends over link {link} for a person to install")
+                }
+            },
             Vec::new(),
         ),
         Op::Source {
@@ -47,7 +68,7 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::Carried { arrival, .. } => (format!("Bytes of arrived release {arrival}"), Vec::new()),
         Op::GoLatest { .. } => ("Apply every update waiting for a go".to_owned(), Vec::new()),
         Op::Settle { arrival } => (
-            format!("Read whether arrived release {arrival} landed"),
+            format!("Read where arrived release {arrival} stands"),
             Vec::new(),
         ),
         Op::SetEnded { arrival, .. } => (

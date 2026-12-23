@@ -76,18 +76,22 @@ keeps a name that was renamed retired, so there the pack is what has to name the
 
 One of two owners says which updates wait:
 
-- where the network runs the release program, the channels release follows;
+- where the network runs the release program, the networks release follows;
 - else the pack the connected node keeps, so a network founded before release existed, or one that
   never added it, updates from its app alone.
 
 The pack stops where release starts because it says only that two codes differ, never which is
-newer; release takes only a followed channel's newest release, so it knows. The old page is the one
-exception: it goes from here on either network, since no channel carries its removal. What goes up by a
-vote of its own is put up here on either network too, once release holds its bytes.
+newer; release takes only a followed channel's newest release, so it knows. There the pack still
+offers what the network does not run yet, to add. The old page goes from here on either network,
+since no channel carries its removal.
+
+Either way an update is put on here, by the same presses and with the reader's own right. What a
+followed network sent stands in the place of the pack's code for that app (`channel.rs`
+`Brought::over`), and is checked, sent and taken back as the pack's is.
 
 The view needs no other app: it asks programs whether release runs before it reads it.
 
-## From this node's pack
+## Putting updates on
 
 Update is one press. It brings the new code onto the network and judges it, which changes nothing
 that runs, and schedules it at once where nothing more would change than the person asked for
@@ -99,10 +103,10 @@ What the check judged holds only while the rest of the network runs the codes it
 so the page drops a check once any of them changes, and reads them again as the update is sent.
 
 The check starts from the apps asked for and puts their code from the node's archive
-(`op.catalog_put`). It then grows the set until nothing joins it: each need the catalog names that the
-network lacks, and each app the new code calls whose live code does not meet what that code was
-built against, where the pack offers another code for it. Programs call each other both ways, so
-most update only together.
+(`op.catalog_put`), save what a followed network sent, which the network holds already. It then
+grows the set until nothing joins it: each need the catalog names that the network lacks, and each
+app the new code calls whose live code does not meet what that code was built against, where the
+pack offers another code for it. Programs call each other both ways, so most update only together.
 
 The set is judged as the network will run it, by the judgment release's review makes
 (`program::schema::judge`), over sections of the code read through the host (`blob.section`):
@@ -191,9 +195,9 @@ here, and cancels it with what cannot stay without it (`Pack::goes_back_with`), 
 - a new app that was added only for what goes back.
 
 Everything else stays. Adding is judged beside nothing, so what lands after an added app stays unless
-it needs that app, and the old page's removal goes back alone. Where release runs, what runs is
-release's to update, and it schedules nothing the network does not run, so none of its changes is
-ever among these.
+it needs that app, and the old page's removal goes back alone. Where release runs, only what a
+followed network sent is an update, so a change to what runs is among these only where it puts on that
+code. One release scheduled by itself goes back the same way, by the vote.
 
 A change the reader scheduled goes back by the reader, the rest by the vote. Where one vote is not
 enough, each app shows how many validators voted to take it back, and their Apps pages vote for the
@@ -276,29 +280,72 @@ execute it. It goes alone where the network runs no bulks yet. A computer left o
 following the network from there. The core's pane says so before the press; "Update all" does not, so it
 shows that and asks once more.
 
-## From release's channels
+## From the networks it follows
 
-Each subject's newest arrival (release `Latest`) whose code is not the live code is an update, with
-its release, its note and where it stands. release decides which is newer and whether it breaks
-what runs, and holds a breaking one for review (its README): the pane says why it is held, who its
-channel rings to review it, by name (identity `Profile`), and that the app updates once they apply it.
+Each subject's newest arrival (release `Latest`) from a channel still followed (release `Follows`),
+whose code is not the live code, is an update. What came from one no longer followed is left out, so
+nobody puts on what a network they stopped trusting sent. release says which release is newer and
+fetches an app's code as it arrives (its README), so most updates wait with their code already here.
+release keeps one arrival of each app, whichever of its names a release gave it. The page reads it by
+the name this network runs that app by (above), and the code it brought stands on the pack's row for
+that app, whatever the pack names it.
 
-Update in an app's pane sends release `Go` for that arrival. "Update all" sends `GoLatest` a page of
-subjects at a time until it answers no next subject. release says go to each newest arrival that
-waits for one and whose go the reader may give, and passes over the rest, so an update held for
-review stays with the agent its channel rings. Either button shows where an update waits for the
-reader's go, as `Latest` answers asked with the reader's account (`waits_for_go`, `gives_go`).
-Otherwise the page says whose updates they are, and on a network that follows no channel, that nothing
-arrives until it does (release `Follows`).
+An arrival is here (`Update::is_here`) once release holds its code and it changes the code alone. Its
+pane says who sent it, by the name their link goes by (crosspond `Link`), its release and its note,
+and Update and "Update all" put it on as above. release needs no right for that and holds none while
+nothing is automatic.
 
-Once release has every go, "Update all" also removes the old page where the network still lists it. An
-app the network does not run is added from the pack here too. An update release scheduled is release's,
-and nothing here takes it back.
+- What is not here yet, a core or web app no one said go to or a fetch that failed, is fetched first
+  (release `Go`), where release takes a go from the reader. "Update all" has those fetched and puts on
+  what is here by one press; the next puts on what was fetched, where release does not do it by itself.
+- What also changes an app's own settings is not put on here, since the page keeps the live params. Its
+  pane says that whoever holds the app's name does.
+- What release held for review, because the new code may not fit, waits like the rest. The check
+  here judges it with all that goes beside it: it goes where it fits, and where it does not the pane
+  says why.
 
-release puts up neither a core nor a web app a channel brought: once it holds the bytes, the pane and
-"Update all" put each to the validators' vote here, as above, and bring nothing onto the network again. A
-core's release says the protocol it runs, so one older than the network's is no update. The channel's row
-goes once the vote has passed.
+A press that sets or takes back what a network sent has release read those arrivals anew in the same
+frame (`Settle`), so it tells nobody of what no longer waits. Those steps stand before `Whole`:
+vote-view names each change programs refused only where the frame's last step undid it.
+
+release puts up neither a core nor a web app: once it holds the bytes, the pane and "Update all" put
+each to the validators' vote here, as above, and bring nothing onto the network again. A core's
+release says the protocol it runs, so one older than the network's is no update. Its row goes once
+the vote has passed.
+
+## Following a network
+
+Where release runs and can follow another network, or follows one, the list holds one row that is no
+app: Updates from (`following.rs`). Its caption names who is followed and which of them installs by
+itself. Its pane has a line for each network release could follow (release `Followable`) or follows:
+
+- **Follow** takes the channel everybody is meant to follow (release `STABLE`), with automatic off. Its
+  updates then wait for a press.
+- **Automatic** is a switch for each network followed. On, a new release from it installs by itself.
+  It reads as on only where release also has the right to do that (programs `MayUpdate`), so a channel
+  release calls auto without it reads as off, and turning it on votes for the right, after having
+  release ask for it where it does not.
+- **Unfollow** stands in every state: while a vote waits, while the network's programs is too old for
+  the switch, after the link closed.
+
+These are for whoever holds release's name (schedule-view `holds_name`), or else for the validators'
+vote. Anyone else reads the same lines with a word in place of the switch.
+
+Turning it on is the vote's alone, whoever holds release's name, since what the network sends is then
+installed with nobody here looking. It is two votes in one frame: release's `Settings`, by which
+release asks programs for the right, then the one that gives it (`LetUpdate`), which programs refuses
+while release does not ask. So a vote that passes after the channel was turned off again gives
+nothing. Once release has the right, a second network takes the first of the two alone. Turning it off
+is `Settings` alone, and release gives the right back as the last automatic channel goes. So a holder
+with no voice may turn a network off and unfollow it, and reads By hand where it is off.
+
+Votes count together only where they are the same bytes, and `Follow` and `Settings` name the
+account release tells of what waits. So the page joins an open vote that differs from the reader's
+in that account alone. A line says how many votes are in, and one's own vote rests only the act it
+was cast for.
+
+Where the network's programs or release is older than installing by itself, the switch rests, and says
+that it comes with "Update all" where that app's update waits.
 
 ## An app's part on a node
 
@@ -349,4 +396,8 @@ reads the network and not followed block by block, so the page redraws only wher
 changed.
 
 What a press was refused for stands in the pane it was pressed in, and not on the app picked next.
-"Update all" through release is about no one app, so its refusal stands over the list.
+What "Update all" could not have fetched is about no one app, so it stands over the list.
+
+Network software and Updates from are rows, not apps. Both stand under All and Running, and search
+finds them by their words, but the tabs, the groups and the caption count neither. An update of the
+core is still one of the updates counted, so their number is the one "Update all" shows.

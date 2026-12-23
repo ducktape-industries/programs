@@ -137,6 +137,13 @@ pub enum Holder {
     Key(Vec<u8>),
 }
 
+const ROLES_THAT_SEND_AS_OTHER_ACCOUNTS: [&str; 1] = [abi::role::CROSSPOND];
+
+pub fn the_votes_alone(roles: &Roles, program: &str) -> bool {
+    let fills = |role: &&str| roles.get(role).is_some_and(|filled| filled == program);
+    ROLES_THAT_SEND_AS_OTHER_ACCOUNTS.iter().any(fills)
+}
+
 pub fn role_bound(roles: &Roles, program: &str) -> bool {
     roles.iter().any(|(_, filled)| filled == program)
 }
@@ -254,6 +261,8 @@ pub enum Op {
         expected: Option<abi::BlobId>,
         told: Vec<u8>,
     },
+    #[tool_op(description = "Let account put new code under every name that runs, whoever holds it, now and for each name added later: a Set of a running program or a SetView of a listed view that changes its code alone, at least 60 blocks ahead. It adds, removes, renames and hands on nothing, the name's holder still cancels its change, and a program that sends as other accounts stays the vote's alone. For a program that installs a followed network's updates by itself (release): while account may, only the vote changes the program that acts as it, whoever holds that name, save by such an update. may true sent by account itself asks for it, and by the validators' vote lets it, refused while account does not ask, so a vote that passes late lets nobody in, and while a change an account made to that program waits; may false takes it back: the vote, or account itself, which also ends its asking.", example = crate::examples::let_update)]
+    LetUpdate { account: AccountNumber, may: bool },
 }
 
 #[derive(
@@ -335,6 +344,9 @@ pub enum Query {
     #[ask(Reply::Unlanded(PageResponse<Unlanded>))]
     #[tool_query(description = "The changes that ended without landing, newest first, a page at a time: each one's height, the block it ended in, what it would have done to which name, the code that name kept, who scheduled it (null for the vote) and why it did not land: Refused with the kernel's reason (its code does not load, does not answer for its role, its init refused, ...), Cancelled and by whom (null for the vote), or Overruled by the vote. Did my deploy work: it is in Landed or here.", example = crate::examples::unlanded)]
     Unlanded { page: PageRequest },
+    #[ask(Reply::MayUpdate(Option<bool>))]
+    #[tool_query(description = "Whether the vote lets account put new code under every name that runs, whoever holds it (LetUpdate): false while account asks and the vote has not let it, null while account does not ask.", example = crate::examples::may_update)]
+    MayUpdate { account: AccountNumber } = 18,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -370,6 +382,7 @@ pub enum Reply {
     },
     Lands(Option<u64>),
     Unlanded(PageResponse<Unlanded>),
+    MayUpdate(Option<bool>),
 }
 
 // A program that runs, its code, and what that code says it was built from.
@@ -484,6 +497,21 @@ pub fn holder_lists(ctx: &QueryCtx, name: &str, account: AccountNumber) -> Resul
     }
 }
 
+pub fn may_set(ctx: &QueryCtx, name: &str, account: AccountNumber) -> Result<bool, Error> {
+    if the_votes_alone(&ctx.env().roles, name) {
+        return Ok(false);
+    }
+    Ok(holder_lists(ctx, name, account)? || may_update(ctx, account)?)
+}
+
+pub fn may_update(ctx: &QueryCtx, account: AccountNumber) -> Result<bool, Error> {
+    let programs = ctx.env().role(abi::role::PROGRAMS)?.clone();
+    match ctx.query::<Query, Reply>(programs.clone(), &Query::MayUpdate { account })? {
+        Reply::MayUpdate(may) => Ok(may == Some(true)),
+        other => Err(unexpected_reply(&programs, "MayUpdate", &other)),
+    }
+}
+
 /// An op as a person reads it: a title and its fields. The source of the
 /// `ducktape.describe` module this program ships (`make wasm-programs`).
 fn scheduled_fields(scheduled: &Scheduled) -> (String, Vec<describe::Field>) {
@@ -587,6 +615,14 @@ pub fn describe(op: &Op) -> describe::Description {
                 field("holder", holder_value(holder)),
             ],
         ),
+        Op::LetUpdate { account, may } => (
+            match may {
+                true => "Let an account put new code under every name that runs",
+                false => "Take back an account's right to put new code under every name that runs",
+            }
+            .to_owned(),
+            vec![field("account", Value::Account(*account))],
+        ),
     };
     describe::Description { title, fields }
 }
@@ -619,7 +655,8 @@ fn op_variants_only_append() {
             "ScheduleOverIn",
             "Fold",
             "OwnNamespace",
-            "ScheduleTold"
+            "ScheduleTold",
+            "LetUpdate"
         ]
     );
 }

@@ -3,53 +3,40 @@ use view::design::Kind;
 use view::prelude::*;
 use view::{Div, Stateful};
 
-use super::words::{NOT_ALLOWED, NOT_YOURS_TO_RELEASE, state};
+use super::words::{NOT_ALLOWED, state};
 use super::{On, danger, problems};
-use crate::channel::{self, Channels, Update};
+use crate::shelf::{Shelf, is_an_app};
 use crate::{Apps, Busy, Filter, Group};
 
 const FOLLOWS_NOTHING: &str =
-    "This network follows no release channel, so nothing arrives until it does.";
+    "This network takes its updates from networks it follows. It follows none yet, so none come.";
 
-fn released(channels: &Channels) -> Vec<String> {
-    let count = |of: fn(&Update) -> bool| {
-        let counted = channels.updates.iter().filter(|update| of(update));
-        counted.count()
-    };
-    let others = count(|update| update.waits && !update.yours);
-    let reviewed = match count(|update| matches!(update.stands, channel::Stands::Review(_))) {
-        0 => None,
-        1 => Some("1 update breaks what runs now, so an agent reviews it first.".to_owned()),
-        many => Some(format!(
-            "{} updates break what runs now, so an agent reviews them first.",
-            design::grouped(many as u64)
-        )),
-    };
-    let nothing = (!channels.follows).then(|| FOLLOWS_NOTHING.to_owned());
-    let others = (others > 0).then(|| NOT_YOURS_TO_RELEASE.to_owned());
-    [nothing, others, reviewed].into_iter().flatten().collect()
+fn follows_nothing(shelf: &Shelf) -> bool {
+    let channels = shelf.channels.as_ref();
+    channels.is_some_and(|channels| !channels.follows)
 }
 
 fn head(on: On, cx: &mut Context<Apps>) -> Div {
     let (view, shelf) = (on.view, on.shelf);
-    let left = shelf.released_to_go() + shelf.outdated().len();
+    let left = shelf.to_fetch().len() + shelf.outdated().len();
+    let fetches = Busy::Fetching { all: true };
     let verb = (left > 0).then(|| {
         let pressed = cx.listener(|view: &mut Apps, _: &ClickEvent, _, cx| view.update_all(cx));
         let label = format!("Update all · {}", design::grouped(left as u64));
         let verb = design::button("apps-update-all", label, on.ladder, on.theme, pressed)
             .kind(Kind::Primary)
             .enabled(view.busy.is_none())
-            .busy(view.busy == Some(Busy::Releasing));
+            .busy(view.busy == Some(fetches));
         div().flex().child(verb)
     });
-    let notes = shelf.channels.iter().flat_map(released);
+    let note = follows_nothing(shelf).then(|| design::quiet(FOLLOWS_NOTHING, on.theme));
     div()
         .flex()
         .flex_col()
         .gap(design::space::SM)
         .children(verb)
-        .children(notes.map(|words| design::quiet(words, on.theme)))
-        .children(problems(view.said(&[Busy::Releasing]), on))
+        .children(note)
+        .children(problems(view.said(&[fetches]), on))
 }
 
 fn filters(on: On, cx: &mut Context<Apps>) -> Stateful<Div> {
@@ -92,15 +79,16 @@ fn row(on: On, app: &str, is_picked: bool, cx: &mut Context<Apps>) -> Stateful<D
     let On { ladder, theme, .. } = on;
     let id = |prefix: &str| ElementId::Name(format!("{prefix}-{app}").into());
     let name = on.shelf.title(app).to_owned();
-    let summary = on.shelf.summary(app).to_owned();
-    let (word, tone) = state(on, app);
+    let summary = on.shelf.summary(app);
+    let status = state(on, app);
+    let status = status.map(|(word, tone)| design::status(id("app-state"), word, tone, theme));
     let words = design::row_words(design::row_title(name.clone(), ladder, theme))
         .child(design::row_caption(summary, ladder, theme));
     let row = design::row(id("app"), ladder, theme)
         .min_h(ladder.row_tall)
         .flex_shrink_0()
         .child(words)
-        .child(design::status(id("app-state"), word, tone, theme));
+        .children(status);
     let (row, toggled) = match is_picked {
         true => (row.bg(theme.accent_soft), view::Toggled::True),
         false => (row, view::Toggled::False),
@@ -182,6 +170,11 @@ pub fn side(on: On, chosen: Option<&str>, cx: &mut Context<Apps>) -> Stateful<Di
         if listed.is_empty() {
             continue;
         }
+        let counted = match group {
+            Group::Updates => listed.len(),
+            _ => listed.iter().filter(|row| is_an_app(row)).count(),
+        };
+        let counted = (counted > 0).then(|| design::grouped(counted as u64));
         side = side.child(
             div()
                 .flex_shrink_0()
@@ -192,7 +185,7 @@ pub fn side(on: On, chosen: Option<&str>, cx: &mut Context<Apps>) -> Stateful<Di
                 .text_type(ladder.caption)
                 .text_color(theme.muted)
                 .child(group_name(group))
-                .child(design::grouped(listed.len() as u64)),
+                .children(counted),
         );
         for app in listed {
             side = side.child(row(on, app, chosen == Some(app), cx));

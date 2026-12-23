@@ -67,7 +67,7 @@ Once the first request is under way, read crosspond `introduction` and `offered`
 
 Know what the link gives before you speak of it. `offered` lists the roles it carries as `ports`:
 - `chat` and `crosspond/messaging`: a room both networks' people talk in, where the founder can ask that network's people about what they run into.
-- `crosspond/release`: the programs and fixes that network publishes in its release channels, taken here by the program at that role. If no program holds the role, the founder adds Releases in Apps first. Following a channel is the founder's to sign, once the link is up.
+- `crosspond/release`: the programs and fixes that network publishes in its release channels, taken here by the program at that role. If no program holds the role, the founder adds Releases in Apps first. Once the link is up, the founder follows that network under Updates from in Apps, and its updates then wait in Apps for Update all, or install by themselves once the founder turns Automatic on there.
 - Phone notices can come by way of a link too, though no role in the offer shows it: a network that keeps the app relay's sending keys can send for this one. Whether that network does, you read only once the link is up (**Notices on phones**, below), so speak of it as something the link may open, and check it then.
 
 Speak of what a role gives only when this offer carries that role, and of a role not named here only once you know what its program does.

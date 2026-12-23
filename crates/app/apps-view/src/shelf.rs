@@ -1,5 +1,5 @@
 //! What the page lists: the apps this node's pack offers beside what the network runs, and, where it
-//! runs release, the updates its channels hold in place of the pack's (README).
+//! runs release, what the networks it follows sent in place of the pack's code (README).
 use std::collections::BTreeMap;
 
 use schedule_view::Reader;
@@ -9,44 +9,68 @@ use view::prelude::*;
 
 use crate::channel::{self, Channels, Update};
 use crate::core_row::{self, Newest};
-use crate::pack::{Pack, Runs, Stands};
+use crate::following::{self, Following};
+use crate::pack::{Offers, Pack, Runs, Stands};
 use crate::{names, pack, web_app};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Shelf {
     pub pack: Pack,
     pub channels: Option<Channels>,
+    pub following: Option<Following>,
+}
+
+pub fn is_an_app(id: &str) -> bool {
+    ![core_row::ID, following::ID].contains(&id)
 }
 
 impl Shelf {
     pub fn runs(&self, id: &str) -> bool {
-        self.pack.runs.contains_key(id)
+        id == following::ID || self.pack.runs.contains_key(id)
     }
 
     pub fn title<'a>(&'a self, id: &'a str) -> &'a str {
+        if id == following::ID {
+            return following::TITLE;
+        }
         let offer = self.pack.offer(id);
         let offer = offer.or_else(|| self.pack.runs_otherwise_named(id));
         offer.map_or(id, |offer| offer.title.as_str())
     }
 
-    pub fn summary<'a>(&'a self, id: &'a str) -> &'a str {
-        self.pack
-            .offer(id)
-            .map_or(id, |offer| offer.summary.as_str())
+    pub fn summary(&self, id: &str) -> String {
+        let following = self.following.as_ref().filter(|_| id == following::ID);
+        if let Some(following) = following {
+            return following.caption();
+        }
+        let offer = self.pack.offer(id);
+        offer.map_or_else(|| id.to_owned(), |offer| offer.summary.clone())
     }
 
     pub fn released(&self, id: &str) -> Option<&Update> {
         self.channels.as_ref()?.update(id)
     }
 
-    /// Whether the validators vote on it here now: what a channel brings waits until it is fetched.
-    fn is_voted_here(&self, id: &str) -> bool {
-        let is_fetched = |update: &Update| update.stands == channel::Stands::ReadyToSet;
-        self.pack.by_vote(id).is_some() && self.released(id).is_none_or(is_fetched)
+    pub fn sender(&self, update: &Update) -> Option<String> {
+        let network = self.following.as_ref()?;
+        let network = network.network(update.link, &update.channel)?;
+        Some(network.title())
+    }
+
+    pub fn goes_on_by_itself(&self, update: &Update) -> bool {
+        let roles = self.pack.roles.iter().cloned().collect();
+        let is_the_votes = programs_contract::the_votes_alone(&roles, &update.app);
+        let goes_by_vote = is_the_votes || self.pack.by_vote(&update.app).is_some();
+        let following = self.following.as_ref();
+        let is_automatic = following.is_some_and(|following| {
+            let network = following.network(update.link, &update.channel);
+            network.is_some_and(|network| following.is_automatic(network))
+        });
+        is_automatic && !goes_by_vote
     }
 
     pub fn packed(&self, id: &str) -> Option<Stands> {
-        let is_the_packs = self.is_voted_here(id) || !self.pack.is_releases(id);
+        let is_here = self.released(id).is_none_or(|update| update.is_here);
         let stands = self.pack.stands(id);
         let has_nothing_new = [
             Stands::Same,
@@ -55,32 +79,50 @@ impl Shelf {
             Stands::OtherwiseNamed,
         ];
         let is_new = !has_nothing_new.contains(&stands);
-        (is_the_packs && is_new && self.runs(id)).then_some(stands)
+        (is_here && is_new && self.pack.runs.contains_key(id)).then_some(stands)
     }
 
     pub fn is_update(&self, id: &str) -> bool {
         self.released(id).is_some() || self.packed(id).is_some()
     }
 
-    pub fn apps(&self) -> Vec<&str> {
+    pub fn rows(&self) -> Vec<&str> {
         let offered = self.pack.offered.iter().map(|app| app.id.as_str());
         let released = self.channels.iter().flat_map(|channels| &channels.updates);
         let not_offered = released
             .map(|update| update.app.as_str())
             .filter(|id| self.pack.offer(id).is_none());
-        offered.chain(not_offered).collect()
+        let mut rows: Vec<&str> = offered.chain(not_offered).collect();
+        let after_the_core = usize::from(rows.first() == Some(&core_row::ID));
+        if self.following.is_some() {
+            rows.insert(after_the_core, following::ID);
+        }
+        rows
+    }
+
+    pub fn apps(&self) -> Vec<&str> {
+        let rows = self.rows().into_iter();
+        rows.filter(|id| is_an_app(id)).collect()
+    }
+
+    pub fn updates(&self) -> usize {
+        let rows = self.rows().into_iter();
+        rows.filter(|id| self.is_update(id)).count()
     }
 
     pub fn outdated(&self) -> Vec<String> {
-        let apps = self.apps().into_iter();
-        apps.filter(|id| self.packed(id) == Some(Stands::Differs))
+        let rows = self.rows().into_iter();
+        rows.filter(|id| self.packed(id) == Some(Stands::Differs))
             .map(str::to_owned)
             .collect()
     }
 
-    pub fn released_to_go(&self) -> usize {
+    pub fn to_fetch(&self) -> Vec<u64> {
         let updates = self.channels.iter().flat_map(|channels| &channels.updates);
-        updates.filter(|update| update.goes_by_the_reader()).count()
+        updates
+            .filter(|update| update.is_the_readers_to_fetch())
+            .map(|update| update.arrival)
+            .collect()
     }
 }
 
@@ -106,8 +148,12 @@ async fn roster(host: &Host) -> Result<(u64, BTreeMap<String, Runs>), Error> {
 pub async fn read_again(host: &Host, reader: &Reader, shown: Pack) -> Result<Pack, Error> {
     let (height, runs) = roster(host).await?;
     let renames = names::renames(host, height).await?;
-    let offered = shown.as_the_node_offers();
-    pack::read(host, reader, height, offered, shown.newest, runs, &renames).await
+    let offers = Offers {
+        apps: shown.as_the_node_offers(),
+        newest: shown.newest,
+        brought: shown.brought,
+    };
+    pack::read(host, reader, height, offers, runs, &renames).await
 }
 
 /// The core the connected node's own channel offers, and its row where the app can say one.
@@ -124,27 +170,57 @@ async fn newest(host: &Host, offered: &[Offered], runs: &BTreeMap<String, Runs>)
 }
 
 pub async fn read(host: Host, reader: Reader) -> Result<Shelf, Error> {
-    let mut offered = schedule_view::offered(&host).await?;
+    let offered = schedule_view::offered(&host).await?;
     let (height, runs) = roster(&host).await?;
-    let renames = names::renames(&host, height).await?;
-    let mut channels = None;
-    let newest = match runs.contains_key(release_contract::PROGRAM) {
-        true => {
-            let (followed, brought) = channel::read(&host, reader.account, &runs, &renames).await?;
-            channels = Some(followed);
-            offered.splice(0..0, brought.rows);
-            brought.core
-        }
-        false => {
-            offered.extend(web_app::offered(&host).await?);
-            let newest = newest(&host, &offered, &runs).await;
-            offered.splice(0..0, newest.is_some().then(core_row::row));
-            newest
-        }
+    match runs.contains_key(release_contract::PROGRAM) {
+        true => as_others_sent_it(&host, &reader, height, offered, runs).await,
+        false => as_the_node_packs_it(&host, &reader, height, offered, runs).await,
+    }
+}
+
+async fn as_the_node_packs_it(
+    host: &Host,
+    reader: &Reader,
+    height: u64,
+    mut offered: Vec<Offered>,
+    runs: BTreeMap<String, Runs>,
+) -> Result<Shelf, Error> {
+    let renames = names::renames(host, height).await?;
+    offered.extend(web_app::offered(host).await?);
+    let newest = newest(host, &offered, &runs).await;
+    offered.splice(0..0, newest.is_some().then(core_row::row));
+    let offers = Offers {
+        apps: offered,
+        newest,
+        brought: None,
     };
-    let pack = pack::read(&host, &reader, height, offered, newest, runs, &renames).await?;
     Ok(Shelf {
-        channels: channels.map(|channels| channels.beside(&pack)),
+        pack: pack::read(host, reader, height, offers, runs, &renames).await?,
+        channels: None,
+        following: None,
+    })
+}
+
+async fn as_others_sent_it(
+    host: &Host,
+    reader: &Reader,
+    height: u64,
+    offered: Vec<Offered>,
+    runs: BTreeMap<String, Runs>,
+) -> Result<Shelf, Error> {
+    let renames = names::renames(host, height).await?;
+    let brought = channel::read(host, reader.account, &runs, &renames).await?;
+    let (here, mut apps) = (brought.here(), brought.over(offered, &runs, &renames));
+    apps.splice(0..0, brought.rows);
+    let offers = Offers {
+        apps,
+        newest: brought.core,
+        brought: Some(here),
+    };
+    let pack = pack::read(host, reader, height, offers, runs, &renames).await?;
+    Ok(Shelf {
+        following: following::read(host, reader, &pack, brought.follows).await?,
+        channels: Some(brought.channels.beside(&pack)),
         pack,
     })
 }

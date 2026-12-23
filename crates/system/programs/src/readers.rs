@@ -123,7 +123,10 @@ impl Shown {
                 });
                 Reply::Unlanded(page)
             }
-            Reply::Owner { .. } | Reply::Namespace { .. } | Reply::Lands(_) => reply,
+            Reply::Owner { .. }
+            | Reply::Namespace { .. }
+            | Reply::Lands(_)
+            | Reply::MayUpdate(_) => reply,
         }
     }
 }

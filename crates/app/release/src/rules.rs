@@ -1,5 +1,6 @@
 //! Each op's rule: publishing and sending a channel's releases, following another network's
-//! channels, and walking each arrived release from Announced to its end.
+//! channels, and walking each arrived release to its end: installed by release where its channel is
+//! automatic, else fetched and left for a person to install.
 use ::program::requires;
 use ::program::schema::{CALLS_SECTION, SECTION as SCHEMA_SECTION, judge};
 use ::program::{
@@ -17,12 +18,13 @@ use store::{PageRequest, PageResponse};
 use valset_contract::web;
 
 use crate::state::{
-    ANSWERS, ARRIVALS, CAUGHT_UP_TO, FOLLOWS, LATEST, NEWEST, NEXT_ARRIVAL, NEXT_IN, NOTES,
-    PENDING, PUBLISHED, Pending, SENT_TO, SOURCES, SUBSCRIBERS, TOLD_GO,
+    ANSWERS, ARRIVALS, AUTO, CAUGHT_UP_TO, FOLLOWS, HEARD, HELD_FOR, LATEST, NEWEST, NEXT_ARRIVAL,
+    NEXT_IN, NOTES, PENDING, PUBLISHED, Pending, SENT_TO, SOURCES, SUBSCRIBERS, TOLD_GO, WAITING,
+    Waiting,
 };
 use crate::{
     Answered, Arrival, Fetch, Follow, Following, Newest, Note, OBJECT, Op, Published, Source,
-    State, Took,
+    State, Took, UPDATES,
 };
 
 pub(crate) const PAGE: u64 = crosspond_contract::MAX_PAGE as u64;
@@ -65,6 +67,10 @@ fn open(ctx: &QueryCtx, link: LinkId) -> Result<bool, Error> {
         Reply::Link(row) => Ok(row.is_some_and(|row| !row.closed)),
         other => Err(unexpected_reply(&crosspond, "Link", &other)),
     }
+}
+
+fn still_sends(ctx: &QueryCtx, source: &(LinkId, String)) -> Result<bool, Error> {
+    Ok(FOLLOWS.has(ctx, source) && open(ctx, source.0)?)
 }
 
 fn from_crosspond(ctx: &QueryCtx) -> Result<(), Error> {
@@ -143,9 +149,13 @@ fn landed_told(arrival: u64) -> Vec<u8> {
 }
 
 fn book(ctx: &ExecCtx, op: &Op) -> Result<(), Error> {
+    book_at(ctx, ctx.env().height + 1, op)
+}
+
+fn book_at(ctx: &ExecCtx, height: u64, op: &Op) -> Result<(), Error> {
     let scheduler = ctx.env().role(abi::role::SCHEDULER)?.clone();
     let booked = scheduler_contract::Op::Schedule {
-        height: ctx.env().height + 1,
+        height,
         target: ctx.env().program.clone(),
         payload: abi::encode(op),
     };
@@ -522,7 +532,8 @@ pub(crate) fn follow(ctx: &ExecCtx, following: Subscribing) -> Result<(), Error>
         ring,
         state: Following::Asking,
     };
-    FOLLOWS.put(ctx, &(link, channel.clone()), &follow);
+    keep_follow(ctx, &follow)?;
+    tell_what_waits(ctx, link, &channel)?;
     ask(
         ctx,
         link,
@@ -531,6 +542,57 @@ pub(crate) fn follow(ctx: &ExecCtx, following: Subscribing) -> Result<(), Error>
             channel: channel.clone(),
         },
     )
+}
+
+fn keep_follow(ctx: &ExecCtx, follow: &Follow) -> Result<(), Error> {
+    let key = (follow.link, follow.channel.clone());
+    FOLLOWS.put(ctx, &key, follow);
+    keep_automatic(ctx, &key, follow.auto)
+}
+
+fn keep_automatic(ctx: &ExecCtx, key: &(LinkId, String), auto: bool) -> Result<(), Error> {
+    let turns_on = auto && !AUTO.has(ctx, key);
+    if turns_on {
+        by_the_vote_alone(ctx, key)?;
+    }
+    let had_one = has_an_automatic_channel(ctx)?;
+    match auto {
+        true => AUTO.insert(ctx, key),
+        false => AUTO.remove(ctx, key),
+    }
+    let has_one = has_an_automatic_channel(ctx)?;
+    if has_one == had_one {
+        return Ok(());
+    }
+    let programs = ctx.env().role(abi::role::PROGRAMS)?.clone();
+    let asks_or_gives_it_back = programs_contract::Op::LetUpdate {
+        account: own_account(ctx)?,
+        may: has_one,
+    };
+    ctx.emit(programs, &asks_or_gives_it_back, Wanted::None);
+    Ok(())
+}
+
+fn by_the_vote_alone(ctx: &QueryCtx, key: &(LinkId, String)) -> Result<(), Error> {
+    ctx.env().authority().map_err(|_| {
+        let (link, channel) = key;
+        unauthorized(format!(
+            "only the validators' vote turns {channel} over link {link} automatic: what it sends is then installed with nobody here looking"
+        ))
+    })
+}
+
+fn follow_at(ctx: &QueryCtx, key: &(LinkId, String)) -> Result<Option<Follow>, Error> {
+    let follow = FOLLOWS.get(ctx, key)?;
+    Ok(follow.map(|follow| Follow {
+        auto: AUTO.has(ctx, key),
+        ..follow
+    }))
+}
+
+fn has_an_automatic_channel(ctx: &QueryCtx) -> Result<bool, Error> {
+    let first = AUTO.scan(ctx, AUTO.prefix_of(&()).limit(1))?;
+    Ok(!first.is_empty())
 }
 
 fn ask(ctx: &ExecCtx, link: LinkId, channel: &str, op: release_protocol::Op) -> Result<(), Error> {
@@ -547,7 +609,7 @@ pub(crate) fn answered(
 ) -> Result<(), Error> {
     from_crosspond(ctx)?;
     let key = (link, channel);
-    let Some(mut follow) = FOLLOWS.get(ctx, &key)? else {
+    let Some(mut follow) = follow_at(ctx, &key)? else {
         return Ok(());
     };
     let answer = match delivery.result {
@@ -557,8 +619,7 @@ pub(crate) fn answered(
     match (&follow.state, answer) {
         (Following::Asking | Following::Following, Ok(Answer::Following)) => {
             follow.state = Following::Following;
-            FOLLOWS.put(ctx, &key, &follow);
-            Ok(())
+            keep_follow(ctx, &follow)
         }
         (_, Ok(other)) => refuse_follow(ctx, follow, format!("it answered {other:?} out of turn")),
         (_, Err(why)) => refuse_follow(ctx, follow, why),
@@ -567,8 +628,7 @@ pub(crate) fn answered(
 
 fn refuse_follow(ctx: &ExecCtx, mut follow: Follow, why: String) -> Result<(), Error> {
     follow.state = Following::Refused { why };
-    FOLLOWS.put(ctx, &(follow.link, follow.channel.clone()), &follow);
-    Ok(())
+    keep_follow(ctx, &follow)
 }
 
 pub(crate) fn unfollow(ctx: &ExecCtx, link: LinkId, channel: String) -> Result<(), Error> {
@@ -580,6 +640,8 @@ pub(crate) fn unfollow(ctx: &ExecCtx, link: LinkId, channel: String) -> Result<(
         )));
     }
     FOLLOWS.remove(ctx, &key);
+    keep_automatic(ctx, &key, false)?;
+    tell_what_waits(ctx, link, &channel)?;
     if !open(ctx, link)? {
         return Ok(());
     }
@@ -598,15 +660,15 @@ pub(crate) fn settings(
 ) -> Result<(), Error> {
     release_holder(ctx, "sets how a followed channel applies")?;
     let key = (link, channel.clone());
-    let Some(mut follow) = FOLLOWS.get(ctx, &key)? else {
+    let Some(mut follow) = follow_at(ctx, &key)? else {
         return Err(not_found(format!(
             "this network follows no {channel} over link {link}"
         )));
     };
     follow.auto = auto;
     follow.ring = ring;
-    FOLLOWS.put(ctx, &key, &follow);
-    Ok(())
+    keep_follow(ctx, &follow)?;
+    tell_what_waits(ctx, link, &key.1)
 }
 
 pub(crate) fn source(
@@ -621,7 +683,7 @@ pub(crate) fn source(
             "this network follows no {channel} over link {link}"
         )));
     }
-    let moved = SOURCES.get(ctx, &subject)? != Some((link, channel.clone()));
+    let moved = source_of(ctx, &subjects_of(ctx, &subject)?)? != Some((link, channel.clone()));
     set_source(ctx, subject, link, channel.clone())?;
     if !moved {
         return Ok(());
@@ -633,8 +695,55 @@ pub(crate) fn source(
 }
 
 fn set_source(ctx: &ExecCtx, subject: String, link: LinkId, channel: String) -> Result<(), Error> {
+    for known_as in subjects_of(ctx, &subject)? {
+        SOURCES.remove(ctx, &known_as);
+        HEARD.remove(ctx, &known_as);
+    }
     SOURCES.put(ctx, &subject, &(link, channel));
     Ok(())
+}
+
+fn source_of(ctx: &QueryCtx, subjects: &[String]) -> Result<Option<(LinkId, String)>, Error> {
+    for subject in subjects {
+        if let Some(source) = SOURCES.get(ctx, subject)? {
+            return Ok(Some(source));
+        }
+    }
+    Ok(None)
+}
+
+fn has_heard_newer(ctx: &QueryCtx, subjects: &[String], n: u64) -> Result<bool, Error> {
+    for subject in subjects {
+        let heard = HEARD.get(ctx, subject)?;
+        if heard.is_some_and(|heard| heard > n) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+fn subjects_of(ctx: &QueryCtx, subject: &str) -> Result<Vec<String>, Error> {
+    let Some((kind, name)) = subject.split_once(':') else {
+        return Ok(vec![subject.to_owned()]);
+    };
+    let names = names_of(ctx, name)?.into_iter();
+    Ok(names.map(|name| format!("{kind}:{name}")).collect())
+}
+
+fn names_of(ctx: &QueryCtx, name: &str) -> Result<Vec<::program::ProgramId>, Error> {
+    use programs_contract::{Query, Reply};
+    let programs = ctx.env().role(abi::role::PROGRAMS)?.clone();
+    let renames = match ctx.query(&programs, &Query::Renames(ctx.env().height))? {
+        Reply::Renames(renames) => renames,
+        other => return Err(unexpected_reply(&programs, "Renames", &other)),
+    };
+    let moved = renames.iter().find(|(from, _)| from == name);
+    let runs_as = moved.map_or(name, |(_, to)| to.as_str());
+    let before = renames.iter().filter(|(_, to)| to == runs_as);
+    let before = before.map(|(from, _)| from.as_str());
+    let others = before.chain([runs_as]).filter(|other| *other != name);
+    let names = [name].into_iter().chain(others);
+    Ok(names.map(str::to_owned).collect())
 }
 
 struct Landing {
@@ -668,8 +777,9 @@ impl Landing {
         self.programs.iter().find(|entry| entry.program == name)
     }
 
-    fn view(&self, name: &str) -> Option<&View> {
-        self.views.iter().find(|view| view.name == name)
+    fn view(&self, ctx: &QueryCtx, name: &str) -> Result<Option<&View>, Error> {
+        let names = names_of(ctx, name)?;
+        Ok(self.views.iter().find(|view| names.contains(&view.name)))
     }
 
     fn code(&self, ctx: &QueryCtx, what: &What) -> Result<Option<crate::BlobId>, Error> {
@@ -678,7 +788,7 @@ impl Landing {
                 let name = runs_as(ctx, name)?;
                 self.program(&name).map(|entry| entry.code)
             }
-            What::View { name, .. } => self.view(name).map(|view| view.view),
+            What::View { name, .. } => self.view(ctx, name)?.map(|view| view.view),
             What::Web { .. } => served_web(ctx)?,
             What::Core { .. } => None,
         })
@@ -705,11 +815,7 @@ fn served_web(ctx: &QueryCtx) -> Result<Option<crate::BlobId>, Error> {
     }
 }
 
-fn supersede_arrival(
-    ctx: &ExecCtx,
-    older: &mut Arrival,
-    ring: Option<AccountNumber>,
-) -> Result<(), Error> {
+fn supersede_arrival(ctx: &ExecCtx, older: &mut Arrival) -> Result<(), Error> {
     if older.state == State::Held {
         return Ok(());
     }
@@ -723,7 +829,7 @@ fn supersede_arrival(
         return Ok(());
     }
     end_fetches(ctx, older)?;
-    move_to(ctx, older, State::Superseded, ring)
+    move_to(ctx, older, State::Superseded)
 }
 
 fn in_hand(state: &State) -> bool {
@@ -740,21 +846,22 @@ fn in_hand(state: &State) -> bool {
 pub(crate) fn released(ctx: &ExecCtx, peer: &Peer, released: Released) -> Result<Taken, Error> {
     from_their_release(peer, "tells releases here")?;
     let key = (peer.link, released.channel.clone());
-    let Some(follow) = FOLLOWS.get(ctx, &key)? else {
+    if !FOLLOWS.has(ctx, &key) {
         return Err(unauthorized(format!(
             "this network follows no {} over link {}",
             released.channel, peer.link
         )));
-    };
+    }
     let runs = Landing::of_a_set(ctx)?.code(ctx, &released.what)?;
     let by_vote = matches!(released.what, What::Core { .. } | What::Web { .. });
     if runs.is_none() && !by_vote {
         return Ok(Taken::NotRunning);
     }
     let subject = released.what.subject();
-    let source = SOURCES.get(ctx, &subject)?;
+    let subjects = subjects_of(ctx, &subject)?;
+    let source = source_of(ctx, &subjects)?;
     let followed_source = match &source {
-        Some(source) => FOLLOWS.has(ctx, source) && open(ctx, source.0)?,
+        Some(source) => still_sends(ctx, source)?,
         None => false,
     };
     if !followed_source {
@@ -762,19 +869,29 @@ pub(crate) fn released(ctx: &ExecCtx, peer: &Peer, released: Released) -> Result
     } else if source != Some(key.clone()) {
         return Ok(Taken::NotSource);
     }
-    let blobs = blob_ids(&released.what);
-    let runs_already = runs.is_some_and(|code| blobs == [code]);
-    if runs_already {
+    let heard_newer = has_heard_newer(ctx, &subjects, released.n)?;
+    if heard_newer {
         return Ok(Taken::AlreadyHave);
     }
-    if let Some(latest) = LATEST.get(ctx, &subject)? {
-        let mut older = arrival(ctx, latest)?;
-        let same_code = blob_ids(&older.released.what) == blobs;
-        let taken_already = same_code && in_hand(&older.state);
+    HEARD.put(ctx, &subject, &released.n);
+    let blobs = blob_ids(&released.what);
+    for known_as in &subjects {
+        let Some(latest) = LATEST.get(ctx, known_as)? else {
+            continue;
+        };
+        let mut kept = arrival(ctx, latest)?;
+        let same_code = blob_ids(&kept.released.what) == blobs;
+        let is_in_hand = same_code && in_hand(&kept.state);
+        let taken_already = is_in_hand && still_sends(ctx, &came_from(&kept))?;
         if taken_already {
             return Ok(Taken::AlreadyHave);
         }
-        supersede_arrival(ctx, &mut older, follow.ring)?;
+        supersede_arrival(ctx, &mut kept)?;
+        LATEST.remove(ctx, known_as);
+    }
+    let runs_already = runs.is_some_and(|code| blobs == [code]);
+    if runs_already {
+        return Ok(Taken::AlreadyHave);
     }
     let n = NEXT_ARRIVAL.get(ctx)?.unwrap_or(1);
     NEXT_ARRIVAL.put(ctx, &(n + 1));
@@ -798,10 +915,10 @@ pub(crate) fn released(ctx: &ExecCtx, peer: &Peer, released: Released) -> Result
         revision: 0,
     };
     LATEST.put(ctx, &subject, &n);
-    if follow.auto {
-        request_bytes(ctx, &mut arrived, follow.ring)?;
-    } else {
-        move_to(ctx, &mut arrived, State::Announced, follow.ring)?;
+    let waits_unfetched = by_vote && !is_automatic(ctx, &arrived);
+    match waits_unfetched {
+        true => move_to(ctx, &mut arrived, State::Announced)?,
+        false => request_bytes(ctx, &mut arrived)?,
     }
     Ok(Taken::Announced)
 }
@@ -812,20 +929,24 @@ fn arrival(ctx: &QueryCtx, n: u64) -> Result<Arrival, Error> {
         .ok_or_else(|| not_found(format!("no arrived release {n}")))
 }
 
-fn ring_of(ctx: &QueryCtx, arrived: &Arrival) -> Result<Option<Follow>, Error> {
-    FOLLOWS.get(ctx, &(arrived.link, arrived.released.channel.clone()))
+fn follow_of(ctx: &QueryCtx, arrived: &Arrival) -> Result<Option<Follow>, Error> {
+    follow_at(ctx, &came_from(arrived))
 }
 
-fn request_bytes(
-    ctx: &ExecCtx,
-    arrived: &mut Arrival,
-    ring: Option<AccountNumber>,
-) -> Result<(), Error> {
+fn came_from(arrived: &Arrival) -> (LinkId, String) {
+    (arrived.link, arrived.released.channel.clone())
+}
+
+fn is_automatic(ctx: &QueryCtx, arrived: &Arrival) -> bool {
+    AUTO.has(ctx, &came_from(arrived))
+}
+
+fn request_bytes(ctx: &ExecCtx, arrived: &mut Arrival) -> Result<(), Error> {
     let crosspond = crosspond(ctx)?;
     for fetch in arrived.fetches.iter_mut().filter(|fetch| !fetch.held) {
         fetch.request = None;
     }
-    move_to(ctx, arrived, State::Requesting, ring)?;
+    move_to(ctx, arrived, State::Requesting)?;
     for fetch in arrived.fetches.iter().filter(|fetch| !fetch.held) {
         let request = crosspond_contract::Op::Request {
             link: arrived.link,
@@ -903,7 +1024,8 @@ fn set_ended(ctx: &ExecCtx, n: u64, outcome: &Outcome) -> Result<(), Error> {
     match outcome {
         Outcome::Applied { output } => {
             let at = abi::decode(output).map_err(::program::kernel::error_from)?;
-            set_stands(ctx, &mut arrived, State::Scheduled { at })
+            set_stands(ctx, &mut arrived, State::Scheduled { at })?;
+            judge_its_callers(ctx, &arrived)
         }
         Outcome::Rejected(refused) => {
             let why = refused.message.clone();
@@ -912,19 +1034,37 @@ fn set_ended(ctx: &ExecCtx, n: u64, outcome: &Outcome) -> Result<(), Error> {
     }
 }
 
+fn lands_at(ctx: &ExecCtx, arrived: &mut Arrival, at: u64) -> Result<(), Error> {
+    let next = ctx.env().height + 1;
+    book_at(ctx, at.max(next), &Op::Settle { arrival: arrived.n })?;
+    set_stands(ctx, arrived, State::Scheduled { at })?;
+    judge_its_callers(ctx, arrived)
+}
+
+fn judge_its_callers(ctx: &ExecCtx, arrived: &Arrival) -> Result<(), Error> {
+    let What::Program { name, .. } = &arrived.released.what else {
+        return Ok(());
+    };
+    let callee = runs_as(ctx, name)?;
+    for held in HELD_FOR.scan(ctx, HELD_FOR.prefix_of(&callee).limit(PAGE))? {
+        HELD_FOR.remove(ctx, &held);
+        book(ctx, &Op::Settle { arrival: held.1 })?;
+    }
+    Ok(())
+}
+
 fn set_stands(ctx: &ExecCtx, arrived: &mut Arrival, state: State) -> Result<(), Error> {
-    let ring = ring_of(ctx, arrived)?.and_then(|follow| follow.ring);
     let subject = arrived.released.what.subject();
     let newest = LATEST.get(ctx, &subject)? == Some(arrived.n);
     if newest {
-        return move_to(ctx, arrived, state, ring);
+        return move_to(ctx, arrived, state);
     }
     ctx.blob_release_lines(arrival_line(arrived.n));
     let state = match state {
-        State::SetRefused { .. } | State::NotLanded { .. } => State::Superseded,
+        State::SetRefused { .. } | State::NotLanded { .. } | State::ReadyToSet => State::Superseded,
         stands => stands,
     };
-    move_to(ctx, arrived, state, ring)
+    move_to(ctx, arrived, state)
 }
 
 pub(crate) fn landed(ctx: &ExecCtx, n: u64, ended: ChangeEnded) -> Result<(), Error> {
@@ -934,50 +1074,132 @@ pub(crate) fn landed(ctx: &ExecCtx, n: u64, ended: ChangeEnded) -> Result<(), Er
     if !waits_for_this {
         return Ok(());
     }
-    let state = match ended.unlanded {
-        None => State::Landed,
-        Some(Why::Refused(refusal)) => State::NotLanded {
-            why: refusal.sentence,
-        },
-        Some(Why::Cancelled { by: Some(account) }) => State::NotLanded {
-            why: format!("account {account} cancelled it before it landed"),
-        },
-        Some(Why::Cancelled { by: None }) => State::NotLanded {
-            why: "the validators' vote cancelled it before it landed".into(),
-        },
-        Some(Why::Overruled) => State::NotLanded {
-            why: format!("the validators' vote changed {} instead", ended.program),
-        },
+    let Some(why) = ended.unlanded else {
+        set_stands(ctx, &mut arrived, State::Landed)?;
+        return judge_its_callers(ctx, &arrived);
     };
-    set_stands(ctx, &mut arrived, state)
+    let why = reads_why(why, &ended.program);
+    set_stands(ctx, &mut arrived, State::NotLanded { why })
+}
+
+fn reads_why(why: Why, program: &str) -> String {
+    match why {
+        Why::Refused(refusal) => refusal.sentence,
+        Why::Cancelled { by: Some(account) } => {
+            format!("account {account} cancelled it before it landed")
+        }
+        Why::Cancelled { by: None } => "the validators' vote cancelled it before it landed".into(),
+        Why::Overruled => format!("the validators' vote changed {program} instead"),
+    }
 }
 
 pub(crate) fn settle(ctx: &ExecCtx, n: u64) -> Result<(), Error> {
-    ctx.sent_by(&ctx.env().program)?;
     let mut arrived = arrival(ctx, n)?;
-    let height = ctx.env().height;
-    let State::Scheduled { at } = arrived.state else {
+    let goes_on_or_ended = matches!(
+        arrived.state,
+        State::Requesting | State::Held | State::Landed | State::Superseded
+    );
+    if goes_on_or_ended {
         return Ok(());
-    };
-    if height < at {
-        return Err(wrong_state(format!(
-            "arrived release {n}'s Set lands at {at}, which is after {height}"
-        )));
     }
+    let height = ctx.env().height;
     let runs = Landing::at(ctx, height)?.code(ctx, &arrived.released.what)?;
     let ours = blob_ids(&arrived.released.what);
-    let state = match runs {
-        Some(code) if ours == [code] => State::Landed,
-        Some(code) => State::NotLanded {
-            why: format!(
-                "{code:?} runs under its name since block {at}: its Set was cancelled, or another change took its place"
-            ),
-        },
-        None => State::NotLanded {
-            why: format!("nothing runs under its name since block {at}"),
-        },
-    };
-    set_stands(ctx, &mut arrived, state)
+    let runs_ours = runs.is_some_and(|code| ours == [code]);
+    if runs_ours {
+        set_stands(ctx, &mut arrived, State::Landed)?;
+        return judge_its_callers(ctx, &arrived);
+    }
+    if let Some(at) = scheduled_at(ctx, &arrived.released.what)? {
+        let is_told = arrived.state == State::Scheduled { at };
+        if !is_told {
+            return lands_at(ctx, &mut arrived, at);
+        }
+        let is_booked = ctx.sent_by(&ctx.env().program).is_ok();
+        let waits_past_its_block = at <= height;
+        return match is_booked & waits_past_its_block {
+            true => book(ctx, &Op::Settle { arrival: n }),
+            false => Ok(()),
+        };
+    }
+    match arrived.state {
+        State::Scheduled { at } if at > height => set_stands(ctx, &mut arrived, State::ReadyToSet),
+        State::Scheduled { at } => {
+            let why = why_not_landed(ctx, &arrived.released.what, at)?;
+            set_stands(ctx, &mut arrived, State::NotLanded { why })
+        }
+        State::Review { .. } => judge_again(ctx, arrived),
+        _ => Ok(()),
+    }
+}
+
+fn scheduled_at(ctx: &QueryCtx, what: &What) -> Result<Option<u64>, Error> {
+    use programs_contract::{Query, Reply};
+    let names = names_it_sets(ctx, what)?;
+    if names.is_empty() {
+        return Ok(None);
+    }
+    let programs = ctx.env().role(abi::role::PROGRAMS)?.clone();
+    let mut page = PageRequest::default();
+    loop {
+        let waiting = match ctx.query(&programs, &Query::Scheduled { page: page.clone() })? {
+            Reply::Scheduled(waiting) => waiting,
+            other => return Err(unexpected_reply(&programs, "Scheduled", &other)),
+        };
+        let mut waits = waiting.items.iter();
+        let found = waits.find(|next| puts_it(&names, what, &next.change));
+        if let Some(found) = found {
+            return Ok(Some(found.height));
+        }
+        if waiting.next.is_none() {
+            return Ok(None);
+        }
+        page.after = waiting.next;
+    }
+}
+
+fn why_not_landed(ctx: &QueryCtx, what: &What, at: u64) -> Result<String, Error> {
+    use programs_contract::{Query, Reply};
+    let names = names_it_sets(ctx, what)?;
+    let programs = ctx.env().role(abi::role::PROGRAMS)?.clone();
+    let mut page = PageRequest::default();
+    loop {
+        let ended = match ctx.query(&programs, &Query::Unlanded { page: page.clone() })? {
+            Reply::Unlanded(ended) => ended,
+            other => return Err(unexpected_reply(&programs, "Unlanded", &other)),
+        };
+        let could_be_it = |row: &programs_contract::Unlanded| row.ended.height >= at;
+        let goes_on = ended.items.last().is_some_and(could_be_it) & ended.next.is_some();
+        let mut rows = ended.items.into_iter();
+        let found = rows.find(|row| (row.height == at) & puts_it(&names, what, &row.change));
+        if let Some(row) = found {
+            return Ok(reads_why(row.why, &row.program));
+        }
+        if !goes_on {
+            return Ok(format!("its name runs other code since block {at}"));
+        }
+        page.after = ended.next;
+    }
+}
+
+fn names_it_sets(ctx: &QueryCtx, what: &What) -> Result<Vec<::program::ProgramId>, Error> {
+    match what {
+        What::Program { name, .. } | What::View { name, .. } => names_of(ctx, name),
+        What::Core { .. } | What::Web { .. } => Ok(Vec::new()),
+    }
+}
+
+fn puts_it(names: &[::program::ProgramId], what: &What, change: &Change) -> bool {
+    let is_of_it = names.iter().any(|name| name == change.program());
+    let ours = blob_ids(what);
+    is_of_it && change.code().is_some_and(|code| ours == [code])
+}
+
+fn judge_again(ctx: &ExecCtx, arrived: Arrival) -> Result<(), Error> {
+    match is_automatic(ctx, &arrived) {
+        true => apply_unless_held(ctx, arrived),
+        false => Ok(()),
+    }
 }
 
 fn fail(ctx: &ExecCtx, mut arrived: Arrival, why: String) -> Result<(), Error> {
@@ -985,8 +1207,7 @@ fn fail(ctx: &ExecCtx, mut arrived: Arrival, why: String) -> Result<(), Error> {
         return Ok(());
     }
     end_fetches(ctx, &mut arrived)?;
-    let ring = ring_of(ctx, &arrived)?.and_then(|follow| follow.ring);
-    move_to(ctx, &mut arrived, State::Failed { why }, ring)
+    move_to(ctx, &mut arrived, State::Failed { why })
 }
 
 pub(crate) fn carried(ctx: &ExecCtx, n: u64, carried: Carried) -> Result<(), Error> {
@@ -1025,27 +1246,46 @@ pub(crate) fn carried(ctx: &ExecCtx, n: u64, carried: Carried) -> Result<(), Err
 
 fn held(ctx: &ExecCtx, mut arrived: Arrival) -> Result<(), Error> {
     keep_notes(ctx, &arrived.released);
-    let follow = ring_of(ctx, &arrived)?;
-    let ring = follow.as_ref().and_then(|follow| follow.ring);
-    let auto = follow.as_ref().is_some_and(|follow| follow.auto);
     let told_go = TOLD_GO.has(ctx, &arrived.n);
     TOLD_GO.remove(ctx, &arrived.n);
-    let landing = Landing::of_a_set(ctx)?;
-    if let Some((why, over)) = review(ctx, &landing, &arrived.released.what)? {
-        return move_to(ctx, &mut arrived, State::Review { why, over }, ring);
+    let is_told_and_may = told_go && is_releases_to_set(ctx, &arrived)?;
+    let installs = is_told_and_may || is_automatic(ctx, &arrived);
+    match installs {
+        true => apply_unless_held(ctx, arrived),
+        false => move_to(ctx, &mut arrived, State::ReadyToSet),
     }
-    let applies = auto || told_go;
-    if !applies {
-        return move_to(ctx, &mut arrived, State::ReadyToSet, ring);
-    }
-    apply(ctx, &landing, arrived, ring, None)
 }
 
-fn review(
-    ctx: &QueryCtx,
-    landing: &Landing,
-    what: &What,
-) -> Result<Option<(String, crate::BlobId)>, Error> {
+/// Why a release is held for review, each reason with the callee it is about, and over what code.
+struct Unfit {
+    reasons: Vec<(Option<::program::ProgramId>, String)>,
+    over: crate::BlobId,
+}
+
+fn apply_unless_held(ctx: &ExecCtx, mut arrived: Arrival) -> Result<(), Error> {
+    let landing = Landing::of_a_set(ctx)?;
+    let Some(Unfit { reasons, over }) = review(ctx, &landing, &arrived.released.what)? else {
+        return apply(ctx, &landing, arrived, None);
+    };
+    let mut why = Vec::new();
+    for (callee, reason) in reasons {
+        if let Some(callee) = callee {
+            HELD_FOR.insert(ctx, &(callee, arrived.n));
+        }
+        why.push(reason);
+    }
+    let review = State::Review {
+        why: why.join("; "),
+        over,
+    };
+    let is_told = arrived.state == review;
+    match is_told {
+        true => Ok(()),
+        false => move_to(ctx, &mut arrived, review),
+    }
+}
+
+fn review(ctx: &QueryCtx, landing: &Landing, what: &What) -> Result<Option<Unfit>, Error> {
     let What::Program { code, .. } = what else {
         return Ok(None);
     };
@@ -1054,25 +1294,24 @@ fn review(
     };
     let live_interface = section(ctx, over, SCHEMA_SECTION);
     let released_interface = section(ctx, code.blob, SCHEMA_SECTION);
-    let mut found: Vec<String> =
-        judge::breaks(live_interface, released_interface, "the released code")
-            .into_iter()
-            .collect();
-    found.extend(callees(ctx, landing, code.blob)?);
-    Ok(match found.is_empty() {
-        true => None,
-        false => Some((found.join("; "), over)),
-    })
+    let breaks = judge::breaks(live_interface, released_interface, "the released code");
+    let mut reasons: Vec<_> = breaks.into_iter().map(|why| (None, why)).collect();
+    reasons.extend(callees(ctx, landing, code.blob)?);
+    Ok((!reasons.is_empty()).then_some(Unfit { reasons, over }))
 }
 
-fn callees(ctx: &QueryCtx, landing: &Landing, code: crate::BlobId) -> Result<Vec<String>, Error> {
+fn callees(
+    ctx: &QueryCtx,
+    landing: &Landing,
+    code: crate::BlobId,
+) -> Result<Vec<(Option<::program::ProgramId>, String)>, Error> {
     let calls = match judge::calls(section(ctx, code, CALLS_SECTION), "the released code") {
         Ok(calls) => calls,
-        Err(why) => return Ok(vec![why]),
+        Err(why) => return Ok(vec![(None, why)]),
     };
     let needs = match judge::needs(section(ctx, code, requires::SECTION), "the released code") {
         Ok(needs) => needs,
-        Err(why) => return Ok(vec![why]),
+        Err(why) => return Ok(vec![(None, why)]),
     };
     let mut lacks_one = false;
     for need in needs.iter().flatten() {
@@ -1085,7 +1324,7 @@ fn callees(ctx: &QueryCtx, landing: &Landing, code: crate::BlobId) -> Result<Vec
         let callee = match judge::callee(named, filled_by) {
             Ok(callee) => callee,
             Err(why) => {
-                found.extend(stops.then_some(why));
+                found.extend(stops.then_some((None, why)));
                 continue;
             }
         };
@@ -1093,7 +1332,8 @@ fn callees(ctx: &QueryCtx, landing: &Landing, code: crate::BlobId) -> Result<Vec
         let judged = stops | runs.is_some();
         if judged {
             let runs = runs.map(|entry| section(ctx, entry.code, SCHEMA_SECTION));
-            found.extend(judge::meets(&callee, built_against, runs));
+            let unmet = judge::meets(&callee, built_against, runs);
+            found.extend(unmet.into_iter().map(|why| (Some(callee.clone()), why)));
         }
     }
     Ok(found)
@@ -1106,9 +1346,9 @@ fn section(ctx: &QueryCtx, code: crate::BlobId, name: &str) -> judge::Read {
 fn set_of(
     ctx: &QueryCtx,
     landing: &Landing,
-    what: &What,
+    arrived: &Arrival,
 ) -> Result<Option<(Change, crate::BlobId)>, Error> {
-    let set = match what {
+    let set = match &arrived.released.what {
         What::Program {
             name,
             code,
@@ -1123,7 +1363,7 @@ fn set_of(
                 (Change::Set(entry), runs.code)
             })
         }
-        What::View { name, code } => landing.view(name).map(|lists| {
+        What::View { name, code } => landing.view(ctx, name)?.map(|lists| {
             let view = View {
                 view: code.blob,
                 ..lists.clone()
@@ -1135,19 +1375,29 @@ fn set_of(
     let Some((change, over)) = set else {
         return Ok(None);
     };
-    let listed = programs_contract::holder_lists(ctx, change.program(), own_account(ctx)?)?;
-    Ok(listed.then_some((change, over)))
+    let may = may_set(ctx, arrived, change.program())?;
+    Ok(may.then_some((change, over)))
+}
+
+fn may_set(ctx: &QueryCtx, arrived: &Arrival, name: &str) -> Result<bool, Error> {
+    let own = own_account(ctx)?;
+    let is_let_to = is_automatic(ctx, arrived) || programs_contract::holder_lists(ctx, name, own)?;
+    Ok(is_let_to && programs_contract::may_set(ctx, name, own)?)
+}
+
+fn is_releases_to_set(ctx: &QueryCtx, arrived: &Arrival) -> Result<bool, Error> {
+    let landing = Landing::of_a_set(ctx)?;
+    Ok(set_of(ctx, &landing, arrived)?.is_some())
 }
 
 fn apply(
     ctx: &ExecCtx,
     landing: &Landing,
     mut arrived: Arrival,
-    ring: Option<AccountNumber>,
     reviewed_over: Option<crate::BlobId>,
 ) -> Result<(), Error> {
-    let Some((change, over)) = set_of(ctx, landing, &arrived.released.what)? else {
-        return move_to(ctx, &mut arrived, State::ReadyToSet, ring);
+    let Some((change, over)) = set_of(ctx, landing, &arrived)? else {
+        return move_to(ctx, &mut arrived, State::ReadyToSet);
     };
     let programs = ctx.env().role(abi::role::PROGRAMS)?.clone();
     let scheduled = programs_contract::Op::ScheduleTold {
@@ -1156,7 +1406,7 @@ fn apply(
         expected: Some(reviewed_over.unwrap_or(over)),
         told: landed_told(arrived.n),
     };
-    move_to(ctx, &mut arrived, State::Held, ring)?;
+    move_to(ctx, &mut arrived, State::Held)?;
     let id = ctx.emit(programs, &scheduled, Wanted::Wanted);
     PENDING.put(ctx, &id.seq, &Pending::Set { arrival: arrived.n });
     Ok(())
@@ -1183,7 +1433,7 @@ fn gives_go(
     if holds_release {
         return Ok(true);
     }
-    let ring = ring_of(ctx, arrived)?.and_then(|follow| follow.ring);
+    let ring = follow_of(ctx, arrived)?.and_then(|follow| follow.ring);
     Ok(ring.is_some_and(|ring| account == Some(ring)))
 }
 
@@ -1198,25 +1448,24 @@ fn holds_release(ctx: &QueryCtx, account: Option<AccountNumber>) -> Result<bool,
 pub(crate) fn go(ctx: &ExecCtx, n: u64) -> Result<(), Error> {
     let arrived = arrival(ctx, n)?;
     may_answer(ctx, &arrived, "applies an arrived release")?;
-    let ring = ring_of(ctx, &arrived)?.and_then(|follow| follow.ring);
     if let State::Review { over, .. } = arrived.state {
-        return apply(ctx, &Landing::of_a_set(ctx)?, arrived, ring, Some(over));
+        return apply(ctx, &Landing::of_a_set(ctx)?, arrived, Some(over));
     }
     if !waits_for_go(ctx, &arrived)? {
         return Err(wrong_state(format!(
-            "arrived release {n} is {:?}: a go takes one announced, failed, withdrawn, held for review, whose Set was refused or did not land, or ready under a name release may Set",
+            "arrived release {n} is {:?}: a go takes one announced, failed, withdrawn, held for review, whose Set was refused or did not land, or ready where release may Set its name itself",
             arrived.state
         )));
     }
-    start(ctx, arrived, ring)
+    start(ctx, arrived)
 }
 
-fn start(ctx: &ExecCtx, mut arrived: Arrival, ring: Option<AccountNumber>) -> Result<(), Error> {
+fn start(ctx: &ExecCtx, mut arrived: Arrival) -> Result<(), Error> {
     TOLD_GO.insert(ctx, &arrived.n);
     let all_held = arrived.fetches.iter().all(|fetch| fetch.held);
     match all_held {
         true => held(ctx, arrived),
-        false => request_bytes(ctx, &mut arrived, ring),
+        false => request_bytes(ctx, &mut arrived),
     }
 }
 
@@ -1227,10 +1476,7 @@ fn waits_for_go(ctx: &QueryCtx, arrived: &Arrival) -> Result<bool, Error> {
         | State::Withdrawn
         | State::SetRefused { .. }
         | State::NotLanded { .. } => true,
-        State::ReadyToSet => {
-            let landing = Landing::of_a_set(ctx)?;
-            set_of(ctx, &landing, &arrived.released.what)?.is_some()
-        }
+        State::ReadyToSet => is_releases_to_set(ctx, arrived)?,
         State::Requesting
         | State::Held
         | State::Scheduled { .. }
@@ -1257,8 +1503,7 @@ pub(crate) fn go_latest(ctx: &ExecCtx, after: Option<String>) -> Result<(), Erro
         if !answers {
             continue;
         }
-        let ring = ring_of(ctx, &arrived)?.and_then(|follow| follow.ring);
-        start(ctx, arrived, ring)?;
+        start(ctx, arrived)?;
     }
     let last = subjects.last().map(|(subject, _)| subject.clone());
     let next = last.filter(|_| more);
@@ -1276,45 +1521,105 @@ pub(crate) fn withdraw(ctx: &ExecCtx, n: u64) -> Result<(), Error> {
         )));
     }
     end_fetches(ctx, &mut arrived)?;
-    let ring = ring_of(ctx, &arrived)?.and_then(|follow| follow.ring);
-    move_to(ctx, &mut arrived, State::Withdrawn, ring)
+    move_to(ctx, &mut arrived, State::Withdrawn)
 }
 
-fn strength(state: &State) -> Option<Strength> {
-    match state {
+fn puts_code_alone(what: &What) -> bool {
+    matches!(
+        what,
+        What::View { .. }
+            | What::Program {
+                params: Params::Kept,
+                ..
+            }
+    )
+}
+
+fn waits_with_the_rest(arrived: &Arrival) -> bool {
+    arrived.state == State::ReadyToSet && puts_code_alone(&arrived.released.what)
+}
+
+fn own_strength(arrived: &Arrival, is_automatic: bool) -> Option<Strength> {
+    match &arrived.state {
+        State::ReadyToSet if waits_with_the_rest(arrived) => None,
         State::Announced
+        | State::Failed { .. }
+        | State::ReadyToSet
         | State::SetRefused { .. }
         | State::NotLanded { .. }
-        | State::Failed { .. }
-        | State::Review { .. }
-        | State::ReadyToSet => Some(Strength::Alert),
-        State::Scheduled { .. } | State::Landed => Some(Strength::Present),
+        | State::Review { .. } => Some(Strength::Alert),
+        State::Scheduled { .. } | State::Landed => is_automatic.then_some(Strength::Present),
         State::Requesting | State::Held | State::Withdrawn | State::Superseded => None,
     }
 }
 
-fn move_to(
-    ctx: &ExecCtx,
-    arrived: &mut Arrival,
-    state: State,
-    ring: Option<AccountNumber>,
-) -> Result<(), Error> {
+fn move_to(ctx: &ExecCtx, arrived: &mut Arrival, state: State) -> Result<(), Error> {
     arrived.state = state;
     arrived.revision += 1;
     ARRIVALS.put(ctx, &arrived.n, arrived);
-    let relations = ring
-        .zip(reads(arrived))
+    let follow = follow_of(ctx, arrived)?;
+    let is_automatic = follow.as_ref().is_some_and(|follow| follow.auto);
+    let strength = own_strength(arrived, is_automatic);
+    let ring = follow.and_then(|follow| follow.ring);
+    let told = Telling {
+        object: Object::new(OBJECT, arrived.n.to_string())?,
+        revision: arrived.revision,
+        recipient: ring,
+        reads: reads(arrived).filter(|_| strength.is_some()),
+        strength,
+    };
+    tell(ctx, told)?;
+    count_waiting(ctx, arrived)
+}
+
+fn count_waiting(ctx: &ExecCtx, arrived: &Arrival) -> Result<(), Error> {
+    let key = came_from(arrived);
+    let mut waiting = WAITING.get(ctx, &key)?.unwrap_or_default();
+    let had_some = !waiting.arrivals.is_empty();
+    let is_counted_otherwise = match waits_with_the_rest(arrived) {
+        true => waiting.arrivals.insert(arrived.n),
+        false => waiting.arrivals.remove(&arrived.n),
+    };
+    if !is_counted_otherwise {
+        return Ok(());
+    }
+    let has_some = !waiting.arrivals.is_empty();
+    WAITING.put(ctx, &key, &waiting);
+    match has_some == had_some {
+        true => Ok(()),
+        false => tell_what_waits(ctx, key.0, &key.1),
+    }
+}
+
+struct Telling {
+    object: Object,
+    revision: u64,
+    recipient: Option<AccountNumber>,
+    reads: Option<(String, String)>,
+    strength: Option<Strength>,
+}
+
+fn tell(ctx: &ExecCtx, told: Telling) -> Result<(), Error> {
+    let Telling {
+        object,
+        revision,
+        recipient,
+        reads,
+        strength,
+    } = told;
+    let relations = recipient
+        .zip(reads)
         .into_iter()
         .map(|(recipient, (title, body))| Noted {
             recipient,
             reason: Reason::Result,
             detail: format!("{title}. {body}").into_bytes(),
-            strength: strength(&arrived.state),
+            strength,
         })
         .collect();
     let report = Report {
-        object: Object::new(OBJECT, arrived.n.to_string())?,
-        revision: arrived.revision,
+        object,
+        revision,
         actor: Actor::Program(ctx.env().program.clone()),
         relations,
         transfers: Vec::new(),
@@ -1329,17 +1634,34 @@ fn move_to(
     Ok(())
 }
 
+fn tell_what_waits(ctx: &ExecCtx, link: LinkId, channel: &str) -> Result<(), Error> {
+    let key = (link, channel.to_owned());
+    let Some(mut waiting) = WAITING.get(ctx, &key)? else {
+        return Ok(());
+    };
+    waiting.revision += 1;
+    WAITING.put(ctx, &key, &waiting);
+    let ring = FOLLOWS.get(ctx, &key)?.and_then(|follow| follow.ring);
+    let told = Telling {
+        object: Object::new(UPDATES, format!("{link}-{channel}"))?,
+        revision: waiting.revision,
+        recipient: ring,
+        reads: waiting_reads(&waiting),
+        strength: Some(Strength::Alert),
+    };
+    tell(ctx, told)
+}
+
 /// Release shows its arrivals nowhere itself, so its notices open nothing and are filed nowhere.
 pub(crate) fn words(ctx: &QueryCtx, change: &Told) -> Result<Option<Words>, Error> {
     for_the_seat(ctx)?;
     let object = &change.source.object;
-    let named = object.id().parse::<u64>().ok();
-    let Some(n) = named.filter(|_| object.kind() == OBJECT) else {
-        return Ok(None);
+    let said = match object.kind() {
+        OBJECT => arrival_words(ctx, object.id())?,
+        UPDATES => waiting_words(ctx, object.id())?,
+        _ => None,
     };
-    let arrived = ARRIVALS.get(ctx, &n)?;
-    let reads = arrived.as_ref().and_then(reads);
-    Ok(reads.map(|(title, body)| Words {
+    Ok(said.map(|(title, body)| Words {
         title,
         body,
         link: None,
@@ -1349,6 +1671,35 @@ pub(crate) fn words(ctx: &QueryCtx, change: &Told) -> Result<Option<Words>, Erro
     }))
 }
 
+fn waiting_words(ctx: &QueryCtx, id: &str) -> Result<Option<(String, String)>, Error> {
+    let named = id.split_once('-').and_then(|(link, channel)| {
+        let link = link.parse::<LinkId>().ok()?;
+        Some((link, channel.to_owned()))
+    });
+    let Some(key) = named else {
+        return Ok(None);
+    };
+    let waiting = WAITING.get(ctx, &key)?.unwrap_or_default();
+    Ok(waiting_reads(&waiting))
+}
+
+fn waiting_reads(waiting: &Waiting) -> Option<(String, String)> {
+    let (title, them) = match waiting.arrivals.len() {
+        0 => return None,
+        1 => ("1 app update waits for you".to_owned(), "it"),
+        many => (format!("{many} app updates wait for you"), "them"),
+    };
+    Some((title, format!("Update all in Apps installs {them}")))
+}
+
+fn arrival_words(ctx: &QueryCtx, id: &str) -> Result<Option<(String, String)>, Error> {
+    let Ok(n) = id.parse::<u64>() else {
+        return Ok(None);
+    };
+    let arrived = ARRIVALS.get(ctx, &n)?;
+    Ok(arrived.as_ref().and_then(reads))
+}
+
 fn reads(arrived: &Arrival) -> Option<(String, String)> {
     let what = match &arrived.released.what {
         What::Program { name, .. } => name.clone(),
@@ -1356,18 +1707,18 @@ fn reads(arrived: &Arrival) -> Option<(String, String)> {
         What::Core { .. } => "the network's core".to_owned(),
         What::Web { .. } => "the web app".to_owned(),
     };
-    let waits = match &arrived.state {
+    let stands = match &arrived.state {
         State::Announced => "It waits for your go in Apps".to_owned(),
         State::Review { why, .. } => format!("It waits for your review in Apps: {why}"),
-        State::ReadyToSet => "It is fetched, and yours to apply".to_owned(),
         State::Scheduled { at } => format!("It lands at block {at}"),
         State::Landed => "It runs now".to_owned(),
         State::SetRefused { why } => format!("It could not be applied: {why}"),
         State::NotLanded { why } => format!("It was scheduled and did not land: {why}"),
-        State::Failed { why } => format!("It could not be fetched: {why}"),
+        State::ReadyToSet => "It waits for you in Apps".to_owned(),
+        State::Failed { why } => format!("It could not be fetched, so try it again in Apps: {why}"),
         State::Requesting | State::Held | State::Withdrawn | State::Superseded => return None,
     };
-    Some((format!("A new release of {what}"), waits))
+    Some((format!("A new release of {what}"), stands))
 }
 
 pub(crate) fn published(
@@ -1390,11 +1741,43 @@ pub(crate) fn subscribers(
         .map(|(_, link)| link))
 }
 
+pub(crate) fn followable(
+    ctx: &QueryCtx,
+    page: &PageRequest,
+) -> Result<PageResponse<LinkId>, Error> {
+    use crosspond_contract::{Query, Reply};
+    let crosspond = crosspond(ctx)?;
+    let mut ports = match ctx.query::<Query, Reply>(&crosspond, &Query::Ports)? {
+        Reply::Ports(ports) => ports,
+        other => return Err(unexpected_reply(&crosspond, "Ports", &other)),
+    };
+    let ported = ports.remove(crate::ROLE);
+    let listing = page.bounded(PAGE).listing(ctx, b"followable".to_vec())?;
+    let mut links = listing.reply(
+        ported
+            .into_iter()
+            .flatten()
+            .map(|link| (link.to_be_bytes().to_vec(), link)),
+    );
+    let mut takes_follows = Vec::with_capacity(links.items.len());
+    for link in links.items {
+        let heard = protocol::heard::<release_protocol::Release>(ctx, link)?;
+        let speaks = protocol::chosen::<release_protocol::Release>(&heard).is_some();
+        let takes_a_follow = speaks && open(ctx, link)?;
+        if takes_a_follow {
+            takes_follows.push(link);
+        }
+    }
+    links.items = takes_follows;
+    Ok(links)
+}
+
 pub(crate) fn follows(ctx: &QueryCtx, page: &PageRequest) -> Result<PageResponse<Follow>, Error> {
     let mut page = FOLLOWS
         .range(ctx, &page.bounded(PAGE))?
         .map(|(_, follow)| follow);
     for follow in &mut page.items {
+        follow.auto = AUTO.has(ctx, &(follow.link, follow.channel.clone()));
         if !open(ctx, follow.link)? {
             follow.state = Following::LinkClosed;
         }

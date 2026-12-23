@@ -21,9 +21,20 @@ ownership role's `InGroup` lists acts as the holder), a key (the account it is
 first on, identity's `FirstAccountOf`, acts as the holder for good, so replacing the key
 keeps the name, and `Owner` and `Namespace` answer that account) or the vote. A `Rename` lands on an id no program or view is listed under and no change
 waits for, which its sender may change (the vote, or an account that holds the id or may
-claim it free), and the renamed id's holder moves onto it. A program that fills a role sending as other accounts
-(`crosspond`) is held by the vote alone: `Own` hands it to no account, and no
-account changes it. A namespace, the owner of
+claim it free), and the renamed id's holder moves onto it. Beside the holder, the vote may let an
+account update what runs (`LetUpdate { account, may }`, read with `Query::MayUpdate`,
+which says too whether it asks): it puts new
+code under any id that runs or is listed, now or later, by a `Set` or a `SetView` that changes the
+code alone, and nothing else. It adds, removes, renames and hands on no id, the holder still
+cancels its change. The account asks first, with the same op as itself, and the vote is refused while
+it does not ask, so a vote that passes after the account gave the right up lets nobody in. The vote
+takes the right back, and so does the account, which then asks no more. Whoever sets the code of a
+program with that right would have it too. So while an account may update what runs, the program that
+acts as it is the vote's alone to change, whoever holds its name, save by an update under the right
+itself; and the vote is refused while a change an account made to that program waits. release installs
+a followed network's updates by it while a channel is automatic (release README, "Following"). A
+program that fills a role sending as other accounts (`crosspond`) is held by the vote alone: `Own` hands it to no account, and no
+account changes it, one let update what runs neither. A namespace, the owner of
 `owner/name` ids, may be held too (`Query::Namespace`): genesis holds each of the
 founding params' `namespaces` (`Founding`) by the founder's key, else by the vote, and lists
 each blob a founding stores as a view, refusing one named as a program or another view is. A free id under a held namespace
@@ -32,8 +43,8 @@ holder }`, sent by its holder or the vote (the vote alone for an unheld one), ha
 Programs that let their
 name's holder set something ask `by_the_vote_or_the_names_holder`, and one that lets the holder
 of another name act for it (release publishing a program's code) asks `by_the_vote_or_the_holder_of`,
-and one that changes another name as its own account (release's auto Set) first asks `holder_lists`
-whether that name's holder lists it, since a Set from any other account is refused. Both checks and the types are `programs-contract`, which whatever
+and one that puts new code under another name as its own account (release's automatic Set) first asks
+`may_set`, since a Set from an account that neither holds the name nor may update it is refused. These checks and the types are `programs-contract`, which whatever
 speaks to this program links; the wasm is built from the crate's `program/` and `describe/` crates.
 
 `Query::Sections { page }` lists running programs' code ids and custom-section

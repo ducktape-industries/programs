@@ -543,10 +543,10 @@ ducktape --node <your node> blob put forge.wasm --kind program --wait
 
 Whether your nodes can run it is not yours to work out. Code says which protocol version its host calls need (its `ducktape.since` section, which packing writes from the code itself), and the programs role refuses to schedule it on a network that runs an older one, naming both. Vote that version first, or build the program from its source commit on an SDK your network runs (§8).
 
-**A linked network takes yours by itself.** Where two networks are linked, `ducktape-industries/release` carries the releases: yours publishes a version in a channel, theirs follows the channel, and with the follow's `auto` on each update is set there with nobody asked ([its README](../crates/app/release/README.md), "Following"). It sets one only when all of these hold, and otherwise asks a person there:
+**A linked network takes yours by itself.** Where two networks are linked, `ducktape-industries/release` carries the releases: yours publishes a version in a channel, theirs follows the channel, and each update waits in Apps there until a person presses Update all, or, with Automatic turned on for your network, is set with nobody asked ([its README](../crates/app/release/README.md), "Following"). By itself it sets one only when all of these hold, and otherwise asks a person there:
 
 - the program already runs there under the same id. release never installs a new one;
-- the id's holder there lists release's account among its holders;
+- the network's vote turned Automatic on for your network and let release put new code under what runs (or the id's holder there lists release's account), and your program does not send as other accounts;
 - the release changes no params;
 - your new code reads everything the old code wrote, and each program it calls answers there as your code was built to expect. That is what `schema-diff` tells you in §8, and what `TABLES` and `calls!()` put in your code.
 

@@ -18,7 +18,7 @@ use crate::{
     NOTICE, Op, Provenance, Scheduled, SectionLayout, Sectioned, Source, Unlanded, View, Why,
     as_handed, held_code, holds, role_bound, settled,
 };
-use programs_contract::tables::ROLES;
+use programs_contract::{tables::ROLES, the_votes_alone};
 
 pub(crate) const PROGRAMS: Map<ProgramId, Entry> = Map::new("p/");
 pub(crate) const VIEWS: Map<ProgramId, View> = Map::new("v/");
@@ -29,6 +29,7 @@ pub(crate) const OWNERS: Map<ProgramId, Holder> = Map::new("o/");
 // Who holds each namespace that has a record: written by genesis and by `own_namespace`. A new
 // name under a held namespace is made by its holder alone, and held by it.
 pub(crate) const NAMESPACES: Map<String, Holder> = Map::new("ns/");
+pub(crate) const UPDATERS: Map<AccountNumber, bool> = Map::new("may/");
 type At = (u64, ProgramId);
 pub(crate) const SCHEDULE: Map<At, Change> = Map::new("s/");
 pub(crate) const FOLDED: Item<u64> = Item::new("folded");
@@ -107,19 +108,11 @@ fn fills_no_role(ctx: &QueryCtx, name: &str) -> Result<(), Error> {
     Ok(())
 }
 
-const ROLES_THAT_SEND_AS_OTHER_ACCOUNTS: [&str; 1] = [abi::role::CROSSPOND];
-
 fn sends_as_other_accounts(ctx: &QueryCtx, name: &str) -> Result<bool, Error> {
-    let roles = roles_at(ctx, ctx.env().height)?;
-    let fills = |role: &&str| {
-        roles
-            .get(role)
-            .is_some_and(|filled| filled.as_str() == name)
-    };
-    Ok(ROLES_THAT_SEND_AS_OTHER_ACCOUNTS.iter().any(fills))
+    Ok(the_votes_alone(&roles_at(ctx, ctx.env().height)?, name))
 }
 
-fn the_votes_alone(name: &str) -> String {
+fn kept_by_the_vote(name: &str) -> String {
     format!(
         "{name} fills a role that sends as other accounts: only the validators' vote changes it, and it stays the vote's"
     )
@@ -273,7 +266,7 @@ pub(crate) fn own(ctx: &ExecCtx, program: ProgramId, to: Holder) -> Result<(), E
     let sends_as_others = sends_as_other_accounts(ctx, &program)?;
     let kept_by_the_vote_alone = hands_it_to_an_account && sends_as_others;
     if kept_by_the_vote_alone {
-        return Err(unauthorized(the_votes_alone(&program)));
+        return Err(unauthorized(kept_by_the_vote(&program)));
     }
     if let Some(account) = actor(&ctx.env(), &program)? {
         let Some(holder) = holder_of(ctx, &program)? else {
@@ -289,6 +282,122 @@ pub(crate) fn own(ctx: &ExecCtx, program: ProgramId, to: Holder) -> Result<(), E
     Ok(())
 }
 
+pub(crate) fn let_update(ctx: &ExecCtx, account: AccountNumber, may: bool) -> Result<(), Error> {
+    let env = ctx.env();
+    let by_the_vote = env.authority().is_ok();
+    let by_itself = env.sender.as_ref().and_then(Principal::account) == Some(account);
+    let was_let = UPDATERS.get(ctx, &account)?;
+    match (by_the_vote, by_itself, may) {
+        (false, false, _) => Err(unauthorized(format!(
+            "account {account} asks to put new code under every name that runs, and the validators' vote lets it"
+        ))),
+        (false, true, true) => {
+            UPDATERS.put(ctx, &account, &was_let.unwrap_or(false));
+            Ok(())
+        }
+        (false, true, false) => {
+            UPDATERS.remove(ctx, &account);
+            Ok(())
+        }
+        (true, _, true) => {
+            if was_let.is_none() {
+                return Err(wrong_state(format!(
+                    "account {account} does not ask to update what runs, or gave that up"
+                )));
+            }
+            no_account_changes_its_program(ctx, account)?;
+            UPDATERS.put(ctx, &account, &true);
+            Ok(())
+        }
+        (true, _, false) => {
+            if was_let.is_some() {
+                UPDATERS.put(ctx, &account, &false);
+            }
+            Ok(())
+        }
+    }
+}
+
+fn no_account_changes_its_program(ctx: &QueryCtx, account: AccountNumber) -> Result<(), Error> {
+    for at in BY.all(ctx)?.into_iter().map(|(at, _)| at) {
+        let change = SCHEDULE.get(ctx, &at)?;
+        let names = change.iter().flat_map(names_it_changes);
+        for name in names {
+            if identity_contract::account_of(ctx, &name)? == Some(account) {
+                return Err(wrong_state(format!(
+                    "an account changes {name}, which acts as account {account}, at {}: the vote would let code in that it did not see, so let that change land or cancel it first",
+                    at.0
+                )));
+            }
+        }
+    }
+    Ok(())
+}
+
+fn names_it_changes(change: &Change) -> Vec<ProgramId> {
+    let named = change.program();
+    let lands = change.lands().filter(|lands| *lands != named);
+    [Some(named), lands]
+        .into_iter()
+        .flatten()
+        .map(str::to_owned)
+        .collect()
+}
+
+fn acts_with_the_right(ctx: &QueryCtx, name: &ProgramId) -> Result<bool, Error> {
+    let somebody_asks = !UPDATERS
+        .scan(ctx, UPDATERS.prefix_of(&()).limit(1))?
+        .is_empty();
+    if !somebody_asks {
+        return Ok(false);
+    }
+    Ok(match identity_contract::account_of(ctx, name)? {
+        Some(account) => lets_update(ctx, account)? == Some(true),
+        None => false,
+    })
+}
+
+fn is_not_with_the_right(ctx: &QueryCtx, change: &Change) -> Result<(), Error> {
+    for name in names_it_changes(change) {
+        if acts_with_the_right(ctx, &name)? {
+            return Err(unauthorized(format!(
+                "{name} may put new code under every name that runs: only the validators' vote changes it while it may"
+            )));
+        }
+    }
+    Ok(())
+}
+
+pub(crate) fn lets_update(ctx: &QueryCtx, account: AccountNumber) -> Result<Option<bool>, Error> {
+    UPDATERS.get(ctx, &account)
+}
+
+fn updates_what_runs(ctx: &QueryCtx, scheduled: &Scheduled) -> Result<bool, Error> {
+    let running = roster(ctx, scheduled.height, &[])?;
+    Ok(match &scheduled.change {
+        Change::Set(entry) => running.programs.get(&entry.program).is_some_and(|runs| {
+            let kept = Entry {
+                code: entry.code,
+                ..runs.clone()
+            };
+            kept == *entry
+        }),
+        Change::SetView(view) => running.views.get(&view.name).is_some_and(|lists| {
+            let kept = View {
+                view: view.view,
+                ..lists.clone()
+            };
+            kept == *view
+        }),
+        Change::Remove(_)
+        | Change::RemoveView(_)
+        | Change::SetHook(_)
+        | Change::RemoveHook(_)
+        | Change::Publish { .. }
+        | Change::Rename { .. } => false,
+    })
+}
+
 fn by_account(ctx: &QueryCtx, scheduled: &Scheduled, account: AccountNumber) -> Result<(), Error> {
     let name = scheduled.change.program();
     if matches!(scheduled.change, Change::SetHook(_) | Change::RemoveHook(_)) {
@@ -297,7 +406,7 @@ fn by_account(ctx: &QueryCtx, scheduled: &Scheduled, account: AccountNumber) -> 
         )));
     }
     if sends_as_other_accounts(ctx, name)? {
-        return Err(unauthorized(the_votes_alone(name)));
+        return Err(unauthorized(kept_by_the_vote(name)));
     }
     let declares = matches!(&scheduled.change, Change::Publish { roles, .. } if !roles.is_empty());
     if declares {
@@ -309,9 +418,14 @@ fn by_account(ctx: &QueryCtx, scheduled: &Scheduled, account: AccountNumber) -> 
     if !sets_code_alone {
         fills_no_role(ctx, name)?;
     }
-    held_by(ctx, name, account)?;
-    if let Some(landing) = scheduled.change.lands() {
-        made_in_its_namespace(ctx, landing, account)?;
+    let may_update = lets_update(ctx, account)? == Some(true);
+    let updates = may_update && updates_what_runs(ctx, scheduled)?;
+    if !updates {
+        held_by(ctx, name, account)?;
+        if let Some(landing) = scheduled.change.lands() {
+            made_in_its_namespace(ctx, landing, account)?;
+        }
+        is_not_with_the_right(ctx, &scheduled.change)?;
     }
     let earliest = ctx.env().height.checked_add(NOTICE);
     if earliest.is_none_or(|earliest| scheduled.height < earliest) {
@@ -471,9 +585,12 @@ fn schedule(ctx: &ExecCtx, scheduled: Scheduled) -> Result<(), Error> {
         return Ok(());
     }
     if !OWNERS.has(ctx, &key.1) {
-        let claimed = match by {
-            Some(account) => namespace_holder(ctx, &key.1)?.unwrap_or(Holder::Account(account)),
-            None => Holder::Vote,
+        let claimed = match (holder_of(ctx, &key.1)?, by) {
+            (Some(holder), _) => holder,
+            (None, Some(account)) => {
+                namespace_holder(ctx, &key.1)?.unwrap_or(Holder::Account(account))
+            }
+            (None, None) => Holder::Vote,
         };
         OWNERS.put(ctx, &key.1, &claimed);
     }

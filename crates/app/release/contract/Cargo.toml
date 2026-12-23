@@ -11,5 +11,6 @@ crosspond-contract = { path = "../../../system/crosspond/contract" }
 notifications-contract = { path = "../../attribution/contract" }
 program = { path = "../../../sdk/program" }
 programs-contract = { path = "../../../system/programs/contract" }
+protocol = { path = "../../../sdk/protocol" }
 release-protocol = { path = "../../../protocols/release" }
 store = { path = "../../../sdk/store" }

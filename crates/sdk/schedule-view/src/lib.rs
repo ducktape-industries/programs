@@ -180,7 +180,39 @@ pub async fn whose(
         Some(holder) => holds(host, reader, &holder).await?,
         None => reader.account.is_some(),
     };
-    Ok(if held { Whose::By(Way::Held) } else { vote })
+    let is_the_readers = held && !updates_every_name(host, name).await?;
+    Ok(match is_the_readers {
+        true => Whose::By(Way::Held),
+        false => vote,
+    })
+}
+
+pub async fn holds_name(host: &Host, reader: &Reader, name: &str) -> Result<bool, Error> {
+    let (_, holder) = host
+        .query(programs_contract::ask::Owner(name.to_owned()))
+        .await?;
+    match holder {
+        Some(holder) => holds(host, reader, &holder).await,
+        None => Ok(false),
+    }
+}
+
+async fn updates_every_name(host: &Host, name: &str) -> Result<bool, Error> {
+    let program = name.to_owned();
+    let asked = identity_contract::ask::OfProgram { program };
+    let Some(account) = host.query(asked).await? else {
+        return Ok(false);
+    };
+    let may = host.query(programs_contract::ask::MayUpdate { account });
+    Ok(known(may.await)?.flatten() == Some(true))
+}
+
+pub fn known<T>(answer: Result<T, Error>) -> Result<Option<T>, Error> {
+    match answer {
+        Ok(answer) => Ok(Some(answer)),
+        Err(refused) if refused.code == abi::reason::INVALID_INPUT => Ok(None),
+        Err(refused) => Err(refused),
+    }
 }
 
 async fn holds(host: &Host, reader: &Reader, holder: &Holder) -> Result<bool, Error> {
@@ -258,12 +290,27 @@ pub async fn send(host: &Host, op: programs_contract::Op, way: Way) -> Result<Ro
             Some(problem) => Err(problem),
             None => Ok(RoleVote::Applied),
         },
-        Way::Vote => {
-            let motion = vote(&op);
-            let voted = valset_contract::Op::Vote(motion.clone());
-            let sent = host.ask::<Submit<Valset>>(voted).await;
-            vote_view::submitted(host, motion, sent).await
-        }
+        Way::Vote => cast(host, vote(&op)).await,
+    }
+}
+
+pub async fn cast(host: &Host, motion: Motion) -> Result<RoleVote, String> {
+    let voted = valset_contract::Op::Vote(motion.clone());
+    let sent = host.ask::<Submit<Valset>>(voted).await;
+    vote_view::submitted(host, motion, sent).await
+}
+
+/// A step of a bulk that has to be taken: the reader's own op, or their vote.
+pub enum Step {
+    Own(BulkStep),
+    Vote(Motion),
+}
+
+pub fn step(target: &str, body: Vec<u8>) -> BulkStep {
+    BulkStep {
+        target: target.to_owned(),
+        body,
+        fills: Vec::new(),
     }
 }
 
@@ -273,29 +320,32 @@ pub async fn send_as_one(
     votes: Vec<Motion>,
     beside: Vec<BulkStep>,
 ) -> Result<(), Undone> {
-    let motions = changes
-        .iter()
-        .map(|(op, way)| (*way == Way::Vote).then(|| vote(op)))
-        .chain(votes.iter().cloned().map(Some))
-        .collect();
-    let step = |target: &str, body| BulkStep {
-        target: target.to_owned(),
-        body,
-        fills: Vec::new(),
-    };
-    let voted = |motion| {
-        let op = valset_contract::Op::Vote(motion);
-        step(valset_contract::PROGRAM, abi::encode(&op))
-    };
-    let steps: Vec<BulkStep> = changes
-        .iter()
-        .map(|(op, way)| match way {
-            Way::Held => step(programs_contract::PROGRAM, abi::encode(op)),
-            Way::Vote => voted(vote(op)),
-        })
-        .chain(votes.into_iter().map(voted))
-        .chain(beside)
-        .collect();
+    let changes = changes.iter().map(|(op, way)| match way {
+        Way::Held => Step::Own(step(programs_contract::PROGRAM, abi::encode(op))),
+        Way::Vote => Step::Vote(vote(op)),
+    });
+    let steps = changes.chain(votes.into_iter().map(Step::Vote)).collect();
+    send_whole(host, steps, beside).await
+}
+
+pub async fn send_whole(
+    host: &Host,
+    steps: Vec<Step>,
+    beside: Vec<BulkStep>,
+) -> Result<(), Undone> {
+    let motions = steps.iter().map(|each| match each {
+        Step::Own(_) => None,
+        Step::Vote(motion) => Some(motion.clone()),
+    });
+    let motions = motions.collect();
+    let steps = steps.into_iter().map(|each| match each {
+        Step::Own(own) => own,
+        Step::Vote(motion) => {
+            let voted = valset_contract::Op::Vote(motion);
+            step(valset_contract::PROGRAM, abi::encode(&voted))
+        }
+    });
+    let steps: Vec<BulkStep> = steps.chain(beside).collect();
     let Some(first) = steps.first().map(|step| step.target.clone()) else {
         return Ok(());
     };

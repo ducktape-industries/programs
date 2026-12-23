@@ -1,11 +1,13 @@
 //! Everything release keeps: what this network published and who follows it, and what it follows,
-//! where each subject takes its releases from, each arrived release and the ones its account said
-//! go to, and the notes by code.
+//! where each subject takes its releases from and the last number it heard there, each arrived release
+//! and the ones its account said go to, what waits for whom, and the notes by code.
+use std::collections::BTreeSet;
+
 use store::{Item, Map, Set};
 
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
-use crate::{Answered, Arrival, BlobId, Follow, LinkId, Note, Published};
+use crate::{Answered, Arrival, BlobId, Follow, LinkId, Note, ProgramId, Published};
 
 pub const NEXT_IN: Map<String, u64> = Map::new("next/");
 pub const PUBLISHED: Map<(String, u64), Published> = Map::new("published/");
@@ -17,13 +19,24 @@ pub const CAUGHT_UP_TO: Map<(String, LinkId), Option<String>> = Map::new("caught
 
 pub const FOLLOWS: Map<(LinkId, String), Follow> = Map::new("follows/");
 pub const SOURCES: Map<String, (LinkId, String)> = Map::new("sources/");
+pub const HEARD: Map<String, u64> = Map::new("heard/");
 pub const NEXT_ARRIVAL: Item<u64> = Item::new("next_arrival");
 pub const ARRIVALS: Map<u64, Arrival> = Map::new("arrivals/");
 pub const LATEST: Map<String, u64> = Map::new("latest/");
 pub const TOLD_GO: Set<u64> = Set::new("told_go/");
+pub const AUTO: Set<(LinkId, String)> = Set::new("auto/");
+pub const WAITING: Map<(LinkId, String), Waiting> = Map::new("waiting/");
+pub const HELD_FOR: Set<(ProgramId, u64)> = Set::new("held_for/");
 
 pub const NOTES: Map<Vec<u8>, Note> = Map::new("notes/");
 pub const PENDING: Map<u64, Pending> = Map::new("pending/");
+
+/// A followed channel's arrivals that wait for Update all, and the revision of their one notice.
+#[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Waiting {
+    pub arrivals: BTreeSet<u64>,
+    pub revision: u64,
+}
 
 /// What a message release sent with a wanted reply was for.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]

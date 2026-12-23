@@ -8,8 +8,8 @@ use abi::kernel;
 use crate::readers::Shown;
 use crate::rules::{
     BY, Listed, at, cancel, fold, held_namespace, holder_of, hooks_at, init, landed_page, lands,
-    own, own_namespace, program_at, renames_at, roles_at, schedule_over, schedule_over_in,
-    schedule_told, sections, sources, to_land, told, unlanded_page, views_at,
+    let_update, lets_update, own, own_namespace, program_at, renames_at, roles_at, schedule_over,
+    schedule_over_in, schedule_told, sections, sources, to_land, told, unlanded_page, views_at,
 };
 use crate::{Genesis, Op, PROGRAM, PageResponse, Pending, Query, Reply};
 
@@ -57,6 +57,7 @@ impl Program for Programs {
                 expected,
                 told,
             } => schedule_told(ctx, blocks, change, expected, told),
+            Op::LetUpdate { account, may } => let_update(ctx, account, may),
         }
     }
 
@@ -168,6 +169,7 @@ impl Program for Programs {
             },
             Query::Lands(height) => Reply::Lands(lands(ctx, height)?),
             Query::Unlanded { page } => Reply::Unlanded(unlanded_page(ctx, &page)?),
+            Query::MayUpdate { account } => Reply::MayUpdate(lets_update(ctx, account)?),
         };
         Ok(shown.only(reply))
     }

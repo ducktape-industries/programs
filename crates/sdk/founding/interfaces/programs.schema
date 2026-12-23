@@ -508,6 +508,11 @@
               7,
               "ScheduleTold",
               "Op__ScheduleTold"
+            ],
+            [
+              8,
+              "LetUpdate",
+              "Op__LetUpdate"
             ]
           ]
         }
@@ -537,6 +542,25 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Op__LetUpdate",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "may",
+                "bool"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -762,6 +786,26 @@
               1,
               "Some",
               "Vec<u8>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<bool>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "bool"
             ]
           ]
         }
@@ -1068,6 +1112,11 @@
               17,
               "Unlanded",
               "Query__Unlanded"
+            ],
+            [
+              18,
+              "MayUpdate",
+              "Query__MayUpdate"
             ]
           ]
         }
@@ -1134,6 +1183,21 @@
           "fields": {
             "unnamed_fields": [
               "u64"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__MayUpdate",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ]
             ]
           }
         }
@@ -1385,6 +1449,11 @@
               14,
               "Unlanded",
               "Reply__Unlanded"
+            ],
+            [
+              15,
+              "MayUpdate",
+              "Reply__MayUpdate"
             ]
           ]
         }
@@ -1421,6 +1490,18 @@
           "fields": {
             "unnamed_fields": [
               "Option<u64>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__MayUpdate",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<bool>"
             ]
           }
         }
@@ -1867,6 +1948,10 @@
               [
                 "t/",
                 "(String, Vec<u8>)"
+              ],
+              [
+                "may/",
+                "bool"
               ]
             ]
           }
@@ -2179,6 +2264,12 @@
           },
           "length_width": 0
         }
+      }
+    ],
+    [
+      "bool",
+      {
+        "primitive": 1
       }
     ],
     [
