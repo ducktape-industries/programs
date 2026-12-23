@@ -2384,6 +2384,10 @@ methods! {
     /// `op.catalog_put`: the named apps' code put from the node's archive, a blobs put the
     /// reader's key signs as `op.put`'s; answered once the blobs program holds it.
     OpCatalogPut, "op.catalog_put", catalog::CatalogPut, ();
+    /// `op.core_put`: one binary of the core `chain.core` offers, by its blob, which the node takes
+    /// from its release channel and a blobs put the reader's key signs, as `op.put`'s, brings onto
+    /// the network; answered once the blobs program holds it, at once where it does already.
+    OpCorePut, "op.core_put", String, ();
     /// `op.allow`: the person's one yes, under a press, to this view's ops on the role program it
     /// names, for as long as the view is open; answered once given.
     OpAllow, "op.allow", String, ();
@@ -2427,6 +2431,9 @@ methods! {
     /// `chain.pack`: a page of every blob the connected node's pack holds, each with its kind, of
     /// which `op.catalog_put` puts any; `unknown_request` before.
     ChainPack, "chain.pack", catalog::CatalogAsk, catalog::PackPage;
+    /// `chain.core`: the core the connected node's release channel offers its network, which
+    /// `op.core_put` puts; `unknown_request` where the app or that node is older than the offer.
+    ChainCore, "chain.core", (), catalog::CoreOffer;
     /// `chain.door`: where one halo answers this app, and which halo it is; `None` where no halo
     /// stands there.
     ChainDoor, "chain.door", HaloAt, Option<HaloDoor>;

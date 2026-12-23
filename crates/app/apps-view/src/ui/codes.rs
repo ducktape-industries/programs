@@ -6,7 +6,7 @@ use view::prelude::*;
 use super::{On, code, heading};
 use crate::adding::with_needs;
 use crate::channel::Stands;
-use crate::{Apps, old_page};
+use crate::{Apps, core_row, old_page};
 
 fn rows(on: On, app: &str) -> Vec<Div> {
     let On {
@@ -15,7 +15,8 @@ fn rows(on: On, app: &str) -> Vec<Div> {
         theme,
         ..
     } = on;
-    if app == old_page::ID {
+    let has_no_code = [old_page::ID, core_row::ID].contains(&app);
+    if has_no_code {
         return Vec::new();
     }
     let pack = &shelf.pack;

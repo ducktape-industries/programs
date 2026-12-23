@@ -1148,6 +1148,37 @@ fn a_vote_on_a_roles_op_carries_it_for_the_program_that_runs_it_to_say() {
 }
 
 #[test]
+fn two_votes_for_a_core_are_told_apart_by_their_binaries() {
+    use crate::protocol::{Binary, Platform};
+    let binary = |byte| Binary {
+        blob: abi::BlobId::Sha256([byte; 32]),
+        len: 3,
+    };
+    let fields = |node| {
+        let platforms = vec![Platform {
+            name: "linux-x86_64".into(),
+            node: binary(node),
+            halo: binary(2),
+        }];
+        let vote = Op::Vote(Motion::CoreUpdate(crate::Open::of(&crate::CoreUpdate {
+            previous: 4,
+            platforms,
+        })));
+        crate::describe(&vote).fields
+    };
+    let hash = |byte| describe::Value::Hash(vec![byte; 32]);
+    assert_eq!(
+        fields(1),
+        [
+            describe::field("previous decision", describe::Value::count(4)),
+            describe::field("linux-x86_64 node", hash(1)),
+            describe::field("linux-x86_64 halo", hash(2)),
+        ]
+    );
+    assert_ne!(fields(1), fields(3));
+}
+
+#[test]
 fn a_vote_reads_in_the_words_of_the_program_its_role_is_bound_to() {
     let vote = |role: &str, op: Vec<u8>| {
         let role = role.into();
@@ -1171,6 +1202,62 @@ fn a_vote_reads_in_the_words_of_the_program_its_role_is_bound_to() {
     assert_eq!(read.title, "Vote · egress");
     let bytes = describe::Value::bytes(&[1]);
     assert_eq!(read.fields, [describe::field("op", bytes)]);
+    let taken_back = crate::describe(&Op::Unvote(Motion::Role {
+        role: abi::role::HALO.into(),
+        op: abi::encode(&close),
+    }));
+    let read = taken_back.unfolded(Some(said.clone()));
+    assert_eq!(read.title, "Take back the vote · Close lane · chat");
+    assert_eq!(read.fields, said.fields);
+}
+
+#[test]
+fn each_members_node_says_what_it_runs_and_the_row_leaves_with_the_member() {
+    use abi::carrier::{self, valset};
+    let store = founded();
+    let told = |commit: u8| {
+        crate::Open::of(&crate::Runs {
+            commit: Some(abi::BlobId::Sha1([commit; 20])),
+            core: Some(abi::BlobId::Sha256([7; 32])),
+            protocol: 3,
+        })
+    };
+    let newer = |commit: u8| {
+        let mut bytes = told(commit).into_bytes();
+        bytes.push(1);
+        crate::Open::<crate::Runs>::carried(bytes)
+    };
+    let say = |member: u8, runs: crate::Open<crate::Runs>| {
+        let act = carrier::Act::Valset(valset::Act::Runs(runs));
+        let env = env(Origin::Signed(key(member)));
+        store.attempt(|| Valset::carrier(&store.exec(env), act))
+    };
+    say(1, told(1)).unwrap();
+    say(1, newer(2)).unwrap();
+    say(2, told(1)).unwrap();
+    assert!(say(3, told(1)).is_err());
+    assert!(say(2, crate::Open::carried(vec![9])).is_err());
+    let mut too_long = told(1).into_bytes();
+    too_long.resize(crate::Runs::BYTES + 1, 1);
+    assert!(say(2, crate::Open::carried(too_long)).is_err());
+    let running = || match ask(
+        &store,
+        Query::Running {
+            page: PageRequest::default(),
+        },
+    ) {
+        Reply::Running(page) => page.items,
+        other => panic!("{other:?}"),
+    };
+    let row = |n: u8, runs| crate::Running { key: key(n), runs };
+    assert_eq!(running(), vec![row(1, newer(2)), row(2, told(1))]);
+    let read = carrier::Read::Valset(valset::Read::Runs { key: key(1) });
+    assert_eq!(
+        Valset::read(&store.query(env(Origin::Root)), read).unwrap(),
+        carrier::Answer::Valset(valset::Answer::Runs(Some(newer(2))))
+    );
+    run(&store, 2, Op::Leave).unwrap();
+    assert_eq!(running(), vec![row(1, newer(2))]);
 }
 
 #[test]

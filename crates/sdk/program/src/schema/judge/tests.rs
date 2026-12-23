@@ -1,6 +1,6 @@
 use borsh::BorshSerialize;
 
-use super::{breaks, callee, calls, meets, needs, stops};
+use super::{breaks, callee, calls, meets, needs, since, stops};
 use crate::requires::{self, Stated};
 use crate::schema::{Callee, Calls};
 
@@ -94,6 +94,14 @@ fn what_code_needs_is_read_from_its_requires_section_and_none_where_it_carries_n
         needs(Err("gone".to_owned()), "the new code"),
         Err("the new code could not be read: gone".to_owned())
     );
+}
+
+#[test]
+fn the_version_code_runs_since_is_read_from_its_section_and_none_where_every_version_runs_it() {
+    let read = |section| since(section, "the new code");
+    assert_eq!(read(Ok(Some(abi::encode(&8u64)))), Ok(Some(8)));
+    assert_eq!(read(Ok(None)), Ok(None));
+    assert!(read(Ok(Some(vec![8]))).is_err());
 }
 
 #[test]

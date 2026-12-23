@@ -17,8 +17,8 @@ use store::{Item, Map};
 
 use crate::{
     Capability, Grants, HEARS, Hosting, MAX_PAGE, Migrated, Moved, NODES, Node, PLACED_FOR,
-    Placement, PlacementId, ProgramGrants, ProgramPlacers, Removed, Slot, TERMS, Terms, Unrunnable,
-    Writes,
+    Placement, PlacementId, ProgramGrants, ProgramPlacers, Removed, Running, Runs, Slot, TERMS,
+    Terms, Unrunnable, Writes,
 };
 
 pub(crate) const SLOTS: Map<(Vec<u8>, PlacementId), Slot> = Map::new(abi::role::halo::SLOTS);
@@ -34,6 +34,7 @@ pub(crate) const ACCEPTS: Map<Vec<u8>, Vec<Capability>> = Map::new("m/");
 pub(crate) const LACKS: Map<Vec<u8>, Vec<(Capability, String)>> = Map::new("lacks/");
 pub(crate) const UNRUNNABLE: Map<(Vec<u8>, PlacementId), (BlobId, String)> =
     Map::new("unrunnable/");
+pub(crate) const RUNS: Map<Vec<u8>, Open<Runs>> = Map::new("ru/");
 pub(crate) const ACCEPTS_MIGRATED: Item<Vec<u8>> = Item::new("ma");
 pub(crate) const PLACERS_OF: Map<String, u64> = Map::new("y/");
 pub(crate) const OWNER_GRANTS: Map<Vec<u8>, Vec<Capability>> =
@@ -623,6 +624,14 @@ pub(crate) fn unrunnable(
     Ok((slots, next))
 }
 
+pub(crate) fn told_runs(ctx: &ExecCtx, told: Open<Runs>) -> Result<(), Error> {
+    let key = ctx.env().signer()?;
+    listed_node(ctx, &key)?;
+    Runs::told(&told).map_err(error_from)?;
+    RUNS.put(ctx, &key, &told);
+    Ok(())
+}
+
 pub(crate) fn allow(
     ctx: &ExecCtx,
     node: Vec<u8>,
@@ -710,6 +719,7 @@ fn unlist_with_its_slots(ctx: &ExecCtx, listed: Node) -> Result<(), Error> {
     }
     ACCEPTS.remove(ctx, &key);
     LACKS.remove(ctx, &key);
+    RUNS.remove(ctx, &key);
     OWNER_GRANTS.remove(ctx, &key);
     CHAIN_PLACES.remove(ctx, &key);
     NO_ACCOUNT.remove(ctx, &key);
@@ -835,6 +845,27 @@ pub(crate) fn terms(ctx: &QueryCtx, id: PlacementId) -> Result<Option<Terms>, Er
 
 pub(crate) fn machine(ctx: &QueryCtx, key: &[u8]) -> Result<Option<Vec<Capability>>, Error> {
     ACCEPTS.get(ctx, &key.to_vec())
+}
+
+pub(crate) fn ran(ctx: &QueryCtx, key: &[u8]) -> Result<Option<Open<Runs>>, Error> {
+    RUNS.get(ctx, &key.to_vec())
+}
+
+pub(crate) fn running(
+    ctx: &QueryCtx,
+    after: Option<Vec<u8>>,
+    limit: Option<u32>,
+) -> Result<(Vec<Running>, Option<Vec<u8>>), Error> {
+    let mut range = Range::prefix(RUNS.prefix());
+    if let Some(after) = &after {
+        range = range.after(RUNS.key(after));
+    }
+    let rows = RUNS.scan(ctx, range.limit(u64::from(page_size(limit)) + 1))?;
+    let mut running: Vec<Running> = (rows.into_iter())
+        .map(|(node, runs)| Running { node, runs })
+        .collect();
+    let next = cut_page(&mut running, page_size(limit)).map(|last| last.node.clone());
+    Ok((running, next))
 }
 
 pub(crate) fn hosting(ctx: &QueryCtx, key: &[u8]) -> Result<Option<Hosting>, Error> {

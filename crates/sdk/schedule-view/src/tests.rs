@@ -28,7 +28,7 @@ fn offered(id: &str, roles: &[&str], view: bool) -> Offered {
 #[test]
 fn a_role_app_is_published_a_view_set_as_a_view_and_the_rest_set() {
     let code = abi::BlobId::Sha256([7; 32]);
-    let role = adds(&offered("sessions", &["sessions"], false)).unwrap();
+    let role = adds(&offered("sessions", &["sessions"], false), &[]).unwrap();
     let Change::Publish { entry, roles } = role else {
         panic!("{role:?}");
     };
@@ -41,14 +41,31 @@ fn a_role_app_is_published_a_view_set_as_a_view_and_the_rest_set() {
         view: code,
     };
     assert_eq!(
-        adds(&offered("explorer", &[], true)),
+        adds(&offered("explorer", &[], true), &[]),
         Some(Change::SetView(view))
     );
-    let set = adds(&offered("ducktape-industries/town", &[], false)).unwrap();
+    let set = adds(&offered("ducktape-industries/town", &[], false), &[]).unwrap();
     assert!(matches!(set, Change::Set(entry) if entry.program == "ducktape-industries/town"));
     let mut unnamed = offered("town", &[], false);
     unnamed.code = "md5:00".into();
-    assert_eq!(adds(&unnamed), None);
+    assert_eq!(adds(&unnamed, &[]), None);
+}
+
+#[test]
+fn a_role_a_network_fills_with_its_own_program_is_never_taken_and_meets_the_need() {
+    let rooms = offered("x/rooms", &["sessions", "rooms"], false);
+    let filled = |role: &str| (role.to_owned(), "their/own".to_owned());
+    let (one, both) = ([filled("sessions")], [filled("sessions"), filled("rooms")]);
+    let Some(Change::Publish { roles, .. }) = adds(&rooms, &one) else {
+        panic!("{:?}", adds(&rooms, &one));
+    };
+    assert_eq!(roles, ["rooms"]);
+    assert!(matches!(adds(&rooms, &both), Some(Change::Set(_))));
+    assert!(lacks(&rooms, false, &one));
+    assert!(!lacks(&rooms, false, &both));
+    assert!(!lacks(&rooms, true, &[]));
+    let town = offered("x/town", &[], false);
+    assert!(lacks(&town, false, &both));
 }
 
 #[test]
@@ -71,8 +88,12 @@ fn the_protocol_in_force_is_the_last_one_that_took_effect_by_now() {
             },
         },
     };
-    assert_eq!(in_force(None, &[], 500), None);
-    assert_eq!(in_force(Some(&start), &[], 500), Some(2));
-    assert_eq!(in_force(Some(&start), &[to_three], 128), Some(2));
-    assert_eq!(in_force(Some(&start), &[to_three], 129), Some(3));
+    let mut recorded = Protocol::default();
+    assert_eq!((recorded.latest(), recorded.in_force(500)), (None, None));
+    recorded.start = Some(start);
+    assert_eq!(recorded.in_force(500), Some(2));
+    recorded.adopted.push(to_three);
+    assert_eq!(recorded.in_force(128), Some(2));
+    assert_eq!(recorded.in_force(129), Some(3));
+    assert_eq!(recorded.latest(), Some(to_three.upgrade.next));
 }

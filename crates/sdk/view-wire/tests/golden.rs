@@ -2182,6 +2182,26 @@ fn every_method() -> Vec<Sampled> {
             },
             (),
         ),
+        exchange::<methods::ChainCore>(
+            (),
+            methods::catalog::CoreOffer {
+                node: vec![4; 32],
+                executes: 5,
+                commit: Some(format!("sha1:{}", "0a".repeat(20))),
+                platforms: vec![methods::catalog::CorePlatform {
+                    name: "linux-x86_64".into(),
+                    node: methods::catalog::CoreBinary {
+                        blob: format!("sha256:{}", "05".repeat(32)),
+                        len: 9,
+                    },
+                    halo: methods::catalog::CoreBinary {
+                        blob: format!("sha256:{}", "06".repeat(32)),
+                        len: 7,
+                    },
+                }],
+            },
+        ),
+        exchange::<methods::OpCorePut>(format!("sha256:{}", "05".repeat(32)), ()),
         exchange::<methods::ChainSlowBlocks>(
             methods::SlowBlocksAsk::default(),
             methods::SlowBlocksPage::default(),

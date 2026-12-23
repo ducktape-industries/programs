@@ -6,6 +6,7 @@ camera.devices None () -> Vec<CameraDevice>
 chain.block None BlockAsk -> Option<Block>
 chain.blocks None BlockPage -> BlockList
 chain.catalog None CatalogAsk -> CatalogPage
+chain.core None () -> CoreOffer
 chain.door None HaloAt -> Option<HaloDoor>
 chain.facts None FactsAsk -> FactsPage
 chain.heads None () -> Head
@@ -108,6 +109,7 @@ notify.told None NoticeTold -> Delivery
 op.allow None String -> ()
 op.bulk None Vec<BulkStep> -> Bulked
 op.catalog_put None CatalogPut -> ()
+op.core_put None String -> ()
 op.farewell None Option<Call> -> ()
 op.held None () -> Held
 op.put None PutBlobs -> Putting
@@ -244,6 +246,9 @@ CatchAsk = Struct { fields: NamedFields([("url", "String"), ("back", "String")])
 Change = Struct { fields: NamedFields([("height", "u64"), ("keys", "Vec<Vec<u8>>")]) }
 Clipboard = Struct { fields: NamedFields([("text", "String")]) }
 CodeSource = Struct { fields: NamedFields([("text", "String"), ("language", "String")]) }
+CoreBinary = Struct { fields: NamedFields([("blob", "String"), ("len", "u64")]) }
+CoreOffer = Struct { fields: NamedFields([("node", "Vec<u8>"), ("executes", "u64"), ("commit", "Option<String>"), ("platforms", "Vec<CorePlatform>")]) }
+CorePlatform = Struct { fields: NamedFields([("name", "String"), ("node", "CoreBinary"), ("halo", "CoreBinary")]) }
 Creatable = Struct { fields: NamedFields([("program", "String"), ("label", "String")]) }
 Creatables = Struct { fields: NamedFields([("rows", "Vec<Creatable>")]) }
 CreateAnswer = Struct { fields: NamedFields([("ask", "u64"), ("item", "Option<String>")]) }
@@ -569,6 +574,7 @@ Vec<Call> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: 
 Vec<CameraDevice> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "CameraDevice" }
 Vec<Capability> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "Capability" }
 Vec<CatalogCode> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "CatalogCode" }
+Vec<CorePlatform> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "CorePlatform" }
 Vec<Creatable> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "Creatable" }
 Vec<EgressRow> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "EgressRow" }
 Vec<Error> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "Error" }

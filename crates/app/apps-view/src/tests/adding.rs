@@ -12,7 +12,7 @@ use valset::protocol::{Founding, Start};
 use valset::{Motion, Valset};
 use view::methods::catalog::{CatalogCode, CatalogPage, CatalogPut, Offered};
 use view::methods::{
-    BlobSection, ChainCatalog, ChainDoor, ChainPack, ChainStatus, HaloDoor, HostSession,
+    BlobSection, ChainCatalog, ChainCore, ChainDoor, ChainPack, ChainStatus, HaloDoor, HostSession,
     NodeStatus, OpCatalogPut, Sectioned, Session, Submit, refusal,
 };
 use view::prelude::Query as Asked;
@@ -97,6 +97,9 @@ fn an_app_is_added_with_the_needs_it_finds_missing_in_catalog_order() {
     assert_eq!(ids(to_add(&pack, town)), [town]);
     let pack = offers(catalog(), &["sessions"]);
     assert_eq!(ids(with_needs(&pack, town)), [town]);
+    let mut pack = offers(catalog(), &["their/rooms"]);
+    pack.roles = vec![("sessions".into(), "their/rooms".into())];
+    assert_eq!(ids(with_needs(&pack, town)), [town]);
 }
 
 type Waiting = Rc<RefCell<Vec<Pending>>>;
@@ -170,6 +173,8 @@ fn node(cx: &TestAppContext, voices: bool, namespace: Option<Holder>) {
     });
     cx.host()
         .refuse::<ChainPack>(refusal::UNKNOWN_REQUEST, "no such method");
+    cx.host()
+        .refuse::<ChainCore>(refusal::UNKNOWN_REQUEST, "no such method");
     cx.host().handle::<OpCatalogPut>(|_| Ok(()));
     let waiting = Waiting::default();
     programs_answer(cx, namespace, waiting.clone());
@@ -606,7 +611,7 @@ fn a_free_name_in_a_namespace_is_set_by_the_reader_and_a_new_bare_name_waits_for
     let wake = offered("ducktape-industries/wake", &[], &[], false);
     assert_eq!(
         added_by_name(None, "ducktape-industries/wake"),
-        vec![op(change(&wake).unwrap(), Way::Held)]
+        vec![op(change(&wake, &[]).unwrap(), Way::Held)]
     );
     let mut cx = opened(true, None, false);
     cx.simulate_click("app-explorer");
@@ -690,11 +695,11 @@ fn a_founder_adds_town_with_the_sessions_it_needs_by_name_and_by_vote() {
     let sessions = offered("sessions", &[], &["sessions"], false);
     assert_eq!(
         cx.host().requests::<Submit<Programs>>(),
-        vec![op(change(&town).unwrap(), Way::Held)]
+        vec![op(change(&town, &[]).unwrap(), Way::Held)]
     );
     let voted = valset::Op::Vote(Motion::Role {
         role: abi::role::PROGRAMS.into(),
-        op: abi::encode(&op(change(&sessions).unwrap(), Way::Vote)),
+        op: abi::encode(&op(change(&sessions, &[]).unwrap(), Way::Vote)),
     });
     assert_eq!(cx.host().requests::<Submit<Valset>>(), vec![voted]);
     let asked = cx.host().requests::<ChainCatalog>();

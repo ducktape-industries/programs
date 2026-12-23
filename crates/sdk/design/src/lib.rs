@@ -129,6 +129,8 @@ pub mod type_scale {
     }
 }
 
+pub mod duck;
+
 mod face;
 pub use face::{Pattern, pattern};
 

@@ -3,11 +3,12 @@ pub mod protocol;
 pub mod tools;
 pub mod web;
 
+pub use abi::carrier::Runs;
 pub use abi::carrier::valset::{Grant, INVITE_NAMESPACE, Invite, registered_halo};
 pub use abi::kernel::validators::{Genesis, Limits, MAX_MEMBERS, Member, QueryPolicy};
-use abi::open::Open;
+pub use abi::open::Open;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use protocol::{Activation, Adoption, Core, Import, Start, Upgrade};
+use protocol::{Activation, Adoption, Core, Import, Platform, Start, Upgrade};
 pub use store::{PageRequest, PageResponse};
 use web::Web;
 
@@ -67,6 +68,9 @@ pub enum Motion {
         archive: abi::BlobId,
     },
     Setting(Setting),
+    /// A core for every node and halo to become now. The protocol version stays: an `Upgrade` vote
+    /// begins the newer one that core executes.
+    CoreUpdate(Open<CoreUpdate>),
 }
 
 /// What the validators' vote moves of what the network runs on.
@@ -81,6 +85,14 @@ pub enum Setting {
 pub struct NextLimits {
     pub limits: Option<Limits>,
     pub from: u64,
+}
+
+/// `previous` is how many decisions on what the nodes run stood as the vote opened
+/// (`Query::Decisions`): it is void once another passes.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct CoreUpdate {
+    pub previous: u64,
+    pub platforms: Vec<Platform>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -231,6 +243,12 @@ pub enum Query {
     #[ask(Reply::Limits { now: Option<Limits>, next: Option<NextLimits> })]
     #[tool_query(description = "What a run and a block may spend: now, the fuel one frame may spend, the memory_bytes one run may hold and the block_fuel one block may spend, or null while the network runs without limits; next, what a vote has coming (its limits, or null for none) and from, the block it begins at, or null while nothing is coming.", example = crate::tools::limits)]
     Limits,
+    #[ask(Reply::Running(PageResponse<Running>))]
+    #[tool_query(description = "A page of what each member's node says it runs, in key order: the commit it was built from (null where the build names none), the voted core it became (null when it runs a binary a person put there), and the highest protocol version it executes. A member whose node has said nothing is absent.", example = crate::tools::running)]
+    Running { page: PageRequest },
+    #[ask(Reply::Decisions(u64))]
+    #[tool_query(description = "How many times the network has decided what its nodes run or which protocol version they follow: each Upgrade, Core and CoreUpdate that passed. A CoreUpdate names this number as its previous, so one voted before a later decision never passes after it.", example = crate::tools::decisions)]
+    Decisions,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -261,6 +279,8 @@ pub enum Reply {
         now: Option<Limits>,
         next: Option<NextLimits>,
     },
+    Running(PageResponse<Running>),
+    Decisions(u64),
 }
 
 /// A motion waiting for votes, in its own bytes, and the validators still seated that cast one.
@@ -284,6 +304,13 @@ pub enum Ballot {
     Upgrade(Upgrade),
     Core(Core),
     Web { archive: abi::BlobId },
+}
+
+/// What one member's node says it runs.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Running {
+    pub key: Vec<u8>,
+    pub runs: Open<Runs>,
 }
 
 /// A motion waiting for votes, and the validators that cast one: only

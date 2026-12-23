@@ -4,6 +4,7 @@
 
 use std::collections::BTreeMap;
 
+use ::program::kernel::error_from;
 use ::program::{
     AccountNumber, Error, ExecCtx, Principal, QueryCtx, Reply, Scheme, capacity, code, corrupt,
     decoded, invalid, not_found, unauthorized, unexpected_reply, wrong_state,
@@ -17,7 +18,7 @@ use store::{Item, Map, PageRequest, PageResponse, Set};
 
 use crate::{
     Ballot, Decision, Genesis, INVITE_NAMESPACE, Invite, Membership, Motion, NextLimits, Op,
-    Outcome, PROGRAM, Pending, QueryPolicy, Role, Setting, Voted, Waiting,
+    Outcome, PROGRAM, Pending, QueryPolicy, Role, Runs, Setting, Voted, Waiting,
 };
 
 pub(crate) const MEMBERS: Map<Vec<u8>, Membership> = Map::new("m/");
@@ -31,6 +32,7 @@ pub(crate) const SENT: Map<u64, Motion> = Map::new("sent/");
 pub(crate) const DECIDED: Map<Vec<u8>, Decision> = Map::new("decided/");
 pub(crate) const HALOLESS: Set<Vec<u8>> = Set::new("haloless/");
 pub(crate) const SPEAKS: Map<Vec<u8>, Vec<String>> = Map::new("speaks/");
+pub(crate) const RUNS: Map<Vec<u8>, Open<Runs>> = Map::new("runs/");
 
 /// What a run and a block may spend, `next` over `now` from the block it begins at.
 #[derive(Default, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -565,14 +567,23 @@ fn admissible(ctx: &QueryCtx, motion: &Motion) -> Result<(), Error> {
         Motion::Door { open } => door_moves(ctx, *open),
         Motion::Role { role, .. } => ctx.env().role(role).map(drop),
         Motion::Queries { policy } => queries_move(ctx, *policy),
-        Motion::ImportProtocol(_) | Motion::Upgrade(_) => {
-            let env = ctx.env();
-            crate::schedule::Schedule::read(ctx)?.permits(&env.chain_id, env.height, motion)
+        Motion::ImportProtocol(_) | Motion::Upgrade(_) => scheduled(ctx, motion),
+        Motion::Core(core) => {
+            scheduled(ctx, motion)?;
+            crate::schedule::held(ctx, &core.platforms)
         }
-        Motion::Core(core) => crate::schedule::Schedule::read(ctx)?.binaries(ctx, core),
+        Motion::CoreUpdate(update) => {
+            scheduled(ctx, motion)?;
+            crate::schedule::held(ctx, &crate::schedule::asked(update)?.platforms)
+        }
         Motion::Web { archive } => crate::serving::admits(ctx, archive),
         Motion::Setting(setting) => moves(ctx, setting),
     }
+}
+
+fn scheduled(ctx: &QueryCtx, motion: &Motion) -> Result<(), Error> {
+    let env = ctx.env();
+    crate::schedule::Schedule::read(ctx)?.permits(&env.chain_id, env.height, motion)
 }
 
 fn enact(ctx: &ExecCtx, motion: Motion) -> Result<(), Error> {
@@ -592,15 +603,12 @@ fn enact(ctx: &ExecCtx, motion: Motion) -> Result<(), Error> {
             crate::schedule::import(ctx, proposal);
             Ok(())
         }
-        Motion::Upgrade(change) => {
-            crate::schedule::adopt(ctx, change);
-            Ok(())
-        }
+        Motion::Upgrade(change) => crate::schedule::adopt(ctx, change),
         Motion::Queries { policy } => {
             QUERIES.put(ctx, &policy);
             Ok(())
         }
-        Motion::Core(core) => crate::schedule::hold(ctx, core),
+        Motion::Core(core) => crate::schedule::choose(ctx, core),
         Motion::Web { archive } => crate::serving::adopt(ctx, archive),
         Motion::Setting(Setting::Limits(limits)) => {
             let from = settings_begin(ctx)?;
@@ -609,6 +617,7 @@ fn enact(ctx: &ExecCtx, motion: Motion) -> Result<(), Error> {
             SPENDING.put(ctx, &Spending { now, next });
             Ok(())
         }
+        Motion::CoreUpdate(update) => crate::schedule::update(ctx, &update),
     }
 }
 
@@ -671,6 +680,21 @@ fn door_moves(ctx: &QueryCtx, open: bool) -> Result<(), Error> {
     Ok(())
 }
 
+pub(crate) fn runs(ctx: &ExecCtx, told: Open<Runs>) -> Result<(), Error> {
+    let key = ctx.env().signer()?;
+    member(ctx, &key)?;
+    Runs::told(&told).map_err(error_from)?;
+    RUNS.put(ctx, &key, &told);
+    Ok(())
+}
+
+pub(crate) fn validators_run(ctx: &QueryCtx) -> Result<Vec<Option<Runs>>, Error> {
+    validators(ctx)?
+        .iter()
+        .map(|key| Ok(RUNS.get(ctx, key)?.and_then(|told| told.read())))
+        .collect()
+}
+
 fn reseat(ctx: &ExecCtx, key: Vec<u8>, role: Role) -> Result<(), Error> {
     let held = member(ctx, &key)?;
     MEMBERS.put(ctx, &key, &Membership { role, ..held });
@@ -687,6 +711,7 @@ fn remove(ctx: &ExecCtx, key: Vec<u8>) {
     }
     HALOLESS.remove(ctx, &key);
     SPEAKS.remove(ctx, &key);
+    RUNS.remove(ctx, &key);
     MEMBERS.remove(ctx, &key);
 }
 

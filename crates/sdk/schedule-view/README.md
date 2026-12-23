@@ -19,8 +19,13 @@ change back (apps-view): whose a name is to change, and sending changes that way
 many one needs.
 
 `offered` reads the connected node's whole catalog (`chain.catalog`), a page at a time, and `adds`
-is the change that adds an app as the catalog offers it: a role app is `Publish`ed with its roles, a
-view-only app `SetView`, the rest `Set`.
+is the change that adds an app as the catalog offers it: an app that takes a role is `Publish`ed with
+it, a view-only app `SetView`, the rest `Set`.
+
+A network may fill a role with a program of its own, and that stays: `takes` names only the roles of
+an app that no program fills (`roles` reads who fills each), since programs gives a published role to
+whom it was published for, over whoever filled it. `lacks` says whether an app that needs another has
+to bring it: a need for an app that fills roles is met by whichever programs fill them.
 
 `send` sends one programs op by the reader's account, or as valset `Vote(Role { programs, op })`,
 and answers how the vote stands or why the op did not land (vote-view). Which block a change lands
@@ -32,4 +37,5 @@ halo to allow), and the steps that follow. A vote is taken as a step once valset
 refuses the change it passed (vote-view), so the caller gives the steps that follow the ops, of which
 the last ends the bulk and refuses it then (crates/app/updates `Whole`). A set that was not kept answers `Undone`: the frame's
 refusal, and each change or vote not taken, by its place in the set, with its own reason. A network runs a bulk from protocol
-`abi::version::Version::Bulk`; `bulks` reads the protocol in force from valset (`ProtocolStart`, `Upgrades`).
+`abi::version::Version::Bulk`; `protocol` reads the versions a network
+recorded from valset (`ProtocolStart`, `Upgrades`), and `Protocol::bulks` says it of one height.

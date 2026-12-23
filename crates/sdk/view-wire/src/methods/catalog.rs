@@ -1,5 +1,5 @@
-//! The connected node's catalog of first-party apps, a page at a time, and the put of the code of
-//! the apps a view names from the node's own archive.
+//! The connected node's catalog of first-party apps, a page at a time, the put of the code of the
+//! apps a view names from the node's own archive, and the core the node's release channel offers.
 use borsh::{BorshDeserialize, BorshSerialize};
 use serde::{Deserialize, Serialize};
 
@@ -80,5 +80,40 @@ pub struct CatalogPut {
 #[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
 pub struct CatalogCode {
     pub code: String,
+    pub len: u64,
+}
+
+/// The core the connected node's release channel offers: `node` is that node's key, `executes` the
+/// newest protocol version it runs itself, `commit` the build the offered binaries come from, as a
+/// node that runs it tells it (`sha1:<hex>`). `platforms` is empty where the channel has nothing
+/// newer than the node.
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, Serialize, Deserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct CoreOffer {
+    pub node: Vec<u8>,
+    pub executes: u64,
+    pub commit: Option<String>,
+    pub platforms: Vec<CorePlatform>,
+}
+
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, Serialize, Deserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct CorePlatform {
+    pub name: String,
+    pub node: CoreBinary,
+    pub halo: CoreBinary,
+}
+
+/// One binary by its blob's id, as `blob.get` names one, and its own length, unframed.
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, Serialize, Deserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct CoreBinary {
+    pub blob: String,
     pub len: u64,
 }

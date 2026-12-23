@@ -95,8 +95,10 @@ pub fn groups(on: On, app: &str, cx: &mut Context<Apps>) -> Vec<Div> {
         stands => {
             let is_anothers = update.waits && !update.yours;
             let anothers = is_anothers.then(|| design::quiet(NOT_YOURS_TO_RELEASE, on.theme));
+            let goes_by_vote_here = on.shelf.packed(app).is_some();
+            let says = (!goes_by_vote_here).then(|| stands_words(on, stands));
             let facts = facts
-                .child(stands_words(on, stands))
+                .children(says)
                 .children(anothers)
                 .children(problems(on.view.said(&[Busy::Going]), on))
                 .children(go(on, update, cx));

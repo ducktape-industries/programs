@@ -113,8 +113,8 @@ stateDiagram-v2
   superseded: programs' answer ends it. A release whose publisher changed params, a name whose
   holder does not list release, every core
   and web release, and every release with `auto` off that nobody said `Go` to end `ReadyToSet` for the ring account to apply: a
-  Set, or for core the validators' vote on valset's `Motion::Core` naming the arrival's
-  platforms and protocol version (valset README, Protocol decisions), and for web the vote on
+  Set, or for core the validators' vote on valset's `Motion::CoreUpdate` naming the arrival's
+  platforms (valset README, Protocol decisions), and for web the vote on
   `Motion::Web` naming its archive (valset README, The web app), whatever `auto` says: the page runs
   with the keys of whoever opens it.
 - Once programs took the Set, release books `Settle { arrival }` for the block it lands at, which

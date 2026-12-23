@@ -1,8 +1,9 @@
 //! Every table the program keeps, named in its interface with the row it holds.
 
 use crate::rules::{
-    CAP, DECIDED, DOOR, HALOLESS, MEMBERS, QUERIES, SENT, SPEAKS, SPENDING, SPENT, VOTES,
+    CAP, DECIDED, DOOR, HALOLESS, MEMBERS, QUERIES, RUNS, SENT, SPEAKS, SPENDING, SPENT, VOTES,
 };
+use crate::schedule::{DECISIONS, UPDATED};
 use ::program::schema::Table;
 use valset_contract::protocol::{CHANGES, CORES, LATEST, START};
 
@@ -11,6 +12,8 @@ pub(crate) const TABLES: &[Table] = &[
     CHANGES.table(),
     LATEST.table(),
     CORES.table(),
+    UPDATED.table(),
+    DECISIONS.table(),
     MEMBERS.table(),
     CAP.table(),
     DOOR.table(),
@@ -19,6 +22,7 @@ pub(crate) const TABLES: &[Table] = &[
     VOTES.table(),
     HALOLESS.table(),
     SPEAKS.table(),
+    RUNS.table(),
     crate::web::WEB.table(),
     SENT.table(),
     DECIDED.table(),

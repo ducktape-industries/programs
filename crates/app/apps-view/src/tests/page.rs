@@ -4,25 +4,27 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use abi::open::Open;
+use abi::version::Version;
 use halo::{Capability, Contract as Halo, Grants};
 use identity::Identity;
 use program::requires::{self, Stated, StatedHalo};
 use program::schema::{CALLS_SECTION, Callee, Calls};
+use program::since;
 use programs::{Change, Holder, NOTICE, Op, PageResponse, Pending, Programs, Scheduled};
 use release::Release;
-use valset::protocol::{Founding, Start};
-use valset::{Motion, Valset};
-use view::methods::catalog::{CatalogPage, Offered, PackPage, Packed};
+use valset::protocol::{Activation, Binary, Core, Founding, Platform, Start, Upgrade};
+use valset::{Motion, Runs, Valset};
+use view::methods::catalog::{CatalogPage, CoreOffer, Offered, PackPage, Packed};
 use view::methods::{
-    BlobSection, ChainCatalog, ChainDoor, ChainHeads, ChainPack, ChainStatus, Changes, Head,
-    HostMethods, HostSession, Hosted, Method, NodeStatus, OpCatalogPut, Sectioned, Session, Submit,
-    refusal,
+    BlobSection, ChainCatalog, ChainCore, ChainDoor, ChainHeads, ChainPack, ChainStatus, Changes,
+    Head, HostMethods, HostSession, Hosted, Method, NodeStatus, OpCatalogPut, OpCorePut, Sectioned,
+    Session, Submit, refusal,
 };
 use view::prelude::Query as Asked;
 use view::prelude::*;
 use view::testing::TestAppContext;
 
-use crate::Apps;
+use crate::{Apps, core_row};
 
 const CROSSPOND: &str = "ducktape-industries/crosspond";
 const OLD_PAGE: &str = "ducktape-industries/apps";
@@ -35,7 +37,9 @@ const NEW_CROSSPOND: u8 = 12;
 const NEW_PROGRAMS: u8 = 13;
 const NEW_CHAT: u8 = 14;
 const NEEDS_RANK: u8 = 15;
-const CALLS_CHAT: u8 = 16;
+const NEW_VALSET: u8 = 16;
+const NEEDS_NEWER: u8 = 17;
+const CALLS_CHAT: u8 = 18;
 const RANK: &str = "ducktape-industries/rank";
 const CHAT: &str = "ducktape-industries/chat";
 const MESSAGING: &str = "crosspond/messaging";
@@ -94,26 +98,35 @@ fn offered(id: &str, title: &str, byte: u8) -> Offered {
     }
 }
 
-fn section(code_asked: &str, name: &str, takes_connections: &[u8], does: &[Capability]) -> Vec<u8> {
+fn section(
+    code_asked: &str,
+    name: &str,
+    takes_connections: &[u8],
+    does: &[Capability],
+) -> Option<Vec<u8>> {
     let runs_the_old = code_asked == code(LIVE);
+    if name == since::SECTION {
+        let needs_newer = code_asked == code(NEEDS_NEWER);
+        return needs_newer.then(|| abi::encode(&(RUNNING + 1)));
+    }
     if name == requires::SECTION {
         let needy = code_asked == code(NEEDS_RANK);
         let mut takes = takes_connections.iter();
         let takes = takes.any(|byte| code_asked == code(*byte));
-        return requires::write(&Stated {
+        return Some(requires::write(&Stated {
             programs: needy.then(|| RANK.to_owned()).into_iter().collect(),
             halo: takes.then(|| StatedHalo {
                 grants: does.to_vec(),
                 targets: Vec::new(),
                 optional: Vec::new(),
             }),
-        });
+        }));
     }
     if name != CALLS_SECTION {
-        return match runs_the_old {
+        return Some(match runs_the_old {
             true => interface::<old::Op>(),
             false => interface::<new::Op>(),
-        };
+        });
     }
     let calls = [
         (IDENTITY, CROSSPOND),
@@ -127,7 +140,7 @@ fn section(code_asked: &str, name: &str, takes_connections: &[u8], does: &[Capab
         .filter(|(caller, _)| code_asked == code(*caller))
         .map(|(_, callee)| (Callee::Program(callee.to_owned()), interface::<new::Op>()))
         .collect();
-    borsh::to_vec(&calls).unwrap()
+    Some(borsh::to_vec(&calls).unwrap())
 }
 
 fn row(grants: &[Capability]) -> Grants {
@@ -186,13 +199,78 @@ struct Network {
     lists_the_old_page: bool,
     accounts_offered: u8,
     crosspond_offered: u8,
+    /// What its node's catalog offers after the apps of every test.
+    offers: Vec<Offered>,
+    /// The roles it gave beside those of every test.
+    fills: Vec<(&'static str, &'static str)>,
     lists: Lists,
     serves: Serves,
+    core: Option<Cores>,
     touch: bool,
     takes_connections: Vec<u8>,
     does: Vec<Capability>,
     rows: Rows,
     node_refuses: bool,
+}
+
+/// What the network's node offers of its core, what its validators voted and what each node says.
+#[derive(Clone)]
+struct Cores {
+    offers: CoreOffer,
+    voted: Option<Core>,
+    nodes: Vec<Option<Runs>>,
+    /// Whether the network's valset knows what a node runs.
+    heard: bool,
+}
+
+const OLD_CORE: u8 = 31;
+const NEW_CORE: u8 = 33;
+const MINE: [u8; 32] = [9; 32];
+const DECISIONS: u64 = 4;
+
+fn platforms(node: u8) -> Vec<Platform> {
+    let binary = |byte| Binary {
+        blob: blob(byte),
+        len: 3,
+    };
+    vec![Platform {
+        name: "linux-x86_64".into(),
+        node: binary(node),
+        halo: binary(node + 1),
+    }]
+}
+
+fn build(byte: u8) -> abi::BlobId {
+    abi::BlobId::Sha1([byte; 20])
+}
+
+fn runs(core: Option<u8>, commit: u8) -> Option<Runs> {
+    Some(Runs {
+        commit: Some(build(commit)),
+        core: core.map(blob),
+        protocol: RUNNING,
+    })
+}
+
+const RUNNING: u64 = Version::Running as u64;
+
+impl Default for Cores {
+    fn default() -> Self {
+        Self {
+            offers: CoreOffer {
+                node: MINE.to_vec(),
+                executes: RUNNING,
+                commit: Some(schedule_view::code_id(&build(2))),
+                platforms: core_row::named(&platforms(NEW_CORE)),
+            },
+            voted: Some(Core {
+                version: RUNNING,
+                platforms: platforms(OLD_CORE),
+            }),
+            nodes: vec![runs(Some(OLD_CORE), 1)],
+            heard: true,
+        }
+    }
 }
 
 /// Who can say what the node's pack holds.
@@ -217,7 +295,7 @@ impl Default for Network {
     fn default() -> Self {
         Self {
             height: Rc::new(Cell::new(HEIGHT)),
-            protocol: abi::version::Version::Bulk as u64,
+            protocol: Version::Bulk as u64,
             voice: true,
             needed: 1,
             motions: Vec::new(),
@@ -228,8 +306,11 @@ impl Default for Network {
             lists_the_old_page: false,
             accounts_offered: IDENTITY,
             crosspond_offered: NEW_CROSSPOND,
+            offers: Vec::new(),
+            fills: Vec::new(),
             lists: Lists::default(),
             serves: Serves::default(),
+            core: None,
             touch: false,
             takes_connections: Vec::new(),
             does: vec![Capability::Submit, Capability::Lane],
@@ -249,6 +330,8 @@ struct Chain {
     decided: Vec<(Vec<u8>, valset::Outcome)>,
     steps: Vec<Receipt>,
     serves: Serves,
+    core: Option<Cores>,
+    adopted: Vec<Upgrade>,
     rows: Rows,
 }
 
@@ -307,6 +390,19 @@ impl Chain {
 
     fn votes_web(&mut self, archive: abi::BlobId) {
         self.serves = Serves::Archive(archive);
+        self.voted_beside();
+    }
+
+    fn votes_core(&mut self, platforms: Vec<Platform>) {
+        let core = self.core.as_mut().expect("a network that knows its core");
+        core.voted = Some(Core {
+            version: RUNNING,
+            platforms,
+        });
+        self.voted_beside();
+    }
+
+    fn voted_beside(&mut self) {
         let output = abi::encode(&valset::Voted::Enacted);
         self.steps.push(receipt(
             valset::PROGRAM,
@@ -389,19 +485,24 @@ impl Chain {
     }
 }
 
-fn catalog(cx: &TestAppContext, accounts_offered: u8, crosspond_offered: u8) {
+fn new_valset() -> Vec<Offered> {
+    vec![offered("valset", "Validators", NEW_VALSET)]
+}
+
+fn catalog(cx: &TestAppContext, accounts_offered: u8, crosspond_offered: u8, others: Vec<Offered>) {
     cx.host().handle::<ChainCatalog>(move |_| {
+        let every_test = vec![
+            offered("programs", "Programs", NEW_PROGRAMS),
+            offered("identity", "Accounts", accounts_offered),
+            offered(CROSSPOND, "Crosspond", crosspond_offered),
+            offered("files", "Files", LIVE),
+            Offered {
+                roles: vec!["chat".into(), MESSAGING.into()],
+                ..offered(CHAT, "Chat", NEW_CHAT)
+            },
+        ];
         Ok(CatalogPage {
-            offered: vec![
-                offered("programs", "Programs", NEW_PROGRAMS),
-                offered("identity", "Accounts", accounts_offered),
-                offered(CROSSPOND, "Crosspond", crosspond_offered),
-                offered("files", "Files", LIVE),
-                Offered {
-                    roles: vec!["chat".into(), MESSAGING.into()],
-                    ..offered(CHAT, "Chat", NEW_CHAT)
-                },
-            ],
+            offered: [every_test, others.clone()].concat(),
             next: None,
         })
     });
@@ -410,7 +511,10 @@ fn catalog(cx: &TestAppContext, accounts_offered: u8, crosspond_offered: u8) {
 fn pack(cx: &TestAppContext, lists: Lists) {
     if matches!(lists, Lists::NothingAsTheAppIsOlder) {
         let kinds = view::methods::ALL.iter().map(|kind| (*kind).to_owned());
-        let kinds: Vec<String> = kinds.filter(|kind| kind != ChainPack::KIND).collect();
+        let not_yet = [ChainPack::KIND, ChainCore::KIND];
+        let kinds: Vec<String> = kinds
+            .filter(|kind| !not_yet.contains(&kind.as_str()))
+            .collect();
         cx.host().handle::<HostMethods>(move |()| {
             Ok(Hosted {
                 level: view::wire::WIRE_LEVEL - 1,
@@ -446,6 +550,61 @@ fn pack(cx: &TestAppContext, lists: Lists) {
     });
 }
 
+fn offers_core(cx: &TestAppContext, offers: Option<CoreOffer>) {
+    match offers {
+        Some(offers) => cx.host().handle::<ChainCore>(move |()| Ok(offers.clone())),
+        None => cx
+            .host()
+            .refuse::<ChainCore>(refusal::UNKNOWN_REQUEST, "no such method"),
+    }
+    cx.host().handle::<OpCorePut>(|_| Ok(()));
+}
+
+fn node_key(at: usize) -> Vec<u8> {
+    vec![MINE[0] + at as u8; 32]
+}
+
+fn core_answer(chain: &Chain, query: &valset::Query) -> Result<valset::Reply, Error> {
+    let is_new = matches!(
+        query,
+        valset::Query::Running { .. } | valset::Query::Decisions | valset::Query::Core { .. }
+    );
+    let core = chain.core.as_ref();
+    let Some(core) = core.filter(|core| core.heard || !is_new) else {
+        let why = "valset: Query did not decode";
+        return Err(Error::new(abi::reason::INVALID_INPUT, why));
+    };
+    let keys = (0..core.nodes.len()).map(node_key);
+    Ok(match query {
+        valset::Query::Validators => valset::Reply::Validators(keys.collect()),
+        valset::Query::Members => valset::Reply::Members(
+            keys.map(|key| valset::Member {
+                key,
+                address: None,
+                halo: String::new(),
+            })
+            .collect(),
+        ),
+        valset::Query::Running { .. } => valset::Reply::Running(PageResponse {
+            height: HEIGHT,
+            items: core
+                .nodes
+                .iter()
+                .enumerate()
+                .filter_map(|(at, runs)| {
+                    Some(valset::Running {
+                        key: node_key(at),
+                        runs: runs.as_ref().map(valset::Open::of)?,
+                    })
+                })
+                .collect(),
+            next: None,
+        }),
+        valset::Query::Decisions => valset::Reply::Decisions(DECISIONS),
+        _ => valset::Reply::Core(core.voted.clone()),
+    })
+}
+
 fn entry(program: &str, params: u8) -> programs::Entry {
     programs::Entry {
         program: program.into(),
@@ -454,7 +613,12 @@ fn entry(program: &str, params: u8) -> programs::Entry {
     }
 }
 
-fn programs_answer(cx: &TestAppContext, height: Rc<Cell<u64>>, chain: Held) {
+fn programs_answer(
+    cx: &TestAppContext,
+    height: Rc<Cell<u64>>,
+    fills: Vec<(&'static str, &'static str)>,
+    chain: Held,
+) {
     cx.host().handle::<Asked<Programs>>(move |query| {
         Ok(match query {
             programs::Query::Roster => programs::Reply::Roster {
@@ -475,7 +639,7 @@ fn programs_answer(cx: &TestAppContext, height: Rc<Cell<u64>>, chain: Held) {
             }
             programs::Query::Roles => {
                 let filled = [("identity", "identity"), ("chat", CHAT)];
-                programs::Reply::Roles(filled.into_iter().collect())
+                programs::Reply::Roles(filled.into_iter().chain(fills.iter().copied()).collect())
             }
             programs::Query::Owner(name) => programs::Reply::Owner {
                 height: HEIGHT,
@@ -540,11 +704,24 @@ fn valset_answers(
                     version: protocol,
                 })))
             }
-            valset::Query::Upgrades { .. } => valset::Reply::Upgrades(PageResponse {
-                height: HEIGHT,
-                items: Vec::new(),
-                next: None,
-            }),
+            valset::Query::Upgrades { .. } => {
+                let adopted = chain.borrow().adopted.clone().into_iter();
+                valset::Reply::Upgrades(PageResponse {
+                    height: HEIGHT,
+                    items: adopted
+                        .map(|upgrade| valset::protocol::Adoption {
+                            at: HEIGHT,
+                            upgrade,
+                        })
+                        .collect(),
+                    next: None,
+                })
+            }
+            valset::Query::Validators
+            | valset::Query::Members
+            | valset::Query::Running { .. }
+            | valset::Query::Decisions
+            | valset::Query::Core { .. } => return core_answer(&chain.borrow(), &query),
             other => panic!("unexpected query: {other:?}"),
         })
     });
@@ -578,7 +755,7 @@ fn halo_answers(
 ) {
     cx.host().handle::<BlobSection>(move |ask| {
         Ok(Some(Sectioned {
-            section: Some(section(&ask.id, &ask.name, &takes_connections, &does)),
+            section: section(&ask.id, &ask.name, &takes_connections, &does),
         }))
     });
     cx.host().handle::<Asked<Halo>>(move |query| {
@@ -642,9 +819,16 @@ fn on_chain(network: Network) -> (TestAppContext, Held) {
     if network.lists_the_old_page {
         chain.borrow_mut().views.push(the_old_page());
     }
-    catalog(&cx, network.accounts_offered, network.crosspond_offered);
+    offers_core(&cx, network.core.as_ref().map(|core| core.offers.clone()));
+    chain.borrow_mut().core = network.core;
+    catalog(
+        &cx,
+        network.accounts_offered,
+        network.crosspond_offered,
+        network.offers,
+    );
     pack(&cx, network.lists);
-    programs_answer(&cx, network.height, chain.clone());
+    programs_answer(&cx, network.height, network.fills, chain.clone());
     valset_answers(
         &cx,
         network.protocol,
@@ -685,6 +869,13 @@ fn takes_submits(cx: &TestAppContext, chain: &Held, rule: Rule, node_refuses: bo
                 voted.votes(abi::decode(&op).unwrap(), rule);
             }
             valset::Op::Vote(Motion::Web { archive }) => voted.votes_web(archive),
+            valset::Op::Vote(Motion::CoreUpdate(update)) => {
+                voted.votes_core(update.read().unwrap().platforms);
+            }
+            valset::Op::Vote(Motion::Upgrade(upgrade)) => {
+                voted.adopted.push(upgrade);
+                voted.voted_beside();
+            }
             op => panic!("unexpected op: {op:?}"),
         }
         Ok(view::testing::applied(Vec::new()))
@@ -874,6 +1065,49 @@ fn an_app_an_older_programs_may_refuse_waits_until_the_packs_programs_has_landed
     assert_eq!((entry.program.as_str(), sent.len()), (CHAT, 4));
     assert_eq!(roles, &["chat", MESSAGING]);
     assert_eq!(chain.borrow().waiting.len(), 1, "{:?}", cx.texts());
+}
+
+#[test]
+fn an_update_never_brings_an_app_for_a_role_the_network_fills_with_its_own() {
+    let rooms = Offered {
+        roles: vec!["sessions".into()],
+        ..offered("x/rooms", "Rooms", 18)
+    };
+    let town = Offered {
+        needs: vec!["x/rooms".into()],
+        ..offered("x/town", "Town", 19)
+    };
+    let offers = vec![rooms, town];
+    let mut cx = network(Network {
+        runs: vec![("x/town", 4)],
+        offers: offers.clone(),
+        ..Network::default()
+    });
+    press(&mut cx, "app-x/town");
+    press(&mut cx, "apps-update");
+    reads(&cx, &["Update 2 apps"]);
+
+    let mut cx = network(Network {
+        runs: vec![("x/town", 4), ("their/rooms", 5)],
+        offers,
+        fills: vec![("sessions", "their/rooms")],
+        ..Network::default()
+    });
+    press(&mut cx, "app-x/town");
+    press(&mut cx, "apps-update");
+    let sent = scheduled_by_vote(&cx);
+    assert!(
+        matches!(&sent[..], [Change::Set(town)] if town.program == "x/town"),
+        "{sent:?}"
+    );
+    press(&mut cx, "app-x/rooms");
+    reads(
+        &cx,
+        &[
+            "their/rooms goes on filling the sessions role.",
+            "Add Rooms",
+        ],
+    );
 }
 
 #[test]
@@ -1125,6 +1359,415 @@ fn an_older_app_node_or_valset_lists_no_web_app_and_updates_the_rest() {
     }
 }
 
+fn core_vote() -> valset::Op {
+    valset::Op::Vote(Motion::CoreUpdate(valset::Open::of(&valset::CoreUpdate {
+        previous: DECISIONS,
+        platforms: platforms(NEW_CORE),
+    })))
+}
+
+const PAUSES: &str = "When you update, the network pauses for a moment while each computer restarts into the new version, then goes on by itself.";
+
+#[test]
+fn one_press_moves_the_networks_core_alone_whatever_the_apps_behind_it() {
+    for crosspond_offered in [NEW_CROSSPOND, LIVE] {
+        let mut cx = network(Network {
+            protocol: RUNNING,
+            core: Some(Cores::default()),
+            crosspond_offered,
+            ..Network::default()
+        });
+        press(&mut cx, "app-core");
+        reads(&cx, &["Network software", "0 of 1 computer", PAUSES]);
+        assert!(cx.find("apps-code").is_none(), "{:?}", cx.texts());
+        press(&mut cx, "apps-update");
+        assert_eq!(
+            cx.host().requests::<OpCorePut>(),
+            [code(NEW_CORE), code(NEW_CORE + 1)]
+        );
+        assert_eq!(cx.host().requests::<Submit<Valset>>(), vec![core_vote()]);
+        assert!(cx.host().requests::<Submit<Programs>>().is_empty());
+        assert!(cx.host().requests::<OpCatalogPut>().is_empty());
+        reads(
+            &cx,
+            &[
+                "Updating",
+                "Each computer restarts into the new version by itself as it hears of it. The network pauses for a moment meanwhile.",
+            ],
+        );
+        assert!(cx.find("apps-update").is_none(), "{:?}", cx.texts());
+    }
+}
+
+#[test]
+fn update_all_takes_the_core_with_every_app_that_fits() {
+    let mut cx = network(Network {
+        protocol: RUNNING,
+        core: Some(Cores::default()),
+        ..Network::default()
+    });
+    reads(&cx, &["Update all · 3"]);
+    press(&mut cx, "apps-update-all");
+    let at = HEIGHT + 2 * NOTICE;
+    let votes = vec![
+        voted(&over("identity", IDENTITY, 5, at)),
+        voted(&over(CROSSPOND, NEW_CROSSPOND, 6, at)),
+        core_vote(),
+    ];
+    assert_eq!(cx.host().requests::<Submit<Valset>>(), votes);
+    assert_eq!(
+        cx.host().requests::<Submit<::updates::Updates>>(),
+        vec![whole(at)]
+    );
+}
+
+#[test]
+fn a_validator_joins_the_vote_another_opened_for_the_same_core() {
+    let valset::Op::Vote(motion) = core_vote() else {
+        panic!("a vote");
+    };
+    let mut cx = network(Network {
+        protocol: RUNNING,
+        core: Some(Cores::default()),
+        needed: 3,
+        motions: vec![valset::Waiting {
+            motion: Open::of(&motion),
+            voters: vec![vec![2; 32]],
+        }],
+        ..Network::default()
+    });
+    press(&mut cx, "app-core");
+    reads(
+        &cx,
+        &[
+            "Waiting for votes",
+            "1 of 3 votes, more needed",
+            "Once enough validators have updated it here, the network pauses for a moment while each computer restarts into the new version, then goes on by itself.",
+        ],
+    );
+    press(&mut cx, "apps-update");
+    assert_eq!(cx.host().requests::<Submit<Valset>>(), vec![core_vote()]);
+}
+
+#[test]
+fn a_valset_that_does_not_know_the_vote_goes_first_and_is_named() {
+    let old_valset = Cores {
+        heard: false,
+        ..Cores::default()
+    };
+    let height = Rc::new(Cell::new(HEIGHT));
+    let (mut cx, chain) = on_chain(Network {
+        height: height.clone(),
+        protocol: RUNNING,
+        core: Some(old_valset),
+        runs: vec![("valset", 4), ("files", 7)],
+        offers: new_valset(),
+        ..Network::default()
+    });
+    press(&mut cx, "app-core");
+    press(&mut cx, "apps-update");
+    reads(
+        &cx,
+        &[
+            "Updates first",
+            "Update Validators",
+            "Network software goes after Validators: the Validators this network runs now does not know the vote for it yet. Update Network software once Validators has landed.",
+        ],
+    );
+    assert!(cx.host().requests::<OpCorePut>().is_empty());
+    press(&mut cx, "apps-update-checked");
+    let at = HEIGHT + 2 * NOTICE;
+    let first = voted(&over("valset", NEW_VALSET, 4, at));
+    assert_eq!(cx.host().requests::<Submit<Valset>>(), vec![first.clone()]);
+
+    chain.borrow_mut().core = Some(Cores::default());
+    comes(&mut cx, &chain, &height, at);
+    press(&mut cx, "apps-update");
+    assert_eq!(
+        cx.host().requests::<Submit<Valset>>(),
+        vec![first, core_vote()]
+    );
+}
+
+#[test]
+fn a_core_that_could_not_be_brought_whole_is_not_voted() {
+    let mut cx = network(Network {
+        protocol: RUNNING,
+        core: Some(Cores::default()),
+        ..Network::default()
+    });
+    cx.host().handle::<OpCorePut>(|binary| match binary {
+        binary if binary == code(NEW_CORE) => Ok(()),
+        _ => Err(Error::new("node_failed", "the release server is away")),
+    });
+    press(&mut cx, "app-core");
+    press(&mut cx, "apps-update");
+    let texts = cx.texts();
+    let says_why = texts
+        .iter()
+        .any(|text| text.contains("the release server is away"));
+    assert!(says_why, "{texts:?}");
+    assert!(cx.host().requests::<Submit<Valset>>().is_empty());
+    assert!(cx.find("apps-update").is_some(), "{texts:?}");
+}
+
+#[test]
+fn an_app_that_does_not_fit_stays_behind_and_the_rest_go() {
+    let mut cx = network(Network {
+        protocol: RUNNING,
+        core: Some(Cores::default()),
+        crosspond_offered: LIVE,
+        runs: vec![("valset", 4), ("identity", 5), (CROSSPOND, 6), ("files", 7)],
+        offers: new_valset(),
+        ..Network::default()
+    });
+    press(&mut cx, "apps-update-all");
+    reads(
+        &cx,
+        &[
+            "Not updated",
+            "Update Network software and 1 app",
+            "Accounts stays behind: it does not fit what runs here, and its pane says why.",
+        ],
+    );
+    assert!(cx.host().requests::<Submit<Valset>>().is_empty());
+    press(&mut cx, "apps-update-checked");
+    let at = HEIGHT + 2 * NOTICE;
+    assert_eq!(
+        cx.host().requests::<Submit<Valset>>(),
+        vec![voted(&over("valset", NEW_VALSET, 4, at)), core_vote()]
+    );
+}
+
+#[test]
+fn update_all_shows_what_goes_where_the_first_app_of_the_list_stays_behind() {
+    let mut cx = network(Network {
+        crosspond_offered: LIVE,
+        runs: vec![("identity", 5), (CROSSPOND, 6), (CHAT, 8)],
+        ..Network::default()
+    });
+    press(&mut cx, "app-identity");
+    press(&mut cx, "apps-update-all");
+    reads(&cx, &["Update Chat"]);
+    press(&mut cx, "apps-update-checked");
+    let sent = scheduled_by_vote(&cx);
+    let named: Vec<&str> = sent.iter().map(Change::program).collect();
+    assert_eq!(named, [CHAT]);
+    press(&mut cx, "app-identity");
+    let texts = cx.texts();
+    let says_why = texts
+        .iter()
+        .any(|text| text.starts_with("Accounts: it calls ducktape-industries/crosspond"));
+    assert!(says_why, "{texts:?}");
+}
+
+#[test]
+fn an_app_that_needs_a_newer_core_says_so_and_waits_while_the_core_and_the_rest_go() {
+    let mut cx = network(Network {
+        protocol: RUNNING,
+        core: Some(Cores::default()),
+        accounts_offered: NEEDS_NEWER,
+        ..Network::default()
+    });
+    press(&mut cx, "apps-update-all");
+    press(&mut cx, "app-identity");
+    reads(
+        &cx,
+        &["Accounts: it needs newer Network software than this network runs, so update that first"],
+    );
+    press(&mut cx, "app-core");
+    reads(&cx, &["Update Network software and 1 app"]);
+    press(&mut cx, "apps-update-checked");
+    let at = HEIGHT + 2 * NOTICE;
+    assert_eq!(
+        cx.host().requests::<Submit<Programs>>(),
+        vec![over(CROSSPOND, NEW_CROSSPOND, 6, at)]
+    );
+    assert_eq!(cx.host().requests::<Submit<Valset>>(), vec![core_vote()]);
+}
+
+#[test]
+fn a_core_every_validator_runs_or_is_moving_to_is_no_update_to_send() {
+    let installed_by_hand = Cores {
+        voted: None,
+        nodes: vec![runs(None, 2)],
+        ..Cores::default()
+    };
+    let on_the_way = Cores {
+        voted: Some(Core {
+            version: RUNNING,
+            platforms: platforms(NEW_CORE),
+        }),
+        nodes: vec![runs(Some(NEW_CORE), 2), runs(Some(OLD_CORE), 1), None],
+        ..Cores::default()
+    };
+    let nothing_newer = Cores {
+        offers: CoreOffer {
+            platforms: Vec::new(),
+            ..Cores::default().offers
+        },
+        ..Cores::default()
+    };
+    let newest = "This network runs the newest version.";
+    for (cores, says) in [
+        (installed_by_hand, [newest, "1 of 1 computer"]),
+        (on_the_way, ["Updating", "1 of 3 computers"]),
+        (nothing_newer, [newest, "1 of 1 computer"]),
+    ] {
+        let mut cx = network(Network {
+            protocol: RUNNING,
+            core: Some(cores),
+            ..Network::default()
+        });
+        press(&mut cx, "app-core");
+        reads(&cx, &says);
+        assert!(cx.find("apps-update").is_none(), "{:?}", cx.texts());
+    }
+}
+
+#[test]
+fn a_core_whose_newer_rules_have_not_begun_says_so_and_offers_nothing_to_press() {
+    let executes_the_next = runs(Some(NEW_CORE), 2).map(|runs| Runs {
+        protocol: RUNNING + 1,
+        ..runs
+    });
+    let on_it = |nodes| Cores {
+        voted: Some(Core {
+            version: RUNNING,
+            platforms: platforms(NEW_CORE),
+        }),
+        nodes,
+        ..Cores::default()
+    };
+    let last_begun = runs(Some(NEW_CORE), 2);
+    let says = "This network runs the newest version, but its new rules have not begun yet. Until they do, it keeps the rules it has now.";
+    for (nodes, waits) in [
+        (vec![executes_the_next.clone(); 2], true),
+        (vec![executes_the_next, last_begun], false),
+    ] {
+        let mut cx = network(Network {
+            protocol: RUNNING,
+            core: Some(on_it(nodes)),
+            ..Network::default()
+        });
+        assert_eq!(cx.has_text("New rules waiting"), waits, "{:?}", cx.texts());
+        press(&mut cx, "app-core");
+        reads(&cx, &["2 of 2 computers"]);
+        assert_eq!(cx.has_text(says), waits, "{:?}", cx.texts());
+        assert!(cx.find("apps-update").is_none(), "{:?}", cx.texts());
+    }
+}
+
+#[test]
+fn an_open_page_follows_each_computer_as_it_starts_the_new_version() {
+    let on_the_way = Cores {
+        voted: Some(Core {
+            version: RUNNING,
+            platforms: platforms(NEW_CORE),
+        }),
+        nodes: vec![runs(Some(NEW_CORE), 2), runs(Some(OLD_CORE), 1)],
+        ..Cores::default()
+    };
+    let (mut cx, chain) = on_chain(Network {
+        protocol: RUNNING,
+        core: Some(on_the_way),
+        ..Network::default()
+    });
+    press(&mut cx, "app-core");
+    reads(&cx, &["Updating", "1 of 2 computers"]);
+    if let Some(cores) = &mut chain.borrow_mut().core {
+        cores.nodes[1] = runs(Some(NEW_CORE), 2);
+    }
+    cx.host().stand::<Valset>().moved();
+    cx.run_until_parked();
+    reads(
+        &cx,
+        &["This network runs the newest version.", "2 of 2 computers"],
+    );
+}
+
+fn hears_no_node(node: Vec<u8>) -> Network {
+    let cores = Cores {
+        offers: CoreOffer {
+            node,
+            ..Cores::default().offers
+        },
+        voted: None,
+        nodes: vec![None],
+        heard: true,
+    };
+    Network {
+        protocol: 2,
+        core: Some(cores),
+        ..Network::default()
+    }
+}
+
+fn first_jump() -> valset::Op {
+    let activation = |version, from| Activation { version, from };
+    valset::Op::Vote(Motion::Upgrade(Upgrade {
+        previous: activation(2, 0),
+        next: activation(RUNNING, 193),
+    }))
+}
+
+const FIRST_JUMP: &str = "When you update, the network moves to the newest version by itself a little later. A computer still on an older version stops following it until it is updated.";
+
+#[test]
+fn a_network_that_hears_no_node_takes_its_first_jump_only_from_a_node_already_on_it() {
+    let mut cx = network(hears_no_node(vec![7; 32]));
+    press(&mut cx, "app-core");
+    reads(&cx, &["Not from here"]);
+    assert!(cx.find("apps-update").is_none(), "{:?}", cx.texts());
+
+    let mut cx = network(hears_no_node(MINE.to_vec()));
+    press(&mut cx, "app-core");
+    reads(&cx, &[FIRST_JUMP]);
+    press(&mut cx, "apps-update");
+    assert!(cx.host().requests::<OpCorePut>().is_empty());
+    assert_eq!(cx.host().requests::<Submit<Valset>>(), vec![first_jump()]);
+    reads(&cx, &["Updating"]);
+}
+
+#[test]
+fn update_all_says_what_the_first_jump_leaves_behind_before_it_goes() {
+    let mut cx = network(Network {
+        runs: vec![("files", 7)],
+        ..hears_no_node(MINE.to_vec())
+    });
+    press(&mut cx, "apps-update-all");
+    reads(&cx, &[FIRST_JUMP, "Update Network software"]);
+    assert!(cx.host().requests::<Submit<Valset>>().is_empty());
+    press(&mut cx, "apps-update-checked");
+    assert_eq!(cx.host().requests::<Submit<Valset>>(), vec![first_jump()]);
+}
+
+#[test]
+fn an_older_app_node_or_valset_lists_no_core_and_updates_the_rest() {
+    let old_valset = Cores {
+        heard: false,
+        ..Cores::default()
+    };
+    let older = [
+        (Lists::NothingAsTheNodeIsOlder, None),
+        (Lists::NothingAsTheAppIsOlder, Some(Cores::default())),
+        (Lists::NothingAsTheNodeIsOlder, Some(old_valset)),
+    ];
+    for (lists, core) in older {
+        let mut cx = network(Network {
+            protocol: RUNNING,
+            lists,
+            core,
+            ..Network::default()
+        });
+        assert!(cx.find("app-core").is_none(), "{:?}", cx.texts());
+        assert!(!cx.has_text(OLDER_APP), "{:?}", cx.texts());
+        reads(&cx, &["Update all · 2"]);
+        press(&mut cx, "apps-update-all");
+        assert_eq!(cx.host().requests::<Submit<Valset>>().len(), 2);
+    }
+}
+
 fn pending(op: &Op, voter: u8) -> valset::Waiting {
     let valset::Op::Vote(motion) = voted(op) else {
         panic!("{op:?}");
@@ -1206,7 +1849,7 @@ fn new_code_that_does_not_fit_what_runs_is_refused_with_its_reason_and_offers_no
         &cx,
         &[
             "Not updated",
-            "The new code does not fit what runs here, so nothing was scheduled.",
+            "The new code does not fit what runs here, so this app stays on the code it runs.",
             "Try again",
         ],
     );
@@ -1698,22 +2341,32 @@ fn the_votes_to_allow_go_beside_the_web_apps_in_one_frame() {
     );
 }
 
+fn released_code(byte: u8) -> release::Code {
+    release::Code {
+        blob: blob(byte),
+        len: 3,
+    }
+}
+
 fn released(n: u64, app: &str, state: release::State) -> release::Arrival {
+    let what = release::What::Program {
+        name: app.into(),
+        code: released_code(NEW_CROSSPOND),
+        params: release::Params::Kept,
+    };
+    let note = format!("{app} keeps a draft per thread.");
+    arrival(n, what, &note, state)
+}
+
+fn arrival(n: u64, what: release::What, note: &str, state: release::State) -> release::Arrival {
     release::Arrival {
         n,
         link: 3,
         released: release::Released {
             channel: "stable".into(),
             n: 40 + n,
-            what: release::What::Program {
-                name: app.into(),
-                code: release::Code {
-                    blob: blob(NEW_CROSSPOND),
-                    len: 9,
-                },
-                params: release::Params::Kept,
-            },
-            note: format!("{app} keeps a draft per thread."),
+            what,
+            note: note.into(),
             source: None,
             tag: None,
         },
@@ -1746,24 +2399,60 @@ fn channels_on(
     lists_the_old_page: bool,
     renames: Vec<(&'static str, &'static str)>,
 ) -> (TestAppContext, Held) {
-    let mut cx = TestAppContext::new();
-    catalog(&cx, IDENTITY, NEW_CROSSPOND);
-    let runs_as = |id: &'static str| {
-        let renamed = renames.iter().find(|(from, _)| *from == id);
-        renamed.map_or(id, |(_, to)| *to)
+    let chain = runs_release(renames);
+    if lists_the_old_page {
+        chain.borrow_mut().views.push(the_old_page());
+    }
+    let brought = Brought {
+        ring,
+        follows,
+        arrivals: follows.then(arrivals).unwrap_or_default(),
+        protocol: Version::Bulk as u64,
+        offers: Vec::new(),
     };
+    (follows_channels(brought, touch, &chain), chain)
+}
+
+fn runs_as(renames: &[(&'static str, &'static str)], id: &'static str) -> &'static str {
+    let renamed = renames.iter().find(|(from, _)| *from == id);
+    renamed.map_or(id, |(_, to)| *to)
+}
+
+fn runs_release(renames: Vec<(&'static str, &'static str)>) -> Held {
     let runs = [
         ("identity", 5),
         (CROSSPOND, 6),
         ("files", 7),
         (release::PROGRAM, 8),
     ]
-    .map(|(id, params)| (runs_as(id), params));
-    let height = Rc::new(Cell::new(HEIGHT));
+    .map(|(id, params)| (runs_as(&renames, id), params));
     let chain = Chain::running(&runs, Vec::new());
-    if lists_the_old_page {
-        chain.borrow_mut().views.push(the_old_page());
-    }
+    chain.borrow_mut().renames = Some(renames);
+    chain
+}
+
+/// What the channels of a network that runs release brought it.
+struct Brought {
+    ring: u64,
+    follows: bool,
+    arrivals: Vec<(release::Arrival, bool)>,
+    protocol: u64,
+    /// What its node's catalog offers after the apps of every test.
+    offers: Vec<Offered>,
+}
+
+fn follows_channels(brought: Brought, touch: bool, chain: &Held) -> TestAppContext {
+    let Brought {
+        ring,
+        follows,
+        arrivals,
+        protocol,
+        offers,
+    } = brought;
+    let mut cx = TestAppContext::new();
+    catalog(&cx, IDENTITY, NEW_CROSSPOND, offers);
+    offers_core(&cx, None);
+    let height = Rc::new(Cell::new(HEIGHT));
     cx.host().handle::<Asked<Identity>>(|query| {
         let identity::Query::Profile { number } = query else {
             panic!("unexpected query: {query:?}");
@@ -1775,35 +2464,27 @@ fn channels_on(
         })))
     });
     cx.host().handle::<OpCatalogPut>(|_| Ok(()));
-    takes_submits(&cx, &chain, |_, _| Ok(()), false);
-    programs_answer(&cx, height, chain.clone());
-    let taken = ["identity", CROSSPOND, release::PROGRAM].map(|id| (runs_as(id), row(AFTER)));
-    chain.borrow_mut().renames = Some(renames);
+    takes_submits(&cx, chain, |_, _| Ok(()), false);
+    programs_answer(&cx, height, Vec::new(), chain.clone());
+    let renames = chain.borrow().renames.clone().unwrap_or_default();
+    let taken = ["identity", CROSSPOND, release::PROGRAM];
+    let taken = taken.map(|id| (runs_as(&renames, id), row(AFTER)));
     chain.borrow_mut().rows = taken.into_iter().chain([("files", row(BEFORE))]).collect();
     let does = vec![Capability::Submit, Capability::Lane];
     halo_answers(&cx, chain.clone(), vec![LIVE], does);
-    valset_answers(
-        &cx,
-        abi::version::Version::Bulk as u64,
-        true,
-        1,
-        Vec::new(),
-        chain.clone(),
-    );
+    valset_answers(&cx, protocol, true, 1, Vec::new(), chain.clone());
     cx.host().handle::<Asked<Release>>(move |query| {
         Ok(match query {
             release::Query::Latest { asker, .. } => {
-                let arrivals = match follows {
-                    true => arrivals(),
-                    false => Vec::new(),
-                };
-                let newest = arrivals
-                    .into_iter()
-                    .map(|(arrival, waits_for_go)| release::Newest {
-                        arrival,
-                        waits_for_go,
-                        gives_go: asker == Some(ring),
-                    });
+                let newest =
+                    arrivals
+                        .clone()
+                        .into_iter()
+                        .map(|(arrival, waits_for_go)| release::Newest {
+                            arrival,
+                            waits_for_go,
+                            gives_go: asker == Some(ring),
+                        });
                 release::Reply::Latest(PageResponse {
                     height: HEIGHT,
                     items: newest.collect(),
@@ -1834,7 +2515,101 @@ fn channels_on(
         Ok(view::testing::applied(abi::encode(&next)))
     });
     opened(&mut cx, touch);
-    (cx, chain)
+    cx
+}
+
+fn newer_core() -> release::What {
+    let platform = |platform: Platform| release::Platform {
+        name: platform.name,
+        node: released_code(NEW_CORE),
+        halo: released_code(NEW_CORE + 1),
+    };
+    release::What::Core {
+        protocol: RUNNING,
+        platforms: platforms(NEW_CORE).into_iter().map(platform).collect(),
+    }
+}
+
+fn brought_by_a_channel(state: release::State) -> TestAppContext {
+    let web = release::What::Web {
+        code: released_code(WEB),
+    };
+    let note = "Nodes keep themselves current.";
+    let arrivals = [newer_core(), web].into_iter().zip(1..);
+    let arrivals = arrivals.map(|(what, n)| (arrival(n, what, note, state.clone()), false));
+    let brought = Brought {
+        ring: 21,
+        follows: true,
+        arrivals: arrivals.collect(),
+        protocol: RUNNING,
+        offers: Vec::new(),
+    };
+    let chain = runs_release(Vec::new());
+    chain.borrow_mut().serves = Serves::NoneVoted;
+    chain.borrow_mut().core = Some(Cores::default());
+    follows_channels(brought, false, &chain)
+}
+
+#[test]
+fn a_core_and_a_web_app_a_channel_brought_are_each_put_up_by_a_validators_press() {
+    let mut cx = brought_by_a_channel(release::State::ReadyToSet);
+    press(&mut cx, "app-core");
+    reads(
+        &cx,
+        &[
+            "5 running · 2 to add · 2 updates from stable · 1 not allowed yet · you hold a validator vote",
+            "Nodes keep themselves current.",
+            PAUSES,
+        ],
+    );
+    press(&mut cx, "apps-update");
+    press(&mut cx, "app-web");
+    press(&mut cx, "apps-update");
+    assert_eq!(
+        cx.host().requests::<Submit<Valset>>(),
+        vec![core_vote(), voted_web()]
+    );
+    assert!(cx.host().requests::<OpCorePut>().is_empty());
+    assert!(cx.host().requests::<OpCatalogPut>().is_empty());
+    press(&mut cx, "app-core");
+    reads(&cx, &["Updating", "0 of 1 computer"]);
+}
+
+#[test]
+fn a_core_a_channel_has_not_brought_whole_yet_is_not_put_to_the_vote() {
+    let mut cx = brought_by_a_channel(release::State::Announced);
+    press(&mut cx, "app-core");
+    assert!(cx.find("apps-update").is_none(), "{:?}", cx.texts());
+    assert!(cx.find("apps-update-all").is_none(), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_core_that_waits_for_the_valset_its_channel_brought_names_it_and_votes_nothing() {
+    let core = arrival(1, newer_core(), "", release::State::ReadyToSet);
+    let valset = released(2, "valset", release::State::Announced);
+    let chain = runs_release(Vec::new());
+    chain.borrow_mut().runs.push(entry("valset", 4));
+    chain.borrow_mut().core = Some(Cores {
+        heard: false,
+        ..Cores::default()
+    });
+    let brought = Brought {
+        ring: 21,
+        follows: true,
+        arrivals: vec![(core, false), (valset, true)],
+        protocol: RUNNING,
+        offers: vec![offered("valset", "Validators", LIVE)],
+    };
+    let mut cx = follows_channels(brought, false, &chain);
+    press(&mut cx, "app-core");
+    press(&mut cx, "apps-update");
+    reads(
+        &cx,
+        &[
+            "Network software goes after Validators: the Validators this network runs now does not know the vote for it yet. Update Network software once Validators has landed.",
+        ],
+    );
+    assert!(cx.host().requests::<Submit<Valset>>().is_empty());
 }
 
 #[test]
@@ -2143,4 +2918,30 @@ fn what_a_press_was_refused_for_stands_in_the_pane_it_was_pressed_in() {
     assert!(!cx.has_text(why), "{:?}", cx.texts());
     press(&mut cx, "app-files");
     reads(&cx, &[why]);
+}
+
+#[test]
+fn what_stopped_a_check_stands_in_the_pane_it_was_pressed_in_whatever_was_picked_meanwhile() {
+    let mut cx = network(Network {
+        protocol: RUNNING,
+        core: Some(Cores::default()),
+        ..Network::default()
+    });
+    cx.host().never::<OpCorePut>();
+    press(&mut cx, "app-core");
+    press(&mut cx, "apps-update");
+    press(&mut cx, "app-identity");
+    cx.host()
+        .refuse::<OpCorePut>("node_failed", "the release server is away");
+    cx.host().answer_held::<OpCorePut>();
+    cx.run_until_parked();
+    let says_why = |cx: &TestAppContext| {
+        let texts = cx.texts();
+        texts
+            .iter()
+            .any(|text| text.contains("the release server is away"))
+    };
+    assert!(!says_why(&cx), "{:?}", cx.texts());
+    press(&mut cx, "app-core");
+    assert!(says_why(&cx), "{:?}", cx.texts());
 }

@@ -10,7 +10,7 @@ use egress_contract as egress;
 use halo_contract as halo;
 use program::requires;
 use programs::{Change, Entry, Programs, Scheduled};
-use valset::{Motion, Op, Voted, Waiting};
+use valset::{CoreUpdate, Motion, Op, Voted, Waiting};
 use view::methods::{
     BlobSection, Description, Field, HostSession, ProgramDescribe, Sectioned, Session, Submit,
     Submitted, Value,
@@ -563,9 +563,37 @@ fn every_motion_reads_in_words() {
             },
             "An op for the egress role",
         ),
+        (
+            Motion::CoreUpdate(Open::of(&CoreUpdate {
+                previous: 4,
+                platforms: core(1).platforms,
+            })),
+            "Update the network's own software on every computer that runs it\n\
+             linux-x86_64: node sha256:01010101…0101, halo sha256:02020202…0202",
+        ),
+        (
+            Motion::Core(core(3)),
+            "Adopt the node and halo binaries of protocol 5\n\
+             linux-x86_64: node sha256:03030303…0303, halo sha256:02020202…0202",
+        ),
     ];
     for (motion, said) in cases {
         assert_eq!(words(&motion), said);
+    }
+}
+
+fn core(node: u8) -> valset::protocol::Core {
+    let binary = |byte| valset::protocol::Binary {
+        blob: abi::BlobId::Sha256([byte; 32]),
+        len: 3,
+    };
+    valset::protocol::Core {
+        version: 5,
+        platforms: vec![valset::protocol::Platform {
+            name: "linux-x86_64".into(),
+            node: binary(node),
+            halo: binary(2),
+        }],
     }
 }
 

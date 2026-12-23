@@ -15,11 +15,16 @@ pub fn with_needs<'a>(pack: &'a Pack, id: &str) -> Vec<&'a Offered> {
     let Some(app) = pack.offer(id) else {
         return Vec::new();
     };
-    let offered = pack.offered.iter();
-    offered
-        .filter(|offered| offered.id == app.id || app.needs.contains(&offered.id))
-        .filter(|offered| !pack.runs.contains_key(&offered.id))
-        .collect()
+    let is_missing = |offered: &&Offered| {
+        let runs = pack.runs.contains_key(&offered.id);
+        match offered.id == app.id {
+            true => !runs,
+            false => {
+                app.needs.contains(&offered.id) && schedule_view::lacks(offered, runs, &pack.roles)
+            }
+        }
+    };
+    pack.offered.iter().filter(is_missing).collect()
 }
 
 pub fn to_add<'a>(pack: &'a Pack, id: &str) -> Vec<&'a Offered> {
@@ -59,7 +64,7 @@ pub fn op(change: Change, way: Way) -> programs_contract::Op {
     }
 }
 
-fn step(app: &Offered, whose: Whose) -> Result<(Change, Way), String> {
+fn step(pack: &Pack, app: &Offered, whose: Whose) -> Result<(Change, Way), String> {
     let title = &app.title;
     let way = match whose {
         Whose::By(way) => way,
@@ -74,7 +79,7 @@ fn step(app: &Offered, whose: Whose) -> Result<(Change, Way), String> {
             ));
         }
     };
-    let change = schedule_view::adds(app);
+    let change = schedule_view::adds(app, &pack.roles);
     let change = change.ok_or_else(|| format!("The node's catalog names no code for {title}."))?;
     Ok((change, way))
 }
@@ -84,8 +89,8 @@ pub async fn add(host: Host, pack: Pack, adds: Vec<(String, Whose)>) -> Result<V
         .iter()
         .filter_map(|(id, whose)| Some((pack.offer(id)?, *whose)))
         .collect();
-    let steps: Result<Vec<(Change, Way)>, String> =
-        apps.iter().map(|(app, whose)| step(app, *whose)).collect();
+    let steps = apps.iter().map(|(app, whose)| step(&pack, app, *whose));
+    let steps: Result<Vec<(Change, Way)>, String> = steps.collect();
     let steps = match steps {
         Ok(steps) => steps,
         Err(problem) => return Ok(vec![problem]),

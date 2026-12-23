@@ -363,15 +363,35 @@ pub(crate) fn words(motion: &Motion) -> String {
         Motion::Setting(Setting::Limits(None)) => {
             "From the next epoch on, let runs and blocks spend without a limit".to_owned()
         }
-        Motion::Core(core) => {
-            let platforms: Vec<&str> = core.platforms.iter().map(|it| it.name.as_str()).collect();
-            format!(
-                "Adopt the node and halo binaries of protocol {} for {}",
-                core.version,
-                platforms.join(", ")
-            )
-        }
+        Motion::CoreUpdate(update) => format!(
+            "Update the network's own software on every computer that runs it\n{}",
+            match update.read() {
+                Some(update) => binaries_words(&update.platforms),
+                None => "This page is too old to read which one".into(),
+            }
+        ),
+        Motion::Core(core) => format!(
+            "Adopt the node and halo binaries of protocol {}\n{}",
+            core.version,
+            binaries_words(&core.platforms)
+        ),
     }
+}
+
+fn binaries_words(platforms: &[valset_contract::protocol::Platform]) -> String {
+    let lines: Vec<String> = platforms
+        .iter()
+        .map(|platform| {
+            let (node, halo) = (&platform.node.blob, &platform.halo.blob);
+            let name = &platform.name;
+            format!(
+                "{name}: node {}, halo {}",
+                code_words(node),
+                code_words(halo)
+            )
+        })
+        .collect();
+    lines.join("\n")
 }
 
 fn queries_words(policy: valset_contract::QueryPolicy) -> &'static str {

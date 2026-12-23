@@ -3,6 +3,8 @@
 mod placements;
 pub mod tables;
 
+pub use abi::carrier::Runs;
+pub use abi::open::Open;
 pub use abi::role::halo::{
     Capability, Class, Coordinator, Coordinators, Grants, Lane, LaneId, MAX_NAME, MAX_PAGE,
     Placement, PlacementId, Slot,
@@ -342,6 +344,13 @@ pub enum Query {
         after: Option<PlacementId>,
         limit: Option<u32>,
     },
+    /// What each listed node's halo says it runs, in node key order after `after`, at most
+    /// `limit` (MAX_PAGE).
+    #[ask(Reply::Running { height: u64, running: Vec<Running>, next: Option<Vec<u8>> })]
+    Running {
+        after: Option<Vec<u8>>,
+        limit: Option<u32>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -390,6 +399,18 @@ pub enum Reply {
         slots: Vec<Unrunnable>,
         next: Option<PlacementId>,
     },
+    Running {
+        height: u64,
+        running: Vec<Running>,
+        next: Option<Vec<u8>>,
+    },
+}
+
+/// What one listed node's halo says it runs.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Running {
+    pub node: Vec<u8>,
+    pub runs: Open<Runs>,
 }
 
 /// The halo program as its callers speak to it.

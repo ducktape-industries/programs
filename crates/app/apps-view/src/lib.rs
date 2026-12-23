@@ -1,15 +1,19 @@
 //! Apps: every app this node's pack offers beside what the network runs, and the one act each takes
 //! in its own pane: adding it, updating it, or taking a change back before it lands (README).
+use std::collections::VecDeque;
+
 use hosting_view::{Door, Hosted, Press, Row};
 use programs_contract::Op;
 use schedule_view::{Reader, Way};
 use serde::{Deserialize, Serialize};
-use view::methods::{BulkStep, ChainHeads, HaloAt, HostSession, Session, Submit};
+use view::methods::{BulkStep, ChainHeads, HaloAt, HostSession, OpCorePut, Session, Submit};
 use view::prelude::*;
 
 pub mod adding;
+pub mod by_vote;
 pub mod channel;
 pub mod clock;
+pub mod core_row;
 mod names;
 pub mod nodes;
 mod old_page;
@@ -23,9 +27,9 @@ mod web_app;
 mod tests;
 
 use nodes::Nodes;
-use pack::{Checked, Next, Pack};
+use pack::{Asked, Checked, Next, Pack};
 use picked::{Picked, Shown};
-use shelf::{Shelf, read_pack};
+use shelf::{Shelf, read_again};
 
 const CHANGED: &str =
     "What this network runs changed since the check, so nothing was sent. Press again.";
@@ -50,6 +54,7 @@ enum Group {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Busy {
     Checking,
+    Bringing { done: usize, of: usize },
     Updating,
     Releasing,
     Going,
@@ -63,6 +68,12 @@ struct Said {
     act: Busy,
     app: Option<String>,
     problems: Vec<String>,
+}
+
+struct Bringing {
+    app: Option<String>,
+    checked: Checked,
+    left: VecDeque<String>,
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -332,10 +343,10 @@ impl Apps {
             return;
         };
         self.select(first, cx);
-        self.check(asked, cx);
+        self.check(Asked::All(asked), cx);
     }
 
-    fn check(&mut self, asked: Vec<String>, cx: &mut Context<Self>) {
+    fn check(&mut self, asked: Asked, cx: &mut Context<Self>) {
         let Some(pack) = self.pack().cloned() else {
             return;
         };
@@ -347,68 +358,108 @@ impl Apps {
         self.checked = None;
         self.said = None;
         let (host, reader) = (cx.host(), self.reader.clone());
-        let work = async move { pack::check(&host, &reader, &pack, &asked).await };
+        let work = async move { pack::check(&host, &reader, &pack, asked).await };
         cx.land(work, |view, answer: Result<Checked, Error>, cx| {
-            view.busy = None;
-            let problem = match answer {
+            match answer {
                 Ok(checked) => {
-                    view.checked = Some(checked);
-                    view.drop_a_stale_check().then(|| CHANGED.to_owned())
+                    let left = checked.brings.clone().into();
+                    view.bring(Bringing { app, checked, left }, cx);
                 }
-                Err(refusal) => Some(design::sentence(&refusal)),
-            };
-            view.said = problem.map(|problem| Said {
-                act: Busy::Checking,
-                app,
-                problems: vec![problem],
-            });
-            cx.notify();
-            let checked = view.checked.as_ref().zip(view.pack());
-            let goes = checked.is_some_and(|(checked, pack)| pack.is_all_that_was_asked(checked));
-            if goes {
-                view.update(cx);
+                Err(refusal) => view.stops_checking(app, design::sentence(&refusal)),
             }
+            cx.notify();
         })
         .detach();
         cx.notify();
     }
 
-    fn update(&mut self, cx: &mut Context<Self>) {
-        let (Some(pack), Some(checked)) = (self.pack(), self.checked.clone()) else {
+    fn stops_checking(&mut self, app: Option<String>, problem: String) {
+        self.busy = None;
+        self.said = Some(Said {
+            act: Busy::Checking,
+            app,
+            problems: vec![problem],
+        });
+    }
+
+    fn bring(&mut self, mut bringing: Bringing, cx: &mut Context<Self>) {
+        let of = bringing.checked.brings.len();
+        let done = of - bringing.left.len();
+        let Some(binary) = bringing.left.pop_front() else {
+            return self.finish_the_check(bringing.app, bringing.checked, cx);
+        };
+        self.busy = Some(Busy::Bringing { done, of });
+        let host = cx.host();
+        let work = async move { host.ask::<OpCorePut>(binary).await };
+        cx.land(work, move |view, answer: Result<(), Error>, cx| {
+            match answer {
+                Ok(()) => view.bring(bringing, cx),
+                Err(refusal) => view.stops_checking(bringing.app, design::sentence(&refusal)),
+            }
+            cx.notify();
+        })
+        .detach();
+    }
+
+    fn finish_the_check(&mut self, app: Option<String>, checked: Checked, cx: &mut Context<Self>) {
+        self.busy = None;
+        self.checked = Some(checked);
+        if self.drop_a_stale_check() {
+            return self.stops_checking(app, CHANGED.to_owned());
+        }
+        self.show_what_goes(cx);
+        let checked = self.checked.as_ref().zip(self.pack());
+        let goes = checked.is_some_and(|(checked, pack)| pack.is_all_that_was_asked(checked));
+        if goes {
+            self.update(cx);
+        }
+    }
+
+    fn show_what_goes(&mut self, cx: &mut Context<Self>) {
+        let (Some(app), Some(checked)) = (self.app(), &self.checked) else {
             return;
         };
-        let offered = pack.as_the_node_offers();
+        let stays_behind = checked.unfit.contains_key(&app);
+        let goes = checked.apps.first().filter(|_| stays_behind);
+        if let Some((app, _)) = goes {
+            self.selected = Some(app.clone());
+            self.read_picked(cx);
+        }
+    }
+
+    fn update(&mut self, cx: &mut Context<Self>) {
+        let (Some(pack), Some(checked)) = (self.pack().cloned(), self.checked.clone()) else {
+            return;
+        };
         let (host, reader) = (cx.host(), self.reader.clone());
         let work = async move {
-            let pack = read_pack(&host, &reader, offered).await?;
+            let pack = read_again(&host, &reader, pack).await?;
             if !pack.still_judged(&checked) {
                 return Ok(vec![CHANGED.to_owned()]);
             }
-            let (steps, web) = match pack.next(&checked) {
-                Next::Send { steps, web, .. } => (steps, web),
-                Next::VoteWebApp(archive) => (Vec::new(), Some(archive)),
-                _ => return Ok(Vec::new()),
+            let Next::Send { steps, beside, .. } = pack.next(&checked) else {
+                return Ok(Vec::new());
             };
-            let votes = !pack.voices.is_empty() && !steps.is_empty();
-            let allows = match votes {
+            let votes_to_allow = !pack.voices.is_empty() && !steps.is_empty();
+            let allows = match votes_to_allow {
                 true => allows(&host, &pack, &checked, &steps).await?,
                 false => Vec::new(),
             };
-            Ok(send(&host, &pack, steps, allows, web).await)
+            let votes = beside.into_iter().map(|(_, vote)| vote).collect();
+            Ok(send(&host, &pack, steps, allows, votes).await)
         };
         self.act(Busy::Updating, work, cx);
     }
 
     fn take_back(&mut self, cx: &mut Context<Self>) {
-        let Some((app, pack)) = self.app().zip(self.pack()) else {
+        let Some((app, pack)) = self.app().zip(self.pack().cloned()) else {
             return;
         };
-        let offered = pack.as_the_node_offers();
         let (host, reader) = (cx.host(), self.reader.clone());
         let work = async move {
-            let pack = read_pack(&host, &reader, offered).await?;
+            let pack = read_again(&host, &reader, pack).await?;
             let steps = pack.take_back(&reader, &app);
-            Ok(send(&host, &pack, steps, Vec::new(), None).await)
+            Ok(send(&host, &pack, steps, Vec::new(), Vec::new()).await)
         };
         self.act(Busy::TakingBack, work, cx);
     }
@@ -511,10 +562,9 @@ async fn send(
     pack: &Pack,
     steps: Vec<(Op, Way)>,
     allows: Vec<(String, halo_contract::Op)>,
-    web: Option<abi::BlobId>,
+    votes: Vec<valset_contract::Op>,
 ) -> Vec<String> {
-    let web = web.map(web_app::vote);
-    let several = steps.len() + allows.len() + usize::from(web.is_some()) > 1;
+    let several = steps.len() + allows.len() + votes.len() > 1;
     let go_as_one = pack.bulks && several;
     if go_as_one {
         let step = |target: &str, body: Vec<u8>| BulkStep {
@@ -522,11 +572,13 @@ async fn send(
             body,
             fills: Vec::new(),
         };
-        let web = web.map(|vote| step(valset_contract::PROGRAM, abi::encode(&vote)));
+        let votes = votes
+            .iter()
+            .map(|vote| step(valset_contract::PROGRAM, abi::encode(vote)));
         let whole = step(updates_contract::PROGRAM, abi::encode(&pack.whole(&steps)));
-        let votes = allows.iter().map(|(_, op)| hosting_view::motion(op));
-        let beside = web.into_iter().chain([whole]).collect();
-        let sent = schedule_view::send_as_one(host, &steps, votes.collect(), beside).await;
+        let allowing = allows.iter().map(|(_, op)| hosting_view::motion(op));
+        let beside = votes.chain([whole]).collect();
+        let sent = schedule_view::send_as_one(host, &steps, allowing.collect(), beside).await;
         let Err(undone) = sent else {
             return Vec::new();
         };
@@ -540,7 +592,7 @@ async fn send(
         let refused = hosting_view::vote(host, op).await.err();
         problem.extend(refused.map(|why| pack.why(app, &why)));
     }
-    if let Some(vote) = web {
+    for vote in votes {
         let sent = host.ask::<Submit<valset_contract::Contract>>(vote).await;
         problem.extend(design::failure(&sent));
     }

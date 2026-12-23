@@ -3,7 +3,7 @@
 //! alone or several as one frame (README).
 use programs_contract::{Change, Contract as Programs, Holder};
 use serde::{Deserialize, Serialize};
-use valset_contract::protocol::{Adoption, Start};
+use valset_contract::protocol::{Activation, Adoption, Start};
 use valset_contract::{Contract as Valset, Motion, PageRequest, Waiting};
 use view::methods::catalog::{CatalogAsk, Offered};
 use view::methods::{BulkStep, ChainCatalog, OpBulk, Session, Submit};
@@ -77,7 +77,30 @@ pub async fn offered(host: &Host) -> Result<Vec<Offered>, Error> {
     }
 }
 
-pub fn adds(app: &Offered) -> Option<Change> {
+/// Each role the network has given, with the program that fills it.
+pub async fn roles(host: &Host) -> Result<Vec<(String, String)>, Error> {
+    let roles = host.query(programs_contract::ask::Roles).await?;
+    let filled = roles.iter();
+    Ok(filled
+        .map(|(role, program)| (role.to_owned(), program.clone()))
+        .collect())
+}
+
+/// The roles `app` takes as it lands: those it can fill that no program fills. One another program
+/// fills is that network's own choice, which neither an update nor an add undoes.
+pub fn takes(app: &Offered, roles: &[(String, String)]) -> Vec<String> {
+    let unfilled = |role: &&String| !roles.iter().any(|(name, _)| name == *role);
+    app.roles.iter().filter(unfilled).cloned().collect()
+}
+
+/// Whether an app that needs `need` lacks it. What it needs of an app that fills roles is those roles,
+/// whichever programs fill them.
+pub fn lacks(need: &Offered, runs: bool, roles: &[(String, String)]) -> bool {
+    let filled_by_others = !need.roles.is_empty() && takes(need, roles).is_empty();
+    !runs && !filled_by_others
+}
+
+pub fn adds(app: &Offered, roles: &[(String, String)]) -> Option<Change> {
     let code = code_of(&app.code)?;
     if app.view {
         let view = programs_contract::View {
@@ -91,12 +114,10 @@ pub fn adds(app: &Offered) -> Option<Change> {
         code,
         params: app.params.clone(),
     };
-    Some(match app.roles.is_empty() {
+    let roles = takes(app, roles);
+    Some(match roles.is_empty() {
         true => Change::Set(entry),
-        false => Change::Publish {
-            entry,
-            roles: app.roles.clone(),
-        },
+        false => Change::Publish { entry, roles },
     })
 }
 
@@ -180,7 +201,14 @@ async fn holds(host: &Host, reader: &Reader, holder: &Holder) -> Result<bool, Er
     })
 }
 
-pub async fn bulks(host: &Host, height: u64) -> Result<bool, Error> {
+/// The protocol versions a network recorded: its first, and each its validators took since.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Protocol {
+    pub start: Option<Start>,
+    pub adopted: Vec<Adoption>,
+}
+
+pub async fn protocol(host: &Host) -> Result<Protocol, Error> {
     let start = host.query(valset_contract::ask::ProtocolStart).await?;
     let adopted = host
         .query_all(|after| valset_contract::ask::Upgrades {
@@ -190,18 +218,31 @@ pub async fn bulks(host: &Host, height: u64) -> Result<bool, Error> {
             },
         })
         .await?;
-    let running = in_force(start.as_ref(), &adopted, height);
-    Ok(running >= Some(abi::version::Version::Bulk as u64))
+    Ok(Protocol { start, adopted })
 }
 
-fn in_force(start: Option<&Start>, adopted: &[Adoption], height: u64) -> Option<u64> {
-    let first = start.and_then(Start::first);
-    first
-        .into_iter()
-        .chain(adopted.iter().map(|adoption| adoption.upgrade.next))
-        .filter(|activation| activation.from <= height)
-        .max_by_key(|activation| activation.from)
-        .map(|activation| activation.version)
+impl Protocol {
+    fn begins(&self) -> impl Iterator<Item = Activation> {
+        let first = self.start.as_ref().and_then(Start::first);
+        let adopted = self.adopted.iter().map(|adoption| adoption.upgrade.next);
+        first.into_iter().chain(adopted)
+    }
+
+    /// The newest decision, begun or not.
+    pub fn latest(&self) -> Option<Activation> {
+        self.begins().max_by_key(|activation| activation.from)
+    }
+
+    pub fn in_force(&self, height: u64) -> Option<u64> {
+        self.begins()
+            .filter(|activation| activation.from <= height)
+            .max_by_key(|activation| activation.from)
+            .map(|activation| activation.version)
+    }
+
+    pub fn bulks(&self, height: u64) -> bool {
+        self.in_force(height) >= Some(abi::version::Version::Bulk as u64)
+    }
 }
 
 pub fn vote(op: &programs_contract::Op) -> Motion {

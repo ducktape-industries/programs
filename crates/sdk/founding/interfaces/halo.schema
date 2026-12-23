@@ -969,6 +969,39 @@
       }
     ],
     [
+      "Open<Runs>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Option<BlobId>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "BlobId"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<Grants>",
       {
         "enum": {
@@ -1409,6 +1442,11 @@
               20,
               "Unrunnable",
               "Query__Unrunnable"
+            ],
+            [
+              21,
+              "Running",
+              "Query__Running"
             ]
           ]
         }
@@ -1628,6 +1666,25 @@
               [
                 "after",
                 "Option<String>"
+              ],
+              [
+                "limit",
+                "Option<u32>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Running",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "after",
+                "Option<Vec<u8>>"
               ],
               [
                 "limit",
@@ -1871,6 +1928,11 @@
               19,
               "Unrunnable",
               "Reply__Unrunnable"
+            ],
+            [
+              20,
+              "Running",
+              "Reply__Running"
             ]
           ]
         }
@@ -2077,6 +2139,29 @@
       }
     ],
     [
+      "Reply__Running",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "running",
+                "Vec<Running>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__SlotOf",
       {
         "struct": {
@@ -2179,6 +2264,48 @@
               [
                 "Unlist",
                 "Removed"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Running",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "node",
+                "Vec<u8>"
+              ],
+              [
+                "runs",
+                "Open<Runs>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Runs",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "commit",
+                "Option<BlobId>"
+              ],
+              [
+                "core",
+                "Option<BlobId>"
+              ],
+              [
+                "protocol",
+                "u64"
               ]
             ]
           }
@@ -2341,6 +2468,10 @@
               [
                 "unrunnable/",
                 "(BlobId, String)"
+              ],
+              [
+                "ru/",
+                "Open<Runs>"
               ],
               [
                 "y/",
@@ -2542,6 +2673,19 @@
       {
         "sequence": {
           "elements": "ProgramPlacers",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Running>",
+      {
+        "sequence": {
+          "elements": "Running",
           "length_range": {
             "end": 4294967295,
             "start": 0

@@ -5,10 +5,10 @@ use ::program::{Error, ExecCtx, MessageId, Need, Outcome, Program, QueryCtx};
 use abi::{carrier, kernel};
 
 use crate::rules::{
-    MEMBERS, Spending, account_of, answered, decision, execute, halo_cleared, memberships,
-    query_policy, settings, speaking, speaks, spending, validators, voices, waiting,
+    MEMBERS, RUNS, Spending, account_of, answered, decision, execute, halo_cleared, memberships,
+    query_policy, runs, settings, speaking, speaks, spending, validators, voices, waiting,
 };
-use crate::{Membership, Op, PROGRAM, Query, Reply};
+use crate::{Membership, Op, PROGRAM, Query, Reply, Running};
 
 pub struct Valset;
 
@@ -60,6 +60,7 @@ impl Program for Valset {
             carrier::Act::Valset(carrier::valset::Act::Declare { speaks }) => {
                 execute(ctx, Op::Declare { speaks })
             }
+            carrier::Act::Valset(carrier::valset::Act::Runs(told)) => runs(ctx, told),
             other => Err(::program::carrier_unasked(&other)),
         }
     }
@@ -81,6 +82,7 @@ impl Program for Valset {
             carrier::Read::Valset(Read::QueryPolicy) => Answer::QueryPolicy(query_policy(ctx)?),
             carrier::Read::Valset(Read::HaloCleared) => Answer::HaloCleared(halo_cleared(ctx)?),
             carrier::Read::Valset(Read::Speaking) => Answer::Speaking(speaking(ctx)?),
+            carrier::Read::Valset(Read::Runs { key }) => Answer::Runs(RUNS.get(ctx, &key)?),
             other => return Err(::program::carrier_unasked(&other)),
         };
         Ok(carrier::Answer::Valset(answer))
@@ -147,6 +149,11 @@ impl Program for Valset {
                 let Spending { now, next } = spending(ctx)?;
                 Reply::Limits { now, next }
             }
+            Query::Running { page } => Reply::Running(
+                RUNS.range(ctx, &page)?
+                    .map(|(key, runs)| Running { key, runs }),
+            ),
+            Query::Decisions => Reply::Decisions(crate::schedule::decisions(ctx)?),
             Query::Core { version } => Reply::Core(crate::protocol::CORES.get(ctx, &version)?),
             Query::Web => Reply::Web(crate::web::WEB.get(ctx)?),
         })

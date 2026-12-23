@@ -4,8 +4,8 @@ use view::prelude::*;
 
 use super::On;
 use crate::channel::{self, Channels};
-use crate::old_page;
 use crate::pack::Stands;
+use crate::{core_row, old_page};
 
 pub const NOT_ALLOWED: &str = "Not allowed yet";
 pub const NOT_YOURS_TO_RELEASE: &str = "Updates are applied by the account the release channel tells, or by whoever holds release's name.";
@@ -48,29 +48,42 @@ fn arrival_state(stands: &channel::Stands) -> (&'static str, Tone) {
     }
 }
 
-fn packed(stands: Stands, is_the_old_page: bool) -> &'static str {
-    match (stands, is_the_old_page) {
+fn packed(stands: Stands, app: &str) -> &'static str {
+    match (stands, app) {
+        (Stands::Gathering { .. }, core_row::ID) => "Waiting for votes",
         (Stands::Gathering { .. }, _) => "Vote gathering",
-        (Stands::Lands(_), true) => "Removing",
-        (Stands::Lands(_), false) => "Updating",
-        (_, true) => "Replaced",
-        (_, false) => "Update",
+        (Stands::Lands(_), old_page::ID) => "Removing",
+        (Stands::Lands(_) | Stands::Moving, _) => "Updating",
+        (Stands::Elsewhere, _) => "Not from here",
+        (_, old_page::ID) => "Replaced",
+        _ => "Update",
     }
 }
 
 pub fn state(on: On, app: &str) -> (&'static str, Tone) {
     let (view, shelf) = (on.view, on.shelf);
+    let checked = view.checked.as_ref();
+    let stays_behind = checked.is_some_and(|checked| checked.unfit.contains_key(app));
+    if stays_behind {
+        return ("Not updated", Tone::Danger);
+    }
+    if let Some(stands) = shelf.packed(app) {
+        return (packed(stands, app), Tone::Warning);
+    }
     if let Some(update) = shelf.released(app) {
         return arrival_state(&update.stands);
     }
-    if let Some(stands) = shelf.packed(app) {
-        return (packed(stands, app == old_page::ID), Tone::Warning);
+    if shelf.pack.stands(app) == Stands::Unread {
+        return ("Not checked", Tone::Quiet);
     }
     if !shelf.runs(app) {
         return match shelf.pack.lands_at(app) {
             Some(_) => ("Adding", Tone::Warning),
             None => ("Not added", Tone::Quiet),
         };
+    }
+    if shelf.pack.has_rules_to_begin(app) {
+        return ("New rules waiting", Tone::Quiet);
     }
     match (view.lacks(app).is_some(), view.needs_a_node(app)) {
         (true, _) => (NOT_ALLOWED, Tone::Warning),
@@ -99,7 +112,7 @@ pub fn caption(on: On) -> String {
     let apps = shelf.apps();
     let running = apps.iter().filter(|app| shelf.runs(app)).count();
     let packed = apps.iter().filter(|app| shelf.packed(app).is_some());
-    let packed = packed.count();
+    let packed = packed.filter(|app| shelf.released(app).is_none()).count();
     let waits = apps.iter().filter(|app| !shelf.is_update(app));
     let waits = waits.filter(|app| on.view.lacks(app).is_some()).count();
     let grouped = |count: usize| design::grouped(count as u64);

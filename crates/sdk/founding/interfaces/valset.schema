@@ -352,6 +352,25 @@
       }
     ],
     [
+      "CoreUpdate",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "previous",
+                "u64"
+              ],
+              [
+                "platforms",
+                "Vec<Platform>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Decision",
       {
         "struct": {
@@ -654,6 +673,11 @@
               10,
               "Setting",
               "Motion__Setting"
+            ],
+            [
+              11,
+              "CoreUpdate",
+              "Motion__CoreUpdate"
             ]
           ]
         }
@@ -666,6 +690,18 @@
           "fields": {
             "unnamed_fields": [
               "Core"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Motion__CoreUpdate",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Open<CoreUpdate>"
             ]
           }
         }
@@ -994,7 +1030,33 @@
       }
     ],
     [
+      "Open<CoreUpdate>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Open<Motion>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<Runs>",
       {
         "sequence": {
           "elements": "u8",
@@ -1471,6 +1533,29 @@
       }
     ],
     [
+      "PageResponse<Running>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Running>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Pending",
       {
         "struct": {
@@ -1607,6 +1692,16 @@
               17,
               "Limits",
               "Query__Limits"
+            ],
+            [
+              18,
+              "Running",
+              "Query__Running"
+            ],
+            [
+              19,
+              "Decisions",
+              "Query__Decisions"
             ]
           ]
         }
@@ -1690,6 +1785,14 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Query__Decisions",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -1790,6 +1893,21 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Query__Running",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -1959,6 +2077,16 @@
               16,
               "Limits",
               "Reply__Limits"
+            ],
+            [
+              17,
+              "Running",
+              "Reply__Running"
+            ],
+            [
+              18,
+              "Decisions",
+              "Reply__Decisions"
             ]
           ]
         }
@@ -1983,6 +2111,18 @@
           "fields": {
             "unnamed_fields": [
               "Option<Decision>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Decisions",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "u64"
             ]
           }
         }
@@ -2105,6 +2245,18 @@
           "fields": {
             "unnamed_fields": [
               "QueryPolicy"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Running",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<Running>"
             ]
           }
         }
@@ -2241,6 +2393,48 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Running",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "key",
+                "Vec<u8>"
+              ],
+              [
+                "runs",
+                "Open<Runs>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Runs",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "commit",
+                "Option<BlobId>"
+              ],
+              [
+                "core",
+                "Option<BlobId>"
+              ],
+              [
+                "protocol",
+                "u64"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -2412,6 +2606,14 @@
                 "Core"
               ],
               [
+                "protocol/updated",
+                "bool"
+              ],
+              [
+                "protocol/decisions",
+                "u64"
+              ],
+              [
                 "m/",
                 "Membership"
               ],
@@ -2442,6 +2644,10 @@
               [
                 "speaks/",
                 "Vec<String>"
+              ],
+              [
+                "runs/",
+                "Open<Runs>"
               ],
               [
                 "web",
@@ -2553,6 +2759,19 @@
       {
         "sequence": {
           "elements": "Platform",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Running>",
+      {
+        "sequence": {
+          "elements": "Running",
           "length_range": {
             "end": 4294967295,
             "start": 0

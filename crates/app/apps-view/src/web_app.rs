@@ -1,9 +1,7 @@
 //! The web app among the pack's updates: what the node's pack holds of it, what the network serves,
-//! and the vote that puts the pack's up (README).
-use abi::BlobId;
-use valset_contract::Motion;
+//! and its row (README).
 use valset_contract::web::KIND;
-use view::methods::catalog::{CatalogAsk, Offered, Packed};
+use view::methods::catalog::{CatalogAsk, Offered};
 use view::methods::{ChainPack, Method, refusal};
 use view::prelude::*;
 
@@ -13,10 +11,6 @@ pub const ID: &str = "web";
 
 pub fn is(app: &Offered) -> bool {
     app.id == ID
-}
-
-pub fn vote(archive: BlobId) -> valset_contract::Op {
-    valset_contract::Op::Vote(Motion::Web { archive })
 }
 
 pub async fn offered(host: &Host) -> Result<Option<Offered>, Error> {
@@ -37,21 +31,21 @@ pub async fn offered(host: &Host) -> Result<Option<Offered>, Error> {
         };
         let web = page.packed.into_iter().find(|held| held.kind == KIND);
         match (web, page.next) {
-            (Some(web), _) => return Ok(Some(offer(web))),
+            (Some(web), _) => return Ok(Some(row(web.blob, web.len))),
             (None, Some(next)) => after = Some(next),
             (None, None) => return Ok(None),
         }
     }
 }
 
-fn offer(web: Packed) -> Offered {
+pub fn row(code: String, code_len: u64) -> Offered {
     Offered {
         id: ID.to_owned(),
         title: "Web app".to_owned(),
         summary: "what this network shows in a browser".to_owned(),
         view: true,
-        code: web.blob,
-        code_len: web.len,
+        code,
+        code_len,
         ..Offered::default()
     }
 }

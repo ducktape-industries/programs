@@ -10,8 +10,8 @@ use super::{
     registered,
 };
 use crate::{
-    Capability, Grants, Halo, Hosting, Migrated, Moved, Op, PROGRAM, Placement, PlacementId,
-    ProgramPlacers, Query, Removed, Reply, Terms, Unrunnable,
+    Capability, Grants, Halo, Hosting, Migrated, Moved, Op, Open, PROGRAM, Placement, PlacementId,
+    ProgramPlacers, Query, Removed, Reply, Running, Runs, Terms, Unrunnable,
 };
 
 const DEPLOYER: u8 = 30;
@@ -827,6 +827,53 @@ fn migrate_takes_away_each_placement_kept_in_the_shape_before_slots_then_drops_t
     );
     assert_eq!((ids(20), ids(21)), (vec![0], vec![]));
     assert_eq!(migrate(10), []);
+}
+
+#[test]
+fn each_listed_nodes_halo_says_what_it_runs_and_the_row_leaves_with_the_node() {
+    let chain = placed();
+    hosted(&chain, 20);
+    hosted(&chain, 21);
+    let told = |commit: u8, core| {
+        Open::of(&Runs {
+            commit: Some(abi::BlobId::Sha1([commit; 20])),
+            core,
+            protocol: 3,
+        })
+    };
+    let own = told(2, None);
+    let voted = told(3, Some(abi::BlobId::Sha256([7; 32])));
+    as_node(&chain, 20, halo::Act::Runs(told(1, None))).unwrap();
+    as_node(&chain, 20, halo::Act::Runs(own.clone())).unwrap();
+    as_node(&chain, 21, halo::Act::Runs(voted.clone())).unwrap();
+    assert!(as_node(&chain, 29, halo::Act::Runs(own.clone())).is_err());
+    let garbled = halo::Act::Runs(Open::carried(vec![9]));
+    assert!(as_node(&chain, 20, garbled).is_err());
+    let mut too_long = own.clone().into_bytes();
+    too_long.resize(Runs::BYTES + 1, 1);
+    let too_long = halo::Act::Runs(Open::carried(too_long));
+    assert!(as_node(&chain, 20, too_long).is_err());
+    let page = |after, limit| match chain
+        .query(PROGRAM, &Query::Running { after, limit })
+        .unwrap()
+    {
+        Reply::Running { running, next, .. } => (running, next),
+        other => panic!("Running answers Running, not {other:?}"),
+    };
+    let first = Running {
+        node: key(20),
+        runs: own.clone(),
+    };
+    let second = Running {
+        node: key(21),
+        runs: voted,
+    };
+    assert_eq!(page(None, Some(1)), (vec![first], Some(key(20))));
+    assert_eq!(page(Some(key(20)), None), (vec![second.clone()], None));
+    let asked = halo::Read::Runs { key: key(20) };
+    assert_eq!(read(&chain, asked), halo::Answer::Runs(Some(own)));
+    chain.submit(as_key(20), PROGRAM, &Op::Leave).unwrap();
+    assert_eq!(page(None, None), (vec![second], None));
 }
 
 #[test]

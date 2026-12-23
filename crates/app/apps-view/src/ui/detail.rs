@@ -1,11 +1,13 @@
 //! The picked app's pane: the one act it takes under its name, what the network has yet to allow it,
 //! what it is, its part on a node, and its code behind a closed row.
-use view::design::{Kind, Tone};
+use view::design::Kind;
 use view::prelude::*;
 use view::{Div, FontWeight, Stateful};
 
 use super::words::{counted, state};
-use super::{On, adding, codes, danger, group, heading, problems, released, update, warning};
+use super::{
+    On, adding, codes, computers, danger, group, heading, problems, released, update, warning,
+};
 use crate::pack::{Checked, Stands};
 use crate::{Apps, Busy, old_page};
 
@@ -109,6 +111,7 @@ fn groups(on: On, app: &str, cx: &mut Context<Apps>) -> Vec<Div> {
     groups.extend(update::groups(on, app, cx));
     groups.extend(adding::groups(on, app, cx));
     groups.extend(otherwise_named(on, app));
+    groups.extend(computers::section(on, app));
     if !is_asked_there {
         groups.extend(waits(on, app, cx));
     }
@@ -125,11 +128,7 @@ pub fn pane(on: On, app: &str, cx: &mut Context<Apps>) -> Stateful<Div> {
         theme,
         ..
     } = on;
-    let is_refused = checked(on, app).is_some_and(|checked| !checked.breaks.is_empty());
-    let (word, tone) = match is_refused {
-        true => ("Not updated", Tone::Danger),
-        false => state(on, app),
-    };
+    let (word, tone) = state(on, app);
     let line = design::status_line(
         design::row_title(shelf.title(app).to_owned(), ladder, theme)
             .font_weight(FontWeight::MEDIUM),

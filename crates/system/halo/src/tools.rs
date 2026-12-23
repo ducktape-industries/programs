@@ -333,6 +333,14 @@ impl Described for Queries {
                     limit: Some(20),
                 },
             ),
+            query(
+                "Running",
+                "What each listed node's halo says it runs, in node key order after a key: the commit it was built from (null where the build names none), the voted core it became (null when it runs a binary a person put there, or inside its node), and the highest protocol version it executes, at most limit (100 if omitted), with next to read on. A node whose halo has said nothing is absent.",
+                Query::Running {
+                    after: None,
+                    limit: Some(20),
+                },
+            ),
         ]
     }
 }

@@ -47,12 +47,15 @@ fn figures(on: On, app: &Offered, shown: Option<&Shown>) -> Div {
     let figure = |id: &'static str, label: &'static str, value: SharedString| {
         design::figure(id, label, value, ladder, theme)
     };
-    let missing: Vec<&str> = app
-        .needs
-        .iter()
-        .filter(|need| !shelf.runs(need))
-        .map(|need| shelf.title(need))
-        .collect();
+    let is_missing = |need: &&String| {
+        let runs = shelf.runs(need);
+        let offer = shelf.pack.offer(need);
+        offer.map_or(!runs, |offer| {
+            schedule_view::lacks(offer, runs, &shelf.pack.roles)
+        })
+    };
+    let missing = app.needs.iter().filter(is_missing);
+    let missing: Vec<&str> = missing.map(|need| shelf.title(need)).collect();
     let mut needs = app.needs.iter();
     let is_otherwise_named = needs.any(|need| shelf.pack.runs_otherwise_named(need).is_some());
     let note = match is_otherwise_named {
@@ -107,6 +110,19 @@ fn landing(on: On, app: &Offered, starts: u64, cx: &mut Context<Apps>) -> Div {
         .children(verb)
 }
 
+fn stays_with_another(on: On, shown: &Shown) -> Vec<Div> {
+    let adds = shown.adds.iter();
+    let roles = adds.filter_map(|(id, _)| Some(&on.shelf.pack.offer(id)?.roles));
+    let goes_on = |role: &String| {
+        let mut filled = on.shelf.pack.roles.iter();
+        let (_, program) = filled.find(|(name, _)| name == role)?;
+        let program = on.shelf.title(program);
+        let words = format!("{program} goes on filling the {role} role.");
+        Some(design::quiet(words, on.theme))
+    };
+    roles.flatten().filter_map(goes_on).collect()
+}
+
 fn waits_for_its_name((need, runs): (&str, &Offered)) -> String {
     let (title, here) = (&runs.title, &runs.id);
     format!(
@@ -138,6 +154,7 @@ fn act(on: On, app: &Offered, shown: &Shown, cx: &mut Context<Apps>) -> Div {
             on.view.said(&[Busy::Adding, Busy::TakingBack]),
             on,
         ))
+        .children(stays_with_another(on, shown))
         .child(div().flex().child(verb))
 }
 

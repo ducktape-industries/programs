@@ -75,9 +75,9 @@ that kept no mark, and writes the newest as the `ducktape.since` section
 (`SECTION`, a borsh `u64`), left out where every version runs the code. The
 programs program refuses to schedule the code on a network whose voted version
 is older at the block it lands. Nobody writes the version by hand, unlike what
-`requires` states. `HostOp` and `CryptoOp` tags are marked. `Scheme` and the
-`$carrier` acts are not, since a signer or a node sends them and no code names
-them. A later tag of any other kind (a `HashKind`, a `$reads` act) fails the
+`requires` states. `HostOp` and `CryptoOp` tags are marked. `Scheme`, the
+`$carrier` acts and a halo's `Capability` words are not, since a signer or a node
+sends them and no code names them. A later tag of any other kind (a `HashKind`, a `$reads` act) fails the
 build of `since` until it is marked or ruled one of those.
 
 `schema` is a program's interface as one borsh schema, what founding packs as the

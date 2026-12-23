@@ -39,6 +39,14 @@ What a node speaks is that node's fact: no vote or switch height decides it.
 An invite ends when it is redeemed, when the validator that signed it takes it back
 (`WithdrawInvite { nonce }`), or at the date its issuer signed into it.
 
+A member's node also tells what it runs through `$carrier` (`Runs`): the commit it was built
+from (none where the build names none), the voted core it became (none for a binary a person
+put there) and the highest protocol it executes. valset keeps it as the node wrote it (`Open`), so
+a node built later may say more, and an older valset still hands back all of it. It refuses more
+than `Runs::BYTES`, core's limit beside the shape, so no member decides how much a page reads.
+It writes whenever that differs from the row, and the row leaves with the member. `Running`
+pages through every member's, so whether a voted core reached them all is one read.
+
 ## Protocol decisions
 
 The same validators and managers vote with `Vote` for the execution protocol.
@@ -51,7 +59,7 @@ founding facts against the ledger, not a table of network names.
 
 Once that version is active, `Upgrade` extends the latest (version, first block)
 with a higher version and an exact start after the opening that settles the vote.
-The vote changes neither program code nor a machine's local contract stamp.
+The vote changes no program code.
 Anyone can read `ProtocolStart` and page through `Upgrades` in activation order.
 `ProtocolAt { height }` answers the version in force at one block, as enacted so far.
 The start is immutable; each new adoption occupies its own first-block key.
@@ -64,16 +72,33 @@ does not know would cost it the page: they are kept for readers built before `Wa
 `Motions` for the first six kinds and `Ballots` for the first ten. The kinds they tell
 are a type of their own, `Ballot`, so a kind added to `Motion` is told by `Waiting` alone.
 
+`CoreUpdate` is how a network takes a new core, in one vote. It names each platform's node and halo
+binary, as `Core` does, for whatever version the network runs. Enacting it keeps them as `Core` does, so
+every node and halo becomes that core, and the version stays: a core executes every older one. The newest
+version it executes is what its own nodes say (`Runs`), and it begins by a vote of its own, an `Upgrade`,
+so a network can see its computers run the new core before anything it cannot take back. The version
+then goes on with the core the nodes run, held for it with no vote more, where that core executes it. It
+waits for no app: a version never needs an app's update (core `abi::version`), and an app that needs a
+version waits for it instead. Nodes tell what they run from `Version::Running` on.
+
+A vote for a core is about the network as it stood when it opened, and the core it names may be unable
+to run what the network decided since. So a `CoreUpdate` names the decision it was made on, as an
+`Upgrade` does: `previous` is what `Decisions` answered, the count of every `Upgrade`, `Core` and
+`CoreUpdate` that passed. Once the count moves on, the vote is refused, whoever still sends it, and
+`Waiting` stops listing it. What it holds travels as `Open<CoreUpdate>`, since pages and nodes built at
+other times read it: a field added later is one an earlier reader passes over.
+
 `Core` names, for the latest adopted protocol version only, each platform's node and halo
 binaries: a blob held on this network, by its sha256 id and length. A motion naming another
 version, no platform, a platform twice, or a binary not held at its length is refused before
-anyone votes. Enacting it holds every binary (line `core/<version>/`) and keeps the record at
+anyone votes, and so is any while a `CoreUpdate` is the latest decision, since only another `CoreUpdate`
+replaces it. Enacting it holds every binary (line `core/<version>/`) and keeps the record at
 `protocol/core/<version>`, replacing an earlier one for that version; `Core { version }`
 answers it. Nodes and the app take a version's binaries from this record, never from a file
 outside the chain. A followed network's core release arrives through release
 (`crates/app/release`), which fetches its binaries, and release's ring account asks the
-validators for this vote. `Motions` omits it, as it omits protocol votes; `Waiting` lists every
-kind.
+validators for `CoreUpdate`. `Motions` lists neither, as it lists no protocol vote, and `Ballots`,
+older than `CoreUpdate`, lists `Core` alone; `Waiting` lists every kind.
 
 ## The web app
 

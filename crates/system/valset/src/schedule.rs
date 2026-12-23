@@ -3,12 +3,17 @@ use std::collections::BTreeMap;
 
 use ::program::{Error, ExecCtx, QueryCtx, decoded, invalid, is_name, not_found, wrong_state};
 use abi::version::Version;
+use store::Item;
 use valset_contract::protocol::{
-    Activation, Adoption, CHANGES, CORES, Core, Founding, Import, LATEST, START, Start, Upgrade,
-    after_opening, opening,
+    Activation, Adoption, CHANGES, CORES, Core, Founding, Import, LATEST, Platform, START, Start,
+    Upgrade, after_opening, opening,
 };
 
-use crate::{Genesis, Motion, PROGRAM, rules};
+use crate::{CoreUpdate, Genesis, Motion, Open, PROGRAM, Runs, rules};
+
+/// Set while a `CoreUpdate` is the last decision, so that no `Core` left open replaces its binaries.
+pub(crate) const UPDATED: Item<bool> = Item::new("protocol/updated");
+pub(crate) const DECISIONS: Item<u64> = Item::new("protocol/decisions");
 
 pub(crate) fn found(ctx: &ExecCtx, params: &[u8]) -> Result<(), Error> {
     let founded =
@@ -60,7 +65,18 @@ pub(crate) enum Schedule {
     Recorded {
         latest: Activation,
         epoch_length: u64,
+        decisions: u64,
+        updated: bool,
     },
+}
+
+pub(crate) fn decisions(ctx: &QueryCtx) -> Result<u64, Error> {
+    Ok(DECISIONS.get(ctx)?.unwrap_or_default())
+}
+
+fn decided(ctx: &ExecCtx) -> Result<(), Error> {
+    DECISIONS.put(ctx, &(decisions(ctx)? + 1));
+    Ok(())
 }
 
 impl Schedule {
@@ -76,6 +92,8 @@ impl Schedule {
         Ok(Self::Recorded {
             latest,
             epoch_length: start.founding().epoch_length,
+            decisions: decisions(ctx)?,
+            updated: UPDATED.get(ctx)?.unwrap_or_default(),
         })
     }
 
@@ -95,6 +113,8 @@ impl Schedule {
         match motion {
             Motion::ImportProtocol(proposal) => self.importing(network, height, proposal),
             Motion::Upgrade(change) => self.upgrading(height, change),
+            Motion::Core(core) => self.naming(core.version),
+            Motion::CoreUpdate(update) => self.updating(height, asked(update)?.previous),
             _ => Ok(()),
         }
     }
@@ -130,67 +150,66 @@ impl Schedule {
         Ok(())
     }
 
-    pub(crate) fn binaries(&self, ctx: &QueryCtx, core: &Core) -> Result<(), Error> {
-        let Self::Recorded { latest, .. } = self else {
+    fn naming(&self, version: u64) -> Result<(), Error> {
+        let Self::Recorded {
+            latest, updated, ..
+        } = self
+        else {
             return Err(wrong_state("the ledger has no initial protocol"));
         };
-        if core.version != latest.version {
+        if version != latest.version {
             return Err(invalid(format!(
-                "binaries are adopted for the latest protocol version, {}, not {}",
-                latest.version, core.version
+                "binaries are adopted for the latest protocol version, {}, not {version}",
+                latest.version
             )));
         }
-        if core.platforms.is_empty() {
-            return Err(invalid("a core names at least one platform"));
-        }
-        let mut named: Vec<&str> = Vec::new();
-        for platform in &core.platforms {
-            if !is_name(&platform.name) {
-                return Err(invalid(format!(
-                    "{:?} is no platform name: 1..=64 of [a-z0-9_-]",
-                    platform.name
-                )));
-            }
-            if named.contains(&platform.name.as_str()) {
-                return Err(invalid(format!(
-                    "platform {} is named twice",
-                    platform.name
-                )));
-            }
-            named.push(&platform.name);
-            for binary in [&platform.node, &platform.halo] {
-                let held = ctx
-                    .blob_stat(binary.blob)
-                    .is_some_and(|header| header.len == binary.len);
-                if !held {
-                    return Err(not_found(format!(
-                        "{:?} of {} bytes ({}) is not held here: hold every binary before the vote",
-                        binary.blob, binary.len, platform.name
-                    )));
-                }
-            }
+        if *updated {
+            return Err(wrong_state(
+                "a core update chose what the nodes run: another core update replaces it",
+            ));
         }
         Ok(())
     }
 
-    fn upgrading(&self, height: u64, upgrade: &Upgrade) -> Result<(), Error> {
+    fn updating(&self, height: u64, previous: u64) -> Result<(), Error> {
+        self.settled(height)?;
+        let follows_the_latest =
+            matches!(self, Self::Recorded { decisions, .. } if *decisions == previous);
+        if !follows_the_latest {
+            return Err(wrong_state(
+                "the network decided what its nodes run since this vote opened: read Decisions and vote anew",
+            ));
+        }
+        Ok(())
+    }
+
+    fn settled(&self, height: u64) -> Result<(Activation, u64), Error> {
         let Self::Recorded {
             latest,
             epoch_length,
+            ..
         } = self
         else {
+            return Err(wrong_state("the ledger has no initial protocol"));
+        };
+        if height < latest.from {
+            return Err(wrong_state("the last decision is not active yet"));
+        }
+        Ok((*latest, *epoch_length))
+    }
+
+    fn upgrading(&self, height: u64, upgrade: &Upgrade) -> Result<(), Error> {
+        let Self::Recorded { latest, .. } = self else {
             return Err(wrong_state("the ledger has no initial protocol"));
         };
         if *latest != upgrade.previous {
             return Err(wrong_state("the motion must extend the latest decision"));
         }
-        if height < latest.from {
-            return Err(wrong_state("the last decision is not active yet"));
-        }
+        let (latest, epoch_length) = self.settled(height)?;
         if upgrade.next.version <= latest.version {
             return Err(invalid("the protocol version must advance"));
         }
-        let first = earliest(height, *epoch_length)?;
+        let first = earliest(height, epoch_length)?;
         if upgrade.next.from < first {
             return Err(invalid(format!(
                 "the first possible activation is block {first}"
@@ -198,6 +217,40 @@ impl Schedule {
         }
         Ok(())
     }
+}
+
+pub(crate) fn held(ctx: &QueryCtx, platforms: &[Platform]) -> Result<(), Error> {
+    if platforms.is_empty() {
+        return Err(invalid("a core names at least one platform"));
+    }
+    let mut named: Vec<&str> = Vec::new();
+    for platform in platforms {
+        if !is_name(&platform.name) {
+            return Err(invalid(format!(
+                "{:?} is no platform name: 1..=64 of [a-z0-9_-]",
+                platform.name
+            )));
+        }
+        if named.contains(&platform.name.as_str()) {
+            return Err(invalid(format!(
+                "platform {} is named twice",
+                platform.name
+            )));
+        }
+        named.push(&platform.name);
+        for binary in [&platform.node, &platform.halo] {
+            let held = ctx
+                .blob_stat(binary.blob)
+                .is_some_and(|header| header.len == binary.len);
+            if !held {
+                return Err(not_found(format!(
+                    "{:?} of {} bytes ({}) is not held here: hold every binary before the vote",
+                    binary.blob, binary.len, platform.name
+                )));
+            }
+        }
+    }
+    Ok(())
 }
 
 fn earliest(at: u64, epoch_length: u64) -> Result<u64, Error> {
@@ -215,20 +268,67 @@ pub(crate) fn import(ctx: &ExecCtx, proposal: Box<Import>) {
     );
 }
 
-pub(crate) fn adopt(ctx: &ExecCtx, upgrade: Upgrade) {
+pub(crate) fn adopt(ctx: &ExecCtx, upgrade: Upgrade) -> Result<(), Error> {
+    goes_on(ctx, &upgrade)?;
     let adoption = Adoption {
         at: ctx.env().height,
         upgrade,
     };
     CHANGES.put(ctx, &upgrade.next.from, &adoption);
     LATEST.put(ctx, &upgrade.next.from);
+    UPDATED.remove(ctx);
+    decided(ctx)
+}
+
+pub(crate) fn asked(update: &Open<CoreUpdate>) -> Result<CoreUpdate, Error> {
+    update
+        .read()
+        .ok_or_else(|| invalid("the core update does not read"))
+}
+
+pub(crate) fn update(ctx: &ExecCtx, update: &Open<CoreUpdate>) -> Result<(), Error> {
+    let platforms = asked(update)?.platforms;
+    let (latest, _) = Schedule::read(ctx)?.settled(ctx.env().height)?;
+    let version = latest.version;
+    choose(ctx, Core { version, platforms })?;
+    UPDATED.put(ctx, &true);
+    Ok(())
+}
+
+fn goes_on(ctx: &ExecCtx, upgrade: &Upgrade) -> Result<(), Error> {
+    let (from, version) = (upgrade.previous.version, upgrade.next.version);
+    let Some(core) = CORES.get(ctx, &from)? else {
+        return Ok(());
+    };
+    let executes_it = executes(&core, &rules::validators_run(ctx)?).is_some_and(|it| it >= version);
+    if !executes_it {
+        return Ok(());
+    }
+    hold(ctx, Core { version, ..core })?;
+    ctx.blob_release_lines(core_line(from));
+    Ok(())
+}
+
+fn executes(core: &Core, validators: &[Option<Runs>]) -> Option<u64> {
+    let named = |blob: &abi::BlobId| core.platforms.iter().any(|it| it.node.blob == *blob);
+    validators
+        .iter()
+        .flatten()
+        .filter(|told| told.core.as_ref().is_some_and(named))
+        .map(|told| told.protocol)
+        .min()
 }
 
 fn core_line(version: u64) -> String {
     format!("core/{version:020}/")
 }
 
-pub(crate) fn hold(ctx: &ExecCtx, core: Core) -> Result<(), Error> {
+pub(crate) fn choose(ctx: &ExecCtx, core: Core) -> Result<(), Error> {
+    hold(ctx, core)?;
+    decided(ctx)
+}
+
+fn hold(ctx: &ExecCtx, core: Core) -> Result<(), Error> {
     let line = core_line(core.version);
     ctx.blob_release_lines(line.clone());
     for platform in &core.platforms {

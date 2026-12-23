@@ -75,6 +75,13 @@ pub fn needs(read: Read, whose: &str) -> Result<Option<Vec<String>>, String> {
     Ok(stated.map(|stated| stated.programs))
 }
 
+/// The protocol version this code runs since; none where every version runs it.
+pub fn since(read: Read, whose: &str) -> Result<Option<u64>, String> {
+    let section = read.map_err(|message| format!("{whose} could not be read: {message}"))?;
+    let version = section.map(|section| abi::decode(&section)).transpose();
+    version.map_err(|refusal| refusal.sentence)
+}
+
 pub fn stops(callee: &Callee, needs: Option<&[String]>, lacks_one: bool) -> bool {
     match (callee, needs) {
         (_, None) => true,

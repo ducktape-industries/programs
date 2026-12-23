@@ -74,6 +74,19 @@ pub fn describe(op: &Op) -> describe::Description {
     describe::Description { title, fields }
 }
 
+fn binaries(platforms: &[protocol::Platform]) -> Vec<describe::Field> {
+    use describe::{Value, field};
+    platforms
+        .iter()
+        .flat_map(|platform| {
+            [("node", &platform.node), ("halo", &platform.halo)].map(|(what, binary)| {
+                let digest = binary.blob.digest().to_vec();
+                field(&format!("{} {what}", platform.name), Value::Hash(digest))
+            })
+        })
+        .collect()
+}
+
 fn voted(act: &str, motion: &Motion) -> (String, Vec<describe::Field>) {
     use describe::{Value, field};
     let key = |key: &Vec<u8>| vec![field("key", Value::Key(key.clone()))];
@@ -99,10 +112,7 @@ fn voted(act: &str, motion: &Motion) -> (String, Vec<describe::Field>) {
         ),
         Motion::Core(core) => (
             format!("adopt the binaries of protocol {}", core.version),
-            core.platforms
-                .iter()
-                .map(|platform| field("platform", Value::text(platform.name.clone())))
-                .collect(),
+            binaries(&core.platforms),
         ),
         Motion::Web { archive } => (
             "serve this web app".into(),
@@ -119,6 +129,16 @@ fn voted(act: &str, motion: &Motion) -> (String, Vec<describe::Field>) {
         Motion::Setting(Setting::Limits(None)) => (
             "let runs and blocks spend without a limit".to_owned(),
             Vec::new(),
+        ),
+        Motion::CoreUpdate(update) => (
+            "move every node and halo to a new core".into(),
+            match update.read() {
+                Some(update) => [field("previous decision", Value::count(update.previous))]
+                    .into_iter()
+                    .chain(binaries(&update.platforms))
+                    .collect(),
+                None => vec![field("core", Value::bytes(update.bytes()))],
+            },
         ),
         Motion::Upgrade(change) => (
             format!("adopt protocol {}", change.next.version),

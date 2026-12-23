@@ -1,8 +1,9 @@
 use super::*;
 use crate::protocol::{
     Activation, Adoption, Binary, Core, Founding, History, Import, Platform, Start, Upgrade,
+    after_opening,
 };
-use crate::{Setting, rules};
+use crate::{CoreUpdate, Setting, rules};
 
 fn initial() -> Founding {
     Founding {
@@ -25,7 +26,11 @@ fn import() -> Import {
 }
 
 fn vote_at(store: &MockHost, height: u64, motion: Motion) -> Result<(), Error> {
-    let mut at = env(Origin::Signed(key(1)));
+    votes_at(store, 1, height, motion)
+}
+
+fn votes_at(store: &MockHost, voter: u8, height: u64, motion: Motion) -> Result<(), Error> {
+    let mut at = env(Origin::Signed(key(voter)));
     at.height = height;
     store.attempt(|| Valset::execute(&store.exec(at), Op::Vote(motion)))
 }
@@ -310,13 +315,7 @@ fn the_vote_adopts_held_binaries_for_the_latest_protocol_version_only() {
     assert!(vote_at(&store, 3, Motion::Core(core(2))).is_err());
     vote_at(&store, 3, Motion::ImportProtocol(Box::new(import()))).unwrap();
     assert!(vote_at(&store, 4, Motion::Core(core(2))).is_err());
-    for n in [1, 2] {
-        let blob = abi::Blob {
-            kind: "core".into(),
-            body: vec![n; 3],
-        };
-        store.borrow_mut().blobs.insert(binary(n).blob, blob);
-    }
+    holds(&store, &[1, 2]);
     assert!(vote_at(&store, 4, Motion::Core(core(3))).is_err());
     vote_at(&store, 4, Motion::Core(core(2))).unwrap();
     let adopted = ask(&store, Query::Core { version: 2 });
@@ -346,4 +345,179 @@ fn the_version_in_force_at_a_block_follows_every_enacted_upgrade() {
     let versions = [4, 5, 8, 9, 12, 13, 99].map(|height| at(&store, height).map(|at| at.0));
     let expected = [None, Some(2), Some(2), Some(3), Some(3), Some(5), Some(5)];
     assert_eq!(versions, expected);
+}
+
+fn holds(store: &MockHost, blobs: &[u8]) {
+    for n in blobs {
+        let blob = abi::Blob {
+            kind: "core".into(),
+            body: vec![*n; 3],
+        };
+        store.borrow_mut().blobs.insert(binary(*n).blob, blob);
+    }
+}
+
+fn update(store: &MockHost, n: u8) -> Motion {
+    let Reply::Decisions(previous) = ask(store, Query::Decisions) else {
+        panic!()
+    };
+    let mut platforms = core(2).platforms;
+    platforms[0].node = binary(n);
+    Motion::CoreUpdate(Open::of(&CoreUpdate {
+        previous,
+        platforms,
+    }))
+}
+
+fn begins(store: &MockHost, voters: &[u8], height: u64, version: u64) -> Upgrade {
+    let Reply::ProtocolAt(Some(previous)) = ask(store, Query::ProtocolAt { height }) else {
+        panic!()
+    };
+    let from = after_opening(height, 4).unwrap();
+    let next = Activation { version, from };
+    let upgrade = Upgrade { previous, next };
+    for voter in voters {
+        votes_at(store, *voter, height, Motion::Upgrade(upgrade)).unwrap();
+    }
+    upgrade
+}
+
+fn says(store: &MockHost, member: u8, height: u64, core: u8, protocol: u64) {
+    use abi::carrier::{Act, valset};
+    let mut at = env(Origin::Signed(key(member)));
+    at.height = height;
+    let runs = crate::Runs {
+        commit: None,
+        core: Some(binary(core).blob),
+        protocol,
+    };
+    let act = Act::Valset(valset::Act::Runs(crate::Open::of(&runs)));
+    store
+        .attempt(|| Valset::carrier(&store.exec(at), act))
+        .unwrap();
+}
+
+fn adopted(store: &MockHost, version: u64) -> Option<abi::BlobId> {
+    let Reply::Core(core) = ask(store, Query::Core { version }) else {
+        panic!()
+    };
+    core.map(|core| core.platforms[0].node.blob)
+}
+
+fn upgrades(store: &MockHost) -> Vec<Adoption> {
+    let page = PageRequest::default();
+    let Reply::Upgrades(page) = ask(store, Query::Upgrades { page }) else {
+        panic!()
+    };
+    page.items
+}
+
+fn updated_by_three() -> MockHost {
+    let store = found(&[1, 2, 3], 8).unwrap();
+    holds(&store, &[1, 2, 4]);
+    let start = Motion::ImportProtocol(Box::new(import()));
+    for voter in [1, 2, 3] {
+        votes_at(&store, voter, 3, start.clone()).unwrap();
+    }
+    assert!(
+        vote_at(&store, 4, update(&store, 1)).is_err(),
+        "the first is not active"
+    );
+    for voter in [1, 2, 3] {
+        assert_eq!(adopted(&store, 2), None, "voter {voter} is still to vote");
+        votes_at(&store, voter, 6, update(&store, 1)).unwrap();
+    }
+    assert_eq!(adopted(&store, 2), Some(binary(1).blob));
+    store
+}
+
+#[test]
+fn one_vote_moves_the_core_and_a_second_begins_its_version_with_that_core() {
+    let store = updated_by_three();
+    for member in [1, 2, 3] {
+        says(&store, member, 7, 1, 5);
+    }
+    assert!(upgrades(&store).is_empty(), "nobody voted to begin it");
+    let upgrade = begins(&store, &[1, 2, 3], 10, 5);
+    assert_eq!(upgrades(&store), [Adoption { at: 10, upgrade }]);
+    assert_eq!(adopted(&store, 5), Some(binary(1).blob));
+    assert!(
+        vote_at(&store, 11, update(&store, 4)).is_err(),
+        "5 is not active"
+    );
+}
+
+fn updated_by_four_past(open: impl Fn(&MockHost) -> Motion) -> (MockHost, Motion) {
+    let store = found(&[1, 2, 3, 4], 8).unwrap();
+    holds(&store, &[1, 2, 4]);
+    let start = Motion::ImportProtocol(Box::new(import()));
+    for voter in [1, 2, 3] {
+        votes_at(&store, voter, 3, start.clone()).unwrap();
+    }
+    let open = open(&store);
+    let passes = update(&store, 4);
+    for voter in [1, 2] {
+        votes_at(&store, voter, 6, open.clone()).unwrap();
+        votes_at(&store, voter, 6, passes.clone()).unwrap();
+    }
+    assert!(!waiting(&store, 6, None).items.is_empty());
+    votes_at(&store, 3, 6, passes).unwrap();
+    assert!(waiting(&store, 6, None).items.is_empty());
+    assert_eq!(adopted(&store, 2), Some(binary(4).blob));
+    (store, open)
+}
+
+#[test]
+fn a_core_vote_left_open_never_passes_after_a_later_decision() {
+    let (store, old) = updated_by_four_past(|store| update(store, 1));
+    assert!(votes_at(&store, 3, 6, old.clone()).is_err());
+    for member in [1, 2, 3, 4] {
+        says(&store, member, 7, 4, 5);
+    }
+    let begun = begins(&store, &[1, 2, 3], 7, 5).next;
+    assert_eq!(ask(&store, Query::Decisions), Reply::Decisions(2));
+    assert!(votes_at(&store, 3, begun.from, old).is_err());
+    assert_eq!(adopted(&store, 5), Some(binary(4).blob));
+    votes_at(&store, 3, begun.from, update(&store, 1)).unwrap();
+}
+
+#[test]
+fn binaries_voted_for_a_version_never_undo_the_core_update_that_passed_since() {
+    let (store, old) = updated_by_four_past(|_| Motion::Core(core(2)));
+    assert!(votes_at(&store, 3, 6, old).is_err());
+    assert_eq!(adopted(&store, 2), Some(binary(4).blob));
+}
+
+#[test]
+fn a_version_the_voted_core_does_not_execute_begins_with_no_core() {
+    let store = updated_by_three();
+    says(&store, 1, 7, 4, 5);
+    says(&store, 2, 7, 1, 2);
+    begins(&store, &[1, 2, 3], 8, 5);
+    assert_eq!(adopted(&store, 5), None);
+    assert_eq!(adopted(&store, 2), Some(binary(1).blob));
+}
+
+#[test]
+fn a_core_update_with_a_field_added_since_passes_and_is_told_in_its_own_bytes() {
+    let store = found(&[1, 2, 3], 8).unwrap();
+    holds(&store, &[1, 2]);
+    let start = Motion::ImportProtocol(Box::new(import()));
+    for voter in [1, 2, 3] {
+        votes_at(&store, voter, 3, start.clone()).unwrap();
+    }
+    let Motion::CoreUpdate(known) = update(&store, 1) else {
+        panic!()
+    };
+    let added = abi::encode(&"built from this commit".to_owned());
+    let grown = Motion::CoreUpdate(Open::carried([known.bytes(), &added].concat()));
+    for voter in [1, 2] {
+        votes_at(&store, voter, 6, grown.clone()).unwrap();
+    }
+    let told = waiting(&store, 6, None).items[0].read().unwrap().motion;
+    assert_eq!(told.bytes(), abi::encode(&grown));
+    votes_at(&store, 3, 6, grown).unwrap();
+    assert_eq!(adopted(&store, 2), Some(binary(1).blob));
+    let cut = Motion::CoreUpdate(Open::carried(vec![1]));
+    assert!(votes_at(&store, 1, 7, cut).is_err());
 }

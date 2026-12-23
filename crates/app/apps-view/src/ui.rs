@@ -9,6 +9,7 @@ use crate::shelf::Shelf;
 
 mod adding;
 mod codes;
+mod computers;
 mod detail;
 mod list;
 mod released;
