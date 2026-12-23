@@ -237,3 +237,34 @@ fn a_change_that_left_the_folder_alone_reads_its_targets_files() {
     );
     assert_eq!(folder(&sandbox, untouched, None), [text("ci", "old\n")]);
 }
+
+#[test]
+fn a_change_with_more_commits_than_a_folder_has_reads_merges_with_its_target() {
+    let mut store = MemoryObjects::new(Hash::Sha1);
+    let base = holding(
+        &mut store,
+        &[],
+        1,
+        &[("ours", b"old\n"), ("theirs", b"old\n")],
+    );
+    let target = holding(
+        &mut store,
+        &[base],
+        2,
+        &[("ours", b"old\n"), ("theirs", b"new\n")],
+    );
+    let mut change = base;
+    for step in 0..narrow().tree_walk as i64 {
+        change = holding(
+            &mut store,
+            &[change],
+            3 + step,
+            &[("ours", b"new\n"), ("theirs", b"old\n")],
+        );
+    }
+    let sandbox = pushed(&store, &[base, target, change]);
+    assert_eq!(
+        folder(&sandbox, change, Some(target)),
+        [text("ours", "new\n"), text("theirs", "new\n")]
+    );
+}

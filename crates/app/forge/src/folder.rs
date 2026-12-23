@@ -7,7 +7,7 @@ use abi::open::Open;
 use gitcore::{Mode, Oid};
 use store::Listing;
 
-use crate::reads::{Reading, reading};
+use crate::reads::{Reading, compare_reads, reading};
 use crate::state::load_bounds;
 use crate::{Content, FileRead, FolderFile, PageResponse};
 
@@ -29,7 +29,8 @@ pub(crate) fn folder(
     listing: &Listing,
 ) -> Result<PageResponse<Open<FolderFile>>, Error> {
     let bounds = load_bounds(ctx)?;
-    let reading = reading(ctx, repo, &bounds, bounds.tree_walk)?;
+    let reads = into.map_or(bounds.tree_walk, |_| compare_reads(&bounds));
+    let reading = reading(ctx, repo, &bounds, reads)?;
     let ours = folder_at(&reading, at, path)?;
     let files = match into {
         None => held(&reading, ours)?,

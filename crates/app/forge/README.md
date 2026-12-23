@@ -891,8 +891,10 @@ tip until it meets the old one, within `push_walk`. Whether one commit is an
 ancestor of another (here, in a review's cover and in a squash's base) is walked from
 the later one, breadth first, whatever dates the commits carry; the bound counts that
 side. Beside each commit read there, one of the other's history is read, and the
-answer is no once all that is left to walk lies in both. `tree_walk` bounds object reads in tree/blob/diff queries; log and compare
-have derived read budgets (`2 * log_walk + 1` and `8 * log_walk + tree_walk`).
+answer is no once all that is left to walk lies in both. `tree_walk` bounds
+object reads in tree/blob/diff queries and in a `Folder` at one commit; a log has a derived read
+budget (`3 * log_walk + 2`), and so have a compare and a `Folder` with `into`, which walk two
+histories (`8 * log_walk + tree_walk`).
 `diff_bytes` bounds aggregate object bytes read, including metadata; existing
 `merge_cost` bounds the Myers edit distance searched per file (in a merge, each side's to the
 base, and twice it between the sides): the common head and
