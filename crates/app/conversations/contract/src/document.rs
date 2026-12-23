@@ -70,9 +70,41 @@ pub fn read(blocks: &[Block], names: &Names, mentions: Mentions) -> Vec<markdown
 }
 
 pub fn one_line(blocks: &[Block], names: &Names) -> String {
+    on_one_line(&read(blocks, names, Mentions::NameOnly))
+}
+
+pub struct Lead {
+    pub words: String,
+    pub goes_on: bool,
+}
+
+pub fn lead(blocks: &[Block], names: &Names) -> Lead {
+    let document = read(blocks, names, Mentions::NameOnly);
+    let is_prose = |block: &markdown::Block| {
+        matches!(
+            block,
+            markdown::Block::Heading(..) | markdown::Block::Paragraph(_)
+        )
+    };
+    let first_other = document.iter().position(|block| !is_prose(block));
+    let (prose, rest) = document.split_at(first_other.unwrap_or(document.len()));
+    let words = on_one_line(prose);
+    match words.is_empty() {
+        true => Lead {
+            words: on_one_line(&document),
+            goes_on: false,
+        },
+        false => Lead {
+            words,
+            goes_on: !rest.is_empty(),
+        },
+    }
+}
+
+fn on_one_line(document: &[markdown::Block]) -> String {
     let mut words = Vec::new();
-    for block in read(blocks, names, Mentions::NameOnly) {
-        words_of(&block, &mut words);
+    for block in document {
+        words_of(block, &mut words);
     }
     words
         .join(" ")
@@ -300,6 +332,25 @@ mod tests {
         );
         let unheard = crate::parse_message("<@7> hi");
         assert_eq!(one_line(&unheard, &Names::empty()), "@account-7 hi");
+    }
+
+    #[test]
+    fn a_message_leads_with_its_paragraphs_up_to_a_list_code_or_a_table() {
+        let leads = |source: &str| {
+            let lead = lead(&crate::parse_message(source), &roster());
+            (lead.words, lead.goes_on)
+        };
+        let whole = |words: &str| (words.to_owned(), false);
+        let more = |words: &str| (words.to_owned(), true);
+        assert_eq!(leads("Which day?"), whole("Which day?"));
+        assert_eq!(leads("One.\n\nTwo."), whole("One. Two."));
+        assert_eq!(
+            leads("Two are left.\n- shots\n- notes"),
+            more("Two are left.")
+        );
+        assert_eq!(leads("Run it:\n```\nls\n```\nThen look."), more("Run it:"));
+        assert_eq!(leads("- shots\n- notes"), whole("• shots • notes"));
+        assert_eq!(leads("```\nls\n```"), whole("ls"));
     }
 
     #[test]

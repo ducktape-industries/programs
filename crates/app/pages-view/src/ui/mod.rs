@@ -3,7 +3,7 @@
 //! `here.rs`, `contents.rs`, `history.rs`, `discussion.rs`, `phone.rs`, `tree.rs`).
 use view::design::{self, SidePane, space};
 use view::prelude::*;
-use view::{Anchor, Div, Edges, Stateful};
+use view::{Anchor, Div, Edges, Point, Stateful};
 
 use crate::store::Found;
 use crate::unsent::Saving;
@@ -42,9 +42,14 @@ pub(crate) fn measured<T: PartialEq + Clone + 'static>(
 }
 
 pub(crate) fn popup(slot: Div, anchor: Anchor, frame: impl IntoElement) -> AnyElement {
+    popup_clear_of(slot, anchor, px(0.), frame)
+}
+
+fn popup_clear_of(slot: Div, anchor: Anchor, above: Pixels, frame: impl IntoElement) -> AnyElement {
     slot.child(deferred(
         anchored()
             .anchor(anchor)
+            .offset(Point::new(px(0.), -above))
             .snap_to_window_with_margin(Edges::all(space::SM))
             .child(frame),
     ))

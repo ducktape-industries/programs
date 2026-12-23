@@ -1,22 +1,28 @@
 //! How what others just did is drawn (`fresh`): a light behind an edit's words with its writer's
-//! name on it, a comment's words over its block, folding into the block's comment mark, and the
-//! ring of the page's to-dos beside its title. Each plays once and rests.
+//! name on it, a comment's opening by its block's comment mark, folding into it once read, and
+//! the ring of the page's to-dos beside its title. Each plays once and rests.
+use pages_contract::BlockId;
 use view::design::space;
 use view::motion::{Curve, Leg, Motion, Pose, Timing};
 use view::prelude::*;
-use view::wire::{CanvasCommand, CanvasSegment, CanvasShape};
-use view::{Anchor, Canvas, Div, FontWeight, Stateful, StyleRefinement};
+use view::{
+    Anchor, Div, FontWeight, HighlightStyle, Stateful, StyleRefinement, StyledText, relative,
+};
 
-use crate::fresh::{Done, Edited, Said};
+use crate::fresh::{self, Done, Edited, Said};
 use crate::present::Person;
 use crate::ui::blocks::{name_of, title_type};
 use crate::{Cx, Kit, Pages, words};
 
 const LIGHT: f32 = 0.2;
 const REACH: f32 = -6.;
-const BUBBLE_W: f32 = 280.;
-const FOLDED_W: f32 = 34.;
-const TAIL: f32 = 9.;
+pub(super) const BUBBLE_W: f32 = design::width::SIDE as f32;
+const FOLDED_W: f32 = 44.;
+const BORDERS: f32 = 2.;
+const ROUND: f32 = 10.;
+const ROUND_BY_THE_MARK: f32 = 2.;
+const OVER_THE_MARK: f32 = 14.;
+const RISES_FROM: f32 = 0.8;
 const RING: f32 = 18.;
 const RING_ROOM: f64 = 88.;
 
@@ -25,15 +31,21 @@ const CLEARS: Timing = Timing {
     delay_ms: 650,
     curve: design::a_step_a_shade(LIGHT),
 };
-const FOLDS: Timing = Timing {
-    duration_ms: 320,
-    delay_ms: 2300,
-    curve: Curve {
-        bezier: Some([0.2, 0.0, 0.0, 1.0]),
-        spring_damping: None,
-        steps: None,
-    },
-};
+const NOTICED_MS: usize = 1800;
+const READ_MS_PER_COLUMN: usize = 50;
+
+fn folds_once_read(words: &str) -> Timing {
+    let read = NOTICED_MS + READ_MS_PER_COLUMN * fresh::columns(words);
+    Timing {
+        duration_ms: 320,
+        delay_ms: u32::try_from(read).unwrap_or(u32::MAX),
+        curve: Curve {
+            bezier: Some([0.2, 0.0, 0.0, 1.0]),
+            spring_damping: None,
+            steps: None,
+        },
+    }
+}
 
 const fn springs(damping: f32, duration_ms: u32) -> Timing {
     Timing {
@@ -47,13 +59,13 @@ const fn springs(damping: f32, duration_ms: u32) -> Timing {
     }
 }
 
-fn comes(scale: f32, below: f32, timing: Timing) -> Motion {
+fn comes(scale: f32, from: [f32; 2], timing: Timing) -> Motion {
     Motion {
         enter: Some(Leg {
             pose: Pose {
                 style: Some(StyleRefinement::default().opacity(0.)),
                 scale: Some(scale),
-                translate: Some([0., below]),
+                translate: Some(from),
                 ..Default::default()
             },
             timing,
@@ -121,70 +133,93 @@ pub(super) fn name_tag(
         .top_0()
         .right_0()
         .when(is_named, |tag| tag.invisible())
-        .motion(comes(1., 4., springs(0.62, 420)))
+        .motion(comes(1., [0., 4.], springs(0.62, 420)))
         .child(tag)
 }
 
-fn tail(tone: Hsla) -> Canvas {
-    canvas()
-        .size(px(TAIL))
-        .mr(space::MD)
-        .draw([CanvasCommand::Draw {
-            shape: CanvasShape::Path(vec![
-                CanvasSegment::Move([0., 0.]),
-                CanvasSegment::Line([TAIL, 0.]),
-                CanvasSegment::Line([TAIL, TAIL - 1.]),
-                CanvasSegment::Close,
-            ]),
-            fill: Some(tone),
-            even_odd: false,
-            stroke: None,
-        }])
-}
-
-pub(super) fn bubble(view: &Pages, said: &Said, cx: Cx, k: &Kit) -> Option<AnyElement> {
+pub(super) fn bubble(
+    view: &Pages,
+    block: BlockId,
+    said: &Said,
+    opens_right: bool,
+    cx: Cx,
+    k: &Kit,
+) -> Option<AnyElement> {
     let theme = k.theme;
-    let (author, said_words) = said.words.as_ref()?;
-    let wearer = view.faces.by(author, cx);
-    let whole = StyleRefinement::default().max_w(px(BUBBLE_W));
-    let pill = div()
-        .id("pill")
-        .max_w(px(FOLDED_W))
-        .overflow_hidden()
+    let (author, opening) = said.opening.as_ref()?;
+    let name = view.roster.member(author);
+    let strong = HighlightStyle {
+        font_weight: Some(FontWeight::SEMIBOLD),
+        ..Default::default()
+    };
+    let name_first = StyledText::new(format!("{name}  {opening}"));
+    let words = name_first.with_highlights([(0..name.len(), strong)]);
+    let role = k.ladder.secondary;
+    let face_size = match k.ladder.touch {
+        true => k.ladder.avatar_inline,
+        false => k.ladder.avatar,
+    };
+    let face = design::face(view.faces.by(author, cx), face_size, &theme);
+    let on_the_first_line = div()
+        .flex_none()
+        .h(role.line_h())
         .flex()
         .items_center()
-        .gap(space::SM)
-        .p(space::XS)
-        .pr(space::MD)
-        .rounded_full()
-        .bg(theme.foreground)
-        .text_type(k.ladder.secondary)
-        .text_color(theme.background)
-        .motion(design::clears_from(whole, FOLDS))
-        .child(design::face(wearer, k.ladder.avatar, &theme))
-        .child(div().min_w_0().truncate().child(said_words.clone()));
-    let folding = div()
-        .id("folds")
+        .child(face);
+    let laid_out_whole_while_it_folds = div()
+        .flex_none()
+        .max_w(px(BUBBLE_W - BORDERS))
         .flex()
-        .flex_col()
-        .items_end()
+        .items_start()
+        .gap(space::SM)
+        .px(space::MD)
+        .py(space::SM)
+        .child(on_the_first_line)
+        .child(div().min_w_0().child(words));
+    let opens = cx.listener(move |view: &mut Pages, _: &ClickEvent, _, cx| {
+        view.show_comments(block);
+        cx.notify();
+    });
+    let stands = seen().flex().max_w(px(BUBBLE_W));
+    let card = div()
+        .id(ElementId::Name(
+            format!("pages-said-{}-opens", said.seq).into(),
+        ))
+        .max_w(px(FOLDED_W))
+        .overflow_hidden()
+        .rounded(px(ROUND))
+        .map(|card| match opens_right {
+            true => card.rounded_bl(px(ROUND_BY_THE_MARK)),
+            false => card.rounded_br(px(ROUND_BY_THE_MARK)),
+        })
+        .bg(theme.background)
+        .border_1()
+        .border_color(theme.border)
+        .shadow_md()
+        .text_type(role)
+        .text_color(theme.foreground)
+        .occlude()
+        .cursor_pointer()
+        .role(Role::Button)
+        .focusable()
+        .aria_label(words::COMMENTS)
+        .on_click(opens)
         .opacity(0.)
-        .motion(design::clears_from(seen(), FOLDS))
-        .child(pill)
-        .child(tail(theme.foreground));
+        .hidden()
+        .motion(design::clears_from(stands, folds_once_read(opening)))
+        .child(laid_out_whole_while_it_folds);
+    let toward_the_mark = BUBBLE_W * (1. - RISES_FROM) / 2.;
+    let (slot, anchor, across) = match opens_right {
+        true => (div().left_0(), Anchor::BottomLeft, -toward_the_mark),
+        false => (div().right_0(), Anchor::BottomRight, toward_the_mark),
+    };
     let rises = div()
         .id(ElementId::Name(format!("pages-said-{}", said.seq).into()))
-        .motion(comes(0.4, 8., springs(0.5, 460)))
-        .child(folding);
-    let slot = div().absolute().top_0().right_0();
-    Some(super::popup(slot, Anchor::BottomRight, rises))
-}
-
-pub(super) fn after_the_bubble(mark: Stateful<Div>) -> Stateful<Div> {
-    mark.motion(design::clears_from(
-        StyleRefinement::default().opacity(0.),
-        FOLDS,
-    ))
+        .motion(comes(RISES_FROM, [across, 8.], springs(0.5, 460)))
+        .child(card);
+    let mark_middle = slot.absolute().top(relative(0.5));
+    let clear = px(OVER_THE_MARK);
+    Some(super::popup_clear_of(mark_middle, anchor, clear, rises))
 }
 
 pub(super) fn done_after_the_titles_last_word(

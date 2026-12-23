@@ -60,6 +60,7 @@ impl Marks {
 }
 
 pub(crate) const LANE_ROOM: f32 = 72.;
+const COMMENTER_STEP: f32 = 12.;
 const GUTTER: f32 = 12.;
 const BAND: &str = "pages-row-band";
 const EMBED_MAX_H: f32 = 440.;
@@ -81,6 +82,12 @@ fn page_w(view: &Pages, cx: &App) -> f32 {
 
 pub(crate) fn lane_fits(view: &Pages, cx: &App) -> bool {
     let least = column_w(view) + 2. * LANE_ROOM;
+    super::measured(view, cx, move |pane| pane >= least)
+}
+
+fn margin_holds_a_bubble(view: &Pages, commenters: usize, cx: &App) -> bool {
+    let faces = COMMENTER_STEP * commenters as f32;
+    let least = column_w(view) + 2. * (LANE_ROOM + faces + fresh::BUBBLE_W);
     super::measured(view, cx, move |pane| pane >= least)
 }
 
@@ -370,10 +377,7 @@ fn block(view: &Pages, row: &Row, depth: usize, marks: &Marks, cx: Cx, k: &Kit) 
             view.moved(id, event.pressed_button.is_some(), window, cx)
         },
     );
-    let (edited, said) = match marks.still {
-        true => (None, None),
-        false => (view.fresh.edited(row, 0), view.fresh.said(id)),
-    };
+    let edited = view.fresh.edited(row, 0).filter(|_| !marks.still);
     let mut line = div()
         .id(ElementId::Name(format!("pages-row-{id}").into()))
         .relative()
@@ -421,7 +425,7 @@ fn block(view: &Pages, row: &Row, depth: usize, marks: &Marks, cx: Cx, k: &Kit) 
         let drawn = section.and_then(|section| section_marks(view, id, section, cx, k));
         line = line
             .children(drawn)
-            .children(comments(view, id, count, cx, k));
+            .children(comments(view, id, marks, cx, k));
     }
     if view.history.changed.contains_key(&id) {
         line = line.child(
@@ -442,8 +446,7 @@ fn block(view: &Pages, row: &Row, depth: usize, marks: &Marks, cx: Cx, k: &Kit) 
     let first = first_line(&row.block.kind, &k.ladder);
     line = line
         .children(here::beside(view, (id, 0), people, first, cx, k))
-        .children(edited.map(|edited| fresh::name_tag(view, edited, people, cx, k)))
-        .children(said.and_then(|said| fresh::bubble(view, said, cx, k)));
+        .children(edited.map(|edited| fresh::name_tag(view, edited, people, cx, k)));
     let focused = view.focus.row() == Some(id);
     let has_words = !row.field.selection().is_empty();
     if focused & has_words & !k.ladder.touch & view.menu.is_none() {
@@ -560,7 +563,7 @@ struct RowSeen {
     embed: Option<(bool, Option<String>)>,
     fence: u64,
     edited: Option<Edited>,
-    said: Option<Said>,
+    said: Option<(Said, bool)>,
     done: Option<Done>,
 }
 
@@ -599,7 +602,8 @@ fn seen(view: &Pages, row: &Row, marks: &Marks, ladder: &design::Ladder, cx: Cx)
     named.extend(live);
     let edited = view.fresh.edited(row, 0);
     let said = view.fresh.said(id).cloned();
-    let speaks = said.iter().flat_map(|said| &said.words);
+    let said = said.map(|said| (said, bubble_opens_right(view, id, marks, cx)));
+    let speaks = said.iter().flat_map(|(said, _)| &said.opening);
     named.extend(edited.map(|edited| edited.by));
     named.extend(speaks.filter_map(|(author, _)| author.account()));
     named.extend(here.iter().map(|person| person.account));
@@ -850,7 +854,7 @@ fn lane(view: &Pages, id: u64, marks: &Marks, cx: Cx, k: &Kit) -> Option<Statefu
             .aria_label(words::editing(&name))
             .child(design::face(view.faces.of(by, cx), k.ladder.avatar, &theme))
     });
-    let bubble = comments(view, id, count, cx, k);
+    let comments = comments(view, id, marks, cx, k);
     Some(
         div()
             .id(ElementId::Name(format!("pages-row-{id}-lane").into()))
@@ -863,7 +867,7 @@ fn lane(view: &Pages, id: u64, marks: &Marks, cx: Cx, k: &Kit) -> Option<Statefu
             .gap(space::XS)
             .children(byline.into_iter().flatten())
             .children(live)
-            .children(bubble)
+            .children(comments)
             .children(section),
     )
 }
@@ -910,7 +914,13 @@ fn shown_when_pointed_at(control: Stateful<Div>) -> Stateful<Div> {
         .focus(|look| look.opacity(1.))
 }
 
-fn comments(view: &Pages, id: u64, count: usize, cx: Cx, k: &Kit) -> Option<Stateful<Div>> {
+fn bubble_opens_right(view: &Pages, id: u64, marks: &Marks, cx: &App) -> bool {
+    let commenters = marks.bylines.get(&id).map_or(0, |by| by.commenters.len());
+    margin_holds_a_bubble(view, commenters, cx)
+}
+
+fn comments(view: &Pages, id: u64, marks: &Marks, cx: Cx, k: &Kit) -> Option<AnyElement> {
+    let count = marks.comments.get(&id).copied().unwrap_or_default();
     let open =
         cx.listener(move |view: &mut Pages, _: &ClickEvent, _, cx| view.open_comments(id, cx));
     let control = move |key: String, label: &'static str| {
@@ -931,17 +941,21 @@ fn comments(view: &Pages, id: u64, count: usize, cx: Cx, k: &Kit) -> Option<Stat
         0 if offers_comment(view, id, k) => Some(
             control(format!("pages-row-{id}-comment"), words::COMMENT)
                 .when(!k.ladder.touch, shown_when_pointed_at)
-                .child(design::icon("message-square-plus", k.ladder.icon_row)),
+                .child(design::icon("message-square-plus", k.ladder.icon_row))
+                .into_any_element(),
         ),
         0 => None,
         count => {
-            let was_none = view.fresh.said(id).is_some_and(|said| said.first);
-            Some(
-                control(format!("pages-row-{id}-comments"), words::COMMENTS)
-                    .when(was_none, fresh::after_the_bubble)
-                    .child(design::icon("message-square", k.ladder.icon_row))
-                    .child(words::count(count)),
-            )
+            let mark = control(format!("pages-row-{id}-comments"), words::COMMENTS)
+                .child(design::icon("message-square", k.ladder.icon_row))
+                .child(words::count(count));
+            let said = view.fresh.said(id).filter(|_| !marks.still);
+            let bubble = said.and_then(|said| {
+                let opens_right = bubble_opens_right(view, id, marks, cx);
+                fresh::bubble(view, id, said, opens_right, cx, k)
+            });
+            let mark_and_bubble = div().relative().flex_none().child(mark).children(bubble);
+            Some(mark_and_bubble.into_any_element())
         }
     }
 }

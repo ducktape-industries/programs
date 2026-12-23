@@ -52,10 +52,14 @@ fn answered<T>(items: Vec<T>) -> conversations::PageResponse<T> {
 }
 
 fn comment(seq: u64, by: u64) -> MsgRow {
+    comment_of(seq, by, "Which day?")
+}
+
+fn comment_of(seq: u64, by: u64, words: &str) -> MsgRow {
     MsgRow {
         seq,
-        blocks: vec![conversations::Block::paragraph("Which day?")],
-        text: "Which day?".into(),
+        blocks: conversations::parse_message(words),
+        text: words.into(),
         ..MsgRow::by(Principal::Account(by))
     }
 }
@@ -168,7 +172,11 @@ impl Open {
     }
 
     fn commented(&mut self, on: BlockId, seq: u64, by: u64) {
-        self.comments.borrow_mut().push((on, comment(seq, by)));
+        self.says(on, comment(seq, by));
+    }
+
+    fn says(&mut self, on: BlockId, comment: MsgRow) {
+        self.comments.borrow_mut().push((on, comment));
         let node = self.cx.host().stand::<conversations::Conversations>();
         node.moved();
         self.cx.run_until_parked();
@@ -176,6 +184,15 @@ impl Open {
 
     fn shows(&self, key: &str) -> bool {
         self.cx.find(key).is_some()
+    }
+
+    fn stands_ms(&self, seq: u64) -> u32 {
+        let card = self.cx.interactivity(&format!("pages-said-{seq}-opens"));
+        let folds = card
+            .motion
+            .as_ref()
+            .and_then(|motion| motion.enter.as_ref());
+        folds.expect("it folds").timing.delay_ms
     }
 
     fn see(&mut self, lines: std::ops::Range<usize>) {
@@ -236,26 +253,104 @@ fn anothers_edit_in_view_lights_under_its_writers_name_once() {
 }
 
 #[test]
-fn a_comment_rises_over_its_block_and_leaves_its_mark() {
+fn a_comment_rises_by_its_mark_with_who_said_it_and_folds_away() {
     let mut open = open();
     open.commented(DONE, 1, ADA);
-    assert!(open.shows("pages-said-1") && open.cx.has_text("Which day?"));
+    assert!(open.shows("pages-said-1") && open.cx.has_text("ada  Which day?"));
     let comes = open.cx.interactivity("pages-said-1").motion.as_ref();
     assert!(comes.is_some_and(|comes| comes.enter.is_some() && comes.repeat.is_none()));
-    let waits = |open: &Open| {
-        let mark = open.cx.interactivity("pages-row-5-comments");
-        mark.motion.is_some()
-    };
-    assert!(waits(&open), "the first one's mark comes as the words fold");
+    let folded = open.cx.style("pages-said-1-opens").display;
+    assert_eq!(
+        folded,
+        div().hidden().style().display,
+        "nothing unseen takes a press"
+    );
+    let mark = open.cx.interactivity("pages-row-5-comments");
+    assert!(
+        mark.motion.is_none(),
+        "its mark stands from the start, for it to point at"
+    );
     open.commented(DONE, 2, ADA);
     assert!(open.shows("pages-said-2") && !open.shows("pages-said-1"));
-    assert!(!waits(&open), "a mark that stood stays");
     open.commented(TO_DO, 3, ME);
     assert!(
         !open.shows("pages-said-3"),
         "my own comment is no news to me"
     );
     assert!(open.shows("pages-row-6-comments"));
+}
+
+#[test]
+fn pressing_what_was_just_said_opens_the_comments_to_be_read() {
+    for width in [1800., 1000., 700.] {
+        let mut open = open();
+        open.cx.simulate_resize(width, 1000.);
+        open.commented(DONE, 1, ADA);
+        open.cx.simulate_click("pages-said-1-opens");
+        open.cx.run_until_parked();
+        assert!(!open.shows("pages-said-1"), "at {width}");
+        let (on, to_write) = open.cx.update(&open.pages, |view, _, _| {
+            (view.talk.open, view.talk.opened_to_write)
+        });
+        assert_eq!((on, to_write), (Some(DONE), false), "at {width}");
+    }
+}
+
+#[test]
+fn a_long_answer_shows_its_first_words_whole_for_as_long_as_they_take_to_read() {
+    let mut open = open();
+    let answer = "Thursday at ten works, and two things are left before it. The four pictures \
+                  have to be taken again on the new screen while the notes still name the old menu.";
+    open.says(DONE, comment(1, ADA));
+    open.says(TO_DO, comment_of(2, ADA, answer));
+    let texts = open.cx.texts();
+    let shown = texts
+        .iter()
+        .find_map(|text| text.strip_prefix("ada  Thursday"));
+    let shown = shown.expect("the answer").strip_suffix('…');
+    let left = shown.and_then(|shown| answer.strip_prefix("Thursday")?.strip_prefix(shown));
+    assert!(left.is_some_and(|left| left.starts_with(' ')), "{texts:?}");
+    let (short, long) = (open.stands_ms(1), open.stands_ms(2));
+    assert!(short < 2500 && long > 2 * short, "{short} and {long}");
+}
+
+#[test]
+fn it_stands_in_the_margin_where_the_margin_holds_it_and_over_the_words_where_not() {
+    let mut open = open();
+    open.commented(DONE, 1, ADA);
+    let by_the_mark = |open: &Open| {
+        let corners = &open.cx.style("pages-said-1-opens").corner_radii;
+        let tight = Some(px(2.).into());
+        (corners.bottom_left == tight, corners.bottom_right == tight)
+    };
+    assert_eq!(by_the_mark(&open), (true, false), "to the right of it");
+    open.cx.simulate_resize(1400., 1000.);
+    open.cx.run_until_parked();
+    assert_eq!(by_the_mark(&open), (false, true), "to the left of it");
+}
+
+#[test]
+fn an_opening_is_prose_without_the_readers_own_name_cut_between_words() {
+    let names = Names::from_roster([(ME, "me"), (ADA, "ada")].map(|(number, name)| {
+        conversations::Profile {
+            number,
+            name: name.into(),
+            kind: conversations::Kind::User,
+        }
+    }));
+    let opens = |words: &str| opening(&conversations::parse_message(words), &names, Some(ME));
+    assert_eq!(opens("<@15> Thursday works."), "Thursday works.");
+    assert_eq!(opens("<@15>, Thursday works."), "Thursday works.");
+    assert_eq!(opens("<@21> Thursday works."), "@ada Thursday works.");
+    assert_eq!(opens("<@15>"), "@me");
+    assert_eq!(opens("Two are left.\n- shots\n- notes"), "Two are left…");
+    assert_eq!(opens("- shots\n- notes"), "• shots • notes");
+    let unspaced = "\u{5b57}".repeat(70);
+    assert_eq!(opens(&unspaced), format!("{}…", "\u{5b57}".repeat(60)));
+    let after_a_word = format!("ok {unspaced}");
+    assert!(columns(&opens(&after_a_word)) > 100, "not \"ok…\"");
+    let whole_words = "words ".repeat(20);
+    assert_eq!(opens(&whole_words), whole_words.trim());
 }
 
 #[test]

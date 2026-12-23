@@ -3,7 +3,8 @@
 //! title's ring. What is no longer drawn is forgotten, so coming back to it shows nothing again.
 use std::collections::BTreeMap;
 
-use conversations_contract::{MsgRow, PageRequest, Principal};
+use conversations_contract::view::Names;
+use conversations_contract::{Block, Mark, MsgRow, PageRequest, Principal, document};
 use pages_contract::{BlockId, Change, Event, PageId, TITLE};
 use view::prelude::*;
 
@@ -12,18 +13,20 @@ use crate::doc::{Row, Todos};
 use crate::page_lines::{self, Line};
 use crate::{Pages, Side};
 
+const OPENING_COLUMNS: usize = 120;
+const LONGEST_WORD_COLUMNS: usize = 30;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Edited {
     pub(crate) by: u64,
     pub(crate) seq: u64,
 }
 
-/// A comment just made: whether it is its block's first, and who said what once read.
+/// A comment just made: who said it and how it opens, once read.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Said {
     pub(crate) seq: u64,
-    pub(crate) first: bool,
-    pub(crate) words: Option<(Principal, String)>,
+    pub(crate) opening: Option<(Principal, String)>,
 }
 
 /// The page's to-dos now, and as they were before the last one turned.
@@ -62,6 +65,66 @@ fn rewrites(change: &Change) -> Option<BlockId> {
 fn draws(row: &Row, block: BlockId) -> bool {
     let is_open = matches!(row.block.kind, Kind::Toggle { open: true });
     (row.id == block) | (is_open && row.children.iter().any(|child| draws(child, block)))
+}
+
+pub(crate) fn columns(words: &str) -> usize {
+    words.chars().map(column_of).sum()
+}
+
+fn column_of(letter: char) -> usize {
+    match letter.is_ascii() {
+        true => 1,
+        false => 2,
+    }
+}
+
+fn cut_between_words(words: &str, most: usize) -> &str {
+    let mut taken = 0;
+    let end = words.char_indices().find(|(_, letter)| {
+        taken += column_of(*letter);
+        taken > most
+    });
+    let Some((end, _)) = end else {
+        return words;
+    };
+    if words[end..].starts_with(' ') {
+        return &words[..end];
+    }
+    let kept = &words[..end];
+    let broken_word = kept.rfind(' ').map(|space| kept.split_at(space));
+    match broken_word {
+        Some((whole, broken)) if columns(broken) <= LONGEST_WORD_COLUMNS => whole,
+        _ => kept,
+    }
+}
+
+fn without_the_readers_own_name(blocks: &[Block], reader: Option<u64>) -> Vec<Block> {
+    let mut blocks = blocks.to_vec();
+    if let Some(Block::Paragraph(spans)) = blocks.first_mut() {
+        let calls_the_reader = |mark: &Mark| match mark {
+            Mark::Mention(principal) => reader.is_some() && principal.account() == reader,
+            _ => false,
+        };
+        let opens_with_it = (spans.first()).is_some_and(|s| s.marks.iter().any(calls_the_reader));
+        if opens_with_it {
+            spans.remove(0);
+        }
+    }
+    blocks
+}
+
+fn opening(blocks: &[Block], names: &Names, reader: Option<u64>) -> String {
+    let lead = document::lead(&without_the_readers_own_name(blocks, reader), names);
+    let lead = match lead.words.is_empty() {
+        true => document::lead(blocks, names),
+        false => lead,
+    };
+    let words = lead.words.trim_start_matches([',', ':', ' ']);
+    let kept = cut_between_words(words, OPENING_COLUMNS);
+    match lead.goes_on || kept.len() < words.len() {
+        true => format!("{}…", kept.trim_end_matches(['.', ',', ':', ';', '•', ' '])),
+        false => kept.to_owned(),
+    }
 }
 
 async fn message(host: Host, page: PageId, seq: u64) -> Result<Option<MsgRow>, Error> {
@@ -172,11 +235,7 @@ impl Pages {
             if !is_told {
                 continue;
             }
-            let said = Said {
-                seq,
-                first: !self.talk.commenters.contains_key(&block),
-                words: None,
-            };
+            let said = Said { seq, opening: None };
             self.fresh.said.insert(block, said);
             cx.land(message(cx.host(), page, seq), move |view, read, cx| {
                 view.comment_read(block, seq, read, cx)
@@ -199,22 +258,19 @@ impl Pages {
                 None
             }
         };
-        let words = row
+        let told = row
             .filter(|row| !row.deleted && (row.author.account() != self.me))
             .map(|row| {
-                let line = conversations_contract::document::one_line(&row.blocks, &self.roster);
-                (row.author, line)
+                let opening = opening(&row.blocks, &self.roster, self.me);
+                (row.author, opening)
             });
         if self.fresh.said(block).is_none_or(|told| told.seq != seq) {
             return;
         }
-        match words {
+        match told {
             None => self.forget_comment(block),
-            words => {
-                self.fresh
-                    .said
-                    .entry(block)
-                    .and_modify(|told| told.words = words);
+            told => {
+                (self.fresh.said.entry(block)).and_modify(|said| said.opening = told);
             }
         }
         cx.notify();

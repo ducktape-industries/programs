@@ -372,15 +372,19 @@ comment box through the block's comments link, which names no message.
 
 A comment box the reader opens at its block (the lane's control, the toolbar or the shortcut)
 asks its conversation for the keyboard (`conversations_contract::frame::Given { compose }`), so the
-reader writes at once. One a link opens, a notification's included, is opened to be read and
-asks for nothing.
+reader writes at once. One opened by a link, a notification's included, or by a comment that just
+rose is opened to be read and asks for nothing.
 
 ## What just happened to a page
 
 What others do to an open page shows once where it happens and rests (`crates/app/pages-view/src/fresh.rs`,
 `ui/fresh.rs`). Another account's edit, heard on the page's feed, lights its line under the editor's
-name and clears; a to-do it ticks is struck and slides instead (below, "What a tick does"). A comment newer than those the page opened on rises over its block, its words on
-one line (conversations' `Quotes`), and folds into the block's comment mark. A ring beside the
+name and clears; a to-do it ticks is struck and slides instead (below, "What a tick does"). A comment
+newer than those the page opened on (conversations' `Quotes`) rises by its block's comment mark: the
+face and name of who said it and how it opens, which is its paragraphs up to the first list, code or
+table, cut between words, without the reader's own name where it begins by calling them. It stands
+over the lines above the mark, or in the margin where the margin holds it, for as long as its words
+take to read, and folds into the mark; a press opens the comments to be read. A ring beside the
 title shows how many of the page's to-dos are done and sweeps on as one is turned, the reader's own
 too; a page with no to-do has none. Only a line in view is told, and one that leaves view is
 forgotten, so scrolling back plays nothing again. The reader's own edits and comments are not told,
