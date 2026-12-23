@@ -11,8 +11,8 @@ use ::program::requires::{Halo, Requires};
 use ::program::schema::{Table, joined};
 use ::program::tools::Tools;
 use ::program::{
-    Awaiting, Ctx, Error, ExecCtx, Program, ProgramId, QueryCtx, not_found, unauthorized,
-    unexpected_reply, wrong_state,
+    Awaiting, Ctx, Error, ExecCtx, MessageId, Outcome, Program, ProgramId, QueryCtx, not_found,
+    unauthorized, unexpected_reply, wrong_state,
 };
 use abi::role::halo::{Capability, MAX_PAGE, Placement};
 pub use contract::*;
@@ -72,6 +72,10 @@ impl Program for Workspace {
 
     fn tools() -> Tools {
         Tools::of::<Op, Query>()
+    }
+
+    fn reply(_: &ExecCtx, _: &MessageId, _: &Outcome) -> Result<(), Error> {
+        Ok(())
     }
 
     fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {

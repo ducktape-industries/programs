@@ -556,6 +556,35 @@ pub(super) fn codes(chain: &MockChain) -> Vec<String> {
 }
 
 #[test]
+fn a_streamed_call_harness_takes_no_word_of_goes_on_and_ends() {
+    let World { chain, .. } = world();
+    let scout = agent(&chain, "scout");
+    through_harness(&chain, scout, streamed(read(), 1));
+    claimed(&chain, &NODE_B, 1).unwrap();
+    chain.at(2, 0);
+    let from_its_node = |op: &Op| chain.submit(Origin::Signed(NODE_B.to_vec()), PROGRAM, op);
+    let said = Event {
+        id: 1,
+        seq: 0,
+        data: b"said".to_vec(),
+    };
+    from_its_node(&Op::Events(vec![said])).unwrap();
+    let end = Op::End {
+        id: 1,
+        events: 1,
+        end: End::Complete(Vec::new()),
+    };
+    from_its_node(&end).unwrap();
+    assert!(pending(&chain, &NODE_B).is_empty());
+    let [ended]: [_; 1] = chain
+        .query::<_, Answers>(HARNESS, &())
+        .unwrap()
+        .try_into()
+        .unwrap();
+    ended.unwrap();
+}
+
+#[test]
 fn a_call_that_names_no_wait_is_open_a_thousand_blocks_on_unclaimed_and_a_thousand_more_claimed() {
     let World { chain, .. } = world();
     let scout = agent(&chain, "scout");

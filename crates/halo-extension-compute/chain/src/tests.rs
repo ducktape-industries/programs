@@ -25,12 +25,14 @@ enum Fake {
     RunAs(AccountNumber, Op),
     Heard(Event),
     Run(Op),
+    HearNoMore,
 }
 
 type Answers = Vec<Result<Vec<u8>, Error>>;
 
 const ANSWERS: Item<Answers> = Item::new("answers");
 const HEARD: Item<Vec<Event>> = Item::new("heard");
+const HEARS_NO_MORE: Item<bool> = Item::new("hears-no-more");
 
 struct Caller;
 
@@ -60,6 +62,10 @@ impl Awaiting for Caller {
                 let mut answers = ANSWERS.get(&ctx)?.unwrap_or_default();
                 answers.push(answer);
                 ANSWERS.put(&ctx, &answers);
+            }
+            Fake::HearNoMore => HEARS_NO_MORE.put(&ctx, &true),
+            Fake::Heard(_) if HEARS_NO_MORE.get(&ctx)?.is_some() => {
+                return Err(invalid("Op did not decode"));
             }
             Fake::Heard(event) => {
                 let mut heard = HEARD.get(&ctx)?.unwrap_or_default();
@@ -1202,6 +1208,80 @@ fn a_run_kept_after_its_stream_heard_past_the_count_its_node_said_still_tells_ho
         "the end goes after every event the stream heard"
     );
     assert_eq!(answers.len(), 1);
+    assert!(state(&chain, 1).is_none());
+}
+
+#[test]
+fn a_run_whose_asker_takes_its_word_no_more_goes_on_and_frees_its_place_however_it_ends() {
+    let World { chain, agent } = world();
+    offered(&chain, OWNER_KEY, NODE, Some(offer(&[], false))).unwrap();
+    at_once(&chain, OWNER_KEY, NODE, Some(1)).unwrap();
+    for _ in 1..=4 {
+        run(&chain, agent, &[]);
+    }
+    chain
+        .submit(
+            Origin::Signed(OTHER_KEY.to_vec()),
+            CALLER,
+            &Fake::HearNoMore,
+        )
+        .unwrap();
+    chain.at(2, 0);
+    from_the_node(&chain, &Op::Events(vec![beat(1, 0)])).unwrap();
+    let requeue = Op::Requeue {
+        id: 1,
+        why: "the halo restarted while this run ran".into(),
+    };
+    from_the_node(&chain, &requeue).unwrap();
+    assert_eq!(handed(&chain, 1), Some(NODE));
+    chain.at(3, 0);
+    let kept = Op::KeptFiles {
+        id: 1,
+        events: 0,
+        kept: KeptFiles {
+            outcome: Outcome::Passed,
+            exit_code: Some(0),
+            line: "exit code 0".into(),
+            tail: "done".into(),
+            files: Vec::new(),
+            outputs: Vec::new(),
+        },
+    };
+    from_the_node(&chain, &kept).unwrap();
+    assert_eq!(handed(&chain, 2), Some(NODE), "run 1 left its place");
+    chain.at(4, 0);
+    let cut = Op::End {
+        id: 2,
+        events: 0,
+        end: End::Cut("the halo was killed".into()),
+    };
+    from_the_node(&chain, &cut).unwrap();
+    assert_eq!(handed(&chain, 3), Some(NODE), "run 2 left its place");
+    ask(&chain, agent, Op::Cancel { id: 3 });
+    assert_eq!(handed(&chain, 4), Some(NODE), "run 3 left its place");
+    for ended in 1..=3 {
+        assert!(state(&chain, ended).is_none());
+    }
+    assert_eq!(heard_names(&chain), ["note"; 4], "each run's first word");
+    assert_eq!(caller(&chain).0.len(), 4, "three calls and the cancel end");
+}
+
+#[test]
+fn a_run_whose_first_word_its_asker_does_not_take_is_refused_as_it_is_asked() {
+    let World { chain, agent } = world();
+    offered(&chain, OWNER_KEY, NODE, Some(offer(&[], false))).unwrap();
+    let op = Op::Run {
+        body: br#"{"command":["true"]}"#.to_vec(),
+        want: Want { labels: Vec::new() },
+        every: 0,
+        keep: "/shared/x".into(),
+        deliver: vec![u8::MAX],
+        wait: None,
+        unclaimed: None,
+    };
+    ask(&chain, agent, op);
+    let [refused] = caller(&chain).0.try_into().unwrap();
+    assert_eq!(refused.unwrap_err().code, code::INVALID_INPUT);
     assert!(state(&chain, 1).is_none());
 }
 

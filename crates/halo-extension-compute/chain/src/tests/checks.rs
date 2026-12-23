@@ -8,6 +8,7 @@ use ci_contract::runner::{
 use super::*;
 
 const CHECKER: &str = "checker";
+const HELD_NO_MORE: u64 = 99;
 
 const TOLD: Item<Vec<Said>> = Item::new("told");
 const LET_GO: Item<Answers> = Item::new("let-go");
@@ -37,6 +38,9 @@ impl Awaiting for Checker {
                 check,
                 at: claimed_at(&told, check),
             },
+            Said::Claim { check, .. } | Said::Report { check, .. } if check == HELD_NO_MORE => {
+                return Err(not_found("no such check"));
+            }
             said => {
                 told.push(said);
                 TOLD.put(&ctx, &told);
@@ -343,6 +347,20 @@ fn a_run_that_ends_unwithdrawn_is_reported_with_the_reason_whatever_ended_it() {
         assert!(summary.contains(why), "{summary}");
     }
     assert_eq!(told(&chain).1.len(), whys.len(), "each call ends as well");
+}
+
+#[test]
+fn a_check_its_program_holds_no_more_ends_and_frees_its_place() {
+    let chain = with_checker();
+    at_once(&chain, OWNER_KEY, NODE, Some(1)).unwrap();
+    for check in [HELD_NO_MORE, 7] {
+        checker(&chain, Said::Hand { check });
+    }
+    assert_eq!(handed(&chain, 1), Some(NODE));
+    chain.at(2, 0);
+    ends(&chain, 1);
+    assert!(state(&chain, 1).is_none());
+    assert_eq!(told(&chain).0, [claim(7, 2)]);
 }
 
 #[test]

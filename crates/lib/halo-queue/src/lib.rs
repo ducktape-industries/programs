@@ -1,7 +1,6 @@
-//! One queue of requests a program's halo placements answer: a program's call parks on a ticket,
-//! named to a placed node, or queued until one claims it or its program assigns it, handed on or put back in the queue by that
-//! node, and its answer, its events in order and their end, its node's placement going, a withdrawal, or
-//! the wait its caller named resolves it: with no wait named, no number of blocks ends it.
+//! One queue of requests a program's halo placements answer: a program's call parks on a ticket, named to a placed node or queued
+//! until one claims it or its program assigns it, and ends by that node's answer or end, its placement going, a withdrawal or the wait
+//! its caller named. A program that streams here answers every `reply` Ok: an event its caller refuses is passed over and undoes nothing.
 mod state;
 pub mod stream;
 #[cfg(test)]
@@ -862,7 +861,8 @@ fn unqueue(
     let answer = Err(refused);
     let queued = &waiting.queued;
     if let Some(data) = last_word(ctx, id, &answer) {
-        tell(ctx, id, &queued.requester, &queued.delivery, data)?;
+        let (requester, delivery) = (&queued.requester, &queued.delivery);
+        tell(ctx, id, requester, delivery, data, Reply::Wanted)?;
     }
     QUEUED.remove(ctx, &id);
     if let Some(key) = delivering_key(&queued.requester, &queued.delivery) {
@@ -1243,7 +1243,14 @@ pub async fn events_saying<O: BorshSerialize>(
         for event in same_request {
             hear(ctx, id, &mut ready, &mut stream, event)?;
         }
-        deliver_ready(ctx, opened.requester(), opened.delivery(), deliver, ready);
+        deliver_ready(
+            ctx,
+            opened.requester(),
+            opened.delivery(),
+            deliver,
+            ready,
+            Reply::Wanted,
+        );
         let heard_out = stream
             .ending
             .clone()
@@ -1339,6 +1346,7 @@ async fn queued_again(ctx: &Ctx, id: u64, opened: Open, told: Vec<u8>) -> Result
             opened.delivery(),
             deliver,
             vec![said],
+            Reply::Wanted,
         );
     }
     drop_early(ctx, id)?;
@@ -1585,6 +1593,7 @@ fn deliver_ready(
     delivery: &Delivery,
     deliver: Vec<u8>,
     ready: Vec<Event>,
+    reply: Reply,
 ) {
     let asked_to_hear_none = deliver.is_empty();
     let nothing_to_tell = ready.is_empty() || asked_to_hear_none;
@@ -1594,13 +1603,13 @@ fn deliver_ready(
     if let Delivery::Batches { .. } = delivery {
         let mut payload = deliver;
         payload.extend(abi::encode(&ready));
-        ctx.emit_raw(requester.clone(), payload, Reply::Wanted);
+        ctx.emit_raw(requester.clone(), payload, reply);
         return;
     }
     for event in ready {
         let mut payload = deliver.clone();
         payload.extend(abi::encode(&event));
-        ctx.emit_raw(requester.clone(), payload, Reply::Wanted);
+        ctx.emit_raw(requester.clone(), payload, reply);
     }
 }
 
@@ -1689,7 +1698,8 @@ fn drop_early(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
 pub fn tell_queued(ctx: &ExecCtx, id: u64, data: Vec<u8>) -> Result<(), Error> {
     let missing = || not_found(format!("request {id} is not queued"));
     let queued = waiting(ctx, id)?.ok_or_else(missing)?;
-    tell(ctx, id, &queued.requester, &queued.delivery, data)
+    let (requester, delivery) = (&queued.requester, &queued.delivery);
+    tell(ctx, id, requester, delivery, data, Reply::None)
 }
 
 fn tell(
@@ -1698,13 +1708,15 @@ fn tell(
     requester: &ProgramId,
     delivery: &Delivery,
     data: Vec<u8>,
+    reply: Reply,
 ) -> Result<(), Error> {
     let Ok(deliver) = deliver_of(id, delivery) else {
         return Ok(());
     };
     let seq = STREAMS.get(ctx, &id)?.unwrap_or_default().next;
     let said = Event { id, seq, data };
-    deliver_ready(ctx, requester, delivery, deliver.to_vec(), vec![said]);
+    let deliver = deliver.to_vec();
+    deliver_ready(ctx, requester, delivery, deliver, vec![said], reply);
     Ok(())
 }
 
@@ -1717,7 +1729,8 @@ fn close(
     let call = opened.call();
     let id = call.id;
     if let Some(data) = last_word(ctx, id, &answer) {
-        tell(ctx, id, &call.requester, &call.delivery, data)?;
+        let (requester, delivery) = (&call.requester, &call.delivery);
+        tell(ctx, id, requester, delivery, data, Reply::Wanted)?;
     }
     REQUESTS.remove(ctx, &id);
     EXPIRIES.remove(ctx, &id);

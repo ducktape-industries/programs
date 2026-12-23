@@ -12,8 +12,8 @@ use ::program::requires::{Halo, Requires};
 use ::program::schema::{Table, joined};
 use ::program::tools::Tools;
 use ::program::{
-    Awaiting, BlobId, Ctx, Error, ExecCtx, Program, ProgramId, QueryCtx, invalid, not_found,
-    unauthorized, wrong_state,
+    Awaiting, BlobId, Ctx, Error, ExecCtx, MessageId, Program, ProgramId, QueryCtx, invalid,
+    not_found, unauthorized, wrong_state,
 };
 use abi::role::halo::{Capability, MAX_PAGE};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
@@ -90,6 +90,10 @@ impl Program for Compute {
 
     fn tools() -> Tools {
         Tools::of::<Op, Query>()
+    }
+
+    fn reply(_: &ExecCtx, _: &MessageId, _: &::program::Outcome) -> Result<(), Error> {
+        Ok(())
     }
 
     fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
