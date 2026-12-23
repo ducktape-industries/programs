@@ -62,6 +62,7 @@ fn a_room_no_node_was_reached_for_shows_the_game_until_its_rows_are_read() {
 #[test]
 fn a_round_goes_on_while_the_room_is_asked_again_and_refused_again() {
     let mut away = opened_while(refusal::RPC_CLIENT, false);
+    away.cx.simulate_focus("hurdles");
     away.cx.simulate_key_down("hurdles", "space");
     away.cx.run_until_parked();
     assert!(away.cx.has_text("00000"), "{:?}", away.cx.texts());

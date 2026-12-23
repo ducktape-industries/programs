@@ -3782,7 +3782,6 @@ fn a_sidebar_built_with_no_node_reached_shows_the_workspace_it_last_showed() {
     tree.personal.borrow_mut().push("chat/dm-7-9".to_owned());
     let signed_in = Session {
         chain_id: "testnet#0a1b2c3d".into(),
-        signer: "aa".into(),
         account: Some(7),
         ..Session::default()
     };
@@ -3812,6 +3811,7 @@ fn a_sidebar_built_with_no_node_reached_shows_the_workspace_it_last_showed() {
     let mut away = TestAppContext::new();
     away.host().never::<Asked<Hierarchy>>();
     away.host().never::<Asked<Programs>>();
+    away.host().never::<Asked<subscriptions::Subscriptions>>();
     let session = away.host().stream::<HostSession>();
     away.restore::<Sidebar>(&state).expect("the state restores");
     session.send(signed_in);

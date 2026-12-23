@@ -424,6 +424,7 @@ fn a_live_bump_re_reads_and_a_snapshot_restores_the_screen() {
     restored.host().never::<ChainTraffic>();
     restored.host().never::<ChainStorage>();
     restored.host().never::<Query<Valset>>();
+    restored.host().never::<Query<identity::Identity>>();
     restored.restore::<Nodes>(&bytes).unwrap();
     restored.run_until_parked();
     assert!(shows(&restored, "10.9.9.9:4000") && restored.has_text("Workshop"));
@@ -431,7 +432,11 @@ fn a_live_bump_re_reads_and_a_snapshot_restores_the_screen() {
         restored.find("nodes-this").is_some(),
         "the member picked stays picked"
     );
-    assert_eq!(restored.host().requests::<Query<Valset>>().len(), 1);
+    assert_eq!(
+        restored.host().requests::<Query<Valset>>().len(),
+        2,
+        "the validators and the memberships are both read again, over what the view remembers"
+    );
 }
 
 #[test]

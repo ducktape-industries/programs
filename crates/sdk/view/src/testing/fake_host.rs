@@ -959,9 +959,12 @@ fn stood(state: &mut State, request: &Request, target: Option<&str>) -> Option<O
 }
 
 fn answered(state: &mut State, target: &str, question: &Request) -> Option<Result<Vec<u8>, Error>> {
-    let answer = find(&mut state.asks, "program.query", Some(target)).expect(
-        "a standing question is answered by the program's `Query` handler: give it one with `handle`",
-    );
+    let answer = find(&mut state.asks, "program.query", Some(target)).unwrap_or_else(|| {
+        panic!(
+            "{target} is asked a standing question, which its `Query` handler answers: give it \
+             one with `handle`, or `never` for a node that does not answer"
+        )
+    });
     match answer(question)? {
         Event::Response { result, .. } => Some(result),
         _ => panic!("a query's handler answers with a response"),

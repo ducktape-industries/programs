@@ -46,6 +46,7 @@ fn opened() -> Played {
 
 impl Played {
     fn press(&mut self) {
+        self.cx.simulate_focus("hurdles");
         self.cx.simulate_key_down("hurdles", "space");
         self.cx.run_until_parked();
     }
@@ -54,6 +55,12 @@ impl Played {
         for _ in 0..many {
             self.ticks.send(());
             self.cx.run_until_parked();
+        }
+    }
+
+    fn ticks_until_it_rests(&mut self) {
+        while self.ticks.subscribed() {
+            self.ticks(1);
         }
     }
 
@@ -76,12 +83,14 @@ fn it_says_what_a_press_does_and_follows_no_clock_until_one() {
 }
 
 #[test]
-fn once_the_duck_lies_down_the_count_stays_and_ticks_draw_nothing() {
+fn once_the_duck_lies_down_the_count_stays_and_the_clock_is_let_go() {
     let mut played = opened();
     played.press();
-    played.ticks(400);
+    played.ticks_until_it_rests();
+    assert!(!played.cx.has_text("Press to jump"));
+    assert!(!played.cx.has_text("00000"), "{:?}", played.cx.texts());
     let (renders, texts) = (played.cx.renders(), played.cx.texts());
-    played.ticks(10);
+    played.cx.run_until_parked();
     assert_eq!(played.cx.renders(), renders);
     assert_eq!(played.cx.texts(), texts);
     played.press();
@@ -96,7 +105,10 @@ fn a_round_waits_while_its_pane_is_off_screen() {
     played.ticks(30);
     played.sight.send(false);
     played.cx.run_until_parked();
-    played.ticks(30);
+    assert!(
+        !played.ticks.subscribed(),
+        "nobody sees it, so no clock runs"
+    );
     assert!(played.cx.has_text("00010"), "{:?}", played.cx.texts());
     played.sight.send(true);
     played.cx.run_until_parked();

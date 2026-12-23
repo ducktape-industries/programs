@@ -532,6 +532,7 @@ fn a_live_bump_re_reads_and_a_snapshot_restores_the_choice() {
     let bytes = cx.snapshot().unwrap();
     let mut restored = TestAppContext::new();
     restored.host().never::<Query<Identity>>();
+    restored.host().never::<Query<Valset>>();
     restored.host().never::<ChainBlocks>();
     restored.host().never::<Query<ownership::Ownership>>();
     restored.host().runs(&[chat::PROGRAM]);
