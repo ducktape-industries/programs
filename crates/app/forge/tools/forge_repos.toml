@@ -1,5 +1,6 @@
 description = "List the network's git repositories: name, owner and default branch."
 name = "forge_repos"
+doing = "browsing code"
 
 [input.cursor]
 description = "the `next` of the previous page, to read the page after it"

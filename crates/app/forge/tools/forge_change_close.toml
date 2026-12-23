@@ -1,6 +1,7 @@
 answer = "nil"
 description = "Close an open change of a forge repository without merging it, as your account; closing is final. Its author closes it, or anyone the repository's write list allows."
 name = "forge_change_close"
+doing = "closing a change"
 
 [input.number]
 description = "the change's number, as forge_changes lists them"
