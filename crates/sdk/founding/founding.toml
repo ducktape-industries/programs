@@ -145,6 +145,10 @@ id = "ducktape-industries/task"
 code = "task.wasm"
 
 [[programs]]
+id = "ducktape-industries/quickchat"
+code = "quickchat.wasm"
+
+[[programs]]
 id = "ducktape-industries/sidebar"
 code = "sidebar.wasm"
 roles = ["sidebar"]

@@ -913,6 +913,7 @@ fn a_new_network_is_named_founded_and_set_up_with_each_op_its_program_reads() {
         chat::PROGRAM,
         harness::PROGRAM,
         model::PROGRAM,
+        "ducktape-industries/quickchat",
         "ducktape-industries/apps",
     ] {
         assert!(founded.contains(&id), "a new network founds {id}");
