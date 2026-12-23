@@ -1,4 +1,4 @@
-//! A typed provider's actual wire replies and the routes a reader can rely on.
+//! What answers a query is what its contract says, whether the handlers are typed or written by hand.
 use borsh::{BorshDeserialize, BorshSerialize};
 use program::{Ask, Error, MockHost, Program, QueryCtx, abi, answers, code};
 
@@ -78,4 +78,126 @@ fn the_dispatch_that_owns_the_section_also_owns_the_wire() {
     let missing = abi::encode(&Query::Last { id: 0 });
     let error = program::query::<Inbox>(&ctx, &missing).unwrap_err();
     assert_eq!(error.code, code::NOT_FOUND);
+}
+
+mod by_hand {
+    use borsh::{BorshDeserialize, BorshSerialize};
+    use program::answers::{Answers, Routes};
+    use program::{Ask, Error, MockHost, Program, QueryCtx, abi, answers, code};
+
+    use super::Reply;
+
+    pub struct Contract;
+
+    impl program::Interface for Contract {
+        const NAME: &'static str = "inbox";
+        type Op = ();
+        type Query = Query;
+        type Reply = Reply;
+    }
+
+    #[derive(Debug, BorshDeserialize, BorshSerialize, Ask)]
+    #[ask(Contract)]
+    pub enum Query {
+        #[ask(Reply::Count(u64), Reply::Latest)]
+        Newest { counted: bool },
+        #[ask(Reply::Count(u64))]
+        Unread { mistaken: bool },
+        #[ask(bytes)]
+        Picture,
+        #[ask(as query)]
+        As { reader: u64, query: Vec<u8> },
+    }
+
+    pub struct Inbox;
+
+    impl Program for Inbox {
+        const NAME: &'static str = "inbox";
+        type Op = ();
+        type Query = Query;
+        type Reply = Reply;
+        const ANSWERS: Option<Answers<Query, Reply>> = Some(Query::ANSWERS);
+
+        fn answer(ctx: &QueryCtx, query: Query) -> Result<Vec<u8>, Error> {
+            match query {
+                Query::Picture => Ok(b"a picture".to_vec()),
+                query => Ok(abi::encode(&Self::query(ctx, query)?)),
+            }
+        }
+
+        fn query(_: &QueryCtx, query: Query) -> Result<Reply, Error> {
+            let asked = match query {
+                Query::As { query, .. } => abi::decode(&query).unwrap(),
+                query => query,
+            };
+            match asked {
+                Query::Newest { counted: false } | Query::Unread { mistaken: true } => {
+                    Ok(Reply::Latest { id: 9 })
+                }
+                Query::Newest { .. } | Query::Unread { .. } => Ok(Reply::Count(5)),
+                Query::As { .. } | Query::Picture => Err(program::invalid("no reply answers it")),
+            }
+        }
+    }
+
+    fn asked(query: &Query) -> Result<Vec<u8>, Error> {
+        let host = MockHost::default();
+        let ctx = host.query(MockHost::env("inbox"));
+        program::query::<Inbox>(&ctx, &abi::encode(query))?;
+        Ok(host.take_response())
+    }
+
+    fn as_another(query: &Query) -> Query {
+        Query::As {
+            reader: 3,
+            query: abi::encode(query),
+        }
+    }
+
+    #[test]
+    fn a_handler_gives_each_reply_its_contract_names_and_bytes_where_it_says_bytes() {
+        let count = abi::encode(&Reply::Count(5));
+        let latest = abi::encode(&Reply::Latest { id: 9 });
+        let picture = b"a picture".to_vec();
+        for (query, answer) in [
+            (Query::Newest { counted: true }, &count),
+            (Query::Newest { counted: false }, &latest),
+            (Query::Unread { mistaken: false }, &count),
+            (Query::Picture, &picture),
+            (as_another(&Query::Newest { counted: false }), &latest),
+        ] {
+            assert_eq!(asked(&query).unwrap(), *answer, "{query:?}");
+        }
+    }
+
+    #[test]
+    fn a_reply_the_contract_does_not_name_for_the_query_is_refused() {
+        let mistaken = Query::Unread { mistaken: true };
+        for query in [as_another(&mistaken), mistaken] {
+            let error = asked(&query).unwrap_err();
+            assert_eq!(error.code, code::UNEXPECTED_REPLY, "{query:?}");
+        }
+    }
+
+    #[test]
+    fn the_section_a_program_exports_reads_back_as_what_its_contract_says() {
+        const LEN: usize = answers::routes::<Inbox>().len();
+        const SECTION: [u8; LEN] = answers::section::<Inbox, LEN>();
+        let said: Routes = [
+            ("Newest", vec!["Count", "Latest"]),
+            ("Unread", vec!["Count"]),
+            ("Picture", vec![]),
+            ("As", vec![]),
+        ]
+        .into_iter()
+        .map(|(query, replies)| {
+            let replies = replies.into_iter().map(str::to_owned).collect();
+            (query.to_owned(), replies)
+        })
+        .collect();
+        assert_eq!(answers::read(&SECTION).unwrap(), said);
+        for unread in ["Total Count\nTotal Latest\n", " Count\n"] {
+            assert!(answers::read(unread.as_bytes()).is_err(), "{unread:?}");
+        }
+    }
 }

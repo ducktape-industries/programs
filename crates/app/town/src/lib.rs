@@ -16,6 +16,7 @@ impl Program for Town {
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
+    const ANSWERS: Option<::program::answers::Answers<Query, Reply>> = Some(Query::ANSWERS);
     const TABLES: &'static [Table] = &[
         table_at::<wire::PlayerRow>(wire::PLAYER_PREFIX),
         table_at::<replay::Row>(replay::PREFIX),

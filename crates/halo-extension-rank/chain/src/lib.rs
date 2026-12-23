@@ -61,6 +61,7 @@ impl Program for Rank {
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
+    const ANSWERS: Option<::program::answers::Answers<Query, Reply>> = Some(Query::ANSWERS);
 
     const REQUIRES: Requires = Requires {
         programs: &[],

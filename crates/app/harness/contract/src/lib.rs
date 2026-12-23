@@ -1682,6 +1682,7 @@ pub enum Query {
         messages: Vec<String>,
         page: PageRequest,
     },
+    #[ask(bytes)]
     #[tool_query(description = "One read tool call of a conversation, run as a read: harness asks `$reads` for it, so the member the epoch assigns runs the tool off the block path. It answers the call's result text JSON-escaped (what goes between the quotes of a JSON string) as plain UTF-8 bytes, not as a Reply, so the blob the member puts of it is a request part as it stands; a read the tool refuses answers that refusal.", example = examples::tool)]
     Tool { thread: u64, call: String },
     #[ask(Reply::Usage(UsagePage))]
@@ -1758,6 +1759,7 @@ pub enum Query {
     #[ask(Reply::Context(Option<ContextReport>))]
     #[tool_query(description = "What fills a conversation's context now, in tokens, from its frames since its last summary: each measured call's prompt grew over the one before by the turn before it (its output tokens) and the frames between them (the rest, split by size), and the conversation's own measure (measured) closes the last growth. A reply that took several passes (server tools) is no measuring point: its frames join the next growth; a prompt that fell starts the measuring again. start is the prompt measuring starts from less the frames it carried (the system prompt and tool list); frames after the last call (unsent) and those before measuring starts are estimated at the tokens per byte measured on the others; other is what no frame accounts for. Answers the tokens by kind and by tool, and the largest frames, at most largest of them; null for no such conversation. Anyone may.", example = examples::context)]
     Context { thread: u64, largest: u32 },
+    #[ask(bytes)]
     #[tool_query(description = "One network_query call of a conversation read back from its program's reply: harness asks `$reads` to query that program itself, so harness is not on that query's stack and the program may ask harness in turn, then asks this of `$reads` with the reply's blob. It answers the reply read back to JSON, JSON-escaped as plain UTF-8 bytes as Tool does; a call that asks no other program, or a reply not held, is refused.", example = examples::replied)]
     Replied {
         thread: u64,
@@ -1779,6 +1781,7 @@ pub enum Query {
         conversations: Vec<u64>,
         page: PageRequest,
     },
+    #[ask(bytes)]
     #[tool_query(description = "One picture a conversation keeps, read and scaled for `wire` off the block path: harness asks `$reads` for it before the first request that shows the picture, and keeps the image as the part blob each later request splices. It answers the borsh of what the model is shown (the image's label, media type and base64 data, or the words said in its place), not as a Reply.", example = examples::look)]
     Look {
         thread: u64,

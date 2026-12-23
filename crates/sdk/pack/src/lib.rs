@@ -19,8 +19,12 @@ use program::since;
 use program::view::{MANIFEST_SECTION, NOTIFIER_MANIFEST_SECTION};
 
 pub use found::{found, granted, needs};
-pub use program::schema::diff::{Change, Difference, called, decoded, differences, protocol, sent};
+pub use program::schema::diff::{
+    Change, Difference, Request, Routes, called, decoded, differences, met, protocol, sent,
+};
 pub use program::source::Source;
+
+use program::answers;
 
 pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
@@ -206,6 +210,7 @@ pub struct Interface {
     pub schema: BorshSchemaContainer,
     pub code: bool,
     pub source: Option<Source>,
+    pub answers: Routes,
 }
 
 pub fn interface(bytes: &[u8]) -> Result<Interface> {
@@ -213,6 +218,7 @@ pub fn interface(bytes: &[u8]) -> Result<Interface> {
         schema,
         code: false,
         source: None,
+        answers: Routes::new(),
     };
     if bytes.starts_with(b"{") {
         return Ok(written(protocol::from_baseline(bytes)?));
@@ -226,10 +232,15 @@ pub fn interface(bytes: &[u8]) -> Result<Interface> {
         Some(stamp) => Some(abi::decode::<Source>(&stamp)?),
         None => None,
     };
+    let answers = match section(bytes, answers::SECTION)? {
+        Some(routes) => answers::read(&routes)?,
+        None => Routes::new(),
+    };
     Ok(Interface {
         schema: BorshSchemaContainer::try_from_slice(&schema)?,
         code: true,
         source,
+        answers,
     })
 }
 

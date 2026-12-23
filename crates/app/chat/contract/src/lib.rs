@@ -246,6 +246,7 @@ pub enum Query {
     #[ask(Reply::Peer(Option<crate::Peer>))]
     #[tool_query(description = "The channel on another network a channel is linked to, or null.", example = examples::peer)]
     Peer { channel_id: String } = 30,
+    #[ask(as query)]
     #[tool_query(description = "One chat query, given as its borsh bytes, asked for reader. From a program chat's params list as a proxy (a borsh Vec of program ids), a direct room reads as if reader asked; from any other program it reads as that program's own account, and from a signed key as that key's account. It answers what the query inside answers. An As inside an As is refused.", example = examples::as_reader)]
     As { reader: Principal, query: Vec<u8> } = 32,
     #[ask(Reply::LinkPreviews(::store::labels::Labels))]

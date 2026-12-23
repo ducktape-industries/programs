@@ -91,7 +91,8 @@ as the `ducktape.requires` section of every program, an empty one where it needs
 `schema::judge` lets code go live beside an absent callee it does not need (`stops`). `schema::diff` compares two
 interfaces. `differences`, `decoded` and `sent` say
 where a new interface reads old bytes otherwise (pack's `schema-diff` prints them), `called`
-what a caller built against one meets in the other (`sent`'s Breaking and `decoded`'s unread), and
+what a caller built against one meets in the other (what it sends and the other can't read, and
+what it is answered and can't read itself), `met` the same for each request it can send, and
 `agrees` says whether the variants a client sends (`Direction::Sends`) or reads
 (`Direction::Reads`) of its own enum agree, at the same tag and name and with the same shape,
 with an enum another program's section declares. A variant only one side has is never a
@@ -110,19 +111,28 @@ count calls, including same-value sets, not distinct committed state changes.
 scan limited to zero rows still answers the first entry its range admits. A program that wants
 no rows sends no scan.
 
-## Binding an answer to a query
+## Saying what answers a query
 
-A free-form `Program::query` chooses a reply variant, and `Program::answer` can even return raw bytes.
-A query's `#[ask]` alone describes the reply to its callers but does not constrain either handler.
-To make that association binding, derive `Ask` with `#[answers]` on the query enum and give every variant an `#[ask]`.
-Use `program::answers!(Query);` instead of implementing `query` by hand.
-The contract crate generates `Query::answers::<Provider>()` without linking a provider.
-In the provider crate import the contract's `ask` module and implement `answers::Respond<ask::Variant>` on the local program for each query, or write those implementations together with `program::respond!` as in `tests/answers.rs`.
-The handler returns only its payload (a tuple in declaration order for named reply fields) or an error.
-The derive wraps the payload and generates one `QueryVariant ReplyVariant` line per arm, separated by a space and terminated by a newline, in the same `Answers` value.
+Every variant of a `Query` that derives `Ask` says what answers it, and the SDK holds the program to it.
 
-The SDK uses that dispatcher for wire queries even if a raw `answer` exists.
-Both `export!` and `export_awaiting!` emit its lines as the `ducktape.answers` wasm custom section for the exported program only.
-The deploy checker can then tell which answers only a newer caller can receive.
-Only generated dispatch carries this evidence: never supply an independent route list.
-A program without typed dispatch keeps its previous wire behavior and supplies no routes.
+- `#[ask(Reply::List(PageResponse<Row>))]` names the reply and what it carries.
+  A query that may be answered by another reply too names it after the first: `#[ask(Reply::Roots(PageResponse<Row>), Reply::Thread)]`.
+  A caller that asks through `ask::Roots` gets the first.
+- `#[ask(bytes)]` is answered in bytes that are no `Reply`, which `Program::answer` writes.
+- `#[ask(as query)]` is answered as another query of the same program is, the one whose borsh bytes its field `query` holds.
+
+A program takes them up with `const ANSWERS: Option<Answers<Query, Reply>> = Some(Query::ANSWERS);`.
+`program::query` then refuses any other reply of a handler with the code `unexpected_reply`, so the contract cannot say one thing and the program do another.
+`export!` and `export_awaiting!` write the same relation into the wasm as the custom section `ducktape.answers`: a line per query, its name and then the names of the replies that answer it, separated by spaces.
+The names end the line where the answer is no `Reply` of its own.
+
+The deploy check reads the section to tell which requests of a program's readers meet a change of its replies (`schema-diff --met`).
+A program that leaves `ANSWERS` out is answered for as before, and there every query counts as one that any reply may answer.
+
+### Handlers by query
+
+A program may have the SDK pick the handler as well.
+Put `#[answers]` on the query enum and `program::answers!(Query);` in the program instead of a `query` of its own.
+In the provider crate import the contract's `ask` module and implement `answers::Respond<ask::Variant>` for each query, or write them together with `program::respond!` as in `tests/answers.rs`.
+Such a handler returns only what its reply carries (a tuple in declaration order for named reply fields) or an error, and the derive wraps it.
+Every query then has exactly one reply.

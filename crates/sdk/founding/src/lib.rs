@@ -18,7 +18,7 @@ use pack::catalog::{crate_of, offers};
 use pack::{Built, Source};
 use program::requires::Stated;
 
-pub use schema::{calls, name, requires, schema, tools, write_schemas};
+pub use schema::{answers, calls, name, requires, schema, tools, write_schemas};
 
 pub type Result<T> = pack::Result<T>;
 

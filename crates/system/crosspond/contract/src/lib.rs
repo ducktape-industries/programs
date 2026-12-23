@@ -651,117 +651,118 @@ pub enum Discovery {
     Failed { attempt: Attempt, why: String },
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+#[derive(
+    Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Ask,
+)]
+#[ask(Contract)]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum Query {
-    Link {
-        link: LinkId,
-    } = 0,
-    Receipts {
-        from: LinkId,
-        after: u64,
-    } = 2,
-    Status {
-        to: LinkId,
-        seq: u64,
-    } = 3,
+    #[ask(Reply::Link(Option<Link>))]
+    Link { link: LinkId } = 0,
+    #[ask(Reply::Receipts(Vec<Receipt>))]
+    Receipts { from: LinkId, after: u64 } = 2,
+    #[ask(Reply::Status(Option<Status>))]
+    Status { to: LinkId, seq: u64 } = 3,
+    #[ask(Reply::Ports(BTreeMap<String, Vec<LinkId>>))]
     Ports = 4,
+    #[ask(Reply::Home(NetworkId))]
     Home = 7,
+    #[ask(Reply::Linked { links: Vec<LinkId>, next: Option<LinkId> })]
     Linked {
         name: String,
         after: Option<LinkId>,
         limit: Option<u32>,
     } = 8,
+    #[ask(Reply::Holder(Holder))]
     Holder = 9,
+    #[ask(Reply::Relays { relays: Vec<(LinkId, Vec<Relay>)>, next: Option<LinkId> })]
     Relays {
         after: Option<LinkId>,
         limit: Option<u32>,
     } = 11,
-    Low {
-        to: LinkId,
-    } = 12,
+    #[ask(Reply::Low(Option<u64>))]
+    Low { to: LinkId } = 12,
+    #[ask(Reply::Door(Option<Door>))]
     Door = 13,
+    #[ask(Reply::Linked { links: Vec<LinkId>, next: Option<LinkId> })]
     To {
         network: NetworkId,
         after: Option<LinkId>,
         limit: Option<u32>,
     } = 14,
+    #[ask(Reply::Halos(Vec<Relay>))]
     Halos = 15,
+    #[ask(Reply::Offered { offered: Vec<Anchor>, next: Option<NetworkId> })]
     Offered {
         after: Option<NetworkId>,
         limit: Option<u32>,
     } = 16,
+    #[ask(Reply::Genesis(Option<Genesis>))]
     Genesis = 17,
+    #[ask(Reply::Outbound { packets: Vec<Packet>, next: Option<u64> })]
     Outbound {
         to: LinkId,
         after: u64,
         limit: Option<u32>,
     } = 18,
+    #[ask(Reply::Introduction(Option<Introduction>))]
     Introduction = 19,
-    PeerReads {
-        link: LinkId,
-    } = 20,
-    Cards {
-        to: LinkId,
-        seq: u64,
-    } = 21,
+    #[ask(Reply::PeerReads(Option<u8>))]
+    PeerReads { link: LinkId } = 20,
+    #[ask(Reply::Cards(Option<Cards>))]
+    Cards { to: LinkId, seq: u64 } = 21,
+    #[ask(Reply::Waiting { waiting: Vec<(AccountNumber, BlobId)>, next: Option<AccountNumber> })]
     Waiting {
         link: LinkId,
         after: Option<AccountNumber>,
         limit: Option<u32>,
     } = 22,
-    Spoken {
-        role: String,
-    } = 23,
-    Speaking {
-        role: String,
-    } = 24,
-    Heard {
-        link: LinkId,
-        role: String,
-    } = 25,
+    #[ask(Reply::Spoken(Option<Vec<Version>>))]
+    Spoken { role: String } = 23,
+    #[ask(Reply::Spoken(Option<Vec<Version>>))]
+    Speaking { role: String } = 24,
+    #[ask(Reply::Spoken(Option<Vec<Version>>))]
+    Heard { link: LinkId, role: String } = 25,
+    #[ask(Reply::Offers { offers: Vec<(BlobId, u64)>, next: Option<BlobId> })]
     Offers {
         link: LinkId,
         port: String,
         after: Option<BlobId>,
         limit: Option<u32>,
     } = 26,
-    Carriage {
-        request: u64,
-    } = 27,
+    #[ask(Reply::Carriage(Option<Carriage>))]
+    Carriage { request: u64 } = 27,
+    #[ask(Reply::Carriages { carriages: Vec<(u64, Carriage)>, next: Option<u64> })]
     Open {
         after: Option<u64>,
         limit: Option<u32>,
     } = 28,
+    #[ask(Reply::Carriages { carriages: Vec<(u64, Carriage)>, next: Option<u64> })]
     Claimed {
         key: Vec<u8>,
         after: Option<u64>,
         limit: Option<u32>,
     } = 29,
-    Trust {
-        link: LinkId,
-    } = 30,
-    Delegated {
-        message: u64,
-        port: String,
-    } = 31,
+    #[ask(Reply::Trust(Option<TrustPeriod>))]
+    Trust { link: LinkId } = 30,
+    #[ask(Reply::Delegated(Option<LinkId>))]
+    Delegated { message: u64, port: String } = 31,
+    #[ask(Reply::Meeting(Option<Coordinators>))]
     Meeting = 32,
-    Meets {
-        link: LinkId,
-    } = 33,
-    Letters {
-        link: LinkId,
-    } = 34,
+    #[ask(Reply::Meeting(Option<Coordinators>))]
+    Meets { link: LinkId } = 33,
+    #[ask(Reply::Letters(Option<Letters>))]
+    Letters { link: LinkId } = 34,
+    #[ask(Reply::Hears { hears: Vec<(String, Hears)>, next: Option<String> })]
     Hears {
         link: LinkId,
         after: Option<String>,
         limit: Option<u32>,
     } = 35,
-    Record {
-        role: String,
-        version: Version,
-    } = 36,
+    #[ask(Reply::Record(Option<String>))]
+    Record { role: String, version: Version } = 36,
+    #[ask(Reply::Hosts { hosts: Vec<Host>, next: Option<Vec<u8>> })]
     Hosts {
         after: Option<Vec<u8>>,
         limit: Option<u32>,
@@ -876,80 +877,6 @@ pub fn delegated_from(ctx: &program::ExecCtx, port: &str) -> Result<LinkId, prog
     match ctx.query(crosspond, &query)? {
         Reply::Delegated(link) => link.ok_or_else(refused),
         other => Err(program::unexpected_reply(crosspond, "Delegated", &other)),
-    }
-}
-
-pub mod ask {
-    use crate::{Contract, LinkId, NetworkId, Query, Reply};
-
-    #[derive(Debug)]
-    pub struct Link {
-        pub link: LinkId,
-    }
-
-    impl From<Link> for Query {
-        fn from(asked: Link) -> Query {
-            Query::Link { link: asked.link }
-        }
-    }
-
-    impl ::program::Ask for Link {
-        type Program = Contract;
-        type Reply = Option<crate::Link>;
-        fn answer(reply: Reply) -> Option<Option<crate::Link>> {
-            match reply {
-                Reply::Link(row) => Some(row),
-                _ => None,
-            }
-        }
-    }
-
-    #[derive(Debug)]
-    pub struct Introduction;
-
-    impl From<Introduction> for Query {
-        fn from(_: Introduction) -> Query {
-            Query::Introduction
-        }
-    }
-
-    impl ::program::Ask for Introduction {
-        type Program = Contract;
-        type Reply = Option<crate::Introduction>;
-        fn answer(reply: Reply) -> Option<Option<crate::Introduction>> {
-            match reply {
-                Reply::Introduction(row) => Some(row),
-                _ => None,
-            }
-        }
-    }
-
-    #[derive(Debug)]
-    pub struct To {
-        pub network: NetworkId,
-        pub after: Option<LinkId>,
-        pub limit: Option<u32>,
-    }
-
-    impl From<To> for Query {
-        fn from(asked: To) -> Query {
-            Query::To {
-                network: asked.network,
-                after: asked.after,
-                limit: asked.limit,
-            }
-        }
-    }
-
-    impl ::program::Ask for To {
-        type Program = Contract;
-        type Reply = (Vec<LinkId>, Option<LinkId>);
-        fn answer(reply: Reply) -> Option<(Vec<LinkId>, Option<LinkId>)> {
-            match reply {
-                Reply::Linked { links, next } => Some((links, next)),
-                _ => None,
-            }
-        }
     }
 }
 

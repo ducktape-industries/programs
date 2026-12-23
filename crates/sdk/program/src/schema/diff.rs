@@ -1,8 +1,8 @@
 //! How one program interface differs from another: where the new reads old bytes otherwise than the
 //! old did, what a sender writes that its receiver reads otherwise, what a caller built against one
-//! meets in the other (`called`), and whether a client's variants agree with a program it meets.
+//! meets in the other, whole (`called`) or request by request (`met`), and whether variants agree.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use super::{Roots, returned, roots};
@@ -32,6 +32,24 @@ pub struct Difference {
     pub at: String,
     pub change: Change,
     pub what: String,
+}
+
+// Which replies answer each query, by the names of their variants (`answers::read`).
+pub type Routes = BTreeMap<String, BTreeSet<String>>;
+
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Request {
+    Op(String),
+    Query(String),
+}
+
+impl fmt::Display for Request {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Request::Op(name) => write!(f, "op {name}"),
+            Request::Query(name) => write!(f, "query {name}"),
+        }
+    }
 }
 
 impl fmt::Display for Difference {
@@ -132,15 +150,53 @@ pub fn called(
     view: &BorshSchemaContainer,
     runs: &BorshSchemaContainer,
 ) -> Result<Vec<Difference>, &'static str> {
-    let sends = sent(view, runs)?;
-    let reads = decoded(view, runs)?;
-    let breaks = sends
-        .into_iter()
-        .filter(|difference| difference.change == Change::Breaking);
-    let unread = reads
-        .into_iter()
-        .filter(|difference| difference.change != Change::Retired);
-    Ok(breaks.chain(unread).collect())
+    let (was, is) = (named(view)?, named(runs)?);
+    let mut sends = Walk::sends(view, runs);
+    sends.types("op", was.op, is.op);
+    sends.types("query", was.query, is.query);
+    let mut reads = Walk::reads(view, runs);
+    reads.types("reply", was.reply, is.reply);
+    reads.returns(&was, &is);
+    Ok(sends.unread().chain(reads.unread()).collect())
+}
+
+// Each request a caller built against `view` can send that `runs` reads or answers otherwise, with the
+// first difference it meets. A query `routes` leaves out may be answered by any reply.
+pub fn met(
+    view: &BorshSchemaContainer,
+    runs: &BorshSchemaContainer,
+    routes: &Routes,
+) -> Result<Vec<(Request, Difference)>, &'static str> {
+    let (was, is) = (named(view)?, named(runs)?);
+    let mut met = Vec::new();
+    let mut meets = |request: Request, walks: [Walk<'_>; 2]| {
+        let first = walks.into_iter().flat_map(Walk::unread).next();
+        met.extend(first.map(|difference| (request, difference)));
+    };
+    let (ops, live) = both(view, was.op, runs, is.op)?;
+    for op in ops {
+        let mut sends = Walk::sends(view, runs);
+        sends.variants("op", std::slice::from_ref(op), live);
+        let mut reads = Walk::reads(view, runs);
+        reads.returned(&op.1, &was, &is);
+        meets(Request::Op(op.1.clone()), [sends, reads]);
+    }
+    let (queries, live) = both(view, was.query, runs, is.query)?;
+    let (known, written) = both(view, was.reply, runs, is.reply)?;
+    for query in queries {
+        let mut sends = Walk::sends(view, runs);
+        sends.variants("query", std::slice::from_ref(query), live);
+        let by = routes.get(&query.1);
+        let answering: Vec<Variant> = written
+            .iter()
+            .filter(|(_, reply, _)| by.is_none_or(|by| by.contains(reply)))
+            .cloned()
+            .collect();
+        let mut reads = Walk::reads(view, runs);
+        reads.variants("reply", known, &answering);
+        meets(Request::Query(query.1.clone()), [sends, reads]);
+    }
+    Ok(met)
 }
 
 pub fn agrees(
@@ -226,6 +282,33 @@ fn named(schema: &BorshSchemaContainer) -> Result<Roots<'_>, &'static str> {
     roots(schema).ok_or("a schema names an op, a query and a reply")
 }
 
+fn variants<'s>(schema: &'s BorshSchemaContainer, of: &str) -> Option<(u8, &'s [Variant])> {
+    match schema.get_definition(of)? {
+        Definition::Enum {
+            tag_width,
+            variants,
+            ..
+        } => Some((*tag_width, variants)),
+        _ => None,
+    }
+}
+
+// The variants of one enum in two interfaces; none where both name one type that is no enum.
+fn both<'s>(
+    old: &'s BorshSchemaContainer,
+    was: &str,
+    new: &'s BorshSchemaContainer,
+    is: &str,
+) -> Result<(&'s [Variant], &'s [Variant]), &'static str> {
+    match (variants(old, was), variants(new, is)) {
+        (Some((old_width, old)), Some((new_width, new))) if old_width == new_width => {
+            Ok((old, new))
+        }
+        (None, None) if old.get_definition(was) == new.get_definition(is) => Ok((&[], &[])),
+        _ => Err("an op, a query or a reply is an enum of one tag width on one side alone"),
+    }
+}
+
 struct Walk<'s> {
     old: &'s BorshSchemaContainer,
     new: &'s BorshSchemaContainer,
@@ -234,6 +317,40 @@ struct Walk<'s> {
     reading: bool,
     seen: BTreeSet<(Declaration, Declaration)>,
     found: Vec<Difference>,
+}
+
+impl<'s> Walk<'s> {
+    fn sends(old: &'s BorshSchemaContainer, new: &'s BorshSchemaContainer) -> Self {
+        Walk {
+            old,
+            new,
+            rows_kept: false,
+            sending: true,
+            reading: false,
+            seen: BTreeSet::new(),
+            found: Vec::new(),
+        }
+    }
+
+    fn reads(old: &'s BorshSchemaContainer, new: &'s BorshSchemaContainer) -> Self {
+        Walk {
+            sending: false,
+            reading: true,
+            ..Walk::sends(old, new)
+        }
+    }
+
+    // What the receiver of these bytes cannot take: a request it has only grown past reads the same.
+    fn unread(self) -> impl Iterator<Item = Difference> {
+        let sending = self.sending;
+        self.found
+            .into_iter()
+            .filter(move |found| match found.change {
+                Change::Breaking => true,
+                Change::Appended => !sending,
+                Change::Retired => false,
+            })
+    }
 }
 
 impl Walk<'_> {
@@ -415,46 +532,43 @@ impl Walk<'_> {
     }
 
     fn returns(&mut self, was: &Roots<'_>, is: &Roots<'_>) {
-        let (old, new) = (self.old, self.new);
-        let live: BTreeSet<&str> = match new.get_definition(is.op) {
-            Some(Definition::Enum { variants, .. }) => {
-                variants.iter().map(|(_, name, _)| name.as_str()).collect()
-            }
-            _ => BTreeSet::new(),
-        };
-        let old = was
-            .returns
-            .and_then(|r| returned(old, r))
-            .unwrap_or_default();
-        let new = is
-            .returns
-            .and_then(|r| returned(new, r))
-            .unwrap_or_default();
-        for (op, of) in &new {
-            match old.iter().find(|(returning, _)| returning == op) {
-                Some((_, was_of)) => self.types(&format!("returns::{op}"), was_of, of),
-                None => {
-                    let what = format!("op {op} now says it returns {of}");
-                    self.note("returns", Change::Appended, what);
-                }
-            }
+        let (old, new) = (returning(self.old, was), returning(self.new, is));
+        let gone = old.keys().filter(|op| !new.contains_key(*op));
+        for op in new.keys().chain(gone) {
+            self.returned(op, was, is);
         }
-        for (op, of) in &old {
-            if new.iter().any(|(returning, _)| returning == op) {
-                continue;
+    }
+
+    fn returned(&mut self, op: &str, was: &Roots<'_>, is: &Roots<'_>) {
+        let (old, new) = (returning(self.old, was), returning(self.new, is));
+        match (old.get(op), new.get(op)) {
+            (None, None) => {}
+            (Some(was), Some(is)) => self.types(&format!("returns::{op}"), was, is),
+            (None, Some(of)) => {
+                let what = format!("op {op} now says it returns {of}");
+                self.note("returns", Change::Appended, what);
             }
-            match live.contains(op) {
-                true => {
-                    let what = format!("op {op} no longer says it returns {of}");
-                    self.note("returns", Change::Breaking, what);
-                }
-                false => {
-                    let what = format!("op {op} is gone, and what it returned with it");
-                    self.note("returns", Change::Retired, what);
+            (Some(of), None) => {
+                let live = variants(self.new, is.op)
+                    .is_some_and(|(_, ops)| ops.iter().any(|(_, name, _)| name == op));
+                match live {
+                    true => {
+                        let what = format!("op {op} no longer says it returns {of}");
+                        self.note("returns", Change::Breaking, what);
+                    }
+                    false => {
+                        let what = format!("op {op} is gone, and what it returned with it");
+                        self.note("returns", Change::Retired, what);
+                    }
                 }
             }
         }
     }
+}
+
+fn returning<'s>(schema: &'s BorshSchemaContainer, of: &Roots<'s>) -> BTreeMap<&'s str, &'s str> {
+    let returns = of.returns.and_then(|returns| returned(schema, returns));
+    returns.unwrap_or_default().into_iter().collect()
 }
 
 impl Walk<'_> {

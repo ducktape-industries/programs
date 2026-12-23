@@ -1,6 +1,6 @@
-//! `schema-diff [--decoded | --sent] OLD NEW`: how NEW's interface differs from OLD's (--decoded: only
-//! replies and returns; --sent: only the ops and queries a caller built against OLD sends to NEW).
-//! Exits 0 when NEW reads each old byte it still knows as OLD did, 1 when one breaks, 2 on an error.
+//! `schema-diff [--decoded | --sent | --met] OLD NEW`: how NEW's interface differs from OLD's, whole, or
+//! as a caller built against OLD reads (--decoded) or sends (--sent) it; --met: each request of OLD that
+//! NEW reads or answers otherwise. Exits 1 when NEW reads an old byte otherwise, 2 on an error.
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -12,11 +12,12 @@ fn main() -> ExitCode {
     let (walked, paths) = match args.split_first() {
         Some((flag, rest)) if flag.as_os_str() == "--decoded" => (Walked::Decoded, rest),
         Some((flag, rest)) if flag.as_os_str() == "--sent" => (Walked::Sent, rest),
+        Some((flag, rest)) if flag.as_os_str() == "--met" => (Walked::Met, rest),
         _ => (Walked::Whole, args.as_slice()),
     };
     let [old, new] = paths else {
         eprintln!(
-            "usage: schema-diff [--decoded | --sent] OLD NEW (each a program's .wasm or a .schema file)"
+            "usage: schema-diff [--decoded | --sent | --met] OLD NEW (each a program's .wasm or a .schema file)"
         );
         return ExitCode::from(2);
     };
@@ -33,6 +34,7 @@ enum Walked {
     Whole,
     Decoded,
     Sent,
+    Met,
 }
 
 fn compare(old: &Path, new: &Path, walked: Walked) -> pack::Result<bool> {
@@ -43,8 +45,16 @@ fn compare(old: &Path, new: &Path, walked: Walked) -> pack::Result<bool> {
     let (was, is) = (read(old)?, read(new)?);
     println!("old: {} ({})", old.display(), built(&was));
     println!("new: {} ({})", new.display(), built(&is));
+    if let Walked::Met = walked {
+        let met = pack::met(&was.schema, &is.schema, &is.answers)?;
+        for (request, difference) in &met {
+            println!("met {request}: {difference}");
+        }
+        println!("{} requests meet a difference", met.len());
+        return Ok(false);
+    }
     let found = match walked {
-        Walked::Whole => pack::differences(&was.schema, &is.schema)?,
+        Walked::Whole | Walked::Met => pack::differences(&was.schema, &is.schema)?,
         Walked::Decoded => pack::decoded(&was.schema, &is.schema)?,
         Walked::Sent => pack::sent(&was.schema, &is.schema)?,
     };

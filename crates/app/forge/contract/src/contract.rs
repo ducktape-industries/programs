@@ -470,8 +470,10 @@ pub enum Query {
     #[ask(Reply::Refs { height: u64, page: PageResponse<RefInfo> })]
     #[tool_query(description = "A repository's refs in byte-name order, each name as bytes with its target oid.", example = crate::examples::refs)]
     Refs { repo: String, page: PageRequest },
+    #[ask(bytes)]
     #[tool_query(description = "Git's own wire: the ref advertisement of a service, as git's raw bytes, not a Reply. For a git client; read refs with Refs or RefNames.", example = crate::examples::advertise)]
     Advertise { repo: String, service: Service },
+    #[ask(bytes)]
     #[tool_query(description = "Git's own wire: an upload-pack (protocol v2) request answered with git's raw bytes, not a Reply. For a git client; read history with Log and objects with Tree and Blob.", example = crate::examples::upload)]
     Upload { repo: String, request: Vec<u8> },
     /// The history `from` reaches, less what `exclude` reaches (`git log

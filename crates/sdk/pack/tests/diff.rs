@@ -451,3 +451,128 @@ fn a_sender_meets_nothing_of_replies() {
     let receiver = of::<before::Op, before::Query, u8>();
     assert!(pack::sent(&sender, &receiver).unwrap().is_empty());
 }
+
+mod library {
+    use super::*;
+
+    #[derive(BorshSchema)]
+    pub enum Op {
+        Lend { book: u64 },
+        Return { book: u64 },
+        Burn { book: u64 },
+    }
+
+    #[derive(BorshSchema)]
+    pub enum Query {
+        Book { book: u64 },
+        Shelf { shelf: u64 },
+        Open,
+        Lent { to: u64 },
+    }
+
+    #[derive(BorshSchema)]
+    pub struct Book {
+        pub title: String,
+    }
+
+    #[derive(BorshSchema)]
+    pub enum Reply {
+        Book(Option<Book>),
+        Shelf(Vec<Book>),
+        Open(bool),
+        Lent(Vec<u64>),
+    }
+}
+
+mod grown_library {
+    use super::*;
+
+    #[derive(BorshSchema)]
+    pub enum Op {
+        Lend { book: u64 },
+        Return { book: u64 },
+    }
+
+    #[derive(BorshSchema)]
+    pub enum Query {
+        Book { book: u64 },
+        Shelf { shelf: u64 },
+        Open,
+        Lent { to: u64 },
+        Fines,
+    }
+
+    #[derive(BorshSchema)]
+    pub struct Book {
+        pub title: String,
+        pub author: String,
+    }
+
+    #[derive(BorshSchema)]
+    pub enum Reply {
+        Book(Option<Book>),
+        Shelf(Vec<Book>),
+        Open(bool),
+        Lent(Vec<u64>),
+        Fines(u64),
+    }
+}
+
+fn met(
+    view: &BorshSchemaContainer,
+    live: &BorshSchemaContainer,
+    routes: &[(&str, &[&str])],
+) -> Vec<String> {
+    let routes = routes
+        .iter()
+        .map(|(query, replies)| {
+            let replies = replies.iter().map(|reply| (*reply).to_owned()).collect();
+            ((*query).to_owned(), replies)
+        })
+        .collect();
+    let met = pack::met(view, live, &routes).unwrap();
+    met.iter().map(|(request, _)| request.to_string()).collect()
+}
+
+const ANSWERED: [(&str, &[&str]); 5] = [
+    ("Book", &["Book"]),
+    ("Shelf", &["Shelf"]),
+    ("Open", &["Open"]),
+    ("Lent", &["Lent"]),
+    ("Fines", &["Fines"]),
+];
+
+#[test]
+fn every_request_that_meets_a_difference_is_named_though_they_share_the_type() {
+    let old = of::<library::Op, library::Query, library::Reply>();
+    let new = of::<grown_library::Op, grown_library::Query, grown_library::Reply>();
+    assert_eq!(met(&old, &old, &ANSWERED), Vec::<String>::new());
+    assert_eq!(
+        met(&old, &new, &ANSWERED),
+        ["op Burn", "query Book", "query Shelf"]
+    );
+}
+
+#[test]
+fn a_query_whose_answers_are_not_said_may_be_answered_by_any_reply() {
+    let old = of::<library::Op, library::Query, library::Reply>();
+    let new = of::<grown_library::Op, grown_library::Query, grown_library::Reply>();
+    let unsaid: Vec<_> = ANSWERED
+        .into_iter()
+        .filter(|(query, _)| *query != "Open")
+        .collect();
+    assert!(met(&old, &new, &unsaid).contains(&"query Open".to_owned()));
+    let mut no_reply = unsaid;
+    no_reply.push(("Open", &[]));
+    assert!(!met(&old, &new, &no_reply).contains(&"query Open".to_owned()));
+}
+
+#[test]
+fn a_caller_ahead_of_its_provider_meets_what_the_provider_does_not_read_yet() {
+    let old = of::<library::Op, library::Query, library::Reply>();
+    let new = of::<grown_library::Op, grown_library::Query, grown_library::Reply>();
+    assert_eq!(
+        met(&new, &old, &ANSWERED),
+        ["query Book", "query Shelf", "query Fines"]
+    );
+}

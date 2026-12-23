@@ -134,11 +134,13 @@ pub trait Program {
 /// reply, typed, with no arm for the others.
 ///
 /// `#[derive(Ask)]` on a program's `Query` writes them: `#[ask(Contract)]`
-/// on the enum, and on each variant a caller asks alone the reply that
-/// answers it, `#[ask(Reply::List(PageResponse<Row>))]` (or a reply's
-/// named fields, `#[ask(Reply::Thread { root: Option<Row>, replies:
-/// PageResponse<Row> })]`, answered as their tuple). Each such variant
-/// becomes a type of the same name and fields in a `pub mod ask` beside
+/// on the enum, and on each variant the reply that answers it,
+/// `#[ask(Reply::List(PageResponse<Row>))]` (or a reply's named fields,
+/// `#[ask(Reply::Thread { root: Option<Row>, replies: PageResponse<Row> })]`,
+/// answered as their tuple). One answered in bytes that are no reply says
+/// `bytes`, one answered as the query a field carries says `as field`, and
+/// neither is asked alone. Each other variant becomes a type of the same
+/// name and fields in a `pub mod ask` beside
 /// the enum (`identity_contract::ask::List { page }`). A field type that shares a
 /// variant's name is written by its full path (`crate::Profile`).
 pub trait Ask: Into<<Self::Program as Interface>::Query> {
@@ -234,8 +236,9 @@ pub fn query<M: Program>(ctx: &QueryCtx, request: &[u8]) -> Result<(), Error> {
         }
         None => decoded::<M::Query>(&env.program, "Query", request)?,
     };
-    let bytes = match M::ANSWERS {
-        Some(answers) => abi::encode(&(answers.dispatch)(ctx, query)?),
+    let said = M::ANSWERS.and_then(|answers| (answers.said)(&query));
+    let bytes = match said {
+        Some(said) => abi::encode(&said.hold(M::query(ctx, query)?)?),
         None => M::answer(ctx, query)?,
     };
     ctx.respond(bytes);

@@ -28,11 +28,15 @@ pub enum Op {
     Open,
 }
 
-#[derive(Debug, BorshSerialize, BorshDeserialize, BorshSchema, program::Described)]
+#[derive(
+    Debug, BorshSerialize, BorshDeserialize, BorshSchema, program::Described, ::program::Ask,
+)]
+#[ask(Contract)]
 pub enum Query {
     #[tool_query(
         description = "Whether the court is closed, awaiting a leader, recovering or ready to join."
     )]
+    #[ask(Reply::Court(Court))]
     Court,
 }
 

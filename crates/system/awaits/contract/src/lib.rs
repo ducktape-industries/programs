@@ -5,14 +5,17 @@ use abi::ProgramId;
 pub use abi::kernel::awaits::{Answer, Call, FrameId, Ticket, TicketRow, cancelled};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+#[derive(
+    Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Ask,
+)]
+#[ask(Contract)]
 pub enum Query {
-    Ticket {
-        ticket: Ticket,
-    },
+    #[ask(Reply::Ticket(Option<TicketRow>))]
+    Ticket { ticket: crate::Ticket },
+    #[ask(Reply::Tickets(Vec<TicketRow>))]
     Owed {
         target: ProgramId,
-        after: Option<Ticket>,
+        after: Option<crate::Ticket>,
         limit: u32,
     },
 }

@@ -68,6 +68,7 @@ impl Program for Tally {
     type Query = Query;
     type Reply = Reply;
     const TABLES: &'static [Table] = &[TOTAL.table(), ADDED.table()];
+    const ANSWERS: Option<program::answers::Answers<Query, Reply>> = Some(Query::ANSWERS);
 
     fn calls() -> Option<Calls> {
         program::calls!()
@@ -235,7 +236,7 @@ The workspace's own files are what make its bytes the SDK's bytes. If you bring 
 
 What each part of the program is:
 
-- **The interface.** `Op`, `Query` and `Reply` are borsh enums that derive `BorshSchema`. `#[derive(program::Ask)]` with `#[ask(Reply::Total(u64))]` on a query names its reply, so a view asks `tally_contract::ask::Total` and gets a `u64`. A view lets the question stand and hears each answer that moved; the program declares nothing for it. ([the programs guide](../crates/system/programs/README.md) §2)
+- **The interface.** `Op`, `Query` and `Reply` are borsh enums that derive `BorshSchema`. `#[derive(program::Ask)]` with `#[ask(Reply::Total(u64))]` on a query names its reply, which the SDK holds the program to (`const ANSWERS`), so a view asks `tally_contract::ask::Total` and gets a `u64`. A view lets the question stand and hears each answer that moved; the program declares nothing for it. ([the programs guide](../crates/system/programs/README.md) §2)
 - **What it tells an agent.** `#[derive(program::Described)]`: `#[tool_about]` on each enum, and `#[tool_op]` or `#[tool_query]` on each variant, with a description, a `returns` type and an example. `network_schema` reads these back. ([the programs guide](../crates/system/programs/README.md) §2)
 - **State.** `Item` and `Map` from `store`, each one prefix in the program's own key space, and every one of them named in `TABLES` with its row type. That list is how an update that would misread old rows is caught before it lands, so a test fails on a key no table names, and a program that names none says `&[]`. ([the programs guide](../crates/system/programs/README.md) §3)
 - **What it calls.** `program::calls!()` reads the crate's `Cargo.toml`: each `<name>-contract` crate it links is a program it speaks to, with the interface it was built against. A network that takes your update checks those against what it runs. To call another program, link its contract, and never its code. If your own contract crate links one, your program links it too, and the build tells you which.
@@ -575,6 +576,7 @@ impl Program for P {
     type Query;
     type Reply;
     const TABLES: &'static [Table] = &[TOTAL.table(), ADDED.table()]; // every table it keeps, or &[]
+    const ANSWERS: Option<Answers<Query, Reply>> = Some(Query::ANSWERS); // what `#[ask]` says answers each query
     fn calls() -> Option<Calls> { program::calls!() }                 // the contracts its Cargo.toml links
     fn tools() -> Tools { Tools::of::<Op, Query>() }
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error>;

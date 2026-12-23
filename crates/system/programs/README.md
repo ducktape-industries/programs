@@ -207,10 +207,9 @@ the derive lists it as `Op::RETURNS`, which `Tools::of::<Op, Query>()`
 carries, so the schema's `returns` and `network_call`'s reading of the output
 come from it, and the contract repeats it for whoever calls the program (`const RETURNS` in
 `impl Interface`; the pack refuses a contract that says otherwise than its program). A query
-needs none: its `#[ask(..)]` names the `Reply` variant callers expect.
-With typed dispatch the contract's `#[answers]` selects the reply variant and the provider implements `Respond` for each question on its own type.
-`program::answers!` binds them so the SDK constructs the wire reply and exports that same binding in `ducktape.answers`.
-Without typed dispatch the description alone does not constrain the handler.
+needs none: its `#[ask(..)]` names the `Reply` that answers it, and with `const ANSWERS` in the
+program the SDK refuses any other reply and exports what the contract says in `ducktape.answers`
+(`crates/sdk/program/README.md`).
 `example` is a real value of the variant: a path names a fn that makes one, any
 other expression is one, so the compiler checks it. An agent sends it as it
 stands, so it names another program by its whole id, `ducktape-industries/chat`
@@ -406,6 +405,9 @@ view asks one alone and gets that reply, typed:
 same bytes on the wire as `Query::Tally`, and no arm for the replies that
 answer other questions. A reply with named fields is answered as their
 tuple (`#[ask(Reply::Thread { root: Option<Row>, replies: PageResponse<Row> })]`).
+The program takes the same answers up with `const ANSWERS: Option<Answers<Query, Reply>> =
+Some(Query::ANSWERS);`, and the SDK refuses any other reply of its handlers. What else
+`#[ask]` can say is in [the SDK's README](../../sdk/program/README.md).
 
 A field added to an existing variant changes its bytes too; that is a new
 variant. `Query` and `Reply` follow the same rule: the app, other
@@ -1291,6 +1293,11 @@ doesn't read; a variant only the callee knows is `+`, since it is never sent.
 `schema-diff --decoded VIEW LIVE` checks the callee's replies the other way
 round: there `+` marks a reply variant the running callee can send that the
 caller doesn't read, so a `+` breaks as much as a `!` does.
+`schema-diff --met VIEW LIVE` sorts both by request: each op and query of VIEW
+that LIVE reads otherwise or answers otherwise, with the first difference it
+meets, so a caller that sends none of them meets nothing. Which replies answer
+a query it reads from LIVE's section `ducktape.answers`
+([the SDK's README](../../sdk/program/README.md)).
 
 A program added to a running network goes through the programs role instead
 (`ducktape blob put --kind program --wait`, then `ScheduleOverIn` with `blocks`

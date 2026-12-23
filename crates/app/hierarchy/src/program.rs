@@ -23,6 +23,7 @@ impl Program for Hierarchy {
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
+    const ANSWERS: Option<::program::answers::Answers<Query, Reply>> = Some(Query::ANSWERS);
     const TABLES: &'static [::program::schema::Table] = crate::state::TABLES;
 
     fn calls() -> Option<::program::schema::Calls> {

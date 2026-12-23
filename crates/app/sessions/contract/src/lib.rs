@@ -41,20 +41,30 @@ pub enum Op {
 }
 
 /// The sessions role's queries.
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+#[derive(
+    Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Ask,
+)]
+#[ask(Contract)]
 pub enum Query {
     /// One session's row.
-    Session(Session),
+    #[ask(Reply::Session(Option<Row>))]
+    Session(crate::Session),
     /// Up to `limit` of a session's commits, from the one after `after`.
+    #[ask(Reply::Commits(Vec<(u64, Committed)>))]
     Commits {
-        session: Session,
+        session: crate::Session,
         after: Option<u64>,
         limit: u32,
     },
     /// Up to `limit` declared sessions with their rows, in session order, from the one after
     /// `after`.
-    Sessions { after: Option<Session>, limit: u32 },
+    #[ask(Reply::Sessions(Vec<(Session, Row)>))]
+    Sessions {
+        after: Option<crate::Session>,
+        limit: u32,
+    },
     /// Up to `limit` of the node keys barred from leading, from the one after `after`.
+    #[ask(Reply::Barred(Vec<Vec<u8>>))]
     Barred { after: Option<Vec<u8>>, limit: u32 },
 }
 

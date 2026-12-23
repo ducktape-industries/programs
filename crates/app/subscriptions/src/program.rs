@@ -14,6 +14,7 @@ impl Program for Subscriptions {
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
+    const ANSWERS: Option<::program::answers::Answers<Query, Reply>> = Some(Query::ANSWERS);
 
     fn calls() -> Option<::program::schema::Calls> {
         ::program::calls!()

@@ -20,6 +20,7 @@ impl Program for Tally {
     type Query = Query;
     type Reply = Reply;
     const TABLES: &'static [Table] = &[TOTAL.table(), ADDED.table()];
+    const ANSWERS: Option<program::answers::Answers<Query, Reply>> = Some(Query::ANSWERS);
 
     fn calls() -> Option<Calls> {
         program::calls!()

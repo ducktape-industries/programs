@@ -263,14 +263,26 @@ pub enum Op {
 }
 
 #[derive(
-    Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
+    Clone,
+    Debug,
+    PartialEq,
+    Eq,
+    BorshSerialize,
+    BorshDeserialize,
+    BorshSchema,
+    ::program::Described,
+    ::program::Ask,
 )]
+#[ask(Contract)]
 pub enum Query {
     #[tool_query(description = "The calls made on a node and not answered yet, a page at a time.", example = crate::examples::pending)]
+    #[ask(Reply::Pending(PageResponse<Row>))]
     Pending { node: Vec<u8>, page: PageRequest },
     #[tool_query(description = "A call still open, or null.", example = crate::examples::request)]
+    #[ask(Reply::Request(Option<Row>))]
     Request { id: u64 },
     #[tool_query(description = "How far an agent's shell reaches on a node: confined with nothing opened when its owner never set it.", example = crate::examples::reached)]
+    #[ask(Reply::Reach(Reach))]
     Reach { node: Vec<u8>, agent: AccountNumber },
 }
 

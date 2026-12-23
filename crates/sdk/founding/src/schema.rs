@@ -6,6 +6,7 @@ use borsh::BorshSchema;
 use borsh::schema::BorshSchemaContainer;
 use borsh_json::parts::{self, Written};
 use program::Program;
+use program::answers::{self, Routes};
 use program::requires::{self, Stated};
 use program::schema::Calls;
 use program::tools::Tools;
@@ -18,6 +19,7 @@ struct Interface {
     tools: fn() -> Tools,
     calls: fn() -> Option<Calls>,
     requires: fn() -> Stated,
+    answers: fn() -> &'static [u8],
     parts: fn(&str) -> std::result::Result<Written, String>,
 }
 
@@ -42,6 +44,12 @@ pub fn requires(program: &str) -> Option<Stated> {
     interface(program).map(|program| (program.requires)())
 }
 
+pub fn answers(program: &str) -> Option<Routes> {
+    interface(program).map(|program| {
+        answers::read((program.answers)()).expect("the SDK reads the answers its derive wrote")
+    })
+}
+
 include!(concat!(env!("OUT_DIR"), "/interfaces.rs"));
 
 fn of<P: Program>() -> Interface
@@ -56,6 +64,7 @@ where
         tools: P::tools,
         calls: P::calls,
         requires: requires::of::<P>,
+        answers: answers::routes::<P>,
         parts: parts::of::<P>,
     }
 }

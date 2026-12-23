@@ -43,11 +43,14 @@ pub enum Op {
     BorshDeserialize,
     BorshSchema,
     program::Described,
+    ::program::Ask,
 )]
+#[ask(Contract)]
 pub enum Query {
     #[tool_query(
         description = "The fixed Town room and its tick/commit cadence. Player positions are session state, not chain state."
     )]
+    #[ask(Reply::Room(Room))]
     Room,
 }
 

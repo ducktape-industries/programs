@@ -30,11 +30,19 @@ pub fn derive_ask(input: TokenStream) -> TokenStream {
 enum Answer {
     One(Path, Box<Type>),
     Fields(Path, Vec<(Ident, Type)>),
+    Bytes,
+    As(Ident),
 }
 
 impl Parse for Answer {
     fn parse(input: ParseStream) -> syn::Result<Self> {
+        if input.parse::<Option<Token![as]>>()?.is_some() {
+            return Ok(Answer::As(input.parse()?));
+        }
         let variant = Path::parse_mod_style(input)?;
+        if variant.is_ident("bytes") {
+            return Ok(Answer::Bytes);
+        }
         let content;
         if input.peek(syn::token::Paren) {
             parenthesized!(content in input);
@@ -53,10 +61,34 @@ impl Parse for Answer {
             return Ok(Answer::Fields(variant, fields.into_iter().collect()));
         }
         Err(input.error(
-            "name the reply that answers it: `Reply::List(PageResponse<Row>)` \
-             or `Reply::Thread { root: Option<Row>, replies: PageResponse<Row> }`",
+            "name the reply that answers it, `Reply::List(PageResponse<Row>)` \
+             or `Reply::Thread { root: Option<Row>, replies: PageResponse<Row> }`, \
+             or say `bytes` where the answer is no `Reply`, or `as field` where it \
+             is the answer to the query that field carries",
         ))
     }
+}
+
+struct Asked {
+    answer: Answer,
+    others: Vec<Path>,
+}
+
+impl Parse for Asked {
+    fn parse(input: ParseStream) -> syn::Result<Self> {
+        let answer = input.parse()?;
+        let mut others = Vec::new();
+        while input.parse::<Option<Token![,]>>()?.is_some() {
+            others.push(Path::parse_mod_style(input)?);
+        }
+        Ok(Asked { answer, others })
+    }
+}
+
+fn named(path: &Path) -> syn::Result<&Ident> {
+    let last = path.segments.last();
+    last.map(|segment| &segment.ident)
+        .ok_or_else(|| Error::new_spanned(path, "missing reply variant"))
 }
 
 fn ask_attr(attrs: &[Attribute]) -> Option<&Attribute> {
@@ -87,20 +119,54 @@ fn asks(input: &DeriveInput) -> syn::Result<Tokens> {
     let mut impls = Vec::new();
     let typed = input.attrs.iter().any(|a| a.path().is_ident("answers"));
     let mut dispatch = Vec::new();
+    let mut said = Vec::new();
     let mut routes = String::new();
     let context = Ident::new("context", proc_macro2::Span::mixed_site());
     for variant in &data.variants {
         let name = &variant.ident;
         let Some(attr) = ask_attr(&variant.attrs) else {
-            if typed {
+            return Err(Error::new_spanned(
+                name,
+                "every query says what answers it: `#[ask(Reply::..)]`, `#[ask(bytes)]` or `#[ask(as field)]`",
+            ));
+        };
+        let Asked { answer, others } = attr.parse_args()?;
+        let path = match &answer {
+            Answer::One(path, _) | Answer::Fields(path, _) => path,
+            Answer::Bytes | Answer::As(_) if typed || !others.is_empty() => {
                 return Err(Error::new_spanned(
-                    name,
-                    "every typed query needs an answer",
+                    attr,
+                    "a typed query has one reply, and an answer that is no reply stands alone",
                 ));
             }
-            continue;
+            Answer::Bytes => {
+                said.push(quote!(#query::#name { .. } => ::core::option::Option::None));
+                routes.push_str(&format!("{name}\n"));
+                continue;
+            }
+            Answer::As(field) => {
+                said.push(quote! {
+                    #query::#name { #field, .. } => {
+                        ::program::answers::carried(#field, #query::ANSWERS.said)
+                    }
+                });
+                routes.push_str(&format!("{name}\n"));
+                continue;
+            }
         };
-        let answer: Answer = attr.parse_args()?;
+        let reply = named(path)?;
+        let mut route = format!("{name} {reply}");
+        for other in &others {
+            route.push_str(&format!(" {}", named(other)?));
+        }
+        said.push(quote! {
+            #query::#name { .. } => ::core::option::Option::Some(::program::answers::Said {
+                route: #route,
+                answers: |reply| ::core::matches!(reply, #path { .. } #(| #others { .. })*),
+            })
+        });
+        routes.push_str(&route);
+        routes.push('\n');
         let variant_docs = docs(&variant.attrs);
         let (shape, unpack, pack) = match &variant.fields {
             Fields::Named(fields) => {
@@ -137,11 +203,9 @@ fn asks(input: &DeriveInput) -> syn::Result<Tokens> {
             pub struct #name #shape
         });
         if typed {
-            let (Answer::One(path, _) | Answer::Fields(path, _)) = &answer;
-            let Some(segment) = path.segments.last() else {
-                return Err(Error::new_spanned(path, "missing reply variant"));
-            };
-            let reply = &segment.ident;
+            if let Some(other) = others.first() {
+                return Err(Error::new_spanned(other, "a typed query has one answer"));
+            }
             let wrapped = match &answer {
                 Answer::One(..) => quote!(WireReply::#reply(payload)),
                 Answer::Fields(_, fields) => {
@@ -149,8 +213,8 @@ fn asks(input: &DeriveInput) -> syn::Result<Tokens> {
                     let values = names.clone();
                     quote!({ let (#(#names,)*) = payload; WireReply::#reply { #(#values),* } })
                 }
+                Answer::Bytes | Answer::As(_) => continue,
             };
-            routes.push_str(&format!("{name} {reply}\n"));
             dispatch.push(quote! {
                 #pack => {
                     let payload = <Provider as ::program::answers::Respond<ask::#name>>::respond(
@@ -175,6 +239,7 @@ fn asks(input: &DeriveInput) -> syn::Result<Tokens> {
                     quote!(#variant { #(#names),* } => ::core::option::Option::Some((#(#answered,)*))),
                 )
             }
+            Answer::Bytes | Answer::As(_) => continue,
         };
         impls.push(quote! {
             impl ::core::convert::From<ask::#name> for #query {
@@ -213,21 +278,32 @@ fn asks(input: &DeriveInput) -> syn::Result<Tokens> {
             }
         }
     });
-    let answers = typed.then(|| {
+    let answers = (!said.is_empty()).then(|| {
         let routes = syn::LitByteStr::new(routes.as_bytes(), query.span());
+        quote! {
+            impl #query {
+                pub const ANSWERS: ::program::answers::Answers<
+                    Self, <#program as ::program::Interface>::Reply,
+                > = ::program::answers::Answers {
+                    said: |query| match query { #(#said,)* },
+                    routes: #routes,
+                };
+            }
+        }
+    });
+    let respond = typed.then(|| {
         let names = data.variants.iter().map(|variant| &variant.ident);
         quote! {
             impl #query {
-                pub const fn answers<Provider>() -> ::program::answers::Answers<
-                    Self, <#program as ::program::Interface>::Reply,
+                pub fn respond<Provider>(
+                    #context: &::program::QueryCtx, query: Self,
+                ) -> ::core::result::Result<
+                    <#program as ::program::Interface>::Reply, ::program::Error,
                 >
                 where
                     #(Provider: ::program::answers::Respond<ask::#names>,)*
                 {
-                    ::program::answers::Answers {
-                        routes: #routes,
-                        dispatch: |#context, query| match query { #(#dispatch,)* },
-                    }
+                    match query { #(#dispatch,)* }
                 }
             }
         }
@@ -235,6 +311,7 @@ fn asks(input: &DeriveInput) -> syn::Result<Tokens> {
     Ok(quote! {
         #asks
         #answers
+        #respond
 
         #(#impls)*
     })
@@ -282,7 +359,10 @@ fn reply_variant_name(attrs: &[Attribute]) -> syn::Result<String> {
     let Some(attr) = ask_attr(attrs) else {
         return Ok(String::new());
     };
-    let (Answer::One(path, _) | Answer::Fields(path, _)) = attr.parse_args::<Answer>()?;
+    let (Answer::One(path, _) | Answer::Fields(path, _)) = attr.parse_args::<Asked>()?.answer
+    else {
+        return Ok(String::new());
+    };
     let last = path
         .segments
         .last()

@@ -1,6 +1,9 @@
 use std::path::Path;
 
+use borsh::schema::{BorshSchemaContainer, Definition};
 use program::schema::{Roots, roots};
+
+const QUERY_IN_CORE: &str = "blobs";
 
 fn programs() -> impl Iterator<Item = &'static str> {
     founding::PROGRAMS
@@ -105,4 +108,30 @@ fn a_program_with_no_schema_is_refused_by_name() {
     assert!(release.path().join("chat.schema").exists());
     assert!(release.path().join("chat.tools").exists());
     assert!(founding::write_schemas(release.path(), &["nowhere"]).is_err());
+}
+
+fn variants(schema: &BorshSchemaContainer, of: &str) -> Vec<String> {
+    match schema.get_definition(of) {
+        Some(Definition::Enum { variants, .. }) => {
+            variants.iter().map(|(_, name, _)| name.clone()).collect()
+        }
+        _ => Vec::new(),
+    }
+}
+
+#[test]
+fn every_program_says_which_of_its_replies_answer_each_query() {
+    for program in programs().chain(founding::UNFOUNDED.iter().copied()) {
+        let schema = founding::schema(program).unwrap();
+        let Roots { query, reply, .. } = roots(&schema).unwrap();
+        let mut queries = variants(&schema, query);
+        queries.retain(|_| program != QUERY_IN_CORE);
+        queries.sort();
+        let said = founding::answers(program).unwrap();
+        assert!(said.keys().eq(&queries), "{program}: {:?}", said.keys());
+        let replies = variants(&schema, reply);
+        for reply in said.values().flatten() {
+            assert!(replies.contains(reply), "{program} answers {reply}");
+        }
+    }
 }

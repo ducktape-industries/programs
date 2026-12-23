@@ -5,16 +5,19 @@ use abi::ProgramId;
 pub use abi::kernel::scheduler::{Entry, EntryId};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+#[derive(
+    Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Ask,
+)]
+#[ask(Contract)]
 pub enum Query {
+    #[ask(Reply::Due { entries: Vec<Entry>, next: Option<EntryId> })]
     Due {
         height: u64,
         after: Option<EntryId>,
         limit: Option<u32>,
     },
-    Entry {
-        id: EntryId,
-    },
+    #[ask(Reply::Entry(Option<Entry>))]
+    Entry { id: EntryId },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]

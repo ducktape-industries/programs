@@ -323,7 +323,7 @@ pub enum Query {
         resource: Resource,
         author: Principal,
     } = 1,
-    #[ask(Reply::Roots(PageResponse<MsgRow>))]
+    #[ask(Reply::Roots(PageResponse<MsgRow>), Reply::Thread)]
     #[tool_query(description = "A page of the timeline at an address, newest first: a resource's own (anchor []) or a part's; viewer names who reads, for read marks.", example = examples::roots)]
     Roots {
         at: Address,
@@ -472,6 +472,7 @@ pub enum Query {
     #[ask(Reply::Access(Option<Access>))]
     #[tool_query(description = "What a resource's program said of it when its conversation was made, or last retold.", example = examples::access)]
     Access { resource: Resource } = 32,
+    #[ask(as query)]
     #[tool_query(description = "One conversations query, given as its borsh bytes, asked for reader. From a program conversations' params list as a proxy, a peers-only conversation reads as if reader asked; from any other program it reads as that program's own account. It answers what the query inside answers. An As inside an As is refused.", example = examples::as_reader)]
     As { reader: Principal, query: Vec<u8> } = 33,
     #[ask(Reply::Sealing(Vec<(Resource, u64)>))]
