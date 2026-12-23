@@ -1,8 +1,10 @@
-# Every test of every workspace crate but harness (gates.toml#harness runs it on the merge line), and
-# the check that no test file names a hosted network's node (tests found their own local network), run on each
-# push to main, so a red test anywhere fails the push. Neither is a merge-line status. A started run goes
-# on to its end whatever lands after it (forge's default, so no `on.supersede` here): it says whether its
-# own commit is sound, and replacing it would leave main untested for as long as merges come faster than it ends.
+# What a push to main runs, so a red anywhere fails the push: every test of every workspace crate but
+# harness (gates.toml#harness runs it on the merge line), the check that no test file names a hosted
+# network's node (tests found their own local network), what no workspace test reaches (the fuzz corpora
+# and the vendored openmls), and every artifact built twice to the same bytes, with the fast profile,
+# whose paths and builds are the release's. None is a merge-line status. A started run goes on to its end
+# whatever lands after it (forge's default, so no `on.supersede` here): it says whether its own commit is
+# sound, and replacing it would leave main untested for as long as merges come faster than it ends.
 name = "tests"
 
 [on]
@@ -24,4 +26,24 @@ image = "rust-1.96.1"
 steps = ["""
 hits=$(git grep -nIE -e 'https?://[a-z0-9-]+[.]ducktape[.]industries' -- '*tests/*' '*tests.rs' '*_test.rs' '*/e2e/*' '*test*.sh' '*test*.py' '*.test.*' '*.spec.*' || true)
 if [ -n "$hits" ]; then printf '%s\\n' "$hits"; echo 'a test names a hosted node: tests found a local network and never run on a live one'; exit 1; fi
+"""]
+
+[[jobs]]
+id = "vendored"
+runs-on = ["pods"]
+image = "rust-1.96.1"
+steps = ["""
+CARGO="target-used cargo" tools/fuzz-corpus.sh
+CARGO="target-used cargo" tools/vendor-openmls.sh check
+target-used sweep
+"""]
+
+[[jobs]]
+id = "reproducible"
+runs-on = ["pods"]
+image = "rust-1.96.1"
+steps = ["""
+git config --global --add safe.directory '*'
+make CARGO="target-used cargo" WASM_PROFILE=fast wasm-reproducible
+target-used sweep
 """]

@@ -1,6 +1,6 @@
 //! A protocol crate's build: its `versions/NNN.schema` records, oldest first, written into
 //! `OUT_DIR/versions.rs` as `RECORDS` and `VERSIONS` (each record's sha256), and the next record's
-//! name; each crate's own test holds the records to its types with `founding::protocol`.
+//! name; each crate's own test holds the records to its types with `pack::protocol`.
 use std::fs;
 use std::path::{Path, PathBuf};
 

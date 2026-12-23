@@ -49,7 +49,7 @@ access = { path = "../../system/access" }
 # seated at the notifications role in the tests of what conversations reports
 attribution = { path = "../attribution" }
 awaits = { path = "../../system/awaits" }
-crosspond = { path = "../../system/crosspond", features = ["light"] }
+crosspond = { path = "../../system/crosspond" }
 scheduler = { path = "../../system/scheduler" }
 proptest = { version = "=1.11.0", default-features = false, features = ["std"] }
 store = { path = "../../sdk/store" }

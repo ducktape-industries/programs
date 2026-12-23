@@ -58,6 +58,7 @@ impl Program for Poll {
     type Op = PollOp;
     type Query = PollQuery;
     type Reply = PollReply;
+    const TABLES: &'static [program::schema::Table] = &[];
 
     fn query(_: &QueryCtx, _: PollQuery) -> Result<PollReply, Error> {
         Ok(PollReply::Poll(None))
@@ -166,7 +167,7 @@ fn every_variant_left_out_or_unknown_or_without_a_description_is_a_problem() {
         ]
     );
     let silent = check(&poll(), &Described::default());
-    assert_eq!(silent.len(), 5, "{silent:?}");
+    assert_eq!(silent.len(), 6, "{silent:?}");
     let about = json!({
         "ops": {
             "Open": { "description": "Open.", "example": { "open": { "id": "", "choices": [] } } },
@@ -441,6 +442,7 @@ impl Program for Lamp {
     type Op = LampOp;
     type Query = PollQuery;
     type Reply = PollReply;
+    const TABLES: &'static [program::schema::Table] = &[];
 
     fn query(_: &QueryCtx, _: PollQuery) -> Result<PollReply, Error> {
         Ok(PollReply::Poll(None))

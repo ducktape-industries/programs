@@ -1,6 +1,7 @@
 //! The `wake` program: an account arms a wake on one event (a block's height, a forge ref, change
 //! or commit check, a files path, a program's code, a clear chat place), and the first time it
 //! happens wake tells that account, through attribution, as a `Result` on its object `wake/<id>` (`rules.rs`).
+mod kept;
 mod program;
 mod rules;
 mod state;

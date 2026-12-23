@@ -14,7 +14,9 @@ programs-contract = { path = "../../system/programs/contract" }
 valset-contract = { path = "../../system/valset/contract" }
 identity-contract = { path = "../../system/identity/contract" }
 halo-contract = { path = "../../system/halo/contract" }
+sessions-contract = { path = "../../app/sessions/contract" }
 abi = { workspace = true }
+blob = { workspace = true }
 borsh = { workspace = true }
 program = { path = "../program" }
 # `labels`: a reader's link_previews, encoded and read by the program's schema
@@ -28,11 +30,14 @@ egress-contract = { path = "../../app/egress/contract" }
 crosspond-contract = { path = "../../system/crosspond/contract" }
 access-contract = { path = "../../system/access/contract" }
 ownership-contract = { path = "../../system/ownership/contract" }
+access = { path = "../../system/access" }
 awaits = { path = "../../system/awaits" }
-blob = { workspace = true }
 blobs = { path = "../../system/blobs" }
+crosspond = { path = "../../system/crosspond" }
 halo = { path = "../../system/halo" }
 identity = { path = "../../system/identity" }
+ownership = { path = "../../system/ownership" }
 valset = { path = "../../system/valset" }
 programs = { path = "../../system/programs" }
 scheduler = { path = "../../system/scheduler" }
+sessions = { path = "../../app/sessions" }

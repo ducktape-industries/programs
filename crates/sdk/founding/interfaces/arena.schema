@@ -1,6 +1,146 @@
 {
-  "declaration": "Interface<Op, Query, Reply, Returns<Op>>",
+  "declaration": "Stateful<Op, Query, Reply, Returns<Op>, Tables<ducktape-industries/arena>>",
   "definitions": [
+    [
+      "()",
+      {
+        "primitive": 0
+      }
+    ],
+    [
+      "(u64, Point)",
+      {
+        "tuple": {
+          "elements": [
+            "u64",
+            "Point"
+          ]
+        }
+      }
+    ],
+    [
+      "(u64, Point, Point, u64)",
+      {
+        "tuple": {
+          "elements": [
+            "u64",
+            "Point",
+            "Point",
+            "u64"
+          ]
+        }
+      }
+    ],
+    [
+      "(u64, Point, u64)",
+      {
+        "tuple": {
+          "elements": [
+            "u64",
+            "Point",
+            "u64"
+          ]
+        }
+      }
+    ],
+    [
+      "(u64, Ship)",
+      {
+        "tuple": {
+          "elements": [
+            "u64",
+            "Ship"
+          ]
+        }
+      }
+    ],
+    [
+      "(u64, u64)",
+      {
+        "tuple": {
+          "elements": [
+            "u64",
+            "u64"
+          ]
+        }
+      }
+    ],
+    [
+      "BTreeMap<u64, Ship>",
+      {
+        "sequence": {
+          "elements": "(u64, Ship)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "BTreeMap<u64, u64>",
+      {
+        "sequence": {
+          "elements": "(u64, u64)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Bolt",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "owner",
+                "u64"
+              ],
+              [
+                "pos",
+                "Point"
+              ],
+              [
+                "velocity",
+                "Point"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Control",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "horizontal",
+                "i8"
+              ],
+              [
+                "vertical",
+                "i8"
+              ],
+              [
+                "target",
+                "Point"
+              ],
+              [
+                "pressed",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
     [
       "Court",
       {
@@ -64,30 +204,22 @@
       }
     ],
     [
-      "Interface<Op, Query, Reply, Returns<Op>>",
+      "Game",
       {
         "struct": {
           "fields": {
             "named_fields": [
               [
-                "op",
-                "Op"
-              ],
-              [
-                "query",
-                "Query"
-              ],
-              [
-                "reply",
-                "Reply"
-              ],
-              [
-                "returns",
-                "Returns<Op>"
-              ],
-              [
-                "reads_for",
+                "step",
                 "u64"
+              ],
+              [
+                "pilots",
+                "BTreeMap<u64, Ship>"
+              ],
+              [
+                "shots",
+                "Vec<Bolt>"
               ]
             ]
           }
@@ -118,6 +250,174 @@
       }
     ],
     [
+      "Option<(u64, Point)>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "(u64, Point)"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<(u64, Point, Point, u64)>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "(u64, Point, Point, u64)"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<(u64, Point, u64)>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "(u64, Point, u64)"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Victory>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Victory"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<u64>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "u64"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Point",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "x",
+                "i32"
+              ],
+              [
+                "y",
+                "i32"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Power",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Rail",
+              "Power__Rail"
+            ],
+            [
+              1,
+              "Twin",
+              "Power__Twin"
+            ],
+            [
+              2,
+              "Warp",
+              "Power__Warp"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Power__Rail",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Power__Twin",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Power__Warp",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "Query",
       {
         "enum": {
@@ -137,6 +437,33 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Relays",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "rail",
+                "Option<u64>"
+              ],
+              [
+                "twin",
+                "Option<u64>"
+              ],
+              [
+                "warp",
+                "Option<u64>"
+              ],
+              [
+                "order",
+                "[Power; 3]"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -178,9 +505,243 @@
       }
     ],
     [
+      "Rush",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "core",
+                "Point"
+              ],
+              [
+                "armor",
+                "u8"
+              ],
+              [
+                "captures",
+                "BTreeMap<u64, u64>"
+              ],
+              [
+                "prize",
+                "Option<(u64, Point, u64)>"
+              ],
+              [
+                "trail",
+                "Option<(u64, Point, Point, u64)>"
+              ],
+              [
+                "champion",
+                "Option<Victory>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Ship",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "pos",
+                "Point"
+              ],
+              [
+                "control",
+                "Control"
+              ],
+              [
+                "health",
+                "u8"
+              ],
+              [
+                "score",
+                "u64"
+              ],
+              [
+                "remaining",
+                "u8"
+              ],
+              [
+                "fired",
+                "Option<u64>"
+              ],
+              [
+                "impact",
+                "Option<(u64, Point)>"
+              ],
+              [
+                "knockout",
+                "Option<(u64, Point)>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Stateful<Op, Query, Reply, Returns<Op>, Tables<ducktape-industries/arena>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "op",
+                "Op"
+              ],
+              [
+                "query",
+                "Query"
+              ],
+              [
+                "reply",
+                "Reply"
+              ],
+              [
+                "returns",
+                "Returns<Op>"
+              ],
+              [
+                "tables",
+                "Tables<ducktape-industries/arena>"
+              ],
+              [
+                "reads_for",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Tables<ducktape-industries/arena>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "court/1",
+                "Game"
+              ],
+              [
+                "rush/1",
+                "Rush"
+              ],
+              [
+                "relays/1",
+                "Relays"
+              ],
+              [
+                "input/1/",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Vec<Bolt>",
+      {
+        "sequence": {
+          "elements": "Bolt",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Victory",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Knockout",
+              "Victory__Knockout"
+            ],
+            [
+              1,
+              "Core",
+              "Victory__Core"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Victory__Core",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "u64"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Victory__Knockout",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "u64"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "[Power; 3]",
+      {
+        "sequence": {
+          "elements": "Power",
+          "length_range": {
+            "end": 3,
+            "start": 3
+          },
+          "length_width": 0
+        }
+      }
+    ],
+    [
+      "bool",
+      {
+        "primitive": 1
+      }
+    ],
+    [
+      "i32",
+      {
+        "primitive": 4
+      }
+    ],
+    [
+      "i8",
+      {
+        "primitive": 1
+      }
+    ],
+    [
       "u64",
       {
         "primitive": 8
+      }
+    ],
+    [
+      "u8",
+      {
+        "primitive": 1
       }
     ]
   ]

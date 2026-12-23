@@ -2,14 +2,15 @@
 // validator's key receipts it once, a quorum's receipt marks it held, and its putter's Taken (a blob a
 // program holds) or Release (a kind over a range of its own bundles) unindexes a blob and unnames it.
 
+use ::program::schema::{Table, table_at};
 use ::program::{
     Error, ExecCtx, QueryCtx, Range, already_exists, invalid, not_found, unauthorized,
     unexpected_reply, wrong_state,
 };
 use abi::{AccountNumber, BlobId};
 use blob::contract::{
-    BUNDLES, Bundle, Custody, Entry, Holding, NEXT, bundle_key, bundle_of, index_key, index_prefix,
-    indexed_bundle, quorum,
+    BUNDLES, Bundle, Custody, Entry, Holding, INDEX, NEXT, bundle_key, bundle_of, index_key,
+    index_prefix, indexed_bundle, quorum,
 };
 use valset_contract as validators;
 
@@ -19,6 +20,14 @@ pub(crate) const RELEASE_PAGE: u64 = 1024;
 
 const PUTTERS: &[u8] = b"p/";
 const INDEXED: &[u8] = b"indexed";
+
+pub(crate) const TABLES: &[Table] = &[
+    table_at::<Bundle>(BUNDLES),
+    table_at::<u64>(NEXT),
+    table_at::<()>(INDEX),
+    table_at::<()>(PUTTERS),
+    table_at::<u64>(INDEXED),
+];
 
 fn putter_prefix(putter: AccountNumber) -> Vec<u8> {
     [PUTTERS, &putter.to_be_bytes()].concat()

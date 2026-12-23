@@ -1,5 +1,6 @@
 //! A program written with `program` alone: a counter anyone may add to.
 
+use program::schema::{Table, table};
 use program::{Error, ExecCtx, Program, QueryCtx, invalid};
 
 pub struct Counter;
@@ -9,6 +10,7 @@ impl Program for Counter {
     type Op = u64;
     type Query = ();
     type Reply = u64;
+    const TABLES: &'static [Table] = &[table::<u64>("n")];
 
     fn execute(ctx: &ExecCtx, by: u64) -> Result<(), Error> {
         let n = count(ctx)?

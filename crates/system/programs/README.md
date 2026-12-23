@@ -72,9 +72,11 @@ network, is [ducktape-for-self-improvement.md](../../../docs/ducktape-for-self-i
 make new-program NAME=poll
 ```
 
-writes `crates/app/<NAME>/` (here `poll`) in valset's shape, adds its line to
+writes `crates/app/<NAME>/` (here `poll`), a copy of
+[`examples/tally`](../../../examples/tally/src/lib.rs) under that name, adds its line to
 `crates/sdk/founding/Cargo.toml` (founding links every program to read its
-schema) and prints what to do next. Nothing else lists it: the workspace
+schema) and prints what to do next. Nothing else lists it but the catalog, which
+says whether a founder is offered it (section 10): the workspace
 (`crates/app/*`, its contract and its two wasm crates), the Makefile's `PROGRAMS` and
 founding's lists and schema table each find a crate under `crates/system` or
 `crates/app` by the `program/` and `describe/` crates in its folder. The files,
@@ -83,12 +85,11 @@ in reading order:
 | File | What |
 |---|---|
 | `contract/src/lib.rs` | `poll-contract`, all that whatever speaks to the program links: the types on the wire (`Op`, `Query`, `Reply`, the rows they carry), `PROGRAM`, and `pub struct Contract; impl program::Interface for Contract` (`NAME`, `Op`, `Query`, `Reply`), which a view names the program by (`Query<poll_contract::Contract>`) |
-| `src/lib.rs` | `describe()`, and the contract's types again under the program's own name |
-| `src/program.rs` | `pub struct Poll; impl program::Program for Poll`: one match over every op, one over every query, `access` and `resource` (what each op needs of the access program and who owns a key, section 5), `reply` if it emits with a reply wanted |
-| `src/rules.rs` | the tables (`store`), and what each op checks and writes |
+| `src/lib.rs` | the contract's types again under the program's own name, and `pub struct Poll; impl program::Program for Poll`: its tables and what it calls, one match over every op, one over every query, `access` and `resource` (what each op needs of the access program and who owns a key, section 5), `reply` if it emits with a reply wanted. A program that grows moves this to `src/program.rs` and what each op checks and writes to `src/rules.rs`, as the programs here do |
 | `src/tests.rs` | the program natively over `MockHost` (add a `MockChain` test once it talks to another program) |
+| `examples/interface.rs` | only in a repository of the program's own: `borsh_json::interface!(poll::Poll);`, which writes what its code carries for `tools/pack.sh`. Here founding's `schemas` writes it |
 | `program/src/lib.rs` | `poll-program`, the program's wasm: its one line, `program::export!(poll::Poll);` |
-| `describe/src/lib.rs` | `poll-describe`, its `ducktape.describe` module: `describe::export!(poll::Op, poll::describe);` (section 7) |
+| `describe/src/lib.rs` | `poll-describe`, its `ducktape.describe` module: `describe::export!(poll::Op);` (section 7) |
 
 Each wasm the program ships is a crate of its own beside the `poll` crate:
 
@@ -146,11 +147,17 @@ pub enum Reply {
 
 **Each type on the wire has a schema.** `Op`, `Query`, `Reply` and every
 type they carry derive `BorshSchema`, and a type with a hand-written borsh
-encoding writes its schema by hand to match. founding's build
-script names the program's interface (`program::schema::interface::<poll::Poll>()`,
-the type being its crate's name in TitleCase),
-`make wasm-schemas` writes it as `poll.schema`, and a founding packs it as the
-`ducktape.schema` section of the program's code. An agent reads it there:
+encoding writes its schema by hand to match. The crate's name in TitleCase is the program's
+type (`poll::Poll`), which founding's build script finds it by.
+
+**What the code carries beside itself is one list of parts**, `borsh_json::parts::PARTS`: the
+schema, the tools, the flushes, the protocols and their records, what the program calls and its
+guide. `parts::of::<Poll>(guide)` writes each from the program's type, `make wasm-schemas` as
+`poll.<part>` for every program here and the `interface` example for one built elsewhere, and the
+packer (`crates/sdk/pack`) reads every one back and embeds it as its section. So a part added to
+the list is carried by every program, wherever it is built, and one a program must say and doesn't
+(its tables, what it calls) fails there. The schema (`program::schema::interface`) is the
+`ducktape.schema` section. An agent reads it there:
 harness's `network_schema`, `network_query` and `network_call` speak any
 program's ops and queries as JSON through it. A byte field (`Vec<u8>`,
 `[u8; N]`) reads back as hex; an op or a query may write it as hex or as
@@ -198,7 +205,8 @@ in, written broadly rather than as a short list of uses, then says how it
 works and which programs it is used with. `returns` names the type an op's output is the borsh of:
 the derive lists it as `Op::RETURNS`, which `Tools::of::<Op, Query>()`
 carries, so the schema's `returns` and `network_call`'s reading of the output
-come from it. A query
+come from it, and the contract repeats it for whoever calls the program (`const RETURNS` in
+`impl Interface`; the pack refuses a contract that says otherwise than its program). A query
 needs none: its `#[ask(..)]` names the `Reply` variant callers expect.
 With typed dispatch the contract's `#[answers]` selects the reply variant and the provider implements `Respond` for each question on its own type.
 `program::answers!` binds them so the SDK constructs the wire reply and exports that same binding in `ducktape.answers`.
@@ -227,8 +235,7 @@ the program implements `Described` for by hand, gathered as
 `Tools::of::<Ops, Query>()`. A retired variant is deleted (below), so
 neither section lists it.
 
-**The crate's README.md is its guide.** `make wasm-schemas` writes it as
-`<program>.guide` beside the other two, and a founding packs it as the
+**The crate's README.md is its guide.** It is the part `<program>.guide`, the
 `ducktape.guide` section, apart from `ducktape.tools`, so nothing but a guide
 ask reads it. `network_schema` with `guide` answers its headings, and with a
 `heading` one section of it, from that heading to the next of its level or a
@@ -254,12 +261,9 @@ query can later be retired with its tag kept (below); a deprecated variant of a
 row's type stays while rows may hold it.
 
 `const FLUSHES: &'static [&'static str]` in `impl Program` names the op
-variants a node shows once it predicts them, before their block: founding's
-`schemas` writes their tags as `<program>.flushes`, and a founding packs them
-as the `ducktape.flushes` section, one byte per tag, left out when there are
-none. A program built outside this repository writes the same tags as
-`interface.flushes` from its `<crate>/examples/interface.rs`, and `tools/pack.sh` packs
-them with `pack --flushes`. A node's flushed layer holds only those frames' writes over the
+variants a node shows once it predicts them, before their block: the part
+`<program>.flushes`, the `ducktape.flushes` section, one byte per tag, left out when there are
+none. A node's flushed layer holds only those frames' writes over the
 confirmed state; a watch socket on it (`/v1/watch/<program>?flushed`, core
 README) hears such a frame at once and of its block only what differs.
 
@@ -267,35 +271,39 @@ README) hears such a frame at once and of its block only what differs.
 one door a program opens to other networks: the protocol roles it speaks
 (`crosspond/<name>`) with their versions, and the entry crosspond's
 deliveries run in place of the program's own `Op` (`protocol::entry!` writes
-it). founding's `schemas` writes the roles and versions as
-`<program>.protocols`, packed as the `ducktape.protocols` section (`pack
---protocols` for a program built elsewhere); crosspond reads it to say what
+it). The roles and versions are the part
+`<program>.protocols`, the `ducktape.protocols` section; crosspond reads it to say what
 the role speaks (`Speaking`), and a change that would leave a protocol
 role speaking versions that do not begin with those it speaks now is
-refused, since another network may send in any of them. `schemas` also
-writes the record of each of those versions as `<program>.records`, packed as
-the `ducktape.records` section (`pack --records`); crosspond reads it to hand a
+refused, since another network may send in any of them. The record of each of those versions is
+the part `<program>.records`, the `ducktape.records` section; crosspond reads it to hand a
 linked network that asks the records it writes an adapter from (`Record`).
 
-founding's `schemas` also writes `<program>.calls`, packed as the
-`ducktape.calls` section (`pack --calls` for a program built elsewhere):
-each program whose `contract` the crate or its own contract links (read from
-their `Cargo.toml`s), by the one role it fills (`catalog.toml` and
-`founding.toml`, protocol roles aside) or else by `Program::NAME`, with
-that program's interface at the commit it was built from. release judges an arrived release against
-the code each of those runs (release README).
+**What a program calls is what its `Cargo.toml` links.** `impl Program` says `fn calls() ->
+Option<Calls> { program::calls!() }`, which reads the crate's manifest: each `[dependencies]`
+package named `<name>-contract` is a program it speaks to, with the interface it was built against.
+It is called by the role its contract names (`Interface::ROLE`), one a founding gives that program
+and a network may give to another that honours the contract, or else by its name. access is called
+by its name, since no founding fills its role: a call to a role no program fills is judged against
+no code, and holds a release that needs a program its network does not run. What the program's own
+contract asks of others the program asks, so a contract that contract links the program links too,
+or its build is refused naming the one to add. The part is `<program>.calls`, the `ducktape.calls`
+section, and a program that says nothing is not packed. founding's `tests/calls.rs` holds every
+contract here to the program a founding seats, and release judges an arrived release against the
+code each of those programs runs (release README). A crate that speaks to a program and links no
+contract of it leaves that call out of its code, so link the contract and never write a sibling's op
+by hand.
 
-It writes `<program>.requires` too, packed as the `ducktape.requires` section
-(`pack --requires`): what the program needs of a network at its first block, stated in
-`Program::REQUIRES` (`crates/sdk/program/src/requires.rs`). Those are the programs it cannot run
-without, and for node code the grants, reachable programs and optional grants halo's row holds. No
-list elsewhere repeats them: the catalog a founding packs, the grants it seeds and the votes an
-older network is asked for are all read from there. A program needs nothing sent by hand after
-its first block: it opens its own lanes and registers its own hooks in `init`. A `Set` over
-running code runs no `init`, so a lane that code newly needs is opened by the placed code that serves
-it, as it loads ([halo](../halo/README.md)). `<program>.tool-files`,
-packed as `ducktape.tool-files` (`pack --tool-files`), are the agent tools it brings
-([tool-files.md](../../../docs/tool-files.md)).
+**What a program cannot run without is its `Program::REQUIRES`**
+(`crates/sdk/program/src/requires.rs`), what it needs of a network at its first block: the programs
+it cannot run without, and for node code the grants, reachable programs and optional grants halo's
+row holds. The part is `<program>.requires`, the `ducktape.requires` section. No list elsewhere
+repeats them: the catalog a founding packs, the grants it seeds and the votes an older network is
+asked for are all read from there. A program needs nothing sent by hand after its first block: it
+opens its own lanes and registers its own hooks in `init`. A `Set` over running code runs no `init`,
+so a lane that code newly needs is opened by the placed code that serves it, as it loads
+([halo](../halo/README.md)). The part `<program>.tool-files`, the `ducktape.tool-files` section, is
+the agent tools it brings ([tool-files.md](../../../docs/tool-files.md)).
 
 harness's `network_schema` reads both sections of the code a program runs.
 With no program it lists every program that runs with its `about`; with a
@@ -308,7 +316,7 @@ of what it returns and each type those name; with `whole`, every shape at once.
 position unless the enum names it, and a host describes an op that landed
 at any height with the program's *current* code. So `Op` only grows at its
 end: append a variant, never insert or reorder one, and never give a tag a
-second meaning. The scaffold's test holds you to it:
+second meaning. The test every scaffolded program starts with holds you to it:
 
 ```rust
 #[test]
@@ -370,11 +378,14 @@ line of interfaces-ruled.txt waives it: keep reading the old variant (deprecate 
 remove the rows that hold it before the code that drops it ships. A table read
 through store's `Shrunk` (its row type dropped fields from its end) is declared as
 `ReadsALongerRow<T>`, and a field gone from that end is marked `-`: the old row
-reads, its tail unread. founding's
-`every_table_a_program_keeps_is_declared_in_its_interface` finds each
-`Map::new`/`Item::new` in a program's source and fails on one its `TABLES`
-leaves out. The programs on its `NOT_YET_DECLARING_TABLES` list are not held
-to it yet; one leaves the list when a change next touches its tables.
+reads, its tail unread. A row kept under a key written by hand (`ctx.put`) is
+declared with `program::schema::table_at::<Row>(PREFIX)`.
+
+Every program says which tables it keeps, `&[]` for none: writing the
+interface of one that says nothing fails, and so does packing it. A program
+seated in a `MockChain` that writes a key outside its declared tables fails
+that test, naming the key, so a table left out is found by the program's own
+tests rather than by the first change to its rows.
 
 **Each query names its reply.** `#[derive(program::Ask)]` with
 `#[ask(Contract)]` (the program's contract) and, on each variant, the reply that answers
@@ -425,9 +436,10 @@ pub(crate) const VOTERS: Set<(String, AccountNumber)> = Set::new("voter/");
 - **Prefixes.** Every key of a table starts with its prefix, and two
   prefixes must not be prefixes of each other (`"m/"` beside `"m/x/"` would
   read each other's rows). One word and a slash is the convention.
-- **`live/` is reserved.** It holds the room grants the node reads
-  (`program::live::grant`, `abi::live`): who may publish and subscribe to
-  the live tracks of the program's rooms. No table may use it.
+- **`live/` and `live-nodes/` are reserved.** They hold the rows the node
+  reads (`program::live`, `abi::live`): who may publish and subscribe to the
+  live tracks of the program's rooms, and through which nodes. No table may
+  use them, and `TABLES` never names them.
 - **Keys** encode through `store::KeyCodec` so byte order is value order:
   integers big-endian, strings and byte vectors NUL-terminated (a shorter
   name sorts before its extensions), `Principal` as its borsh, tuples
@@ -1016,8 +1028,10 @@ with `chain.at` runs what was due in it.
 A program ships, beside its code, a pure wasm module that turns an op's
 bytes into what a person reads: a title and typed fields. Explorer shows
 it on a transaction's page; no list of transactions shows it.
-`lib.rs` has the function and `describe/src/lib.rs` its one export line;
-`make wasm-programs` builds that crate and qa packs it into the program.
+`describe/src/lib.rs` is its one line, `describe::export!(poll::Op);`, which shows an op by its
+own shape: its variant as the title and each field by its name. `make wasm-programs` builds that
+crate, and packing embeds it. Where an op deserves better words, write them in `lib.rs` and name
+the function as the second argument:
 
 ```rust
 pub fn describe(op: &Op) -> describe::Description {
@@ -1168,12 +1182,13 @@ line fails the close whole.
 chain (forge and chat, agents, heights).
 
 **`conformance`: a role.** A program that fills `programs`, `validators`,
-`identity`, `awaits` or `halo` at genesis speaks that role's bytes: the role's `Op`, `Query`
+`identity`, `awaits`, `halo`, `scheduler`, `ownership`, `blobs`, `sessions`,
+`access` or `crosspond` speaks that role's bytes: the role's `Op`, `Query`
 and `Reply` variants are your enums' first, in order, with the same
-fields. Take `conformance` as a dev-dependency, implement the role's
+fields, and what a node acts or reads itself is `abi::carrier`'s. Take `conformance` as a dev-dependency, implement the role's
 `Fixture` (the few things the role leaves to your own ops) and call
 `conformance::identity::run(&fixture)` in a test; its
-[README](../../../docs/../crates/sdk/conformance/README.md) lists what each role is held
+[README](../../sdk/conformance/README.md) lists what each role is held
 to.
 
 `cargo test -p poll -p poll-contract` runs one program's tests, its contract's among them; `make test` everything.
@@ -1193,9 +1208,9 @@ that fails to build for wasm32 fails here; the usual cause is a dependency
 that reaches the host or a signing library (`make view-wasm-check` names
 them for the crates a view may link).
 
-`make new-view NAME=poll-view` scaffolds the screen over the program
-(`Query<poll_contract::Contract>`); replace its `count()` with what your `Query` answers before its
-first `make dev`. Its Cargo.toml says it ships and rides poll
+`make new-view NAME=poll-view` scaffolds the screen over the program's contract
+(`Query<poll_contract::Contract>`), a copy of `examples/tally-view`: replace its total and button with
+what your `Query` answers and your `Op` does. Its Cargo.toml says it ships and rides poll
 (`[package.metadata.ducktape]`: `ships = true`, `rides = "poll"`): that is how
 `make wasm-views` finds it and a founding packs it into poll. Several views may ride one program, each
 whole; a program packs one, which its own Cargo.toml then names (`view = "poll-view"`), and
@@ -1234,9 +1249,13 @@ To add poll to it:
    but that a network may not run is offered only where the roster lists it, and named in the
    view's `asks_first` (`[package.metadata.ducktape]`); the build refuses a founded view that
    reads an absent program without saying so.
-2. qa's `founding.toml`: the same entry with `code = "@PROGRAMS@/poll.wasm"`.
-   `kit up NAME` founds a fresh network with the program admitted at
-   genesis and its account registered with identity.
+2. `make wasm-founding WASM_PROFILE=fast`, then core's `ducktape run --programs` on the folder it
+   wrote and an empty workspace, founds a fresh network on this machine with the program admitted
+   at genesis and its account registered with identity
+   ([development.md](../../../docs/development.md), "Loop").
+
+A program no founder should be offered yet stands in `catalog.toml` under `[[left_out]]` instead,
+with why: the build refuses a program that is in neither place, so one can't be forgotten.
 
 A hook is also named in both files' top-level `hooks = [...]`, as
 `activity` is.
@@ -1246,7 +1265,7 @@ carries the commit it was built from as its `ducktape.source` section, and a pac
 that cannot name one fails. The programs role's `Sources` answers it for
 every program that runs, so a network says which commit each program's code
 came from, from its first block. Before scheduling new code over a running program, `schema-diff`
-(`crates/sdk/founding`) compares its interface with the running code's: an op
+(`cargo run -p pack --bin schema-diff`) compares its interface with the running code's: an op
 or query that only grew at its end is safe, anything marked `!` breaks the
 bytes clients and stored ops already hold.
 `schema-diff --sent VIEW LIVE` turns it around for a program that calls
@@ -1272,6 +1291,6 @@ as files reads its namespace roots (`files_contract::paths::Roots::read`). A `Se
 names other params changes them from the next run on.
 
 A program kept in a repository of its own packs the same way, with
-`tools/pack.sh` (the README's Building): the same sections, embedded in the
-same order by the same `founding::pack_parts`, so its code reads as a
-founding's does to `network_schema`, `Sources` and `schema-diff`.
+`tools/pack.sh` ([development.md](../../../docs/development.md), "Building"): the same parts, embedded in the
+same order by the same `crates/sdk/pack`, so its code reads as a
+founding's does to `network_schema`, `Sources`, `schema-diff` and release's judge.

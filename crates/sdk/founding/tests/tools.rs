@@ -27,21 +27,6 @@ fn every_program_describes_each_op_and_query_with_examples_of_its_own() {
 }
 
 #[test]
-fn a_program_is_packed_with_the_tools_section_schemas_writes() {
-    let release = tempfile::tempdir().unwrap();
-    founding::write_schemas(release.path(), &["chat"]).unwrap();
-    let written = std::fs::read(release.path().join("chat.tools")).unwrap();
-    assert!(read(&written).is_ok());
-    let module = b"\0asm\x01\0\0\0".to_vec();
-    let packed = founding::embed_tools(&module, &written).unwrap();
-    assert_eq!(
-        founding::section(&packed, founding::TOOLS_SECTION).unwrap(),
-        Some(written)
-    );
-    assert!(founding::embed_tools(&module, b"[]").is_err());
-}
-
-#[test]
 fn every_example_network_schema_shows_encodes_and_reads_back_as_itself() {
     let mut broken = Vec::new();
     for program in every() {
@@ -148,7 +133,7 @@ fn misnamed(
             let short = !run.contains(first)
                 && run
                     .iter()
-                    .any(|id| id.contains('/') && founding::catalog::crate_of(id) == first);
+                    .any(|id| id.contains('/') && pack::catalog::crate_of(id) == first);
             let names_a_program = !text.is_empty() && !NAMES_ANOTHER_THING.contains(&field);
             let unrun = field == "program" && text != own && !run.contains(text);
             if names_a_program && (short || unrun) {
@@ -175,7 +160,7 @@ fn misnamed(
 
 #[test]
 fn every_example_names_another_program_as_a_founding_runs_it() {
-    let run: BTreeSet<String> = founding::catalog::offers(founding::CATALOG)
+    let run: BTreeSet<String> = pack::catalog::offers(founding::CATALOG)
         .unwrap()
         .into_iter()
         .map(|offer| offer.id)

@@ -1,32 +1,10 @@
 //! Each table a program keeps is in its interface, so schema-diff sees a row type that drops a
-//! variant, and is named by the program's own crates alone, so the program may move it. The programs
-//! on `NOT_YET_DECLARING_TABLES` keep tables their interface doesn't name yet.
+//! variant, and is named by the program's own crates alone, so the program may move it.
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use program::schema::{returned, roots};
-
-const NOT_YET_DECLARING_TABLES: [&str; 18] = [
-    "access",
-    "actions",
-    "actions-pods",
-    "activity",
-    "attribution",
-    "awaits",
-    "crosspond",
-    "egress",
-    "files",
-    "forge",
-    "halo",
-    "identity",
-    "ownership",
-    "programs",
-    "scheduler",
-    "speech",
-    "valset",
-    "wake",
-];
 
 const READ_AS_STORED: [(&str, &str); 7] = [
     ("halo", "HEARS"),
@@ -99,7 +77,12 @@ fn kept(program: &str) -> BTreeSet<String> {
     let mut tables = BTreeSet::new();
     for file in files {
         let text = fs::read_to_string(&file).unwrap();
-        for opening in ["Map::new(\"", "Item::new(\""] {
+        for opening in [
+            "Map::new(\"",
+            "Set::new(\"",
+            "Item::new(\"",
+            "Mentions::new(\"",
+        ] {
             for (at, _) in text.match_indices(opening) {
                 let named = &text[at + opening.len()..];
                 if let Some(end) = named.find('"') {
@@ -127,10 +110,6 @@ fn declared(program: &str) -> BTreeSet<String> {
 fn every_table_a_program_keeps_is_declared_in_its_interface() {
     let mut undeclared = Vec::new();
     for program in programs() {
-        let not_yet = NOT_YET_DECLARING_TABLES.contains(&program);
-        if not_yet {
-            continue;
-        }
         let missing: Vec<String> = kept(program)
             .difference(&declared(program))
             .cloned()
@@ -143,25 +122,6 @@ fn every_table_a_program_keeps_is_declared_in_its_interface() {
         undeclared.is_empty(),
         "name each table in the program's TABLES (store's Map::table, Item::table): {undeclared:?}"
     );
-}
-
-#[test]
-fn a_program_on_the_not_yet_list_keeps_tables_and_declares_none() {
-    let every = programs();
-    for program in NOT_YET_DECLARING_TABLES {
-        assert!(
-            every.contains(&program),
-            "{program} is no program: take it off NOT_YET_DECLARING_TABLES"
-        );
-        assert!(
-            !kept(program).is_empty(),
-            "{program} keeps no table: take it off NOT_YET_DECLARING_TABLES"
-        );
-        assert!(
-            declared(program).is_empty(),
-            "{program} declares its tables: take it off NOT_YET_DECLARING_TABLES"
-        );
-    }
 }
 
 fn named(files: &[PathBuf]) -> BTreeSet<String> {

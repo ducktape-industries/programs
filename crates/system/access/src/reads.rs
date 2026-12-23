@@ -7,7 +7,7 @@ use store::{Map, PageRequest, PageResponse};
 
 use crate::{PolicyId, ReadList, Readable, Reader};
 
-const READERS: Map<ProgramId, PolicyId> = Map::new("r/");
+pub(crate) const READERS: Map<ProgramId, PolicyId> = Map::new("r/");
 
 pub(crate) fn set_readers(
     ctx: &ExecCtx,

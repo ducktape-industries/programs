@@ -294,6 +294,10 @@ impl Program for Conversations {
         }
     }
 
+    fn calls() -> Option<::program::schema::Calls> {
+        ::program::calls!()
+    }
+
     fn tools() -> ::program::tools::Tools {
         ::program::tools::Tools::of::<Op, Query>()
     }

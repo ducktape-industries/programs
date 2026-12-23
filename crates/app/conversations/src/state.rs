@@ -136,6 +136,16 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     SEATS.table(),
     INDEXING.table(),
     crate::thread_links::INDEXING.table(),
+    SEALED_READERS.table(),
+    REACTIONS.table(),
+    ROOTS.table(),
+    REPLIES.table(),
+    LISTENING.table(),
+    POSTED_IN.table(),
+    WATCHING.table(),
+    WORDS.table(),
+    ROOM_WORDS.table(),
+    SAVED.table(),
 ];
 
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema)]

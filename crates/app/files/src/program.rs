@@ -20,6 +20,7 @@ impl Program for Files {
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
+    const TABLES: &'static [::program::schema::Table] = crate::kept::TABLES;
 
     const REQUIRES: Requires = Requires {
         programs: &[scheduler_contract::PROGRAM, ownership_contract::PROGRAM],
@@ -145,6 +146,10 @@ impl Program for Files {
     }
 
     // the only messages files wants answered are its watchers': a refusal there keeps the commit
+    fn calls() -> Option<::program::schema::Calls> {
+        ::program::calls!()
+    }
+
     fn tools() -> Tools {
         Tools::of::<Op, Query>()
     }

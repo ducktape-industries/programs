@@ -11,6 +11,7 @@ mod ways;
 
 use ::program::kernel::{Range, error_from};
 use ::program::requires::{Halo, Requires};
+use ::program::schema::{Table, joined};
 use ::program::tools::Tools;
 use ::program::{
     Awaiting, Cause, Ctx, Error, ExecCtx, MessageId, Outcome, Program, QueryCtx, already_exists,
@@ -151,6 +152,39 @@ struct Counts {
 
 pub struct Model;
 
+const OWN: &[Table] = &[
+    ACCOUNTS.table(),
+    ON_NODE.table(),
+    SEALED.table(),
+    WAITING.table(),
+    LIMITS.table(),
+    WINDOWS.table(),
+    USED.table(),
+    UNHEARD.table(),
+    BEFORE.table(),
+    MEMBERS.table(),
+    USAGE.table(),
+    COUNTS.table(),
+    USAGE_ASKED.table(),
+    OPENERS.table(),
+    ORDER.table(),
+    ARRIVED.table(),
+    RETURNED.table(),
+    LAST_NUMBER.table(),
+    NUMBER.table(),
+    VERIFIED.table(),
+    LABELS.table(),
+    ASSIGNMENTS.table(),
+    EVIDENCE.table(),
+    CHECKS.table(),
+    REASONS.table(),
+    ARRIVED_FOR.table(),
+    RETURNED_FOR.table(),
+    REQUIREMENTS.table(),
+    OPENER.table(),
+    RENEWALS.table(),
+];
+
 impl Program for Model {
     const NAME: &'static str = PROGRAM;
     type Op = Op;
@@ -166,38 +200,12 @@ impl Program for Model {
         }),
     };
 
-    const TABLES: &'static [::program::schema::Table] = &[
-        ACCOUNTS.table(),
-        ON_NODE.table(),
-        SEALED.table(),
-        WAITING.table(),
-        LIMITS.table(),
-        WINDOWS.table(),
-        USED.table(),
-        UNHEARD.table(),
-        BEFORE.table(),
-        MEMBERS.table(),
-        USAGE.table(),
-        COUNTS.table(),
-        USAGE_ASKED.table(),
-        OPENERS.table(),
-        ORDER.table(),
-        ARRIVED.table(),
-        RETURNED.table(),
-        LAST_NUMBER.table(),
-        NUMBER.table(),
-        VERIFIED.table(),
-        LABELS.table(),
-        ASSIGNMENTS.table(),
-        EVIDENCE.table(),
-        CHECKS.table(),
-        REASONS.table(),
-        ARRIVED_FOR.table(),
-        RETURNED_FOR.table(),
-        REQUIREMENTS.table(),
-        OPENER.table(),
-        RENEWALS.table(),
-    ];
+    const TABLES: &'static [Table] =
+        &joined::<{ OWN.len() + halo_queue::TABLES.len() }>(&[OWN, halo_queue::TABLES]);
+
+    fn calls() -> Option<::program::schema::Calls> {
+        ::program::calls!()
+    }
 
     fn init(ctx: &ExecCtx, _params: &[u8]) -> Result<(), Error> {
         open_lanes(ctx)

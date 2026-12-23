@@ -5,7 +5,7 @@
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use founding::{Change, Interface};
+use pack::{Change, Interface};
 
 fn main() -> ExitCode {
     let args: Vec<PathBuf> = std::env::args_os().skip(1).map(PathBuf::from).collect();
@@ -35,18 +35,18 @@ enum Walked {
     Sent,
 }
 
-fn compare(old: &Path, new: &Path, walked: Walked) -> founding::Result<bool> {
-    let read = |path: &Path| -> founding::Result<Interface> {
+fn compare(old: &Path, new: &Path, walked: Walked) -> pack::Result<bool> {
+    let read = |path: &Path| -> pack::Result<Interface> {
         let bytes = std::fs::read(path).map_err(|error| format!("{}: {error}", path.display()))?;
-        founding::interface(&bytes).map_err(|error| format!("{}: {error}", path.display()).into())
+        pack::interface(&bytes).map_err(|error| format!("{}: {error}", path.display()).into())
     };
     let (was, is) = (read(old)?, read(new)?);
     println!("old: {} ({})", old.display(), built(&was));
     println!("new: {} ({})", new.display(), built(&is));
     let found = match walked {
-        Walked::Whole => founding::differences(&was.schema, &is.schema)?,
-        Walked::Decoded => founding::decoded(&was.schema, &is.schema)?,
-        Walked::Sent => founding::sent(&was.schema, &is.schema)?,
+        Walked::Whole => pack::differences(&was.schema, &is.schema)?,
+        Walked::Decoded => pack::decoded(&was.schema, &is.schema)?,
+        Walked::Sent => pack::sent(&was.schema, &is.schema)?,
     };
     for difference in &found {
         println!("{difference}");

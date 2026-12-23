@@ -25,6 +25,10 @@ impl Program for Hierarchy {
     type Reply = Reply;
     const TABLES: &'static [::program::schema::Table] = crate::state::TABLES;
 
+    fn calls() -> Option<::program::schema::Calls> {
+        ::program::calls!()
+    }
+
     fn tools() -> Tools {
         Tools::of::<Op, Query>()
     }

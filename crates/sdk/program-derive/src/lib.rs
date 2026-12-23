@@ -1,6 +1,8 @@
 //! `#[derive(Ask)]` on a program's `Query`: one type per variant, asked alone, each knowing the
-//! reply that answers it (`program::Ask`); and `#[derive(Described)]` on its `Op` and `Query`: each
-//! variant as it tells an agent.
+//! reply that answers it (`program::Ask`); `#[derive(Described)]` on its `Op` and `Query`: each
+//! variant as it tells an agent; and `calls!()`: the programs a crate's manifest links.
+mod calls;
+
 use proc_macro::TokenStream;
 use proc_macro2::TokenStream as Tokens;
 use quote::{format_ident, quote};
@@ -9,6 +11,13 @@ use syn::{
     Attribute, Data, DeriveInput, Error, Expr, ExprLit, Fields, Ident, Lit, LitStr, Meta, Path,
     Token, Type, braced, parenthesized, parse_macro_input,
 };
+
+#[proc_macro]
+pub fn calls(input: TokenStream) -> TokenStream {
+    calls::expand(input.into())
+        .unwrap_or_else(Error::into_compile_error)
+        .into()
+}
 
 #[proc_macro_derive(Ask, attributes(ask, answers))]
 pub fn derive_ask(input: TokenStream) -> TokenStream {

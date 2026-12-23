@@ -25,15 +25,16 @@ pub(crate) const NEXT: Item<PolicyId> = Item::new("next");
 pub(crate) const CONVERTED: Map<(ProgramId, String), PolicyId> = Map::new("converted/");
 pub(crate) const FOLLOWS: Map<ProgramId, ProgramId> = Map::new("follows/");
 pub(crate) const MOVED: Map<ProgramId, ProgramId> = Map::new("moved/");
-const OFFERS: Set<(ProgramId, ProgramId)> = Set::new("offer/");
-const NEXT_GROUP: Item<GroupId> = Item::new("next-group");
-const EDITS: Item<u64> = Item::new("edits");
+pub(crate) const OFFERS: Set<(ProgramId, ProgramId)> = Set::new("offer/");
+pub(crate) const NEXT_GROUP: Item<GroupId> = Item::new("next-group");
+pub(crate) const EDITS: Item<u64> = Item::new("edits");
 pub(crate) const OWNERS: Item<GroupId> = Item::new("owners");
 // the programs told when a key of theirs is handed over, each with the bytes its messages open with
-const WATCHERS: Map<ProgramId, Vec<u8>> = Map::new("watcher/");
+pub(crate) const WATCHERS: Map<ProgramId, Vec<u8>> = Map::new("watcher/");
 // the policies a program owns or lists, and the defaults scoped to a program
-const POLICY_NAMING: Mentions<PolicyId> = Mentions::new("named-policy/", "named-policy-walk");
-const DEFAULT_NAMING: Mentions<(Vec<u8>, Vec<u8>)> =
+pub(crate) const POLICY_NAMING: Mentions<PolicyId> =
+    Mentions::new("named-policy/", "named-policy-walk");
+pub(crate) const DEFAULT_NAMING: Mentions<(Vec<u8>, Vec<u8>)> =
     Mentions::new("named-default/", "named-default-walk");
 
 fn policy_names(policy: &Policy) -> Vec<ProgramId> {

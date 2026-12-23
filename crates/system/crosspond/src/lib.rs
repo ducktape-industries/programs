@@ -1,15 +1,13 @@
 //! The `crosspond` program, bound to the crosspond role (`crosspond_contract`): links to other
 //! networks, the packets this network's accounts send over them and the relay that carries them,
 //! and the light client that checks each packet another network delivers before it runs.
-#[cfg(feature = "light")]
 mod admit;
 mod hosts;
-#[cfg(feature = "light")]
+mod kept;
 mod light;
 pub mod placed;
 mod program;
 mod queries;
-#[cfg(feature = "light")]
 mod rules;
 mod state;
 #[cfg(test)]

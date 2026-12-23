@@ -1,21 +1,16 @@
 //! The program: every op and every query, each handed to its rule.
 use ::program::requires::{Halo, Requires};
 use ::program::tools::Tools;
-#[cfg(feature = "light")]
-use ::program::{Awaiting, Ctx, ExecCtx, MessageId, Outcome};
-use ::program::{Error, Program, QueryCtx};
+use ::program::{Awaiting, Ctx, Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
 use abi::role::halo::Capability;
 
-#[cfg(feature = "light")]
 use crate::admit::Joining;
 use crate::queries::{
     cards, carriage, claimed, door as door_of, genesis, heard, hears, holder, home, link_row,
     link_told, linked, low, offered, offers, open_carriages, outbound, peer_reads as peer_reads_of,
     ports, receipts, record, relays, speaking, spoken, status, to, trust_period, waiting,
 };
-#[cfg(feature = "light")]
 use crate::rules::carriage::{Hearing, Requesting};
-#[cfg(feature = "light")]
 use crate::rules::{
     Opening, Proving, Sending, acked, confirm, deliver, deliver_carded, deliver_pictures, door,
     halos, hold, init, join, open, open_offered, peer_reads, period as set_period, port,
@@ -31,6 +26,11 @@ impl Program for Crosspond {
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
+    const TABLES: &'static [::program::schema::Table] = crate::kept::TABLES;
+
+    fn calls() -> Option<::program::schema::Calls> {
+        ::program::calls!()
+    }
 
     const REQUIRES: Requires = Requires {
         programs: &[],
@@ -45,12 +45,10 @@ impl Program for Crosspond {
         Tools::of::<crate::tools::Ops, crate::tools::Queries>()
     }
 
-    #[cfg(feature = "light")]
     fn init(ctx: &ExecCtx, params: &[u8]) -> Result<(), Error> {
         init(ctx, params)
     }
 
-    #[cfg(feature = "light")]
     fn reply(ctx: &ExecCtx, id: &MessageId, outcome: &Outcome) -> Result<(), Error> {
         replied(ctx, id, outcome)
     }
@@ -156,7 +154,6 @@ impl Program for Crosspond {
     }
 }
 
-#[cfg(feature = "light")]
 impl Awaiting for Crosspond {
     async fn execute(ctx: Ctx, op: Op) -> Result<(), Error> {
         match op {

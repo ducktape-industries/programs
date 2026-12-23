@@ -13,6 +13,7 @@
 mod devices;
 mod groups;
 mod invites;
+mod kept;
 mod program;
 mod recovery;
 mod rules;

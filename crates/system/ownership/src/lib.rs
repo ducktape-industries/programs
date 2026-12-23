@@ -1,6 +1,7 @@
 //! The `ownership` program: who may write each owned key a program holds. The kernel asks it once
 //! per run that wrote owned keys (`ownership::Ask::Guard`); it records each new key's owner and policy and
 //! admits a change only where the key's policy admits the actor.
+mod kept;
 mod program;
 mod rules;
 #[cfg(test)]

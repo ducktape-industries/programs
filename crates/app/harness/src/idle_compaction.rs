@@ -24,7 +24,7 @@ pub struct IdleCheck {
 }
 
 pub(crate) const CHECKS: Map<u64, IdleCheck> = Map::new("idle-check/");
-const DUE: Set<u64> = Set::new("idle-compaction-due/");
+pub(crate) const DUE: Set<u64> = Set::new("idle-compaction-due/");
 
 pub(crate) fn due(ctx: &QueryCtx, id: u64) -> bool {
     DUE.has(ctx, &id)

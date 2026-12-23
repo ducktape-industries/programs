@@ -1,6 +1,7 @@
 //! The `egress` program, bound to the egress role (`egress_contract`): a program's call to a
 //! registered service or the public internet, answered whole or as `text/event-stream` events by
 //! the elected node, or ended by its caller, its node's leaving or the wait its caller named. Its first queries are the role's.
+mod kept;
 mod program;
 mod rules;
 #[cfg(test)]

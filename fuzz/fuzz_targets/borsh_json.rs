@@ -22,7 +22,9 @@ static READ: LazyLock<Vec<(Interface, Vec<String>)>> = LazyLock::new(|| {
     paths
         .iter()
         .map(|path| {
-            let section = fs::read(path).expect("an interface reads");
+            let baseline = fs::read(path).expect("an interface reads");
+            let schema = protocol::from_baseline(&baseline).expect("a committed interface is one");
+            let section = borsh::to_vec(&schema).expect("a schema encodes");
             let interface = Interface::read(&section).expect("a committed interface is one");
             let declarations = interface.schema.definitions();
             let declarations = declarations.map(|(name, _)| name.clone()).collect();

@@ -1,5 +1,5 @@
 {
-  "declaration": "Interface<Op, Query, Reply, Returns<Op>>",
+  "declaration": "Stateful<Op, Query, Reply, Returns<Op>, Tables<valset>>",
   "definitions": [
     [
       "()",
@@ -267,37 +267,6 @@
               ],
               [
                 "requested",
-                "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Interface<Op, Query, Reply, Returns<Op>>",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "op",
-                "Op"
-              ],
-              [
-                "query",
-                "Query"
-              ],
-              [
-                "reply",
-                "Reply"
-              ],
-              [
-                "returns",
-                "Returns<Op>"
-              ],
-              [
-                "reads_for",
                 "u64"
               ]
             ]
@@ -1679,6 +1648,41 @@
       }
     ],
     [
+      "Stateful<Op, Query, Reply, Returns<Op>, Tables<valset>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "op",
+                "Op"
+              ],
+              [
+                "query",
+                "Query"
+              ],
+              [
+                "reply",
+                "Reply"
+              ],
+              [
+                "returns",
+                "Returns<Op>"
+              ],
+              [
+                "tables",
+                "Tables<valset>"
+              ],
+              [
+                "reads_for",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "String",
       {
         "sequence": {
@@ -1688,6 +1692,69 @@
             "start": 0
           },
           "length_width": 4
+        }
+      }
+    ],
+    [
+      "Tables<valset>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "protocol/start",
+                "Start"
+              ],
+              [
+                "protocol/change/",
+                "Adoption"
+              ],
+              [
+                "protocol/latest",
+                "u64"
+              ],
+              [
+                "protocol/core/",
+                "Core"
+              ],
+              [
+                "m/",
+                "Membership"
+              ],
+              [
+                "cap",
+                "u32"
+              ],
+              [
+                "door",
+                "bool"
+              ],
+              [
+                "queries",
+                "QueryPolicy"
+              ],
+              [
+                "spent/",
+                "()"
+              ],
+              [
+                "votes/",
+                "Vec<Vec<u8>>"
+              ],
+              [
+                "haloless/",
+                "()"
+              ],
+              [
+                "speaks/",
+                "Vec<String>"
+              ],
+              [
+                "web",
+                "Web"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -1923,6 +1990,12 @@
       "bool",
       {
         "primitive": 1
+      }
+    ],
+    [
+      "u32",
+      {
+        "primitive": 4
       }
     ],
     [

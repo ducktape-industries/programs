@@ -11,6 +11,13 @@ impl program::Interface for Contract {
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
+    const ROLE: Option<&'static str> = Some(::program::abi::role::BLOBS);
+    const RETURNS: &'static [::program::schema::Return] = &[
+        ::program::schema::returns::<u64>("Put"),
+        ::program::schema::returns::<u64>("Taken"),
+        ::program::schema::returns::<Released>("Release"),
+        ::program::schema::returns::<bool>("Index"),
+    ];
 }
 
 #[test]

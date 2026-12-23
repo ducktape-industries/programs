@@ -9,8 +9,8 @@ use store::{Map, PageRequest, PageResponse};
 use crate::devices::signing;
 use crate::{AccountNumber, RecoveryKey, RecoverySeal, groups};
 
-const KEYS: Map<(AccountNumber, Vec<u8>), RecoveryKey> = Map::new("recovery-key/");
-const SEALS: Map<(Vec<u8>, ProgramId, u64), RecoverySeal> = Map::new("recovery-seal/");
+pub(crate) const KEYS: Map<(AccountNumber, Vec<u8>), RecoveryKey> = Map::new("recovery-key/");
+pub(crate) const SEALS: Map<(Vec<u8>, ProgramId, u64), RecoverySeal> = Map::new("recovery-seal/");
 
 pub(crate) fn publish(ctx: &ExecCtx, scheme: String, sealing_key: Vec<u8>) -> Result<(), Error> {
     if scheme.is_empty() || sealing_key.is_empty() {

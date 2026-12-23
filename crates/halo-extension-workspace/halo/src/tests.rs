@@ -448,7 +448,7 @@ fn a_command_is_stopped_as_the_chain_puts_a_row_to_stop_it_and_at_a_load_while_t
 #[test]
 fn a_call_its_slot_takes_no_more_is_refused_before_it_starts() {
     use abi::role::halo::Capability;
-    use contract::{Call, Calling, Delivery, Tool, Want};
+    use contract::{Calling, Delivery, Tool, ToolCall, Want};
 
     let glob = Tool::Glob {
         pattern: "*".into(),
@@ -456,7 +456,7 @@ fn a_call_its_slot_takes_no_more_is_refused_before_it_starts() {
     };
     let calling = Calling {
         agent: 21,
-        call: Call {
+        call: ToolCall {
             tool: glob,
             every: None,
         },

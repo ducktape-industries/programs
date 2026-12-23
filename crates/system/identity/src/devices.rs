@@ -12,9 +12,9 @@ use crate::{
     PageResponse, Removed, Reply, device_entry_statement,
 };
 
-const DEVICES_OF: Set<(AccountNumber, Vec<u8>)> = Set::new("devices/");
-const REMOVALS: Map<u64, Removed> = Map::new("removed/");
-const REMOVAL_HEAD: Item<u64> = Item::new("removed-head");
+pub(crate) const DEVICES_OF: Set<(AccountNumber, Vec<u8>)> = Set::new("devices/");
+pub(crate) const REMOVALS: Map<u64, Removed> = Map::new("removed/");
+pub(crate) const REMOVAL_HEAD: Item<u64> = Item::new("removed-head");
 
 pub(crate) fn signing(ctx: &ExecCtx) -> Result<(Vec<u8>, AccountNumber), Error> {
     let key = ctx.env().signer()?;

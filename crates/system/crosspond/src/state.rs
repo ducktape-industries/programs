@@ -18,29 +18,27 @@
 //! programs to tell when a link closes, and the halos the holder named, of which this network's own
 //! halos are those that run crosspond.
 use abi::{BlobId, Refusal};
-use borsh::{BorshDeserialize, BorshSerialize};
+use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use store::{Item, Map, Set};
 
-#[cfg(feature = "light")]
-use crate::Settled;
 use crate::{
     Anchor, Carriage, CertificateKind, Door, Genesis, Holder, LinkId, NetworkId, Opened, Packet,
-    Relay, Status, Version,
+    Relay, Settled, Status, Version,
 };
 
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, BorshSchema, BorshSerialize, BorshDeserialize)]
 pub(crate) struct Trusted {
     pub(crate) epoch: u64,
     pub(crate) validators: Vec<Vec<u8>>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, BorshSchema, BorshSerialize, BorshDeserialize)]
 pub(crate) struct Accepted {
     pub(crate) height: u64,
     pub(crate) root: [u8; 32],
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, BorshSchema, BorshSerialize, BorshDeserialize)]
 pub(crate) struct LinkRow {
     pub(crate) network: NetworkId,
     pub(crate) peer: Option<LinkId>,
@@ -56,7 +54,7 @@ pub(crate) struct LinkRow {
     pub(crate) asked: Option<u64>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, BorshSchema, BorshSerialize, BorshDeserialize)]
 pub(crate) struct Heard {
     pub(crate) height: u64,
     pub(crate) versions: Vec<Version>,
@@ -64,7 +62,7 @@ pub(crate) struct Heard {
 
 pub(crate) type Taken = Option<Result<Vec<u8>, Refusal>>;
 
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, BorshSchema, BorshSerialize, BorshDeserialize)]
 pub(crate) enum Step {
     Issuing { port: String, op: Vec<u8> },
     Running,
@@ -73,7 +71,7 @@ pub(crate) enum Step {
     RunningAt { port: String },
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, BorshSchema, BorshSerialize, BorshDeserialize)]
 pub(crate) struct Parked {
     pub(crate) key: (LinkId, u64),
     pub(crate) packet: [u8; 32],
@@ -82,7 +80,6 @@ pub(crate) struct Parked {
 
 pub(crate) const HOME: Item<NetworkId> = Item::new("home");
 pub(crate) const HOLDER: Item<Holder> = Item::new("holder");
-#[cfg(feature = "light")]
 pub(crate) const NEXT_LINK: Item<LinkId> = Item::new("next-link");
 pub(crate) const LINKS: Map<LinkId, LinkRow> = Map::new("links/");
 pub(crate) const LINKED: Set<(String, LinkId)> = Set::new("by-name/");
@@ -92,20 +89,15 @@ pub(crate) const OUTBOX: Map<(LinkId, u64), Packet> = Map::new("out/");
 pub(crate) const STATUSES: Map<(LinkId, u64), Status> = Map::new("statuses/");
 pub(crate) const RECEIPTS: Map<(LinkId, u64), Taken> = Map::new("receipts/");
 pub(crate) const SETTLED_AT: Map<(LinkId, u64), u64> = Map::new("settled-at/");
-#[cfg(feature = "light")]
 pub(crate) const SETTLED: Map<(LinkId, u64), Settled> = Map::new("settled/");
 pub(crate) const LOWS: Set<(LinkId, u64)> = Set::new("low/");
-#[cfg(feature = "light")]
 pub(crate) const PRUNED: Map<LinkId, u64> = Map::new("pruned-below/");
 pub(crate) const PORTS: Map<String, Vec<LinkId>> = Map::new("ports/");
 pub(crate) const RELAYS: Map<LinkId, Vec<Relay>> = Map::new("relays/");
 pub(crate) const REPLIES: Map<(String, u64), Parked> = Map::new("replies/");
-#[cfg(feature = "light")]
 pub(crate) const LATER: Set<u64> = Set::new("later/");
-#[cfg(feature = "light")]
 pub(crate) const TOLD: Map<(LinkId, u64), Vec<u8>> = Map::new("tells/");
 pub(crate) const OPENED: Map<LinkId, Opened> = Map::new("opened/");
-#[cfg(feature = "light")]
 pub(crate) const JOINED: Map<LinkId, Vec<String>> = Map::new("joined-roles/");
 pub(crate) const DOOR: Item<Option<Door>> = Item::new("door");
 pub(crate) const HALOS: Item<Vec<Relay>> = Item::new("halos");
@@ -132,22 +124,17 @@ pub(crate) const RECORDS: Map<Version, String> = Map::new("records/");
 pub(crate) const RECORDING: Map<(LinkId, Version), String> = Map::new("recording/");
 pub(crate) const UNRECORDED: Set<(LinkId, Version)> = Set::new("unrecorded/");
 pub(crate) const OFFERS: Map<(LinkId, String, Vec<u8>), (BlobId, u64)> = Map::new("offers/");
-#[cfg(feature = "light")]
 pub(crate) const NEXT_CARRIAGE: Item<u64> = Item::new("next-carriage");
 pub(crate) const CARRIAGES: Map<u64, Carriage> = Map::new("carriages/");
 pub(crate) const UNCLAIMED: Set<u64> = Set::new("unclaimed/");
 pub(crate) const CLAIMS: Set<(Vec<u8>, u64)> = Set::new("claims/");
-#[cfg(feature = "light")]
 pub(crate) const SERVED: Set<(LinkId, u64)> = Set::new("served/");
 pub(crate) const STANDS: Item<u64> = Item::new("stands");
 pub(crate) const STANDS_FROM: Map<LinkId, u64> = Map::new("stands-from/");
-#[cfg(feature = "light")]
 pub(crate) const RELAYED: Map<LinkId, u64> = Map::new("relayed/");
 pub(crate) const STUCK: Map<(LinkId, u8), String> = Map::new("stuck/");
 pub(crate) const FORMATS: Map<LinkId, Version> = Map::new("formats-told/");
-#[cfg(feature = "light")]
 pub(crate) const ASKED: Set<(LinkId, u64)> = Set::new("asked/");
-#[cfg(feature = "light")]
 pub(crate) const ASKED_WHOLE: Item<()> = Item::new("asked-whole");
 pub(crate) const CLOSED: Set<LinkId> = Set::new("closed/");
 pub(crate) const UNTOLD: Set<LinkId> = Set::new("untold/");

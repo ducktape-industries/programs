@@ -48,6 +48,10 @@ impl Program for Push {
         ROUTED.table(),
     ];
 
+    fn calls() -> Option<::program::schema::Calls> {
+        ::program::calls!()
+    }
+
     fn tools() -> Tools {
         Tools::of::<Op, Query>()
     }

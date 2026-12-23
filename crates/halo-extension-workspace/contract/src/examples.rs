@@ -1,8 +1,8 @@
 //! A working value of each workspace op and query, as `#[tool_op]` and `#[tool_query]` name them:
 //! what an agent edits rather than build one from the schema.
 use crate::{
-    Answer, Call, CarriedRequest, Delivery, End, Event, Op, Opened, PageRequest, Query, Reach,
-    Tool, Want,
+    Answer, CarriedRequest, Delivery, End, Event, Op, Opened, PageRequest, Query, Reach, Tool,
+    ToolCall, Want,
 };
 
 const NODE: [u8; 32] = [0xab; 32];
@@ -15,14 +15,14 @@ pub(crate) fn stopped() -> Op {
     }
 }
 
-fn read_readme() -> Call {
+fn read_readme() -> ToolCall {
     let tool = Tool::Read {
         path: "README.md".into(),
         offset: None,
         limit: Some(40),
         pages: None,
     };
-    Call { tool, every: None }
+    ToolCall { tool, every: None }
 }
 
 pub(crate) fn route() -> Op {
@@ -41,7 +41,7 @@ pub(crate) fn route_carrying() -> Op {
         want: Want {
             labels: vec!["host=build-1".into()],
         },
-        call: Call {
+        call: ToolCall {
             tool: Tool::Bash {
                 command: "ducktape blob put dist/app.wasm program".into(),
                 background: false,

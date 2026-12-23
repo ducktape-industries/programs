@@ -32,7 +32,7 @@ pub(crate) enum KeptStreamed {
     },
     Routed {
         want: workspace::Want,
-        call: workspace::Call,
+        call: workspace::ToolCall,
     },
 }
 

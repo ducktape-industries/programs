@@ -30,6 +30,17 @@
       }
     ],
     [
+      "(u64, End)",
+      {
+        "tuple": {
+          "elements": [
+            "u64",
+            "End"
+          ]
+        }
+      }
+    ],
+    [
       "BlobId",
       {
         "enum": {
@@ -292,6 +303,25 @@
               [
                 "data",
                 "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "HeldCall",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "call",
+                "Call"
+              ],
+              [
+                "ticket",
+                "u64"
               ]
             ]
           }
@@ -943,6 +973,26 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Option<(u64, End)>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "(u64, End)"
+            ]
+          ]
         }
       }
     ],
@@ -1884,6 +1934,52 @@
       }
     ],
     [
+      "Stored",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "row",
+                "Row"
+              ],
+              [
+                "ticket",
+                "u64"
+              ],
+              [
+                "wait",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Stream",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "next",
+                "u64"
+              ],
+              [
+                "moved",
+                "u64"
+              ],
+              [
+                "ending",
+                "Option<(u64, End)>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "String",
       {
         "sequence": {
@@ -1937,6 +2033,42 @@
               [
                 "ahead/",
                 "()"
+              ],
+              [
+                "queue/request/",
+                "Stored"
+              ],
+              [
+                "queue/queued/",
+                "Waiting"
+              ],
+              [
+                "queue/assigned/",
+                "()"
+              ],
+              [
+                "queue/count",
+                "u64"
+              ],
+              [
+                "queue/stream/",
+                "Stream"
+              ],
+              [
+                "queue/early/",
+                "Vec<u8>"
+              ],
+              [
+                "queue/expiry/",
+                "u64"
+              ],
+              [
+                "queue/delivering/",
+                "()"
+              ],
+              [
+                "queue/call/",
+                "HeldCall"
               ]
             ]
           }
@@ -2145,6 +2277,33 @@
             "start": 0
           },
           "length_width": 4
+        }
+      }
+    ],
+    [
+      "Waiting",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "queued",
+                "Queued"
+              ],
+              [
+                "ticket",
+                "u64"
+              ],
+              [
+                "wait",
+                "u64"
+              ],
+              [
+                "expiry",
+                "Option<u64>"
+              ]
+            ]
+          }
         }
       }
     ],

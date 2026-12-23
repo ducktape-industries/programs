@@ -1,0 +1,168 @@
+//! `calls!()`: what a program calls, from its own Cargo.toml: each dependency on a contract crate
+//! (its package is named `<program>-contract`) is a program it speaks to. A call the program's own
+//! contract makes is the program's too, so what that contract links the program links as well.
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use proc_macro2::{Span, TokenStream as Tokens};
+use quote::{format_ident, quote};
+use syn::Error;
+use toml::{Table, Value};
+
+const CONTRACT: &str = "-contract";
+
+pub fn expand(input: Tokens) -> syn::Result<Tokens> {
+    if !input.is_empty() {
+        let why = "calls!() takes nothing: it reads the crate's Cargo.toml";
+        return Err(Error::new_spanned(input, why));
+    }
+    let home = std::env::var_os("CARGO_MANIFEST_DIR").map(PathBuf::from);
+    let linked = home
+        .ok_or_else(|| "cargo set no CARGO_MANIFEST_DIR".to_owned())
+        .and_then(|home| said(&home))
+        .map_err(|why| Error::new(Span::call_site(), why))?;
+    let called = linked.keys().map(|linked| {
+        let linked = format_ident!("{}", linked.replace('-', "_"));
+        quote!(::program::schema::called::<::#linked::Contract>())
+    });
+    Ok(quote! {
+        ::program::schema::calls::<Self>(::std::vec![#(#called),*])
+    })
+}
+
+// The contracts the program in `home` links, each one its own contract links among them. That
+// contract is in the program's folder, or beside it where the program is an extension's chain crate.
+fn said(home: &Path) -> Result<BTreeMap<String, String>, String> {
+    let linked = contracts(home)?;
+    for own in [home.join("contract"), home.join("../contract")] {
+        if !own.join("Cargo.toml").is_file() {
+            continue;
+        }
+        let unsaid = contracts(&own)?
+            .into_values()
+            .find(|package| !linked.values().any(|linked| linked == package));
+        if let Some(package) = unsaid {
+            return Err(format!(
+                "{} links {package}, and what it asks there this program calls: link {package} in {} too",
+                own.join("Cargo.toml").display(),
+                home.join("Cargo.toml").display()
+            ));
+        }
+    }
+    Ok(linked)
+}
+
+// The contract crates `home`'s manifest links: the name its code calls each, and its package.
+fn contracts(home: &Path) -> Result<BTreeMap<String, String>, String> {
+    let manifest = read(&home.join("Cargo.toml"))?;
+    let targets = manifest.get("target").and_then(Value::as_table);
+    let dependencies = targets
+        .into_iter()
+        .flat_map(|targets| targets.values())
+        .chain([&Value::Table(manifest.clone())])
+        .filter_map(|section| section.get("dependencies")?.as_table().cloned())
+        .collect::<Vec<Table>>();
+    let shared = shared(home)?;
+    let package = |name: &String, spec: &Value| {
+        let inherited = spec.get("workspace").and_then(Value::as_bool) == Some(true);
+        let spec = match inherited {
+            true => shared.get(name),
+            false => Some(spec),
+        };
+        let named = spec.and_then(|spec| spec.get("package")?.as_str());
+        named.unwrap_or(name).to_owned()
+    };
+    Ok(dependencies
+        .iter()
+        .flatten()
+        .map(|(name, spec)| (name.clone(), package(name, spec)))
+        .filter(|(_, package)| package.ends_with(CONTRACT))
+        .collect())
+}
+
+// `[workspace.dependencies]` of the workspace `home` is in.
+fn shared(home: &Path) -> Result<Table, String> {
+    for folder in home.ancestors() {
+        let manifest = folder.join("Cargo.toml");
+        if !manifest.is_file() {
+            continue;
+        }
+        if let Some(workspace) = read(&manifest)?.get("workspace") {
+            let listed = workspace.get("dependencies").and_then(Value::as_table);
+            return Ok(listed.cloned().unwrap_or_default());
+        }
+    }
+    Ok(Table::new())
+}
+
+fn read(manifest: &Path) -> Result<Table, String> {
+    let at = |why: String| format!("{}: {why}", manifest.display());
+    let text = fs::read_to_string(manifest).map_err(|why| at(why.to_string()))?;
+    text.parse()
+        .map_err(|why: toml::de::Error| at(why.to_string()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_program_calls_each_contract_its_manifest_links_by_the_name_its_code_does() {
+        let root = tempfile::tempdir().unwrap();
+        let workspace = r#"
+            [workspace.dependencies]
+            chat-contract = { git = "duck://a-00000000/forge/programs", rev = "0" }
+            who = { package = "identity-contract", path = "identity/contract" }
+            store = { path = "store" }
+        "#;
+        fs::write(root.path().join("Cargo.toml"), workspace).unwrap();
+        let home = root.path().join("app/poll");
+        fs::create_dir_all(&home).unwrap();
+        let manifest = r#"
+            [package]
+            name = "poll"
+            [dependencies]
+            poll-contract = { path = "contract" }
+            chat-contract = { workspace = true }
+            who.workspace = true
+            store = { workspace = true }
+            model-contract = { package = "halo-extension-model-contract", path = "../model/contract" }
+            [dev-dependencies]
+            files-contract = { path = "../files/contract" }
+            [target.'cfg(unix)'.dependencies]
+            task-contract = { path = "../task/contract" }
+        "#;
+        fs::write(home.join("Cargo.toml"), manifest).unwrap();
+        let linked: Vec<String> = contracts(&home).unwrap().into_keys().collect();
+        let all = [
+            "chat-contract",
+            "model-contract",
+            "poll-contract",
+            "task-contract",
+            "who",
+        ];
+        assert_eq!(linked, all);
+    }
+
+    #[test]
+    fn what_a_programs_own_contract_links_the_program_says_too() {
+        let asks = "[dependencies]\nidentity-contract = { path = \"../../identity/contract\" }\n";
+        for (program, contract) in [("poll", "poll/contract"), ("poll/chain", "poll/contract")] {
+            let root = tempfile::tempdir().unwrap();
+            let (home, own) = (root.path().join(program), root.path().join(contract));
+            fs::create_dir_all(&home).unwrap();
+            fs::create_dir_all(&own).unwrap();
+            fs::write(own.join("Cargo.toml"), asks).unwrap();
+            let silent = "[dependencies]\npoll-contract = { path = \"contract\" }\n";
+            fs::write(home.join("Cargo.toml"), silent).unwrap();
+            let refused = said(&home).unwrap_err();
+            assert!(refused.contains("link identity-contract"), "{refused}");
+            let spoken =
+                format!("{silent}who = {{ package = \"identity-contract\", path = \"i\" }}\n");
+            fs::write(home.join("Cargo.toml"), spoken).unwrap();
+            let linked: Vec<String> = said(&home).unwrap().into_keys().collect();
+            assert_eq!(linked, ["poll-contract", "who"], "{program}");
+        }
+    }
+}

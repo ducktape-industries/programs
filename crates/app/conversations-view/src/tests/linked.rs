@@ -40,6 +40,7 @@ impl program::Program for Tasks {
     type Op = Nothing;
     type Query = Asked;
     type Reply = Answered;
+    const TABLES: &'static [program::schema::Table] = &[];
 
     fn query(_: &program::QueryCtx, asked: Asked) -> Result<Answered, program::Error> {
         Ok(Works::default().answer(asked))

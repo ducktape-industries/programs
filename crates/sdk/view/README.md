@@ -69,7 +69,7 @@ run without `rlib`.
 
 ## What a view is made of
 
-What the six first-party views write, by how many of them write it. Start
+What views write most, counted over six of this repository's. Start
 with these; the rest of this page is reference.
 
 | A view writes | Views | What it is |
@@ -1021,7 +1021,7 @@ the whole of it.
 
 ## Exporting
 
-The packer (`founding::embed`) lifts a view's manifests out of its module and puts
+The packer (`pack::embed`) lifts a view's manifests out of its module and puts
 them beside `ducktape.view` in its program's code, under the same names. An app reads
 the programs role's section index and lists a program from its manifest alone: it
 fetches the view's code for a program opened on this device, or whose index names a
@@ -1090,7 +1090,7 @@ import, `ducktape_view.panicked`, and exactly five function exports,
 `alloc`/`init`/`tick`/`snapshot`/`restore`. `make wasm-views` builds every
 view in `VIEWS`, runs `wasm-opt`, checks the ABI and prints the size;
 `make view-wasm-check`
-proves nothing in `VIEW_LINKABLE` reaches `VIEW_FORBIDDEN`. Wire bytes are
+proves no view reaches a crate in `VIEW_FORBIDDEN`. Wire bytes are
 held by `view-wire/tests/golden.rs` against main's build on forge's merge line:
 `interfaces.toml#schema` runs it at main with `WIRE_GOLDEN_OUT` set, which writes the
 samples (`frame.bin`, `methods.bin`, `units.json`), then at the change with

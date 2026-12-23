@@ -1,5 +1,5 @@
 {
-  "declaration": "Interface<Op, Query, Reply, Returns<Op>>",
+  "declaration": "Stateful<Op, Query, Reply, Returns<Op>, Tables<ducktape-industries/forge>>",
   "definitions": [
     [
       "()",
@@ -14,6 +14,17 @@
           "elements": [
             "LineRead",
             "Option<FileLines>"
+          ]
+        }
+      }
+    ],
+    [
+      "(Option<String>, Option<String>)",
+      {
+        "tuple": {
+          "elements": [
+            "Option<String>",
+            "Option<String>"
           ]
         }
       }
@@ -36,6 +47,17 @@
           "elements": [
             "String",
             "String"
+          ]
+        }
+      }
+    ],
+    [
+      "(String, Vec<u8>)",
+      {
+        "tuple": {
+          "elements": [
+            "String",
+            "Vec<u8>"
           ]
         }
       }
@@ -69,6 +91,17 @@
           "elements": [
             "Vec<String>",
             "Option<String>"
+          ]
+        }
+      }
+    ],
+    [
+      "(Vec<u8>, u64)",
+      {
+        "tuple": {
+          "elements": [
+            "Vec<u8>",
+            "u64"
           ]
         }
       }
@@ -109,6 +142,25 @@
               [
                 "moving",
                 "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Authorship",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "author",
+                "Principal"
+              ],
+              [
+                "rev",
+                "u64"
               ]
             ]
           }
@@ -840,6 +892,29 @@
       }
     ],
     [
+      "CiForgeInput",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "path",
+                "String"
+              ],
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "commit",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "CiInput",
       {
         "struct": {
@@ -1124,6 +1199,25 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "CiTarget",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "branch",
+                "String"
+              ],
+              [
+                "commit",
+                "String"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -1522,6 +1616,25 @@
               [
                 "path",
                 "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Custody",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "owner",
+                "Principal"
+              ],
+              [
+                "rev",
+                "u64"
               ]
             ]
           }
@@ -2209,33 +2322,42 @@
       }
     ],
     [
-      "Interface<Op, Query, Reply, Returns<Op>>",
+      "IndexWalk",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "After",
+              "IndexWalk__After"
+            ],
+            [
+              1,
+              "Done",
+              "IndexWalk__Done"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "IndexWalk__After",
       {
         "struct": {
           "fields": {
-            "named_fields": [
-              [
-                "op",
-                "Op"
-              ],
-              [
-                "query",
-                "Query"
-              ],
-              [
-                "reply",
-                "Reply"
-              ],
-              [
-                "returns",
-                "Returns<Op>"
-              ],
-              [
-                "reads_for",
-                "u64"
-              ]
+            "unnamed_fields": [
+              "Vec<u8>"
             ]
           }
+        }
+      }
+    ],
+    [
+      "IndexWalk__Done",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -6230,6 +6352,45 @@
       }
     ],
     [
+      "Place",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "pack",
+                "BlobId"
+              ],
+              [
+                "offset",
+                "u64"
+              ],
+              [
+                "end",
+                "u64"
+              ],
+              [
+                "kind",
+                "ObjectKind"
+              ],
+              [
+                "len",
+                "u64"
+              ],
+              [
+                "base",
+                "Option<BlobId>"
+              ],
+              [
+                "depth",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Posting",
       {
         "enum": {
@@ -7918,6 +8079,30 @@
       }
     ],
     [
+      "ReadsALongerRow<Change>",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Change"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "ReadsALongerRow<Review>",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Review"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "RefInfo",
       {
         "struct": {
@@ -9360,6 +9545,48 @@
       }
     ],
     [
+      "RepoCounts",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "branches",
+                "u64"
+              ],
+              [
+                "tags",
+                "u64"
+              ],
+              [
+                "open_changes",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "RepoIndex",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "owner",
+                "Party"
+              ],
+              [
+                "counts",
+                "RepoCounts"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "RepoInfo",
       {
         "struct": {
@@ -9763,6 +9990,25 @@
       }
     ],
     [
+      "SettingsCustody",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "owner",
+                "Principal"
+              ],
+              [
+                "rev",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Side",
       {
         "enum": {
@@ -9932,6 +10178,41 @@
       }
     ],
     [
+      "Stateful<Op, Query, Reply, Returns<Op>, Tables<ducktape-industries/forge>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "op",
+                "Op"
+              ],
+              [
+                "query",
+                "Query"
+              ],
+              [
+                "reply",
+                "Reply"
+              ],
+              [
+                "returns",
+                "Returns<Op>"
+              ],
+              [
+                "tables",
+                "Tables<ducktape-industries/forge>"
+              ],
+              [
+                "reads_for",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "StoredEntry",
       {
         "enum": {
@@ -10004,6 +10285,301 @@
             "start": 0
           },
           "length_width": 4
+        }
+      }
+    ],
+    [
+      "Tables<ducktape-industries/forge>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "bounds",
+                "Bounds"
+              ],
+              [
+                "review-required/",
+                "()"
+              ],
+              [
+                "status-required/",
+                "Principal"
+              ],
+              [
+                "writes",
+                "u64"
+              ],
+              [
+                "p/",
+                "Repo"
+              ],
+              [
+                "a/",
+                "()"
+              ],
+              [
+                "repo-index/",
+                "RepoIndex"
+              ],
+              [
+                "repos-by-owner/",
+                "()"
+              ],
+              [
+                "repo-count",
+                "u64"
+              ],
+              [
+                "repos-indexed",
+                "IndexWalk"
+              ],
+              [
+                "r/",
+                "Vec<u8>"
+              ],
+              [
+                "n/",
+                "u64"
+              ],
+              [
+                "c/",
+                "ReadsALongerRow<Change>"
+              ],
+              [
+                "closed-heads/",
+                "(Option<String>, Option<String>)"
+              ],
+              [
+                "initial-ref-targets/",
+                "Option<Vec<u8>>"
+              ],
+              [
+                "v/",
+                "ReadsALongerRow<Review>"
+              ],
+              [
+                "o/",
+                "Authorship"
+              ],
+              [
+                "k/",
+                "Custody"
+              ],
+              [
+                "f/",
+                "SettingsCustody"
+              ],
+              [
+                "u/",
+                "()"
+              ],
+              [
+                "i/",
+                "()"
+              ],
+              [
+                "j/",
+                "()"
+              ],
+              [
+                "t/",
+                "()"
+              ],
+              [
+                "open-targets/",
+                "()"
+              ],
+              [
+                "open-targets-indexed/",
+                "()"
+              ],
+              [
+                "merged-sources/",
+                "()"
+              ],
+              [
+                "merged-sources-indexed/",
+                "()"
+              ],
+              [
+                "b/",
+                "()"
+              ],
+              [
+                "w/",
+                "Vec<u8>"
+              ],
+              [
+                "notices",
+                "u64"
+              ],
+              [
+                "s/",
+                "CommitStatus"
+              ],
+              [
+                "h/",
+                "()"
+              ],
+              [
+                "d/",
+                "()"
+              ],
+              [
+                "e/",
+                "Place"
+              ],
+              [
+                "collect-staged/",
+                "u64"
+              ],
+              [
+                "collect-staged-by/",
+                "()"
+              ],
+              [
+                "collect-staged-in/",
+                "()"
+              ],
+              [
+                "collect-objects/",
+                "()"
+              ],
+              [
+                "unreached",
+                "Unreached"
+              ],
+              [
+                "unreached-named/",
+                "()"
+              ],
+              [
+                "unreached-newest",
+                "u64"
+              ],
+              [
+                "headed/",
+                "()"
+              ],
+              [
+                "merge-line/",
+                "MergeWaiting"
+              ],
+              [
+                "merge-place/",
+                "(Vec<u8>, u64)"
+              ],
+              [
+                "merge-left/",
+                "MergeLeft"
+              ],
+              [
+                "merge-staged/",
+                "StagedMerge"
+              ],
+              [
+                "merge-commit/",
+                "Vec<u8>"
+              ],
+              [
+                "merge-asks",
+                "u64"
+              ],
+              [
+                "merge-staging/",
+                "(String, Vec<u8>)"
+              ],
+              [
+                "ci-last-run",
+                "u64"
+              ],
+              [
+                "ci-last-check",
+                "u64"
+              ],
+              [
+                "ci-runs/",
+                "CiRun"
+              ],
+              [
+                "ci-targets/",
+                "CiTarget"
+              ],
+              [
+                "ci-forge-inputs/",
+                "Vec<CiForgeInput>"
+              ],
+              [
+                "ci-keeps-outputs-as/",
+                "String"
+              ],
+              [
+                "ci-keeps-outputs-in-files/",
+                "()"
+              ],
+              [
+                "ci-checks/",
+                "CiCheck"
+              ],
+              [
+                "ci-by-commit/",
+                "()"
+              ],
+              [
+                "ci-by-run/",
+                "()"
+              ],
+              [
+                "ci-by-event/",
+                "()"
+              ],
+              [
+                "ci-lines/",
+                "()"
+              ],
+              [
+                "ci-keep-started/",
+                "()"
+              ],
+              [
+                "ci-queued-for/",
+                "()"
+              ],
+              [
+                "ci-met/",
+                "Vec<CiNeed>"
+              ],
+              [
+                "ci-outputs/",
+                "CiOutputs"
+              ],
+              [
+                "ci-holding/",
+                "()"
+              ],
+              [
+                "ci-asking/",
+                "u64"
+              ],
+              [
+                "ci-compute-runs/",
+                "u64"
+              ],
+              [
+                "ci-landed/",
+                "u64"
+              ],
+              [
+                "ci-passed/",
+                "u64"
+              ],
+              [
+                "file-limit",
+                "u64"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -10672,6 +11248,19 @@
       {
         "sequence": {
           "elements": "CiCheck",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<CiForgeInput>",
+      {
+        "sequence": {
+          "elements": "CiForgeInput",
           "length_range": {
             "end": 4294967295,
             "start": 0

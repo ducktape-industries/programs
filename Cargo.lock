@@ -2096,6 +2096,7 @@ name = "conformance"
 version = "0.1.0"
 dependencies = [
  "abi 0.1.0 (git+duck://duckpond-725bcad1/forge/core?rev=b36d35b946c6d3b2b6dc0d4828b4e59d4d7b25be)",
+ "access",
  "access-contract",
  "awaits",
  "awaits-contract",
@@ -2103,12 +2104,14 @@ dependencies = [
  "blobs",
  "borsh",
  "borsh-json",
+ "crosspond",
  "crosspond-contract",
  "egress-contract",
  "halo",
  "halo-contract",
  "identity",
  "identity-contract",
+ "ownership",
  "ownership-contract",
  "program 0.1.0",
  "programs",
@@ -2116,6 +2119,8 @@ dependencies = [
  "scheduler",
  "scheduler-contract",
  "serde_json",
+ "sessions",
+ "sessions-contract",
  "store 0.1.0",
  "valset",
  "valset-contract 0.1.0",
@@ -2720,7 +2725,6 @@ dependencies = [
  "commonware-parallel",
  "commonware-runtime",
  "commonware-utils",
- "crosspond",
  "crosspond-contract",
  "crosspond-rig",
  "describe",
@@ -3868,7 +3872,7 @@ version = "0.1.0"
 dependencies = [
  "abi 0.1.0 (git+duck://duckpond-725bcad1/forge/core?rev=b36d35b946c6d3b2b6dc0d4828b4e59d4d7b25be)",
  "borsh",
- "founding",
+ "pack",
  "program 0.1.0",
  "protocol",
 ]
@@ -3954,6 +3958,7 @@ dependencies = [
  "identity-contract",
  "model",
  "ownership",
+ "pack",
  "pages",
  "profile",
  "program 0.1.0",
@@ -4465,11 +4470,11 @@ dependencies = [
  "crosspond",
  "crosspond-contract",
  "crosspond-rig",
- "founding",
  "halo-contract",
  "identity",
  "identity-contract",
  "keyscheme",
+ "pack",
  "program 0.1.0",
  "protocol",
  "scheduler",
@@ -5176,7 +5181,6 @@ dependencies = [
  "abi 0.1.0 (git+duck://duckpond-725bcad1/forge/core?rev=b36d35b946c6d3b2b6dc0d4828b4e59d4d7b25be)",
  "attribution",
  "borsh",
- "borsh-json",
  "chat",
  "chat-contract",
  "conformance",
@@ -6332,7 +6336,7 @@ dependencies = [
  "abi 0.1.0 (git+duck://duckpond-725bcad1/forge/core?rev=b36d35b946c6d3b2b6dc0d4828b4e59d4d7b25be)",
  "borsh",
  "conversations-contract",
- "founding",
+ "pack",
  "program 0.1.0",
  "protocol",
 ]
@@ -7143,6 +7147,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "pack"
+version = "0.1.0"
+dependencies = [
+ "abi 0.1.0 (git+duck://duckpond-725bcad1/forge/core?rev=b36d35b946c6d3b2b6dc0d4828b4e59d4d7b25be)",
+ "blob 0.1.0 (git+duck://duckpond-725bcad1/forge/core?rev=b36d35b946c6d3b2b6dc0d4828b4e59d4d7b25be)",
+ "borsh",
+ "borsh-json",
+ "describe",
+ "halo-contract",
+ "program 0.1.0",
+ "protocol",
+ "tempfile",
+ "toml 0.9.12+spec-1.1.0",
+ "wasm-encoder 0.251.0",
+ "wasmparser 0.251.0",
+]
+
+[[package]]
 name = "page_size"
 version = "0.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7774,6 +7796,8 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.119",
+ "tempfile",
+ "toml 0.9.12+spec-1.1.0",
 ]
 
 [[package]]
@@ -8485,7 +8509,7 @@ version = "0.1.0"
 dependencies = [
  "abi 0.1.0 (git+duck://duckpond-725bcad1/forge/core?rev=b36d35b946c6d3b2b6dc0d4828b4e59d4d7b25be)",
  "borsh",
- "founding",
+ "pack",
  "program 0.1.0",
  "protocol",
 ]

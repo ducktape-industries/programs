@@ -1,0 +1,230 @@
+//! Packs a program's code with every part its crate wrote, and a founding from packed programs
+//! (`found`). It reads files and links no program: a program built in any repository packs with it.
+
+pub mod catalog;
+mod found;
+
+use std::borrow::Cow;
+use std::fs;
+use std::path::Path;
+
+use borsh::BorshDeserialize;
+use borsh::schema::BorshSchemaContainer;
+use borsh_json::parts::{self, Part, Written};
+use wasm_encoder::{CustomSection, Encode, Section};
+use wasmparser::{Encoding, Parser, Payload, Validator};
+
+use program::view::{MANIFEST_SECTION, NOTIFIER_MANIFEST_SECTION};
+
+pub use found::{found, granted, needs};
+pub use program::schema::diff::{Change, Difference, called, decoded, differences, protocol, sent};
+pub use program::source::Source;
+
+pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+
+pub const VIEW_SECTION: &str = "ducktape.view";
+pub const DESCRIBE_SECTION: &str = describe::SECTION;
+pub const WARNING_SECTION: &str = describe::WARNING_SECTION;
+pub const SOURCE_SECTION: &str = program::source::SECTION;
+const CODE_KIND: &str = "program";
+
+pub struct Built {
+    pub code: Vec<u8>,
+    pub describe: Vec<u8>,
+    pub warning: Option<Vec<u8>>,
+    pub parts: Written,
+    pub view: Option<Vec<u8>>,
+}
+
+impl Built {
+    // What a build left in `folder` for the program `name`: `<name>.wasm` and `<name>.describe.wasm`,
+    // each `-` written `_` as cargo names them, `<name>.warning.wasm` where its crate `warns` of what
+    // an op takes away, and every part its crate wrote.
+    pub fn read(folder: &Path, name: &str, view: Option<&Path>, warns: bool) -> Result<Built> {
+        let stem = name.replace('-', "_");
+        let warning = warns.then(|| folder.join(format!("{stem}.warning.wasm")));
+        Ok(Built {
+            code: read(&folder.join(format!("{stem}.wasm")))?,
+            describe: read(&folder.join(format!("{stem}.describe.wasm")))?,
+            warning: warning.as_deref().map(read).transpose()?,
+            parts: parts::read(folder, name)?,
+            view: view.map(read).transpose()?,
+        })
+    }
+
+    pub fn pack(&self, source: Option<&Source>) -> Result<Vec<u8>> {
+        let mut packed = self.code.clone();
+        if let Some(view) = &self.view {
+            packed = embed_view(&packed, view)?;
+        }
+        packed = embed_describe(&packed, &self.describe)?;
+        if let Some(warning) = &self.warning {
+            packed = embed_warning(&packed, warning)?;
+        }
+        for (part, bytes) in &self.parts {
+            packed = embed_part(&packed, *part, bytes)?;
+        }
+        match source {
+            Some(source) => embed_source(&packed, source),
+            None => Ok(packed),
+        }
+    }
+}
+
+fn read(path: &Path) -> Result<Vec<u8>> {
+    Ok(fs::read(path).map_err(|error| format!("{}: {error}", path.display()))?)
+}
+
+pub fn code_id(code: &[u8]) -> Result<abi::BlobId> {
+    let framed = blob::frame(CODE_KIND, code).map_err(|refusal| refusal.sentence)?;
+    let entry = blob::contract::Entry::of(&framed).ok_or("the framed code does not parse")?;
+    Ok(entry.id)
+}
+
+pub fn validate(bytes: &[u8]) -> Result<()> {
+    let module = matches!(
+        Parser::new(0).parse_all(bytes).next(),
+        Some(Ok(Payload::Version {
+            encoding: Encoding::Module,
+            ..
+        }))
+    );
+    if !module {
+        return Err("expected a core WebAssembly module".into());
+    }
+    Validator::new().validate_all(bytes)?;
+    Ok(())
+}
+
+pub fn strip_section(program: &[u8], name: &str) -> Result<Vec<u8>> {
+    validate(program)?;
+    let mut output = Vec::with_capacity(program.len());
+    let mut keep = 0;
+    let mut section_start = 8;
+    for payload in Parser::new(0).parse_all(program) {
+        let payload = payload?;
+        let Some((_, range)) = payload.as_section() else {
+            continue;
+        };
+        let named = matches!(&payload, Payload::CustomSection(s) if s.name() == name);
+        if named {
+            output.extend_from_slice(&program[keep..section_start]);
+            keep = range.end;
+        }
+        section_start = range.end;
+    }
+    output.extend_from_slice(&program[keep..]);
+    Ok(output)
+}
+
+pub fn embed_view(program: &[u8], view: &[u8]) -> Result<Vec<u8>> {
+    validate(view)?;
+    let mut packed = embed_section(program, VIEW_SECTION, view)?;
+    for manifest in [MANIFEST_SECTION, NOTIFIER_MANIFEST_SECTION] {
+        packed = match section(view, manifest)? {
+            Some(text) => embed_section(&packed, manifest, &text)?,
+            None => strip_section(&packed, manifest)?,
+        };
+    }
+    Ok(packed)
+}
+
+pub fn embed_describe(program: &[u8], module: &[u8]) -> Result<Vec<u8>> {
+    pure(module, "describe")?;
+    embed_section(program, DESCRIBE_SECTION, module)
+}
+
+pub fn embed_warning(program: &[u8], module: &[u8]) -> Result<Vec<u8>> {
+    pure(module, "warning")?;
+    embed_section(program, WARNING_SECTION, module)
+}
+
+fn pure(module: &[u8], shape: &str) -> Result<()> {
+    validate(module)?;
+    for payload in Parser::new(0).parse_all(module) {
+        if let Payload::ImportSection(imports) = payload?
+            && imports.count() > 0
+        {
+            return Err(format!("a {shape} module imports nothing").into());
+        }
+    }
+    Ok(())
+}
+
+pub fn embed_part(program: &[u8], part: Part, bytes: &[u8]) -> Result<Vec<u8>> {
+    parts::check(part, bytes)?;
+    match bytes.is_empty() {
+        true => Ok(program.to_vec()),
+        false => embed_section(program, part.section, bytes),
+    }
+}
+
+// Stamps `program` as built from `source`: a full commit id, never a branch or a short id.
+pub fn embed_source(program: &[u8], source: &Source) -> Result<Vec<u8>> {
+    let commit = &source.commit;
+    let hex = commit
+        .bytes()
+        .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'));
+    if !(hex && matches!(commit.len(), 40 | 64)) {
+        return Err(
+            format!("{commit:?} is no full commit id: 40 or 64 lowercase hex digits").into(),
+        );
+    }
+    embed_section(program, SOURCE_SECTION, &abi::encode(source))
+}
+
+// The payload of the first custom section called `name` in `module`.
+pub fn section(module: &[u8], name: &str) -> Result<Option<Vec<u8>>> {
+    for payload in Parser::new(0).parse_all(module) {
+        if let Payload::CustomSection(custom) = payload?
+            && custom.name() == name
+        {
+            return Ok(Some(custom.data().to_vec()));
+        }
+    }
+    Ok(None)
+}
+
+// A program's interface and where its code was built from, read from its code (a module, by
+// its schema and source sections) or from a schema its crate wrote.
+pub struct Interface {
+    pub schema: BorshSchemaContainer,
+    pub code: bool,
+    pub source: Option<Source>,
+}
+
+pub fn interface(bytes: &[u8]) -> Result<Interface> {
+    let written = |schema| Interface {
+        schema,
+        code: false,
+        source: None,
+    };
+    if bytes.starts_with(b"{") {
+        return Ok(written(protocol::from_baseline(bytes)?));
+    }
+    if !bytes.starts_with(b"\0asm") {
+        return Ok(written(BorshSchemaContainer::try_from_slice(bytes)?));
+    }
+    let schema = section(bytes, parts::SCHEMA.section)?
+        .ok_or_else(|| format!("the code carries no {} section", parts::SCHEMA.section))?;
+    let source = match section(bytes, SOURCE_SECTION)? {
+        Some(stamp) => Some(abi::decode::<Source>(&stamp)?),
+        None => None,
+    };
+    Ok(Interface {
+        schema: BorshSchemaContainer::try_from_slice(&schema)?,
+        code: true,
+        source,
+    })
+}
+
+fn embed_section(program: &[u8], name: &str, payload: &[u8]) -> Result<Vec<u8>> {
+    let mut output = strip_section(program, name)?;
+    let section = CustomSection {
+        name: Cow::Borrowed(name),
+        data: Cow::Borrowed(payload),
+    };
+    output.push(section.id());
+    section.encode(&mut output);
+    Ok(output)
+}

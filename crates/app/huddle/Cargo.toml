@@ -25,13 +25,12 @@ store = { path = "../../sdk/store" }
 subscriptions-contract = { path = "../subscriptions/contract" }
 
 [dev-dependencies]
-chat = { path = "../chat" }
-conversations = { path = "../conversations" }
 # seated at the notifications role in tests: an ask read back as the notice it is
 attribution = { path = "../attribution" }
+chat = { path = "../chat" }
+conversations = { path = "../conversations" }
 scheduler = { path = "../../system/scheduler" }
 # the program the tests seat at the subscriptions role
 subscriptions = { path = "../subscriptions" }
-borsh-json = { path = "../../lib/borsh-json" }
 # `conformance::labels`: link_previews read as a view reads it
 conformance = { path = "../../sdk/conformance" }

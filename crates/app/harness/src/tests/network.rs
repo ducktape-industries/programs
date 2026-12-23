@@ -444,6 +444,7 @@ impl Program for Unsaid {
     type Op = files::Op;
     type Query = files::Query;
     type Reply = files::Reply;
+    const TABLES: &'static [::program::schema::Table] = &[];
 
     fn query(_: &QueryCtx, _: files::Query) -> Result<files::Reply, Error> {
         Err(invalid("only its schema is listed"))
@@ -457,6 +458,7 @@ impl Program for Misread {
     type Op = files::Op;
     type Query = files::Query;
     type Reply = files::Reply;
+    const TABLES: &'static [::program::schema::Table] = &[];
 
     fn tools() -> Tools {
         Tools {

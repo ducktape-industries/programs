@@ -8,6 +8,6 @@ license.workspace = true
 crate-type = ["cdylib"]
 
 [dependencies]
-crosspond = { path = "..", features = ["light"] }
+crosspond = { path = ".." }
 halo-extension-crosspond-halo = { path = "../../../halo-extension-crosspond/halo" }
 program = { path = "../../../sdk/program" }

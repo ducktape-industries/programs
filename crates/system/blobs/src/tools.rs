@@ -1,10 +1,10 @@
 //! What blobs tells an agent of its ops and queries. Both enums are blob's contract, defined in
 //! the blob crate, so markers carry each variant's words and a working value of it.
-use ::program::schema::{Return, returns};
+use ::program::schema::Return;
 use ::program::tools::{Described, Tool, example};
 use abi::BlobId;
 
-use crate::{Entry, Op, Query, Released};
+use crate::{Entry, Op, Query};
 
 pub(crate) struct Ops;
 
@@ -35,12 +35,7 @@ fn blob() -> BlobId {
 }
 
 impl Described for Ops {
-    const RETURNS: &'static [Return] = &[
-        returns::<u64>("Put"),
-        returns::<u64>("Taken"),
-        returns::<Released>("Release"),
-        returns::<bool>("Index"),
-    ];
+    const RETURNS: &'static [Return] = <crate::Contract as ::program::Interface>::RETURNS;
     const ABOUT: &'static str = "How content too large for an op gets onto the network and stays there until a program takes it: program code, file chunks, request bodies. The bytes travel beside the frame that puts them (an agent's blob_put sends both); Put records them in custody by id, kind and length, and the op that uses them names the blob's id. Custody of blobs: an account puts a numbered bundle of blobs by id, length and kind, each current validator's node key receipts it once its node holds every blob, and a quorum of receipts marks the bundle held; once a program holds a blob, its putter ends its bundles' custody of it with Taken, or of every blob of a kind across a range of its bundles with Release.";
 
     fn tools() -> Vec<Tool> {

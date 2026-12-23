@@ -1,6 +1,7 @@
 //! The `scheduler` program, bound to the scheduler role (`scheduler_contract`): a program
 //! schedules a run of a target for a later height or block time, may cancel it before it runs, and the kernel
 //! runs each entry at the end of its block and hands back the run's receipt, which is kept.
+mod kept;
 mod program;
 mod rules;
 mod state;

@@ -1,7 +1,7 @@
 //! Each recorded version of the messaging protocol against the one before it and the current types.
 use std::path::Path;
 
-use founding::Change;
+use pack::Change;
 use protocol::{Protocol, baseline, from_baseline, record, versions};
 
 use crate::Messaging;
@@ -16,7 +16,7 @@ fn each_version_grows_only_at_its_end_and_the_newest_is_the_wire() {
             from_baseline(pair[0]).unwrap(),
             from_baseline(pair[1]).unwrap(),
         );
-        let breaking: Vec<_> = founding::protocol(&old, &new)
+        let breaking: Vec<_> = pack::protocol(&old, &new)
             .into_iter()
             .filter(|difference| difference.change != Change::Appended)
             .collect();

@@ -5,10 +5,20 @@ version = 4
 [[package]]
 name = "abi"
 version = "0.1.0"
-source = "git+duck://duckpond-725bcad1/forge/core?rev=a5f54dfe2df3ea3fd7c78a933cfd996684474fca#a5f54dfe2df3ea3fd7c78a933cfd996684474fca"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=b36d35b946c6d3b2b6dc0d4828b4e59d4d7b25be#b36d35b946c6d3b2b6dc0d4828b4e59d4d7b25be"
 dependencies = [
  "borsh",
  "sha2",
+]
+
+[[package]]
+name = "access-contract"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "borsh",
+ "program",
+ "store",
 ]
 
 [[package]]
@@ -61,7 +71,7 @@ checksum = "a1d084b0137aaa901caf9f1e8b21daa6aa24d41cd806e111335541eff9683bd6"
 [[package]]
 name = "blob"
 version = "0.1.0"
-source = "git+duck://duckpond-725bcad1/forge/core?rev=a5f54dfe2df3ea3fd7c78a933cfd996684474fca#a5f54dfe2df3ea3fd7c78a933cfd996684474fca"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=b36d35b946c6d3b2b6dc0d4828b4e59d4d7b25be#b36d35b946c6d3b2b6dc0d4828b4e59d4d7b25be"
 dependencies = [
  "abi",
  "borsh",
@@ -110,8 +120,10 @@ dependencies = [
  "abi",
  "borsh",
  "design",
+ "egress-contract",
  "program",
  "serde_json",
+ "sha2",
 ]
 
 [[package]]
@@ -181,6 +193,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "crosspond-contract"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "borsh",
+ "identity-contract",
+ "program",
+]
+
+[[package]]
 name = "crypto-common"
 version = "0.1.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -225,6 +247,7 @@ name = "design"
 version = "0.1.0"
 dependencies = [
  "abi",
+ "identity-contract",
  "sha2",
 ]
 
@@ -254,6 +277,18 @@ name = "dyn-clone"
 version = "1.0.20"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d0881ea181b1df73ff77ffaaf9c7544ecc11e82fba9b5f27b262a3c73a332555"
+
+[[package]]
+name = "egress-contract"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "borsh",
+ "identity-contract",
+ "ownership-contract",
+ "program",
+ "store",
+]
 
 [[package]]
 name = "enumn"
@@ -511,6 +546,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "identity-contract"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "borsh",
+ "describe",
+ "program",
+ "store",
+]
+
+[[package]]
 name = "idna"
 version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -677,6 +723,18 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
 
 [[package]]
+name = "ownership-contract"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "access-contract",
+ "borsh",
+ "identity-contract",
+ "program",
+ "store",
+]
+
+[[package]]
 name = "percent-encoding"
 version = "2.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -724,6 +782,7 @@ dependencies = [
  "borsh",
  "error",
  "program-derive",
+ "serde",
  "sha2",
 ]
 
@@ -734,19 +793,36 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.119",
+ "toml",
 ]
 
 [[package]]
 name = "programs-fuzz"
 version = "0.0.0"
 dependencies = [
+ "borsh",
  "borsh-json",
  "gitcore",
  "libfuzzer-sys",
  "miniz_oxide",
+ "protocol",
  "sha1-checked",
  "sha2",
  "view-wire",
+]
+
+[[package]]
+name = "protocol"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "borsh",
+ "borsh-json",
+ "crosspond-contract",
+ "identity-contract",
+ "program",
+ "serde_json",
+ "sha2",
 ]
 
 [[package]]
@@ -930,6 +1006,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "serde_spanned"
+version = "1.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6662b5879511e06e8999a8a235d848113e942c9124f211511b16466ee2995f26"
+dependencies = [
+ "serde_core",
+]
+
+[[package]]
 name = "sha1"
 version = "0.10.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1005,6 +1090,16 @@ name = "stable_deref_trait"
 version = "1.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6ce2be8dc25455e1f91df71bfa12ad37d7af1092ae736f3a6cd0e37bc7810596"
+
+[[package]]
+name = "store"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "borsh",
+ "program",
+ "serde",
+]
 
 [[package]]
 name = "strum"
@@ -1092,6 +1187,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "toml"
+version = "0.9.12+spec-1.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "cf92845e79fc2e2def6a5d828f0801e29a2f8acc037becc5ab08595c7d5e9863"
+dependencies = [
+ "indexmap",
+ "serde_core",
+ "serde_spanned",
+ "toml_datetime 0.7.5+spec-1.1.0",
+ "toml_parser",
+ "toml_writer",
+ "winnow 0.7.15",
+]
+
+[[package]]
+name = "toml_datetime"
+version = "0.7.5+spec-1.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "92e1cfed4a3038bc5a127e35a2d360f145e1f4b971b551a2ba5fd7aedf7e1347"
+dependencies = [
+ "serde_core",
+]
+
+[[package]]
 name = "toml_datetime"
 version = "1.1.1+spec-1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1107,9 +1226,9 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1340ea94a5856333492c9064b02c778b191dd2c853778d9609debdcdfea3a614"
 dependencies = [
  "indexmap",
- "toml_datetime",
+ "toml_datetime 1.1.1+spec-1.1.0",
  "toml_parser",
- "winnow",
+ "winnow 1.0.4",
 ]
 
 [[package]]
@@ -1118,8 +1237,14 @@ version = "1.1.3+spec-1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1d38ac1cf9b95face32296c0a3ede1fdc270627c9d9c02a7274dd6d960dc4d56"
 dependencies = [
- "winnow",
+ "winnow 1.0.4",
 ]
+
+[[package]]
+name = "toml_writer"
+version = "1.1.2+spec-1.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7d56353a2a665ad0f41a421187180aab746c8c325620617ad883a99a1cbe66d2"
 
 [[package]]
 name = "typenum"
@@ -1267,6 +1392,12 @@ checksum = "bae2f2b2b816647a1cab1acc91f5bd20812d53cb344382635ec2181940c8034f"
 dependencies = [
  "libc",
 ]
+
+[[package]]
+name = "winnow"
+version = "0.7.15"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "df79d97927682d2fd8adb29682d1140b343be4ac0f08fd68b7765d9c059d3945"
 
 [[package]]
 name = "winnow"

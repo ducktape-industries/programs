@@ -1426,25 +1426,6 @@
       }
     ],
     [
-      "Call",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "tool",
-                "Tool"
-              ],
-              [
-                "every",
-                "Option<u64>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "CallRow",
       {
         "struct": {
@@ -4142,7 +4123,7 @@
               ],
               [
                 "call",
-                "Call"
+                "ToolCall"
               ]
             ]
           }
@@ -15491,6 +15472,154 @@
               [
                 "quieting/",
                 "Quieting"
+              ],
+              [
+                "idle-compaction-due/",
+                "()"
+              ],
+              [
+                "promising/",
+                "()"
+              ],
+              [
+                "asking/",
+                "()"
+              ],
+              [
+                "managed-service/",
+                "()"
+              ],
+              [
+                "shared-service/",
+                "()"
+              ],
+              [
+                "unanswered-held/",
+                "()"
+              ],
+              [
+                "unanswered-unheard/",
+                "()"
+              ],
+              [
+                "call-quiet/",
+                "()"
+              ],
+              [
+                "call-waited/",
+                "()"
+              ],
+              [
+                "open-room/",
+                "()"
+              ],
+              [
+                "refused-once/",
+                "()"
+              ],
+              [
+                "activity-channel/",
+                "()"
+              ],
+              [
+                "held-continuation/",
+                "()"
+              ],
+              [
+                "compaction-noted/",
+                "()"
+              ],
+              [
+                "reporting/",
+                "()"
+              ],
+              [
+                "paired-with-settled-receipts/",
+                "()"
+              ],
+              [
+                "splices-checked/",
+                "()"
+              ],
+              [
+                "wait-message/",
+                "()"
+              ],
+              [
+                "wait-message-at/",
+                "()"
+              ],
+              [
+                "with-open-calls/",
+                "()"
+              ],
+              [
+                "seeded/",
+                "()"
+              ],
+              [
+                "wait-watched/",
+                "()"
+              ],
+              [
+                "records-at/",
+                "()"
+              ],
+              [
+                "records-by/",
+                "()"
+              ],
+              [
+                "records-unheard/",
+                "()"
+              ],
+              [
+                "by-channel/",
+                "()"
+              ],
+              [
+                "open-at/",
+                "()"
+              ],
+              [
+                "external/",
+                "()"
+              ],
+              [
+                "external-agent/",
+                "()"
+              ],
+              [
+                "activity-call/",
+                "()"
+              ],
+              [
+                "by-agent/",
+                "()"
+              ],
+              [
+                "open-by-agent/",
+                "()"
+              ],
+              [
+                "withheld/",
+                "()"
+              ],
+              [
+                "booked/",
+                "()"
+              ],
+              [
+                "waiting/",
+                "()"
+              ],
+              [
+                "armed/",
+                "()"
+              ],
+              [
+                "not-over/",
+                "()"
               ]
             ]
           }
@@ -15900,6 +16029,25 @@
               "Tool__Key"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "ToolCall",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "tool",
+                "Tool"
+              ],
+              [
+                "every",
+                "Option<u64>"
+              ]
+            ]
+          }
         }
       }
     ],

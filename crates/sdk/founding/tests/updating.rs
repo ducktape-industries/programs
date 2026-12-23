@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 
-use founding::catalog::{crate_of, offers};
+use pack::catalog::{crate_of, offers};
 use program::schema::{Callee, Calls};
 
 fn roles() -> BTreeMap<String, Vec<String>> {

@@ -2,6 +2,7 @@
 //! resident, by invite or through an open door; the validators' vote changes the rest. A
 //! validator votes with its node key, or through the user who manages the program account its
 //! node key sits on: any of that user's devices votes for it.
+mod kept;
 mod program;
 mod rules;
 mod schedule;

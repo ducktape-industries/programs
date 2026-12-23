@@ -1,5 +1,7 @@
 use ::program::{ExecCtx, MockHost, code};
-use workspace::{Call, Carried, CarriedAnswer, CarriedRequest, Delivery, Op as Routed, Tool, Want};
+use workspace::{
+    Carried, CarriedAnswer, CarriedRequest, Delivery, Op as Routed, Tool, ToolCall, Want,
+};
 
 use crate::state::{CALLS, CARRIED, THREADS};
 use crate::{Asking, CallRow, CallState, Context, Op, ThreadRow};
@@ -9,7 +11,7 @@ const THREAD: u64 = 4;
 const CALL: &str = "toolu_1";
 
 fn routed(tool: Tool) -> Routed {
-    let call = Call { tool, every: None };
+    let call = ToolCall { tool, every: None };
     super::routed(
         Want { labels: Vec::new() },
         call,

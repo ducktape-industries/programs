@@ -1,6 +1,6 @@
 use borsh::BorshSchema;
 use borsh::schema::BorshSchemaContainer;
-use founding::Change;
+use pack::Change;
 
 #[allow(dead_code)]
 mod first {
@@ -54,7 +54,7 @@ fn record<O: BorshSchema, A: BorshSchema>() -> BorshSchemaContainer {
 }
 
 fn changes(old: &BorshSchemaContainer, new: &BorshSchemaContainer) -> Vec<Change> {
-    let mut changes: Vec<Change> = founding::protocol(old, new)
+    let mut changes: Vec<Change> = pack::protocol(old, new)
         .into_iter()
         .map(|difference| difference.change)
         .collect();
@@ -86,6 +86,6 @@ fn a_record_that_drops_or_changes_a_variant_breaks_older_peers() {
 #[test]
 fn a_record_reads_back_from_the_baseline_an_interface_is_written_in() {
     let grown = record::<grown::Op, grown::Answer>();
-    let written = founding::baseline(&grown).unwrap();
-    assert_eq!(protocol::baseline(&grown).unwrap(), written);
+    let written = protocol::baseline(&grown).unwrap();
+    assert_eq!(pack::interface(&written).unwrap().schema, grown);
 }

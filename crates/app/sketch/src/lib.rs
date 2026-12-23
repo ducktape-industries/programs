@@ -18,6 +18,10 @@ impl Program for Sketch {
     type Query = Query;
     type Reply = Reply;
     const TABLES: &'static [program::schema::Table] = state::TABLES;
+    fn calls() -> Option<::program::schema::Calls> {
+        ::program::calls!()
+    }
+
     fn tools() -> Tools {
         Tools::of::<Op, Query>()
     }

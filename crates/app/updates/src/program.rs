@@ -12,6 +12,11 @@ impl Program for Updates {
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
+    const TABLES: &'static [::program::schema::Table] = &[];
+
+    fn calls() -> Option<::program::schema::Calls> {
+        ::program::calls!()
+    }
 
     fn tools() -> Tools {
         Tools::of::<Op, Query>()

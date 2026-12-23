@@ -1,5 +1,5 @@
 {
-  "declaration": "Interface<Op, Query, Reply, Returns<Op>>",
+  "declaration": "Stateful<Op, Query, Reply, Returns<Op>, Tables<ducktape-industries/actions-pods>>",
   "definitions": [
     [
       "()",
@@ -35,37 +35,6 @@
               [
                 "data",
                 "Vec<u8>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Interface<Op, Query, Reply, Returns<Op>>",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "op",
-                "Op"
-              ],
-              [
-                "query",
-                "Query"
-              ],
-              [
-                "reply",
-                "Reply"
-              ],
-              [
-                "returns",
-                "Returns<Op>"
-              ],
-              [
-                "reads_for",
-                "u64"
               ]
             ]
           }
@@ -435,6 +404,21 @@
       }
     ],
     [
+      "PodRow",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "run",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PodView",
       {
         "struct": {
@@ -619,6 +603,33 @@
       }
     ],
     [
+      "RunRow",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "check",
+                "u64"
+              ],
+              [
+                "run",
+                "Option<u64>"
+              ],
+              [
+                "block_ms",
+                "u64"
+              ],
+              [
+                "every",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "RunView",
       {
         "struct": {
@@ -646,6 +657,41 @@
       }
     ],
     [
+      "Stateful<Op, Query, Reply, Returns<Op>, Tables<ducktape-industries/actions-pods>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "op",
+                "Op"
+              ],
+              [
+                "query",
+                "Query"
+              ],
+              [
+                "reply",
+                "Reply"
+              ],
+              [
+                "returns",
+                "Returns<Op>"
+              ],
+              [
+                "tables",
+                "Tables<ducktape-industries/actions-pods>"
+              ],
+              [
+                "reads_for",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "String",
       {
         "sequence": {
@@ -655,6 +701,41 @@
             "start": 0
           },
           "length_width": 4
+        }
+      }
+    ],
+    [
+      "Tables<ducktape-industries/actions-pods>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "o/",
+                "u64"
+              ],
+              [
+                "runs/",
+                "RunRow"
+              ],
+              [
+                "held/",
+                "PodRow"
+              ],
+              [
+                "started/",
+                "u64"
+              ],
+              [
+                "on-a-machine/",
+                "u64"
+              ],
+              [
+                "progress/",
+                "Progress"
+              ]
+            ]
+          }
         }
       }
     ],

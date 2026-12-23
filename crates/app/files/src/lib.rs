@@ -10,6 +10,7 @@ mod gate;
 mod guards;
 mod hold;
 mod homes;
+mod kept;
 mod lost;
 mod objects;
 pub mod paths;

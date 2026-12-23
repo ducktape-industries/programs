@@ -1213,7 +1213,7 @@ fn walk(ctx: &ExecCtx, mut walk: Walk) -> Result<Run, Error> {
                 named.insert(tool.clone(), body);
                 let asked: workspace::Tool = serde_json::from_value(Value::Object(named))
                     .map_err(|fault| invalid(format!("{label}: {fault}")))?;
-                let call = workspace::Call {
+                let call = workspace::ToolCall {
                     tool: asked,
                     every: None,
                 };

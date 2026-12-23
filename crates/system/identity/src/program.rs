@@ -21,6 +21,11 @@ impl Program for Identity {
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
+    const TABLES: &'static [::program::schema::Table] = crate::kept::TABLES;
+
+    fn calls() -> Option<::program::schema::Calls> {
+        ::program::calls!()
+    }
 
     fn tools() -> Tools {
         Tools::of::<Op, Query>()

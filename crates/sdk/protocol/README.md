@@ -19,7 +19,7 @@ asks crosspond with `Learn` gets each record, one version at a time, checked by 
 
 Versions only grow. Another network may keep writing any version both ends speak, so the
 current `(Op, Answer)` must read every recorded version's bytes: a protocol crate's test walks
-each record against the current one with `founding::protocol` and accepts only `Appended` (a
+each record against the current one with `pack::protocol` and accepts only `Appended` (a
 variant added at an enum's end). programs refuses a change that would leave the role speaking
 versions that do not begin with those it speaks now.
 

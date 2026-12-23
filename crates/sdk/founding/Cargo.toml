@@ -9,26 +9,26 @@ default-run = "founding"
 toml = "0.9"
 
 [dev-dependencies]
-identity-contract = { path = "../../system/identity/contract" }
+blob = { workspace = true }
 futures = { workspace = true }
 gitcore = { path = "../../lib/gitcore" }
+identity-contract = { path = "../../system/identity/contract" }
+protocol = { path = "../protocol" }
 starting-team = { path = "../starting-team" }
+wasm-encoder = "0.251"
+wasmparser = "0.251"
 tempfile = { workspace = true }
 toml = "0.9"
 
 [dependencies]
 toml = "0.9"
 abi = { workspace = true }
-blob = { workspace = true }
 borsh = { workspace = true }
 borsh-json = { path = "../../lib/borsh-json" }
 describe = { path = "../describe" }
 program = { path = "../program" }
-# a protocol record's baseline, which an interface's shares
-protocol = { path = "../protocol" }
+pack = { path = "../pack" }
 serde_json = { workspace = true }
-wasm-encoder = "0.251"
-wasmparser = "0.251"
 access = { path = "../../system/access" }
 actions = { path = "../../app/actions" }
 actions-pods = { path = "../../app/actions-pods" }
@@ -39,9 +39,9 @@ attribution = { path = "../../app/attribution" }
 awaits = { path = "../../system/awaits" }
 blobs = { path = "../../system/blobs" }
 chat = { path = "../../app/chat" }
+compute = { path = "../../halo-extension-compute/chain" }
 connect = { path = "../../app/connect" }
 conversations = { path = "../../app/conversations" }
-compute = { path = "../../halo-extension-compute/chain" }
 crosspond = { path = "../../system/crosspond" }
 egress = { path = "../../app/egress" }
 files = { path = "../../app/files" }
@@ -60,18 +60,18 @@ profile = { path = "../../app/profile" }
 programs = { path = "../../system/programs" }
 push = { path = "../../app/push" }
 quickchat = { path = "../../app/quickchat" }
-release = { path = "../../app/release" }
-sketch = { path = "../../app/sketch" }
 rank = { path = "../../halo-extension-rank/chain" }
-secrets = { path = "../../app/secrets" }
+release = { path = "../../app/release" }
 scheduler = { path = "../../system/scheduler" }
+secrets = { path = "../../app/secrets" }
 sessions = { path = "../../app/sessions" }
 sidebar = { path = "../../app/sidebar" }
+sketch = { path = "../../app/sketch" }
+speech = { path = "../../halo-extension-speech/chain" }
 subscriptions = { path = "../../app/subscriptions" }
 task = { path = "../../app/task" }
 town = { path = "../../app/town" }
 updates = { path = "../../app/updates" }
 valset = { path = "../../system/valset" }
-speech = { path = "../../halo-extension-speech/chain" }
 wake = { path = "../../app/wake" }
 workspace = { path = "../../halo-extension-workspace/chain" }

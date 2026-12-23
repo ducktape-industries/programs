@@ -15,6 +15,10 @@ impl Program for Subscriptions {
     type Query = Query;
     type Reply = Reply;
 
+    fn calls() -> Option<::program::schema::Calls> {
+        ::program::calls!()
+    }
+
     fn tools() -> Tools {
         Tools::of::<Op, Query>()
     }

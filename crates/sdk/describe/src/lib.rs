@@ -4,6 +4,10 @@
 use borsh::schema::{BorshSchemaContainer, Definition};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
+mod of;
+
+pub use of::of;
+
 /// The custom section of a program's code blob that carries the module.
 pub const SECTION: &str = "ducktape.describe";
 
@@ -222,7 +226,10 @@ pub mod exports {
 /// line, and its warning crate the same line over `warning(&Op)`, so no wasm that has an `alloc` of its own links them.
 #[macro_export]
 macro_rules! export {
-    ($op:ty, $describe:path) => {
+    ($op:ty) => {
+        $crate::export!($op, $crate::of::<$op>);
+    };
+    ($op:ty, $describe:expr) => {
         #[cfg(target_family = "wasm")]
         const _: () = {
             #[unsafe(export_name = "alloc")]

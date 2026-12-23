@@ -4,16 +4,8 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 
-[features]
-light = [
-    "dep:approvals-contract",
-    "dep:commonware-codec",
-    "dep:scheduler-contract",
-    "dep:state-proof",
-]
-
 [dependencies]
-approvals-contract = { path = "../../app/approvals/contract", optional = true }
+approvals-contract = { path = "../../app/approvals/contract" }
 halo-contract = { path = "../halo/contract" }
 crosspond-contract = { path = "contract" }
 valset-contract = { path = "../valset/contract" }
@@ -21,16 +13,15 @@ identity-contract = { path = "../identity/contract" }
 programs-contract = { path = "../programs/contract" }
 abi = { workspace = true }
 borsh = { workspace = true }
-commonware-codec = { workspace = true, optional = true }
+commonware-codec = { workspace = true }
 describe = { path = "../../sdk/describe" }
 program = { path = "../../sdk/program" }
-scheduler-contract = { path = "../scheduler/contract", optional = true }
-state-proof = { workspace = true, optional = true }
+scheduler-contract = { path = "../scheduler/contract" }
+state-proof = { workspace = true }
 store = { path = "../../sdk/store" }
 
 [dev-dependencies]
 awaits = { path = "../awaits" }
-crosspond = { path = ".", features = ["light"] }
 crosspond-rig = { path = "../../lib/crosspond-rig" }
 commonware-codec = { workspace = true, features = ["std"] }
 commonware-cryptography = { workspace = true, features = ["std"] }

@@ -1,0 +1,289 @@
+//! A program packs with every part its crate wrote, and a founding holds the packed programs its
+//! config names, wherever each was built.
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
+
+use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+use borsh_json::parts::{self, PARTS, SCHEMA};
+use halo_contract::{Capability, Genesis, Grants};
+use pack::{
+    Built, DESCRIBE_SECTION, SOURCE_SECTION, Source, VIEW_SECTION, WARNING_SECTION, section,
+};
+use program::requires::{Stated, StatedHalo};
+use program::schema::{Calls, Table};
+use program::tools::Tools;
+use program::{Error, ExecCtx, Program, QueryCtx};
+use wasm_encoder::{CustomSection, Module};
+
+const COMMIT: &str = "4cd69803b2faa3996ce1ddadbbc9b1d6e7641133";
+
+struct Bell;
+
+#[derive(Debug, BorshSerialize, BorshDeserialize, BorshSchema, program::Described)]
+#[tool_about("A bell anyone rings.")]
+enum Op {
+    #[tool_op(description = "Ring the bell.")]
+    Ring,
+}
+
+#[derive(Debug, BorshSerialize, BorshDeserialize, BorshSchema, program::Described)]
+#[tool_about("How often the bell rang.")]
+enum Query {
+    #[tool_query(description = "How often the bell rang.")]
+    Rung,
+}
+
+impl Program for Bell {
+    const NAME: &'static str = "bells/bell";
+    type Op = Op;
+    type Query = Query;
+    type Reply = u64;
+    const TABLES: &'static [Table] = &[];
+
+    fn tools() -> Tools {
+        Tools::of::<Op, Query>()
+    }
+
+    fn calls() -> Option<Calls> {
+        Some(Calls::new())
+    }
+
+    fn execute(_: &ExecCtx, _: Op) -> Result<(), Error> {
+        Ok(())
+    }
+
+    fn query(_: &QueryCtx, _: Query) -> Result<u64, Error> {
+        Ok(0)
+    }
+}
+
+fn module(tag: &str) -> Vec<u8> {
+    let mut module = Module::new();
+    module.section(&CustomSection {
+        name: "tag".into(),
+        data: tag.as_bytes().into(),
+    });
+    module.finish()
+}
+
+fn built(folder: &Path) {
+    for name in ["bell", "bell.describe", "bell_view"] {
+        fs::write(folder.join(format!("{name}.wasm")), module(name)).unwrap();
+    }
+    let written = parts::of::<Bell>("How to ring it.").unwrap();
+    parts::write(folder, "bell", &written).unwrap();
+}
+
+fn pack(folder: &Path, args: &[&str]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_pack"))
+        .current_dir(folder)
+        .args(args)
+        .output()
+        .unwrap()
+}
+
+#[test]
+fn a_packed_program_carries_every_part_its_crate_wrote() {
+    let folder = tempfile::tempdir().unwrap();
+    built(folder.path());
+    let args = [
+        "--view",
+        "bell_view.wasm",
+        "--commit",
+        COMMIT,
+        "--repo",
+        "bells",
+        ".",
+        "bell",
+        "packed.wasm",
+    ];
+    let packed = pack(folder.path(), &args);
+    assert!(packed.status.success(), "{packed:?}");
+    let code = fs::read(folder.path().join("packed.wasm")).unwrap();
+    for part in PARTS {
+        let written = fs::read(folder.path().join(format!("bell.{}", part.name))).unwrap();
+        let carried = section(&code, part.section).unwrap().unwrap_or_default();
+        assert_eq!(carried, written, "{}", part.name);
+    }
+    assert_eq!(section(&code, "tag").unwrap(), Some(b"bell".to_vec()));
+    assert_eq!(
+        section(&code, VIEW_SECTION).unwrap(),
+        Some(module("bell_view"))
+    );
+    assert_eq!(
+        section(&code, DESCRIBE_SECTION).unwrap(),
+        Some(module("bell.describe"))
+    );
+    let source = Source {
+        repo: "bells".into(),
+        commit: COMMIT.into(),
+    };
+    assert_eq!(
+        section(&code, SOURCE_SECTION).unwrap(),
+        Some(abi::encode(&source))
+    );
+    let id = abi::hex(pack::code_id(&code).unwrap().digest());
+    let said = String::from_utf8(packed.stdout).unwrap();
+    assert_eq!(said, format!("code id: {id} packed.wasm\n"));
+}
+
+#[test]
+fn a_program_that_warns_carries_its_warning_module_and_is_refused_without_it() {
+    let folder = tempfile::tempdir().unwrap();
+    built(folder.path());
+    let warned = ["--warns", ".", "bell", "packed.wasm"];
+    let refused = pack(folder.path(), &warned);
+    let said = String::from_utf8(refused.stderr).unwrap();
+    assert!(!refused.status.success());
+    assert!(said.contains("bell.warning.wasm"), "{said}");
+
+    let warning = module("bell.warning");
+    fs::write(folder.path().join("bell.warning.wasm"), &warning).unwrap();
+    for (args, carried) in [(&warned[..], Some(warning)), (&warned[1..], None)] {
+        let packed = pack(folder.path(), args);
+        assert!(packed.status.success(), "{packed:?}");
+        let code = fs::read(folder.path().join("packed.wasm")).unwrap();
+        assert_eq!(section(&code, WARNING_SECTION).unwrap(), carried);
+    }
+}
+
+#[test]
+fn a_part_the_build_did_not_write_is_refused_by_its_name() {
+    for part in PARTS {
+        let folder = tempfile::tempdir().unwrap();
+        built(folder.path());
+        fs::remove_file(folder.path().join(format!("bell.{}", part.name))).unwrap();
+        let refused = Built::read(folder.path(), "bell", None, false)
+            .err()
+            .unwrap();
+        assert!(refused.to_string().contains(part.name), "{refused}");
+    }
+}
+
+#[test]
+fn a_stamp_names_a_repository_beside_its_commit() {
+    let folder = tempfile::tempdir().unwrap();
+    built(folder.path());
+    let refused = pack(
+        folder.path(),
+        &["--commit", COMMIT, ".", "bell", "packed.wasm"],
+    );
+    let said = String::from_utf8(refused.stderr).unwrap();
+    assert!(!refused.status.success());
+    assert!(said.contains("--commit and --repo go together"), "{said}");
+    assert!(!folder.path().join("packed.wasm").exists());
+}
+
+#[test]
+fn a_founding_holds_a_program_built_in_another_repository() {
+    let made = tempfile::tempdir().unwrap();
+    let [built_in, config, packed, none, out] =
+        ["built", "config", "packed", "none", "out"].map(|name| made.path().join(name));
+    for folder in [&built_in, &config, &packed, &none] {
+        fs::create_dir(folder).unwrap();
+    }
+    built(&built_in);
+    let bell = Built::read(&built_in, "bell", None, false).unwrap();
+    let source = Source {
+        repo: "bells".into(),
+        commit: COMMIT.into(),
+    };
+    let code = bell.pack(Some(&source)).unwrap();
+    fs::write(packed.join("bell.wasm"), &code).unwrap();
+    fs::write(config.join("bell.params"), b"").unwrap();
+    fs::write(
+        config.join("founding.toml"),
+        "[[programs]]\nid = \"bells/bell\"\ncode = \"bell.wasm\"\nparams = \"bell.params\"\n",
+    )
+    .unwrap();
+    fs::write(
+        config.join("catalog.toml"),
+        "[[programs]]\nid = \"bells/bell\"\npacked = \"bells\"\ntitle = \"Bell\"\nsummary = \"rings\"\n",
+    )
+    .unwrap();
+
+    let found = |packed: &[PathBuf]| pack::found(&config, &none, packed, &out);
+    let refused = found(&[]).unwrap_err();
+    assert!(refused.to_string().contains("bells/bell"), "{refused}");
+
+    found(&[none.clone(), packed.clone()]).unwrap();
+    assert_eq!(fs::read(out.join("bell.wasm")).unwrap(), code);
+    assert!(out.join("bell.params").exists());
+
+    let from = std::slice::from_ref(&packed);
+    fs::write(packed.join("bell.wasm"), module("bell")).unwrap();
+    let refused = found(from).unwrap_err();
+    assert!(refused.to_string().contains("not packed"), "{refused}");
+
+    fs::write(packed.join("bell.wasm"), bell.pack(None).unwrap()).unwrap();
+    let refused = found(from).unwrap_err();
+    assert!(refused.to_string().contains("names no commit"), "{refused}");
+
+    fs::write(packed.join("bell.wasm"), &code).unwrap();
+    fs::remove_file(config.join("bell.params")).unwrap();
+    let refused = found(from).unwrap_err();
+    assert!(refused.to_string().contains("bell.params"), "{refused}");
+}
+
+#[test]
+fn an_offer_packed_elsewhere_is_left_out_with_no_packed_folder_and_refused_with_one_that_lacks_it()
+{
+    let made = tempfile::tempdir().unwrap();
+    let [config, none, out] = ["config", "none", "out"].map(|name| made.path().join(name));
+    for folder in [&config, &none] {
+        fs::create_dir(folder).unwrap();
+    }
+    fs::write(config.join("founding.toml"), "").unwrap();
+    let offered = "[[programs]]\nid = \"bells/bell\"\npacked = \"bells\"\ntitle = \"Bell\"\nsummary = \"rings\"\n";
+    fs::write(config.join("catalog.toml"), offered).unwrap();
+
+    pack::found(&config, &none, &[], &out).unwrap();
+    let written = fs::read_to_string(out.join("catalog.toml")).unwrap();
+    assert!(!written.contains("bells/bell"), "{written}");
+
+    let refused = pack::found(&config, &none, std::slice::from_ref(&none), &out).unwrap_err();
+    assert!(refused.to_string().contains("bells/bell"), "{refused}");
+}
+
+#[test]
+fn a_founding_grants_each_programs_node_code_what_its_own_code_states() {
+    let lanes = || Genesis {
+        lanes: Vec::new(),
+        grants: Vec::new(),
+        optional: Vec::new(),
+    };
+    let bell = Stated {
+        programs: vec!["bells/tower".into()],
+        halo: Some(StatedHalo {
+            grants: vec![Capability::Submit],
+            targets: vec!["blobs".into()],
+            optional: vec![Capability::Screen],
+        }),
+    };
+    let stated = [
+        ("bells/bell".to_owned(), bell),
+        ("bells/tower".to_owned(), Stated::default()),
+    ];
+    let granted = pack::granted(lanes(), &stated).unwrap();
+    let row = Grants {
+        grants: vec![Capability::Submit],
+        targets: vec!["blobs".into()],
+    };
+    assert_eq!(granted.grants, [("bells/bell".to_owned(), row)]);
+    assert_eq!(
+        granted.optional,
+        [("bells/bell".to_owned(), vec![Capability::Screen])]
+    );
+    let refused = pack::granted(granted, &stated).unwrap_err();
+    assert!(refused.to_string().contains("name grants"), "{refused}");
+    assert_eq!(pack::needs(&stated)["bells/bell"], ["bells/tower"]);
+}
+
+#[test]
+fn a_schema_part_names_an_op_a_query_and_a_reply() {
+    let bare = borsh::to_vec(&borsh::schema::BorshSchemaContainer::for_type::<u64>()).unwrap();
+    for refused in [&b"\x05"[..], &bare, &[]] {
+        assert!(pack::embed_part(&module("program"), SCHEMA, refused).is_err());
+    }
+}

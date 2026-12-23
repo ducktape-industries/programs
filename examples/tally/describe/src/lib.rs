@@ -1,2 +1,2 @@
-//! The `tally` program's `ducktape.describe` module: `alloc` and `describe` over `tally::describe`.
-describe::export!(tally::Op, tally::describe);
+//! tally's `ducktape.describe` module: an op as a person reads it, from the op's own shape.
+describe::export!(tally::Op);

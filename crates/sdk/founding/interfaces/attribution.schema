@@ -1,5 +1,5 @@
 {
-  "declaration": "Interface<Op, Query, Reply, Returns<Op>>",
+  "declaration": "Stateful<Op, Query, Reply, Returns<Op>, Tables<ducktape-industries/attribution>>",
   "definitions": [
     [
       "()",
@@ -28,6 +28,17 @@
             "String",
             "String",
             "u64"
+          ]
+        }
+      }
+    ],
+    [
+      "(String, WordsAsk)",
+      {
+        "tuple": {
+          "elements": [
+            "String",
+            "WordsAsk"
           ]
         }
       }
@@ -274,37 +285,6 @@
               [
                 "message",
                 "String"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Interface<Op, Query, Reply, Returns<Op>>",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "op",
-                "Op"
-              ],
-              [
-                "query",
-                "Query"
-              ],
-              [
-                "reply",
-                "Reply"
-              ],
-              [
-                "returns",
-                "Returns<Op>"
-              ],
-              [
-                "reads_for",
-                "u64"
               ]
             ]
           }
@@ -1430,6 +1410,18 @@
       }
     ],
     [
+      "ReadsALongerRow<Change>",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Change"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reason",
       {
         "enum": {
@@ -1925,6 +1917,41 @@
       }
     ],
     [
+      "Stateful<Op, Query, Reply, Returns<Op>, Tables<ducktape-industries/attribution>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "op",
+                "Op"
+              ],
+              [
+                "query",
+                "Query"
+              ],
+              [
+                "reply",
+                "Reply"
+              ],
+              [
+                "returns",
+                "Returns<Op>"
+              ],
+              [
+                "tables",
+                "Tables<ducktape-industries/attribution>"
+              ],
+              [
+                "reads_for",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Strength",
       {
         "enum": {
@@ -1996,6 +2023,81 @@
             "start": 0
           },
           "length_width": 4
+        }
+      }
+    ],
+    [
+      "Tables<ducktape-industries/attribution>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "seq",
+                "u64"
+              ],
+              [
+                "change/",
+                "ReadsALongerRow<Change>"
+              ],
+              [
+                "notice/",
+                "Strength"
+              ],
+              [
+                "ends/",
+                "u64"
+              ],
+              [
+                "live-notice/",
+                "()"
+              ],
+              [
+                "received/",
+                "u64"
+              ],
+              [
+                "object/",
+                "Relations"
+              ],
+              [
+                "to/",
+                "()"
+              ],
+              [
+                "of/",
+                "()"
+              ],
+              [
+                "live/",
+                "()"
+              ],
+              [
+                "live-walk",
+                "Walk"
+              ],
+              [
+                "registered/",
+                "Vec<u8>"
+              ],
+              [
+                "words/",
+                "(String, WordsAsk)"
+              ],
+              [
+                "follows/",
+                "String"
+              ],
+              [
+                "notices-since",
+                "u64"
+              ],
+              [
+                "notice-walk",
+                "Walk"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -2180,6 +2282,46 @@
             "start": 0
           },
           "length_width": 4
+        }
+      }
+    ],
+    [
+      "Walk",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "After",
+              "Walk__After"
+            ],
+            [
+              1,
+              "Done",
+              "Walk__Done"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Walk__After",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<u8>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Walk__Done",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],

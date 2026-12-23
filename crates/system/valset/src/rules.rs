@@ -14,13 +14,13 @@ use crate::{
 };
 
 pub(crate) const MEMBERS: Map<Vec<u8>, Membership> = Map::new("m/");
-const CAP: Item<u32> = Item::new("cap");
-const DOOR: Item<bool> = Item::new("door");
-const QUERIES: Item<QueryPolicy> = Item::new("queries");
-const SPENT: Set<Vec<u8>> = Set::new("spent/");
-const VOTES: Map<Vec<u8>, Vec<Vec<u8>>> = Map::new("votes/");
-const HALOLESS: Set<Vec<u8>> = Set::new("haloless/");
-const SPEAKS: Map<Vec<u8>, Vec<String>> = Map::new("speaks/");
+pub(crate) const CAP: Item<u32> = Item::new("cap");
+pub(crate) const DOOR: Item<bool> = Item::new("door");
+pub(crate) const QUERIES: Item<QueryPolicy> = Item::new("queries");
+pub(crate) const SPENT: Set<Vec<u8>> = Set::new("spent/");
+pub(crate) const VOTES: Map<Vec<u8>, Vec<Vec<u8>>> = Map::new("votes/");
+pub(crate) const HALOLESS: Set<Vec<u8>> = Set::new("haloless/");
+pub(crate) const SPEAKS: Map<Vec<u8>, Vec<String>> = Map::new("speaks/");
 
 type Declarations = Vec<(Vec<u8>, Vec<String>)>;
 const KEY_LEN: usize = 32;

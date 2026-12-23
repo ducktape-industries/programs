@@ -14,4 +14,5 @@ impl ::program::Interface for Contract {
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
+    const ROLE: Option<&'static str> = Some("sidebar");
 }

@@ -1,7 +1,9 @@
 // The suite run on the reference programs.
 
 use conformance::env;
-use program::{AccountNumber, BlobId, Error, MockHost, Origin, Principal, Program, Scheme};
+use program::{
+    AccountNumber, BlobId, Error, MockChain, MockHost, Origin, Principal, Program, Scheme,
+};
 use programs_contract::{Entry, View};
 use valset_contract::Member;
 
@@ -363,4 +365,182 @@ impl conformance::scheduler::Fixture for Scheduler {
 #[test]
 fn scheduler_fills_the_scheduler_role() {
     conformance::scheduler::run(&Scheduler);
+}
+
+// the policy `let_in` made
+#[derive(Default)]
+struct Ownership(std::cell::Cell<ownership::PolicyId>);
+
+impl conformance::ownership::Fixture for Ownership {
+    type Program = ownership::Ownership;
+
+    fn chain(&self) -> MockChain {
+        use conformance::ownership::{LISTED, OTHER, OWNER};
+        let chain = founded();
+        chain.hold(b"owner".to_vec(), OWNER);
+        chain.hold(b"other".to_vec(), OTHER);
+        chain.hold(b"listed".to_vec(), LISTED);
+        chain
+    }
+
+    fn transfer(&self, chain: &MockChain, program: &str, key: &[u8]) {
+        let op = ownership::Op::Transfer {
+            program: program.into(),
+            key: key.to_vec(),
+            to: ownership::Party::Account(conformance::ownership::OTHER),
+        };
+        by_owner(chain, &op);
+    }
+
+    fn let_in(&self, chain: &MockChain, program: &str, key: &[u8]) {
+        let listed = ownership::Party::Account(conformance::ownership::LISTED);
+        let made = ownership::Op::Create {
+            name: "let in".into(),
+            write: ownership::Writers::Listed(vec![listed]),
+        };
+        self.0.set(abi::decode(&by_owner(chain, &made)).unwrap());
+        let linked = ownership::Op::Relink {
+            program: program.into(),
+            key: key.to_vec(),
+            policy: self.0.get(),
+        };
+        by_owner(chain, &linked);
+    }
+
+    fn open_up(&self, chain: &MockChain) {
+        let opened = ownership::Op::Edit {
+            policy: self.0.get(),
+            name: "let in".into(),
+            write: ownership::Writers::Anyone,
+        };
+        by_owner(chain, &opened);
+    }
+}
+
+fn by_owner(chain: &MockChain, op: &ownership::Op) -> Vec<u8> {
+    let owner = Origin::Signed(b"owner".to_vec());
+    chain.submit(owner, ownership::PROGRAM, op).unwrap()
+}
+
+fn founded() -> MockChain {
+    let mut chain = MockChain::founded(MockHost::roles());
+    identity_contract::mock::answer_identity(&chain);
+    chain.seat::<programs_contract::mock::Renamer>("programs");
+    chain.seat::<ownership::Ownership>(ownership::PROGRAM);
+    chain.seat::<access::Access>(access::PROGRAM);
+    chain.init(ownership::PROGRAM, &()).unwrap();
+    chain.register("keeper", 100);
+    chain.register("valset", 101);
+    chain
+}
+
+#[test]
+fn ownership_fills_the_ownership_role() {
+    conformance::ownership::run(&Ownership::default());
+}
+
+struct Access;
+
+impl conformance::access::Fixture for Access {
+    type Program = access::Access;
+
+    fn chain(&self) -> MockChain {
+        use conformance::access::{ADMITTED, OTHER, key};
+        let chain = founded();
+        chain.hold(key(ADMITTED), ADMITTED);
+        chain.hold(key(OTHER), OTHER);
+        chain
+    }
+
+    fn list(&self, chain: &MockChain, name: &str) {
+        let made = ownership::Op::Create {
+            name: name.into(),
+            write: ownership::Writers::Owner,
+        };
+        let admitted = Origin::Signed(conformance::access::key(conformance::access::ADMITTED));
+        let policy = chain.submit(admitted, ownership::PROGRAM, &made).unwrap();
+        let listed = access::Op::SetReaders {
+            program: name.into(),
+            policy: Some(abi::decode(&policy).unwrap()),
+        };
+        let vote = Origin::Program("valset".into());
+        chain.submit(vote, access::PROGRAM, &listed).unwrap();
+    }
+}
+
+#[test]
+fn access_fills_the_access_roles_read_half() {
+    conformance::access::run(&Access);
+}
+
+struct Blobs;
+
+impl conformance::blobs::Fixture for Blobs {
+    type Program = blobs::Blobs;
+
+    fn host(&self) -> MockHost {
+        MockHost::default()
+    }
+}
+
+#[test]
+fn blobs_fills_the_blobs_role() {
+    conformance::blobs::run(&Blobs);
+}
+
+struct Sessions;
+
+impl conformance::sessions::Fixture for Sessions {
+    type Program = sessions::Sessions;
+
+    fn host(&self) -> MockHost {
+        MockHost::default()
+    }
+}
+
+#[test]
+fn sessions_fills_the_sessions_role() {
+    conformance::sessions::run(&Sessions);
+}
+
+struct Crosspond;
+
+impl conformance::crosspond::Fixture for Crosspond {
+    type Program = crosspond::Crosspond;
+
+    fn chain(&self) -> MockChain {
+        let roles = MockHost::roles_with(abi::role::CROSSPOND, crosspond::PROGRAM);
+        let mut chain = MockChain::founded(roles);
+        identity_contract::mock::answer_identity(&chain);
+        chain.seat_awaiting::<crosspond::Crosspond>(crosspond::PROGRAM);
+        chain.register("valset", 101);
+        let here: crosspond::NetworkId = [0x11; 32];
+        chain.init(crosspond::PROGRAM, &here).unwrap();
+        chain
+    }
+
+    fn link(
+        &self,
+        chain: &MockChain,
+        network: crosspond::NetworkId,
+        name: &str,
+    ) -> crosspond::LinkId {
+        let open = crosspond::Op::Open {
+            network,
+            name: name.into(),
+            epoch_length: 4,
+            epoch: 0,
+            kind: crosspond::CertificateKind::Ed25519SimplexFinalize,
+            validators: vec![vec![VALIDATOR; 32]],
+            peer: None,
+        };
+        let vote = Origin::Program("valset".into());
+        let opened = chain.submit(vote, crosspond::PROGRAM, &open).unwrap();
+        abi::decode(&opened).unwrap()
+    }
+}
+
+#[test]
+fn crosspond_fills_the_crosspond_roles_read_half() {
+    conformance::crosspond::run(&Crosspond);
 }

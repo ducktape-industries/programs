@@ -1,6 +1,7 @@
 //! The `access` program: who may write each key another program names, and who reads each name.
 //! The kernel asks it before every op runs whether the op's actor may write; a node asks it which
 //! names a reader may read.
+mod kept;
 mod program;
 mod reads;
 mod rules;

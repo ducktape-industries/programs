@@ -181,4 +181,6 @@ impl ::program::Interface for Contract {
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
+    const RETURNS: &'static [::program::schema::Return] =
+        <Op as ::program::tools::Described>::RETURNS;
 }

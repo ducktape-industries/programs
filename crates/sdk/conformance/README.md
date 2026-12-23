@@ -1,8 +1,9 @@
 # conformance
 
-Proof that a program fills a role the kernel calls: `programs`,
-`validators`, `identity`, `awaits`, `halo` or `scheduler` (`abi::role`). The suite runs your program's
-native `program::Program` over `MockHost` and speaks only the role's bytes:
+Proof that a program fills a role the kernel or a node calls: `programs`,
+`validators`, `identity`, `awaits`, `halo`, `scheduler`, `ownership`, `blobs`,
+`sessions`, or the read half of `access` or `crosspond` (`abi::role`). The suite runs your
+program's native `program::Program` over `MockHost` and speaks only the role's bytes:
 it encodes `abi::role` values, hands them to your program's own decoding,
 and reads the answers back as the role's replies. It checks the contract,
 not how you keep your state.
@@ -54,8 +55,9 @@ fn fills_the_identity_role() {
 ```
 
 `conformance::env(program, height, origin, sender)` builds the env your
-fixture's ops run in. `tests/reference.rs` has the fixtures of the five
-reference programs (`identity`, `valset`, `programs`, `awaits`, `halo`, `scheduler`).
+fixture's ops run in. `tests/reference.rs` has the fixtures of the
+reference programs (`identity`, `valset`, `programs`, `awaits`, `halo`, `scheduler`,
+`ownership`, `access`, `blobs`, `sessions`, `crosspond`).
 
 ## What each role is held to
 
@@ -141,9 +143,55 @@ refused `invalid_input`), while a `Set` that keeps it served moves its cap;
 `Open` lists a lane unpinned. The fixture is only the host: the role leaves
 nothing to the program's own ops.
 
+**ownership**: a `Guard` is refused `unauthorized` from a signed frame or a
+program and records nothing; a claimed create is its writer's, recorded under
+the key the kernel looks for (`record_key`), and then takes only their writes
+and deletes; a key no one claimed takes anyone's and gets no record; a run
+refused for one key records none of its creates; a deleted key has no record
+and is its next creator's; a key handed on (the fixture's `transfer`) takes
+the new owner's writes and no longer the former's, nor those of whom the former
+owner let in (`let_in`), whatever the former owner makes of that rule later
+(`open_up`). It needs other programs
+beside it, so its fixture founds a `MockChain`.
+
+**access**, the read half alone: with no name listed every reader reads
+everything; a listed name (the fixture's `list`) is unread by every reader its
+list does not admit, a key no account holds and an unsigned read included,
+and read by the one it admits, by key or by account; `account` is the one the
+reader acts as; each listed name is judged alone. What access says of writes
+is not checked here: `ownership` decides who writes an owned key.
+
+**blobs**: the role's `Op`, `Query` and `Reply` (`blob::contract`) are the program's first
+variants, byte for byte; an account's put answers its bundle's number, counted up from 0, and
+is kept in the rows a node and the kernel read themselves (`bundle_key`, `index_key`, `NEXT`);
+a key that acts as no account puts nothing; only a current validator's key receipts a bundle,
+once, and the bundle's row names it; a quorum's receipts hold its blobs from that block and not
+before, in `Held` and in the row; only its putter's `Taken` ends custody of a blob, and only of
+one that stays readable without its bundle; `Release` ends one kind in the sender's own bundles
+from `from` up to `to`, a page at a time, and leaves the rest. The suite seats the validators,
+so the fixture is only the founded host.
+
+**sessions**: only a program declares a room's session, which starts at tick 0 from an empty
+state; one its program ended, or whose program no longer runs, reads `ended` and takes no claim;
+only a member node claims, one at a time; its leader alone releases it, and past two periods
+with no commit another may claim it, as nodes count on; a commit is its leader's, goes on from
+the tip's tick, state and presence, by the code the program runs, with ticks inside its range and
+inputs signed by keys their accounts hold, or is refused and moves nothing; it moves the tip,
+keeps the log as a blob and derives every root from it; a tick the kernel runs to the root its
+node signed is not settled, and one it runs to another voids its commit and those after, unseats
+its node and puts the tip back; a voided range is committed again first, with its same inputs;
+`Sessions` and `Commits` go on after the last they answered. The suite answers for the
+validators, identity and programs roles, so the fixture is only the founded host.
+
+**crosspond**, the read half alone: a link no one made is `None`; a link the fixture's `link`
+makes answers its network and name, open; `To` answers every link to one network and no other,
+and the same ones whatever the page. How a link is opened, proved and carried is between the two
+networks' own programs.
+
 ## Repository overview
 
-proof that a program fills a role the kernel calls (`programs`, `validators`,
-`identity`, `awaits`, `halo`, `scheduler`), native over `MockHost`: a program takes it
+proof that a program fills a role the kernel or a node calls (`programs`, `validators`,
+`identity`, `awaits`, `halo`, `scheduler`, `ownership`, `access`, `blobs`, `sessions`,
+`crosspond`), native over `MockHost`: a program takes it
 as a dev-dependency, implements the role's `Fixture` and calls its `run` in a test; see
 its [README](README.md)

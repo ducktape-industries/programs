@@ -42,6 +42,7 @@ impl ::program::Program for Titled {
     type Op = Op;
     type Query = Asked;
     type Reply = Answered;
+    const TABLES: &'static [::program::schema::Table] = &[];
 
     fn query(_: &::program::QueryCtx, _: Asked) -> Result<Answered, ::program::Error> {
         Ok(Answered::Other(0))
@@ -55,6 +56,7 @@ impl ::program::Program for Plain {
     type Op = Op;
     type Query = u8;
     type Reply = u8;
+    const TABLES: &'static [::program::schema::Table] = &[];
 
     fn query(_: &::program::QueryCtx, asked: u8) -> Result<u8, ::program::Error> {
         Ok(asked)

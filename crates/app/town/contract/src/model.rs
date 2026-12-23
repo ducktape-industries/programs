@@ -3,7 +3,7 @@
 //! One millisecond is one tick. Inputs change anchors; sampling never changes
 //! state. All authoritative arithmetic is integer-only. The SDK adapter must
 //! supply the authenticated account and preserve the sequencer's log order.
-use borsh::{BorshDeserialize, BorshSerialize};
+use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
 pub type Account = identity_contract::AccountNumber;
 pub type Tick = u64;
@@ -24,7 +24,9 @@ pub const DIAGONAL_PER_TICK: i64 = 135_764_502;
 pub const PHASE_PER_FRAME: u64 = 16 * UNITS_PER_PIXEL as u64 * DIAGONAL_PER_TICK as u64;
 pub const PHASE_PER_CYCLE: u64 = 4 * PHASE_PER_FRAME;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, BorshDeserialize, BorshSerialize)]
+#[derive(
+    Clone, Copy, Debug, Default, PartialEq, Eq, BorshSchema, BorshDeserialize, BorshSerialize,
+)]
 pub enum Facing {
     #[default]
     Down,
@@ -33,7 +35,9 @@ pub enum Facing {
     Up,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, BorshDeserialize, BorshSerialize)]
+#[derive(
+    Clone, Copy, Debug, Default, PartialEq, Eq, BorshSchema, BorshDeserialize, BorshSerialize,
+)]
 pub struct Vector {
     pub x: i8,
     pub y: i8,
@@ -68,7 +72,7 @@ impl Vector {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshDeserialize, BorshSerialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSchema, BorshDeserialize, BorshSerialize)]
 pub struct Position {
     pub x: i64,
     pub y: i64,
@@ -87,7 +91,9 @@ impl Position {
 
 /// The only Town body a client may submit. Never accepts position, speed,
 /// elapsed time, player identity or gait phase from a client.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, BorshDeserialize, BorshSerialize)]
+#[derive(
+    Clone, Copy, Debug, Default, PartialEq, Eq, BorshSchema, BorshDeserialize, BorshSerialize,
+)]
 pub struct Intent {
     pub vector: Vector,
     /// Moving: the most recently pressed direction that contributes to vector.
@@ -117,14 +123,14 @@ impl Intent {
 }
 
 /// Transport Joined/Left are authenticated by the session host, not by Town.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshDeserialize, BorshSerialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSchema, BorshDeserialize, BorshSerialize)]
 pub enum Event {
     Joined,
     Sent(Intent),
     Left,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshDeserialize, BorshSerialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSchema, BorshDeserialize, BorshSerialize)]
 pub struct Player {
     pub account: Account,
     pub anchor: Position,
@@ -169,7 +175,7 @@ impl Player {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshDeserialize, BorshSerialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSchema, BorshDeserialize, BorshSerialize)]
 pub struct Pose {
     pub position: Position,
     pub facing: Facing,
@@ -181,14 +187,14 @@ pub struct Pose {
     pub moving: bool,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshDeserialize, BorshSerialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSchema, BorshDeserialize, BorshSerialize)]
 pub struct Write {
     /// The adapter writes exactly this player's key, never a key from the body.
     pub account: Account,
     pub player: Player,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshDeserialize, BorshSerialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSchema, BorshDeserialize, BorshSerialize)]
 pub enum Error {
     InvalidAccount,
     WrongAccount,

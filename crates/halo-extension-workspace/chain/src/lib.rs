@@ -6,6 +6,7 @@ mod tests;
 
 use ::program::kernel::error_from;
 use ::program::requires::{Halo, Requires};
+use ::program::schema::{Table, joined};
 use ::program::tools::Tools;
 use ::program::{
     Awaiting, Ctx, Error, ExecCtx, Program, ProgramId, QueryCtx, not_found, unauthorized,
@@ -25,6 +26,13 @@ pub const REACHES: Map<(Vec<u8>, AccountNumber), Reach> = Map::new("reaches/");
 
 pub struct Workspace;
 
+const OWN: &[Table] = &[
+    ROUTED.table(),
+    CARRIES.table(),
+    STOPPING.table(),
+    REACHES.table(),
+];
+
 impl Program for Workspace {
     const NAME: &'static str = PROGRAM;
     type Op = Op;
@@ -40,12 +48,12 @@ impl Program for Workspace {
         }),
     };
 
-    const TABLES: &'static [::program::schema::Table] = &[
-        ROUTED.table(),
-        CARRIES.table(),
-        STOPPING.table(),
-        REACHES.table(),
-    ];
+    const TABLES: &'static [Table] =
+        &joined::<{ OWN.len() + halo_queue::TABLES.len() }>(&[OWN, halo_queue::TABLES]);
+
+    fn calls() -> Option<::program::schema::Calls> {
+        ::program::calls!()
+    }
 
     fn tools() -> Tools {
         Tools::of::<Op, Query>()
@@ -178,7 +186,7 @@ impl Awaiting for Workspace {
 
 struct Routing {
     want: Want,
-    call: Call,
+    call: ToolCall,
     delivery: Delivery,
     wait: Option<u64>,
 }

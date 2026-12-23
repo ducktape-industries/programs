@@ -1,5 +1,5 @@
 //! tally-view: the total tally keeps, followed while the view is open, and a button that adds one.
-//! The example view of docs/ducktape-for-self-improvement.md, over tally-contract, never tally itself.
+//! It links tally-contract, never tally itself.
 use serde::{Deserialize, Serialize};
 use tally_contract::{Contract as Tally, Op};
 use view::prelude::*;

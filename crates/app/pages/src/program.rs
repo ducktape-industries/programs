@@ -37,6 +37,10 @@ impl Program for Pages {
     };
     const TABLES: &'static [::program::schema::Table] = crate::state::TABLES;
 
+    fn calls() -> Option<::program::schema::Calls> {
+        ::program::calls!()
+    }
+
     fn tools() -> Tools {
         Tools::of::<Op, Query>()
     }

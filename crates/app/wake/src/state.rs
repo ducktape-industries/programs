@@ -2,13 +2,13 @@
 //! while it is open (a scheduler entry, a pod's stream, a ref, change, commit check or path, a
 //! program's code), and for each such key the last wake an event of it reached.
 use ::program::{AccountNumber, EntryId};
-use borsh::{BorshDeserialize, BorshSerialize};
+use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use programs_contract::Entry;
 use store::{Item, Map, Set};
 
 use crate::WakeRow;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSchema, BorshSerialize, BorshDeserialize)]
 pub struct PodWatch {
     pub height: u64,
     pub time: u64,
@@ -16,13 +16,13 @@ pub struct PodWatch {
     pub token: u64,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, BorshSchema, BorshSerialize, BorshDeserialize)]
 pub struct FileWatch {
     pub path: String,
     pub node: Option<files_contract::Node>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, BorshSchema, BorshSerialize, BorshDeserialize)]
 pub struct LeftTold {
     pub height: u64,
     pub how: String,

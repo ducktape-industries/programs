@@ -2,7 +2,7 @@
 //! with its indexes by recipient, by object and by the relations each recipient still holds,
 //! the walk that fills each account's notices, each registered program's prefix, and the program
 //! that words each reporter's notices.
-use borsh::{BorshDeserialize, BorshSerialize};
+use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use store::{Item, Map, Set};
 
 use notifications_contract::WordsAsk;
@@ -13,7 +13,7 @@ pub use notifications_contract::tables::{CHANGES, SEQ};
 
 pub type ObjectKey = (ProgramId, String, String);
 
-#[derive(BorshSerialize, BorshDeserialize)]
+#[derive(BorshSchema, BorshSerialize, BorshDeserialize)]
 pub enum Walk {
     After(Vec<u8>),
     Done,

@@ -17,7 +17,8 @@ use identity_contract::tables::{
     ACCOUNT_MLS_KEYS as ACCOUNT_KEYS, DEVICE_GROUP_CHAINS as CHAINS,
     DEVICE_GROUP_GENERATIONS as GENERATIONS, DEVICE_OFFERS,
 };
-const SHARES: Map<(ProgramId, AccountNumber, [u8; 32]), SharedSecret> = Map::new("shared-secret/");
+pub(crate) const SHARES: Map<(ProgramId, AccountNumber, [u8; 32]), SharedSecret> =
+    Map::new("shared-secret/");
 
 const PEOPLE: Admits = Admits::People;
 

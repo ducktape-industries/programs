@@ -5,7 +5,7 @@ use crate::{
 };
 use crate::{CiCheck, CiForgeInput, CiNeed, CiOutputs, CiRun, CiTarget};
 use ::program::{BlobId, ProgramId};
-use borsh::{BorshDeserialize, BorshSerialize};
+use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use ownership_contract::Party;
 use store::{Item, Kind, Map, Owned, Set, Shrunk};
 
@@ -124,28 +124,30 @@ pub const CI_HOLDING: Set<(Vec<u8>, u64)> = Set::new("ci-holding/");
 pub const CI_ASKING: Map<u64, u64> = Map::new("ci-asking/");
 pub const CI_COMPUTE_RUNS: Map<u64, u64> = Map::new("ci-compute-runs/");
 
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, BorshSchema, BorshSerialize, BorshDeserialize)]
 pub struct RepoIndex {
     pub owner: Party,
     pub counts: RepoCounts,
 }
 
 /// A repository's branches, tags and open changes from a branch.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
+#[derive(
+    Clone, Copy, Debug, Default, PartialEq, Eq, BorshSchema, BorshSerialize, BorshDeserialize,
+)]
 pub struct RepoCounts {
     pub branches: u64,
     pub tags: u64,
     pub open_changes: u64,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, BorshSchema, BorshSerialize, BorshDeserialize)]
 pub enum IndexWalk {
     After(Vec<u8>),
     Done,
 }
 
 /// Where an object's entry lies in a pack blob Forge holds; an object with no place is the blob whose id is its oid.
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, BorshSchema, BorshSerialize, BorshDeserialize)]
 pub struct Place {
     pub pack: BlobId,
     pub offset: u64,
@@ -160,7 +162,7 @@ impl Kind for Review {
     const KIND: &'static str = "forge.review";
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, BorshSchema, BorshSerialize, BorshDeserialize)]
 pub struct Authorship {
     pub author: Principal,
     // how many times the author's side of the change was reshaped
@@ -171,7 +173,7 @@ impl Kind for Authorship {
     const KIND: &'static str = "forge.change";
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, BorshSchema, BorshSerialize, BorshDeserialize)]
 pub struct Custody {
     pub owner: Principal,
     // how many ops the repository's policy decided
@@ -182,7 +184,7 @@ impl Kind for Custody {
     const KIND: &'static str = "forge.repo";
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, BorshSchema, BorshSerialize, BorshDeserialize)]
 pub struct SettingsCustody {
     pub owner: Principal,
     pub rev: u64,

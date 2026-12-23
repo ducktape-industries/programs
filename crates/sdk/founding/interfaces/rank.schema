@@ -8,6 +8,17 @@
       }
     ],
     [
+      "(u64, End)",
+      {
+        "tuple": {
+          "elements": [
+            "u64",
+            "End"
+          ]
+        }
+      }
+    ],
+    [
       "Answer",
       {
         "enum": {
@@ -100,6 +111,41 @@
       }
     ],
     [
+      "Call",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "id",
+                "u64"
+              ],
+              [
+                "requester",
+                "String"
+              ],
+              [
+                "ask",
+                "Vec<u8>"
+              ],
+              [
+                "node",
+                "Vec<u8>"
+              ],
+              [
+                "delivery",
+                "Delivery"
+              ],
+              [
+                "assigned",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Delivery",
       {
         "enum": {
@@ -179,6 +225,86 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "End",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Complete",
+              "End__Complete"
+            ],
+            [
+              1,
+              "Cut",
+              "End__Cut"
+            ],
+            [
+              2,
+              "Lost",
+              "End__Lost"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "End__Complete",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<u8>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "End__Cut",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "End__Lost",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "HeldCall",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "call",
+                "Call"
+              ],
+              [
+                "ticket",
+                "u64"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -549,6 +675,26 @@
       }
     ],
     [
+      "Option<(u64, End)>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "(u64, End)"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<Row>",
       {
         "enum": {
@@ -866,6 +1012,37 @@
       }
     ],
     [
+      "Queued",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "id",
+                "u64"
+              ],
+              [
+                "requester",
+                "String"
+              ],
+              [
+                "ask",
+                "Vec<u8>"
+              ],
+              [
+                "delivery",
+                "Delivery"
+              ],
+              [
+                "made",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Ranked",
       {
         "struct": {
@@ -1171,6 +1348,52 @@
       }
     ],
     [
+      "Stored",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "row",
+                "Row"
+              ],
+              [
+                "ticket",
+                "u64"
+              ],
+              [
+                "wait",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Stream",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "next",
+                "u64"
+              ],
+              [
+                "moved",
+                "u64"
+              ],
+              [
+                "ending",
+                "Option<(u64, End)>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "String",
       {
         "sequence": {
@@ -1212,6 +1435,42 @@
               [
                 "ready_on/",
                 "()"
+              ],
+              [
+                "queue/request/",
+                "Stored"
+              ],
+              [
+                "queue/queued/",
+                "Waiting"
+              ],
+              [
+                "queue/assigned/",
+                "()"
+              ],
+              [
+                "queue/count",
+                "u64"
+              ],
+              [
+                "queue/stream/",
+                "Stream"
+              ],
+              [
+                "queue/early/",
+                "Vec<u8>"
+              ],
+              [
+                "queue/expiry/",
+                "u64"
+              ],
+              [
+                "queue/delivering/",
+                "()"
+              ],
+              [
+                "queue/call/",
+                "HeldCall"
               ]
             ]
           }
@@ -1306,6 +1565,33 @@
             "start": 0
           },
           "length_width": 4
+        }
+      }
+    ],
+    [
+      "Waiting",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "queued",
+                "Queued"
+              ],
+              [
+                "ticket",
+                "u64"
+              ],
+              [
+                "wait",
+                "u64"
+              ],
+              [
+                "expiry",
+                "Option<u64>"
+              ]
+            ]
+          }
         }
       }
     ],

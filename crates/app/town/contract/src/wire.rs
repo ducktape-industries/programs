@@ -5,7 +5,7 @@
 //! writes. Proof verification, presence authentication and roots are the host's job.
 use crate::model;
 use abi::session::{Call, Event, Write};
-use borsh::{BorshDeserialize, BorshSerialize};
+use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use identity_contract::AccountNumber;
 use model::{Intent, Player};
 
@@ -15,13 +15,13 @@ pub const PLAYER_BYTES: usize = 53;
 
 /// The only signed Town body. The outer enum is the wire version, not a
 /// presence event. Unknown versions fail rather than silently changing rules.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshDeserialize, BorshSerialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSchema, BorshDeserialize, BorshSerialize)]
 pub enum InputBody {
     V1(Intent),
 }
 
 /// One shared canonical row definition for program and view.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshDeserialize, BorshSerialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSchema, BorshDeserialize, BorshSerialize)]
 pub enum PlayerRow {
     V1(Player),
 }

@@ -1,6 +1,7 @@
 //! The program: it refuses every op, since it keeps nothing, and answers its one query with nothing.
 
 use ::program::requires::Requires;
+use ::program::tools::Tools;
 use ::program::{Error, ExecCtx, Program, QueryCtx, invalid};
 
 use crate::{Op, PROGRAM, Query, Reply};
@@ -12,6 +13,18 @@ impl Program for Sidebar {
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
+    const TABLES: &'static [::program::schema::Table] = &[];
+
+    fn calls() -> Option<::program::schema::Calls> {
+        ::program::calls!()
+    }
+
+    fn tools() -> Tools {
+        Tools {
+            about: "The app's sidebar: what a person opens the network with, their rooms, pages, tasks and unread marks in one list. It keeps nothing on chain and takes no op; its view reads the other programs, and each person's own arrangement stays on their device. A network that wants another sidebar gives the sidebar role to another program.",
+            ..Tools::default()
+        }
+    }
 
     const REQUIRES: Requires = Requires {
         programs: &[

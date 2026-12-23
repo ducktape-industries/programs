@@ -21,7 +21,7 @@ use crate::Listed;
 
 pub(crate) const LISTS: Map<(ProgramId, String), Ownership> = Map::new("l/");
 // the lists that name each program among their writers
-const NAMING: Mentions<(ProgramId, String)> = Mentions::new("n/", "named-walk");
+pub(crate) const NAMING: Mentions<(ProgramId, String)> = Mentions::new("n/", "named-walk");
 
 fn keep(ctx: &ExecCtx, row: &(ProgramId, String), list: &Ownership) {
     for program in named_in(list) {

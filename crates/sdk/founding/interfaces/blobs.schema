@@ -1,5 +1,5 @@
 {
-  "declaration": "Interface<Op, Query, Reply, Returns<Op>>",
+  "declaration": "Stateful<Op, Query, Reply, Returns<Op>, Tables<blobs>>",
   "definitions": [
     [
       "()",
@@ -168,37 +168,6 @@
               ],
               [
                 "since",
-                "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Interface<Op, Query, Reply, Returns<Op>>",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "op",
-                "Op"
-              ],
-              [
-                "query",
-                "Query"
-              ],
-              [
-                "reply",
-                "Reply"
-              ],
-              [
-                "returns",
-                "Returns<Op>"
-              ],
-              [
-                "reads_for",
                 "u64"
               ]
             ]
@@ -525,6 +494,41 @@
       }
     ],
     [
+      "Stateful<Op, Query, Reply, Returns<Op>, Tables<blobs>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "op",
+                "Op"
+              ],
+              [
+                "query",
+                "Query"
+              ],
+              [
+                "reply",
+                "Reply"
+              ],
+              [
+                "returns",
+                "Returns<Op>"
+              ],
+              [
+                "tables",
+                "Tables<blobs>"
+              ],
+              [
+                "reads_for",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "String",
       {
         "sequence": {
@@ -534,6 +538,37 @@
             "start": 0
           },
           "length_width": 4
+        }
+      }
+    ],
+    [
+      "Tables<blobs>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "b/",
+                "Bundle"
+              ],
+              [
+                "next",
+                "u64"
+              ],
+              [
+                "i/",
+                "()"
+              ],
+              [
+                "p/",
+                "()"
+              ],
+              [
+                "indexed",
+                "u64"
+              ]
+            ]
+          }
         }
       }
     ],

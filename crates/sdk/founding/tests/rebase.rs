@@ -1,4 +1,4 @@
-//! Two interface changes whose Rust edits merge apart also merge in founding's committed
+//! Two interface changes whose Rust edits merge apart also merge in the committed
 //! baselines, as forge's Rebase merges a file; two appends at one enum's end still conflict.
 #![allow(dead_code)]
 
@@ -87,7 +87,7 @@ mod counted {
 }
 
 fn baseline<O: BorshSchema, Q: BorshSchema, R: BorshSchema>() -> Vec<u8> {
-    founding::baseline(&BorshSchemaContainer::for_type::<Interface<O, Q, R>>()).unwrap()
+    protocol::baseline(&BorshSchemaContainer::for_type::<Interface<O, Q, R>>()).unwrap()
 }
 
 fn tree_holding(store: &mut MemoryObjects, baseline: &[u8]) -> Oid {

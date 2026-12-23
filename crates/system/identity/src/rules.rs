@@ -19,22 +19,22 @@ use crate::{
 
 pub(crate) use identity_contract::tables::{ACCOUNTS, ANSWERS, DEPARTED, HOMES, OF_KEY};
 pub(crate) const OF_PROGRAM: Map<ProgramId, AccountNumber> = Map::new("m/");
-const GENERATION: Map<Vec<u8>, u64> = Map::new("g/");
+pub(crate) const GENERATION: Map<Vec<u8>, u64> = Map::new("g/");
 pub(crate) const MANAGED: Set<(AccountNumber, AccountNumber)> = Set::new("d/");
 pub(crate) const STATUSES: Map<AccountNumber, Status> = Map::new("status/");
-const FIRST_ACCOUNT: Map<Vec<u8>, AccountNumber> = Map::new("first-account/");
-const NEXT: Item<AccountNumber> = Item::new("next");
+pub(crate) const FIRST_ACCOUNT: Map<Vec<u8>, AccountNumber> = Map::new("first-account/");
+pub(crate) const NEXT: Item<AccountNumber> = Item::new("next");
 pub(crate) const FOUNDER: Item<AccountNumber> = Item::new("founder");
 const FOUNDER_NAME: &str = "founder";
 pub(crate) const OF_FOREIGN: Map<(LinkId, AccountNumber), AccountNumber> = Map::new("f/");
-const NEXT_FOREIGN: Item<AccountNumber> = Item::new("next-foreign");
-const FOREIGN_NAMED: Set<(LinkId, String, AccountNumber)> = Set::new("fn/");
-const REMOVAL_AGREEMENTS: Set<(AccountNumber, Vec<u8>, Vec<u8>)> = Set::new("removal/");
-const READER_KEYS: Map<Vec<u8>, ReaderKey> = Map::new("reader/");
-const READER_KEYS_OF: Set<(AccountNumber, Vec<u8>)> = Set::new("readers/");
-const READER_KEYS_BY: Set<(Vec<u8>, Vec<u8>)> = Set::new("readers-by/");
+pub(crate) const NEXT_FOREIGN: Item<AccountNumber> = Item::new("next-foreign");
+pub(crate) const FOREIGN_NAMED: Set<(LinkId, String, AccountNumber)> = Set::new("fn/");
+pub(crate) const REMOVAL_AGREEMENTS: Set<(AccountNumber, Vec<u8>, Vec<u8>)> = Set::new("removal/");
+pub(crate) const READER_KEYS: Map<Vec<u8>, ReaderKey> = Map::new("reader/");
+pub(crate) const READER_KEYS_OF: Set<(AccountNumber, Vec<u8>)> = Set::new("readers/");
+pub(crate) const READER_KEYS_BY: Set<(Vec<u8>, Vec<u8>)> = Set::new("readers-by/");
 // the accounts whose script calls a program or that answer one
-const NAMING: Mentions<AccountNumber> = Mentions::new("named/", "named-walk");
+pub(crate) const NAMING: Mentions<AccountNumber> = Mentions::new("named/", "named-walk");
 
 pub(crate) fn account(ctx: &QueryCtx, number: AccountNumber) -> Result<Account, Error> {
     ACCOUNTS

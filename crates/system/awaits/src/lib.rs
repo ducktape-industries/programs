@@ -1,5 +1,6 @@
 //! The `awaits` program: it opens a ticket for each call a parked frame waits on, and hands the
 //! frame its answer when the called program resolves the ticket.
+mod kept;
 mod program;
 mod rules;
 #[cfg(test)]

@@ -1,7 +1,7 @@
 //! Which rows of a table name each program, so a rename reads only the rows that name its old id.
 //! A table kept before its index walks into it a batch at a time, and reads none until that ends.
 
-use borsh::{BorshDeserialize, BorshSerialize};
+use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use program::{Error, ExecCtx, ProgramId, QueryCtx, invalid, wrong_state};
 
 use crate::key::KeyCodec;
@@ -9,11 +9,11 @@ use crate::table::{Item, Map, Row, Set};
 
 pub struct Mentions<K> {
     rows: Set<(ProgramId, K)>,
-    walk: Item<Walk>,
+    walk: Item<MentionsWalk>,
 }
 
-#[derive(BorshSerialize, BorshDeserialize)]
-enum Walk {
+#[derive(BorshSerialize, BorshDeserialize, BorshSchema)]
+enum MentionsWalk {
     After(Vec<u8>),
     Done,
 }
@@ -24,6 +24,14 @@ impl<K: KeyCodec + Clone> Mentions<K> {
             rows: Set::new(rows),
             walk: Item::new(walk),
         }
+    }
+
+    pub const fn rows_table(&self) -> program::schema::Table {
+        self.rows.table()
+    }
+
+    pub const fn walk_table(&self) -> program::schema::Table {
+        self.walk.table()
     }
 
     pub fn note(&self, ctx: &ExecCtx, program: &str, row: &K) {
@@ -40,7 +48,7 @@ impl<K: KeyCodec + Clone> Mentions<K> {
     }
 
     pub fn walked(&self, ctx: &QueryCtx) -> Result<bool, Error> {
-        Ok(matches!(self.walk.get(ctx)?, Some(Walk::Done)))
+        Ok(matches!(self.walk.get(ctx)?, Some(MentionsWalk::Done)))
     }
 
     pub fn naming(&self, ctx: &QueryCtx, program: &str) -> Result<Vec<K>, Error> {
@@ -66,8 +74,8 @@ impl<K: KeyCodec + Clone> Mentions<K> {
             return Err(invalid("an index walk reads at least one row"));
         }
         let after = match self.walk.get(ctx)? {
-            Some(Walk::Done) => return Ok(true),
-            Some(Walk::After(after)) => Some(after),
+            Some(MentionsWalk::Done) => return Ok(true),
+            Some(MentionsWalk::After(after)) => Some(after),
             None => None,
         };
         let batch = table.batch(ctx, after.as_deref(), limit)?;
@@ -77,10 +85,10 @@ impl<K: KeyCodec + Clone> Mentions<K> {
             }
         }
         let walk = match batch.next {
-            Some(next) => Walk::After(next),
-            None => Walk::Done,
+            Some(next) => MentionsWalk::After(next),
+            None => MentionsWalk::Done,
         };
-        let done = matches!(walk, Walk::Done);
+        let done = matches!(walk, MentionsWalk::Done);
         self.walk.put(ctx, &walk);
         Ok(done)
     }

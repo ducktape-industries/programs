@@ -1,10 +1,21 @@
 {
-  "declaration": "Interface<Op, Query, Reply, Returns<Op>>",
+  "declaration": "Stateful<Op, Query, Reply, Returns<Op>, Tables<ducktape-industries/wake>>",
   "definitions": [
     [
       "()",
       {
         "primitive": 0
+      }
+    ],
+    [
+      "(String, String)",
+      {
+        "tuple": {
+          "elements": [
+            "String",
+            "String"
+          ]
+        }
       }
     ],
     [
@@ -239,6 +250,29 @@
       }
     ],
     [
+      "Entry",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "code",
+                "BlobId"
+              ],
+              [
+                "params",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Event",
       {
         "struct": {
@@ -255,6 +289,25 @@
               [
                 "data",
                 "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "FileWatch",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "path",
+                "String"
+              ],
+              [
+                "node",
+                "Option<Node>"
               ]
             ]
           }
@@ -484,37 +537,6 @@
       }
     ],
     [
-      "Interface<Op, Query, Reply, Returns<Op>>",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "op",
-                "Op"
-              ],
-              [
-                "query",
-                "Query"
-              ],
-              [
-                "reply",
-                "Reply"
-              ],
-              [
-                "returns",
-                "Returns<Op>"
-              ],
-              [
-                "reads_for",
-                "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Key",
       {
         "enum": {
@@ -669,6 +691,25 @@
       }
     ],
     [
+      "LeftTold",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "how",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Marked",
       {
         "struct": {
@@ -681,6 +722,88 @@
               [
                 "mark",
                 "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Node",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "File",
+              "Node__File"
+            ],
+            [
+              1,
+              "Dir",
+              "Node__Dir"
+            ],
+            [
+              2,
+              "Symlink",
+              "Node__Symlink"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Node__Dir",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "tree",
+                "BlobId"
+              ],
+              [
+                "entries",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Node__File",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "file",
+                "BlobId"
+              ],
+              [
+                "size",
+                "u64"
+              ],
+              [
+                "exec",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Node__Symlink",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "target",
+                "String"
               ]
             ]
           }
@@ -1027,6 +1150,26 @@
       }
     ],
     [
+      "Option<Entry>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Entry"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<Marked>",
       {
         "enum": {
@@ -1041,6 +1184,26 @@
               1,
               "Some",
               "Marked"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Node>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Node"
             ]
           ]
         }
@@ -1236,6 +1399,33 @@
               [
                 "thread",
                 "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PodWatch",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "time",
+                "u64"
+              ],
+              [
+                "entry",
+                "Option<u64>"
+              ],
+              [
+                "token",
+                "u64"
               ]
             ]
           }
@@ -1651,6 +1841,41 @@
       }
     ],
     [
+      "Stateful<Op, Query, Reply, Returns<Op>, Tables<ducktape-industries/wake>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "op",
+                "Op"
+              ],
+              [
+                "query",
+                "Query"
+              ],
+              [
+                "reply",
+                "Reply"
+              ],
+              [
+                "returns",
+                "Returns<Op>"
+              ],
+              [
+                "tables",
+                "Tables<ducktape-industries/wake>"
+              ],
+              [
+                "reads_for",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "String",
       {
         "sequence": {
@@ -1660,6 +1885,117 @@
             "start": 0
           },
           "length_width": 4
+        }
+      }
+    ],
+    [
+      "Tables<ducktape-industries/wake>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "wake/",
+                "WakeRow"
+              ],
+              [
+                "account/",
+                "()"
+              ],
+              [
+                "last",
+                "u64"
+              ],
+              [
+                "entry/",
+                "u64"
+              ],
+              [
+                "scheduled/",
+                "u64"
+              ],
+              [
+                "pod/",
+                "PodWatch"
+              ],
+              [
+                "ref/",
+                "()"
+              ],
+              [
+                "wake-ref/",
+                "(String, String)"
+              ],
+              [
+                "change/",
+                "()"
+              ],
+              [
+                "listener/",
+                "u64"
+              ],
+              [
+                "left-told/",
+                "LeftTold"
+              ],
+              [
+                "forge-count",
+                "u64"
+              ],
+              [
+                "file/",
+                "FileWatch"
+              ],
+              [
+                "path/",
+                "()"
+              ],
+              [
+                "status/",
+                "()"
+              ],
+              [
+                "fired/",
+                "u64"
+              ],
+              [
+                "clear/",
+                "()"
+              ],
+              [
+                "clear-by/",
+                "()"
+              ],
+              [
+                "clear-count",
+                "u64"
+              ],
+              [
+                "file-count",
+                "u64"
+              ],
+              [
+                "program/",
+                "Option<Entry>"
+              ],
+              [
+                "telling/",
+                "u64"
+              ],
+              [
+                "mark/",
+                "Vec<u8>"
+              ],
+              [
+                "heard-place/",
+                "String"
+              ],
+              [
+                "subscribing",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
         }
       }
     ],

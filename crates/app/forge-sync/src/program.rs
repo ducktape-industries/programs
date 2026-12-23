@@ -96,6 +96,10 @@ impl Program for ForgeSync {
     const CROSSPOND: Option<::program::crosspond::Entry> =
         Some(protocol::entry!(ForgeSync: forge_sync_protocol::ForgeSync));
 
+    fn calls() -> Option<::program::schema::Calls> {
+        ::program::calls!()
+    }
+
     fn tools() -> Tools {
         Tools::of::<Op, Query>()
     }

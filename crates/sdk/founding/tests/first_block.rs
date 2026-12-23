@@ -40,7 +40,7 @@ fn offers() -> Vec<Offer> {
     let founded: BTreeSet<&str> = (founding["programs"].as_array().unwrap().iter())
         .map(|program| program["id"].as_str().unwrap())
         .collect();
-    let catalog: toml::Table = founding::offered(None).unwrap().parse().unwrap();
+    let catalog: toml::Table = founding::offered().unwrap().parse().unwrap();
     let programs = catalog["programs"].as_array().unwrap().iter();
     programs
         .map(|entry| entry.as_table().unwrap())
@@ -80,7 +80,10 @@ fn roles(picked: &[&Offer]) -> Roles {
 
 fn params(offer: &Offer, picked: &[&Offer]) -> Raw {
     let bytes = match offer.params.as_str() {
-        "halo.params" => abi::encode(&founding::halo_genesis(&founding::stated(None).unwrap())),
+        "halo.params" => {
+            let stated = founding::stated().unwrap();
+            abi::encode(&pack::granted(founding::halo_lanes(), &stated).unwrap())
+        }
         "forge.params" => abi::encode(&founding::forge_bounds()),
         "files.params" => abi::encode(&founding::files_roots()),
         "conversations.params" => abi::encode(&founding::conversations_proxies()),

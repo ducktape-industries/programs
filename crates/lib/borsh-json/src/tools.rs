@@ -46,48 +46,11 @@ pub fn sections_of(
         borsh::to_vec(schema).map_err(|error| format!("the schema does not encode: {error}"))?;
     let interface = Interface::read(&schema).map_err(|why| format!("the schema {why}"))?;
     let tools = section(&interface, tools).map_err(|why| format!("the tools: {why}"))?;
+    let problems = check(&interface, &read(&tools)?);
+    if !problems.is_empty() {
+        return Err(format!("the tools: {}", problems.join("; ")));
+    }
     Ok((schema, tools))
-}
-
-pub fn interface_main<P: program::Program>() -> std::process::ExitCode
-where
-    P::Op: borsh::BorshSchema,
-    P::Query: borsh::BorshSchema,
-    P::Reply: borsh::BorshSchema,
-{
-    let Some(folder) = std::env::args_os().nth(1).map(std::path::PathBuf::from) else {
-        eprintln!(
-            "usage: interface FOLDER (writes interface.schema, interface.tools and interface.flushes there)"
-        );
-        return std::process::ExitCode::FAILURE;
-    };
-    match write_sections::<P>(&folder) {
-        Ok(()) => std::process::ExitCode::SUCCESS,
-        Err(why) => {
-            eprintln!("interface: {why}");
-            std::process::ExitCode::FAILURE
-        }
-    }
-}
-
-fn write_sections<P: program::Program>(folder: &std::path::Path) -> Result<(), String>
-where
-    P::Op: borsh::BorshSchema,
-    P::Query: borsh::BorshSchema,
-    P::Reply: borsh::BorshSchema,
-{
-    let (schema, tools) = sections::<P>()?;
-    std::fs::create_dir_all(folder).map_err(|error| format!("{}: {error}", folder.display()))?;
-    let flushes = program::schema::flushes::<P>();
-    for (name, bytes) in [
-        ("interface.schema", schema),
-        ("interface.tools", tools),
-        ("interface.flushes", flushes),
-    ] {
-        let path = folder.join(name);
-        std::fs::write(&path, bytes).map_err(|error| format!("{}: {error}", path.display()))?;
-    }
-    Ok(())
 }
 
 pub fn section(interface: &Interface, tools: &Tools) -> Result<Vec<u8>, String> {
@@ -222,8 +185,7 @@ fn told(object: &Map<String, Value>, key: &str) -> Result<BTreeMap<String, Told>
 // op and query is listed with a description and an example of itself.
 pub fn check(interface: &Interface, described: &Described) -> Vec<String> {
     let mut problems = Vec::new();
-    let any = !(described.ops.is_empty() && described.queries.is_empty());
-    if any && described.about.trim().is_empty() {
+    if described.about.trim().is_empty() {
         problems.push("about says nothing of what the program is for".to_owned());
     }
     let groups = [

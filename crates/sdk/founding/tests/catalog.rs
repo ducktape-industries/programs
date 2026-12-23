@@ -1,0 +1,48 @@
+//! What the shipped catalog offers and what the shipped founding founds agree.
+fn programs() -> Vec<toml::Value> {
+    let catalog: toml::Table = founding::offered().unwrap().parse().unwrap();
+    catalog["programs"].as_array().unwrap().clone()
+}
+
+#[test]
+fn the_shipped_catalog_offers_every_program_and_view_the_founding_founds() {
+    let programs = programs();
+    let harness = programs
+        .iter()
+        .find(|p| p["id"].as_str() == Some("ducktape-industries/harness"))
+        .unwrap();
+    assert_eq!(harness["code"].as_str(), Some("harness.wasm"));
+    let forge = programs
+        .iter()
+        .find(|p| p["id"].as_str() == Some("ducktape-industries/forge"))
+        .unwrap();
+    assert_eq!(forge["params"].as_str(), Some("forge.params"));
+}
+
+#[test]
+fn the_shipped_founding_founds_the_workspace_tree_in_its_role_for_each_reader_that_needs_it() {
+    let programs = programs();
+    let offer = |id: &str| {
+        programs
+            .iter()
+            .find(|program| program["id"].as_str() == Some(id))
+            .unwrap_or_else(|| panic!("the shipped catalog offers no {id}"))
+    };
+    let tree = offer(hierarchy::PROGRAM);
+    assert_eq!(tree["roles"][0].as_str(), Some(hierarchy::ROLE));
+    for reader in [
+        chat::PROGRAM,
+        pages::PROGRAM,
+        task::PROGRAM,
+        sidebar::PROGRAM,
+    ] {
+        let needs = offer(reader)["needs"].as_array().unwrap();
+        let needs_the_tree = needs
+            .iter()
+            .any(|need| need.as_str() == Some(hierarchy::PROGRAM));
+        assert!(
+            needs_the_tree,
+            "{reader} reads the workspace tree but does not need it"
+        );
+    }
+}

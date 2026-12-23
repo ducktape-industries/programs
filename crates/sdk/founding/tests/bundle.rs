@@ -1,6 +1,7 @@
 use std::fs;
 use std::path::Path;
 
+use borsh_json::parts::SCHEMA;
 use wasm_encoder::{CustomSection, Module};
 use wasmparser::{Parser, Payload};
 
@@ -23,110 +24,6 @@ fn module(tag: &str) -> Vec<u8> {
         data: tag.as_bytes().into(),
     });
     module.finish()
-}
-
-#[test]
-fn embedding_replaces_and_stripping_restores_the_program() {
-    let program = module("program");
-    let view = Module::new().finish();
-    let packed = founding::embed(&program, &view).unwrap();
-    assert_eq!(
-        section(&packed, founding::VIEW_SECTION),
-        std::slice::from_ref(&view)
-    );
-    assert_eq!(founding::embed(&packed, &view).unwrap(), packed);
-    assert_eq!(
-        founding::strip_section(&packed, founding::VIEW_SECTION).unwrap(),
-        program
-    );
-    let replaced = founding::embed(&packed, &program).unwrap();
-    assert_eq!(
-        section(&replaced, founding::VIEW_SECTION),
-        std::slice::from_ref(&program)
-    );
-    let mut duplicate = packed.clone();
-    duplicate.extend_from_slice(&packed[program.len()..]);
-    assert_eq!(founding::embed(&duplicate, &view).unwrap(), packed);
-    assert!(founding::embed(b"broken", &view).is_err());
-    assert!(founding::embed(&program, b"broken").is_err());
-    assert!(founding::embed(&program, b"\0asm\x0d\0\x01\0").is_err());
-}
-
-#[test]
-fn a_views_manifests_ride_beside_it_and_go_with_it() {
-    use program::view::{MANIFEST_SECTION, NOTIFIER_MANIFEST_SECTION};
-    let program = module("program");
-    let view = |manifests: &[(&str, &str)]| {
-        let mut view = Module::new();
-        for (name, text) in manifests {
-            view.section(&CustomSection {
-                name: (*name).into(),
-                data: text.as_bytes().into(),
-            });
-        }
-        view.finish()
-    };
-    let notifying = view(&[
-        (MANIFEST_SECTION, "face"),
-        (NOTIFIER_MANIFEST_SECTION, "notices"),
-    ]);
-    let packed = founding::embed(&program, &notifying).unwrap();
-    assert_eq!(section(&packed, MANIFEST_SECTION), [b"face"]);
-    assert_eq!(section(&packed, NOTIFIER_MANIFEST_SECTION), [b"notices"]);
-    assert_eq!(founding::embed(&packed, &notifying).unwrap(), packed);
-    let quiet = view(&[(MANIFEST_SECTION, "later face")]);
-    let packed = founding::embed(&packed, &quiet).unwrap();
-    assert_eq!(section(&packed, founding::VIEW_SECTION), [quiet]);
-    assert_eq!(section(&packed, MANIFEST_SECTION), [b"later face"]);
-    assert!(section(&packed, NOTIFIER_MANIFEST_SECTION).is_empty());
-}
-
-#[test]
-fn a_describe_module_rides_beside_the_view_and_imports_nothing() {
-    let program = Module::new().finish();
-    let view = module("view");
-    let describe = module("describe");
-    let packed = founding::embed(&program, &view).unwrap();
-    let both = founding::embed_describe(&packed, &describe).unwrap();
-    assert_eq!(section(&both, founding::VIEW_SECTION), [view]);
-    assert_eq!(
-        section(&both, founding::DESCRIBE_SECTION),
-        std::slice::from_ref(&describe)
-    );
-    assert_eq!(founding::embed_describe(&both, &describe).unwrap(), both);
-    assert_eq!(
-        founding::strip_section(&both, founding::DESCRIBE_SECTION).unwrap(),
-        packed
-    );
-    let mut importing = Module::new();
-    let mut types = wasm_encoder::TypeSection::new();
-    types.ty().function([], []);
-    importing.section(&types);
-    let mut imports = wasm_encoder::ImportSection::new();
-    imports.import("env", "f", wasm_encoder::EntityType::Function(0));
-    importing.section(&imports);
-    let importing = importing.finish();
-    assert!(founding::embed_describe(&program, &importing).is_err());
-    assert!(founding::embed_warning(&program, &importing).is_err());
-    let warning = module("warning");
-    let warned = founding::embed_warning(&both, &warning).unwrap();
-    assert_eq!(section(&warned, founding::WARNING_SECTION), [warning]);
-    assert_eq!(section(&warned, founding::DESCRIBE_SECTION), [describe]);
-}
-
-#[test]
-fn a_schema_rides_beside_the_describe_module_and_names_an_op_a_query_and_a_reply() {
-    let program = module("program");
-    let chat = schema("chat");
-    let packed = founding::embed_schema(&program, &chat).unwrap();
-    assert_eq!(
-        section(&packed, founding::SCHEMA_SECTION),
-        std::slice::from_ref(&chat)
-    );
-    assert_eq!(founding::embed_schema(&packed, &chat).unwrap(), packed);
-    assert!(founding::embed_schema(&program, b"\x05").is_err());
-    let bare = borsh::to_vec(&borsh::schema::BorshSchemaContainer::for_type::<u64>()).unwrap();
-    assert!(founding::embed_schema(&program, &bare).is_err());
 }
 
 fn release(dir: &Path) {
@@ -162,6 +59,14 @@ fn release(dir: &Path) {
     founding::write_schemas(dir, &programs.collect::<Vec<_>>()).unwrap();
 }
 
+fn bundle(built: &Path, out: &Path, source: &pack::Source, anchors: Option<&Path>) {
+    let made = tempfile::tempdir().unwrap();
+    let (config, here) = (made.path().join("config"), made.path().join("packed"));
+    founding::config(built, anchors, &config).unwrap();
+    founding::pack_offered(built, &here, source).unwrap();
+    pack::found(&config, &here, &[], out).unwrap();
+}
+
 fn schema(program: &str) -> Vec<u8> {
     borsh::to_vec(&founding::schema(program).unwrap()).unwrap()
 }
@@ -171,31 +76,30 @@ fn the_bundle_holds_founded_programs_and_optional_agent_assets() {
     let built = tempfile::tempdir().unwrap();
     let out = tempfile::tempdir().unwrap();
     release(built.path());
-    founding::bundle(built.path(), out.path(), &stamp(COMMIT), None, None).unwrap();
+    bundle(built.path(), out.path(), &stamp(COMMIT), None);
 
     let procedure = fs::read(out.path().join(abi::founding::FILE)).unwrap();
     assert_eq!(procedure, module(founding::PROCEDURE));
     for (program, view) in founding::PROGRAMS {
         let packed = fs::read(out.path().join(format!("{program}.wasm"))).unwrap();
         assert_eq!(section(&packed, "tag"), [program.as_bytes().to_vec()]);
-        assert_eq!(section(&packed, founding::VIEW_SECTION), [module(view)]);
+        assert_eq!(section(&packed, pack::VIEW_SECTION), [module(view)]);
         let describe = module(&format!("{program}.describe"));
-        assert_eq!(section(&packed, founding::DESCRIBE_SECTION), [describe]);
-        assert_eq!(
-            section(&packed, founding::SCHEMA_SECTION),
-            [schema(program)]
-        );
+        assert_eq!(section(&packed, pack::DESCRIBE_SECTION), [describe]);
+        assert_eq!(section(&packed, SCHEMA.section), [schema(program)]);
+    }
+    for program in founding::WARNED {
+        let packed = fs::read(out.path().join(format!("{program}.wasm"))).unwrap();
+        let warning = module(&format!("{}.warning", program.replace('-', "_")));
+        assert_eq!(section(&packed, pack::WARNING_SECTION), [warning]);
     }
     for program in founding::UNVIEWED {
         let packed = fs::read(out.path().join(format!("{program}.wasm"))).unwrap();
         assert_eq!(section(&packed, "tag"), [program.as_bytes().to_vec()]);
-        assert!(section(&packed, founding::VIEW_SECTION).is_empty());
+        assert!(section(&packed, pack::VIEW_SECTION).is_empty());
         let describe = module(&format!("{}.describe", program.replace('-', "_")));
-        assert_eq!(section(&packed, founding::DESCRIBE_SECTION), [describe]);
-        assert_eq!(
-            section(&packed, founding::SCHEMA_SECTION),
-            [schema(program)]
-        );
+        assert_eq!(section(&packed, pack::DESCRIBE_SECTION), [describe]);
+        assert_eq!(section(&packed, SCHEMA.section), [schema(program)]);
     }
     let params = fs::read(out.path().join("forge.params")).unwrap();
     assert_eq!(
@@ -216,7 +120,7 @@ fn the_bundle_holds_founded_programs_and_optional_agent_assets() {
     let lanes = abi::decode::<halo::Genesis>(&params).unwrap();
     assert_eq!(
         lanes,
-        founding::halo_genesis(&founding::stated(None).unwrap())
+        pack::granted(founding::halo_lanes(), &founding::stated().unwrap()).unwrap()
     );
     let catalog = halo::Grants {
         grants: vec![halo::Capability::Submit],
@@ -280,6 +184,7 @@ fn the_bundle_holds_founded_programs_and_optional_agent_assets() {
         assert!(founded.contains(&hook), "{hook} hooks but is not founded");
     }
     let text = fs::read_to_string(out.path().join("catalog.toml")).unwrap();
+    assert_eq!(text, founding::offered().unwrap());
     let catalog: toml::Table = toml::from_str(&text).unwrap();
     let offered = catalog["programs"]
         .as_array()
@@ -312,7 +217,7 @@ fn a_bundle_offers_the_networks_its_publisher_names() {
     );
     fs::write(&anchors, example).unwrap();
     let source = stamp(COMMIT);
-    founding::bundle(built.path(), out.path(), &source, None, Some(&anchors)).unwrap();
+    bundle(built.path(), out.path(), &source, Some(&anchors));
     let params = fs::read(out.path().join("crosspond.params")).unwrap();
     let crosspond: crosspond::Founding = abi::decode(&params).unwrap();
     let offered: Vec<&str> = crosspond
@@ -329,12 +234,12 @@ fn one_program_packs_to_the_bytes_the_bundle_holds_for_it() {
     let out = tempfile::tempdir().unwrap();
     release(built.path());
     let source = stamp(COMMIT);
-    founding::bundle(built.path(), out.path(), &source, None, None).unwrap();
-    let offered: Vec<String> = founding::catalog::offers(founding::CATALOG)
+    bundle(built.path(), out.path(), &source, None);
+    let offered: Vec<String> = pack::catalog::offers(founding::CATALOG)
         .unwrap()
         .iter()
         .filter(|offer| offer.packed.is_none())
-        .map(founding::catalog::Offer::code)
+        .map(pack::catalog::Offer::code)
         .collect();
     let viewed = founding::PROGRAMS.iter().map(|(program, _)| *program);
     let founded = viewed.chain(founding::UNVIEWED.iter().copied());
@@ -362,7 +267,7 @@ fn one_program_packs_to_the_bytes_the_bundle_holds_for_it() {
         let packed = founding::pack(built.path(), program, None, &source).unwrap();
         assert_eq!(section(&packed, "tag"), [program.as_bytes().to_vec()]);
         assert_eq!(
-            section(&packed, founding::VIEW_SECTION),
+            section(&packed, pack::VIEW_SECTION),
             Vec::from_iter(view.map(module))
         );
         let file = format!("{program}.wasm");
@@ -395,8 +300,8 @@ fn one_program_packs_to_the_bytes_the_bundle_holds_for_it() {
 
 const COMMIT: &str = "4cd69803b2faa3996ce1ddadbbc9b1d6e7641133";
 
-fn stamp(commit: &str) -> founding::Source {
-    founding::Source {
+fn stamp(commit: &str) -> pack::Source {
+    pack::Source {
         repo: founding::REPO.into(),
         commit: commit.into(),
     }
@@ -407,14 +312,14 @@ fn every_program_and_view_a_pack_holds_names_the_commit_it_was_built_from() {
     let built = tempfile::tempdir().unwrap();
     let out = tempfile::tempdir().unwrap();
     release(built.path());
-    founding::bundle(built.path(), out.path(), &stamp(COMMIT), None, None).unwrap();
+    bundle(built.path(), out.path(), &stamp(COMMIT), None);
     let mut named = Vec::new();
     for entry in fs::read_dir(out.path()).unwrap() {
         let file = entry.unwrap().file_name().into_string().unwrap();
         let program_or_view = file.ends_with(".wasm") && file != abi::founding::FILE;
         if program_or_view {
             let code = fs::read(out.path().join(&file)).unwrap();
-            let source = section(&code, founding::SOURCE_SECTION);
+            let source = section(&code, pack::SOURCE_SECTION);
             assert_eq!(source, [abi::encode(&stamp(COMMIT))], "{file}");
             named.push(file);
         }
@@ -430,7 +335,7 @@ fn a_network_founded_from_a_pack_says_the_commit_of_every_program() {
     let built = tempfile::tempdir().unwrap();
     let out = tempfile::tempdir().unwrap();
     release(built.path());
-    founding::bundle(built.path(), out.path(), &stamp(COMMIT), None, None).unwrap();
+    bundle(built.path(), out.path(), &stamp(COMMIT), None);
     let text = fs::read_to_string(out.path().join("founding.toml")).unwrap();
     let file: toml::Table = toml::from_str(&text).unwrap();
     let mut chain = program::MockChain::default();
@@ -477,36 +382,6 @@ fn a_network_founded_from_a_pack_says_the_commit_of_every_program() {
 }
 
 #[test]
-fn a_program_packed_outside_joins_a_bundle_only_with_its_commit() {
-    let dir = tempfile::tempdir().unwrap();
-    let offer = founding::catalog::Offer {
-        id: "ada/poll".into(),
-        title: "Poll".into(),
-        summary: "asks a question".into(),
-        needs: Vec::new(),
-        roles: Vec::new(),
-        view: None,
-        packed: Some("polls".into()),
-        params: None,
-    };
-    let code = dir.path().join(offer.code());
-    let unstamped = module("poll");
-    fs::write(&code, &unstamped).unwrap();
-    let refused = founding::packed_outside(dir.path(), &offer).unwrap_err();
-    assert!(refused.to_string().contains("poll.wasm names no commit"));
-    let source = founding::Source {
-        repo: "polls".into(),
-        commit: COMMIT.into(),
-    };
-    let stamped = founding::embed_source(&unstamped, &source).unwrap();
-    fs::write(&code, &stamped).unwrap();
-    assert_eq!(
-        founding::packed_outside(dir.path(), &offer).unwrap(),
-        stamped
-    );
-}
-
-#[test]
 fn a_stamp_names_the_commit_and_one_commit_packs_one_set_of_bytes() {
     let built = tempfile::tempdir().unwrap();
     release(built.path());
@@ -514,21 +389,21 @@ fn a_stamp_names_the_commit_and_one_commit_packs_one_set_of_bytes() {
     let stamped = at(COMMIT);
     assert_eq!(at(COMMIT), stamped);
     assert_eq!(
-        section(&stamped, founding::SOURCE_SECTION),
+        section(&stamped, pack::SOURCE_SECTION),
         [abi::encode(&stamp(COMMIT))]
     );
-    let read = founding::interface(&stamped).unwrap();
+    let read = pack::interface(&stamped).unwrap();
     assert_eq!((read.code, read.source), (true, Some(stamp(COMMIT))));
-    let unstamped = founding::strip_section(&stamped, founding::SOURCE_SECTION).unwrap();
-    assert!(section(&unstamped, founding::SOURCE_SECTION).is_empty());
-    assert_eq!(founding::interface(&unstamped).unwrap().source, None);
+    let unstamped = pack::strip_section(&stamped, pack::SOURCE_SECTION).unwrap();
+    assert!(section(&unstamped, pack::SOURCE_SECTION).is_empty());
+    assert_eq!(pack::interface(&unstamped).unwrap().source, None);
     let other = at("1bb4744a329b8848e797b299687df15fc8cd76b7");
     assert_ne!(other, stamped);
-    let stripped = founding::strip_section(&other, founding::SOURCE_SECTION).unwrap();
+    let stripped = pack::strip_section(&other, pack::SOURCE_SECTION).unwrap();
     assert_eq!(stripped, unstamped, "the stamp is the only difference");
     let upper = COMMIT.to_uppercase();
     for commit in ["4cd69803", "dev", upper.as_str(), ""] {
-        let refused = founding::embed_source(&unstamped, &stamp(commit));
+        let refused = pack::embed_source(&unstamped, &stamp(commit));
         assert!(refused.is_err(), "{commit:?}");
     }
 }

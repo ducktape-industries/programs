@@ -10,8 +10,8 @@ use store::{Item, Map};
 
 use crate::{Class, Founded, Genesis, Lane, LaneId, MAX_NAME};
 
-const LANES: Map<String, Lane> = Map::new("l/");
-const NEXT: Item<u16> = Item::new("next");
+pub(crate) const LANES: Map<String, Lane> = Map::new("l/");
+pub(crate) const NEXT: Item<u16> = Item::new("next");
 
 pub(crate) fn init(ctx: &ExecCtx, genesis: Genesis) -> Result<(), Error> {
     for Founded { name, cap, pinned } in genesis.lanes {

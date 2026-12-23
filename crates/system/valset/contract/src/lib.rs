@@ -219,6 +219,9 @@ impl program::Interface for Contract {
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
+    const ROLE: Option<&'static str> = Some(::program::abi::role::VALIDATORS);
+    const RETURNS: &'static [::program::schema::Return] =
+        <tools::Ops as ::program::tools::Described>::RETURNS;
 }
 
 #[cfg(test)]

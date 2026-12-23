@@ -1,4 +1,4 @@
-//! Role conformance: proof that a program fills a role the kernel calls
+//! Role conformance: proof that a program fills a role the kernel or a node calls
 //! (each role program's contract crate and `abi::role::halo`).
 //!
 //! Each role is a program here with a `Fixture` trait and a `run` that
@@ -18,15 +18,21 @@
 //! }
 //! ```
 
+use abi::carrier;
 use borsh::{BorshDeserialize, BorshSerialize};
 use program::{Env, Error, MockHost, Origin, Principal, Program};
 
+pub mod access;
 pub mod awaits;
+pub mod blobs;
+pub mod crosspond;
 pub mod halo;
 pub mod identity;
 pub mod labels;
+pub mod ownership;
 pub mod programs;
 pub mod scheduler;
+pub mod sessions;
 pub mod validators;
 
 /// An env for `program` at `height`, as the kernel would send it.
@@ -70,6 +76,38 @@ fn ask<M: Program, R: BorshDeserialize + std::fmt::Debug>(
 
 fn kernel<M: Program>(host: &MockHost, env: Env, ask: abi::kernel::Ask) -> Result<(), Error> {
     M::kernel(&host.exec(env), ask)
+}
+
+// What `read`, a node's own read of a role, is answered.
+fn carried<M: Program>(
+    host: &MockHost,
+    env: Env,
+    read: carrier::Read,
+) -> Result<carrier::Answer, Error> {
+    program::carried::<M>(&host.query(env), read.clone())?;
+    let bytes = host.take_response();
+    Ok(abi::decode(&bytes)
+        .unwrap_or_else(|e| panic!("the answer to {read:?} is no carrier answer: {e}")))
+}
+
+// `keys` validate and are the members, as the validators role answers `host`'s program.
+fn seat_validators(host: &MockHost, keys: Vec<Vec<u8>>) {
+    use valset_contract::{Member, Query, Reply};
+    let members = keys.iter().map(|key| Member {
+        key: key.clone(),
+        address: None,
+        halo: String::new(),
+    });
+    let members = Reply::Members(members.collect());
+    let validators = Reply::Validators(keys);
+    host.borrow_mut().siblings.insert(
+        MockHost::role(abi::role::VALIDATORS),
+        Box::new(move |_, asked| match abi::decode(asked) {
+            Ok(Query::Validators) => Ok(abi::encode(&validators)),
+            Ok(Query::Members) => Ok(abi::encode(&members)),
+            other => panic!("validators is asked who sits, not {other:?}"),
+        }),
+    );
 }
 
 #[track_caller]

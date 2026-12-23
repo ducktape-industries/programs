@@ -1,11 +1,14 @@
-# The harness tests and the wasm build hold every merge: forge's merge line runs each once on each
-# change's squash, a required status, and that squash is the commit main then holds. rustfmt and
-# clippy are lint.toml's, which runs on a change's heads too. The wasm job builds and packs every
+# The harness tests, the wasm build and the guide hold every merge: forge's merge line runs each once
+# on each change's squash, a required status, and that squash is the commit main then holds. rustfmt
+# and clippy are lint.toml's, which runs on a change's heads too. The wasm job builds and packs every
 # program and view as the founding does, with the fast profile: every build and ABI check, no release
-# optimization and no wasm-opt. Release bytes are built once where they ship: a deploy's
-# `make wasm-program` and each pack. A push to main or to a change runs nothing here. Each job that
-# builds runs cargo through the rust toolchain's target-used and ends with its sweep, so each job's
-# cache line keeps only the units its build used.
+# optimization and no wasm-opt. The guide job does what docs/ducktape-for-self-improvement.md tells
+# someone outside this repository to do, in an empty folder (tools/guide-check.py). A push to main or to
+# a change runs nothing here: a job runs, and holds a merge, only while the repository requires its
+# status, so a new job is required once the merge that adds it is on main: required earlier, it puts out
+# of the line every change staged without it. Release bytes are built once where they ship: a deploy's
+# `make wasm-program` and each pack. Each job that builds runs cargo through the rust toolchain's
+# target-used and ends with its sweep, so each job's cache line keeps only the units its build used.
 name = "gates"
 
 [on]
@@ -26,5 +29,16 @@ image = "rust-1.96.1"
 steps = ["""
 git config --global --add safe.directory '*'
 make -j"$(nproc)" CARGO="target-used cargo" WASM_PROFILE=fast wasm-founding
+make CARGO="target-used cargo" WASM_PROFILE=fast view-wasm-check
+target-used sweep
+"""]
+
+[[jobs]]
+id = "guide"
+runs-on = ["pods"]
+image = "rust-1.96.1"
+steps = ["""
+git config --global --add safe.directory '*'
+make CARGO="target-used cargo" guide-check
 target-used sweep
 """]

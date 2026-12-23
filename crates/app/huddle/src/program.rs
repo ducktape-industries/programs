@@ -19,6 +19,10 @@ impl Program for Huddle {
     type Reply = Reply;
     const TABLES: &'static [::program::schema::Table] = crate::state::TABLES;
 
+    fn calls() -> Option<::program::schema::Calls> {
+        ::program::calls!()
+    }
+
     fn tools() -> ::program::tools::Tools {
         ::program::tools::Tools::of::<Op, Query>()
     }

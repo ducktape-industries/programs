@@ -6,6 +6,7 @@ pub mod discover;
 mod encode;
 mod example;
 mod interface;
+pub mod parts;
 mod path;
 mod shape;
 mod spoken;

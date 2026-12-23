@@ -174,7 +174,7 @@ After checking the signer's frame and the grant, the asker sends `Connect` with 
 Networks are named by the digest of their genesis block. At founding, init takes this network's own from its name and genesis time, and keeps the name and time (`genesis`) for its relay's `Join`. Its params, if any, are a `Founding`: this network's epoch length, which consensus keeps and no program reads, kept beside them for the same `Join`, and the links it opens at once (`Anchor`: the other network's id, name, epoch length, the epoch and validators to trust, its halos as the link's `Relays`, and the roles ported to it), each with no peer, so its relay joins there, and the links it only offers, kept as anchors for an explicit `Link` or an approved introduction. Published later, crosspond takes the id as its params and keeps no genesis until its steward sends `Genesis { time, epoch_length }`: the network's genesis time, which must derive the id it holds from its name, and its epoch length. The same rule keeps the genesis at founding. Until then its relay sends no `Join`, and says so in the halo's log.
 
 ## Builds
-The rules and the light client build only with the `light` feature, which the program's `program/` crate and the placed relay turn on. Without it the crate is crosspond's contract: its `Program` impl with its types and its queries. A view links that and nothing of the light client's commonware crates. A test that runs crosspond's ops on a mock chain turns `light` on in its dev-dependency.
+The program builds one way, with its rules and its light client, so its interface is the same whoever links it. What speaks to crosspond (a view, another program) links `contract/`, which holds nothing of the light client's commonware crates.
 
 ## Repository overview
 

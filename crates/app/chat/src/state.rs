@@ -77,6 +77,14 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     crate::arriving::LANDED.table(),
     crate::arriving::ANSWERS.table(),
     crate::arriving::RELAYED.table(),
+    crate::held::REACTIONS.table(),
+    crate::held::ROOTS.table(),
+    crate::held::LISTENING.table(),
+    crate::held::WATCHING.table(),
+    crate::held::ROOM_WORDS.table(),
+    crate::held::WORDS.table(),
+    crate::held::SEALED_READERS.table(),
+    crate::held::SAVED.table(),
 ];
 
 pub(crate) fn channel(ctx: &QueryCtx, id: &str) -> Result<ChannelRow, Error> {

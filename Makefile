@@ -3,9 +3,6 @@
 CARGO ?= cargo
 WASM_OPT ?= wasm-opt
 
-# What a program links: abi, program and store build for wasm32 with nothing else.
-PROGRAM_LINKABLE := abi program store
-
 crates_with = $(sort $(notdir $(patsubst %/Cargo.toml,%,$(shell grep -l '$1' crates/system/*/Cargo.toml crates/app/*/Cargo.toml))))
 # Every program, system, app and extension: each crate under crates/system or crates/app, and
 # each extension's chain crate (crates/halo-extension-<name>/chain, named <name>), whose folder
@@ -14,15 +11,14 @@ crates_with = $(sort $(notdir $(patsubst %/Cargo.toml,%,$(shell grep -l '$1' cra
 # (`<name>-describe`: its `ducktape.describe` module). A program whose ops can take something away
 # holds a third, warning/ (`<name>-warning`: its `ducktape.warning` module). The program crate
 # itself builds one shape, a library its wasm crates and founding link. Whatever only speaks to a
-# program links its contract crate (CONTRACTS). founding's build script reads the same list and
-# refuses a program whose wasm crates or contract are missing or misnamed, and any other crate that
-# links its code.
+# program links its contract crate, its folder's contract/. founding's build script reads the same
+# list and refuses a program whose wasm crates or contract are missing or misnamed, and any other
+# crate that links its code.
 PROGRAM_ENTRIES := $(wildcard crates/system/*/program/Cargo.toml crates/app/*/program/Cargo.toml crates/halo-extension-*/chain/program/Cargo.toml)
 program_names = $(foreach m,$(patsubst %/,%,$(dir $(patsubst %/Cargo.toml,%,$1))),$(if $(filter crates/halo-extension-%,$m),$(patsubst crates/halo-extension-%/chain,%,$m),$(notdir $m)))
 ALL_PROGRAMS := $(sort $(call program_names,$(PROGRAM_ENTRIES)))
 PROGRAMS := $(ALL_PROGRAMS)
 WARNED_PROGRAMS := $(sort $(call program_names,$(wildcard $(PROGRAM_ENTRIES:/program/Cargo.toml=/warning/Cargo.toml))))
-CONTRACTS := $(sort $(shell sed -n 's/^name = "\(.*\)"$$/\1/p' crates/system/*/contract/Cargo.toml crates/app/*/contract/Cargo.toml crates/halo-extension-*/contract/Cargo.toml))
 # A program whose wasm supplies getrandom's custom backends says `host_random = true` in its
 # program crate, as a view does in its own.
 HOST_RANDOM_PROGRAMS := $(sort $(call program_names,$(shell grep -l '^host_random = true' $(PROGRAM_ENTRIES))))
@@ -39,11 +35,8 @@ HOST_RANDOM_PROGRAMS := $(sort $(call program_names,$(shell grep -l '^host_rando
 SHIPPING_VIEWS := $(call crates_with,^ships = true)
 VIEWS := $(SHIPPING_VIEWS)
 
-# What a wasm32 view may link. A crate a view links must never reach the
-# signing/identity graph (blst does not build for wasm32, and a view has no
-# business holding keys). Every contract crate is here, since a view may speak
-# to any program.
-VIEW_LINKABLE := ducklink program view-wire view design store policy-view markdown settings-view $(CONTRACTS)
+# What no view links: the signing/identity graph (blst does not build for wasm32, and a view has no
+# business holding keys) and the JavaScript one (a view's imports are the host's alone).
 VIEW_FORBIDDEN := blst commonware-cryptography wasm-bindgen js-sys web-sys
 
 # Cargo uses this directory for both workspaces.
@@ -114,8 +107,8 @@ export CARGO BUILD_TARGET WASM_PROFILE WASM_OUT WASM_BUILD HOST_RANDOM HOST_RAND
 export HOST_RANDOM_PROGRAMS PROGRAMS_TARGET HOST_RANDOM_TARGET VIEWS_TARGET HOST_RANDOM_VIEWS_TARGET
 export ALL_PROGRAMS SHIPPING_VIEWS PROGRAMS_PACKAGES HOST_RANDOM_PROGRAMS_PACKAGES VIEWS_PACKAGES HOST_RANDOM_VIEWS_PACKAGES
 
-.PHONY: dev wasm-why new-program new-view scaffold-check
-.PHONY: program-wasm-check wasm-programs wasm-views view-wasm-check test
+.PHONY: dev wasm-why new-program new-view guide-check
+.PHONY: wasm-programs wasm-views view-wasm-check test
 
 # `make dev P=forge` / `V=forge-view` narrow the loop to one artifact.
 DEV_PROGRAMS = $(if $(or $P,$V),$P,$(PROGRAMS))
@@ -140,31 +133,24 @@ wasm-why:
 	@$(if $(filter $V,$(HOST_RANDOM)),$(HOST_RANDOM_CARGO),$(WASM_CARGO)) --target-dir $(BUILD_TARGET) --profile why -p $V
 	twiggy top -n 25 $(BUILD_TARGET)/wasm32-unknown-unknown/why/$(subst -,_,$V).wasm
 
-## scaffolds crates/app/NAME in valset's shape, with its contract/, program/ and describe/
-## crates, and adds its line to founding's Cargo.toml; every list finds it by its
-## folder. `make dev P=NAME` must pass on it.
+## writes crates/app/NAME, examples/tally under that name, with its contract/,
+## program/ and describe/ crates, and adds its line to founding's Cargo.toml; every list finds it
+## by its folder. A repository of its own instead: `tools/scaffold.py workspace`.
 new-program:
 	@test -n "$(NAME)" || { echo "usage: make new-program NAME=<program>"; exit 1; }
-	@tools/scaffold.sh program $(NAME)
+	@tools/scaffold.py program $(NAME)
 
-## scaffolds crates/app/NAME (NAME ends in -view) over the program it names,
-## in members-view's shape, shipping and riding that program (its Cargo.toml's
-## `[package.metadata.ducktape]`).
+## writes crates/app/NAME (NAME ends in -view), examples/tally-view over the program it
+## names, shipping and riding that program (its Cargo.toml's `[package.metadata.ducktape]`).
 new-view:
 	@test -n "$(NAME)" || { echo "usage: make new-view NAME=<program>-view"; exit 1; }
-	@tools/scaffold.sh view $(NAME)
+	@tools/scaffold.py view $(NAME)
 
-## new-program and new-view in a throwaway worktree, then `make dev` and the
-## wasm build over what they wrote (tools/scaffold-check.sh).
-scaffold-check:
-	@tools/scaffold-check.sh
-
-## builds abi, program and store for wasm32-unknown-unknown.
-program-wasm-check:
-	@for crate in $(PROGRAM_LINKABLE); do \
-	  $(CARGO) build --target wasm32-unknown-unknown -p $$crate || exit 1; \
-	done; \
-	echo "abi, program and store build for wasm32"
+## what someone outside this repository does, from this checkout: the guide's own commands
+## in an empty folder, a program packed twice, and release's judge taking the second over
+## the first; then new-program and new-view inside a copy of it (tools/guide-check.py).
+guide-check:
+	@tools/guide-check.py
 
 ## builds every program's code into $(WASM_OUT)/<name>.wasm and its describe
 ## module (the `alloc`/`describe` exports over its `describe` fn, no imports) into
@@ -191,10 +177,8 @@ test:
 ## writes every program's schema (its Op, Query and Reply as one borsh schema
 ## container, from its crate linked natively) into $(WASM_OUT)/<name>.schema,
 ## what it tells agents of each op and query into $(WASM_OUT)/<name>.tools, and
-## its crate's README.md, its guide, into $(WASM_OUT)/<name>.guide, and the programs
-## it calls with their interfaces into $(WASM_OUT)/<name>.calls, what it needs of a network into
-## $(WASM_OUT)/<name>.requires and the agent tools it brings into $(WASM_OUT)/<name>.tool-files. A
-## founding packs each as the `ducktape.` section of its extension.
+## its crate's README.md, its guide, into $(WASM_OUT)/<name>.guide, and each other part
+## its code carries (borsh_json::parts::PARTS), which the packer reads back whole.
 wasm-schemas:
 	@mkdir -p $(WASM_OUT)
 	@$(CARGO) run --locked -p founding --bin schemas -- $(WASM_OUT) $(PROGRAMS)
@@ -206,16 +190,18 @@ wasm-schemas:
 # role's `Sources` reads back for a program). tools/source-commit.sh names it, and fails the pack
 # where git sees a change in the checkout, so no pack leaves its commit out or names a wrong one.
 pack = commit=$$(tools/source-commit.sh) && echo "source: $$commit" && \
-	  $(CARGO) run --locked --release -p founding -- --commit $$commit $1
+	  $(CARGO) run --locked --release -p founding -- pack --commit $$commit $1
 
 ## builds every program, its describe module and schema, every view (with
 ## its notifier, when it has one) and the founding procedure under $(WASM_OUT)/, unpacked.
 wasm-modules: wasm-programs wasm-schemas wasm-views
 	@cd $(WASM_OUT) && ls -l $(ARTIFACTS)
 
-## packs what wasm-modules built as a founding (crates/sdk/founding):
-## founding.toml and every file it names, under $(WASM_OUT)/founding/ and as
-## $(WASM_OUT)/founding.tar.gz. Its SHA256SUMS lists every file the bundle
+## packs what wasm-modules built and founds from it: `founding pack` packs each program
+## into $(WASM_OUT)/packed, `founding config` writes founding.toml, catalog.toml and every
+## file they name into $(WASM_OUT)/config, and `found` (crates/sdk/pack) makes the bundle of
+## the two under $(WASM_OUT)/founding/ and as $(WASM_OUT)/founding.tar.gz. PACKED names
+## folders of programs packed elsewhere, for the ids the catalog says are. Its SHA256SUMS lists every file the bundle
 ## wrote into its fresh directory. The
 ## archive is the same bytes each time the same modules are packed at the
 ## same commit (names sorted, owner 0, each file dated at the commit), so a
@@ -223,8 +209,10 @@ wasm-modules: wasm-programs wasm-schemas wasm-views
 ## the pack recommends (docs/development.md); with none, a network founded from it is told of nobody.
 export FOUNDING_ANCHORS := $(if $(ANCHORS),$(abspath $(ANCHORS)))
 wasm-founding: wasm-modules
-	@rm -rf $(WASM_OUT)/founding $(WASM_OUT)/founding.tar.gz
-	@$(call pack,$(if $(PACKED),--packed $(PACKED)) $(if $(FOUNDING_ANCHORS),--anchors $(FOUNDING_ANCHORS)) $(WASM_OUT) $(WASM_OUT)/founding)
+	@rm -rf $(WASM_OUT)/founding $(WASM_OUT)/founding.tar.gz $(WASM_OUT)/packed $(WASM_OUT)/config
+	@$(call pack,$(WASM_OUT) $(WASM_OUT)/packed)
+	@$(CARGO) run --locked --release -p founding -- config $(if $(FOUNDING_ANCHORS),--anchors $(FOUNDING_ANCHORS)) $(WASM_OUT) $(WASM_OUT)/config
+	@$(CARGO) run --locked --release -p pack --bin found -- $(WASM_OUT)/config $(WASM_OUT)/founding $(WASM_OUT)/packed $(PACKED)
 	@cd $(WASM_OUT)/founding && find . -type f ! -name SHA256SUMS -print0 | LC_ALL=C sort -z | xargs -0 sha256sum > SHA256SUMS
 	@tar --sort=name --format=gnu --owner=0 --group=0 --numeric-owner --mtime=@$$(git show -s --format=%ct HEAD) \
 	  -cf $(WASM_OUT)/founding.tar -C $(WASM_OUT) founding && gzip -n $(WASM_OUT)/founding.tar
@@ -254,9 +242,9 @@ wasm-program:
 	@$(call pack,$(if $V,--view $V) $(WASM_OUT) $(WASM_OUT)/program $(P))
 	@cd $(WASM_OUT)/program && sha256sum $(addsuffix .wasm,$(P))
 
-## builds every program and view twice, the second time from a fresh target
-## directory, and requires the same sha256 for every artifact and no path of
-## this checkout, this home or this toolchain's own sources inside any of them.
+## builds every program and view twice, the second time into a target
+## directory of its own, and requires the same sha256 for every artifact and no path of
+## this checkout, cargo's home or this toolchain inside any of them.
 wasm-reproducible:
 	$(MAKE) wasm-modules
 	@cd $(WASM_OUT) && sha256sum $(ARTIFACTS) > first.sha256 && cat first.sha256
@@ -264,8 +252,8 @@ wasm-reproducible:
 	@cd $(BUILD_TARGET)/repro/wasm32-unknown-unknown/$(WASM_PROFILE) && sha256sum $(ARTIFACTS) > second.sha256 && cat second.sha256
 	@diff $(WASM_OUT)/first.sha256 $(BUILD_TARGET)/repro/wasm32-unknown-unknown/$(WASM_PROFILE)/second.sha256 && echo "every program and view rebuilds to the same bytes"
 	@for a in $(ARTIFACTS); do f=$(WASM_OUT)/$$a; \
-	  if strings $$f | grep -qE "$(CURDIR)|$(HOME)|/rustc/lib/"; then echo "$$f embeds a path of this machine"; strings $$f | grep -E "$(CURDIR)|$(HOME)|/rustc/lib/" | head -3; exit 1; fi; \
-	done; echo "no program or view embeds a path of this checkout, home or toolchain"
+	  if grep -aoE "($(CURDIR)|$(CARGO_HOME_DIR)|$(SYSROOT)|/rustc/lib/).{0,80}" $$f | head -3 | grep .; then echo "$$f embeds a path of this machine"; exit 1; fi; \
+	done; echo "no program or view embeds a path of this checkout, cargo's home or this toolchain"
 
 ## builds every view for wasm32 under $(WASM_OUT)/, optimized (the bytes
 ## before wasm-opt stay beside it as <name>.wasm.unoptimized; a fast build
@@ -312,28 +300,12 @@ endef
 $(foreach v,$(VIEWS),$(eval $(call view_rules,$(v))))
 
 
-## builds every VIEW_LINKABLE crate for wasm32-unknown-unknown, plus the
-## exported view probe of view and the example view, then fails
-## if the normal wasm32 dependency tree of any of them names a VIEW_FORBIDDEN crate.
+## builds the exported view probe of view and the example view, which no founding packs, for
+## wasm32, and fails if the normal wasm32 dependency tree of any view names a VIEW_FORBIDDEN crate.
 view-wasm-check:
-	@for crate in $(filter-out $(HOST_RANDOM),$(VIEW_LINKABLE)); do \
-	  $(CARGO) build --target wasm32-unknown-unknown -p $$crate || exit 1; \
-	done; \
-	for crate in $(filter $(HOST_RANDOM),$(VIEW_LINKABLE)); do \
-	  RUSTFLAGS="$(HOST_RANDOM_CFG)" $(CARGO) build --target wasm32-unknown-unknown -p $$crate || exit 1; \
-	done; \
-	$(CARGO) build --target wasm32-unknown-unknown -p view --example exported_view || exit 1; \
-	$(CARGO) build --target wasm32-unknown-unknown -p example-view || exit 1; \
-	reached=""; \
-	for crate in $(VIEW_LINKABLE); do \
-	  tree=$$($(CARGO) tree --target wasm32-unknown-unknown -e normal -p $$crate --prefix none) || exit 1; \
-	  for dep in $(VIEW_FORBIDDEN); do \
-	    if echo "$$tree" | grep -q "^$$dep v"; then reached="$$reached $$crate->$$dep"; fi; \
-	  done; \
-	done; \
-	if [ -z "$$reached" ]; then \
-	  echo "every view-linkable crate builds for wasm32 and stays off the signing/identity and JavaScript graphs"; \
-	else \
-	  echo "view-linkable crates reach a forbidden dependency:$$reached"; \
-	  exit 1; \
-	fi
+	+@$(WASM_BUILD) --target-dir $(VIEWS_TARGET) -p example-view
+	+@$(WASM_BUILD) --target-dir $(VIEWS_TARGET) -p view --example exported_view
+	@tree=$$(cargo tree --locked --target wasm32-unknown-unknown -e normal --prefix none $(addprefix -p ,$(SHIPPING_VIEWS) example-view)) || exit 1; \
+	  reached=$$(echo "$$tree" | grep -oE "^($$(echo $(VIEW_FORBIDDEN) | tr ' ' '|')) v" | sort -u); \
+	  if [ -n "$$reached" ]; then echo "a view links a crate no view may: $$reached"; exit 1; fi; \
+	  echo "no view reaches the signing/identity or JavaScript graphs"

@@ -24,7 +24,15 @@ pub trait Program {
     type Query: BorshSerialize + BorshDeserialize + Debug;
     type Reply: BorshSerialize + BorshDeserialize;
 
-    const TABLES: &'static [crate::schema::Table] = &[];
+    // Every table the program keeps (store's `Map::table`), `&[]` for one that keeps none: an
+    // interface is written only of a program that says.
+    const TABLES: &'static [crate::schema::Table] = crate::schema::UNSAID;
+
+    // What the program calls, `program::calls!()`: each program its manifest links the contract
+    // crate of. Its parts are written only of a program that says.
+    fn calls() -> Option<crate::schema::Calls> {
+        None
+    }
 
     const FLUSHES: &'static [&'static str] = &[];
 
@@ -149,6 +157,12 @@ pub trait Interface {
     type Op: BorshSerialize + BorshDeserialize + Debug;
     type Query: BorshSerialize + BorshDeserialize + Debug;
     type Reply: BorshSerialize + BorshDeserialize;
+    // The role a caller reaches it by, one a founding fills; `None` for a program called by its name,
+    // and for one whose role a founding leaves empty: a call to a role no program fills is judged
+    // against no code, and holds a release that lacks a program it needs (`schema::judge::stops`).
+    const ROLE: Option<&'static str> = None;
+    // What its ops return, as the program's own `Tools::returns`.
+    const RETURNS: &'static [crate::schema::Return] = &[];
 }
 
 impl<P: Program> Interface for P {

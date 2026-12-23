@@ -7,11 +7,11 @@ license.workspace = true
 [dependencies]
 scheduler-contract = { path = "../scheduler/contract" }
 programs-contract = { path = "contract" }
+identity-contract = { path = "../identity/contract" }
 valset-contract = { path = "../valset/contract" }
 abi = { workspace = true }
 blob = { workspace = true }
 ownership-contract = { path = "../ownership/contract" }
-identity-contract = { path = "../identity/contract" }
 access-contract = { path = "../access/contract" }
 borsh = { workspace = true }
 program = { path = "../../sdk/program" }

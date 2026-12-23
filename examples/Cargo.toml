@@ -18,7 +18,7 @@ tally-contract = { path = "tally/contract" }
 borsh = { version = "1", default-features = false, features = ["derive", "std", "unstable__schema"] }
 serde = { version = "1", features = ["derive"] }
 
-[patch."https://github.com/ducktape-industries/ducktape"]
+[patch."duck://duckpond-725bcad1/forge/core"]
 store = { path = "../crates/sdk/store" }
 
 [profile.release]

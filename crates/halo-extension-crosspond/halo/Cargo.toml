@@ -14,7 +14,7 @@ halo-contract = { path = "../../system/halo/contract" }
 abi = { workspace = true }
 blob = { workspace = true }
 borsh = { workspace = true }
-crosspond = { path = "../../system/crosspond", features = ["light"] }
+crosspond = { path = "../../system/crosspond" }
 program = { path = "../../sdk/program" }
 
 # a letter is written only in a format whose record reads it
@@ -24,7 +24,7 @@ protocol = { path = "../../sdk/protocol" }
 protocol = { path = "../../sdk/protocol" }
 
 [dev-dependencies]
-founding = { path = "../../sdk/founding" }
+pack = { path = "../../sdk/pack" }
 # two networks' relays run against each other, crosspond on a MockChain over core's own logs
 awaits = { path = "../../system/awaits" }
 crosspond-rig = { path = "../../lib/crosspond-rig" }

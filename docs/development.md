@@ -11,11 +11,14 @@ and by tests' `[dev-dependencies]`. founding's build script refuses any other
 link, and a program with no contract. A program is a cdylib
 for wasm32 the host loads by blob id; a view is a cdylib for wasm32 the
 desktop loads from a file. The host (runtime, state, blobs, node, consensus,
-the daemon and the CLI) lives in ducktape; tests link it at the revision
+the daemon and the CLI) lives in core; tests link it at the revision
 `Cargo.toml` pins, and `abi` comes from the same revision.
-What is not wasm lives elsewhere, except `crates/sdk/founding`, which packs a
-founding out of what this repo builds. The forge smoke (real git against
-`forge.wasm` on ducktape's runtime) is in the qa repo.
+What is not wasm lives elsewhere, except two crates. `crates/sdk/pack` packs
+one program from the files its crate wrote, and a founding from packed
+programs, and links no program, so a program built in another repository packs
+with it as one built here does (`tools/pack.sh`). `crates/sdk/founding` links
+every program here, writes what each one's code carries, and says which of them
+a founding seats and offers.
 
 The kernel calls the boot programs by role, never by id. Each founding
 program names the roles it fills (`roles = [...]` on its `[[programs]]`
@@ -50,27 +53,38 @@ update replaces a program's code under the same id. The system programs beyond t
 ## A program
 
 ```rust
-use program::{Error, ExecCtx, Principal, Program, QueryCtx};
+use program::schema::{Table, table};
+use program::{Error, ExecCtx, Program, QueryCtx, invalid};
 
-/// A count per account.
 pub struct Counter;
 
 impl Program for Counter {
     const NAME: &'static str = "counter";
     type Op = u64;
-    type Query = Principal;
+    type Query = ();
     type Reply = u64;
+    const TABLES: &'static [Table] = &[table::<u64>("n")];
 
     fn execute(ctx: &ExecCtx, by: u64) -> Result<(), Error> {
-        let who = program::abi::encode(&ctx.sender()?);
-        let n: u64 = ctx.record(&who)?.unwrap_or(0);
-        ctx.put(who, &(n + by));
+        let n = count(ctx)?
+            .checked_add(by)
+            .ok_or_else(|| invalid("the count would overflow"))?;
+        ctx.put("n", &n);
+        ctx.set_return_data(abi_bytes(n));
         Ok(())
     }
 
-    fn query(ctx: &QueryCtx, who: Principal) -> Result<u64, Error> {
-        Ok(ctx.record(program::abi::encode(&who))?.unwrap_or(0))
+    fn query(ctx: &QueryCtx, (): ()) -> Result<u64, Error> {
+        count(ctx)
     }
+}
+
+fn count(ctx: &QueryCtx) -> Result<u64, Error> {
+    Ok(ctx.record("n")?.unwrap_or(0))
+}
+
+fn abi_bytes(n: u64) -> Vec<u8> {
+    program::abi::encode(&n)
 }
 
 program::export!(Counter);
@@ -95,7 +109,7 @@ and take another network's release, each step with a runnable example from
 `examples/`.
 
 [`crates/system/programs/README.md`](../crates/system/programs/README.md) is the walk from `make new-program` to
-a program founded in qa: the crate and its features, `Op`/`Query`/`Reply`
+a program a founding offers: the crate and its features, `Op`/`Query`/`Reply`
 and the append-only rule, tables and pages over `store`, errors and codes,
 sender and identity, queries, emits and replies, `describe`, the native
 tests, the edit loop and founding.
@@ -136,12 +150,14 @@ The tree vocabulary, manifests, and five-function Wasm ABI are unchanged.
    line per artifact: `name  1,181,498 B` or `unchanged`), gates the rebuilt
    views (ABI) and runs the native tests of the crates cargo rebuilt.
    `P=forge` / `V=forge-view` narrow it to one.
-3. Push the branch; then in qa,
-   `kit new NAME --programs <branch> && kit up NAME` builds the
-   founding at that commit and founds it, and `kit app NAME` opens the app on them.
+3. Run it on a network of your own: `make wasm-founding WASM_PROFILE=fast` packs
+   a founding of this checkout's code into
+   `$CARGO_TARGET_DIR/wasm32-unknown-unknown/fast/founding`, and core's
+   `ducktape --workspace DIR run --programs <that folder>` on an empty workspace
+   founds a network from it on this machine (core's `docs/start-a-network.md`).
 4. Where a view's bytes go: `make wasm-why V=members-view` (`twiggy top`, `cargo install twiggy`).
 5. Before an update lands, compare its interface with what runs:
-   `cargo run -p founding --bin schema-diff OLD NEW`, each a program's code or
+   `cargo run -p pack --bin schema-diff OLD NEW`, each a program's code or
    a `.schema` `make wasm-schemas` wrote, prints each difference, `+` for an
    enum that grew at its end (old bytes read the same) and `!` for one that
    reads old bytes otherwise, and exits 1 on any `!`. `--decoded` compares only
@@ -149,20 +165,35 @@ The tree vocabulary, manifests, and five-function Wasm ABI are unchanged.
    NEW (tools `schema-check.py` holds a program's listed readers to it). Every change is held
    to it already: the tools repo's `interfaces` gate compares
    `crates/sdk/founding/interfaces/*.schema` at the change's merge base
-   with main against the change's own (`crates/system/programs/README.md`, "Retire, never
-   delete").
+   with main against the change's own (`crates/system/programs/README.md`, "Retire by
+   deleting, keep the tag").
 6. A new program: `make new-program NAME=x`, then `make new-view NAME=x-view`;
    each prints what to do next, down to its place in `crates/sdk/founding`
    ([`crates/system/programs/README.md`](../crates/system/programs/README.md) walks it).
-   `make scaffold-check` proves both still build, gate and test. `make test`
-   runs everything.
+   Both are `examples/tally` and `examples/tally-view` under another name
+   (`tools/scaffold.py`, which writes a repository of its own the same way), so the
+   examples are the one place to change what a new program starts from.
 
 ## Building
 
-`make test` (`cargo test --workspace`), clippy, `make program-wasm-check`,
-`make view-wasm-check`, `make wasm-views`, `make scaffold-check` and
-`make wasm-reproducible` are the checks; no CI
-workflow runs them, so they run as compute runs before a change lands. The toolchain is pinned in `rust-toolchain.toml`.
+What must hold is run by `.forge/workflows`, so nobody runs a check by hand and none
+rots unrun:
+
+| Workflow | When | What |
+|---|---|---|
+| `lint` | each head of a change | rustfmt, the license every crate states (`tools/check-licenses.py`) and clippy, tests included |
+| `gates`, `interfaces` | the merge line, once on each change's squash | harness's tests; every program and view built, gated and packed as a founding (`make wasm-founding`, `make view-wasm-check`); the self-improvement guide's own commands in an empty folder (`make guide-check`); every program's interface as committed |
+| `tests` | each push to main | every other crate's tests; the fuzz corpora (`tools/fuzz-corpus.sh`); the vendored openmls against the published crate (`tools/vendor-openmls.sh check`); every artifact built twice to the same bytes (`make wasm-reproducible`) |
+
+A new check goes in one of them. The merge line runs a job of its two only while the repository requires
+that job's status (forge's `RequireStatus`, context `gates.toml#<job>`, reported by forge), so whoever merges
+a new one requires it as soon as the merge is on main, and not before: a change staged on a main without the
+job fails the status it is asked for and leaves the line. `make guide-check` is what holds the way in for
+someone outside this repository: it runs every block marked `sh run` or `diff run` in
+[`ducktape-for-self-improvement.md`](ducktape-for-self-improvement.md), then release's judge over the
+two builds they end in, then `make new-program` and `make new-view`. `examples` and `fuzz` are
+workspaces with a `Cargo.lock` each, so a change that moves core's rev or a dependency they share runs
+`cargo metadata` in both and commits what it writes. The toolchain is pinned in `rust-toolchain.toml`.
 
 Every wasm artifact is a build output: `make wasm-modules` builds every
 program and every view, and writes every program's schema, under `$CARGO_TARGET_DIR/wasm32-unknown-unknown/release/`;
@@ -181,9 +212,10 @@ a founding is packed from a build made there, and a Mac's build
 is a development build.
 
 `make wasm-founding` packs a founding, `founding.tar.gz`: each program with its describe module,
-its warning module (`warning`) where it ships one, its schema and any view embedded (`crates/sdk/founding`), stamped with the commit it was built
-from (`ducktape.source`, which the programs role's `Sources` reads back), as each view listed with no
-program behind it is, `forge.params`, a
+every part its crate writes (`borsh_json::parts::PARTS`: its schema, tools, what it calls and the
+rest), its warning module (`warning`) where it ships one and any view embedded (`founding pack`, over
+`crates/sdk/pack`), stamped with the commit it was built from (`ducktape.source`, which the programs
+role's `Sources` reads back), as each view listed with no program behind it is, `forge.params`, a
 `founding.toml` that `ducktape init` reads once its network, time, key and
 address are filled, and `catalog.toml`: every program and view a network may run, founded with it
 or added later from the app (`crates/sdk/founding/catalog.toml`, each with its title and line and,
@@ -192,6 +224,8 @@ A pack always names the commit it was built from: once everything is built,
 `tools/source-commit.sh` reads it from git, and where git sees a change in the checkout it lists
 the change and the pack fails, as `make wasm-program`'s does. So commit before packing. The wasm
 builds are `--locked`, so none of them writes the Cargo.lock it builds from.
+A program built here that a founder is not offered stands under the catalog's `[[left_out]]` with why,
+and the build refuses one that is in neither place.
 `founding.toml`'s programs are what a new network founds with, every one, with no pick: they stand in the catalog's order, each after
 what its `init` calls, and hold every program each of them needs; the build refuses one that
 does not.
@@ -240,7 +274,13 @@ Only a failed model step (a sign-in the node refused, or no provider that answer
 greeting requests `Recover` after genesis, so the person can try again or enter the desk. `Failed` is a stop with no bypass.
 `make wasm-founding PACKED=<dir>` adds the offers packed outside this repository (`packed`
 names the repository that builds one; the shipped catalog offers none) from their packed bodies in
-that dir; without `PACKED` they are left out of the bundle's catalog.
+that dir, and refuses one it lacks; without `PACKED` they are left out of the bundle's catalog. The bundle is made by
+`found CONFIG OUT BUILT [PACKED...]` (`crates/sdk/pack`), which reads what each program is from its packed
+code and links none, so a founding may be made whole from programs whose source is elsewhere:
+`CONFIG` is what `founding config` writes, or a folder of your own with the same files. What each
+offer needs in the bundle's catalog and what halo grants each program's node code come from the packed
+code too (`Program::REQUIRES`), so `CONFIG`'s `halo.params` holds halo's lanes alone and is refused
+where it names grants. It refuses code that names no commit it was built from.
 `make wasm-founding ANCHORS=<file>` names the networks whoever publishes the pack recommends: this
 repository names none, so a pack built without it offers nobody. The file is toml: each
 `[[offered]]` is a network the founded one may link to later, each `[[links]]` one it is linked to
@@ -250,8 +290,7 @@ the `ports` (roles) linked and any `[[….relays]]` (`key`, `at`). The one offer
 founder to approve. A founding's
 `namespaces` are held by the founder's key from genesis. A network is founded from one built at a commit on forge
 `main`; core's `docs/found-a-network.md` walks a founding through every step.
-A local network (qa's kit) builds its founding with `make wasm-founding`
-too, at the programs commit it pins.
+A local network founds from the same `make wasm-founding`, at whatever commit its checkout is.
 
 The bundle also carries `default-agents/` and an explicitly selected
 `agent-ready.toml`. The latter differs from ordinary `founding.toml` only by
@@ -266,17 +305,15 @@ validator-only changes to chief's standing and manager, before opting in.
 
 A program built outside this repository packs to code the same way:
 `tools/pack.sh [--view VIEW_CRATE] PROGRAM_CRATE OUT`, run from a
-checkout of the program's own repository, builds the program (`program`), its
-describe module (`describe`) and, where its folder holds one, its warning
-module (`warning`), its interface and any view (with its notifier,
-when the view crate exports one), embeds
-each as a founding does (`founding::pack_parts`, through founding's `pack`
-bin), stamps the checkout's HEAD as built from the forge repository `REPO`
+checkout of the program's own repository, builds the program (`program/`), its
+describe module (`describe/`), its warning module (`warning/`) where its folder holds one, and any
+view (with its notifier, when the view crate exports one), runs the crate's `interface` example,
+whose whole text is `borsh_json::interface!(poll::Poll);` and which writes every part its code
+carries, packs them all with `crates/sdk/pack`, stamps the checkout's HEAD as built from the forge repository `REPO`
 names when git sees no change there, and prints its code id
-(`founding::code_id`: the id the blobs contract gives the code framed as a
-`program` blob, never the file's own sha256). The crate writes its interface with a `<crate>/examples/interface.rs` whose whole
-`main` is `borsh_json::tools::interface_main::<poll::Poll>()`, `borsh-json` a
-dev-dependency, and its workspace's `[profile.release]` is this one's.
+(the id the blobs contract gives the code framed as a
+`program` blob, never the file's own sha256). `borsh-json` is a
+dev-dependency of the crate, and its workspace's `[profile.release]` is this one's.
 
 `make dev`'s view gate requires `wasm-tools` and Python 3; view releases also need [Binaryen wasm-opt 132](https://github.com/WebAssembly/binaryen/releases/tag/version_132).
 `make wasm-views` builds, optimizes, and checks the exact view ABI, printing

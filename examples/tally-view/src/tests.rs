@@ -8,7 +8,6 @@ fn seated(total: u64) -> TestAppContext {
         tally_contract::Query::Total => Ok(tally_contract::Reply::Total(total)),
         other => panic!("unexpected tally query: {other:?}"),
     });
-    cx.host().stand::<Tally>();
     cx.open::<Counter>();
     cx.run_until_parked();
     cx

@@ -382,6 +382,9 @@ impl program::Interface for Contract {
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
+    const ROLE: Option<&'static str> = Some(::program::abi::role::OWNERSHIP);
+    const RETURNS: &'static [::program::schema::Return] =
+        <Op as ::program::tools::Described>::RETURNS;
 }
 
 #[cfg(test)]

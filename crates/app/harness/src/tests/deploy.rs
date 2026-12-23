@@ -43,6 +43,7 @@ impl ::program::Program for Validators {
     type Op = valset_contract::Op;
     type Query = blob::contract::Query;
     type Reply = blob::contract::Reply;
+    const TABLES: &'static [::program::schema::Table] = &[];
 
     fn execute(_: &::program::ExecCtx, _: Self::Op) -> Result<(), ::program::Error> {
         Ok(())

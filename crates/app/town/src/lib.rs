@@ -3,6 +3,7 @@
 mod handler;
 
 use ::program::requires::Requires;
+use program::schema::{Table, table_at};
 use program::{Error, ExecCtx, Program, QueryCtx};
 pub use town_contract::*;
 
@@ -15,6 +16,14 @@ impl Program for Town {
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
+    const TABLES: &'static [Table] = &[
+        table_at::<wire::PlayerRow>(wire::PLAYER_PREFIX),
+        table_at::<replay::Row>(replay::PREFIX),
+    ];
+
+    fn calls() -> Option<::program::schema::Calls> {
+        ::program::calls!()
+    }
 
     const REQUIRES: Requires = Requires {
         programs: &[

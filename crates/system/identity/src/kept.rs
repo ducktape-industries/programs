@@ -1,0 +1,53 @@
+//! Every table the program keeps, named in its interface with the row it holds.
+
+use crate::devices::{DEVICES_OF, REMOVAL_HEAD, REMOVALS};
+use crate::groups::SHARES;
+use crate::invites::INVITES_OF;
+use crate::recovery::{KEYS, SEALS};
+use crate::rules::{
+    FIRST_ACCOUNT, FOREIGN_NAMED, FOUNDER, GENERATION, MANAGED, NAMING, NEXT, NEXT_FOREIGN,
+    OF_FOREIGN, OF_PROGRAM, READER_KEYS, READER_KEYS_BY, READER_KEYS_OF, REMOVAL_AGREEMENTS,
+    STATUSES,
+};
+use ::program::schema::Table;
+use identity_contract::tables::{
+    ACCOUNT_MLS_KEYS, ACCOUNTS, ANSWERS, DEPARTED, DEVICE_GROUP_CHAINS, DEVICE_GROUP_GENERATIONS,
+    DEVICE_OFFERS, DEVICES, HOMES, INVITES, OF_KEY,
+};
+
+pub(crate) const TABLES: &[Table] = &[
+    ACCOUNTS.table(),
+    ANSWERS.table(),
+    HOMES.table(),
+    DEPARTED.table(),
+    DEVICE_GROUP_GENERATIONS.table(),
+    DEVICE_GROUP_CHAINS.table(),
+    ACCOUNT_MLS_KEYS.table(),
+    DEVICE_OFFERS.table(),
+    INVITES.table(),
+    DEVICES.table(),
+    DEVICES_OF.table(),
+    REMOVALS.table(),
+    REMOVAL_HEAD.table(),
+    SHARES.table(),
+    INVITES_OF.table(),
+    OF_KEY.table(),
+    FIRST_ACCOUNT.table(),
+    OF_PROGRAM.table(),
+    GENERATION.table(),
+    MANAGED.table(),
+    STATUSES.table(),
+    NEXT.table(),
+    FOUNDER.table(),
+    OF_FOREIGN.table(),
+    NEXT_FOREIGN.table(),
+    FOREIGN_NAMED.table(),
+    REMOVAL_AGREEMENTS.table(),
+    KEYS.table(),
+    SEALS.table(),
+    READER_KEYS.table(),
+    READER_KEYS_OF.table(),
+    READER_KEYS_BY.table(),
+    NAMING.rows_table(),
+    NAMING.walk_table(),
+];

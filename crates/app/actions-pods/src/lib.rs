@@ -1,6 +1,7 @@
 //! The `actions-pods` program: an `actions` runner that runs each check it claims as one compute
 //! run, hears that run's events, records its outputs, reports the check and lets the run go;
 //! `Sweep` settles the runs a check left (`rules.rs`).
+mod kept;
 mod program;
 mod rules;
 #[cfg(test)]

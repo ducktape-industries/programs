@@ -1,5 +1,5 @@
 {
-  "declaration": "Interface<Op, Query, Reply, Returns<Op>>",
+  "declaration": "Stateful<Op, Query, Reply, Returns<Op>, Tables<identity>>",
   "definitions": [
     [
       "()",
@@ -572,6 +572,25 @@
       }
     ],
     [
+      "Home",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "being",
+                "Being"
+              ],
+              [
+                "updated_at",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "HomeCard",
       {
         "struct": {
@@ -592,37 +611,6 @@
               [
                 "being",
                 "Being"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Interface<Op, Query, Reply, Returns<Op>>",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "op",
-                "Op"
-              ],
-              [
-                "query",
-                "Query"
-              ],
-              [
-                "reply",
-                "Reply"
-              ],
-              [
-                "returns",
-                "Returns<Op>"
-              ],
-              [
-                "reads_for",
-                "u64"
               ]
             ]
           }
@@ -831,6 +819,46 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "MentionsWalk",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "After",
+              "MentionsWalk__After"
+            ],
+            [
+              1,
+              "Done",
+              "MentionsWalk__Done"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "MentionsWalk__After",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<u8>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "MentionsWalk__Done",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -4411,6 +4439,41 @@
       }
     ],
     [
+      "Stateful<Op, Query, Reply, Returns<Op>, Tables<identity>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "op",
+                "Op"
+              ],
+              [
+                "query",
+                "Query"
+              ],
+              [
+                "reply",
+                "Reply"
+              ],
+              [
+                "returns",
+                "Returns<Op>"
+              ],
+              [
+                "tables",
+                "Tables<identity>"
+              ],
+              [
+                "reads_for",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Status",
       {
         "struct": {
@@ -4439,6 +4502,153 @@
             "start": 0
           },
           "length_width": 4
+        }
+      }
+    ],
+    [
+      "Tables<identity>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "a/",
+                "Account"
+              ],
+              [
+                "answers/",
+                "Ownership"
+              ],
+              [
+                "home/",
+                "Home"
+              ],
+              [
+                "departed/",
+                "u64"
+              ],
+              [
+                "device-group-generation/",
+                "u64"
+              ],
+              [
+                "device-group-chain/",
+                "Vec<u8>"
+              ],
+              [
+                "account-mls-key/",
+                "AccountMlsKey"
+              ],
+              [
+                "device-offers/",
+                "u64"
+              ],
+              [
+                "invite/",
+                "u64"
+              ],
+              [
+                "device/",
+                "Device"
+              ],
+              [
+                "devices/",
+                "()"
+              ],
+              [
+                "removed/",
+                "Removed"
+              ],
+              [
+                "removed-head",
+                "u64"
+              ],
+              [
+                "shared-secret/",
+                "SharedSecret"
+              ],
+              [
+                "invites-of/",
+                "()"
+              ],
+              [
+                "k/",
+                "u64"
+              ],
+              [
+                "first-account/",
+                "u64"
+              ],
+              [
+                "m/",
+                "u64"
+              ],
+              [
+                "g/",
+                "u64"
+              ],
+              [
+                "d/",
+                "()"
+              ],
+              [
+                "status/",
+                "Status"
+              ],
+              [
+                "next",
+                "u64"
+              ],
+              [
+                "founder",
+                "u64"
+              ],
+              [
+                "f/",
+                "u64"
+              ],
+              [
+                "next-foreign",
+                "u64"
+              ],
+              [
+                "fn/",
+                "()"
+              ],
+              [
+                "removal/",
+                "()"
+              ],
+              [
+                "recovery-key/",
+                "RecoveryKey"
+              ],
+              [
+                "recovery-seal/",
+                "RecoverySeal"
+              ],
+              [
+                "reader/",
+                "ReaderKey"
+              ],
+              [
+                "readers/",
+                "()"
+              ],
+              [
+                "readers-by/",
+                "()"
+              ],
+              [
+                "named/",
+                "()"
+              ],
+              [
+                "named-walk",
+                "MentionsWalk"
+              ]
+            ]
+          }
         }
       }
     ],

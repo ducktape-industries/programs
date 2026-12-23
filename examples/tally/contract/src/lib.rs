@@ -2,12 +2,14 @@
 mod examples;
 
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+use program::schema::Return;
+use program::tools::Described;
 use program::{AccountNumber, Interface};
 
-pub const PROGRAM: &str = "tally";
+pub const PROGRAM: &str = "ducktape-industries/tally";
 
 #[derive(
-    Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
+    Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, program::Described,
 )]
 #[tool_about("One count anyone adds to, kept per account and in total.")]
 pub enum Op {
@@ -28,7 +30,7 @@ pub enum Op {
     BorshDeserialize,
     BorshSchema,
     ::program::Ask,
-    ::program::Described,
+    program::Described,
 )]
 #[tool_about("The total, and what each account has added.")]
 #[ask(Contract)]
@@ -54,4 +56,5 @@ impl Interface for Contract {
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
+    const RETURNS: &'static [Return] = <Op as Described>::RETURNS;
 }

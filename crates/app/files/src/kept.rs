@@ -1,0 +1,40 @@
+//! Every table the program keeps, named in its interface with the row it holds.
+
+use ::program::schema::Table;
+use files_contract::tables::{
+    APPLIED, BY_EXTENSION, CHAIN, CHANGED, COUNT, DIFFS, ESTABLISHED, EXTENSION_OF, EXTENSION_WALK,
+    FILE_LIMIT, FOLDER_UPDATES, GRANTS, GUARDED, HEAD, HISTORY, HOME_OF, HOMES, HOMES_RECORDED,
+    LOST, PERSONAL, PERSONAL_OF, PROGRAM_PERSONAL_OF, RECORDED_FROM, REQUESTS, SEALED, SNAPSHOTS,
+    TOUCHED, WATCHERS,
+};
+
+pub(crate) const TABLES: &[Table] = &[
+    HEAD.table(),
+    HISTORY.table(),
+    SNAPSHOTS.table(),
+    GUARDED.table(),
+    COUNT.table(),
+    CHANGED.table(),
+    TOUCHED.table(),
+    DIFFS.table(),
+    RECORDED_FROM.table(),
+    WATCHERS.table(),
+    SEALED.table(),
+    FOLDER_UPDATES.table(),
+    APPLIED.table(),
+    PERSONAL_OF.table(),
+    PROGRAM_PERSONAL_OF.table(),
+    PERSONAL.table(),
+    ESTABLISHED.table(),
+    REQUESTS.table(),
+    GRANTS.table(),
+    CHAIN.table(),
+    LOST.table(),
+    EXTENSION_OF.table(),
+    BY_EXTENSION.table(),
+    EXTENSION_WALK.table(),
+    FILE_LIMIT.table(),
+    HOMES.table(),
+    HOME_OF.table(),
+    HOMES_RECORDED.table(),
+];

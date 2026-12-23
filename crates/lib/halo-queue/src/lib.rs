@@ -22,9 +22,11 @@ use scheduler_contract::Schedule as _;
 use store::{PageRequest, PageResponse};
 
 use state::{
-    ASSIGNED, CALLS, COUNT, DELIVERING, EARLY, EXPIRIES, Held, QUEUED, REQUESTS, STREAMS, Stored,
-    Stream, Waiting,
+    ASSIGNED, CALLS, COUNT, DELIVERING, EARLY, EXPIRIES, HeldCall, QUEUED, REQUESTS, STREAMS,
+    Stored, Stream, Waiting,
 };
+
+pub use state::TABLES;
 
 pub const EXPIRED: &str = "queue_expired";
 pub const CUT: &str = "queue_stream_cut";
@@ -102,7 +104,7 @@ impl From<Row> for Call {
 
 enum Open {
     Timed(Stored),
-    Untimed(Held),
+    Untimed(HeldCall),
 }
 
 impl Open {
@@ -310,7 +312,7 @@ fn opened_to(ctx: &ExecCtx, call: Call, ticket: Ticket, wait: u64, expiry: Optio
             let row = Row::of(call, expiry);
             REQUESTS.put(ctx, &id, &Stored { row, ticket, wait });
         }
-        None => CALLS.put(ctx, &id, &Held { call, ticket }),
+        None => CALLS.put(ctx, &id, &HeldCall { call, ticket }),
     }
 }
 
@@ -348,7 +350,7 @@ pub async fn untimed(ctx: &Ctx, id: u64) -> Result<(), Error> {
     EXPIRIES.remove(ctx, &id);
     let Stored { row, ticket, .. } = stored;
     let call = Call::from(row);
-    CALLS.put(ctx, &id, &Held { call, ticket });
+    CALLS.put(ctx, &id, &HeldCall { call, ticket });
     Ok(())
 }
 

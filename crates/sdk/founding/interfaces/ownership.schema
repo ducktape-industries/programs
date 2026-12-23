@@ -1,5 +1,5 @@
 {
-  "declaration": "Interface<Op, Query, Reply, Returns<Op>>",
+  "declaration": "Stateful<Op, Query, Reply, Returns<Op>, Tables<ownership>>",
   "definitions": [
     [
       "()",
@@ -102,37 +102,6 @@
       }
     ],
     [
-      "Interface<Op, Query, Reply, Returns<Op>>",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "op",
-                "Op"
-              ],
-              [
-                "query",
-                "Query"
-              ],
-              [
-                "reply",
-                "Reply"
-              ],
-              [
-                "returns",
-                "Returns<Op>"
-              ],
-              [
-                "reads_for",
-                "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Linked",
       {
         "struct": {
@@ -148,6 +117,46 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "MentionsWalk",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "After",
+              "MentionsWalk__After"
+            ],
+            [
+              1,
+              "Done",
+              "MentionsWalk__Done"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "MentionsWalk__After",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<u8>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "MentionsWalk__Done",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -1921,6 +1930,41 @@
       }
     ],
     [
+      "Stateful<Op, Query, Reply, Returns<Op>, Tables<ownership>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "op",
+                "Op"
+              ],
+              [
+                "query",
+                "Query"
+              ],
+              [
+                "reply",
+                "Reply"
+              ],
+              [
+                "returns",
+                "Returns<Op>"
+              ],
+              [
+                "tables",
+                "Tables<ownership>"
+              ],
+              [
+                "reads_for",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "String",
       {
         "sequence": {
@@ -1930,6 +1974,113 @@
             "start": 0
           },
           "length_width": 4
+        }
+      }
+    ],
+    [
+      "Tables<ownership>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "policy/",
+                "Policy"
+              ],
+              [
+                "owned/",
+                "()"
+              ],
+              [
+                "open/",
+                "u64"
+              ],
+              [
+                "record/",
+                "Record"
+              ],
+              [
+                "linked/",
+                "()"
+              ],
+              [
+                "default/",
+                "u64"
+              ],
+              [
+                "migrated/",
+                "u64"
+              ],
+              [
+                "group/",
+                "Group"
+              ],
+              [
+                "member/",
+                "()"
+              ],
+              [
+                "policy-stamp/",
+                "u64"
+              ],
+              [
+                "group-stamp/",
+                "u64"
+              ],
+              [
+                "next",
+                "u64"
+              ],
+              [
+                "converted/",
+                "u64"
+              ],
+              [
+                "follows/",
+                "String"
+              ],
+              [
+                "moved/",
+                "String"
+              ],
+              [
+                "offer/",
+                "()"
+              ],
+              [
+                "watcher/",
+                "Vec<u8>"
+              ],
+              [
+                "next-group",
+                "u64"
+              ],
+              [
+                "owners",
+                "u64"
+              ],
+              [
+                "edits",
+                "u64"
+              ],
+              [
+                "named-policy/",
+                "()"
+              ],
+              [
+                "named-policy-walk",
+                "MentionsWalk"
+              ],
+              [
+                "named-default/",
+                "()"
+              ],
+              [
+                "named-default-walk",
+                "MentionsWalk"
+              ]
+            ]
+          }
         }
       }
     ],

@@ -9,9 +9,9 @@ use store::{Map, Mentions, PageRequest, PageResponse};
 
 use crate::{Frame, Used};
 
-const ACTED: Map<(AccountNumber, u64, u32), Frame> = Map::new("a/");
-const USED: Map<(AccountNumber, ProgramId), u64> = Map::new("u/");
-const NAMING: Mentions<(AccountNumber, ProgramId)> = Mentions::new("n/", "named-walk");
+pub(crate) const ACTED: Map<(AccountNumber, u64, u32), Frame> = Map::new("a/");
+pub(crate) const USED: Map<(AccountNumber, ProgramId), u64> = Map::new("u/");
+pub(crate) const NAMING: Mentions<(AccountNumber, ProgramId)> = Mentions::new("n/", "named-walk");
 
 fn newest_first(frame: &Frame) -> (u64, u32) {
     (u64::MAX - frame.height, u32::MAX - frame.position)

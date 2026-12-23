@@ -176,7 +176,7 @@ fn wanting(labels: &[&str], tool: Tool) -> Op {
     };
     Op::Route {
         want,
-        call: Call { tool, every: None },
+        call: ToolCall { tool, every: None },
         delivery: Delivery::Whole,
         wait: None,
     }
@@ -223,7 +223,7 @@ fn a_routed_call_waits_queued_until_a_node_that_takes_it_claims_it_and_its_answe
     assert_eq!(agent, scout);
     assert_eq!(
         call,
-        Call {
+        ToolCall {
             tool: read(),
             every: None
         }
@@ -387,7 +387,7 @@ fn harness_waits_on_a_routed_call_again_and_hears_how_it_ends() {
     };
     let routed = Op::Route {
         want: Want { labels: Vec::new() },
-        call: Call {
+        call: ToolCall {
             tool: read(),
             every: None,
         },
@@ -431,7 +431,7 @@ fn harness_waits_on_a_routed_call_again_and_hears_how_it_ends() {
 fn carrying(tool: Tool, delivery: Delivery) -> Op {
     Op::RouteCarrying {
         want: Want { labels: Vec::new() },
-        call: Call { tool, every: None },
+        call: ToolCall { tool, every: None },
         delivery,
         wait: None,
         carry: vec![super::CARRIED],
@@ -522,7 +522,7 @@ fn a_call_routed_without_a_carry_takes_no_act() {
 fn streamed(tool: Tool, seq: u8) -> Op {
     Op::Route {
         want: Want { labels: Vec::new() },
-        call: Call { tool, every: None },
+        call: ToolCall { tool, every: None },
         delivery: delivered(seq),
         wait: None,
     }
@@ -677,7 +677,7 @@ fn on_a(seq: u8) -> Op {
         want: Want {
             labels: vec!["host=a".into()],
         },
-        call: Call {
+        call: ToolCall {
             tool: bash(false),
             every: None,
         },

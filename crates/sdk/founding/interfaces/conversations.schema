@@ -9008,6 +9008,46 @@
               [
                 "thread-links-indexing",
                 "LinksIndexing"
+              ],
+              [
+                "sealed-reader/",
+                "()"
+              ],
+              [
+                "reaction/",
+                "()"
+              ],
+              [
+                "root/",
+                "()"
+              ],
+              [
+                "reply/",
+                "()"
+              ],
+              [
+                "listening/",
+                "()"
+              ],
+              [
+                "posted-in/",
+                "()"
+              ],
+              [
+                "watching/",
+                "()"
+              ],
+              [
+                "word/",
+                "()"
+              ],
+              [
+                "room-word/",
+                "()"
+              ],
+              [
+                "saved/",
+                "()"
               ]
             ]
           }

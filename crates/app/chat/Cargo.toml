@@ -45,7 +45,7 @@ access = { path = "../../system/access" }
 awaits = { path = "../../system/awaits" }
 # the role the tests seat attribution at, so conversations reports there
 notifications-contract = { path = "../attribution/contract" }
-crosspond = { path = "../../system/crosspond", features = ["light"] }
+crosspond = { path = "../../system/crosspond" }
 # another network's log, for the packets a linked room's peer proves
 crosspond-rig = { path = "../../lib/crosspond-rig" }
 keyscheme = { workspace = true }

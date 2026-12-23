@@ -14,4 +14,4 @@ protocol = { path = "../../sdk/protocol" }
 protocol = { path = "../../sdk/protocol" }
 
 [dev-dependencies]
-founding = { path = "../../sdk/founding" }
+pack = { path = "../../sdk/pack" }

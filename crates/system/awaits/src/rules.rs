@@ -8,9 +8,9 @@ use programs_contract::renames::ReadRenames as _;
 use programs_contract::renames::Renames;
 use store::{Map, Set};
 
-const TICKETS: Map<Ticket, TicketRow> = Map::new("t/");
-const BY_FRAME: Set<(FrameId, Ticket)> = Set::new("f/");
-const OWED: Set<(ProgramId, Ticket)> = Set::new("o/");
+pub(crate) const TICKETS: Map<Ticket, TicketRow> = Map::new("t/");
+pub(crate) const BY_FRAME: Set<(FrameId, Ticket)> = Set::new("f/");
+pub(crate) const OWED: Set<(ProgramId, Ticket)> = Set::new("o/");
 
 fn open(ctx: &ExecCtx, row: &TicketRow) {
     TICKETS.put(ctx, &row.ticket, row);

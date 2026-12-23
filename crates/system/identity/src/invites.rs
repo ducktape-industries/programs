@@ -9,7 +9,7 @@ use crate::rules::{add_key, create};
 use crate::{Consent, INVITE_NAMESPACE, InviteUse, PageRequest, PageResponse};
 use identity_contract::tables::INVITES;
 
-const INVITES_OF: Set<(AccountNumber, Vec<u8>)> = Set::new("invites-of/");
+pub(crate) const INVITES_OF: Set<(AccountNumber, Vec<u8>)> = Set::new("invites-of/");
 const KEY_BYTES: usize = 32;
 
 pub(crate) fn invite(ctx: &ExecCtx, key: Vec<u8>) -> Result<(), Error> {

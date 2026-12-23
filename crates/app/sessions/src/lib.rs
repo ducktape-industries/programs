@@ -19,6 +19,10 @@ impl Program for Sessions {
     type Reply = Reply;
     const TABLES: &'static [::program::schema::Table] = rules::TABLES;
 
+    fn calls() -> Option<::program::schema::Calls> {
+        ::program::calls!()
+    }
+
     fn tools() -> ::program::tools::Tools {
         ::program::tools::Tools::of::<tools::Ops, tools::Queries>()
     }

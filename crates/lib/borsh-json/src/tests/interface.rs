@@ -20,6 +20,7 @@ impl Program for Counter {
     type Op = Op;
     type Query = u8;
     type Reply = Option<u64>;
+    const TABLES: &'static [program::schema::Table] = &[];
 
     fn tools() -> Tools {
         Tools {

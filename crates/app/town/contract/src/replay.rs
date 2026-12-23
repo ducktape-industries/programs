@@ -5,20 +5,20 @@
 //! never removes watermarks. Historical keys are retained for this draft.
 use crate::wire;
 use abi::session::{Call, Event, Write};
-use borsh::{BorshDeserialize, BorshSerialize};
+use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use identity_contract::AccountNumber;
 
 pub const PREFIX: &[u8] = b"sequence/v1/";
 
-#[derive(Clone, Debug, PartialEq, Eq, BorshDeserialize, BorshSerialize)]
+#[derive(Clone, Debug, PartialEq, Eq, BorshSchema, BorshDeserialize, BorshSerialize)]
 pub struct Watermark {
     pub account: AccountNumber,
     pub key: Vec<u8>,
     pub seq: u64,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, BorshDeserialize, BorshSerialize)]
-enum Row {
+#[derive(Clone, Debug, PartialEq, Eq, BorshSchema, BorshDeserialize, BorshSerialize)]
+pub enum Row {
     V1(Watermark),
 }
 

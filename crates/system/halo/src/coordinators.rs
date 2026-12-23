@@ -7,7 +7,7 @@ use store::Item;
 
 use crate::{Coordinator, Coordinators, MAX_PAGE};
 
-const COORDINATORS: Item<Coordinators> = Item::new("coordinators");
+pub(crate) const COORDINATORS: Item<Coordinators> = Item::new("coordinators");
 const KEY: usize = 32;
 
 pub(crate) fn found(ctx: &ExecCtx, founded: Coordinators) -> Result<(), Error> {

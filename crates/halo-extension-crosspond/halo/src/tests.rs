@@ -796,7 +796,7 @@ fn speaks_none_is_answered_only_for_a_role_whose_spoken_row_is_absent() {
 
 #[test]
 fn each_letter_format_grows_only_at_its_end_and_the_newest_is_the_wire() {
-    use founding::Change;
+    use pack::Change;
     use protocol::{baseline, from_baseline, versions};
     let current = baseline(&borsh::schema::BorshSchemaContainer::for_type::<
         crate::wire::Letter,
@@ -809,7 +809,7 @@ fn each_letter_format_grows_only_at_its_end_and_the_newest_is_the_wire() {
             from_baseline(pair[0]).unwrap(),
             from_baseline(pair[1]).unwrap(),
         );
-        let breaking: Vec<_> = founding::protocol(&old, &new)
+        let breaking: Vec<_> = pack::protocol(&old, &new)
             .into_iter()
             .filter(|difference| difference.change != Change::Appended)
             .collect();

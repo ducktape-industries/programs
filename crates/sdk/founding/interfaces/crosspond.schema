@@ -1,5 +1,5 @@
 {
-  "declaration": "Interface<Op, Query, Reply, Returns<Op>>",
+  "declaration": "Stateful<Op, Query, Reply, Returns<Op>, Tables<crosspond>>",
   "definitions": [
     [
       "()",
@@ -85,6 +85,17 @@
       }
     ],
     [
+      "(u64, Taken)",
+      {
+        "tuple": {
+          "elements": [
+            "u64",
+            "Taken"
+          ]
+        }
+      }
+    ],
+    [
       "(u64, Vec<Relay>)",
       {
         "tuple": {
@@ -92,6 +103,36 @@
             "u64",
             "Vec<Relay>"
           ]
+        }
+      }
+    ],
+    [
+      "(u64, u64)",
+      {
+        "tuple": {
+          "elements": [
+            "u64",
+            "u64"
+          ]
+        }
+      }
+    ],
+    [
+      "Accepted",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "root",
+                "[u8; 32]"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -682,6 +723,25 @@
       }
     ],
     [
+      "Heard",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "versions",
+                "Vec<[u8; 32]>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Hears",
       {
         "struct": {
@@ -824,37 +884,6 @@
       }
     ],
     [
-      "Interface<Op, Query, Reply, Returns<Op>>",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "op",
-                "Op"
-              ],
-              [
-                "query",
-                "Query"
-              ],
-              [
-                "reply",
-                "Reply"
-              ],
-              [
-                "returns",
-                "Returns<Op>"
-              ],
-              [
-                "reads_for",
-                "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Introduction",
       {
         "struct": {
@@ -972,6 +1001,65 @@
               [
                 "validators",
                 "Vec<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "LinkRow",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "network",
+                "[u8; 32]"
+              ],
+              [
+                "peer",
+                "Option<u64>"
+              ],
+              [
+                "name",
+                "String"
+              ],
+              [
+                "epoch_length",
+                "u64"
+              ],
+              [
+                "kind",
+                "CertificateKind"
+              ],
+              [
+                "trusted",
+                "Trusted"
+              ],
+              [
+                "header",
+                "Option<Accepted>"
+              ],
+              [
+                "next_in",
+                "u64"
+              ],
+              [
+                "next_out",
+                "u64"
+              ],
+              [
+                "refused",
+                "Option<String>"
+              ],
+              [
+                "closed",
+                "bool"
+              ],
+              [
+                "asked",
+                "Option<u64>"
               ]
             ]
           }
@@ -2494,6 +2582,49 @@
       }
     ],
     [
+      "Opened",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "network",
+                "[u8; 32]"
+              ],
+              [
+                "peer",
+                "Option<u64>"
+              ],
+              [
+                "validators",
+                "[u8; 32]"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Option<Accepted>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Accepted"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<BlobId>",
       {
         "enum": {
@@ -2978,6 +3109,29 @@
               [
                 "deadline",
                 "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Parked",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "key",
+                "(u64, u64)"
+              ],
+              [
+                "packet",
+                "[u8; 32]"
+              ],
+              [
+                "step",
+                "Step"
               ]
             ]
           }
@@ -4697,6 +4851,41 @@
       }
     ],
     [
+      "Stateful<Op, Query, Reply, Returns<Op>, Tables<crosspond>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "op",
+                "Op"
+              ],
+              [
+                "query",
+                "Query"
+              ],
+              [
+                "reply",
+                "Reply"
+              ],
+              [
+                "returns",
+                "Returns<Op>"
+              ],
+              [
+                "tables",
+                "Tables<crosspond>"
+              ],
+              [
+                "reads_for",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Status",
       {
         "enum": {
@@ -4770,6 +4959,117 @@
       }
     ],
     [
+      "Step",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Issuing",
+              "Step__Issuing"
+            ],
+            [
+              1,
+              "Running",
+              "Step__Running"
+            ],
+            [
+              2,
+              "IssuingFor",
+              "Step__IssuingFor"
+            ],
+            [
+              3,
+              "RunningFor",
+              "Step__RunningFor"
+            ],
+            [
+              4,
+              "RunningAt",
+              "Step__RunningAt"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Step__Issuing",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "port",
+                "String"
+              ],
+              [
+                "op",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Step__IssuingFor",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "port",
+                "String"
+              ],
+              [
+                "op",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Step__Running",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Step__RunningAt",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "port",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Step__RunningFor",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "port",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "String",
       {
         "sequence": {
@@ -4779,6 +5079,269 @@
             "start": 0
           },
           "length_width": 4
+        }
+      }
+    ],
+    [
+      "Tables<crosspond>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "home",
+                "[u8; 32]"
+              ],
+              [
+                "holder",
+                "Holder"
+              ],
+              [
+                "next-link",
+                "u64"
+              ],
+              [
+                "links/",
+                "LinkRow"
+              ],
+              [
+                "by-name/",
+                "()"
+              ],
+              [
+                "by-network/",
+                "()"
+              ],
+              [
+                "paired/",
+                "u64"
+              ],
+              [
+                "out/",
+                "Packet"
+              ],
+              [
+                "statuses/",
+                "Status"
+              ],
+              [
+                "receipts/",
+                "Option<Result<Vec<u8>, Refusal>>"
+              ],
+              [
+                "settled/",
+                "Settled"
+              ],
+              [
+                "low/",
+                "()"
+              ],
+              [
+                "pruned-below/",
+                "u64"
+              ],
+              [
+                "ports/",
+                "Vec<u64>"
+              ],
+              [
+                "relays/",
+                "Vec<Relay>"
+              ],
+              [
+                "replies/",
+                "Parked"
+              ],
+              [
+                "tells/",
+                "Vec<u8>"
+              ],
+              [
+                "opened/",
+                "Opened"
+              ],
+              [
+                "joined-roles/",
+                "Vec<String>"
+              ],
+              [
+                "door",
+                "Option<Door>"
+              ],
+              [
+                "halos",
+                "Vec<Relay>"
+              ],
+              [
+                "meeting",
+                "Coordinators"
+              ],
+              [
+                "meets/",
+                "Coordinators"
+              ],
+              [
+                "taken/",
+                "Taken"
+              ],
+              [
+                "reported/",
+                "(u64, Taken)"
+              ],
+              [
+                "letters/",
+                "Letters"
+              ],
+              [
+                "written/",
+                "Option<u64>"
+              ],
+              [
+                "genesis",
+                "Genesis"
+              ],
+              [
+                "offered/",
+                "Anchor"
+              ],
+              [
+                "introduction",
+                "Introduction"
+              ],
+              [
+                "reads",
+                "u8"
+              ],
+              [
+                "peer-reads/",
+                "u8"
+              ],
+              [
+                "cards/",
+                "Vec<(u64, HomeCard)>"
+              ],
+              [
+                "waiting/",
+                "HomeCard"
+              ],
+              [
+                "spoken/",
+                "Vec<[u8; 32]>"
+              ],
+              [
+                "said/",
+                "Vec<[u8; 32]>"
+              ],
+              [
+                "heard/",
+                "Heard"
+              ],
+              [
+                "hearing/",
+                "()"
+              ],
+              [
+                "unspoken/",
+                "()"
+              ],
+              [
+                "records/",
+                "String"
+              ],
+              [
+                "recording/",
+                "String"
+              ],
+              [
+                "unrecorded/",
+                "()"
+              ],
+              [
+                "offers/",
+                "(BlobId, u64)"
+              ],
+              [
+                "next-carriage",
+                "u64"
+              ],
+              [
+                "carriages/",
+                "Carriage"
+              ],
+              [
+                "unclaimed/",
+                "()"
+              ],
+              [
+                "claims/",
+                "()"
+              ],
+              [
+                "served/",
+                "()"
+              ],
+              [
+                "trust-period/",
+                "u64"
+              ],
+              [
+                "trusted-since/",
+                "u64"
+              ],
+              [
+                "settled-at/",
+                "u64"
+              ],
+              [
+                "later/",
+                "()"
+              ],
+              [
+                "named",
+                "Vec<Relay>"
+              ],
+              [
+                "stands",
+                "u64"
+              ],
+              [
+                "stands-from/",
+                "u64"
+              ],
+              [
+                "relayed/",
+                "u64"
+              ],
+              [
+                "stuck/",
+                "String"
+              ],
+              [
+                "formats-told/",
+                "[u8; 32]"
+              ],
+              [
+                "asked/",
+                "()"
+              ],
+              [
+                "asked-whole",
+                "()"
+              ],
+              [
+                "closed/",
+                "()"
+              ],
+              [
+                "untold/",
+                "()"
+              ],
+              [
+                "watch/",
+                "Vec<u8>"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -4834,6 +5397,25 @@
               [
                 "since",
                 "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Trusted",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "epoch",
+                "u64"
+              ],
+              [
+                "validators",
+                "Vec<Vec<u8>>"
               ]
             ]
           }

@@ -3,7 +3,7 @@
 
 use borsh::BorshSchema;
 use borsh::schema::BorshSchemaContainer;
-use founding::{Change, Difference};
+use pack::{Change, Difference};
 
 #[derive(BorshSchema)]
 struct Interface<O, Q, R> {
@@ -132,7 +132,7 @@ mod broken {
 }
 
 fn diff(old: &BorshSchemaContainer, new: &BorshSchemaContainer) -> Vec<String> {
-    let found = founding::differences(old, new).unwrap();
+    let found = pack::differences(old, new).unwrap();
     found.iter().map(Difference::to_string).collect()
 }
 
@@ -140,8 +140,6 @@ fn diff(old: &BorshSchemaContainer, new: &BorshSchemaContainer) -> Vec<String> {
 fn an_interface_read_against_itself_differs_nowhere() {
     let schema = of::<before::Op, before::Query, u8>();
     assert!(diff(&schema, &schema).is_empty());
-    let chat = founding::schema("chat").unwrap();
-    assert!(founding::differences(&chat, &chat).unwrap().is_empty());
 }
 
 #[test]
@@ -149,7 +147,7 @@ fn a_variant_added_at_the_end_reads_old_bytes_the_same() {
     let old = of::<before::Op, before::Query, u8>();
     let new = of::<appended::Op, before::Query, u8>();
     assert_eq!(diff(&old, &new), ["+ op: variant 2 React added at the end"]);
-    let found = founding::differences(&new, &old).unwrap();
+    let found = pack::differences(&new, &old).unwrap();
     assert_eq!(found[0].change, Change::Breaking);
     assert_eq!(
         found[0].to_string(),
@@ -165,7 +163,7 @@ fn a_variant_deleted_with_its_tag_kept_is_retired_and_the_next_append_counts_on_
         diff(&old, &gapped),
         ["- op: variant 1 Delete retired, its tag kept"]
     );
-    let found = founding::differences(&old, &gapped).unwrap();
+    let found = pack::differences(&old, &gapped).unwrap();
     assert_eq!(found[0].change, Change::Retired);
     let grown = of::<retired_then_appended::Op, before::Query, u8>();
     assert_eq!(
@@ -185,7 +183,7 @@ fn a_retired_tag_taken_again_or_the_last_variant_dropped_breaks_old_bytes() {
         ]
     );
     let shrunk = of::<first_only::Op, before::Query, u8>();
-    let found = founding::differences(&gapped, &shrunk).unwrap();
+    let found = pack::differences(&gapped, &shrunk).unwrap();
     assert_eq!(found[0].change, Change::Breaking);
     assert_eq!(
         found[0].to_string(),
@@ -210,16 +208,10 @@ fn a_renamed_retyped_or_regrown_part_breaks_old_bytes() {
 }
 
 #[test]
-fn two_programs_differ_and_a_bare_type_is_no_interface() {
-    let harness = founding::schema("harness").unwrap();
-    let chat = founding::schema("chat").unwrap();
-    let found = founding::differences(&chat, &harness).unwrap();
-    assert!(
-        found.iter().any(|found| found.change == Change::Breaking),
-        "two programs' interfaces differ"
-    );
+fn a_bare_type_is_no_interface() {
+    let named = of::<before::Op, before::Query, u8>();
     let unnamed = BorshSchemaContainer::for_type::<u64>();
-    assert!(founding::differences(&unnamed, &chat).is_err());
+    assert!(pack::differences(&unnamed, &named).is_err());
 }
 
 #[test]
@@ -245,7 +237,7 @@ fn a_reader_of_replies_meets_a_type_shared_with_ops_where_its_replies_hold_it() 
     let old = of::<before::Op, before::Query, before::Op>();
     let new = of::<appended::Op, before::Query, appended::Op>();
     assert_eq!(diff(&old, &new), ["+ op: variant 2 React added at the end"]);
-    let found = founding::decoded(&old, &new).unwrap();
+    let found = pack::decoded(&old, &new).unwrap();
     let found: Vec<String> = found.iter().map(Difference::to_string).collect();
     assert_eq!(found, ["+ reply: variant 2 React added at the end"]);
 }
@@ -254,7 +246,7 @@ fn a_reader_of_replies_meets_a_type_shared_with_ops_where_its_replies_hold_it() 
 fn a_reader_of_replies_meets_nothing_of_ops_or_queries_alone() {
     let old = of::<before::Op, before::Query, u8>();
     let new = of::<appended::Op, before::Query, u8>();
-    assert!(founding::decoded(&old, &new).unwrap().is_empty());
+    assert!(pack::decoded(&old, &new).unwrap().is_empty());
 }
 
 #[derive(BorshSchema)]
@@ -414,7 +406,7 @@ mod asks_in_batches {
 }
 
 fn sent(view: &BorshSchemaContainer, live: &BorshSchemaContainer) -> Vec<String> {
-    let found = founding::sent(view, live).unwrap();
+    let found = pack::sent(view, live).unwrap();
     found.iter().map(Difference::to_string).collect()
 }
 
@@ -432,7 +424,7 @@ fn a_sender_breaks_on_a_variant_the_receiver_lacks_however_deep_it_sits() {
 fn a_receiver_ahead_of_its_sender_reads_all_it_sends() {
     let sender = of::<asks::Op, before::Query, u8>();
     let receiver = of::<asks_in_batches::Op, before::Query, u8>();
-    let found = founding::sent(&sender, &receiver).unwrap();
+    let found = pack::sent(&sender, &receiver).unwrap();
     assert!(found.iter().all(|found| found.change != Change::Breaking));
     assert_eq!(
         sent(&sender, &receiver),
@@ -457,5 +449,5 @@ fn a_receiver_that_retired_a_variant_breaks_a_sender_that_still_has_it() {
 fn a_sender_meets_nothing_of_replies() {
     let sender = of::<before::Op, before::Query, u16>();
     let receiver = of::<before::Op, before::Query, u8>();
-    assert!(founding::sent(&sender, &receiver).unwrap().is_empty());
+    assert!(pack::sent(&sender, &receiver).unwrap().is_empty());
 }

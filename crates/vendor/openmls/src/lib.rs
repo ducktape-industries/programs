@@ -149,6 +149,8 @@
 pub mod clock;
 
 // === Testing ===
+#[cfg(test)]
+extern crate self as openmls;
 
 /// Single place, re-exporting all structs and functions needed for integration tests
 #[cfg(any(feature = "test-utils", test))]

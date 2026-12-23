@@ -19,6 +19,11 @@ impl Program for Wake {
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
+    const TABLES: &'static [::program::schema::Table] = crate::kept::TABLES;
+
+    fn calls() -> Option<::program::schema::Calls> {
+        ::program::calls!()
+    }
 
     const REQUIRES: Requires = Requires {
         programs: &[

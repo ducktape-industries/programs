@@ -20,9 +20,9 @@ use crate::{
 };
 use programs_contract::tables::ROLES;
 
-const PROGRAMS: Map<ProgramId, Entry> = Map::new("p/");
-const VIEWS: Map<ProgramId, View> = Map::new("v/");
-const HOOKS: Set<ProgramId> = Set::new("h/");
+pub(crate) const PROGRAMS: Map<ProgramId, Entry> = Map::new("p/");
+pub(crate) const VIEWS: Map<ProgramId, View> = Map::new("v/");
+pub(crate) const HOOKS: Set<ProgramId> = Set::new("h/");
 // Who holds each name that has a record: written by a name's first change (`schedule`), by
 // genesis, and by `own`; a removal leaves it.
 pub(crate) const OWNERS: Map<ProgramId, Holder> = Map::new("o/");
@@ -31,7 +31,7 @@ pub(crate) const OWNERS: Map<ProgramId, Holder> = Map::new("o/");
 pub(crate) const NAMESPACES: Map<String, Holder> = Map::new("ns/");
 type At = (u64, ProgramId);
 pub(crate) const SCHEDULE: Map<At, Change> = Map::new("s/");
-const FOLDED: Item<u64> = Item::new("folded");
+pub(crate) const FOLDED: Item<u64> = Item::new("folded");
 pub(crate) const BY: Map<At, AccountNumber> = Map::new("b/");
 pub(crate) const RENAMED: Map<At, ProgramId> = Map::new("n/");
 pub(crate) const ASKED: Map<At, Asked> = Map::new("a/");

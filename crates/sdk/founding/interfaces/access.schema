@@ -1,5 +1,5 @@
 {
-  "declaration": "Interface<Op, Query, Reply, Returns<Op>>",
+  "declaration": "Stateful<Op, Query, Reply, Returns<Op>, Tables<access>>",
   "definitions": [
     [
       "()",
@@ -55,37 +55,6 @@
       }
     ],
     [
-      "Interface<Op, Query, Reply, Returns<Op>>",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "op",
-                "Op"
-              ],
-              [
-                "query",
-                "Query"
-              ],
-              [
-                "reply",
-                "Reply"
-              ],
-              [
-                "returns",
-                "Returns<Op>"
-              ],
-              [
-                "reads_for",
-                "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Listed",
       {
         "struct": {
@@ -101,6 +70,46 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "MentionsWalk",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "After",
+              "MentionsWalk__After"
+            ],
+            [
+              1,
+              "Done",
+              "MentionsWalk__Done"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "MentionsWalk__After",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<u8>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "MentionsWalk__Done",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -963,6 +972,41 @@
       }
     ],
     [
+      "Stateful<Op, Query, Reply, Returns<Op>, Tables<access>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "op",
+                "Op"
+              ],
+              [
+                "query",
+                "Query"
+              ],
+              [
+                "reply",
+                "Reply"
+              ],
+              [
+                "returns",
+                "Returns<Op>"
+              ],
+              [
+                "tables",
+                "Tables<access>"
+              ],
+              [
+                "reads_for",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "String",
       {
         "sequence": {
@@ -972,6 +1016,33 @@
             "start": 0
           },
           "length_width": 4
+        }
+      }
+    ],
+    [
+      "Tables<access>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "r/",
+                "u64"
+              ],
+              [
+                "l/",
+                "Ownership"
+              ],
+              [
+                "n/",
+                "()"
+              ],
+              [
+                "named-walk",
+                "MentionsWalk"
+              ]
+            ]
+          }
         }
       }
     ],

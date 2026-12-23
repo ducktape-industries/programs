@@ -75,6 +75,10 @@ impl Program for Release {
     const CROSSPOND: Option<::program::crosspond::Entry> =
         Some(protocol::entry!(Release: release_protocol::Release));
 
+    fn calls() -> Option<::program::schema::Calls> {
+        ::program::calls!()
+    }
+
     fn tools() -> Tools {
         Tools::of::<Op, Query>()
     }

@@ -912,7 +912,7 @@ fn a_workspace_step_asks_the_nodes_placement_as_the_agent_and_binds_its_answer()
     };
     assert_eq!(
         call,
-        workspace::Call {
+        workspace::ToolCall {
             tool: read,
             every: None
         }

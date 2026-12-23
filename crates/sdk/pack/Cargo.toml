@@ -1,0 +1,24 @@
+[package]
+name = "pack"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+# Packs what program crates wrote and what a founding names. It links no program crate: whoever builds
+# a program, in this repository or another, packs it with what this builds.
+[dependencies]
+abi = { workspace = true }
+blob = { workspace = true }
+borsh = { workspace = true }
+borsh-json = { path = "../../lib/borsh-json" }
+describe = { path = "../describe" }
+# the row a founding seeds halo with for each program's node code
+halo-contract = { path = "../../system/halo/contract" }
+program = { path = "../program" }
+protocol = { path = "../protocol" }
+toml = "0.9"
+wasm-encoder = "0.251"
+wasmparser = "0.251"
+
+[dev-dependencies]
+tempfile = { workspace = true }

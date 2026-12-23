@@ -1,7 +1,7 @@
 //! Pilots can hold multiple relays. The sockets stay put when a pickup
 //! rotates their powers. Only uncontested occupation transfers a socket.
 use crate::game::{Game, HEIGHT, HULL, Point, TILE, WIDTH};
-use borsh::{BorshDeserialize, BorshSerialize};
+use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
 pub const PAD: i32 = HEIGHT / 20;
 pub const WALL_X: i32 = HULL / 2;
@@ -39,14 +39,14 @@ const SITES: [Point; 3] = [
     },
 ];
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSchema, BorshSerialize, BorshDeserialize)]
 pub enum Power {
     Rail,
     Twin,
     Warp,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSchema, BorshSerialize, BorshDeserialize)]
 pub struct Relays {
     pub rail: Option<u64>,
     pub twin: Option<u64>,

@@ -5,7 +5,8 @@
 # has no code to state it, so `needs` here names what it reads. founding.toml's
 # programs are the default pick, and their roles and params are founding.toml's. A founding founds
 # them, and a later add sets them, in this order: each after what its init calls. An id with no
-# owner (no `/`) is offered only if founding.toml founds it: programs refuses a new one later.
+# owner (no `/`) is offered only if founding.toml founds it: programs refuses a new one later. A
+# program built here and not offered is under [[left_out]], below, with why.
 
 [[programs]]
 id = "programs"
@@ -45,7 +46,7 @@ summary = "ops run at a later block"
 [[programs]]
 id = "access"
 title = "Access"
-summary = "who may write each key"
+summary = "read and write lists, in force once the validators' vote gives it the access role"
 
 [[programs]]
 id = "ownership"
@@ -238,3 +239,19 @@ summary = "the network's own logo and introduction, read the same way on every n
 id = "ducktape-industries/sketch"
 title = "Sketch"
 summary = "a board of strokes and connected shapes for people and agents to edit together"
+
+# Each program built here that a founder is not offered, and why. The build refuses one that is
+# neither offered nor here. A network that runs without one adds it like any program: its code put
+# and scheduled through the programs role (docs/ducktape-for-self-improvement.md, section 9).
+
+[[left_out]]
+id = "ducktape-industries/huddle"
+why = "calls are not finished enough to offer yet; once they are, they are an entry above"
+
+[[left_out]]
+id = "ducktape-industries/actions"
+why = "a check runs only on a runner, and the one built here (actions-pods) needs params only a running network can write; both are added once a node offers compute"
+
+[[left_out]]
+id = "ducktape-industries/actions-pods"
+why = "its params map a workflow's labels to the network's own compute slots, so it is added, after actions, once a node offers compute"

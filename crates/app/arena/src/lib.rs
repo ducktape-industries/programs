@@ -4,8 +4,11 @@ use ::program::requires::Requires;
 use abi::session::{Call, Event, INPUT_TRACKS, STATE_TRACK, Session};
 pub use arena_contract::*;
 use game::{Control, Round};
+use program::schema::{Table, table_at};
 use program::{Error, ExecCtx, Principal, Program, QueryCtx, code, live};
 use sessions_contract as sessions;
+
+const INPUTS: &[u8] = b"input/1/";
 
 pub struct Arena;
 
@@ -14,6 +17,16 @@ impl Program for Arena {
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
+    const TABLES: &'static [Table] = &[
+        table_at::<game::Game>(COURT),
+        table_at::<game::Rush>(RUSH),
+        table_at::<relays::Relays>(RELAYS),
+        table_at::<u64>(INPUTS),
+    ];
+
+    fn calls() -> Option<::program::schema::Calls> {
+        ::program::calls!()
+    }
 
     const REQUIRES: Requires = Requires {
         programs: &["ducktape-industries/sessions"],
@@ -73,7 +86,7 @@ impl Program for Arena {
             Event::Joined => round.game.join(id),
             Event::Left => round.leave(id),
             Event::Sent(sent) => {
-                let mut key = b"input/1/".to_vec();
+                let mut key = INPUTS.to_vec();
                 key.extend(abi::encode(&(id, sent.key)));
                 let previous = ctx.record::<u64>(&key)?;
                 if previous.is_none_or(|seq| sent.seq > seq) {

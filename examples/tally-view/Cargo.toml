@@ -5,6 +5,10 @@ version.workspace = true
 license.workspace = true
 publish = false
 
+[package.metadata.ducktape]
+ships = true
+rides = "tally"
+
 [lib]
 crate-type = ["cdylib"]
 

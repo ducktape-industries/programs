@@ -5840,6 +5840,38 @@
               [
                 "arriving-relayed/",
                 "u64"
+              ],
+              [
+                "reaction/",
+                "()"
+              ],
+              [
+                "root/",
+                "()"
+              ],
+              [
+                "listening/",
+                "()"
+              ],
+              [
+                "watching/",
+                "()"
+              ],
+              [
+                "room-word/",
+                "()"
+              ],
+              [
+                "word/",
+                "()"
+              ],
+              [
+                "sealed-reader/",
+                "()"
+              ],
+              [
+                "saved/",
+                "()"
               ]
             ]
           }

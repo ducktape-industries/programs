@@ -7,6 +7,7 @@ mod tests;
 
 use ::program::kernel::error_from;
 use ::program::requires::{Halo, Requires};
+use ::program::schema::{Table, joined};
 use ::program::tools::Tools;
 use ::program::{
     Awaiting, BlobId, Ctx, Error, ExecCtx, Program, ProgramId, QueryCtx, invalid, not_found,
@@ -43,6 +44,18 @@ pub struct OwnersAtOnce {
 
 pub struct Compute;
 
+const OWN: &[Table] = &[
+    OFFERS.table(),
+    STOPPING.table(),
+    migrate::OFFERED.table(),
+    migrate::UNREPORTED.table(),
+    AT_ONCE_SAID.table(),
+    WAITING.table(),
+    ROOMS.table(),
+    ROOM_OF.table(),
+    AHEAD.table(),
+];
+
 impl Program for Compute {
     const NAME: &'static str = PROGRAM;
     type Op = Op;
@@ -58,17 +71,12 @@ impl Program for Compute {
         }),
     };
 
-    const TABLES: &'static [::program::schema::Table] = &[
-        OFFERS.table(),
-        STOPPING.table(),
-        migrate::OFFERED.table(),
-        migrate::UNREPORTED.table(),
-        AT_ONCE_SAID.table(),
-        WAITING.table(),
-        ROOMS.table(),
-        ROOM_OF.table(),
-        AHEAD.table(),
-    ];
+    const TABLES: &'static [Table] =
+        &joined::<{ OWN.len() + halo_queue::TABLES.len() }>(&[OWN, halo_queue::TABLES]);
+
+    fn calls() -> Option<::program::schema::Calls> {
+        ::program::calls!()
+    }
 
     fn tools() -> Tools {
         Tools::of::<Op, Query>()

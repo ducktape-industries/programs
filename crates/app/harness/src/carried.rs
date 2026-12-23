@@ -18,7 +18,7 @@ use crate::tools::interface::{answered, encoded, read_as};
 
 pub(crate) fn routed(
     want: workspace::Want,
-    call: workspace::Call,
+    call: workspace::ToolCall,
     delivery: workspace::Delivery,
     thread: u64,
     at: &str,

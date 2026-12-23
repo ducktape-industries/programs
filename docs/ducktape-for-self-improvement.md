@@ -15,10 +15,12 @@ The loop:
 1. **Read** what your network runs: its programs, their ops and queries, the commit each was built from (§3).
 2. **Change** a program or a view, or write a tool with no code at all (§4–§7).
 3. **Test** it natively, with the same contexts the node gives it (§5, §6).
-4. **Build** the wasm and pack it, which names its code id (§8).
+4. **Build** the wasm and pack it, which names its code id, and build its next version so that it installs over the first (§8).
 5. **Ship** it: put the blob, compare interfaces, schedule the swap, check it landed, keep the way back (§9).
 
-§10 takes a release another network already built.
+§10 takes a release another network already built, and lets others take yours.
+
+The commands of §4, §5 and §8 run as they stand, one after the other, in an empty folder. `tools/guide-check.py` runs exactly those on every change to this repository, so a command that stops working stops the change.
 
 ## Read this first
 
@@ -31,7 +33,8 @@ The loop:
 | What the SDK and the views already provide | [sdk.md](sdk.md) |
 | A tool with no code: a TOML file | [tool-files.md](tool-files.md) |
 | A query drawn in a chat room with no code | [widgets.md](widgets.md) |
-| Founding a network, signing ops from a shell, reading a network from outside | core's `docs/found-a-network.md` |
+| Installing `ducktape` and founding a network on your own computer, signing a first op | core's `docs/start-a-network.md` |
+| Hosting one others reach, and reading a network from outside | core's `docs/found-a-network.md` |
 | The rules a change to this repository follows | [AGENTS.md](../AGENTS.md) |
 
 When the docs and the code disagree, the code wins. The program SDK is `crates/sdk/program/src/` (`program.rs` holds the `Program` trait, `ctx.rs` the contexts), the tables are `crates/sdk/store/src/table.rs`, the view SDK is `crates/sdk/view/src/`, and the methods a view may ask are `crates/sdk/view-wire/src/methods.rs`.
@@ -43,6 +46,8 @@ The example pair this page uses is in this repository, built and tested with it:
 The program. It runs on every node, and its state is consensus:
 
 ```rust
+pub const PROGRAM: &str = "ducktape-industries/tally";
+
 const TOTAL: Item<u64> = Item::new("total");
 const ADDED: Map<AccountNumber, u64> = Map::new("added/");
 
@@ -58,10 +63,15 @@ pub enum Query {
 }
 
 impl Program for Tally {
-    const NAME: &'static str = "tally";
+    const NAME: &'static str = PROGRAM;
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
+    const TABLES: &'static [Table] = &[TOTAL.table(), ADDED.table()];
+
+    fn calls() -> Option<Calls> {
+        program::calls!()
+    }
 
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
         let account = ctx.sender_account()?;
@@ -161,105 +171,87 @@ Each one is an assumption from somewhere else, why it's wrong here, and what it 
 
 ```json
 network_schema {}
-network_schema {"program": "tally"}
-network_schema {"program": "tally", "op": "Add"}
+network_schema {"program": "yourteam/tally"}
+network_schema {"program": "yourteam/tally", "op": "Add"}
 network_query  {"program": "programs", "query": {"sources": null}}
-network_query  {"program": "programs", "query": {"program": "tally"}}
+network_query  {"program": "programs", "query": {"program": "yourteam/tally"}}
 ```
 
-What they answer for the example program, deployed under the id `probe-tally` (ids abridged):
+What they answer for the example program, deployed under the id `yourteam/tally` (ids abridged):
 
 ```json
 {"about": "One count anyone adds to, kept per account and in total.",
  "ops": {"add": "Add to the count as your own account. Any account may. Returns the new total."},
- "program": "probe-tally",
+ "program": "yourteam/tally",
  "queries": {"added": "What one account has added in all.", "total": "The total of every Add."}}
 
-{"program": {"entry": {"code": {"sha256": "a017908453ac…"}, "params": "", "program": "probe-tally"}, "height": 276734}}
+{"program": {"entry": {"code": {"sha256": "a017908453ac…"}, "params": "", "program": "yourteam/tally"}, "height": 276734}}
 
-{"code": {"sha256": "a017908453ac…"}, "program": "probe-tally",
- "source": {"commit": {"commit": "1ef9fbb4…", "repo": "programs"}}}
+{"code": {"sha256": "a017908453ac…"}, "program": "yourteam/tally",
+ "source": {"commit": {"commit": "1ef9fbb4…", "repo": "mine"}}}
 ```
 
 - `network_schema` with no program lists every program that runs, with what each is for. With a program, it gives each op and query and what it does. With an op or query, it gives the shape, an example, and the shape of what it returns. Those come from the `ducktape.schema` and `ducktape.tools` sections of the code that runs ([the programs guide](../crates/system/programs/README.md) §2, "Describe").
 - programs `Sources` names, for each program, its code id and the commit it was built from. Build your change on that commit, or later, and `schema-diff` against the running code (§9).
-- Off harness, `ducktape query <program> '<json>'` and `ducktape op <program> '<json>' --land` take the same JSON (core's `docs/found-a-network.md` §9). §15 there reads a network with no key at all.
+- Off harness, `ducktape schema <program>` tells the same from a shell, and `ducktape query <program> '<json>'` and `ducktape op <program> '<json>' --land` take the same JSON (core's `docs/start-a-network.md`, "Send the first op").
 
 ## 4. Your first program
 
-A program is a crate, with its contract beside it, in a repository of your own: its own Cargo workspace, which takes the SDK from this repository by git at the commit your network runs (§3, `Sources`). The workspace root, as [`examples/Cargo.toml`](../examples/Cargo.toml) has it (the example takes the SDK by path, since it lives here):
+A program is a crate in a repository of your own, on the SDK at one commit of this repository. `tools/scaffold.py` writes that repository: the program, its contract, its two wasm crates and its view, each a copy of [`examples/`](../examples) under the name you give.
 
-```toml
-[workspace]
-resolver = "2"
-members = ["tally", "tally/contract", "tally/program", "tally/describe", "tally-view"]
+The machine needs `git`, `python3` (3.11 or newer), [rustup](https://rustup.rs), and `git-remote-duck` on `PATH`, which is the `ducktape` binary under another name (core's `docs/start-a-network.md`, "Download the release"). §8 also needs Binaryen's `wasm-opt` 132 and `wasm-tools`. rustup installs the compiler `rust-toolchain.toml` pins, with its wasm32 target, the first time cargo runs.
 
-[workspace.package]
-edition = "2024"
-version = "0.1.0"
-
-[workspace.dependencies]
-program = { git = "duck://duckpond-725bcad1/forge/programs", rev = "<commit>" }
-store = { git = "duck://duckpond-725bcad1/forge/programs", rev = "<commit>" }
-describe = { git = "duck://duckpond-725bcad1/forge/programs", rev = "<commit>" }
-view = { git = "duck://duckpond-725bcad1/forge/programs", rev = "<commit>" }
-borsh-json = { git = "duck://duckpond-725bcad1/forge/programs", rev = "<commit>" }
-tally = { path = "tally" }
-tally-contract = { path = "tally/contract" }
-borsh = { version = "1", default-features = false, features = ["derive", "std", "unstable__schema"] }
-serde = { version = "1", features = ["derive"] }
-
-[patch."duck://duckpond-725bcad1/forge/core"]
-store = { git = "duck://duckpond-725bcad1/forge/programs", rev = "<commit>" }
-
-[profile.release]
-opt-level = "z"
-lto = "fat"
-codegen-units = 1
-panic = "abort"
-strip = true
+```sh run
+git config --global duck.duckpond-725bcad1.node https://duckpond.ducktape.industries
+git clone duck://duckpond-725bcad1/forge/programs
+programs/tools/scaffold.py workspace yourteam/tally mine
+cd mine
+git init --quiet
+git add --all
+git commit --quiet --message "tally and its view, as scaffolded"
 ```
 
-The `[patch]` table and `[profile.release]` are copied from this repository's root `Cargo.toml` at the same commit. Cargo reads `[patch]` only from the manifest it builds, so a workspace outside repeats it. The release profile is what makes the bytes a founding's bytes. Copy `rust-toolchain.toml` too: the wasm differs between compilers. And copy `.cargo/config.toml`: its `[net] git-fetch-with-cli = true` has cargo fetch the duck:// dependencies with the git CLI, which runs git-remote-duck; cargo's built-in fetcher doesn't.
+The SDK's repositories are kept on a network, `duckpond-725bcad1`, and the first line tells git which node answers for it. Reading them takes no key and no account, whatever network yours is. The first clone here, and cargo's first fetch of core, take each repository's whole history once, some 340 MB and 800 MB.
 
-The manifests name their git sources at `duck://duckpond-725bcad1/forge/`, whose repositories any network's node reads without an account, so cargo fetches them from duckpond's forge as they are, on a network of your own too.
+`yourteam/tally` is the program's **id**: `<owner>/<name>`, the name it runs under on every network, and `tally` is its crate's name. Put your own words in both places. The owner needs no claim: under an owner nobody holds, an id belongs to the first account that schedules it (§9). An id with no owner is refused.
 
-The program's crate, [`examples/tally/Cargo.toml`](../examples/tally/Cargo.toml):
+What it wrote in `mine`, in reading order:
 
-```toml
-[package]
-name = "tally"
-edition.workspace = true
-version.workspace = true
-publish = false
+| | |
+|---|---|
+| `tally/contract/src/lib.rs` | `tally-contract`: all that whatever speaks to the program links. The id, `Op`, `Query`, `Reply` and `Contract`, which implements `program::Interface` with them |
+| `tally/src/lib.rs` | the program: which tables it keeps, what it calls, what each op checks and writes, what each query answers |
+| `tally/src/tests.rs` | its tests (§5) |
+| `tally/README.md` | its guide, which its code carries: what `network_schema` with `guide` answers |
+| `tally/program`, `tally/describe` | its two wasm crates, one line each: `program::export!(tally::Tally);`, the code a node runs, and `describe::export!(tally::Op);`, which turns an op's bytes into what a person reads |
+| `tally/examples/interface.rs` | one line, `borsh_json::interface!(tally::Tally);`, which writes every other part the code carries (§8) |
+| `tally-view` | its view (§6) |
 
-[dependencies]
-describe = { workspace = true }
-program = { workspace = true }
-store = { workspace = true }
-tally-contract = { workspace = true }
+The workspace's own files are what make its bytes the SDK's bytes. If you bring your own workspace, copy them from a scaffolded one:
 
-[dev-dependencies]
-borsh-json = { workspace = true }
-```
+- `Cargo.toml` takes every SDK crate from `duck://duckpond-725bcad1/forge/programs` at one `rev`, the commit of the checkout the scaffold ran from. To build against an older SDK, check that commit out in `programs` first. Its `[patch]` table points core's `store` at the same commit, and `[profile.release]` is this repository's. Cargo reads both only from the workspace it builds.
+- `.cargo/config.toml` has cargo fetch `duck://` dependencies with the git command, which runs git-remote-duck. Cargo's own fetcher doesn't.
+- `rust-toolchain.toml` pins the compiler, since the wasm differs between compilers.
 
-What others speak to it by is a crate of its own, [`tally/contract`](../examples/tally/contract/src/lib.rs) (`tally-contract`): the program's name, `Op`, `Query`, `Reply` and `Contract`, which implements `program::Interface` with them. A view and other programs link that crate alone. Also beside the program are its two wasm crates, each one line: [`tally/program`](../examples/tally/program/src/lib.rs) (`tally-program`) holds the two wasm exports (`program::export!(tally::Tally);`), and [`tally/describe`](../examples/tally/describe/src/lib.rs) (`tally-describe`) is the `ducktape.describe` module (`describe::export!(tally::Op, tally::describe);`): an op's bytes in, what a person reads out. A program whose ops can take something away adds a third, `warning/`, that says what ([the programs guide](../crates/system/programs/README.md) §7). `tools/pack.sh` builds both in one cargo invocation. The rest of the program is [`examples/tally/src/lib.rs`](../examples/tally/src/lib.rs). What each part of it is:
+What each part of the program is:
 
 - **The interface.** `Op`, `Query` and `Reply` are borsh enums that derive `BorshSchema`. `#[derive(program::Ask)]` with `#[ask(Reply::Total(u64))]` on a query names its reply, so a view asks `tally_contract::ask::Total` and gets a `u64`. A view lets the question stand and hears each answer that moved; the program declares nothing for it. ([the programs guide](../crates/system/programs/README.md) §2)
-- **What it tells an agent.** `#[derive(program::Described)]`: `#[tool_about]` on each enum, and `#[tool_op]` or `#[tool_query]` on each variant, with a description, a `returns` type and an example. `network_schema` reads these back. A program that leaves them out reads as undescribed. ([the programs guide](../crates/system/programs/README.md) §2)
-- **State.** `Item` and `Map` from `store`, each one prefix in the program's own key space. ([the programs guide](../crates/system/programs/README.md) §3)
+- **What it tells an agent.** `#[derive(program::Described)]`: `#[tool_about]` on each enum, and `#[tool_op]` or `#[tool_query]` on each variant, with a description, a `returns` type and an example. `network_schema` reads these back. ([the programs guide](../crates/system/programs/README.md) §2)
+- **State.** `Item` and `Map` from `store`, each one prefix in the program's own key space, and every one of them named in `TABLES` with its row type. That list is how an update that would misread old rows is caught before it lands, so a test fails on a key no table names, and a program that names none says `&[]`. ([the programs guide](../crates/system/programs/README.md) §3)
+- **What it calls.** `program::calls!()` reads the crate's `Cargo.toml`: each `<name>-contract` crate it links is a program it speaks to, with the interface it was built against. A network that takes your update checks those against what it runs. To call another program, link its contract, and never its code. If your own contract crate links one, your program links it too, and the build tells you which.
+- **What it cannot run without.** `Program::REQUIRES` names the programs yours needs on a network before its first block, and what its node code is granted there if it has any. A founding, and Apps when a person adds your program, read it from your code. tally needs nothing, so it says nothing. ([the programs guide](../crates/system/programs/README.md) §2)
 - **Rules.** Check, then write. A refusal is an `Error` whose code tells the caller what to do (`invalid`, `not_found`, `unauthorized`, …). ([the programs guide](../crates/system/programs/README.md) §4)
 - **Who.** `ctx.sender_account()` is the account the frame acts as, and refuses a key that holds none. ([the programs guide](../crates/system/programs/README.md) §5)
 - **Others.** `ctx.query` reads another program, `ctx.emit` writes to one in the same frame, and an `Awaiting` program's `ctx.call(..).await` waits for an answer, across blocks if it must. ([the programs guide](../crates/system/programs/README.md) §6)
-- **Describe.** `describe(&Op)` and `describe::export!`: the title and fields an explorer shows for an op. `warning(&Op)`, where an op can take something away: the sentence the app asks the person with before their key signs it. ([the programs guide](../crates/system/programs/README.md) §7)
+- **Describe.** `describe::export!(tally::Op)` shows an op by its own shape, which a new op needs nothing for. To word a title yourself, write a `describe(&Op) -> Description` and name it as the second argument. An op that can take something away also gets a sentence the app asks the person with before their key signs it, in a third wasm crate, `warning/`. ([the programs guide](../crates/system/programs/README.md) §7)
 
 ## 5. Test it natively
 
-```sh
+```sh run
 cargo test --locked --workspace
 ```
 
-from [`examples/tally/src/tests.rs`](../examples/tally/src/tests.rs):
+From [`examples/tally/src/tests.rs`](../examples/tally/src/tests.rs):
 
 ```rust
 fn chain() -> MockChain {
@@ -296,6 +288,10 @@ edition.workspace = true
 version.workspace = true
 publish = false
 
+[package.metadata.ducktape]
+ships = true
+rides = "tally"
+
 [lib]
 crate-type = ["cdylib"]
 
@@ -316,10 +312,7 @@ fn add_one_sends_add_and_the_total_that_moved_is_drawn() {
         .handle::<Submit<Tally>>(|_| Ok(view::testing::applied(Vec::new())));
     cx.simulate_click("add");
     cx.run_until_parked();
-    assert_eq!(
-        cx.host().requests::<Submit<Tally>>(),
-        [Op::Add { by: 1 }]
-    );
+    assert_eq!(cx.host().requests::<Submit<Tally>>(), [Op::Add { by: 1 }]);
     cx.host()
         .handle::<Query<Tally>>(|_| Ok(tally_contract::Reply::Total(5)));
     cx.host().stand::<Tally>().moved();
@@ -353,7 +346,7 @@ description = "Add to tally as yourself and say the new total."
 by = { type = "integer", description = "how much to add" }
 
 [[step]]
-op = "tally"
+op = "yourteam/tally"
 body = { add = { by = "$by" } }
 as = "total"
 
@@ -367,57 +360,168 @@ A widget is the same idea for a room: a TOML file a channel's meta names, drawn 
 
 ## 8. Build and pack
 
-```sh
-git clone duck://duckpond-725bcad1/forge/programs && git -C programs checkout <commit>
-REPO=<your forge repository> sh programs/tools/pack.sh --view tally-view tally tally.wasm
+```sh run
+REPO=mine ../programs/tools/pack.sh --view tally-view tally ../tally-1.wasm
 ```
 
-The clone, and cargo's fetch of the workspace's forge dependencies, need git-remote-duck on `PATH` (core `README.md`); the fetch also needs the workspace's `.cargo/config.toml` (§4).
-
 ```
-source: <your forge repository> <the checkout's HEAD>
 tally-view  <bytes>
-code id: <64 hex digits> /…/tally.wasm
+source: mine <the checkout's HEAD>
+code id: <64 hex digits> /…/tally-1.wasm
 ```
 
-Run it from your program's own checkout, with the programs checkout at the commit your SDK pin names. In order, `tools/pack.sh`:
+Run it from your program's own checkout, with the `programs` checkout at the commit your SDK pin names. `REPO` is what `Sources` will say the code was built from: the forge repository you push `mine` to, and leave it out while there is none. In order, `tools/pack.sh`:
 
-1. builds the program's two wasm crates, `<name>-program` and `<name>-describe` (its folder's `program/` and `describe/`, as [`examples/tally`](../examples/tally) holds them) and `<name>-warning` where its folder holds a `warning/`, in one cargo invocation, and checks the describe and warning modules' ABI;
-2. writes the interface: `cargo run --example interface`, whose whole `main` is `borsh_json::tools::interface_main::<tally::Tally>()` ([`examples/tally/examples/interface.rs`](../examples/tally/examples/interface.rs));
+1. builds the program's two wasm crates, `<name>-program` and `<name>-describe`, and `<name>-warning` where its folder holds a `warning/`, and checks the describe and warning modules' ABI;
+2. runs the crate's `interface` example, which writes every other part its code carries: its interface with its tables, what it tells agents, what it calls and its README. A part the SDK gains later is written and packed the same way, with nothing to add here;
 3. builds the view, with its notifier when the view crate exports one (`export_notifier!`), and puts it through the view gate (wasm-opt, then the ABI check);
-4. embeds every part as a founding embeds it (founding's `pack`);
-5. stamps the commit when git sees no change in the checkout and `REPO` names the forge repository, so `Sources` will name it;
+4. packs them as a founding packs its own (`crates/sdk/pack`);
+5. stamps the commit, when `REPO` is given and git sees no change in the checkout. A founding takes no program without that stamp;
 6. prints the code id.
 
 The code id is the sha256 of the blob as the network frames it: `program <length>`, a NUL, then the bytes. It is never the file's own sha256.
 
-What the machine needs: the toolchain `rust-toolchain.toml` pins with the `wasm32-unknown-unknown` target, Binaryen `wasm-opt` 132, `wasm-tools` and `python3` ([README](../README.md), "Building"). Build on a machine with the pinned toolchain: yours, or a node that offers compute on your network. The bytes are the same from any checkout on one host triple, and Linux x86_64 is the reference. A build made elsewhere is a development build.
+The bytes are the same from any checkout on one host triple, and Linux x86_64 is the reference. A build made elsewhere is a development build. Build on a machine of yours, or on a node that offers compute on your network.
+
+### The next version
+
+An update is where a program meets rows, clients and other programs that were there before it, so make one before you ship the first. This lets an account take back what it added: an op appended at the end of `Op`, its rule, its test, and the README that tells of it.
+
+```diff run
+--- a/tally/README.md
++++ b/tally/README.md
+@@ -5,6 +5,8 @@
+
+ - `Add { by }` adds to the count as the account that signs, and returns the new total. An add that
+   would overflow is refused `invalid_input` and changes nothing.
++- `Take { by }` takes back what the signing account added, and returns the new total. More than it
++  added is refused `invalid_input` and changes nothing.
+ - `Total` answers the count; `Added { account }` answers what one account has added.
+
+-A query answers any reader. Nothing takes an add back.
++A query answers any reader.
+--- a/tally/contract/src/examples.rs
++++ b/tally/contract/src/examples.rs
+@@ -5,6 +5,10 @@
+     Op::Add { by: 1 }
+ }
+
++pub(crate) fn take() -> Op {
++    Op::Take { by: 1 }
++}
++
+ pub(crate) fn total() -> Query {
+     Query::Total
+ }
+--- a/tally/contract/src/lib.rs
++++ b/tally/contract/src/lib.rs
+@@ -23,6 +23,12 @@
+         example = examples::add
+     )]
+     Add { by: u64 },
++    #[tool_op(
++        description = "Take back what your own account added. Refused past what it added. Returns the new total.",
++        returns = u64,
++        example = examples::take
++    )]
++    Take { by: u64 },
+ }
+
+ #[derive(
+--- a/tally/src/lib.rs
++++ b/tally/src/lib.rs
+@@ -30,6 +30,7 @@
+         let account = ctx.sender_account()?;
+         match op {
+             Op::Add { by } => add(ctx, account, by),
++            Op::Take { by } => take(ctx, account, by),
+         }
+     }
+
+@@ -58,3 +59,15 @@
+     ctx.set_return_data(program::abi::encode(&total));
+     Ok(())
+ }
++
++fn take(ctx: &ExecCtx, account: AccountNumber, by: u64) -> Result<(), Error> {
++    let added = ADDED.get(ctx, &account)?.unwrap_or(0);
++    let left = added
++        .checked_sub(by)
++        .ok_or_else(|| invalid(format!("your account added {added}, less than {by}")))?;
++    let total = TOTAL.get(ctx)?.unwrap_or(0) - by;
++    TOTAL.put(ctx, &total);
++    ADDED.put(ctx, &account, &left);
++    ctx.set_return_data(program::abi::encode(&total));
++    Ok(())
++}
+--- a/tally/src/tests.rs
++++ b/tally/src/tests.rs
+@@ -48,6 +48,18 @@
+     assert_eq!(asked(&chain, Query::Added { account: BO }), Reply::Added(0));
+ }
+
++#[test]
++fn an_account_takes_back_what_it_added_and_no_more() {
++    let chain = chain();
++    add(&chain, ADA, 5).unwrap();
++    add(&chain, BO, 3).unwrap();
++    let take = |by| chain.submit(Origin::Signed(key_of(BO)), PROGRAM, &Op::Take { by });
++    assert_eq!(take(4).unwrap_err().code, code::INVALID_INPUT);
++    assert_eq!(asked(&chain, Query::Total), Reply::Total(8));
++    assert_eq!(take(2).unwrap(), program::abi::encode(&6u64));
++    assert_eq!(asked(&chain, Query::Added { account: BO }), Reply::Added(1));
++}
++
+ #[test]
+ fn a_key_that_holds_no_account_adds_nothing() {
+     let chain = chain();
+@@ -68,5 +80,5 @@
+
+ #[test]
+ fn op_variants_only_append() {
+-    assert_eq!(describe::variants::<Op>(), ["Add"]);
++    assert_eq!(describe::variants::<Op>(), ["Add", "Take"]);
+ }
+```
+
+```sh run
+cargo test --locked --workspace
+git commit --quiet --all --message "tally: an account takes back what it added"
+REPO=mine ../programs/tools/pack.sh --view tally-view tally ../tally-2.wasm
+cargo run --locked --quiet --manifest-path ../programs/Cargo.toml --package pack --bin schema-diff -- ../tally-1.wasm ../tally-2.wasm
+```
+
+`schema-diff` prints each difference between two programs' code: `+` for one that old bytes read the same, and `!` for one that breaks what clients, stored rows and stored ops already hold, and then it fails. Here it prints only `+`. Networks that follow yours judge an update the same way before they set it by themselves (§10), which this page's own test holds these two builds to.
 
 ## 9. Ship it on your network
+
+With no network of your own yet, found one on this computer first: core's `docs/start-a-network.md` takes a few commands, and it is where to try a program before anyone else meets it.
 
 The whole path, as JSON calls (harness's `network_call` and `network_query`, or `ducktape op` and `ducktape query` with the same JSON):
 
 ```sh
-ducktape blob put tally.wasm --kind program --wait
+ducktape blob put tally-1.wasm --kind program --wait
 ```
 
 ```json
-network_query {"program": "programs", "query": {"program": "tally"}}
-network_call  {"program": "programs", "op": {"schedule_over_in": {"expected": {"sha256": "<the code Program named>"}, "blocks": 60, "change": {"set": {"program": "tally", "code": {"sha256": "<code id>"}, "params": ""}}}}}
-network_query {"program": "programs", "query": {"program": "tally"}}
+network_query {"program": "programs", "query": {"program": "yourteam/tally"}}
+network_call  {"program": "programs", "op": {"schedule_over_in": {"expected": null, "blocks": 60, "change": {"set": {"program": "yourteam/tally", "code": {"sha256": "<code id>"}, "params": ""}}}}}
+network_query {"program": "programs", "query": {"program": "yourteam/tally"}}
 network_query {"program": "programs", "query": {"sources": null}}
 ```
 
-1. **Put the code.** `ducktape blob put --kind program --wait` uploads it, and returns once two thirds of the validators hold it. The programs role schedules only code the blobs role holds, of kind `program` ([roles.md](roles.md), "Updating a program"). An agent on harness puts the file with `blob_put` (kind `program`), which answers `entry`: the blob as a blobs Put names it, `{"id": {"sha256": "<code id>"}, "kind": "program", "len": <framed length>}`. It sends blobs `{"put": {"blobs": [<entry>]}}` with that entry as it is, and waits until blobs `{"held": {"blob": ..}}` answers. `len` is the framed length, the code's size plus `program <size>` and its NUL, never the file's size: a bundle whose `len` is wrong is accepted and never held. For a 953,758-byte code, `len` is 953,773; the bundle was held within a block.
-2. **Read what runs.** `Program` names the code under the id now. Keep it: it is your way back.
-3. **Compare the interfaces.** `cargo run -p founding --bin schema-diff -- OLD NEW`, in the programs checkout, with OLD the running code (§10 fetches it) and NEW yours. `+` is an append that old bytes read the same, and `!` breaks what clients and stored ops hold. Stop at any `!`. ([README](../README.md), "Loop")
-4. **Schedule over what runs.** `ScheduleOver { expected, scheduled }` takes the change only while `expected` names what is under the id, both just before its height and once every change already waiting for that id has landed: the code step 2 read, or `null` for a new id. So two agents shipping one program from the same base can't both land: the second is refused `wrong_state`, naming what is really there or waiting. Stop and read when that happens, and never retry blindly. Plain `Schedule` (tag 0) is retired and refused as an op that does not decode; only a programs role older than `ScheduleOver` still takes it. A change lands no earlier than `programs_contract::NOTICE` (60) blocks after the block that carries the op, so say how far ahead rather than at which block: `ScheduleOverIn { blocks, change, expected }` is the same check with the height counted from the block that carries it, whenever that is, and an account's `blocks` under `NOTICE` is refused naming the floor. `ScheduleOver`'s absolute height can go stale while the op waits to land (its refusal names the first block it would take): send it only to a programs role older than `ScheduleOverIn`. Under an id that already runs, the code is swapped and the state, the account and the id stay. Under a new id, the program is admitted, its `init` gets `params`, and identity registers its account.
+`expected` is the code under the id now: `null` for the first version, and `{"sha256": "<the code Program named>"}` for every one after it.
+
+1. **Put the code.** `ducktape blob put --kind program --wait` uploads it, and returns once two thirds of the validators hold it. The programs role schedules only code the blobs role holds, of kind `program` ([roles.md](roles.md), "Updating a program"). An agent on harness puts the file with `blob_put` (kind `program`), which answers `entry`: the blob as a blobs Put names it, `{"id": {"sha256": "<code id>"}, "kind": "program", "len": <framed length>}`. It sends blobs `{"put": {"blobs": [<entry>]}}` with that entry as it is, and waits until blobs `{"held": {"blob": ..}}` answers. `len` is the framed length, the code's size plus `program <size>` and its NUL, never the file's size: a bundle whose `len` is wrong is accepted and never held. For a 953,758-byte code, `len` is 953,773.
+2. **Read what runs.** `Program` names the code under the id now, or none. Keep it: it is your way back.
+3. **Compare the interfaces.** §8's `schema-diff`, with the running code (§10 fetches it) first and yours second. Stop at any `!`.
+4. **Schedule over what runs.** `ScheduleOverIn { expected, blocks, change }` takes the change only while `expected` names what is under the id, both just before its height and once every change already waiting for that id has landed. So two agents shipping one program from the same base can't both land: the second is refused `wrong_state`, naming what is really there or waiting. Stop and read when that happens, and never retry blindly. `blocks` is counted from the block that carries the op, and is at least `programs_contract::NOTICE` (60). Under an id that already runs, the code is swapped and the state, the account and the id stay. Under a new id, the program is admitted, its `init` gets `params`, and identity registers its account.
 5. **Check it landed.** Past the height, `Program` names your code id and `Sources` names your commit.
-6. **Roll back** the same way: `ScheduleOver` a `Set` of the code id you kept in step 2, with `expected` your own code id. A new program goes with `{"remove": "tally"}`, expected your code id too. A removal drops the program's state and keeps its holder: a later `Set` of the same id admits it fresh, `init` and all, with nothing it kept before.
+6. **Roll back** the same way: a `Set` of the code id you kept in step 2, with `expected` your own code id. A new program goes with `{"remove": "yourteam/tally"}`, expected your code id too. A removal drops the program's state and keeps its holder: a later `Set` of the same id admits it fresh, `init` and all, with nothing it kept before.
 
-Who may change an id: its holder (`{"owner": "tally"}`). A free id belongs to the first account that schedules it, and `Own` hands an id on. A program that fills a role has its code `Set` by its holder like any other, and only the validators' vote removes, renames or publishes it with its roles, and changes every part of one that fills `crosspond` ([roles.md](roles.md), "Updating a program"). A view alone is listed with `{"set_view": {"name": "tally", "view": {"sha256": "<id>"}}}` and checked with `{"views_at": {"at_height": <height>}}`.
+Who may change an id: its holder (`{"owner": "yourteam/tally"}`). A free id belongs to the first account that schedules it, unless its owner's name is held (`{"namespace": "yourteam"}`): then only that holder makes new ids under it. `Own` hands an id on. A program that fills a role has its code `Set` by its holder like any other, and only the validators' vote removes, renames or publishes it with its roles, and changes every part of one that fills `crosspond` ([roles.md](roles.md), "Updating a program"). A view alone is listed with `{"set_view": {"name": "yourteam/tally-view", "view": {"sha256": "<id>"}}}` and checked with `{"views_at": {"at_height": <height>}}`.
 
-## 10. Take another network's release
+## 10. Take another network's release, and let others take yours
 
 Another network may already run the fix you want. Its code is a blob anyone can read, and its id is its proof:
 
@@ -429,20 +533,32 @@ python3 -c 'import sys; b = sys.stdin.buffer.read(); sys.stdout.buffer.write(b[b
 ducktape --node <your node> blob put forge.wasm --kind program --wait
 ```
 
-1. Ask their programs role which code runs (`Program`) and which commit it came from (`Sources`). A query is signed, so it needs a wallet key, but no account on their network (core's `docs/found-a-network.md` §15).
+1. Ask their programs role which code runs (`Program`) and which commit it came from (`Sources`). A query is signed, so it needs a wallet key, but no account on their network (core's `docs/found-a-network.md`, "Read a network from outside").
 2. `blob get` writes the blob as framed. The framed bytes' sha256 is the code id: if it differs, the bytes are not what they say they are, and you stop there. That check is the only trust you need, in them or in the path between you.
 3. Drop the frame header (everything up to and including the first NUL). What's left is the code.
 4. Put it on your own network. The id `blob put` prints must be the same id.
 5. Then §9 from step 2: read what runs here, `schema-diff` against it, schedule, check, keep the way back.
 
-Before you take it, check that your node can run it. The code was built from its source commit (`Sources`) against the kernel `abi` that commit's root `Cargo.toml` pins. Your node runs it when its own core build has the same `abi`:
+Check that your nodes can run it before you schedule it. Code calls its node through core's `abi`, so what counts is which core each of the two was built with. In the checkout a program is built from, its `Cargo.lock` names the core it takes. Run this in your own workspace, or in a checkout of theirs at the commit `Sources` named:
 
-```sh
-pin=$(git -C programs show <their source commit>:Cargo.toml | grep -o 'ducktape", rev = "[0-9a-f]*' | head -n1 | grep -o '[0-9a-f]*$')
-git -C core diff --stat $pin <the core commit your node was built from> -- crates/kernel/abi   # empty: your node runs it
+```sh run
+grep -A2 '^name = "abi"$' Cargo.lock | grep -o '[0-9a-f]\{40\}' | sort -u
 ```
 
-This is the same check a founding makes (core's `docs/found-a-network.md` §1). If the diff isn't empty, the code may call the host in a way your node doesn't answer. Either roll your node to a core that matches, or build the program yourself from its source commit against your own pin (§8).
+It prints one commit. If it prints none you are in the wrong folder, and nothing below tells you anything. Your node's own core commit is what `ducktape --version` prints there. Compare `abi` between the two in a checkout of core:
+
+```sh
+git -C core diff --stat <the commit printed> <your node's core commit> -- crates/kernel/abi
+```
+
+If there is no difference, your nodes answer every call the code makes. If there is one, the code may call something your nodes do not answer: move your nodes to a core at least as new, or build the program from its source commit on the SDK your network runs (§8).
+
+**A linked network takes yours by itself.** Where two networks are linked, `ducktape-industries/release` carries the releases: yours publishes a version in a channel, theirs follows the channel, and with the follow's `auto` on each update is set there with nobody asked ([its README](../crates/app/release/README.md), "Following"). It sets one only when all of these hold, and otherwise asks a person there:
+
+- the program already runs there under the same id. release never installs a new one;
+- the id's holder there lists release's account among its holders;
+- the release changes no params;
+- your new code reads everything the old code wrote, and each program it calls answers there as your code was built to expect. That is what `schema-diff` tells you in §8, and what `TABLES` and `calls!()` put in your code.
 
 ## 11. The model in twelve lines
 
@@ -469,11 +585,16 @@ impl Program for P {
     type Op;
     type Query;
     type Reply;
+    const TABLES: &'static [Table] = &[TOTAL.table(), ADDED.table()]; // every table it keeps, or &[]
+    fn calls() -> Option<Calls> { program::calls!() }                 // the contracts its Cargo.toml links
     fn tools() -> Tools { Tools::of::<Op, Query>() }
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error>;
     fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error>;
 }
-program::export!(p::P); // in the program's program/ crate
+impl Interface for Contract { const NAME; type Op; type Query; type Reply; const RETURNS: &'static [Return] = <Op as Described>::RETURNS; }
+program::export!(p::P);         // the whole of its program/ crate
+describe::export!(p::Op);       // the whole of its describe/ crate
+borsh_json::interface!(p::P);   // the whole of its examples/interface.rs
 
 ctx.sender() -> Result<Principal, Error>
 ctx.sender_account() -> Result<AccountNumber, Error>
@@ -494,29 +615,30 @@ export_view!(V);
 cx.reread(self, |view| &mut view.slot, |view, reading| reading.host().query(p::ask::Variant { .. }), Self::read)
 cx.host().query(p::ask::Variant { .. }).await -> Result<Reply, Error>
 cx.host().ask::<Submit<P>>(op)   cx.land(work, |view, answer, cx| ..)
-
-borsh_json::tools::interface_main::<P>() -> ExitCode
 ```
 
 ## 13. Commands
 
 ```sh
+programs/tools/scaffold.py workspace <owner>/<name> FOLDER       # a new repository, on the checkout's commit
 cargo test --locked --workspace                                  # the program and the view, natively
 cargo clippy --locked --workspace --all-targets -- -D warnings
-REPO=<repo> sh programs/tools/pack.sh --view <view crate> <program crate> OUT.wasm   # build, pack, code id
-cargo run -p founding --bin schema-diff -- OLD NEW               # in programs: + appends, ! breaks
+REPO=<repo> programs/tools/pack.sh --view <view crate> <program crate> OUT.wasm   # build, pack, code id
+cargo run --locked --manifest-path programs/Cargo.toml -p pack --bin schema-diff -- OLD NEW   # + appends, ! breaks
 ducktape blob put OUT.wasm --kind program --wait                 # put, held
 ducktape blob get <id>                                           # framed bytes, from any node
 ducktape query programs '{"program": "<id>"}'                    # what runs
-ducktape op programs '{"schedule_over": {"expected": .., "scheduled": {..}}}' --land   # swap at a height, over what runs
+ducktape op programs '{"schedule_over_in": {"expected": .., "blocks": 60, "change": {..}}}' --land   # swap, over what runs
 ```
 
 ## 14. Traps
 
 - The code id is the sha256 of the framed blob, not of the file. `pack.sh` prints the right one.
 - A change sooner than `programs_contract::NOTICE` blocks after its own block is refused. The refusal names the first block it would take.
-- A `ScheduleOver` refused `wrong_state` means someone else's deploy got there first or is waiting. Read what's there before anything else.
+- A change refused `wrong_state` means someone else's deploy got there first or is waiting. Read what's there before anything else.
 - A blob you put isn't code the network may run until the blobs role holds it.
+- A new id with no `<owner>/` is refused.
+- An `Op` appended by an update needs its entry in `RETURNS` too, when it returns something: the contract takes it from `#[tool_op(returns = ..)]`, and a contract that says otherwise than its program fails the pack.
 - A view whose SDK pin is older than a reply it reads can't decode it.
 - A field added to an existing variant changes its bytes. That's a new variant.
 - A table whose stored type changes is a new table. Rows already written keep the old shape.

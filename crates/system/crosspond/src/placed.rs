@@ -4,9 +4,7 @@ use std::collections::BTreeMap;
 
 use ::program::{Error, QueryCtx, wrong_state};
 
-#[cfg(feature = "light")]
 use crate::admit::{Held, Joining, admitted, pinned};
-#[cfg(feature = "light")]
 use crate::{Op, light};
 
 use crate::queries::{Owed, Relays, Waits, link_of, owed_page, page, waits};
@@ -340,12 +338,10 @@ pub fn carriage(ctx: &QueryCtx, program: &str, request: u64) -> Result<Option<Ca
     CARRIAGES.row_of(ctx, program, &request)
 }
 
-#[cfg(feature = "light")]
 pub fn proven_height(header: &crate::Header) -> Result<u64, Error> {
     light::proven_height(header)
 }
 
-#[cfg(feature = "light")]
 pub fn relays_news(
     ctx: &QueryCtx,
     program: &str,
@@ -358,7 +354,6 @@ pub fn relays_news(
     Ok(newer && relays_of(ctx, program, link)? != crate::admit::named(halos.to_vec())?)
 }
 
-#[cfg(feature = "light")]
 pub fn moved(
     ctx: &QueryCtx,
     program: &str,
@@ -403,7 +398,6 @@ pub fn moved(
     Err(::program::invalid("the Stands names no halos"))
 }
 
-#[cfg(feature = "light")]
 pub fn admits(ctx: &QueryCtx, program: &str, op: Op, ours: &[Vec<u8>]) -> Result<(), Error> {
     let Some(joining) = Joining::of(op) else {
         return Err(::program::invalid(

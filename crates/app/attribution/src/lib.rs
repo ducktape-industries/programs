@@ -1,6 +1,7 @@
 //! The `attribution` program, which fills the notifications role: which accounts each program's
 //! objects relate to and how strongly each is told, every change to those relations, each
 //! account's notices, and the program each change is handed to.
+mod kept;
 mod program;
 mod reader;
 mod rules;

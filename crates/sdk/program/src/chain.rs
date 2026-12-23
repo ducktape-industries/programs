@@ -37,6 +37,7 @@ struct Seat {
     access: Entry<QueryCtx>,
     resource: Lookup,
     renamed: Follow,
+    tables: &'static [crate::schema::Table],
 }
 
 enum Call<'a> {
@@ -491,6 +492,7 @@ impl MockChain {
             access: Rc::new(|ctx, payload| crate::access::<M>(&ctx, payload)),
             resource: Rc::new(|ctx, key| crate::resource::<M>(&ctx, key)),
             renamed: Rc::new(|ctx, from, to| M::renamed(&ctx, from, to)),
+            tables: M::TABLES,
         };
         let book = self.book.clone();
         let answers = self.answers.clone();
@@ -1004,6 +1006,9 @@ impl MockChain {
             Step::Done(done) => (done, None),
             Step::Parked(suspended) => (Ok(()), Some(suspended)),
         };
+        if ran.is_ok() {
+            seat.keeps_to_its_tables(&env.program);
+        }
         let guarded = ran.and_then(|()| self.guard(env, seat, runs_an_op));
         let delivered = guarded.and_then(|()| self.deliver(env, emitted, first, depth));
         if let Err(refusal) = delivered {
@@ -1514,6 +1519,25 @@ fn gated(env: &Env) -> bool {
 }
 
 impl Seat {
+    #[track_caller]
+    fn keeps_to_its_tables(&self, program: &str) {
+        if !crate::schema::said(self.tables) {
+            return;
+        }
+        let host = self.host.borrow();
+        let written = host
+            .touched
+            .keys()
+            .filter(|key| host.state.contains_key(*key))
+            .map(Vec::as_slice);
+        if let Some(key) = crate::schema::undeclared(self.tables, written) {
+            panic!(
+                "{program} wrote {:?}, which is in no table its TABLES names",
+                String::from_utf8_lossy(key)
+            );
+        }
+    }
+
     fn owners(&self) -> crate::mock::Owners {
         let (host, resource) = (self.host.clone(), self.resource.clone());
         Box::new(move |env, key| {

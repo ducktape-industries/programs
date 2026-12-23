@@ -47,7 +47,7 @@ pub use program::{
     Ask, Interface, Program, access, carried, carried_access, carrier_unasked, execute, hook,
     hooks, is_id, is_name, kernel_answered, kernel_unasked, query, resource, slug,
 };
-pub use program_derive::{Ask, Described};
+pub use program_derive::{Ask, Described, calls};
 #[cfg(not(target_arch = "wasm32"))]
 pub use reading::asked_within;
 pub use reading::reads_for;

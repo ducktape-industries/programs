@@ -21,8 +21,8 @@ pub struct Crates {
     pub packs: BTreeMap<String, String>,
     pub alone: BTreeSet<String>,
     pub manifests: Vec<PathBuf>,
-    pub guides: BTreeMap<String, PathBuf>,
     pub homes: BTreeMap<String, PathBuf>,
+    pub guides: BTreeMap<String, PathBuf>,
     pub views: BTreeMap<String, PathBuf>,
     pub asks_first: BTreeMap<String, Vec<String>>,
 }
@@ -186,20 +186,60 @@ fn shape(manifest: &Path, name: &str, shape: &str) -> Result<bool, String> {
     Ok(true)
 }
 
-pub fn calls(
-    crates: &Crates,
-    workspace: &str,
-    workspace_dir: &Path,
-) -> Result<BTreeMap<String, Vec<String>>, String> {
-    linked(crates, &crates.homes, workspace, workspace_dir)
-}
-
 pub fn reads(
     crates: &Crates,
     workspace: &str,
     workspace_dir: &Path,
 ) -> Result<BTreeMap<String, Vec<String>>, String> {
-    linked(crates, &crates.views, workspace, workspace_dir)
+    let shared: Table =
+        toml::from_str(workspace).map_err(|why| format!("the workspace's Cargo.toml: {why}"))?;
+    let shared = shared
+        .get("workspace")
+        .and_then(|workspace| workspace.get("dependencies"))
+        .and_then(Value::as_table);
+    let mut folders = BTreeMap::new();
+    for (name, manifest) in &crates.homes {
+        if let Some(folder) = manifest
+            .parent()
+            .and_then(|folder| folder.canonicalize().ok())
+        {
+            folders.insert(folder, name.clone());
+        }
+    }
+    let mut reads = BTreeMap::new();
+    for (name, manifest) in &crates.views {
+        let mut read = BTreeSet::new();
+        let table = table(manifest)?;
+        let Some(dependencies) = table.get("dependencies").and_then(Value::as_table) else {
+            continue;
+        };
+        let folder = manifest.parent().unwrap_or(Path::new("."));
+        for (dependency, spec) in dependencies {
+            let named = spec
+                .get("path")
+                .and_then(Value::as_str)
+                .map(|path| folder.join(path));
+            let inherited = spec.get("workspace").and_then(Value::as_bool) == Some(true);
+            let listed = shared
+                .and_then(|shared| shared.get(dependency))
+                .and_then(|listed| listed.get("path"))
+                .and_then(Value::as_str)
+                .filter(|_| inherited)
+                .map(|path| workspace_dir.join(path));
+            let linked = named.or(listed).and_then(|path| path.canonicalize().ok());
+            let Some(linked) = linked else {
+                continue;
+            };
+            if let Some(callee) = program_at(&folders, &linked) {
+                read.insert(callee.to_owned());
+            }
+        }
+        read.remove(name);
+        if !read.is_empty() {
+            reads.insert(name.clone(), read.into_iter().collect());
+        }
+    }
+    Ok(reads)
 }
 
 pub fn founded_views(founding: &str) -> Result<Vec<String>, String> {
@@ -252,70 +292,6 @@ pub fn reads_the_absent(
     None
 }
 
-fn linked(
-    crates: &Crates,
-    readers: &BTreeMap<String, PathBuf>,
-    workspace: &str,
-    workspace_dir: &Path,
-) -> Result<BTreeMap<String, Vec<String>>, String> {
-    let shared: Table =
-        toml::from_str(workspace).map_err(|why| format!("the workspace's Cargo.toml: {why}"))?;
-    let shared = shared
-        .get("workspace")
-        .and_then(|workspace| workspace.get("dependencies"))
-        .and_then(Value::as_table);
-    let mut folders = BTreeMap::new();
-    for (name, manifest) in &crates.homes {
-        if let Some(folder) = manifest
-            .parent()
-            .and_then(|folder| folder.canonicalize().ok())
-        {
-            folders.insert(folder, name.clone());
-        }
-    }
-    let mut calls = BTreeMap::new();
-    for (name, manifest) in readers {
-        let home = manifest.parent().unwrap_or(Path::new("."));
-        let spoken = contract(home).join("Cargo.toml");
-        let mut called = BTreeSet::new();
-        for manifest in [Some(manifest), spoken.is_file().then_some(&spoken)]
-            .into_iter()
-            .flatten()
-        {
-            let table = table(manifest)?;
-            let Some(dependencies) = table.get("dependencies").and_then(Value::as_table) else {
-                continue;
-            };
-            let folder = manifest.parent().unwrap_or(Path::new("."));
-            for (dependency, spec) in dependencies {
-                let named = spec
-                    .get("path")
-                    .and_then(Value::as_str)
-                    .map(|path| folder.join(path));
-                let inherited = spec.get("workspace").and_then(Value::as_bool) == Some(true);
-                let listed = shared
-                    .and_then(|shared| shared.get(dependency))
-                    .and_then(|listed| listed.get("path"))
-                    .and_then(Value::as_str)
-                    .filter(|_| inherited)
-                    .map(|path| workspace_dir.join(path));
-                let linked = named.or(listed).and_then(|path| path.canonicalize().ok());
-                let Some(linked) = linked else {
-                    continue;
-                };
-                if let Some(callee) = program_at(&folders, &linked) {
-                    called.insert(callee.to_owned());
-                }
-            }
-        }
-        called.remove(name);
-        if !called.is_empty() {
-            calls.insert(name.clone(), called.into_iter().collect());
-        }
-    }
-    Ok(calls)
-}
-
 pub const SEATS: [&str; 2] = ["founding", "rig"];
 
 pub fn coupled(roots: &[&Path], workspaces: &[&Path]) -> Result<Vec<String>, String> {
@@ -344,8 +320,19 @@ pub fn coupled(roots: &[&Path], workspaces: &[&Path]) -> Result<Vec<String>, Str
         .collect();
     let mut faults = Vec::new();
     for home in &homes {
-        if !contract(home).join("Cargo.toml").is_file() {
+        let contract = contract(home).join("Cargo.toml");
+        if !contract.is_file() {
             faults.push(format!("{} has no contract crate", home.display()));
+            continue;
+        }
+        let table = table(&contract)?;
+        let name = table
+            .get("package")
+            .and_then(|package| package.get("name"))
+            .and_then(Value::as_str);
+        if !name.is_some_and(|name| name.ends_with("-contract")) {
+            let why = "is not named <program>-contract, which program::calls!() reads callees by";
+            faults.push(format!("{} {why}", contract.display()));
         }
     }
     for manifest in &manifests {
@@ -651,22 +638,6 @@ pub fn seats(crates: &Crates) -> Result<String, String> {
     ))
 }
 
-pub fn called(calls: &BTreeMap<String, Vec<String>>) -> String {
-    let arms: String = calls
-        .iter()
-        .map(|(program, callees)| {
-            let callees: String = callees
-                .iter()
-                .map(|callee| format!("{callee:?}, "))
-                .collect();
-            format!("        {program:?} => &[{callees}],\n")
-        })
-        .collect();
-    format!(
-        "fn calls(program: &str) -> &'static [&'static str] {{\n    match program {{\n{arms}        _ => &[],\n    }}\n}}\n"
-    )
-}
-
 pub fn guides(guides: &BTreeMap<String, PathBuf>) -> String {
     let arms: String = guides
         .iter()
@@ -740,31 +711,6 @@ mod tests {
 
     fn derived(root: &Path) -> Result<Lists, String> {
         lists(&read(root)?, &founded(FOUNDING)?)
-    }
-
-    #[test]
-    fn a_program_calls_each_program_its_own_manifest_or_its_contracts_links() {
-        let root = tree();
-        let path = root.path();
-        let chat = "[dependencies]\nbase-contract = { path = \"../../system/base/contract\" }\nlone = { workspace = true }\nview = { path = \"../chat-view\" }\nmissing = { path = \"../gone\" }\nchat = { path = \".\" }\n";
-        program(path, "app/chat", "chat");
-        write(path, "app/chat", "chat", chat);
-        write(path, "system/base/contract", "base-contract", "");
-        program(path, "app/deep", "deep");
-        let deep = "[dependencies]\nbase-contract = { path = \"../../../system/base/contract\" }\n";
-        write(path, "app/deep/contract", "deep-contract", deep);
-        let workspace = "[workspace.dependencies]\nlone = { path = \"app/lone\" }\n";
-        let calls = calls(&read(path).unwrap(), workspace, path).unwrap();
-        let chat = calls.get("chat").cloned().unwrap_or_default();
-        assert_eq!(chat, ["base", "lone"]);
-        assert_eq!(
-            calls.get("deep").cloned().unwrap_or_default(),
-            ["base"],
-            "a call its contract makes is its own"
-        );
-        assert_eq!(calls.len(), 2, "base and lone call nothing");
-        let written = called(&calls);
-        assert!(written.contains("\"chat\" => &[\"base\", \"lone\", ],"));
     }
 
     #[test]

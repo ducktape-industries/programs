@@ -42,6 +42,10 @@ impl Program for Connect {
     };
     const TABLES: &'static [::program::schema::Table] = TABLES;
 
+    fn calls() -> Option<::program::schema::Calls> {
+        ::program::calls!()
+    }
+
     fn tools() -> Tools {
         Tools::of::<Op, Query>()
     }

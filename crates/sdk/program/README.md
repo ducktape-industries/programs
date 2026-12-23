@@ -65,14 +65,18 @@ The `protocol` crate writes the entry.
 
 `schema` is a program's interface as one borsh schema, what founding packs as the
 `ducktape.schema` section (`SECTION`): `interface::<P>()` writes it and `roots` finds its op,
-query and reply. founding packs `Calls`, each program a code calls with the interface it was built
-against, as the `ducktape.calls` section (`CALLS_SECTION`): a `Callee::Role` where the program
+query and reply. A program says every table it keeps in `Program::TABLES`, or `&[]`: `interface`
+refuses one that says nothing, and a `MockChain` a run that writes a key no table names.
+`Program::calls`, which a program answers with `program::calls!()`, is `Calls`, each program its
+`Cargo.toml` links the contract of, with the interface it was built
+against (its own contract is held to say what it answers, and to link no contract the program
+leaves out), packed as the `ducktape.calls` section (`CALLS_SECTION`): a `Callee::Role` where the program
 fills a role (a network may fill it with another program that honours the contract), else a
 `Callee::Program` by name. What of that a code cannot run without is its `Program::REQUIRES`, packed
 as the `ducktape.requires` section of every program, an empty one where it needs nothing:
 `schema::judge` lets code go live beside an absent callee it does not need (`stops`). `schema::diff` compares two
 interfaces. `differences`, `decoded` and `sent` say
-where a new interface reads old bytes otherwise (founding's `schema-diff` prints them), `called`
+where a new interface reads old bytes otherwise (pack's `schema-diff` prints them), `called`
 what a caller built against one meets in the other (`sent`'s Breaking and `decoded`'s unread), and
 `agrees` says whether the variants a client sends (`Direction::Sends`) or reads
 (`Direction::Reads`) of its own enum agree, at the same tag and name and with the same shape,

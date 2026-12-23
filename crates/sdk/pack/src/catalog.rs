@@ -1,7 +1,7 @@
 //! The catalog a founding offers (`catalog.toml`): each program or view a founder picks, by its
 //! network id, with a title, a line, the roles it fills and its params, written into the bundle with
-//! what each one's code states it needs, its code file and founding.toml's params and roles.
-
+//! what each one's code states it needs, its code file and founding.toml's params and roles; and each
+//! program its repository builds and leaves out, with why. A founding's build script reads it too.
 use std::collections::BTreeMap;
 
 use toml::{Table, Value};
@@ -31,6 +31,60 @@ impl Offer {
 
 pub fn crate_of(id: &str) -> &str {
     id.rsplit_once('/').map_or(id, |(_, name)| name)
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LeftOut {
+    pub id: String,
+    pub why: String,
+}
+
+pub fn left_out(catalog: &str) -> Result<Vec<LeftOut>, String> {
+    let table: Table = toml::from_str(catalog).map_err(|why| format!("catalog.toml: {why}"))?;
+    founded(&table, "left_out")
+        .into_iter()
+        .map(|entry| {
+            let text = |key: &str| {
+                entry
+                    .get(key)
+                    .and_then(Value::as_str)
+                    .filter(|text| !text.is_empty())
+                    .map(str::to_owned)
+                    .ok_or_else(|| format!("catalog.toml: a [[left_out]] entry has no {key}"))
+            };
+            Ok(LeftOut {
+                id: text("id")?,
+                why: text("why")?,
+            })
+        })
+        .collect()
+}
+
+// Each of `built`, a repository's program crates, that `catalog` neither offers nor leaves out, or
+// does both of, and each id it leaves out that is none of them.
+pub fn unanswered<'a>(
+    catalog: &str,
+    built: impl Iterator<Item = &'a str>,
+) -> Result<Vec<String>, String> {
+    let (offers, left_out) = (offers(catalog)?, left_out(catalog)?);
+    let offered = |name: &str| {
+        let offers = offers.iter().filter(|offer| offer.view.is_none());
+        offers.into_iter().any(|offer| crate_of(&offer.id) == name)
+    };
+    let left = |name: &str| left_out.iter().any(|left| crate_of(&left.id) == name);
+    let built: Vec<&str> = built.collect();
+    let wrong = built
+        .iter()
+        .filter_map(|name| match (offered(name), left(name)) {
+            (false, false) => Some(format!("{name} is neither offered nor left out")),
+            (true, true) => Some(format!("{name} is both offered and left out")),
+            _ => None,
+        });
+    let unknown = left_out
+        .iter()
+        .filter(|left| !built.contains(&crate_of(&left.id)))
+        .map(|left| format!("{} is left out and is no program built here", left.id));
+    Ok(wrong.chain(unknown).collect())
 }
 
 fn strings(program: &Table, key: &str, id: &str) -> Result<Vec<String>, String> {
@@ -102,10 +156,13 @@ fn founded<'a>(founding: &'a Table, key: &str) -> Vec<&'a Table> {
         .unwrap_or_default()
 }
 
+// `held` says whether an offer's packed code is there. `whole` asks for every offer; without it, one
+// packed outside its repository (`packed`) may be left out, unless founding.toml founds it.
 pub fn written(
     catalog: &str,
     founding: &str,
-    packed: bool,
+    whole: bool,
+    held: impl Fn(&Offer) -> bool,
     needs: &Needs,
 ) -> Result<String, String> {
     let mut offers = offers(catalog)?;
@@ -191,10 +248,20 @@ pub fn written(
             offer.id
         ));
     }
+    let missing = offers
+        .iter()
+        .find(|offer| !held(offer) && (whole || offer.packed.is_none() || founds(&offer.id)));
+    if let Some(offer) = missing {
+        return Err(format!(
+            "{} is offered, and no packed folder holds its {}",
+            offer.id,
+            offer.code()
+        ));
+    }
     let listed = |items: &[String]| Value::Array(items.iter().cloned().map(Value::from).collect());
     let entries = offers
         .iter()
-        .filter(|offer| packed || offer.packed.is_none())
+        .filter(|offer| held(offer))
         .map(|offer| {
             let founded_as = programs
                 .iter()
@@ -242,7 +309,7 @@ pub fn written(
 
 #[cfg(test)]
 mod tests {
-    use super::{Needs, offers, written};
+    use super::{Needs, Offer, left_out, offers, unanswered, written};
 
     const FOUNDING: &str = "[[programs]]\nid = \"programs\"\ncode = \"programs.wasm\"\nroles = [\"programs\"]\n\n[[programs]]\nid = \"forge\"\ncode = \"forge.wasm\"\nparams = \"forge.params\"\n\n[[views]]\nname = \"lens\"\ncode = \"lens_view.wasm\"\n";
     const CATALOG: &str = "[[programs]]\nid = \"programs\"\ntitle = \"Programs\"\nsummary = \"s\"\n\n[[programs]]\nid = \"forge\"\ntitle = \"Forge\"\nsummary = \"s\"\n\n[[programs]]\nid = \"o/town\"\ntitle = \"Town\"\nsummary = \"s\"\nroles = [\"town\"]\nparams = \"town.params\"\n\n[[programs]]\nid = \"lens\"\nview = \"lens_view\"\ntitle = \"Lens\"\nsummary = \"s\"\n\n[[programs]]\nid = \"o/game\"\npacked = \"lab\"\nroles = [\"game\"]\ntitle = \"Game\"\nsummary = \"s\"\n";
@@ -251,57 +318,18 @@ mod tests {
         Needs::from([("o/town".to_owned(), vec!["forge".to_owned()])])
     }
 
+    fn all(_: &Offer) -> bool {
+        true
+    }
+
     fn programs(written: &str) -> Vec<toml::Value> {
         let catalog: toml::Table = toml::from_str(written).unwrap();
         catalog["programs"].as_array().unwrap().clone()
     }
 
     #[test]
-    fn the_shipped_catalog_offers_every_program_and_view_the_founding_founds() {
-        let programs = programs(&crate::offered(None).unwrap());
-        let harness = programs
-            .iter()
-            .find(|p| p["id"].as_str() == Some("ducktape-industries/harness"))
-            .unwrap();
-        assert_eq!(harness["code"].as_str(), Some("harness.wasm"));
-        let forge = programs
-            .iter()
-            .find(|p| p["id"].as_str() == Some("ducktape-industries/forge"))
-            .unwrap();
-        assert_eq!(forge["params"].as_str(), Some("forge.params"));
-    }
-
-    #[test]
-    fn the_shipped_founding_founds_the_workspace_tree_in_its_role_for_each_reader_that_needs_it() {
-        let programs = programs(&crate::offered(None).unwrap());
-        let offer = |id: &str| {
-            programs
-                .iter()
-                .find(|program| program["id"].as_str() == Some(id))
-                .unwrap_or_else(|| panic!("the shipped catalog offers no {id}"))
-        };
-        let tree = offer(hierarchy::PROGRAM);
-        assert_eq!(tree["roles"][0].as_str(), Some(hierarchy::ROLE));
-        for reader in [
-            chat::PROGRAM,
-            pages::PROGRAM,
-            task::PROGRAM,
-            sidebar::PROGRAM,
-        ] {
-            let needs = offer(reader)["needs"].as_array().unwrap();
-            let needs_the_tree = needs
-                .iter()
-                .any(|need| need.as_str() == Some(hierarchy::PROGRAM));
-            assert!(
-                needs_the_tree,
-                "{reader} reads the workspace tree but does not need it"
-            );
-        }
-    }
-
-    #[test]
     fn the_written_catalog_takes_founding_tomls_roles_and_params_and_its_own_for_the_rest() {
-        let programs = programs(&written(CATALOG, FOUNDING, true, &needs()).unwrap());
+        let programs = programs(&written(CATALOG, FOUNDING, true, all, &needs()).unwrap());
         assert_eq!(programs[0]["roles"].as_array().unwrap().len(), 1);
         assert_eq!(programs[1]["params"].as_str(), Some("forge.params"));
         assert_eq!(programs[2]["code"].as_str(), Some("town.wasm"));
@@ -315,17 +343,21 @@ mod tests {
     }
 
     #[test]
-    fn an_offer_packed_outside_is_written_only_when_its_packed_dir_is_given() {
-        let programs = programs(&written(CATALOG, FOUNDING, false, &needs()).unwrap());
+    fn an_offer_packed_outside_is_left_out_only_where_the_whole_catalog_is_not_asked() {
+        let here = |offer: &Offer| offer.packed.is_none();
+        let programs = programs(&written(CATALOG, FOUNDING, false, here, &needs()).unwrap());
         assert_eq!(programs.len(), 4);
         assert!(programs.iter().all(|p| p["id"].as_str() != Some("o/game")));
+        let whole = written(CATALOG, FOUNDING, true, here, &needs());
+        let refused = whole.unwrap_err();
+        assert!(refused.contains("o/game is offered"), "{refused}");
     }
 
     #[test]
     fn a_bare_offer_the_founding_does_not_found_is_refused() {
         let bare = CATALOG.replace("o/town", "town");
         assert!(
-            written(&bare, FOUNDING, true, &needs())
+            written(&bare, FOUNDING, true, all, &needs())
                 .unwrap_err()
                 .contains("offers town")
         );
@@ -335,13 +367,13 @@ mod tests {
     fn a_founded_program_or_view_the_catalog_does_not_offer_or_whose_roles_it_names_is_refused() {
         let unoffered = FOUNDING.replace("\"forge\"", "\"board\"");
         assert!(
-            written(CATALOG, &unoffered, true, &needs())
+            written(CATALOG, &unoffered, true, all, &needs())
                 .unwrap_err()
                 .contains("founds board")
         );
         let unlisted = FOUNDING.replace("\"lens\"", "\"explorer\"");
         assert!(
-            written(CATALOG, &unlisted, true, &needs())
+            written(CATALOG, &unlisted, true, all, &needs())
                 .unwrap_err()
                 .contains("view explorer")
         );
@@ -351,7 +383,7 @@ mod tests {
             1,
         );
         assert!(
-            written(&named, FOUNDING, true, &needs())
+            written(&named, FOUNDING, true, all, &needs())
                 .unwrap_err()
                 .contains("names programs's roles")
         );
@@ -361,7 +393,7 @@ mod tests {
             1,
         );
         assert!(
-            written(&params, FOUNDING, true, &needs())
+            written(&params, FOUNDING, true, all, &needs())
                 .unwrap_err()
                 .contains("params of forge")
         );
@@ -371,7 +403,7 @@ mod tests {
     fn a_founding_out_of_the_catalogs_order_is_refused() {
         let reordered = "[[programs]]\nid = \"forge\"\ncode = \"forge.wasm\"\n\n[[programs]]\nid = \"programs\"\ncode = \"programs.wasm\"\nroles = [\"programs\"]\n";
         assert!(
-            written(CATALOG, reordered, true, &needs())
+            written(CATALOG, reordered, true, all, &needs())
                 .unwrap_err()
                 .contains("founds forge before programs")
         );
@@ -381,7 +413,7 @@ mod tests {
     fn a_founding_that_leaves_out_what_a_founded_program_needs_is_refused() {
         let needing = Needs::from([("forge".to_owned(), vec!["o/town".to_owned()])]);
         assert!(
-            written(CATALOG, FOUNDING, true, &needing)
+            written(CATALOG, FOUNDING, true, all, &needing)
                 .unwrap_err()
                 .contains("founds forge, which needs o/town")
         );
@@ -391,7 +423,7 @@ mod tests {
     fn a_need_the_catalog_does_not_offer_is_refused() {
         let unoffered = Needs::from([("forge".to_owned(), vec!["board".to_owned()])]);
         assert!(
-            written(CATALOG, FOUNDING, true, &unoffered)
+            written(CATALOG, FOUNDING, true, all, &unoffered)
                 .unwrap_err()
                 .contains("needs board")
         );
@@ -409,5 +441,40 @@ mod tests {
                 .unwrap_err()
                 .contains("which its code states")
         );
+    }
+
+    #[test]
+    fn a_founded_program_or_one_built_here_whose_code_is_nowhere_is_refused() {
+        let but_forge = |offer: &Offer| offer.id != "forge";
+        let refused = written(CATALOG, FOUNDING, false, but_forge, &needs()).unwrap_err();
+        assert!(refused.contains("holds its forge.wasm"), "{refused}");
+        let game = "[[programs]]\nid = \"o/game\"\ncode = \"game.wasm\"\n";
+        let outside = format!("{FOUNDING}\n{game}");
+        let catalog = CATALOG.replace("roles = [\"game\"]\n", "");
+        written(&catalog, &outside, true, all, &needs()).unwrap();
+        let here = |offer: &Offer| offer.packed.is_none();
+        let refused = written(&catalog, &outside, false, here, &needs()).unwrap_err();
+        assert!(refused.contains("holds its game.wasm"), "{refused}");
+    }
+
+    #[test]
+    fn every_program_a_repository_builds_is_offered_or_left_out_with_a_reason() {
+        let left = format!("{CATALOG}\n[[left_out]]\nid = \"o/speech\"\nwhy = \"its params\"\n");
+        let answered = |built: &[&str]| unanswered(&left, built.iter().copied()).unwrap();
+        assert!(answered(&["programs", "forge", "town", "speech"]).is_empty());
+        assert_eq!(
+            answered(&["huddle"]),
+            [
+                "huddle is neither offered nor left out",
+                "o/speech is left out and is no program built here"
+            ]
+        );
+        let twice = left.replace("o/speech", "o/town");
+        assert_eq!(
+            unanswered(&twice, ["town"].into_iter()).unwrap(),
+            ["town is both offered and left out"]
+        );
+        let silent = left.replace("\"its params\"", "\"\"");
+        assert!(left_out(&silent).unwrap_err().contains("has no why"));
     }
 }

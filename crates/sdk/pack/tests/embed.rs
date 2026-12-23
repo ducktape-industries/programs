@@ -1,0 +1,112 @@
+use wasm_encoder::{CustomSection, Module};
+use wasmparser::{Parser, Payload};
+
+fn section(bytes: &[u8], name: &str) -> Vec<Vec<u8>> {
+    Parser::new(0)
+        .parse_all(bytes)
+        .filter_map(|payload| match payload.unwrap() {
+            Payload::CustomSection(section) if section.name() == name => {
+                Some(section.data().to_vec())
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+fn module(tag: &str) -> Vec<u8> {
+    let mut module = Module::new();
+    module.section(&CustomSection {
+        name: "tag".into(),
+        data: tag.as_bytes().into(),
+    });
+    module.finish()
+}
+
+#[test]
+fn embedding_replaces_and_stripping_restores_the_program() {
+    let program = module("program");
+    let view = Module::new().finish();
+    let packed = pack::embed_view(&program, &view).unwrap();
+    assert_eq!(
+        section(&packed, pack::VIEW_SECTION),
+        std::slice::from_ref(&view)
+    );
+    assert_eq!(pack::embed_view(&packed, &view).unwrap(), packed);
+    assert_eq!(
+        pack::strip_section(&packed, pack::VIEW_SECTION).unwrap(),
+        program
+    );
+    let replaced = pack::embed_view(&packed, &program).unwrap();
+    assert_eq!(
+        section(&replaced, pack::VIEW_SECTION),
+        std::slice::from_ref(&program)
+    );
+    let mut duplicate = packed.clone();
+    duplicate.extend_from_slice(&packed[program.len()..]);
+    assert_eq!(pack::embed_view(&duplicate, &view).unwrap(), packed);
+    assert!(pack::embed_view(b"broken", &view).is_err());
+    assert!(pack::embed_view(&program, b"broken").is_err());
+    assert!(pack::embed_view(&program, b"\0asm\x0d\0\x01\0").is_err());
+}
+
+#[test]
+fn a_views_manifests_ride_beside_it_and_go_with_it() {
+    use program::view::{MANIFEST_SECTION, NOTIFIER_MANIFEST_SECTION};
+    let program = module("program");
+    let view = |manifests: &[(&str, &str)]| {
+        let mut view = Module::new();
+        for (name, text) in manifests {
+            view.section(&CustomSection {
+                name: (*name).into(),
+                data: text.as_bytes().into(),
+            });
+        }
+        view.finish()
+    };
+    let notifying = view(&[
+        (MANIFEST_SECTION, "face"),
+        (NOTIFIER_MANIFEST_SECTION, "notices"),
+    ]);
+    let packed = pack::embed_view(&program, &notifying).unwrap();
+    assert_eq!(section(&packed, MANIFEST_SECTION), [b"face"]);
+    assert_eq!(section(&packed, NOTIFIER_MANIFEST_SECTION), [b"notices"]);
+    assert_eq!(pack::embed_view(&packed, &notifying).unwrap(), packed);
+    let quiet = view(&[(MANIFEST_SECTION, "later face")]);
+    let packed = pack::embed_view(&packed, &quiet).unwrap();
+    assert_eq!(section(&packed, pack::VIEW_SECTION), [quiet]);
+    assert_eq!(section(&packed, MANIFEST_SECTION), [b"later face"]);
+    assert!(section(&packed, NOTIFIER_MANIFEST_SECTION).is_empty());
+}
+
+#[test]
+fn a_describe_module_rides_beside_the_view_and_imports_nothing() {
+    let program = Module::new().finish();
+    let view = module("view");
+    let describe = module("describe");
+    let packed = pack::embed_view(&program, &view).unwrap();
+    let both = pack::embed_describe(&packed, &describe).unwrap();
+    assert_eq!(section(&both, pack::VIEW_SECTION), [view]);
+    assert_eq!(
+        section(&both, pack::DESCRIBE_SECTION),
+        std::slice::from_ref(&describe)
+    );
+    assert_eq!(pack::embed_describe(&both, &describe).unwrap(), both);
+    assert_eq!(
+        pack::strip_section(&both, pack::DESCRIBE_SECTION).unwrap(),
+        packed
+    );
+    let mut importing = Module::new();
+    let mut types = wasm_encoder::TypeSection::new();
+    types.ty().function([], []);
+    importing.section(&types);
+    let mut imports = wasm_encoder::ImportSection::new();
+    imports.import("env", "f", wasm_encoder::EntityType::Function(0));
+    importing.section(&imports);
+    let importing = importing.finish();
+    assert!(pack::embed_describe(&program, &importing).is_err());
+    assert!(pack::embed_warning(&program, &importing).is_err());
+    let warning = module("warning");
+    let warned = pack::embed_warning(&both, &warning).unwrap();
+    assert_eq!(section(&warned, pack::WARNING_SECTION), [warning]);
+    assert_eq!(section(&warned, pack::DESCRIBE_SECTION), [describe]);
+}

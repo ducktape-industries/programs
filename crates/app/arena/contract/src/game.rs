@@ -2,7 +2,7 @@
 //! controls at a boundary; an uninterrupted burst has the same trajectory
 //! however the leader partitions the intervening ticks.
 use crate::relays::Relays;
-use borsh::{BorshDeserialize, BorshSerialize};
+use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use std::collections::BTreeMap;
 
 pub const UNIT: i32 = 256;
@@ -24,7 +24,9 @@ pub const GOAL: u64 = VALUE * HEALTH as u64;
 const SPEED: i32 = 3 * UNIT / 2;
 const SHOT: i32 = SPEED * 3;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, BorshDeserialize, BorshSerialize)]
+#[derive(
+    Clone, Copy, Debug, Default, PartialEq, Eq, BorshSchema, BorshDeserialize, BorshSerialize,
+)]
 pub struct Point {
     pub x: i32,
     pub y: i32,
@@ -67,7 +69,7 @@ impl Point {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshDeserialize, BorshSerialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSchema, BorshDeserialize, BorshSerialize)]
 pub struct Control {
     pub horizontal: i8,
     pub vertical: i8,
@@ -111,7 +113,7 @@ impl Control {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, BorshDeserialize, BorshSerialize)]
+#[derive(Clone, Debug, PartialEq, Eq, BorshSchema, BorshDeserialize, BorshSerialize)]
 pub struct Ship {
     pub pos: Point,
     pub control: Control,
@@ -198,14 +200,14 @@ impl Ship {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, BorshDeserialize, BorshSerialize)]
+#[derive(Clone, Debug, PartialEq, Eq, BorshSchema, BorshDeserialize, BorshSerialize)]
 pub struct Bolt {
     pub owner: u64,
     pub pos: Point,
     pub velocity: Point,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, BorshDeserialize, BorshSerialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, BorshSchema, BorshDeserialize, BorshSerialize)]
 pub struct Game {
     pub step: u64,
     pub pilots: BTreeMap<u64, Ship>,
@@ -314,7 +316,7 @@ impl Game {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, BorshDeserialize, BorshSerialize)]
+#[derive(Clone, Debug, PartialEq, Eq, BorshSchema, BorshDeserialize, BorshSerialize)]
 pub struct Rush {
     pub core: Point,
     pub armor: u8,
@@ -324,7 +326,7 @@ pub struct Rush {
     pub champion: Option<Victory>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshDeserialize, BorshSerialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSchema, BorshDeserialize, BorshSerialize)]
 pub enum Victory {
     Knockout(u64),
     Core(u64),

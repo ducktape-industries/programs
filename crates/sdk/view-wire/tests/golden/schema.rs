@@ -331,6 +331,7 @@ impl Program for P {
     type Op = ProgramOp;
     type Query = ProgramQuery;
     type Reply = ProgramReply;
+    const TABLES: &'static [program::schema::Table] = &[];
 
     fn execute(_: &program::ExecCtx, _: Self::Op) -> Result<(), program::Error> {
         unreachable!()

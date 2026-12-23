@@ -1,5 +1,5 @@
 {
-  "declaration": "Interface<Op, Query, Reply, Returns<Op>>",
+  "declaration": "Stateful<Op, Query, Reply, Returns<Op>, Tables<scheduler>>",
   "definitions": [
     [
       "()",
@@ -54,33 +54,42 @@
       }
     ],
     [
-      "Interface<Op, Query, Reply, Returns<Op>>",
+      "MentionsWalk",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "After",
+              "MentionsWalk__After"
+            ],
+            [
+              1,
+              "Done",
+              "MentionsWalk__Done"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "MentionsWalk__After",
       {
         "struct": {
           "fields": {
-            "named_fields": [
-              [
-                "op",
-                "Op"
-              ],
-              [
-                "query",
-                "Query"
-              ],
-              [
-                "reply",
-                "Reply"
-              ],
-              [
-                "returns",
-                "Returns<Op>"
-              ],
-              [
-                "reads_for",
-                "u64"
-              ]
+            "unnamed_fields": [
+              "Vec<u8>"
             ]
           }
+        }
+      }
+    ],
+    [
+      "MentionsWalk__Done",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -544,6 +553,41 @@
       }
     ],
     [
+      "Stateful<Op, Query, Reply, Returns<Op>, Tables<scheduler>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "op",
+                "Op"
+              ],
+              [
+                "query",
+                "Query"
+              ],
+              [
+                "reply",
+                "Reply"
+              ],
+              [
+                "returns",
+                "Returns<Op>"
+              ],
+              [
+                "tables",
+                "Tables<scheduler>"
+              ],
+              [
+                "reads_for",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "String",
       {
         "sequence": {
@@ -553,6 +597,45 @@
             "start": 0
           },
           "length_width": 4
+        }
+      }
+    ],
+    [
+      "Tables<scheduler>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "entry/",
+                "Entry"
+              ],
+              [
+                "due/",
+                "()"
+              ],
+              [
+                "timed/",
+                "()"
+              ],
+              [
+                "time/",
+                "u64"
+              ],
+              [
+                "next",
+                "u64"
+              ],
+              [
+                "named/",
+                "()"
+              ],
+              [
+                "named-walk",
+                "MentionsWalk"
+              ]
+            ]
+          }
         }
       }
     ],

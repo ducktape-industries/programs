@@ -1,5 +1,5 @@
 {
-  "declaration": "Interface<Op, Query, Reply, Returns<Op>>",
+  "declaration": "Stateful<Op, Query, Reply, Returns<Op>, Tables<programs>>",
   "definitions": [
     [
       "()",
@@ -411,37 +411,6 @@
       {
         "struct": {
           "fields": "empty"
-        }
-      }
-    ],
-    [
-      "Interface<Op, Query, Reply, Returns<Op>>",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "op",
-                "Op"
-              ],
-              [
-                "query",
-                "Query"
-              ],
-              [
-                "reply",
-                "Reply"
-              ],
-              [
-                "returns",
-                "Returns<Op>"
-              ],
-              [
-                "reads_for",
-                "u64"
-              ]
-            ]
-          }
         }
       }
     ],
@@ -1659,6 +1628,41 @@
       }
     ],
     [
+      "Stateful<Op, Query, Reply, Returns<Op>, Tables<programs>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "op",
+                "Op"
+              ],
+              [
+                "query",
+                "Query"
+              ],
+              [
+                "reply",
+                "Reply"
+              ],
+              [
+                "returns",
+                "Returns<Op>"
+              ],
+              [
+                "tables",
+                "Tables<programs>"
+              ],
+              [
+                "reads_for",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "String",
       {
         "sequence": {
@@ -1668,6 +1672,65 @@
             "start": 0
           },
           "length_width": 4
+        }
+      }
+    ],
+    [
+      "Tables<programs>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "p/",
+                "Entry"
+              ],
+              [
+                "v/",
+                "View"
+              ],
+              [
+                "h/",
+                "()"
+              ],
+              [
+                "o/",
+                "Holder"
+              ],
+              [
+                "ns/",
+                "Holder"
+              ],
+              [
+                "r/",
+                "String"
+              ],
+              [
+                "s/",
+                "Change"
+              ],
+              [
+                "folded",
+                "u64"
+              ],
+              [
+                "b/",
+                "u64"
+              ],
+              [
+                "n/",
+                "String"
+              ],
+              [
+                "a/",
+                "Asked"
+              ],
+              [
+                "l/",
+                "Landed"
+              ]
+            ]
+          }
         }
       }
     ],

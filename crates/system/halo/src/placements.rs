@@ -17,25 +17,25 @@ use crate::{
     Placement, PlacementId, ProgramGrants, ProgramPlacers, Slot, TERMS, Terms,
 };
 
-const SLOTS: Map<(Vec<u8>, PlacementId), Slot> = Map::new(abi::role::halo::SLOTS);
+pub(crate) const SLOTS: Map<(Vec<u8>, PlacementId), Slot> = Map::new(abi::role::halo::SLOTS);
 pub(crate) const PLACED: Map<(Vec<u8>, PlacementId), Placement> = Map::new("p/");
 pub(crate) const NODE_OF: Map<PlacementId, Vec<u8>> = Map::new("i/");
-const OWNED: Map<(AccountNumber, Vec<u8>), u64> = Map::new("o/");
+pub(crate) const OWNED: Map<(AccountNumber, Vec<u8>), u64> = Map::new("o/");
 pub(crate) const PLACED_AS: Map<(Vec<u8>, String), PlacementId> = Map::new("a/");
 pub(crate) const CODES: Map<String, Code> = Map::new(abi::role::halo::CODES);
-const OPTIONAL: Map<String, Vec<Capability>> = Map::new(abi::role::halo::OPTIONAL);
-const GRANTS: Map<String, Grants> = Map::new(abi::role::halo::GRANTS);
+pub(crate) const OPTIONAL: Map<String, Vec<Capability>> = Map::new(abi::role::halo::OPTIONAL);
+pub(crate) const GRANTS: Map<String, Grants> = Map::new(abi::role::halo::GRANTS);
 pub(crate) const GRANTS_COPIED_KEY: &str = "rc";
-const ACCEPTS: Map<Vec<u8>, Vec<Capability>> = Map::new("m/");
+pub(crate) const ACCEPTS: Map<Vec<u8>, Vec<Capability>> = Map::new("m/");
 pub(crate) const ACCEPTS_AS_WRITTEN: Map<Vec<u8>, Vec<u8>> = Map::new("m/");
-const LACKS: Map<Vec<u8>, Vec<(Capability, String)>> = Map::new("lacks/");
-const ACCEPTS_MIGRATED: Item<Vec<u8>> = Item::new("ma");
+pub(crate) const LACKS: Map<Vec<u8>, Vec<(Capability, String)>> = Map::new("lacks/");
+pub(crate) const ACCEPTS_MIGRATED: Item<Vec<u8>> = Item::new("ma");
 const LISTEN_AS_WRITTEN: u8 = 7;
 pub(crate) const PLACERS_OF: Map<String, u64> = Map::new("y/");
 pub(crate) const OWNER_GRANTS: Map<Vec<u8>, Vec<Capability>> = Map::new("w/");
 pub(crate) const CHAIN_PLACES: Map<Vec<u8>, bool> = Map::new("h/");
-const NODES_SEEDED: Item<Vec<u8>> = Item::new("mo");
-const NEXT_PLACEMENT: Item<PlacementId> = Item::new("np");
+pub(crate) const NODES_SEEDED: Item<Vec<u8>> = Item::new("mo");
+pub(crate) const NEXT_PLACEMENT: Item<PlacementId> = Item::new("np");
 
 enum Admitted {
     Owner(AccountNumber),

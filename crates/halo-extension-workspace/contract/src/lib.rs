@@ -151,7 +151,7 @@ impl Tool {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Call {
+pub struct ToolCall {
     pub tool: Tool,
     pub every: Option<u64>,
 }
@@ -159,7 +159,7 @@ pub struct Call {
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Calling {
     pub agent: AccountNumber,
-    pub call: Call,
+    pub call: ToolCall,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -221,7 +221,7 @@ pub enum Op {
     #[tool_op(description = "From the program the agent's script calls only (harness): one tool call for the agent, handed at once to the only placed node whose workspace placement's halo terms carry every label the want names and take the agent, and whose placement holds the grant the tool needs (shell for bash, stop, read, write, edit, grep and glob; screen for screenshot; input for move, click, drag, scroll, type and key). Where several nodes would take it, it is queued for the first of them to claim, so one that is off takes none. Refused at once when no placed node's slot would take it: none whose halo terms carry its labels and take the agent, on a machine that grants its tool. On a node, it is answered whole as that node and its answer, or as a stream and its end, however long it runs: it ends early only when harness withdraws it, when its node leaves workspace, when its node's slot no longer takes it as the node comes to start it, or, while it is queued, when no slot takes it any more. wait names a number of blocks after which it ends instead, which what its node sends starts again (null: none), and call's every is no longer read.", example = crate::examples::route)]
     Route {
         want: Want,
-        call: Call,
+        call: ToolCall,
         delivery: Delivery,
         wait: Option<u64>,
     } = 8,
@@ -238,7 +238,7 @@ pub enum Op {
     #[tool_op(description = "From the program the agent's script calls only (harness): Route, for a call whose command may send ops as the agent while the call is open. carry is the op prefix the requester takes each such op under, the op's Carried appended.", example = crate::examples::route_carrying)]
     RouteCarrying {
         want: Want,
-        call: Call,
+        call: ToolCall,
         delivery: Delivery,
         wait: Option<u64>,
         carry: Vec<u8>,
@@ -288,4 +288,6 @@ impl ::program::Interface for Contract {
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
+    const RETURNS: &'static [::program::schema::Return] =
+        <Op as ::program::tools::Described>::RETURNS;
 }

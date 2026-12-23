@@ -6,6 +6,7 @@ mod tests;
 
 use ::program::kernel::error_from;
 use ::program::requires::{Halo, Requires};
+use ::program::schema::{Table, joined};
 use ::program::tools::Tools;
 use ::program::{
     Awaiting, Ctx, Error, ExecCtx, Program, QueryCtx, already_exists, decoded, invalid, not_found,
@@ -46,6 +47,15 @@ const NODE_LEFT: &str = "its node no longer runs rank";
 
 pub struct Rank;
 
+const OWN: &[Table] = &[
+    OFFERS.table(),
+    POOL.table(),
+    ON_NODE.table(),
+    WAITING.table(),
+    READY.table(),
+    READY_ON.table(),
+];
+
 impl Program for Rank {
     const NAME: &'static str = PROGRAM;
     type Op = Op;
@@ -61,14 +71,12 @@ impl Program for Rank {
         }),
     };
 
-    const TABLES: &'static [::program::schema::Table] = &[
-        OFFERS.table(),
-        POOL.table(),
-        ON_NODE.table(),
-        WAITING.table(),
-        READY.table(),
-        READY_ON.table(),
-    ];
+    const TABLES: &'static [Table] =
+        &joined::<{ OWN.len() + halo_queue::TABLES.len() }>(&[OWN, halo_queue::TABLES]);
+
+    fn calls() -> Option<::program::schema::Calls> {
+        ::program::calls!()
+    }
 
     fn tools() -> Tools {
         Tools::of::<Op, Query>()

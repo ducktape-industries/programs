@@ -1,9 +1,9 @@
-//! tally: one count anyone adds to, kept per account and in total. The example program of
-//! docs/ducktape-for-self-improvement.md, which its view, tally-view, reads and writes through
-//! tally-contract.
+//! tally: one count anyone adds to, kept per account and in total. Its view, tally-view, reads and
+//! writes it through tally-contract.
 #[cfg(test)]
 mod tests;
 
+use program::schema::{Calls, Table};
 use program::tools::Tools;
 use program::{AccountNumber, Error, ExecCtx, Program, QueryCtx, invalid};
 use store::{Item, Map};
@@ -19,6 +19,11 @@ impl Program for Tally {
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
+    const TABLES: &'static [Table] = &[TOTAL.table(), ADDED.table()];
+
+    fn calls() -> Option<Calls> {
+        program::calls!()
+    }
 
     fn tools() -> Tools {
         Tools::of::<Op, Query>()
@@ -55,15 +60,4 @@ fn add(ctx: &ExecCtx, account: AccountNumber, by: u64) -> Result<(), Error> {
     ADDED.put(ctx, &account, &added);
     ctx.set_return_data(program::abi::encode(&total));
     Ok(())
-}
-
-pub fn describe(op: &Op) -> describe::Description {
-    use describe::{Value, field};
-    let (title, fields) = match op {
-        Op::Add { by } => (
-            format!("Add {by} to the tally"),
-            vec![field("by", Value::count(*by))],
-        ),
-    };
-    describe::Description { title, fields }
 }

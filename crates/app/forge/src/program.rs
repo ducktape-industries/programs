@@ -33,6 +33,11 @@ impl Program for Forge {
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
+    const TABLES: &'static [::program::schema::Table] = crate::kept::TABLES;
+
+    fn calls() -> Option<::program::schema::Calls> {
+        ::program::calls!()
+    }
 
     const TOOL_FILES: ::program::tools::ToolFiles = &crate::tool::FILES;
 

@@ -609,8 +609,14 @@ fn with_auto_on_a_program_release_is_fetched_and_set_with_the_live_params_kept()
     );
     assert_eq!(taken, Ok(Taken::Announced));
     fetched(&host);
+    set_over_live_with_no_review(&host);
+}
+
+fn set_over_live_with_no_review(host: &MockHost) {
     let set = sent_to(&host.take_emitted(), "programs");
-    let (seq, payload) = set.first().cloned().expect("a scheduled Set");
+    let Some((seq, payload)) = set.first().cloned() else {
+        panic!("no Set was scheduled: {:?}", arrival(host, 1).state);
+    };
     let wanted = programs::Op::ScheduleOverIn {
         blocks: programs::NOTICE,
         change: programs::Change::Set(programs::Entry {
@@ -621,13 +627,36 @@ fn with_auto_on_a_program_release_is_fetched_and_set_with_the_live_params_kept()
         expected: Some(LIVE),
     };
     assert_eq!(payload, abi::encode(&wanted));
-    replied(&host, seq, Outcome::Applied { output: Vec::new() });
+    replied(host, seq, Outcome::Applied { output: Vec::new() });
     let at = base().height + programs::NOTICE;
-    assert_eq!(arrival(&host, 1).state, State::Scheduled { at });
+    assert_eq!(arrival(host, 1).state, State::Scheduled { at });
     assert_eq!(
         told(&sent_to(&host.take_emitted(), ATTRIBUTION)),
         [(RING, Some(Strength::Present))]
     );
+}
+
+#[test]
+#[ignore = "tools/guide-check.py packs the two codes LIVE_CODE and RELEASED_CODE name"]
+fn an_update_packed_outside_this_repository_is_set_with_no_review() {
+    let host = host();
+    for (blob, named) in [(LIVE, "LIVE_CODE"), (NEW, "RELEASED_CODE")] {
+        let packed = std::env::var_os(named).expect(named);
+        let body = std::fs::read(packed).expect(named);
+        let kind = programs::CODE_KIND.to_owned();
+        host.borrow_mut()
+            .blobs
+            .insert(blob, abi::Blob { kind, body });
+    }
+    follow(&host, STABLE, true);
+    arrive(
+        &host,
+        &peer(THEIRS),
+        released(STABLE, chat(NEW, Params::Kept)),
+    )
+    .unwrap();
+    fetched(&host);
+    set_over_live_with_no_review(&host);
 }
 
 #[test]
