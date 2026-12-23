@@ -26,7 +26,11 @@ impl Program for Egress {
     }
 
     const REQUIRES: Requires = Requires {
-        programs: &[scheduler_contract::PROGRAM, ownership_contract::PROGRAM],
+        programs: &[],
+        roles: &[
+            ::program::abi::role::SCHEDULER,
+            ::program::abi::role::OWNERSHIP,
+        ],
         halo: Some(Halo {
             grants: &[Capability::Submit],
             targets: &[],

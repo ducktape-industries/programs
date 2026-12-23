@@ -12,7 +12,7 @@ use halo_contract::{Genesis, Grants};
 use program::requires::{self, Stated};
 use toml::{Table, Value};
 
-use crate::catalog::{self, Needs, Offer};
+use crate::catalog::{self, Needed, Needs, Offer};
 use crate::{Result, SOURCE_SECTION, section, validate};
 
 pub const FOUNDING: &str = "founding.toml";
@@ -72,7 +72,13 @@ fn checked(offer: &Offer, code: &[u8]) -> Result<()> {
 }
 
 pub fn needs(stated: &[(String, Stated)]) -> Needs {
-    let needs = |(id, stated): &(String, Stated)| (id.clone(), stated.programs.clone());
+    let needs = |(id, stated): &(String, Stated)| {
+        let needed = Needed {
+            programs: stated.programs.clone(),
+            roles: stated.roles.clone(),
+        };
+        (id.clone(), needed)
+    };
     stated.iter().map(needs).collect()
 }
 

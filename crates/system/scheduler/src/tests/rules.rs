@@ -440,3 +440,29 @@ fn migrate_moves_the_ids_of_entries_not_run_and_leaves_a_run_entry_as_it_ran() {
         .submit(by("o/planner"), PROGRAM, &Op::Cancel { entry: 1 })
         .unwrap();
 }
+
+#[test]
+fn what_runs_apart_is_booked_for_the_next_block_and_no_refusal_or_empty_role_undoes_its_sender() {
+    let host = MockHost::default();
+    let tells = |env: Env| {
+        scheduler_contract::run_apart(&host.exec(env), "mark".into(), b"op".to_vec());
+        host.take_emissions()
+    };
+    let env = MockHost::env("teller");
+    let [booked] = tells(env.clone()).try_into().unwrap();
+    assert!(
+        booked.reply,
+        "the scheduler's refusal comes back and is taken"
+    );
+    let next_block = Op::Schedule {
+        height: env.height + 1,
+        target: "mark".into(),
+        payload: b"op".to_vec(),
+    };
+    assert_eq!(booked.payload, abi::encode(&next_block));
+    let unfilled = Env {
+        roles: Default::default(),
+        ..env
+    };
+    assert!(tells(unfilled).is_empty());
+}

@@ -1247,9 +1247,10 @@ async fn judged(codes: &mut Codes<'_>, pack: &Pack, set: &Set, unfit: &Unfit) ->
             }
         };
         let absent = |id: &String| pack.code_beside(id, set).is_none();
-        let lacks_one = needs.iter().flatten().any(absent);
+        let by_id = needs.iter().flat_map(|needs| &needs.programs);
+        let lacks_one = by_id.into_iter().any(absent);
         for (named, built_against) in &calls {
-            let stops = judge::stops(named, needs.as_deref(), lacks_one);
+            let stops = judge::stops(named, needs.as_ref(), lacks_one);
             let callee = judge::callee(named, |role| pack.filled_by(role, set));
             let beside = callee.as_ref().ok();
             let beside = beside.and_then(|callee| pack.code_beside(callee, set));

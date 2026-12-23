@@ -4,11 +4,13 @@ use std::collections::BTreeMap;
 use ::program::{Error, ExecCtx, QueryCtx, decoded, invalid, is_name, not_found, wrong_state};
 use abi::version::Version;
 use store::Item;
+use valset_contract::Adopted;
 use valset_contract::protocol::{
     Activation, Adoption, CHANGES, CORES, Core, Founding, Import, LATEST, Platform, START, Start,
     Upgrade, after_opening, opening,
 };
 
+use crate::announced::announce;
 use crate::{CoreUpdate, Genesis, Motion, Open, PROGRAM, Runs, rules};
 
 /// Set while a `CoreUpdate` is the last decision, so that no `Core` left open replaces its binaries.
@@ -324,7 +326,8 @@ fn core_line(version: u64) -> String {
 }
 
 pub(crate) fn choose(ctx: &ExecCtx, core: Core) -> Result<(), Error> {
-    hold(ctx, core)?;
+    hold(ctx, core.clone())?;
+    announce(ctx, &Adopted::Core(core));
     decided(ctx)
 }
 

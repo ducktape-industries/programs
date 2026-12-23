@@ -39,11 +39,13 @@ impl Program for Harness {
             conversations_contract::PROGRAM,
             files_contract::PROGRAM,
             wake_contract::PROGRAM,
-            "ducktape-industries/attribution",
             model_contract::PROGRAM,
-            scheduler_contract::PROGRAM,
-            egress_contract::PROGRAM,
-            ownership_contract::PROGRAM,
+        ],
+        roles: &[
+            notifications_contract::ROLE,
+            ::program::abi::role::SCHEDULER,
+            ::program::abi::role::EGRESS,
+            ::program::abi::role::OWNERSHIP,
         ],
         halo: None,
     };

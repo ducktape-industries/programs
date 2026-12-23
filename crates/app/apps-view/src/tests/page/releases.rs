@@ -110,13 +110,6 @@ fn two_came() -> Releases {
     }
 }
 
-fn settles(arrivals: &[u64]) -> Vec<release::Op> {
-    let arrivals = arrivals.iter().copied();
-    arrivals
-        .map(|arrival| release::Op::Settle { arrival })
-        .collect()
-}
-
 fn told(cx: &TestAppContext) -> Vec<release::Op> {
     cx.host().requests::<Submit<Release>>()
 }
@@ -131,7 +124,7 @@ fn is_disabled(cx: &TestAppContext, id: &str) -> bool {
 }
 
 #[test]
-fn update_all_puts_on_what_a_followed_network_sent_and_has_release_read_it_anew() {
+fn update_all_puts_on_what_a_followed_network_sent_and_tells_release_nothing() {
     for touch in [false, true] {
         let mut cx = network(Network {
             touch,
@@ -154,7 +147,6 @@ fn update_all_puts_on_what_a_followed_network_sent_and_has_release_read_it_anew(
             cx.host().requests::<Submit<::updates::Updates>>(),
             vec![whole(AT)]
         );
-        assert_eq!(told(&cx), settles(&[1, 2]));
         assert!(cx.host().requests::<OpCatalogPut>().is_empty());
         reads(&cx, &["Updates around 3:42 PM"]);
 
@@ -166,12 +158,12 @@ fn update_all_puts_on_what_a_followed_network_sent_and_has_release_read_it_anew(
             })
         }));
         assert_eq!(votes(&cx), sent);
-        assert_eq!(told(&cx), settles(&[1, 2, 1, 2]));
+        assert!(told(&cx).is_empty());
     }
 }
 
 #[test]
-fn an_update_programs_refuses_is_named_though_release_reads_the_set_anew_in_the_same_frame() {
+fn an_update_programs_refuses_is_named_among_those_of_the_same_frame() {
     let mut cx = network(Network {
         programs_rule: |_, change| match change.program() {
             CROSSPOND => Err(Error::new("wrong_state", "its name is on hold")),
@@ -211,8 +203,7 @@ fn update_all_has_release_fetch_what_is_not_here_yet_and_puts_on_the_rest() {
         ],
     );
     press(&mut cx, "apps-update-all");
-    let fetched = vec![release::Op::Go { arrival: 1 }];
-    assert_eq!(told(&cx), [fetched, settles(&[2])].concat());
+    assert_eq!(told(&cx), vec![release::Op::Go { arrival: 1 }]);
     assert_eq!(
         cx.host().requests::<Submit<Programs>>(),
         vec![over(CROSSPOND, NEW_CROSSPOND, 6, AT)]
@@ -270,7 +261,7 @@ fn a_core_and_a_web_app_that_came_are_each_put_up_by_a_validators_press() {
     press(&mut cx, "app-web");
     press(&mut cx, "apps-update");
     assert_eq!(votes(&cx), vec![core_vote(), voted_web()]);
-    assert_eq!(told(&cx), settles(&[1, 2]));
+    assert!(told(&cx).is_empty());
     assert!(cx.host().requests::<OpCorePut>().is_empty());
     assert!(cx.host().requests::<OpCatalogPut>().is_empty());
     press(&mut cx, "app-core");
@@ -330,7 +321,7 @@ fn a_core_goes_after_the_valset_that_came_with_it_which_goes_by_the_same_press_o
         if is_here {
             press(&mut cx, "apps-update-checked");
             assert_eq!(votes(&cx), vec![voted(&over("valset", NEW_VALSET, 4, AT))]);
-            assert_eq!(told(&cx), settles(&[2]));
+            assert!(told(&cx).is_empty());
         }
     }
 }
@@ -450,7 +441,7 @@ fn update_all_removes_the_old_page_with_what_came() {
     press(&mut cx, "apps-update-all");
     let removed = voted(&removes_the_old_page(AT));
     assert_eq!(votes(&cx).last(), Some(&removed));
-    assert_eq!(told(&cx), settles(&[1, 2]));
+    assert!(told(&cx).is_empty());
     chain.borrow_mut().lands();
     assert!(chain.borrow().views.is_empty());
 }
@@ -846,7 +837,7 @@ fn what_came_for_an_app_by_the_name_it_had_before_its_rename_updates_that_app() 
     press(&mut cx, "apps-update");
     let sent = votes(&cx);
     assert_eq!(sent, vec![voted(&over(RUNS_AS, NEW_CROSSPOND, 6, AT))]);
-    assert_eq!(told(&cx), settles(&[2]));
+    assert!(told(&cx).is_empty());
 }
 
 #[test]

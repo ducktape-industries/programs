@@ -119,11 +119,11 @@ pub enum State {
     Announced,
     /// Its bytes are asked for.
     Requesting,
-    /// Its bytes are held here.
+    /// Its bytes are held here, and release judges it in the next block.
     Held,
     /// programs scheduled its Set to land at this height.
     Scheduled { at: u64 },
-    /// programs refused its Set, for this reason.
+    /// It could not be judged here, or programs refused its Set, for this reason.
     SetRefused { why: String },
     /// Its bytes are held and it waits for a person: a Set of theirs, or for core or the web app a validators' vote.
     ReadyToSet,
@@ -135,7 +135,7 @@ pub enum State {
     Superseded,
     /// Its bytes are held and its account reviews it first, as why says: it reads the live code's old bytes otherwise, or a program it calls runs another interface here; over is the code it was held against, the one that runs where its Set would land, which a go sets it over.
     Review { why: String, over: BlobId },
-    /// Its code runs: its Set landed.
+    /// Its code runs, or for core or the web app the validators' vote took it up.
     Landed,
     /// Its Set ended without landing, for this reason: the kernel refused it, or it was cancelled or overruled.
     NotLanded { why: String },
@@ -159,77 +159,123 @@ pub struct Source {
     pub channel: String,
 }
 
-#[derive(
-    Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
-)]
-#[tool_about(
-    "Release channels between linked networks: a network publishes prebuilt program, view, core and web app releases in named channels, metadata only, and each network that follows a channel takes its releases over crosspond's crosspond/release role and fetches each one's bytes once by crosspond's Request. With auto off, as a follow starts, they wait for a person, who Sets them with their own right, all at once in Apps. With auto on release Sets a program or view itself (live params kept), by the right the validators' vote gave its account (programs LetUpdate) and which it gives back as no channel is auto any more; a program release whose interface reads the live code's old bytes otherwise is not Set but rung to the channel's account for review, and a core or web app release is handed to that account for its validators' vote."
-)]
-#[borsh(use_discriminant = true)]
-#[repr(u8)]
-pub enum Op {
-    #[tool_op(description = "Publish a release in channel: what is a program's or a view's held code (its sha256 id and length; params says whether your own Set of it changed the program's params) or a core build's binaries or the archive of the web app its nodes serve (a blob of kind web), note what it changes in plain words, source the duck:// address of the commit it was built from, tag a forge tag you made. It becomes the channel's newest release of that program, view, core or web app, and is offered and told to each following network that reads its kind a page a block. The vote, or for a program or view the holder of its name, for core and the web app the holder of release's; refused for code not held at that length or for the code the channel's newest release already carries. Returns its number in the channel.", returns = u64, example = crate::examples::publish)]
-    Publish {
-        channel: String,
-        what: What,
-        note: String,
-        source: Option<String>,
-        tag: Option<String>,
-    } = 0,
-    #[tool_op(description = "Follow channel (stable where the publisher names no other) of the network over link: release asks that network's release to send it, and takes follows and releases only through crosspond/release there, never from a plain Send. Each program or view release is fetched as it comes. auto: Set each at once (live params kept), save one held for review, which needs the vote to let release's account update what runs (programs LetUpdate); off, each waits for a person's own Set and ring is told once that updates wait. ring: the account told of what waits and what stopped. The vote or release's holder; the vote alone where auto turns a channel automatic, since what it sends is then installed with nobody here looking. Refused not_yet while crosspond has heard no version of the release protocol on link.", example = crate::examples::follow)]
-    Follow {
-        link: LinkId,
-        channel: String,
-        auto: bool,
-        ring: Option<AccountNumber>,
-    } = 1,
-    #[tool_op(description = "Stop following channel over link: the other network is asked to stop, and each program, view, core or web app whose source it was takes its next release from whichever followed channel sends one first. Over a closed link it ends here alone. The vote or release's holder.", example = crate::examples::unfollow)]
-    Unfollow { link: LinkId, channel: String } = 2,
-    #[tool_op(description = "Change whether a followed channel's releases apply themselves (auto) and which account is told (ring). auto on applies releases from then on, and only while the vote lets release's account update what runs (programs LetUpdate); as the last auto channel is turned off or unfollowed, release gives that right back. The vote or release's holder; the vote alone to turn auto on.", example = crate::examples::settings)]
-    Settings {
-        link: LinkId,
-        channel: String,
-        auto: bool,
-        ring: Option<AccountNumber>,
-    } = 3,
-    #[tool_op(description = "Take the releases of subject (program:<name>, view:<name>, core or web) from channel over link alone; another followed channel's release of it ends NotSource. When that moves the subject, the channel is asked to send its newest releases again. The vote or release's holder.", example = crate::examples::source)]
-    Source {
-        subject: String,
-        link: LinkId,
-        channel: String,
-    } = 4,
-    #[tool_op(description = "Apply arrived release arrival as auto-apply would, where release may Set its name itself: its channel is auto and the vote let release's account update what runs (programs LetUpdate), or the name's holder lists release. Else it is left ready for a person's own Set. One announced, or whose fetch failed or was withdrawn, has its bytes fetched by a new request first; one whose Set programs refused or that did not land, or that was ready before release might Set its name itself, is judged and Set again from the bytes held; one held for review (Review) is Set as it is, the go being the review's answer. The account its channel rings, or the vote or release's holder.", example = crate::examples::go)]
-    Go { arrival: u64 } = 5,
-    #[tool_op(description = "Withdraw the requests for arrived release arrival's bytes while they are fetched. The account its channel rings, or the vote or release's holder.", example = crate::examples::withdraw)]
-    Withdraw { arrival: u64 } = 6,
-    #[tool_op(description = "Offer and tell published release n of channel to the next page of the networks that follow it, from where the last page ended, and book the page after it; nothing once every follower has it or a newer release replaced it. release books each page itself; anyone may run one sooner.", example = crate::examples::send)]
-    Send { channel: String, n: u64 } = 7,
-    #[tool_op(description = "Offer and tell the next page of channel's newest releases to the network over link that began to follow it, from where the last page ended, and book the page after it; nothing once it has them all or stopped following. release books each page itself; anyone may run one sooner.", example = crate::examples::catch_up)]
-    CatchUp { channel: String, link: LinkId } = 8,
-    #[tool_op(description = "What the network over link answered release's ask about channel: whether it follows. Only crosspond sends it, once the packet's ack lands.", example = crate::examples::answered)]
-    Answered {
-        link: LinkId,
-        channel: String,
-        delivery: Delivery,
-    } = 9,
-    #[tool_op(description = "How fetching one blob of arrived release arrival ended. Only crosspond sends it, once the request ends.", example = crate::examples::carried)]
-    Carried { arrival: u64, carried: Carried } = 10,
-    #[tool_op(description = "Update all: say go, as Go does, to the newest arrival of each program, view, core or web app on one page of subjects after after, in Latest's order, that waits for a go (announced, failed, withdrawn, its Set refused or not landed, or ready where release may Set its name itself) and whose go the sender may give; the rest (held for review, being fetched or applied, or another account's to answer) are passed over. Returns the subject to resume after, null once the last page is done.", returns = Option<String>, example = crate::examples::go_latest)]
-    GoLatest { after: Option<String> } = 11,
-    #[tool_op(description = "Read from programs where arrived release arrival stands, whoever Set it: Landed once its code runs, Scheduled while a change to its code waits, ready again once that change was taken back before its block, NotLanded and its account told why where it ended without landing. One held for review whose channel is auto is judged again. Send it in the bulk that Sets or takes back an arrival's code, after that change, so its notice goes; release books one for the block a person's Set lands at, and where a program an arrival was held for changes. Anyone; nothing while the arrival is being fetched or Set, or once it ended.", example = crate::examples::settle)]
-    Settle { arrival: u64 } = 12,
-    #[tool_op(description = "What the network over link made of release n of channel, kept as its Answers. Only crosspond sends it, once the packet's ack lands or the packet can no longer be delivered.", example = crate::examples::taken)]
-    Taken {
-        channel: String,
-        link: LinkId,
-        n: u64,
-        delivery: Delivery,
-    } = 13,
-    #[tool_op(description = "How the Set of arrived release arrival ended: it landed, or why not. Only programs sends it, in the block the Set ends.", example = crate::examples::set_ended)]
-    SetEnded {
-        arrival: u64,
-        ended: programs_contract::ChangeEnded,
-    } = 14,
+pub use op::Op;
+
+#[allow(deprecated)]
+pub mod op {
+    use super::*;
+
+    #[derive(
+        Clone,
+        Debug,
+        PartialEq,
+        Eq,
+        BorshSerialize,
+        BorshDeserialize,
+        BorshSchema,
+        ::program::Described,
+    )]
+    #[tool_about(
+        "Release channels between linked networks: a network publishes prebuilt program, view, core and web app releases in named channels, metadata only, and each network that follows a channel takes its releases over crosspond's crosspond/release role and fetches each one's bytes once by crosspond's Request. With auto off, as a follow starts, they wait for a person, who Sets them with their own right. With auto on release Sets a program or view itself (live params kept), by the right the validators' vote gave its account (programs LetUpdate) and which it gives back as no channel is auto any more; a program release whose interface reads the live code's old bytes otherwise is not Set but rung to the channel's account for review, and a core or web app release is handed to that account for its validators' vote. Whoever puts a release's code up, release hears from programs and valset that it landed and moves its arrival."
+    )]
+    #[borsh(use_discriminant = true)]
+    #[repr(u8)]
+    pub enum Op {
+        #[tool_op(description = "Publish a release in channel: what is a program's or a view's held code (its sha256 id and length; params says whether your own Set of it changed the program's params) or a core build's binaries or the archive of the web app its nodes serve (a blob of kind web), note what it changes in plain words, source the duck:// address of the commit it was built from, tag a forge tag you made. It becomes the channel's newest release of that program, view, core or web app, and is offered and told to each following network that reads its kind a page a block. The vote, or for a program or view the holder of its name, for core and the web app the holder of release's; refused for code not held at that length or for the code the channel's newest release already carries. Returns its number in the channel.", returns = u64, example = crate::examples::publish)]
+        Publish {
+            channel: String,
+            what: What,
+            note: String,
+            source: Option<String>,
+            tag: Option<String>,
+        } = 0,
+        #[tool_op(description = "Follow channel (stable where the publisher names no other) of the network over link: release asks that network's release to send it, and takes follows and releases only through crosspond/release there, never from a plain Send. Each program or view release is fetched as it comes. auto: Set each at once (live params kept), save one held for review, which needs the vote to let release's account update what runs (programs LetUpdate); off, each waits for a person's own Set and ring is told once that updates wait. ring: the account told of what waits and what stopped. The vote or release's holder; the vote alone where auto turns a channel automatic, since what it sends is then installed with nobody here looking. Refused not_yet while crosspond has heard no version of the release protocol on link.", example = crate::examples::follow)]
+        Follow {
+            link: LinkId,
+            channel: String,
+            auto: bool,
+            ring: Option<AccountNumber>,
+        } = 1,
+        #[tool_op(description = "Stop following channel over link: the other network is asked to stop, and each program, view, core or web app whose source it was takes its next release from whichever followed channel sends one first. Over a closed link it ends here alone. The vote or release's holder.", example = crate::examples::unfollow)]
+        Unfollow { link: LinkId, channel: String } = 2,
+        #[tool_op(description = "Change whether a followed channel's releases apply themselves (auto) and which account is told (ring). auto on applies releases from then on, and only while the vote lets release's account update what runs (programs LetUpdate); as the last auto channel is turned off or unfollowed, release gives that right back. The vote or release's holder; the vote alone to turn auto on.", example = crate::examples::settings)]
+        Settings {
+            link: LinkId,
+            channel: String,
+            auto: bool,
+            ring: Option<AccountNumber>,
+        } = 3,
+        #[tool_op(description = "Take the releases of subject (program:<name>, view:<name>, core or web) from channel over link alone; another followed channel's release of it ends NotSource. When that moves the subject, the channel is asked to send its newest releases again. The vote or release's holder.", example = crate::examples::source)]
+        Source {
+            subject: String,
+            link: LinkId,
+            channel: String,
+        } = 4,
+        #[tool_op(description = "Apply arrived release arrival as auto-apply would, where release may Set its name itself: its channel is auto and the vote let release's account update what runs (programs LetUpdate), or the name's holder lists release. Else it is left ready for a person's own Set. One announced, or whose fetch failed or was withdrawn, has its bytes fetched by a new request first; one whose Set programs refused or that did not land, or that was ready before release might Set its name itself, is judged and Set again from the bytes held; one held for review (Review) is Set as it is, the go being the review's answer. The account its channel rings, or the vote or release's holder.", example = crate::examples::go)]
+        Go { arrival: u64 } = 5,
+        #[tool_op(description = "Withdraw the requests for arrived release arrival's bytes while they are fetched. The account its channel rings, or the vote or release's holder.", example = crate::examples::withdraw)]
+        Withdraw { arrival: u64 } = 6,
+        #[tool_op(description = "Offer and tell published release n of channel to the next page of the networks that follow it, from where the last page ended, and book the page after it; nothing once every follower has it or a newer release replaced it. release books each page itself; anyone may run one sooner.", example = crate::examples::send)]
+        Send { channel: String, n: u64 } = 7,
+        #[tool_op(description = "Offer and tell the next page of channel's newest releases to the network over link that began to follow it, from where the last page ended, and book the page after it; nothing once it has them all or stopped following. release books each page itself; anyone may run one sooner.", example = crate::examples::catch_up)]
+        CatchUp { channel: String, link: LinkId } = 8,
+        #[tool_op(description = "What the network over link answered release's ask about channel: whether it follows. Only crosspond sends it, once the packet's ack lands.", example = crate::examples::answered)]
+        Answered {
+            link: LinkId,
+            channel: String,
+            delivery: Delivery,
+        } = 9,
+        #[tool_op(description = "How fetching one blob of arrived release arrival ended. Only crosspond sends it, once the request ends.", example = crate::examples::carried)]
+        Carried { arrival: u64, carried: Carried } = 10,
+        #[tool_op(description = "Update all: say go, as Go does, to the newest arrival of each program, view, core or web app on one page of subjects after after, in Latest's order, that waits for a go (announced, failed, withdrawn, its Set refused or not landed, or ready where release may Set its name itself) and whose go the sender may give; the rest (held for review, being fetched or applied, or another account's to answer) are passed over. Returns the subject to resume after, null once the last page is done.", returns = Option<String>, example = crate::examples::go_latest)]
+        GoLatest { after: Option<String> } = 11,
+        #[deprecated(
+            note = "release hears from programs and valset itself as an arrival's code is scheduled, lands or ends, so nothing needs to ask it to look"
+        )]
+        #[tool_op(
+            description = "Read again from programs or valset where arrived release arrival stands: Landed once its code runs, Scheduled while a change to its code waits, ready again where neither holds any more. Release hears all of that by itself. Anyone; nothing while the arrival is being fetched or Set, or once it ended."
+        )]
+        Settle { arrival: u64 } = 12,
+        #[tool_op(description = "What the network over link made of release n of channel, kept as its Answers. Only crosspond sends it, once the packet's ack lands or the packet can no longer be delivered.", example = crate::examples::taken)]
+        Taken {
+            channel: String,
+            link: LinkId,
+            n: u64,
+            delivery: Delivery,
+        } = 13,
+        #[deprecated(
+            note = "release schedules with programs' ScheduleOverIn and hears at the subscriptions role how each Set ends"
+        )]
+        #[tool_op(
+            description = "How the Set of arrived release arrival ended, for one scheduled with programs' ScheduleTold: it landed, or why not. Only programs sends it, once the Set ended."
+        )]
+        SetEnded {
+            arrival: u64,
+            ended: programs_contract::ChangeEnded,
+        } = 14,
+        #[tool_op(
+            description = "What programs announced of a change to a name, or valset of the web app or the core the vote took up: the arrival whose code it is moves with it, and the arrivals held for review because of a program that changed are judged again. Only the subscriptions role sends it."
+        )]
+        Announced(subscriptions_contract::Announcement) = 15,
+        #[tool_op(
+            description = "Release's own next step for arrived release arrival once its bytes are held, or as a program it was held for review over changes: judge it against what runs where its Set would land, and Set it or leave it for a person. release books each with the scheduler for the next block, in a run of its own; one that is refused ends the arrival SetRefused with the reason (JudgeRefused). Only release sends it.",
+            example = crate::examples::judge
+        )]
+        Judge { arrival: u64 } = 16,
+        #[tool_op(
+            description = "From the scheduler only, right after a Judge of arrived release arrival was refused: ends the arrival SetRefused with why, unless something else moved it on since.",
+            example = crate::examples::judge_refused
+        )]
+        JudgeRefused {
+            arrival: u64,
+            refused: scheduler_contract::RunRefused,
+        } = 17,
+        #[tool_op(
+            description = "Release begins to hear what programs and valset announce at the subscriptions role, and reads where each newest arrival after after stands, a page a run, since it heard nothing of them before. release books it as it finds that another program fills one of the three roles, so a refusal of it, which the scheduler keeps with its reason, holds up no op of release, and the next op books it again. Only release sends it.",
+            example = crate::examples::hear
+        )]
+        Hear { after: Option<String> } = 18,
+    }
 }
 
 #[derive(

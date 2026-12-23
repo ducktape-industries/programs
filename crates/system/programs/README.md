@@ -121,15 +121,27 @@ program runs, and a change scheduled for such a height asks the scheduler role t
 on that run: a network that fills no scheduler role, or whose scheduler refuses, changes its
 programs all the same.
 
-`ScheduleTold { blocks, change, expected, told }` is `ScheduleOverIn` for a program, answered with
+`Query::Standing { names, at_height }` answers a few names whole: every id each runs or ran by, the
+program and the view under it at that height, and the changes to it still to land. It reads the
+schedule once for the whole query, since a height's roster is every change due by then applied in
+turn and a rename carries a name through them; whoever follows a name asks this and never pages
+`Scheduled` for it.
+
+As a change is scheduled and as it ends, landed or not, programs announces it once at the
+subscriptions role, at the address of each name the change moves (`address_of`, such as
+`programs/program/ducktape-industries/wake`; a rename moves two): as kind `scheduled` with the
+change's `Pending` as its event, and as kind `ended` with `ChangeEnded { height, program, unlanded }`.
+So a program that follows a name subscribes there and hears of every change to it, whoever made it.
+`ScheduleTold` (deprecated) is `ScheduleOverIn` for one program about its own change, answered with
 the height: when the change ends the program that sent it hears `told`, the start of an op of its
-own, followed by `ChangeEnded { height, program, unlanded }`. Whoever scheduled nothing subscribes at
-the subscriptions role: programs announces every end there once, landed or not, as kind `ended` with
-the same `ChangeEnded` as its event, at the address of each name the change moves (`address_of`, such
-as `programs/program/ducktape-industries/wake`; a rename moves two). With no program at that role
-nobody is told, and `Landed` and `Unlanded` keep the answer either way. A change's height is the first
-block it can land in, so whatever follows a change reads its height only while that is ahead, and
-hears the end from there.
+own, followed by the same `ChangeEnded`. A change's height is the first block it can land in, so
+whatever follows a change reads its height only while that is ahead, and hears the end from there.
+
+Whether a change is made is programs' to say and whether somebody hears of it is not, so each telling
+is booked with the scheduler and runs in the next block, with fuel of its own
+(`scheduler_contract::run_apart`): a program that refuses it, or spends all the fuel there is, reaches
+no op, no vote and no landing. With no program at the subscriptions or the scheduler role nobody is
+told, and `Scheduled`, `Landed` and `Unlanded` keep the answer either way.
 
 A change is taken, and a cancel allowed, only if the whole schedule still holds after it: every
 required role stays filled, a protocol role's versions only grow, a name is a program or a view
@@ -387,9 +399,10 @@ contract of it leaves that call out of its code, so link the contract and never 
 by hand.
 
 **What a program cannot run without is its `Program::REQUIRES`**
-(`crates/sdk/program/src/requires.rs`), what it needs of a network at its first block: the programs
-it cannot run without, and for node code the grants, reachable programs and optional grants halo's
-row holds. The part is `<program>.requires`, the `ducktape.requires` section. No list elsewhere
+(`crates/sdk/program/src/requires.rs`), what it needs of a network at its first block: the roles and
+the programs it cannot run without, by id only a program it calls by that id, and for node code
+the grants, reachable programs and optional grants halo's row holds. The part is
+`<program>.requires`, the `ducktape.requires` section. No list elsewhere
 repeats them: the catalog a founding packs, the grants it seeds and the votes an older network is
 asked for are all read from there. A program needs nothing sent by hand after its first block: it
 opens its own lanes and registers its own hooks in `init`. A `Set` over running code runs no `init`,
@@ -935,6 +948,11 @@ the target's refusal does is `reply`:
   message your handler emitted, so a message that must come before what the
   reply sends is emitted before this one: two reports of one object reach
   attribution in rising revision only so.
+
+Either way the message spends this frame's fuel. A refusal can be absorbed; a target that spends all
+there is leaves none for your `reply`, and the frame is refused with it. What must not decide whether
+your op stands, such as telling others what it did, goes in a run and with fuel of its own in the next
+block: `scheduler_contract::run_apart(ctx, target, payload)`.
 
 `ctx.emit_as(account, target, &op, reply)` (and `emit_raw_as`) sends the
 same message as `account` instead of this program's own account. The host

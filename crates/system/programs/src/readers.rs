@@ -5,7 +5,7 @@
 use ::program::{Error, Origin, ProgramId, QueryCtx, unexpected_reply};
 use identity_contract::ReadingAccount as _;
 
-use crate::{Change, Entry, Reply};
+use crate::{Change, Entry, Reply, Standing};
 
 pub(crate) struct Shown {
     unread: Vec<ProgramId>,
@@ -55,6 +55,23 @@ impl Shown {
     pub(crate) fn programs(&self, mut programs: Vec<Entry>) -> Vec<Entry> {
         programs.retain(|entry| self.reads(&entry.program));
         programs
+    }
+
+    fn standing(&self, standing: Standing) -> Standing {
+        let Standing {
+            mut names,
+            program,
+            view,
+            mut waits,
+        } = standing;
+        names.retain(|name| self.reads(name));
+        waits.retain(|pending| self.reads_change(&pending.change));
+        Standing {
+            names,
+            program: program.filter(|entry| self.reads(&entry.program)),
+            view: view.filter(|view| self.reads(&view.name)),
+            waits,
+        }
     }
 
     pub(crate) fn only(&self, reply: Reply) -> Reply {
@@ -126,6 +143,10 @@ impl Shown {
             Reply::Preparations { needed, mut page } => {
                 page.items.retain(|waiting| self.reads(&waiting.program));
                 Reply::Preparations { needed, page }
+            }
+            Reply::Standing(standing) => {
+                let standing = standing.into_iter();
+                Reply::Standing(standing.map(|under| self.standing(under)).collect())
             }
             Reply::Owner { .. }
             | Reply::Namespace { .. }

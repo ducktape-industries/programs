@@ -26,3 +26,10 @@ that it was refused: `told`, the start of an op of its own, followed by `RunRefu
 What is refused is the run up to its first wait: a run that pauses on another program's answer
 counts as applied, and what follows the pause is not told. A program that keeps a state until its
 own run ends books that run this way, or the state has no exit when the run is refused whole.
+
+Every message of an op spends that op's own fuel, so `Reply::Wanted` takes a refusal but not a
+program that spends all there is: then the op is refused with it. What a program tells others must
+not decide what it did, so a program that has to stand whoever listens tells them with
+`scheduler_contract::run_apart`: the message runs in the next block, in a run and with fuel of its
+own, and neither its refusal nor the scheduler's reaches the op. Runs booked in one block for the
+same height run in the order they were booked.

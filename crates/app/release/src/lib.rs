@@ -67,16 +67,28 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::Answered { channel, .. } => (format!("Answer about {channel}"), Vec::new()),
         Op::Carried { arrival, .. } => (format!("Bytes of arrived release {arrival}"), Vec::new()),
         Op::GoLatest { .. } => ("Apply every update waiting for a go".to_owned(), Vec::new()),
+        #[allow(deprecated)]
         Op::Settle { arrival } => (
             format!("Read where arrived release {arrival} stands"),
             Vec::new(),
         ),
+        #[allow(deprecated)]
         Op::SetEnded { arrival, .. } => (
             format!("How the Set of arrived release {arrival} ended"),
             Vec::new(),
         ),
         Op::Taken { channel, link, .. } => (
             format!("What link {link} made of a release of {channel}"),
+            Vec::new(),
+        ),
+        Op::Announced(activity) => (format!("Hear activity {}", activity.n), Vec::new()),
+        Op::Judge { arrival } => (format!("Judge arrived release {arrival}"), Vec::new()),
+        Op::JudgeRefused { arrival, .. } => (
+            format!("Arrived release {arrival} could not be judged"),
+            Vec::new(),
+        ),
+        Op::Hear { .. } => (
+            "Begin to hear what programs and valset announce".to_owned(),
             Vec::new(),
         ),
     };

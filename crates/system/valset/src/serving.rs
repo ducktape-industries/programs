@@ -1,6 +1,9 @@
 //! The web app the network serves, put up by the validators' vote and held with the one before it.
 use ::program::{BlobId, Error, ExecCtx, QueryCtx, wrong_state};
+use valset_contract::Adopted;
 use valset_contract::web::{WEB, Web, held_archive};
+
+use crate::announced::announce;
 
 fn line(archive: &BlobId) -> Vec<u8> {
     let mut line = b"web/".to_vec();
@@ -24,6 +27,8 @@ pub(crate) fn adopt(ctx: &ExecCtx, archive: BlobId) -> Result<(), Error> {
         ctx.blob_release_lines(line(&older));
     }
     let before = served.map(|web| web.archive);
-    WEB.put(ctx, &Web { archive, before });
+    let web = Web { archive, before };
+    WEB.put(ctx, &web);
+    announce(ctx, &Adopted::Web(web));
     Ok(())
 }

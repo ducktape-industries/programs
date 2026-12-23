@@ -211,7 +211,11 @@ impl Program for Model {
     type Reply = Reply;
 
     const REQUIRES: Requires = Requires {
-        programs: &[ownership_contract::PROGRAM, scheduler_contract::PROGRAM],
+        programs: &[],
+        roles: &[
+            ::program::abi::role::OWNERSHIP,
+            ::program::abi::role::SCHEDULER,
+        ],
         halo: Some(Halo {
             grants: &[Grant::Http, Grant::Lane, Grant::Secrets, Grant::Submit],
             targets: &[],

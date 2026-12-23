@@ -122,6 +122,7 @@ fn section(
         let takes = takes.any(|byte| code_asked == code(*byte));
         return Some(requires::write(&Stated {
             programs: needy.then(|| RANK.to_owned()).into_iter().collect(),
+            roles: Vec::new(),
             halo: takes.then(|| StatedHalo {
                 grants: does.to_vec(),
                 targets: Vec::new(),
@@ -560,7 +561,6 @@ impl Releases {
                 let arrived = arrivals.find(|arrived| arrived.n == arrival);
                 arrived.expect("an arrival").state = release::State::Requesting;
             }
-            release::Op::Settle { .. } => {}
             other => panic!("unexpected op: {other:?}"),
         }
         let is_automatic = self.follows.iter().any(|follow| follow.auto);

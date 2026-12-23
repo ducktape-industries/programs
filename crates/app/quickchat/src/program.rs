@@ -19,6 +19,7 @@ impl Program for Quickchat {
 
     const REQUIRES: Requires = Requires {
         programs: &[conversations_contract::PROGRAM, harness_contract::PROGRAM],
+        roles: &[],
         halo: None,
     };
     const TABLES: &'static [::program::schema::Table] = crate::state::TABLES;

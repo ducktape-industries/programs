@@ -52,6 +52,22 @@ fn the_vote_puts_up_a_web_app_and_goes_back_to_the_one_before_it() {
 }
 
 #[test]
+fn the_web_app_the_vote_puts_up_is_announced_as_the_vote_passes_and_not_before() {
+    let store = founded();
+    put(&store, 1, KIND);
+    let votes = |voter| {
+        votes_heard(&store, voter, 3, up(1)).unwrap();
+        announced(&store)
+    };
+    assert_eq!(votes(1), []);
+    let serves = Web {
+        archive: archive(1),
+        before: None,
+    };
+    assert_eq!(votes(2), [("valset/web".to_owned(), Adopted::Web(serves))]);
+}
+
+#[test]
 fn an_archive_unheld_of_another_kind_or_served_already_takes_no_vote() {
     let store = founded();
     assert_eq!(refused(&store, 1, Op::Vote(up(1))), code::NOT_FOUND);

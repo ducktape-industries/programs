@@ -20,11 +20,8 @@ impl Program for Ci {
     const TABLES: &'static [::program::schema::Table] = state::TABLES;
 
     const REQUIRES: Requires = Requires {
-        programs: &[
-            forge_contract::PROGRAM,
-            conversations_contract::PROGRAM,
-            scheduler_contract::PROGRAM,
-        ],
+        programs: &[conversations_contract::PROGRAM],
+        roles: &[forge_contract::ROLE, ::program::abi::role::SCHEDULER],
         halo: None,
     };
 

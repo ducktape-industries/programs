@@ -117,14 +117,6 @@ impl Channels {
     pub fn update(&self, app: &str) -> Option<&Update> {
         self.updates.iter().find(|update| update.app == app)
     }
-
-    pub fn arrivals_of(&self, apps: &[&str]) -> Vec<u64> {
-        let updates = self.updates.iter();
-        updates
-            .filter(|update| apps.contains(&update.app.as_str()))
-            .map(|update| update.arrival)
-            .collect()
-    }
 }
 
 impl Update {

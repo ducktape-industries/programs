@@ -27,11 +27,8 @@ impl Program for Sidebar {
     }
 
     const REQUIRES: Requires = Requires {
-        programs: &[
-            "ducktape-industries/attribution",
-            "ducktape-industries/conversations",
-            "ducktape-industries/hierarchy",
-        ],
+        programs: &["ducktape-industries/conversations"],
+        roles: &["notifications", "hierarchy"],
         halo: None,
     };
 

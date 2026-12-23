@@ -15,6 +15,7 @@ use abi::open::Open;
 use abi::version::Version;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use identity_contract::{self as identity, Kind, Standing};
+use scheduler_contract::run_apart;
 use store::{Item, Map, PageRequest, PageResponse, Set};
 
 use crate::schedule::next_epoch;
@@ -472,7 +473,7 @@ fn tell_approvals(ctx: &ExecCtx, motion: Motion, refused: Option<String>) {
         return;
     };
     let decided = approvals_contract::Op::Decided { role, op, refused };
-    ctx.emit(seat, &decided, Reply::Wanted);
+    run_apart(ctx, seat, abi::encode(&decided));
 }
 
 pub(crate) fn voices(

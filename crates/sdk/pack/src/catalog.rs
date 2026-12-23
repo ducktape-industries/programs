@@ -1,7 +1,7 @@
 //! The catalog a founding offers (`catalog.toml`): each program or view a founder picks, by its
 //! network id, with a title, a line, the roles it fills and its params, written into the bundle with
-//! what each one's code states it needs, its code file and founding.toml's params and roles; and each
-//! program its repository builds and leaves out, with why. A founding's build script reads it too.
+//! what each one's code states it needs, a role as the offer that fills it, its code file and
+//! founding.toml's params and roles; and each program its repository leaves out, with why.
 use std::collections::BTreeMap;
 
 use toml::{Table, Value};
@@ -18,7 +18,14 @@ pub struct Offer {
     pub params: Option<String>,
 }
 
-pub type Needs = BTreeMap<String, Vec<String>>;
+/// What a program's code states it cannot run without: programs by id, and roles.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Needed {
+    pub programs: Vec<String>,
+    pub roles: Vec<String>,
+}
+
+pub type Needs = BTreeMap<String, Needed>;
 
 impl Offer {
     pub fn code(&self) -> String {
@@ -156,6 +163,45 @@ fn founded<'a>(founding: &'a Table, key: &str) -> Vec<&'a Table> {
         .unwrap_or_default()
 }
 
+fn ids_it_needs(
+    offer: &Offer,
+    offers: &[Offer],
+    founded: &[&Table],
+    needs: &Needs,
+) -> Result<Vec<String>, String> {
+    let Some(Needed { programs, roles }) = needs.get(&offer.id) else {
+        return Ok(Vec::new());
+    };
+    let founded_in = |role: &str| {
+        let fills = |program: &&&Table| {
+            let roles = program.get("roles").and_then(Value::as_array);
+            roles.is_some_and(|roles| roles.iter().any(|filled| filled.as_str() == Some(role)))
+        };
+        let program = founded.iter().find(fills)?;
+        program.get("id").and_then(Value::as_str)
+    };
+    let offered_in = |role: &str| {
+        let fills = |other: &&Offer| other.roles.iter().any(|filled| filled == role);
+        offers.iter().find(fills).map(|other| other.id.as_str())
+    };
+    let mut ids = programs.clone();
+    for role in roles {
+        let filled_by = founded_in(role)
+            .or_else(|| offered_in(role))
+            .ok_or_else(|| {
+                format!(
+                    "{} needs the role {role}, which nothing catalog.toml offers fills",
+                    offer.id
+                )
+            })?;
+        let is_listed = ids.iter().any(|id| id == filled_by);
+        if !is_listed {
+            ids.push(filled_by.to_owned());
+        }
+    }
+    Ok(ids)
+}
+
 // `held` says whether an offer's packed code is there. `whole` asks for every offer; without it, one
 // packed outside its repository (`packed`) may be left out, unless founding.toml founds it.
 pub fn written(
@@ -165,11 +211,16 @@ pub fn written(
     held: impl Fn(&Offer) -> bool,
     needs: &Needs,
 ) -> Result<String, String> {
+    let founding: Table =
+        toml::from_str(founding).map_err(|why| format!("founding.toml: {why}"))?;
+    let programs = founded(&founding, "programs");
     let mut offers = offers(catalog)?;
-    for offer in &mut offers {
-        offer
-            .needs
-            .extend(needs.get(&offer.id).into_iter().flatten().cloned());
+    let needed = offers
+        .iter()
+        .map(|offer| ids_it_needs(offer, &offers, &programs, needs));
+    let needed = needed.collect::<Result<Vec<_>, String>>()?;
+    for (offer, needed) in offers.iter_mut().zip(needed) {
+        offer.needs.extend(needed);
     }
     for offer in &offers {
         let offered = |id: &String| offers.iter().any(|other| other.id == *id);
@@ -180,9 +231,6 @@ pub fn written(
             ));
         }
     }
-    let founding: Table =
-        toml::from_str(founding).map_err(|why| format!("founding.toml: {why}"))?;
-    let programs = founded(&founding, "programs");
     let named =
         |entry: &Table, key: &str| entry.get(key).and_then(Value::as_str).map(str::to_owned);
     let as_program = |id: &str| {
@@ -309,13 +357,40 @@ pub fn written(
 
 #[cfg(test)]
 mod tests {
-    use super::{Needs, Offer, left_out, offers, unanswered, written};
+    use super::{Needed, Needs, Offer, left_out, offers, unanswered, written};
 
     const FOUNDING: &str = "[[programs]]\nid = \"programs\"\ncode = \"programs.wasm\"\nroles = [\"programs\"]\n\n[[programs]]\nid = \"forge\"\ncode = \"forge.wasm\"\nparams = \"forge.params\"\n\n[[blobs]]\nname = \"lens\"\ncode = \"lens_view.wasm\"\n";
     const CATALOG: &str = "[[programs]]\nid = \"programs\"\ntitle = \"Programs\"\nsummary = \"s\"\n\n[[programs]]\nid = \"forge\"\ntitle = \"Forge\"\nsummary = \"s\"\n\n[[programs]]\nid = \"o/town\"\ntitle = \"Town\"\nsummary = \"s\"\nroles = [\"town\"]\nparams = \"town.params\"\n\n[[programs]]\nid = \"lens\"\nview = \"lens_view\"\ntitle = \"Lens\"\nsummary = \"s\"\n\n[[programs]]\nid = \"o/game\"\npacked = \"lab\"\nroles = [\"game\"]\ntitle = \"Game\"\nsummary = \"s\"\n";
 
     fn needs() -> Needs {
-        Needs::from([("o/town".to_owned(), vec!["forge".to_owned()])])
+        needing("o/town", "forge")
+    }
+
+    fn needing(whose: &str, needed: &str) -> Needs {
+        let needed = Needed {
+            programs: vec![needed.to_owned()],
+            roles: Vec::new(),
+        };
+        Needs::from([(whose.to_owned(), needed)])
+    }
+
+    #[test]
+    fn a_role_needed_is_written_as_the_offer_that_fills_it_in_either_file() {
+        let states = |role: &str| {
+            let needed = Needed {
+                programs: Vec::new(),
+                roles: vec![role.to_owned()],
+            };
+            Needs::from([("o/game".to_owned(), needed)])
+        };
+        let needs_of_game = |role: &str| {
+            let written = written(CATALOG, FOUNDING, true, all, &states(role)).unwrap();
+            programs(&written)[4]["needs"].clone()
+        };
+        assert_eq!(needs_of_game("programs")[0].as_str(), Some("programs"));
+        assert_eq!(needs_of_game("town")[0].as_str(), Some("o/town"));
+        let refused = written(CATALOG, FOUNDING, true, all, &states("push")).unwrap_err();
+        assert!(refused.contains("needs the role push"), "{refused}");
     }
 
     fn all(_: &Offer) -> bool {
@@ -411,7 +486,7 @@ mod tests {
 
     #[test]
     fn a_founding_that_leaves_out_what_a_founded_program_needs_is_refused() {
-        let needing = Needs::from([("forge".to_owned(), vec!["o/town".to_owned()])]);
+        let needing = needing("forge", "o/town");
         assert!(
             written(CATALOG, FOUNDING, true, all, &needing)
                 .unwrap_err()
@@ -421,7 +496,7 @@ mod tests {
 
     #[test]
     fn a_need_the_catalog_does_not_offer_is_refused() {
-        let unoffered = Needs::from([("forge".to_owned(), vec!["board".to_owned()])]);
+        let unoffered = needing("forge", "board");
         assert!(
             written(CATALOG, FOUNDING, true, all, &unoffered)
                 .unwrap_err()

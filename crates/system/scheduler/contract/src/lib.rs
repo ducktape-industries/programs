@@ -202,6 +202,19 @@ pub fn next_block(
     Ok(())
 }
 
+pub fn run_apart(ctx: &program::ExecCtx, target: ProgramId, payload: Vec<u8>) {
+    let env = ctx.env();
+    let Ok(scheduler) = env.role(abi::role::SCHEDULER) else {
+        return;
+    };
+    let apart = Op::Schedule {
+        height: env.height.saturating_add(1),
+        target,
+        payload,
+    };
+    ctx.emit(scheduler.clone(), &apart, program::Reply::Wanted);
+}
+
 #[cfg(test)]
 mod tests {
     use super::Op;

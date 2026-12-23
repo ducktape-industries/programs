@@ -792,6 +792,26 @@
       }
     ],
     [
+      "Option<View>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "View"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<bool>",
       {
         "enum": {
@@ -1176,6 +1196,11 @@
               19,
               "Preparations",
               "Query__Preparations"
+            ],
+            [
+              20,
+              "Standing",
+              "Query__Standing"
             ]
           ]
         }
@@ -1395,6 +1420,25 @@
       }
     ],
     [
+      "Query__Standing",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "names",
+                "Vec<String>"
+              ],
+              [
+                "at_height",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Unlanded",
       {
         "struct": {
@@ -1533,6 +1577,11 @@
               16,
               "Preparations",
               "Reply__Preparations"
+            ],
+            [
+              17,
+              "Standing",
+              "Reply__Standing"
             ]
           ]
         }
@@ -1765,6 +1814,18 @@
       }
     ],
     [
+      "Reply__Standing",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<Standing>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__Unlanded",
       {
         "struct": {
@@ -1927,6 +1988,33 @@
               [
                 "commit",
                 "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Standing",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "names",
+                "Vec<String>"
+              ],
+              [
+                "program",
+                "Option<Entry>"
+              ],
+              [
+                "view",
+                "Option<View>"
+              ],
+              [
+                "waits",
+                "Vec<Pending>"
               ]
             ]
           }
@@ -2219,6 +2307,19 @@
       {
         "sequence": {
           "elements": "Sectioned",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Standing>",
+      {
+        "sequence": {
+          "elements": "Standing",
           "length_range": {
             "end": 4294967295,
             "start": 0

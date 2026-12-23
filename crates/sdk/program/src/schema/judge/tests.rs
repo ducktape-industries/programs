@@ -84,11 +84,12 @@ fn a_callee_that_does_not_run_or_an_unreadable_built_against_interface_is_a_find
 fn what_code_needs_is_read_from_its_requires_section_and_none_where_it_carries_none() {
     let stated = Stated {
         programs: vec!["ducktape-industries/files".to_owned()],
+        roles: vec!["scheduler".to_owned()],
         halo: None,
     };
     let read = |stated: &Stated| needs(Ok(Some(requires::write(stated))), "the new code");
-    assert_eq!(read(&stated), Ok(Some(stated.programs.clone())));
-    assert_eq!(read(&Stated::default()), Ok(Some(Vec::new())));
+    assert_eq!(read(&stated), Ok(Some(stated.clone())));
+    assert_eq!(read(&Stated::default()), Ok(Some(Stated::default())));
     assert_eq!(needs(Ok(None), "the new code"), Ok(None));
     assert_eq!(
         needs(Err("gone".to_owned()), "the new code"),
@@ -110,7 +111,13 @@ fn an_absent_callee_stops_code_that_needs_it_or_states_no_needs() {
     let rank = Callee::Program("ducktape-industries/rank".to_owned());
     let named = Callee::Program(files.clone());
     let role = Callee::Role("push".to_owned());
-    let needs = Some(std::slice::from_ref(&files));
+    let states = |programs: &[&String], roles: &[&str]| Stated {
+        programs: programs.iter().map(|id| (*id).clone()).collect(),
+        roles: roles.iter().map(|role| (*role).to_owned()).collect(),
+        halo: None,
+    };
+    let by_id = states(&[&files], &[]);
+    let needs = Some(&by_id);
     for callee in [&rank, &named, &role] {
         assert!(stops(callee, None, false));
     }
@@ -118,4 +125,8 @@ fn an_absent_callee_stops_code_that_needs_it_or_states_no_needs() {
     assert!(!stops(&rank, needs, true));
     assert!(stops(&role, needs, true));
     assert!(!stops(&role, needs, false));
+    let by_role = states(&[], &["push"]);
+    assert!(stops(&role, Some(&by_role), false));
+    let another = states(&[], &["scheduler"]);
+    assert!(!stops(&role, Some(&another), false));
 }

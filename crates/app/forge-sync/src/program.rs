@@ -68,10 +68,11 @@ impl Program for ForgeSync {
     const ANSWERS: Option<::program::answers::Answers<Query, Reply>> = Some(Query::ANSWERS);
 
     const REQUIRES: Requires = Requires {
-        programs: &[
-            forge_contract::PROGRAM,
-            crosspond_contract::PROGRAM,
-            scheduler_contract::PROGRAM,
+        programs: &[],
+        roles: &[
+            forge_contract::ROLE,
+            ::program::abi::role::CROSSPOND,
+            ::program::abi::role::SCHEDULER,
         ],
         halo: Some(Halo {
             grants: &[Capability::Submit],

@@ -102,6 +102,17 @@ fn named_to(store: &MockHost, origin: Origin, query: Query) -> Vec<String> {
             .collect(),
         Reply::Sections(page) => page.items.into_iter().map(|one| one.program).collect(),
         Reply::Hooks(hooks) => hooks,
+        Reply::Standing(standing) => (standing.into_iter())
+            .flat_map(|under| {
+                let runs = under.program.map(|entry| entry.program);
+                let waits = under.waits.into_iter();
+                let waits = waits.map(|pending| of_a_change(pending.change));
+                (under.names.into_iter())
+                    .chain(runs)
+                    .chain(waits)
+                    .collect::<Vec<_>>()
+            })
+            .collect(),
         other => panic!("{other:?}"),
     }
 }
@@ -121,6 +132,10 @@ fn no_query_names_what_a_read_list_keeps_from_its_signer() {
             Query::Landed { page: page() },
             Query::Sections { page: page() },
             Query::HooksAt { at_height: 7 },
+            Query::Standing {
+                names: names(&["o/compute"]),
+                at_height: 7,
+            },
         ]
     };
     let names_it = |origin: Origin, query: Query| {

@@ -73,4 +73,5 @@ fn one_app_offered_manages_every_app_and_a_network_whose_page_only_adds_can_add_
     assert!(!founding::FOUNDING.contains(page_that_only_adds));
     let needs = founding::requires(crate_of(updates::PROGRAM)).unwrap();
     assert!(needs.programs.is_empty(), "{:?}", needs.programs);
+    assert!(needs.roles.is_empty(), "{:?}", needs.roles);
 }

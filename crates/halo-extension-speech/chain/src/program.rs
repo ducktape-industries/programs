@@ -26,11 +26,11 @@ impl Program for Speech {
     }
 
     const REQUIRES: Requires = Requires {
-        programs: &[
-            conversations_contract::PROGRAM,
-            "ducktape-industries/attribution",
-            scheduler_contract::PROGRAM,
-            ownership_contract::PROGRAM,
+        programs: &[conversations_contract::PROGRAM],
+        roles: &[
+            notifications_contract::ROLE,
+            ::program::abi::role::SCHEDULER,
+            ::program::abi::role::OWNERSHIP,
         ],
         halo: Some(Halo {
             grants: &[Capability::Http, Capability::Secrets, Capability::Submit],

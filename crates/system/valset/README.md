@@ -15,9 +15,11 @@ which only a validator can add.
 
 A passed `Role` motion's op is sent to the program that fills the role, and what it answers is kept
 (`Decision { motion }`, one row per motion, the last time it passed) and told to the program that
-fills the `approvals` role as `approvals_contract::Op::Decided`. Neither a refused op nor a refusal by
-approvals undoes the vote. A reader asks `Decision`; nothing reads it off the order of the receipts
-under the vote, so valset may send more messages.
+fills the `approvals` role as `approvals_contract::Op::Decided`. A refused op does not undo the vote,
+and nobody who is told of one can: approvals, and whoever hears what valset announces, are told in the
+next block in a run and with fuel of its own (`scheduler_contract::run_apart`). A reader asks
+`Decision`; nothing reads it off the order of the receipts under the vote, so valset may send more
+messages.
 
 `HaloCleared` names members with no direct halo address in key order for node and
 egress seating. A founding validator and a member that enrolls may have no address, as a
@@ -97,7 +99,9 @@ replaces it. Enacting it holds every binary (line `core/<version>/`) and keeps t
 answers it. Nodes and the app take a version's binaries from this record, never from a file
 outside the chain. A followed network's core release arrives through release
 (`crates/app/release`), which fetches its binaries, and release's ring account asks the
-validators for `CoreUpdate`. `Motions` lists neither, as it lists no protocol vote, and `Ballots`,
+validators for `CoreUpdate`. Once a vote chose binaries, valset announces them at the
+subscriptions role (`valset/core`, the contract's `Adopted`), and release ends the arrival they
+came in. `Motions` lists neither, as it lists no protocol vote, and `Ballots`,
 older than `CoreUpdate`, lists `Core` alone; `Waiting` lists every kind.
 
 ## The web app
@@ -108,8 +112,10 @@ tar of the page's files. A motion naming an archive not held here, a blob of ano
 archive the network serves already is refused before anyone votes. Enacting it keeps the record at
 `web`, the archive and the one before it, and holds both, each on a line of its own
 (`web/<archive>`), letting go of any older one. A vote for the one before goes back to it with no
-bytes to send. `Web` answers the record. Nodes read it as the block that wrote it applies, take the
-archive from the network's blobs and serve it in place of the page they had.
+bytes to send. `Web` answers the record, and valset announces it at the subscriptions role
+(`valset/web`, the contract's `Adopted`) once the vote passed, so whoever waits for it need not ask.
+Nodes read it as the block that wrote it applies, take the archive from the network's blobs and
+serve it in place of the page they had.
 
 The page runs with the authority of whoever opens it, their keys included, so only this vote puts
 one up. A followed network's web app arrives through release (`crates/app/release`), which fetches

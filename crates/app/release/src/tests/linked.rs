@@ -1,10 +1,10 @@
-//! release beside the real crosspond, programs and scheduler on a `MockChain`: a release another
-//! network tells is fetched, Set and read back as each of them has it.
+//! release beside the real crosspond, programs, subscriptions and scheduler on a `MockChain`: a
+//! release another network tells is fetched, Set and read back as each of them has it.
 use ::program::{ExecCtx, MockChain, NetworkId, Origin, Program, QueryCtx};
 use crosspond::Crosspond;
 use crosspond_contract::{CertificateKind, Relay};
 use identity_contract::mock::Profiles as _;
-use programs::{Change, Entry, Genesis, Holder, NOTICE, Programs};
+use programs::{Genesis, Holder, NOTICE, Programs};
 use protocol::{Delivered, Envelope};
 
 use super::*;
@@ -85,6 +85,7 @@ fn founded() -> MockChain {
     chain.seat::<scheduler::Scheduler>(scheduler::PROGRAM);
     chain.seat_awaiting::<Crosspond>(CROSSPOND);
     chain.seat::<Programs>("programs");
+    chain.seat::<subscriptions::Subscriptions>(SUBSCRIPTIONS);
     chain.seat::<Holdings>("blobs");
     chain.seat::<crosspond_rig::halo::Halo>("halo");
     chain.seat::<Notices>(ATTRIBUTION);
@@ -168,7 +169,25 @@ fn founded() -> MockChain {
         ring: Some(RING),
     };
     vote(&chain, PROGRAM, &follow);
+    all_is_heard(&chain);
     chain
+}
+
+fn all_is_heard(chain: &MockChain) {
+    const JUDGED_SET_AND_ANNOUNCED: u64 = 4;
+    let now = chain.env(PROGRAM).height;
+    chain.at(now + JUDGED_SET_AND_ANNOUNCED, 0);
+}
+
+fn judged(chain: &MockChain) -> u64 {
+    let judged_at = chain.env(PROGRAM).height + 1;
+    all_is_heard(chain);
+    judged_at + NOTICE
+}
+
+fn lands(chain: &MockChain, at: u64) {
+    chain.at(at, 0);
+    all_is_heard(chain);
 }
 
 fn told_release(chain: &MockChain, n: u64, code: &Code) -> Result<Vec<u8>, Error> {
@@ -309,15 +328,16 @@ fn a_release_told_while_the_last_one_waits_to_land_is_set_over_it_and_both_land(
     let (first, second) = (code(&chain, 1), code(&chain, 2));
     told_release(&chain, 1, &first).unwrap();
     fetch_ends(&chain, 1);
-    assert_eq!(stands(&chain, 1), State::Scheduled { at: 1 + NOTICE });
-    chain.at(11, 0);
+    let first_lands = judged(&chain);
+    assert_eq!(stands(&chain, 1), State::Scheduled { at: first_lands });
     told_release(&chain, 2, &second).unwrap();
     fetch_ends(&chain, 2);
-    assert_eq!(stands(&chain, 2), State::Scheduled { at: 11 + NOTICE });
-    chain.at(2 + NOTICE, 0);
+    let second_lands = judged(&chain);
+    assert_eq!(stands(&chain, 2), State::Scheduled { at: second_lands });
+    chain.at(second_lands - 1, 0);
     assert_eq!(chat_runs(&chain), first.blob);
     assert_eq!(stands(&chain, 1), State::Landed);
-    chain.at(12 + NOTICE, 0);
+    lands(&chain, second_lands);
     assert_eq!(chat_runs(&chain), second.blob);
     assert_eq!(stands(&chain, 2), State::Landed);
 }
@@ -329,16 +349,16 @@ fn a_set_taken_back_before_it_lands_reads_not_landed_and_a_go_sets_it_again() {
     told_release(&chain, 1, &first).unwrap();
     fetch_ends(&chain, 1);
     let cancel = programs::Op::Cancel {
-        height: 1 + NOTICE,
+        height: judged(&chain),
         program: CHAT.into(),
     };
     vote(&chain, "programs", &cancel);
-    chain.at(2 + NOTICE, 0);
+    all_is_heard(&chain);
     assert!(matches!(stands(&chain, 1), State::NotLanded { .. }));
     go(&chain, 1).unwrap();
-    let at = 2 + 2 * NOTICE;
+    let at = judged(&chain);
     assert_eq!(stands(&chain, 1), State::Scheduled { at });
-    chain.at(at + 1, 0);
+    lands(&chain, at);
     assert_eq!(chat_runs(&chain), first.blob);
     assert_eq!(stands(&chain, 1), State::Landed);
 }
@@ -354,6 +374,7 @@ fn a_release_ready_under_a_name_release_may_not_set_waits_and_a_go_sets_it_once_
     let first = code(&chain, 1);
     told_release(&chain, 1, &first).unwrap();
     fetch_ends(&chain, 1);
+    judged(&chain);
     assert_eq!(stands(&chain, 1), State::ReadyToSet);
     assert_eq!(go(&chain, 1).unwrap_err().code, code::WRONG_STATE);
     let handed = programs::Op::Own {
@@ -362,7 +383,8 @@ fn a_release_ready_under_a_name_release_may_not_set_waits_and_a_go_sets_it_once_
     };
     vote(&chain, "programs", &handed);
     go(&chain, 1).unwrap();
-    assert_eq!(stands(&chain, 1), State::Scheduled { at: 1 + NOTICE });
+    let at = judged(&chain);
+    assert_eq!(stands(&chain, 1), State::Scheduled { at });
 }
 
 #[test]
@@ -383,9 +405,11 @@ fn a_release_told_again_never_undoes_what_someone_set_since() {
     let first = code(&chain, 1);
     told_release(&chain, 1, &first).unwrap();
     fetch_ends(&chain, 1);
-    chain.at(2 + NOTICE, 0);
+    let first_lands = judged(&chain);
+    lands(&chain, first_lands);
     vote(&chain, "programs", &set(3));
-    chain.at(3 + 2 * NOTICE, 0);
+    let theirs_lands = chain.env(PROGRAM).height + NOTICE;
+    lands(&chain, theirs_lands);
     told_release(&chain, 2, &first).unwrap();
     assert_eq!(stands(&chain, 1), State::Landed);
     assert_eq!(chat_runs(&chain), code(&chain, 3).blob);
@@ -430,8 +454,9 @@ fn a_channel_turned_automatic_by_the_vote_sets_every_name_until_it_is_turned_off
     let first = code(&chain, 1);
     told_release(&chain, 1, &first).unwrap();
     fetch_ends(&chain, 1);
-    assert_eq!(stands(&chain, 1), State::Scheduled { at: 1 + NOTICE });
-    chain.at(2 + NOTICE, 0);
+    let at = judged(&chain);
+    assert_eq!(stands(&chain, 1), State::Scheduled { at });
+    lands(&chain, at);
     assert_eq!(chat_runs(&chain), first.blob);
     assert_eq!(stands(&chain, 1), State::Landed);
     assert_eq!(may_update(&chain), Some(true));
@@ -443,8 +468,9 @@ fn a_channel_turned_automatic_by_the_vote_sets_every_name_until_it_is_turned_off
     assert_eq!(may_update(&chain), None);
     told_release(&chain, 2, &code(&chain, 2)).unwrap();
     fetch_ends(&chain, 2);
+    let would_land = judged(&chain);
     assert_eq!(stands(&chain, 2), State::ReadyToSet);
-    chain.at(3 + 2 * NOTICE, 0);
+    lands(&chain, would_land);
     assert_eq!(chat_runs(&chain), first.blob);
 }
 
@@ -456,6 +482,7 @@ fn an_update_a_person_sets_with_their_own_right_lands_as_theirs_and_one_taken_ba
     let first = code(&chain, 1);
     told_release(&chain, 1, &first).unwrap();
     fetch_ends(&chain, 1);
+    judged(&chain);
     assert_eq!(stands(&chain, 1), State::ReadyToSet);
     let update = programs::Op::ScheduleOverIn {
         blocks: NOTICE,
@@ -466,21 +493,21 @@ fn an_update_a_person_sets_with_their_own_right_lands_as_theirs_and_one_taken_ba
         }),
         expected: Some(chat_runs(&chain)),
     };
-    let settle = Op::Settle { arrival: 1 };
-    let ring = || Origin::Signed(RING_KEY.to_vec());
-    vote(&chain, "programs", &update);
-    chain.submit(ring(), PROGRAM, &settle).unwrap();
-    assert_eq!(stands(&chain, 1), State::Scheduled { at: 1 + NOTICE });
+    let sets_it = || {
+        let at = chain.env(PROGRAM).height + NOTICE;
+        vote(&chain, "programs", &update);
+        all_is_heard(&chain);
+        assert_eq!(stands(&chain, 1), State::Scheduled { at });
+        at
+    };
     let cancel = programs::Op::Cancel {
-        height: 1 + NOTICE,
+        height: sets_it(),
         program: CHAT.into(),
     };
     vote(&chain, "programs", &cancel);
-    chain.submit(ring(), PROGRAM, &settle).unwrap();
+    all_is_heard(&chain);
     assert_eq!(stands(&chain, 1), State::ReadyToSet);
-    vote(&chain, "programs", &update);
-    chain.submit(ring(), PROGRAM, &settle).unwrap();
-    chain.at(2 + NOTICE, 0);
+    lands(&chain, sets_it());
     assert_eq!(chat_runs(&chain), first.blob);
     assert_eq!(stands(&chain, 1), State::Landed);
 }

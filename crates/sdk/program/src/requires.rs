@@ -1,6 +1,6 @@
-//! What a program needs before it can work, stated in its own code: the programs it cannot run
-//! without and what its node code is granted. A founding and Apps read the [`SECTION`] section,
-//! each statement a kind and its bytes, so a reader passes over a kind written after it.
+//! What a program needs before it can work, stated in its own code: the roles and the programs it
+//! cannot run without, by role what it reaches through one, and what its node code is granted. The
+//! [`SECTION`] section's readers pass over a statement, a kind and its bytes, whose kind is new to them.
 use abi::role::halo::Capability;
 use borsh::{BorshDeserialize, BorshSerialize};
 
@@ -9,17 +9,20 @@ use crate::{Error, Program, invalid};
 pub const SECTION: &str = "ducktape.requires";
 
 const PROGRAM: &str = "program";
+const ROLE: &str = "role";
 const HALO: &str = "halo";
 
 #[derive(Clone, Copy, Debug)]
 pub struct Requires {
     pub programs: &'static [&'static str],
+    pub roles: &'static [&'static str],
     pub halo: Option<Halo>,
 }
 
 impl Requires {
     pub const NONE: Requires = Requires {
         programs: &[],
+        roles: &[],
         halo: None,
     };
 }
@@ -34,6 +37,7 @@ pub struct Halo {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Stated {
     pub programs: Vec<String>,
+    pub roles: Vec<String>,
     pub halo: Option<StatedHalo>,
 }
 
@@ -47,6 +51,7 @@ pub struct StatedHalo {
 pub fn of<P: Program>() -> Stated {
     Stated {
         programs: owned(P::REQUIRES.programs),
+        roles: owned(P::REQUIRES.roles),
         halo: P::REQUIRES.halo.map(|halo| StatedHalo {
             grants: halo.grants.to_vec(),
             targets: owned(halo.targets),
@@ -61,8 +66,9 @@ fn owned(ids: &[&str]) -> Vec<String> {
 
 pub fn write(stated: &Stated) -> Vec<u8> {
     let programs = (stated.programs.iter()).map(|id| (PROGRAM, abi::encode(id)));
+    let roles = (stated.roles.iter()).map(|role| (ROLE, abi::encode(role)));
     let halo = (stated.halo.iter()).map(|halo| (HALO, abi::encode(halo)));
-    let statements: Vec<(&str, Vec<u8>)> = programs.chain(halo).collect();
+    let statements: Vec<(&str, Vec<u8>)> = programs.chain(roles).chain(halo).collect();
     abi::encode(&statements)
 }
 
@@ -74,6 +80,7 @@ pub fn read(section: &[u8]) -> Result<Stated, Error> {
     for (kind, bytes) in statements {
         match kind.as_str() {
             PROGRAM => (stated.programs).push(abi::decode(&bytes).map_err(|_| unread("program"))?),
+            ROLE => (stated.roles).push(abi::decode(&bytes).map_err(|_| unread("role"))?),
             HALO => stated.halo = Some(abi::decode(&bytes).map_err(|_| unread("halo"))?),
             _ => {}
         }
@@ -87,7 +94,8 @@ mod tests {
 
     fn stated() -> Stated {
         Stated {
-            programs: vec!["o/files".into(), "scheduler".into()],
+            programs: vec!["o/files".into()],
+            roles: vec!["scheduler".into()],
             halo: Some(StatedHalo {
                 grants: vec![Capability::Submit],
                 targets: vec!["blobs".into()],

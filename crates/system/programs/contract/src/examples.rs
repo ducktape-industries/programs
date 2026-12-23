@@ -109,6 +109,13 @@ pub(crate) fn may_update() -> Query {
     Query::MayUpdate { account: 41 }
 }
 
+pub(crate) fn standing() -> Query {
+    Query::Standing {
+        names: vec![chat()],
+        at_height: 1,
+    }
+}
+
 pub(crate) fn namespace() -> Query {
     Query::Namespace("ducktape-industries".to_owned())
 }
@@ -140,15 +147,6 @@ pub(crate) fn fold() -> Op {
 pub(crate) fn preparations() -> Query {
     Query::Preparations {
         page: PageRequest::default(),
-    }
-}
-
-pub(crate) fn schedule_told() -> Op {
-    Op::ScheduleTold {
-        blocks: crate::NOTICE,
-        change: set_chat().change,
-        expected: Some(abi::BlobId::Sha256([1; 32])),
-        told: vec![12],
     }
 }
 

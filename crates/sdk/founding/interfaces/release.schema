@@ -19,6 +19,61 @@
       }
     ],
     [
+      "Announcement",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "n",
+                "u64"
+              ],
+              [
+                "addresses",
+                "Vec<String>"
+              ],
+              [
+                "kind",
+                "String"
+              ],
+              [
+                "by",
+                "Option<u64>"
+              ],
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "text",
+                "String"
+              ],
+              [
+                "settles",
+                "bool"
+              ],
+              [
+                "asks",
+                "bool"
+              ],
+              [
+                "closed",
+                "bool"
+              ],
+              [
+                "related",
+                "Vec<String>"
+              ],
+              [
+                "event",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Answered",
       {
         "struct": {
@@ -140,6 +195,25 @@
           "fields": {
             "unnamed_fields": [
               "[u8; 32]"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Brought",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "arrival",
+                "u64"
+              ],
+              [
+                "by",
+                "Option<u64>"
+              ]
             ]
           }
         }
@@ -1187,8 +1261,40 @@
               14,
               "SetEnded",
               "Op__SetEnded"
+            ],
+            [
+              15,
+              "Announced",
+              "Op__Announced"
+            ],
+            [
+              16,
+              "Judge",
+              "Op__Judge"
+            ],
+            [
+              17,
+              "JudgeRefused",
+              "Op__JudgeRefused"
+            ],
+            [
+              18,
+              "Hear",
+              "Op__Hear"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Op__Announced",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Announcement"
+            ]
+          }
         }
       }
     ],
@@ -1304,6 +1410,55 @@
               [
                 "after",
                 "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Hear",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "after",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Judge",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "arrival",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__JudgeRefused",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "arrival",
+                "u64"
+              ],
+              [
+                "refused",
+                "RunRefused"
               ]
             ]
           }
@@ -1916,8 +2071,28 @@
               1,
               "Set",
               "Pending__Set"
+            ],
+            [
+              2,
+              "Judge",
+              "Pending__Judge"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Pending__Judge",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "arrival",
+                "u64"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -2607,6 +2782,25 @@
       }
     ],
     [
+      "RunRefused",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "entry",
+                "u64"
+              ],
+              [
+                "refusal",
+                "Refusal"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Source",
       {
         "struct": {
@@ -2963,6 +3157,14 @@
               [
                 "heard/",
                 "u64"
+              ],
+              [
+                "lands/",
+                "Brought"
+              ],
+              [
+                "hears",
+                "[String; 3]"
               ]
             ]
           }
@@ -3153,6 +3355,19 @@
       {
         "sequence": {
           "elements": "Source",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<String>",
+      {
+        "sequence": {
+          "elements": "String",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -3369,6 +3584,19 @@
               "Refusal"
             ]
           }
+        }
+      }
+    ],
+    [
+      "[String; 3]",
+      {
+        "sequence": {
+          "elements": "String",
+          "length_range": {
+            "end": 3,
+            "start": 3
+          },
+          "length_width": 0
         }
       }
     ],

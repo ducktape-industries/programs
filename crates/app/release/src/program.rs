@@ -8,8 +8,9 @@ use release_protocol::{Answer, ReleasePeer, Released};
 
 use crate::rules::{self, Publishing, Subscribing};
 use crate::state::{
-    ANSWERS, ARRIVALS, AUTO, CAUGHT_UP_TO, FOLLOWS, HEARD, HELD_FOR, LATEST, NEWEST, NEXT_ARRIVAL,
-    NEXT_IN, NOTES, PENDING, PUBLISHED, SENT_TO, SOURCES, SUBSCRIBERS, TOLD_GO, WAITING,
+    ANSWERS, ARRIVALS, AUTO, CAUGHT_UP_TO, FOLLOWS, HEARD, HEARS, HELD_FOR, LANDS, LATEST, NEWEST,
+    NEXT_ARRIVAL, NEXT_IN, NOTES, PENDING, PUBLISHED, SENT_TO, SOURCES, SUBSCRIBERS, TOLD_GO,
+    WAITING,
 };
 use crate::{Op, PROGRAM, Query, Reply};
 
@@ -29,6 +30,7 @@ impl ReleasePeer for Release {
         peer: &Peer,
         released: Released,
     ) -> Result<release_protocol::Arrival, Error> {
+        rules::hear(ctx)?;
         rules::released(ctx, peer, released)
     }
 }
@@ -47,10 +49,12 @@ impl Program for Release {
     const ANSWERS: Option<::program::answers::Answers<Query, Reply>> = Some(Query::ANSWERS);
 
     const REQUIRES: Requires = Requires {
-        programs: &[
-            crosspond_contract::PROGRAM,
-            "ducktape-industries/attribution",
-            scheduler_contract::PROGRAM,
+        programs: &[],
+        roles: &[
+            abi::role::CROSSPOND,
+            notifications_contract::ROLE,
+            abi::role::SCHEDULER,
+            subscriptions_contract::ROLE,
         ],
         halo: None,
     };
@@ -75,6 +79,8 @@ impl Program for Release {
         WAITING.table(),
         HELD_FOR.table(),
         HEARD.table(),
+        LANDS.table(),
+        HEARS.table(),
     ];
 
     const CROSSPOND: Option<::program::crosspond::Entry> =
@@ -88,7 +94,15 @@ impl Program for Release {
         Tools::of::<Op, Query>()
     }
 
+    fn upgraded(ctx: &ExecCtx, _: ::program::BlobId) -> Result<(), Error> {
+        rules::hear(ctx)
+    }
+
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
+        let begins_to_hear = matches!(op, Op::Hear { .. });
+        if !begins_to_hear {
+            rules::hear(ctx)?;
+        }
         match op {
             Op::Publish {
                 channel,
@@ -143,6 +157,7 @@ impl Program for Release {
             } => rules::answered(ctx, link, channel, delivery),
             Op::Carried { arrival, carried } => rules::carried(ctx, arrival, carried),
             Op::GoLatest { after } => rules::go_latest(ctx, after),
+            #[allow(deprecated)]
             Op::Settle { arrival } => rules::settle(ctx, arrival),
             Op::Taken {
                 channel,
@@ -150,7 +165,12 @@ impl Program for Release {
                 n,
                 delivery,
             } => rules::taken(ctx, channel, link, n, delivery),
-            Op::SetEnded { arrival, ended } => rules::landed(ctx, arrival, ended),
+            #[allow(deprecated)]
+            Op::SetEnded { arrival, ended } => rules::set_ended(ctx, arrival, ended),
+            Op::Announced(activity) => rules::announced(ctx, &activity),
+            Op::Judge { arrival } => rules::judge(ctx, arrival),
+            Op::JudgeRefused { arrival, refused } => rules::judge_refused(ctx, arrival, refused),
+            Op::Hear { after } => rules::begin_to_hear(ctx, after),
         }
     }
 

@@ -324,6 +324,20 @@ fn the_vote_adopts_held_binaries_for_the_latest_protocol_version_only() {
 }
 
 #[test]
+fn the_binaries_the_vote_chose_are_announced_by_whichever_vote_chose_them() {
+    let store = found(&[1], 8).unwrap();
+    vote_at(&store, 3, Motion::ImportProtocol(Box::new(import()))).unwrap();
+    holds(&store, &[1, 2, 4]);
+    votes_heard(&store, 1, 4, Motion::Core(core(2))).unwrap();
+    let chosen = |core| ("valset/core".to_owned(), Adopted::Core(core));
+    assert_eq!(announced(&store), [chosen(core(2))]);
+    votes_heard(&store, 1, 6, update(&store, 4)).unwrap();
+    let mut updated = core(2);
+    updated.platforms[0].node = binary(4);
+    assert_eq!(announced(&store), [chosen(updated)]);
+}
+
+#[test]
 fn the_version_in_force_at_a_block_follows_every_enacted_upgrade() {
     let at = |store: &MockHost, height| match ask(store, Query::ProtocolAt { height }) {
         Reply::ProtocolAt(active) => active.map(|active| (active.version, active.from)),

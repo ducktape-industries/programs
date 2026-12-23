@@ -807,21 +807,23 @@ fn changed(
         (None, None) => None,
         (Some(before), Some(now)) if before == now => None,
         (None, Some(now)) => Some(format!(
-            "program {program} was set at block {height}, code {}",
+            "program {program} was set as of block {height}, code {}",
             code(now)
         )),
-        (Some(_), None) => Some(format!("program {program} was removed at block {height}")),
+        (Some(_), None) => Some(format!(
+            "program {program} was removed as of block {height}"
+        )),
         (Some(before), Some(now)) if before.program != now.program => Some(format!(
-            "program {program} was renamed to {} at block {height}, code {}",
+            "program {program} was renamed to {} as of block {height}, code {}",
             now.program,
             code(now)
         )),
         (Some(before), Some(now)) if before.code == now.code => Some(format!(
-            "program {program} was set again at block {height} with new params, code {}",
+            "program {program} was set again as of block {height} with new params, code {}",
             code(now)
         )),
         (Some(before), Some(now)) => Some(format!(
-            "program {program}'s code changed at block {height} from {} to {}",
+            "program {program}'s code changed as of block {height} from {} to {}",
             code(before),
             code(now)
         )),
@@ -855,29 +857,10 @@ fn changes_code(change: &programs_contract::Change, program: &str) -> bool {
 }
 
 fn next_change(ctx: &QueryCtx, program: &str) -> Result<Option<u64>, Error> {
-    let role = programs_role(ctx)?;
-    let mut page = PageRequest::every();
-    loop {
-        let asked = programs_contract::Query::Scheduled { page };
-        let pending = match ctx.query(role.clone(), &asked)? {
-            programs_contract::Reply::Scheduled(pending) => pending,
-            other => return Err(unexpected_reply(&role, "Scheduled", &other)),
-        };
-        let found = pending
-            .items
-            .iter()
-            .find(|pending| changes_code(&pending.change, program));
-        if let Some(found) = found {
-            return Ok(Some(found.height));
-        }
-        let Some(next) = pending.next else {
-            return Ok(None);
-        };
-        page = PageRequest {
-            after: Some(next),
-            ..PageRequest::every()
-        };
-    }
+    let standing = programs_contract::standing_under(ctx, program, ctx.env().height)?;
+    let mut waits = standing.waits.iter();
+    let next = waits.find(|pending| changes_code(&pending.change, program));
+    Ok(next.map(|pending| pending.height))
 }
 
 fn open_change(ctx: &QueryCtx, repo: &str, n: u64) -> Result<Option<String>, Error> {

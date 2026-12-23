@@ -141,6 +141,15 @@ pub struct Decision {
     pub outcome: Outcome,
 }
 
+/// What valset announces at the subscriptions role as the validators' vote takes it up: the web app
+/// every node serves, at valset/web, and the binaries the nodes run, at valset/core. Each is told in
+/// a run of its own in the block after, so nobody who hears of a vote can undo it.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum Adopted {
+    Web(Web),
+    Core(Core),
+}
+
 pub const PROGRAM: &str = "valset";
 
 pub const MAX_EXTENSION: usize = abi::role::halo::MAX_NAME;

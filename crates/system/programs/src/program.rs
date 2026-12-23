@@ -7,12 +7,12 @@ use abi::{carrier, kernel};
 
 use crate::readers::Shown;
 use crate::rules::{
-    BY, Listed, at, cancel, fold, held_namespace, holder_of, hooks_at, init, landed_page, lands,
+    Listed, at, cancel, fold, held_namespace, holder_of, hooks_at, init, landed_page, lands,
     let_update, lets_update, own, own_namespace, preparations, prepared, program_at, renames_at,
-    roles_at, schedule_over, schedule_over_in, schedule_told, sections, signers, sources, to_land,
-    told, unlanded_page, views_at, waiting,
+    roles_at, schedule_over, schedule_over_in, schedule_told, scheduled_page, sections, signers,
+    sources, standing, told, unlanded_page, views_at, waiting,
 };
-use crate::{Genesis, Op, PROGRAM, PageResponse, Pending, Query, Reply};
+use crate::{Genesis, Op, PROGRAM, Query, Reply};
 
 pub struct Programs;
 
@@ -52,6 +52,7 @@ impl Program for Programs {
             } => schedule_over_in(ctx, blocks, change, expected),
             Op::Fold => Ok(()),
             Op::OwnNamespace { namespace, holder } => own_namespace(ctx, namespace, holder),
+            #[allow(deprecated)]
             Op::ScheduleTold {
                 blocks,
                 change,
@@ -134,29 +135,7 @@ impl Program for Programs {
                 Reply::Programs(at(ctx, height)?)
             }
             Query::ViewsAt { at_height: height } => Reply::Views(views_at(ctx, height)?),
-            Query::Scheduled { page } => {
-                let PageResponse {
-                    height,
-                    items,
-                    next,
-                } = to_land(ctx, &page)?;
-                let items = items
-                    .into_iter()
-                    .map(|(at, change)| {
-                        let by = BY.get(ctx, &at)?;
-                        Ok(Pending {
-                            height: at.0,
-                            change,
-                            by,
-                        })
-                    })
-                    .collect::<Result<_, Error>>()?;
-                Reply::Scheduled(PageResponse {
-                    height,
-                    items,
-                    next,
-                })
-            }
+            Query::Scheduled { page } => Reply::Scheduled(scheduled_page(ctx, &page)?),
             Query::Program(asked) => Reply::Program {
                 height,
                 entry: program_at(ctx, height, asked)?,
@@ -197,6 +176,9 @@ impl Program for Programs {
             Query::Preparations { page } => {
                 let (needed, page) = preparations(ctx, &page)?;
                 Reply::Preparations { needed, page }
+            }
+            Query::Standing { names, at_height } => {
+                Reply::Standing(standing(ctx, names, at_height)?)
             }
         };
         Ok(shown.only(reply))

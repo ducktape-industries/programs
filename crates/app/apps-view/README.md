@@ -304,9 +304,9 @@ nothing is automatic.
   here judges it with all that goes beside it: it goes where it fits, and where it does not the pane
   says why.
 
-A press that sets or takes back what a network sent has release read those arrivals anew in the same
-frame (`Settle`), so it tells nobody of what no longer waits. Those steps stand before `Whole`:
-vote-view names each change programs refused only where the frame's last step undid it.
+A press that sets or takes back what a network sent tells release nothing: release hears it from
+programs and valset. `Whole` is the frame's last step: vote-view names each change programs refused
+only where that one undid it.
 
 release puts up neither a core nor a web app: once it holds the bytes, the pane and "Update all" put
 each to the validators' vote here, as above, and bring nothing onto the network again. A core's

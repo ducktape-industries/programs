@@ -28,11 +28,11 @@ impl Program for Wake {
     }
 
     const REQUIRES: Requires = Requires {
-        programs: &[
-            "ducktape-industries/attribution",
-            conversations_contract::PROGRAM,
-            scheduler_contract::PROGRAM,
-            egress_contract::PROGRAM,
+        programs: &[conversations_contract::PROGRAM],
+        roles: &[
+            notifications_contract::ROLE,
+            ::program::abi::role::SCHEDULER,
+            ::program::abi::role::EGRESS,
         ],
         halo: None,
     };

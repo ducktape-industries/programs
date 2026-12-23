@@ -31,7 +31,8 @@ impl Program for Arena {
     }
 
     const REQUIRES: Requires = Requires {
-        programs: &["ducktape-industries/sessions"],
+        programs: &[],
+        roles: &[::program::abi::role::SESSIONS],
         halo: None,
     };
 

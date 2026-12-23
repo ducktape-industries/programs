@@ -72,7 +72,8 @@ impl Program for Compute {
     const ANSWERS: Option<::program::answers::Answers<Query, Reply>> = Some(Query::ANSWERS);
 
     const REQUIRES: Requires = Requires {
-        programs: &[files_contract::PROGRAM, ownership_contract::PROGRAM],
+        programs: &[files_contract::PROGRAM],
+        roles: &[::program::abi::role::OWNERSHIP],
         halo: Some(Halo {
             grants: &[Capability::Process, Capability::Submit],
             targets: &["blobs"],

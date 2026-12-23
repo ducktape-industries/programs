@@ -13,13 +13,14 @@ use abi::kernel::programs::{Ask, Place, Waiting};
 use abi::version::Version;
 use store::{Item, KeyCodec, LISTED, Map, PageRequest, PageResponse, Set};
 
-use crate::announced::announce;
+use crate::announced;
 use crate::{
     Asked, Built, Change, ChangeEnded, CodeSection, Entry, Founding, Genesis, Holder, Landed,
-    NOTICE, Op, Preparation, Provenance, Scheduled, SectionLayout, Sectioned, Source, Unlanded,
-    View, Why, as_handed, held_code, holds, role_bound, settled,
+    NOTICE, Op, Pending, Preparation, Provenance, Scheduled, SectionLayout, Sectioned, Source,
+    Standing, Unlanded, View, Why, as_handed, held_code, holds, role_bound, settled,
 };
 use programs_contract::{tables::ROLES, the_votes_alone};
+use scheduler_contract::run_apart;
 
 pub(crate) const PROGRAMS: Map<ProgramId, Entry> = Map::new("p/");
 pub(crate) const VIEWS: Map<ProgramId, View> = Map::new("v/");
@@ -334,7 +335,7 @@ pub(crate) fn let_update(ctx: &ExecCtx, account: AccountNumber, may: bool) -> Re
 fn no_account_changes_its_program(ctx: &QueryCtx, account: AccountNumber) -> Result<(), Error> {
     for at in BY.all(ctx)?.into_iter().map(|(at, _)| at) {
         let change = SCHEDULE.get(ctx, &at)?;
-        let names = change.iter().flat_map(names_it_changes);
+        let names = change.iter().flat_map(Change::names);
         for name in names {
             if identity_contract::account_of(ctx, &name)? == Some(account) {
                 return Err(wrong_state(format!(
@@ -345,16 +346,6 @@ fn no_account_changes_its_program(ctx: &QueryCtx, account: AccountNumber) -> Res
         }
     }
     Ok(())
-}
-
-fn names_it_changes(change: &Change) -> Vec<ProgramId> {
-    let named = change.program();
-    let lands = change.lands().filter(|lands| *lands != named);
-    [Some(named), lands]
-        .into_iter()
-        .flatten()
-        .map(str::to_owned)
-        .collect()
 }
 
 fn acts_with_the_right(ctx: &QueryCtx, name: &ProgramId) -> Result<bool, Error> {
@@ -371,7 +362,7 @@ fn acts_with_the_right(ctx: &QueryCtx, name: &ProgramId) -> Result<bool, Error> 
 }
 
 fn is_not_with_the_right(ctx: &QueryCtx, change: &Change) -> Result<(), Error> {
-    for name in names_it_changes(change) {
+    for name in change.names() {
         if acts_with_the_right(ctx, &name)? {
             return Err(unauthorized(format!(
                 "{name} may put new code under every name that runs: only the validators' vote changes it while it may"
@@ -622,6 +613,12 @@ fn schedule(ctx: &ExecCtx, scheduled: Scheduled) -> Result<(), Error> {
     };
     ASKED.put(ctx, &key, &asked);
     book_fold(ctx, key.0);
+    let pending = Pending {
+        height: key.0,
+        change: scheduled.change,
+        by,
+    };
+    announced::scheduled(ctx, &pending);
     forget(ctx, overruled)
 }
 
@@ -930,7 +927,7 @@ fn ended(
         unlanded,
     };
     if let Some(change) = change {
-        announce(ctx, change, scheduled_by, &ended);
+        announced::ended(ctx, change, scheduled_by, &ended);
     }
     let Some((hears, told)) = told else {
         return Ok(());
@@ -939,7 +936,7 @@ fn ended(
         return Ok(());
     };
     let payload = [told, abi::encode(&ended)].concat();
-    ctx.emit_raw(runs.program, payload, Wanted::Wanted);
+    run_apart(ctx, runs.program, payload);
     Ok(())
 }
 
@@ -1616,10 +1613,31 @@ pub(crate) fn roles_at(ctx: &QueryCtx, height: u64) -> Result<Roles, Error> {
     Listed::at(ctx, height)?.roles(ctx)
 }
 
-pub(crate) fn to_land(
+pub(crate) fn scheduled_page(
     ctx: &QueryCtx,
     page: &PageRequest,
-) -> Result<PageResponse<(At, Change)>, Error> {
+) -> Result<PageResponse<Pending>, Error> {
+    let PageResponse {
+        height,
+        items,
+        next,
+    } = to_land(ctx, page)?;
+    let items = items.into_iter().map(|(at, change)| {
+        let by = BY.get(ctx, &at)?;
+        Ok(Pending {
+            height: at.0,
+            change,
+            by,
+        })
+    });
+    Ok(PageResponse {
+        height,
+        items: items.collect::<Result<_, Error>>()?,
+        next,
+    })
+}
+
+fn to_land(ctx: &QueryCtx, page: &PageRequest) -> Result<PageResponse<(At, Change)>, Error> {
     let table = SCHEDULE.key(&());
     let listing = page.listing(ctx, table.clone())?;
     let mut scan = listing.scan_ahead(&table);
@@ -1919,6 +1937,13 @@ impl Listed {
         }
     }
 
+    fn view(&self, ctx: &QueryCtx, id: &ProgramId) -> Result<Option<View>, Error> {
+        match self {
+            Listed::Stored => VIEWS.get(ctx, id),
+            Listed::Applied { roster, .. } => Ok(roster.views.get(id).cloned()),
+        }
+    }
+
     fn lists(&self, ctx: &QueryCtx, id: &ProgramId) -> bool {
         match self {
             Listed::Stored => {
@@ -2000,6 +2025,38 @@ pub(crate) fn renames_at(
     height: u64,
 ) -> Result<Vec<(ProgramId, ProgramId)>, Error> {
     Listed::at(ctx, height)?.renames(ctx, height)
+}
+
+pub(crate) fn standing(
+    ctx: &QueryCtx,
+    names: Vec<ProgramId>,
+    height: u64,
+) -> Result<Vec<Standing>, Error> {
+    let listed = Listed::at(ctx, height)?;
+    let renames = listed.renames(ctx, height)?;
+    let waits = scheduled_page(ctx, &PageRequest::every())?.items;
+    let mut standing = Vec::with_capacity(names.len());
+    for name in names {
+        let moved = renames.iter().rev().find(|(from, _)| *from == name);
+        let runs_as = moved.map_or(name, |(_, to)| to.clone());
+        let ran_by = renames.iter().filter(|(_, to)| *to == runs_as);
+        let ran_by: BTreeSet<ProgramId> = ran_by.map(|(from, _)| from.clone()).collect();
+        let program = listed.program(ctx, &runs_as)?;
+        let view = listed.view(ctx, &runs_as)?;
+        let names: Vec<ProgramId> = [runs_as].into_iter().chain(ran_by).collect();
+        let moves_it = |pending: &&Pending| {
+            let changed = pending.change.names();
+            changed.iter().any(|changed| names.contains(changed))
+        };
+        let waits = waits.iter().filter(moves_it).cloned().collect();
+        standing.push(Standing {
+            names,
+            program,
+            view,
+            waits,
+        });
+    }
+    Ok(standing)
 }
 
 pub(crate) fn program_at(

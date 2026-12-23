@@ -37,7 +37,8 @@ impl Program for Push {
     const ANSWERS: Option<::program::answers::Answers<Query, Reply>> = Some(Query::ANSWERS);
 
     const REQUIRES: Requires = Requires {
-        programs: &["ducktape-industries/attribution", egress_contract::PROGRAM],
+        programs: &[],
+        roles: &[notifications_contract::ROLE, ::program::abi::role::EGRESS],
         halo: Some(Halo {
             grants: &[Capability::Secrets, Capability::Submit],
             targets: &["blobs"],

@@ -50,9 +50,10 @@ row without asking anyone.
 `auto` says who installs. A follow starts with it off: whoever could publish there could otherwise
 put code on every network that follows it with nobody here looking.
 
-- With `auto` off, a program or view release is fetched as it arrives and then waits, so one press
-  installs all that wait: Update all in Apps, which Sets each held code with the presser's own
-  right (or puts it to the vote they hold), not release's. release holds no right over any name while
+- With `auto` off, a program or view release is fetched as it arrives and then waits for a person,
+  who Sets the held code with their own right (or puts it to the vote they hold), not release's.
+  Whatever page they use may Set all that wait at one press, as Update all in apps-view does.
+  release holds no right over any name while
   no channel is `auto`, and never uses the one it has for an `auto` channel on what came by another.
 - With `auto` on release Sets each itself, by the right the validators' vote gives its account
   (programs `LetUpdate`): to put new code under what runs already, at least `NOTICE` blocks ahead,
@@ -75,21 +76,24 @@ stateDiagram-v2
     [*] --> Announced: core or web, auto off
     Announced --> Requesting: Go
     Requesting --> Held: every blob received
-    Requesting --> Failed: a fetch failed
+    Requesting --> Failed: a fetch failed, or its bytes could not be kept
     Requesting --> Withdrawn: Withdraw
     Failed --> Requesting: Go
     Withdrawn --> Requesting: Go
     Held --> ReadyToSet: auto off and no go, a name release may not Set itself, params changed, or core or web
     Held --> Review: it breaks the live code's interface or meets a callee's otherwise
     Held --> Scheduled: programs took release's Set
-    Held --> SetRefused: programs refused it
-    ReadyToSet --> Scheduled: Settle, a person Set it
+    Held --> SetRefused: it could not be judged, or programs refused it
+    Held --> Superseded: a newer release came before it was judged
+    Review --> SetRefused: it could not be judged again
+    ReadyToSet --> Scheduled: a person Set it
     ReadyToSet --> Held: Go, where release may Set the name itself
     Review --> Scheduled: Go
-    Review --> Held: Settle, auto on and its callee moved
+    Review --> Held: auto on and its callee moved
     Scheduled --> Landed: its code runs
     Scheduled --> NotLanded: its Set ended without landing, as programs says why
-    Scheduled --> ReadyToSet: Settle, a person took their own Set back before its block
+    Scheduled --> ReadyToSet: a person took their own Set back before its block
+    ReadyToSet --> Landed: the vote took the web app or the core up, as from every state not ended
     NotLanded --> Held: Go
     SetRefused --> Held: Go
     ReadyToSet --> Superseded: a newer release of its subject, as from every state not ended
@@ -101,7 +105,7 @@ stateDiagram-v2
   channel's release of it is answered `NotSource` until `Source` names that channel or the source
   channel is unfollowed.
 - An app is one subject whatever a release calls it. The publisher and this network each rename their
-  own, so release reads programs' `Renames` and takes every name this network ran an app by for the
+  own, so release takes every name programs answers this network ran an app by (`Standing`) for the
   same app: whichever name a release came by, it is Set under the name that runs, replaces the
   arrival that came by another, and shares its source. So `Latest` holds one arrival of each app.
 - Code that already runs, the web app the network serves already (valset's `Web`), or a release
@@ -122,33 +126,42 @@ stateDiagram-v2
     by `diff::called`, it meets one that runs here otherwise: an op or
     query it sends that the callee reads otherwise, or a reply the callee writes that it does not
     read. A callee that runs nowhere here, or a role nothing fills, holds the release only where
-    its code needs it (`judge::stops`): its `ducktape.requires` section names the programs it cannot
-    run without, so harness, which calls rank and does not need it, is Set on a network without rank.
-    That section names programs, not roles, so an unfilled role holds it where one of those programs
-    does not run here. Code that carries no `ducktape.requires` section is held for any callee absent,
+    its code needs it (`judge::stops`): its `ducktape.requires` section names the programs and the
+    roles it cannot run without, so harness, which calls rank and does not need it, is Set on a
+    network without rank. Code from before that section named roles names the program that filled one,
+    so an unfilled role holds it too where one of the programs it names does not run here. Code that
+    carries no `ducktape.requires` section is held for any callee absent,
     and code that carries no `ducktape.calls` section is held too, since what it calls is
     unknown. The deploy check's rulings and its relief for replies only new requests get are a
     reviewer's to apply, so release holds what they would pass.
   Both are judged against the code that will run at the height a Set sent now lands
-  (`NOTICE` blocks ahead), which programs answers with every Set already booked counted
-  (`ProgramsAt`, `ViewsAt`), and the release is Set over that code. So one of two releases of a
+  (`NOTICE` blocks ahead), which programs answers for the names asked with every Set already booked
+  counted (`Standing`), and the release is Set over that code. So one of two releases of a
   subject close together lands over the other, and a Set someone else booked is never undone.
   A held release, or one whose interfaces could not be read, ends `Review { why, over }` (`over`
   the code it was judged against) and rings the ring account, so naming an agent as the ring
   account has an agent review it. Its account's `Go` is the review's answer: it Sets the release as
   it is over `over`, so code that moved since ends `SetRefused` rather than land unjudged. One held
-  for a program it calls, whose own release had not arrived yet, is judged again as that program's
-  update is scheduled and as it lands (`Settle`, booked by release), so an `auto` channel's releases
-  install whatever order they arrive in. A release that waits for a person is not judged here: the
-  page that Sets it judges all it is about to Set together. A view,
+  for a program it calls, whose own release had not arrived yet, is judged again (`Judge`) as a
+  change to that program is scheduled, lands or ends, whoever made it, so an
+  `auto` channel's releases install whatever order they arrive in. A release that waits for a person
+  is not judged here: whoever Sets it judges all they are about to Set together. A view,
   core or web release has no interface of its own and is not compared.
+- That the bytes are here and what becomes of them are two facts, and crosspond tells the first
+  once. As the last blob arrives release keeps them, moves the arrival to `Held` and books `Judge`
+  with the scheduler for the next block, in a run and with fuel of its own: whatever refuses there,
+  or spends all there is, undoes neither the bytes nor the op that brought them, and the scheduler
+  tells release (`JudgeRefused`), which ends the arrival `SetRefused` with that reason. Every judging
+  goes this way: a go over held bytes, each of a page of them (`GoLatest`), and one held for its
+  callee. One a newer release replaced before its judging ends `Superseded` there.
 - release Sets a program release whose publisher kept params over the code that will run there with
-  its params kept byte for byte (`ScheduleTold`, `NOTICE` blocks ahead, expecting that code), and a
+  its params kept byte for byte (`ScheduleOverIn`, `NOTICE` blocks ahead, expecting that code), and a
   view release as `SetView`, each only where it may Set that name itself: the release came by an `auto`
   channel and the vote let release update what runs, or the name's holder lists release (`Owner`: one
   of its `Accounts`, or a member of its `Group`), and the program does not send as other accounts,
-  which stays the vote's alone (`programs_contract::may_set`). An arrival whose Set is in flight
-  (`Held`) is not superseded: programs' answer ends it.
+  which stays the vote's alone (`programs_contract::may_set`). An arrival that is
+  `Held` is not superseded as a newer one comes: its judging, or programs' answer to a Set in flight,
+  ends it.
 - What release does not Set ends `ReadyToSet`: every release with `auto` off that nobody said `Go`
   to, one whose publisher changed params, a name release may not Set, and every core and web release.
   Core takes the validators' vote on valset's `Motion::CoreUpdate` naming the arrival's platforms
@@ -156,23 +169,35 @@ stateDiagram-v2
   archive (valset README, The web app), whatever `auto` says: the page runs with the keys of whoever
   opens it. With `auto` off neither is fetched before a `Go`, since their bytes are large and a vote
   follows anyway.
-- programs tells release how each Set release sent ended (`SetEnded`), in the block it ends: `Landed`,
-  or `NotLanded` with why, when the kernel refused the code or the Set was cancelled or overruled,
-  which leaves the code that ran. release books and asks nothing while its own Set waits, since one may
-  wait past the block it was scheduled for.
-- Of a Set somebody else sent programs tells release nothing, so `Settle { arrival }` reads where the
-  arrival stands, whoever Set it: `Landed`, `Scheduled` while a change to its code waits, `ReadyToSet`
-  again once that change was taken back before its block, or `NotLanded` with the reason programs kept
-  (`Unlanded`). release books one for the block such a Set lands at, and for each next block while it
-  waits past that one, until it ends. Whoever Sets or takes back an arrival's code themselves sends one
-  for each in the same bulk, after those changes, or its notice would stand after it is done.
+- Which change waits, landed or ended belongs to programs, and which web app and core the network
+  took up to valset, so release asks neither at a block of its own: it subscribes to both at the
+  subscriptions role and hears each move (`Announced`), its own Set's as a person's. A change that
+  brings a waiting arrival's code makes it `Scheduled`; one that lands makes it `Landed`, also while
+  its bytes are still fetched; one that ended without landing makes it `NotLanded` with programs'
+  reason, or `ReadyToSet` again where a person took their own Set back. A web app or a core the vote
+  took up makes its arrival `Landed`. An arrival replaced while its change waited still hears that
+  change's end (`LANDS` keeps which arrival each waiting change brings). So whoever Sets, takes back
+  or votes on what came owes release nothing.
+- release begins to hear in a run of its own (`Hear`), which its next op, or the next release it
+  takes, books once for each program that fills the subscriptions, programs or validators role: it
+  subscribes and reads where each newest arrival stands, a page a run, since it heard nothing of them
+  before. What release installs does not rest on it: a refusal there holds up no op, the scheduler
+  keeps it with its reason, and the next op books the run again. On a network where nothing fills the
+  first role release installs all the same and hears no Set's end.
+- `Settle` and `SetEnded` are what pages and an older release used before release heard by itself.
+  Both still work: `Settle` reads an arrival's place anew, and programs sends `SetEnded` for a Set
+  scheduled with `ScheduleTold`.
 - `Go` of an arrival release already holds (`SetRefused`, `NotLanded`, `ReadyToSet`) judges and Sets
   the held bytes again; one it does not hold is fetched first. Where release may not Set the name
   itself, as on a channel by hand where the name's holder does not list it, the fetched release waits
   as `ReadyToSet`, and takes no `Go`. Code that programs refused because it needs a protocol version
   the validators had not voted (`ducktape.since`) is Set by a `Go` after that vote.
 - release retries nothing. What the ring account must act on is told to it through the
-  notifications role. The program and view releases of a channel that wait to be installed
+  notifications role. Whether a release is installed is release's fact and whether somebody was told
+  is that role's, so each report goes in a run of its own in the next block
+  (`scheduler_contract::run_apart`), and one that is refused, or that spends all its fuel, undoes
+  nothing here. The program and view releases of a
+  channel that wait to be installed
   (`ReadyToSet`) are one notice, object `updates/<link>-<channel>`: it alerts as the first of them
   waits, says how many wait whenever it is read, and goes with the last, or with the follow. So a
   first follow, whose releases all come at once, tells once. Everything else is told of its own
@@ -184,8 +209,9 @@ stateDiagram-v2
   opens nothing, since release shows its arrivals nowhere itself. The report's detail is the same
   words, as an agent hears them.
 - Each state is reported before release sends the message whose answer moves the arrival on (a
-  `Request`, a `ScheduleTold`), since that answer runs before anything release emits after the
-  message and attribution refuses a revision no later than the last it took.
+  `Request`, a `ScheduleOverIn`), since that answer runs before anything release emits after the
+  message, reports run in the order they were booked, and attribution refuses a revision no later
+  than the last it took.
 - Only crosspond knows whether a request has ended, so an arrival that ends while one is
   unanswered sends `Cancel` and takes a refusal for a request that ended already.
 
@@ -202,8 +228,13 @@ stateDiagram-v2
   one (as `Go` takes, but never one in `Review`) and whose go the sender gives, a
   page of subjects at a time, and returns the subject to resume after.
 - `Send`, `CatchUp`: anyone; release books each page itself, and a page past the last does nothing.
-- `SetEnded`: programs alone, in the block a Set release scheduled ends.
-- `Settle { arrival }`: anyone, at any block; it only reads.
+- `Announced`: the subscriptions role alone, with what programs or valset announced.
+- `Judge { arrival }`: release alone, as an arrival's bytes are held or a program it was held for
+  moves. `JudgeRefused`: the scheduler alone, as such a run is refused.
+- `Hear { after }`: release alone, as another program fills the subscriptions, programs or validators
+  role.
+- `SetEnded` (deprecated): programs alone, once a Set scheduled with `ScheduleTold` ended.
+- `Settle { arrival }` (deprecated): anyone, at any block; it only reads.
 - `Answered`, `Taken`, `Carried`: crosspond alone, when a sent op is acked or a requested blob's fetch ends.
 
 ## Queries
@@ -212,6 +243,7 @@ stateDiagram-v2
 channel, `Answers` what each made of its releases, `Followable` the links a follow can go over,
 `Follows` the channels followed here, `Sources` where each subject takes its releases
 from, `Arrival` and `Arrivals` what arrived, `Latest { page, asker }` each subject's newest arrival (where the update
-of each program, view, core or web app stands, which the Apps view reads) with whether it waits for a go and
+of each program, view, core or web app stands, which a page that shows updates reads) with whether
+it waits for a go and
 whether `asker` gives it: the account its channel rings, or one release's holder lists, and `Notes { codes }` the note of the release that
 carried each code, published here or arrived and held. Every list is a page.

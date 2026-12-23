@@ -10,8 +10,8 @@ use programs::{Change, Scheduled};
 use store::PageRequest;
 
 use crate::{
-    Genesis, Grant, INVITE_NAMESPACE, Invite, Member, Membership, Motion, Op, Outcome, Pending,
-    Query, QueryPolicy, Reply, Role, Valset, Voted, Waiting,
+    Adopted, Genesis, Grant, INVITE_NAMESPACE, Invite, Member, Membership, Motion, Op, Outcome,
+    Pending, Query, QueryPolicy, Reply, Role, Valset, Voted, Waiting,
 };
 
 mod founding;
@@ -111,6 +111,45 @@ fn pass(store: &MockHost, voters: &[u8], motion: Motion) {
         assert!(matches!(counted, Voted::Counted { .. }), "{counted:?}");
     }
     assert_eq!(vote(store, *last, motion).unwrap(), Voted::Enacted);
+}
+
+const LISTENER: &str = "acme/subscriptions";
+
+fn votes_heard(store: &MockHost, voter: u8, height: u64, motion: Motion) -> Result<(), Error> {
+    let env = Env {
+        height,
+        roles: MockHost::roles_with(subscriptions_contract::ROLE, LISTENER),
+        ..env(Origin::Signed(key(voter)))
+    };
+    store.attempt(|| Valset::execute(&store.exec(env), Op::Vote(motion)))
+}
+
+fn told_apart(store: &MockHost) -> Vec<(String, Vec<u8>)> {
+    let sent = store.take_emissions().into_iter();
+    let told = sent.map(|message| {
+        assert_eq!(message.target, MockHost::role(abi::role::SCHEDULER));
+        assert!(message.reply, "the scheduler's refusal undoes no vote");
+        match abi::decode(&message.payload).unwrap() {
+            scheduler_contract::Op::Schedule {
+                target, payload, ..
+            } => (target, payload),
+            other => panic!("{other:?}"),
+        }
+    });
+    told.collect()
+}
+
+fn announced(store: &MockHost) -> Vec<(String, Adopted)> {
+    let told = told_apart(store).into_iter();
+    let announced = told.filter(|(target, _)| target == LISTENER);
+    let read = announced.map(|(_, payload)| match abi::decode(&payload).unwrap() {
+        subscriptions_contract::Op::Announce(mut said) => {
+            let address = said.addresses.remove(0);
+            (address, abi::decode(&said.event).unwrap())
+        }
+        other => panic!("{other:?}"),
+    });
+    read.collect()
 }
 
 fn signed(issuer: u8, grant: Grant) -> Invite {
@@ -567,13 +606,10 @@ fn what_became_of_a_passed_role_motion_is_recorded_and_told_to_approvals() {
         store.take_emissions();
         answered(&store, 0, answer);
         assert_eq!(decision(&store, &role(op)), Some(became.clone()));
-        let sent = store.take_emissions();
-        let [decided] = sent.as_slice() else {
-            panic!("approvals alone is told: {sent:?}");
-        };
-        assert_eq!(decided.target, approvals::PROGRAM);
+        let [(target, payload)] = told_apart(&store).try_into().unwrap();
+        assert_eq!(target, approvals::PROGRAM);
         assert_eq!(
-            abi::decode::<approvals::Op>(&decided.payload).unwrap(),
+            abi::decode::<approvals::Op>(&payload).unwrap(),
             approvals::Op::Decided {
                 role: abi::role::PROGRAMS.into(),
                 op: vec![op],

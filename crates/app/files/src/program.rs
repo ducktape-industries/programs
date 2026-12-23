@@ -24,7 +24,11 @@ impl Program for Files {
     const TABLES: &'static [::program::schema::Table] = crate::kept::TABLES;
 
     const REQUIRES: Requires = Requires {
-        programs: &[scheduler_contract::PROGRAM, ownership_contract::PROGRAM],
+        programs: &[],
+        roles: &[
+            ::program::abi::role::SCHEDULER,
+            ::program::abi::role::OWNERSHIP,
+        ],
         halo: Some(Halo {
             grants: &[Capability::Lane, Capability::Secrets, Capability::Submit],
             targets: &["identity"],

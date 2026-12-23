@@ -11,8 +11,8 @@ use super::{
     schedule, scheduled_heights,
 };
 use crate::{
-    Asked, Change, ChangeEnded, ENDED_KIND, Holder, Landed, NOTICE, Op, Programs, Query, Reply,
-    Scheduled, Unlanded, Why,
+    Asked, Change, ChangeEnded, ENDED_KIND, Holder, Landed, NOTICE, Op, Pending, Programs, Query,
+    Reply, SCHEDULED_KIND, Scheduled, Unlanded, Why,
 };
 
 const APP: &str = "acme/app";
@@ -440,7 +440,71 @@ fn an_earlier_change_that_would_undo_a_waiting_one_is_refused() {
     assert!(removal.message.contains("30"), "{removal:?}");
 }
 
+const LISTENER: &str = "acme/subscriptions";
+
+fn with_a_listener(env: Env) -> Env {
+    Env {
+        roles: MockHost::roles_with(subscriptions_contract::ROLE, LISTENER),
+        ..env
+    }
+}
+
+fn told_apart(store: &MockHost) -> Vec<(String, Vec<u8>)> {
+    let sent = store.take_emissions().into_iter();
+    let told = sent.map(|message| {
+        assert_eq!(message.target, MockHost::role(abi::role::SCHEDULER));
+        assert!(message.reply, "the scheduler's refusal undoes nothing");
+        match abi::decode(&message.payload).unwrap() {
+            scheduler_contract::Op::Schedule {
+                target, payload, ..
+            } => (target, payload),
+            other => panic!("{other:?}"),
+        }
+    });
+    told.collect()
+}
+
 #[test]
+fn a_name_answers_what_stands_under_it_at_a_height_and_what_still_waits() {
+    const TOOL: &str = "acme/tool";
+    let (store, code) = founded();
+    schedule(&store, 10, Change::Set(entry(APP, code))).unwrap();
+    let renames = Change::Rename {
+        from: APP.into(),
+        to: TOOL.into(),
+    };
+    schedule(&store, 20, renames).unwrap();
+    let standing = |name: &str, at_height| {
+        let names = vec!["boot".to_owned(), name.to_owned()];
+        let asked = Query::Standing { names, at_height };
+        let reply = Programs::query(&store.query(env(1, Origin::Root)), asked).unwrap();
+        let Reply::Standing(standing) = reply else {
+            panic!("{reply:?}");
+        };
+        let [boot, asked] = standing.try_into().unwrap();
+        assert_eq!(boot.program.unwrap().program, "boot");
+        assert!(boot.waits.is_empty());
+        let waits: Vec<u64> = asked.waits.iter().map(|waits| waits.height).collect();
+        let runs = asked.program.map(|entry| (entry.program, entry.code));
+        (asked.names, runs, waits)
+    };
+    let owned =
+        |names: &[&str]| -> Vec<String> { names.iter().map(|name| (*name).to_owned()).collect() };
+    let nothing_yet = (owned(&[APP]), None, vec![10, 20]);
+    assert_eq!(standing(APP, 1), nothing_yet);
+    let runs = (owned(&[APP]), Some((APP.to_owned(), code)), vec![10, 20]);
+    assert_eq!(standing(APP, 10), runs);
+    let renamed = (
+        owned(&[TOOL, APP]),
+        Some((TOOL.to_owned(), code)),
+        vec![10, 20],
+    );
+    assert_eq!(standing(APP, 20), renamed);
+    assert_eq!(standing(TOOL, 20), renamed);
+}
+
+#[test]
+#[allow(deprecated)]
 fn a_program_that_scheduled_a_change_hears_how_it_ended() {
     let (store, code) = founded();
     let caller = authority(1).origin;
@@ -464,20 +528,14 @@ fn a_program_that_scheduled_a_change_hears_how_it_ended() {
     }
     store.take_emissions();
     let heard = |unlanded: Option<Why>, height| {
-        let sent = store.take_emissions();
-        let [message] = &sent[..] else {
-            panic!("one ending is told");
-        };
-        assert_eq!(message.target, caller);
+        let [(target, payload)] = told_apart(&store).try_into().unwrap();
+        assert_eq!(target, caller);
         let ended = ChangeEnded {
             height,
             program: APP.into(),
             unlanded,
         };
-        assert_eq!(
-            message.payload,
-            [b"ended:".to_vec(), abi::encode(&ended)].concat()
-        );
+        assert_eq!(payload, [b"ended:".to_vec(), abi::encode(&ended)].concat());
     };
     tell(&store, 10, all_landed());
     heard(None, 10);
@@ -491,25 +549,14 @@ fn a_program_that_scheduled_a_change_hears_how_it_ended() {
     heard(Some(Why::Cancelled { by: None }), 30);
 }
 
-fn heard(env: Env) -> Env {
-    let seat = "acme/subscriptions";
-    Env {
-        roles: MockHost::roles_and(env.roles.clone(), subscriptions_contract::ROLE, seat),
-        ..env
-    }
-}
-
 fn announced(store: &MockHost) -> Vec<subscriptions_contract::Announced> {
-    let sent = store.take_emissions().into_iter();
-    sent.map(|message| {
-        assert_eq!(message.target, "acme/subscriptions");
-        assert!(message.reply, "a refusal to hear undoes no ending");
-        match abi::decode(&message.payload).unwrap() {
-            subscriptions_contract::Op::Announce(announced) => announced,
-            other => panic!("{other:?}"),
-        }
-    })
-    .collect()
+    let told = told_apart(store).into_iter();
+    let announced = told.filter(|(target, _)| target == LISTENER);
+    let read = announced.map(|(_, payload)| match abi::decode(&payload).unwrap() {
+        subscriptions_contract::Op::Announce(announced) => announced,
+        other => panic!("{other:?}"),
+    });
+    read.collect()
 }
 
 fn ending(
@@ -534,11 +581,50 @@ fn ending(
     }
 }
 
+fn scheduling(addresses: &[&str], pending: &Pending) -> subscriptions_contract::Announced {
+    let program = pending.change.program();
+    subscriptions_contract::Announced {
+        addresses: addresses.iter().map(|at| (*at).to_owned()).collect(),
+        kind: SCHEDULED_KIND.into(),
+        by: pending.by,
+        text: format!(
+            "{program}'s change for block {} was scheduled",
+            pending.height
+        ),
+        settles: false,
+        asks: false,
+        closed: false,
+        related: Vec::new(),
+        event: abi::encode(pending),
+    }
+}
+
+#[test]
+fn a_change_is_announced_as_it_is_scheduled_at_each_name_it_moves() {
+    let (store, _) = founded();
+    let pending = Pending {
+        height: 10,
+        change: boot_becomes("o/boot"),
+        by: None,
+    };
+    let op = Op::ScheduleOver {
+        scheduled: Scheduled {
+            height: pending.height,
+            change: pending.change.clone(),
+        },
+        expected: None,
+    };
+    let op = over_what_runs(&store, &authority(1), op);
+    Programs::execute(&store.exec(with_a_listener(authority(1))), op).unwrap();
+    let both = ["programs/program/boot", "programs/program/o/boot"];
+    assert_eq!(announced(&store), [scheduling(&both, &pending)]);
+}
+
 #[test]
 fn every_end_of_a_change_is_announced_once_at_each_name_it_moves() {
     let (store, code) = founded();
     let told = |height, told: Ask| {
-        let block = heard(env(height, Origin::Root).root());
+        let block = with_a_listener(env(height, Origin::Root).root());
         Programs::kernel(&store.exec(block), abi::kernel::Ask::Programs(told)).unwrap();
         announced(&store)
     };
@@ -576,14 +662,14 @@ fn every_end_of_a_change_is_announced_once_at_each_name_it_moves() {
 }
 
 #[test]
-fn an_end_an_account_or_the_vote_made_is_announced_as_theirs() {
+fn what_an_account_or_the_vote_did_to_a_change_is_announced_as_theirs() {
     let (store, code) = founded();
     let own = Op::Own {
         program: "boot".into(),
         holder: Holder::Account(CAROL),
     };
     Programs::execute(&store.exec(authority(1)), own).unwrap();
-    let carol = heard(Env {
+    let carol = with_a_listener(Env {
         sender: Some(::program::Principal::Account(CAROL)),
         ..env(1, Origin::Signed(vec![CAROL as u8; 32]))
     });
@@ -606,12 +692,16 @@ fn an_end_an_account_or_the_vote_made_is_announced_as_theirs() {
         unlanded: Some(unlanded),
     };
     let at = ["programs/program/boot"];
+    let waits = |height, by| {
+        let change = change.clone();
+        scheduling(&at, &Pending { height, change, by })
+    };
     mine();
+    assert_eq!(announced(&store), [waits(height, Some(CAROL))]);
     let take_back = Op::Cancel {
         height,
         program: "boot".into(),
     };
-    store.take_emissions();
     Programs::execute(&store.exec(carol.clone()), take_back).unwrap();
     let by = Some(CAROL);
     let cancelled = ending(&at, ended(Why::Cancelled { by }), "was cancelled", by);
@@ -619,14 +709,17 @@ fn an_end_an_account_or_the_vote_made_is_announced_as_theirs() {
     mine();
     store.take_emissions();
     let votes = Op::ScheduleOver {
-        scheduled: Scheduled { height: 5, change },
+        scheduled: Scheduled {
+            height: 5,
+            change: change.clone(),
+        },
         expected: None,
     };
     let votes = over_what_runs(&store, &authority(1), votes);
-    Programs::execute(&store.exec(heard(authority(1))), votes).unwrap();
+    Programs::execute(&store.exec(with_a_listener(authority(1))), votes).unwrap();
     let how = "was overruled by the validators' vote";
     let overruled = ending(&at, ended(Why::Overruled), how, None);
-    assert_eq!(announced(&store), [overruled]);
+    assert_eq!(announced(&store), [overruled, waits(5, None)]);
 }
 
 #[test]

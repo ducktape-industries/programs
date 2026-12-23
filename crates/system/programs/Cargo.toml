@@ -17,7 +17,6 @@ access-contract = { path = "../access/contract" }
 borsh = { workspace = true }
 program = { path = "../../sdk/program" }
 store = { path = "../../sdk/store" }
-# where an ended change is announced
 subscriptions-contract = { path = "../../app/subscriptions/contract" }
 
 [dev-dependencies]

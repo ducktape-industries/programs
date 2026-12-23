@@ -11,8 +11,11 @@ identity-contract = { path = "../identity/contract" }
 abi = { workspace = true }
 describe = { path = "../../sdk/describe" }
 borsh = { workspace = true }
+ducklink = { workspace = true }
 program = { path = "../../sdk/program" }
+scheduler-contract = { path = "../scheduler/contract" }
 store = { path = "../../sdk/store" }
+subscriptions-contract = { path = "../../app/subscriptions/contract" }
 
 [dev-dependencies]
 # the programs a Role motion sends to, run beside it

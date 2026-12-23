@@ -8510,6 +8510,7 @@ dependencies = [
  "crosspond-contract",
  "crosspond-rig",
  "describe",
+ "ducklink",
  "identity-contract",
  "notifications-contract",
  "program",
@@ -8521,6 +8522,8 @@ dependencies = [
  "scheduler",
  "scheduler-contract",
  "store",
+ "subscriptions",
+ "subscriptions-contract",
  "valset-contract",
 ]
 
@@ -8536,7 +8539,9 @@ dependencies = [
  "programs-contract",
  "protocol",
  "release-protocol",
+ "scheduler-contract",
  "store",
+ "subscriptions-contract",
 ]
 
 [[package]]
@@ -10822,11 +10827,14 @@ dependencies = [
  "approvals-contract",
  "borsh",
  "describe",
+ "ducklink",
  "halo",
  "identity-contract",
  "program",
  "programs",
+ "scheduler-contract",
  "store",
+ "subscriptions-contract",
  "valset-contract",
 ]
 

@@ -1,13 +1,13 @@
 //! Everything release keeps: what this network published and who follows it, and what it follows,
-//! where each subject takes its releases from and the last number it heard there, each arrived release
-//! and the ones its account said go to, what waits for whom, and the notes by code.
+//! where each subject takes its releases from and the last number it heard there, each arrived release,
+//! the ones told go, the ones waiting to land, what waits for whom, and the notes by code.
 use std::collections::BTreeSet;
 
 use store::{Item, Map, Set};
 
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
-use crate::{Answered, Arrival, BlobId, Follow, LinkId, Note, ProgramId, Published};
+use crate::{AccountNumber, Answered, Arrival, BlobId, Follow, LinkId, Note, ProgramId, Published};
 
 pub const NEXT_IN: Map<String, u64> = Map::new("next/");
 pub const PUBLISHED: Map<(String, u64), Published> = Map::new("published/");
@@ -27,9 +27,18 @@ pub const TOLD_GO: Set<u64> = Set::new("told_go/");
 pub const AUTO: Set<(LinkId, String)> = Set::new("auto/");
 pub const WAITING: Map<(LinkId, String), Waiting> = Map::new("waiting/");
 pub const HELD_FOR: Set<(ProgramId, u64)> = Set::new("held_for/");
+pub const LANDS: Map<(u64, ProgramId), Brought> = Map::new("lands/");
+pub const HEARS: Item<[ProgramId; 3]> = Item::new("hears");
 
 pub const NOTES: Map<Vec<u8>, Note> = Map::new("notes/");
 pub const PENDING: Map<u64, Pending> = Map::new("pending/");
+
+/// The arrival a waiting change brings, and who scheduled that change (null for the vote).
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Brought {
+    pub arrival: u64,
+    pub by: Option<AccountNumber>,
+}
 
 /// A followed channel's arrivals that wait for Update all, and the revision of their one notice.
 #[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -45,4 +54,6 @@ pub enum Pending {
     Request { arrival: u64, blob: BlobId },
     /// programs' scheduling of an arrived release's Set.
     Set { arrival: u64 },
+    /// The scheduler's booking of the run that judges an arrived release.
+    Judge { arrival: u64 },
 }

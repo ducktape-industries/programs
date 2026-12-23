@@ -26,7 +26,6 @@ mod web_app;
 #[cfg(test)]
 mod tests;
 
-use channel::Channels;
 use following::{Act, Network};
 use nodes::Nodes;
 use pack::{Asked, Checked, Next, Pack};
@@ -207,12 +206,6 @@ impl Apps {
 
     fn pack(&self) -> Option<&Pack> {
         Some(&self.shelf.ready()?.pack)
-    }
-
-    fn channels(&self) -> Channels {
-        let shelf = self.shelf.ready();
-        let channels = shelf.and_then(|shelf| shelf.channels.clone());
-        channels.unwrap_or_default()
     }
 
     fn lacks(&self, app: &str) -> Option<&Row> {
@@ -447,7 +440,6 @@ impl Apps {
         let (Some(pack), Some(checked)) = (self.pack().cloned(), self.checked.clone()) else {
             return;
         };
-        let channels = self.channels();
         let (host, reader) = (cx.host(), self.reader.clone());
         let work = async move {
             let pack = read_again(&host, &reader, pack).await?;
@@ -462,16 +454,11 @@ impl Apps {
                 true => allows(&host, &pack, &checked, &steps).await?,
                 false => Vec::new(),
             };
-            let beside_it = beside.iter().map(|(app, _)| app.as_str());
-            let sent = steps.iter().filter_map(|(op, _)| pack::app_of(op));
-            let sent: Vec<&str> = sent.chain(beside_it).collect();
-            let settles = channels.arrivals_of(&sent);
             let votes = beside.into_iter().map(|(_, vote)| vote).collect();
             let sending = Sending {
                 steps,
                 allows,
                 votes,
-                settles,
             };
             Ok(send(&host, &pack, sending).await)
         };
@@ -482,16 +469,11 @@ impl Apps {
         let Some((app, pack)) = self.app().zip(self.pack().cloned()) else {
             return;
         };
-        let channels = self.channels();
         let (host, reader) = (cx.host(), self.reader.clone());
         let work = async move {
             let pack = read_again(&host, &reader, pack).await?;
-            let steps = pack.take_back(&reader, &app);
-            let cancels = steps.iter().filter_map(|(op, _)| pack::app_of(op));
-            let cancels: Vec<&str> = cancels.collect();
             let sending = Sending {
-                settles: channels.arrivals_of(&cancels),
-                steps,
+                steps: pack.take_back(&reader, &app),
                 ..Sending::default()
             };
             Ok(send(&host, &pack, sending).await)
@@ -594,13 +576,12 @@ async fn allows(
 }
 
 /// What one press sends: changes to what runs, the votes that allow what their code newly does on a
-/// node, the votes on what goes up by one of its own, and the arrivals release then reads anew.
+/// node, and the votes on what goes up by one of its own.
 #[derive(Default)]
 struct Sending {
     steps: Vec<(Op, Way)>,
     allows: Vec<(String, halo_contract::Op)>,
     votes: Vec<valset_contract::Op>,
-    settles: Vec<u64>,
 }
 
 async fn send(host: &Host, pack: &Pack, sending: Sending) -> Vec<String> {
@@ -608,11 +589,8 @@ async fn send(host: &Host, pack: &Pack, sending: Sending) -> Vec<String> {
         steps,
         allows,
         votes,
-        settles,
     } = sending;
-    let settles = settles.into_iter();
-    let settles = settles.map(|arrival| release_contract::Op::Settle { arrival });
-    let several = steps.len() + allows.len() + votes.len() + settles.len() > 1;
+    let several = steps.len() + allows.len() + votes.len() > 1;
     let go_as_one = pack.bulks && several;
     if go_as_one {
         let votes = votes.iter().map(abi::encode);
@@ -621,10 +599,8 @@ async fn send(host: &Host, pack: &Pack, sending: Sending) -> Vec<String> {
             let whole = abi::encode(&pack.whole(&steps));
             schedule_view::step(updates_contract::PROGRAM, whole)
         });
-        let settles = settles
-            .map(|settle| schedule_view::step(release_contract::PROGRAM, abi::encode(&settle)));
         let allowing = allows.iter().map(|(_, op)| hosting_view::motion(op));
-        let beside = votes.chain(settles).chain(whole).collect();
+        let beside = votes.chain(whole).collect();
         let sent = schedule_view::send_as_one(host, &steps, allowing.collect(), beside).await;
         let Err(undone) = sent else {
             return Vec::new();
@@ -645,10 +621,6 @@ async fn send(host: &Host, pack: &Pack, sending: Sending) -> Vec<String> {
     }
     for (op, way) in steps {
         problem.extend(schedule_view::send(host, op, way).await.err());
-    }
-    for settle in settles {
-        let sent = host.ask::<Submit<release_contract::Contract>>(settle).await;
-        problem.extend(design::failure(&sent));
     }
     problem
 }

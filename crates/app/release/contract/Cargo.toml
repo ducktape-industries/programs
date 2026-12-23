@@ -13,4 +13,6 @@ program = { path = "../../../sdk/program" }
 programs-contract = { path = "../../../system/programs/contract" }
 protocol = { path = "../../../sdk/protocol" }
 release-protocol = { path = "../../../protocols/release" }
+scheduler-contract = { path = "../../../system/scheduler/contract" }
 store = { path = "../../../sdk/store" }
+subscriptions-contract = { path = "../../subscriptions/contract" }

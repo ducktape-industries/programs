@@ -45,7 +45,8 @@ impl Program for Workspace {
     const ANSWERS: Option<::program::answers::Answers<Query, Reply>> = Some(Query::ANSWERS);
 
     const REQUIRES: Requires = Requires {
-        programs: &["ducktape-industries/harness", scheduler_contract::PROGRAM],
+        programs: &["ducktape-industries/harness"],
+        roles: &[::program::abi::role::SCHEDULER],
         halo: Some(Halo {
             grants: &[Capability::Workdir, Capability::Submit, Capability::Shell],
             targets: &["blobs"],

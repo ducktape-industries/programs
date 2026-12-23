@@ -314,7 +314,8 @@ that dir, and refuses one it lacks; without `PACKED` they are left out of the bu
 `found CONFIG OUT BUILT [PACKED...]` (`crates/sdk/pack`), which reads what each program is from its packed
 code and links none, so a founding may be made whole from programs whose source is elsewhere:
 `CONFIG` is what `founding config` writes, or a folder of your own with the same files. What each
-offer needs in the bundle's catalog and what halo grants each program's node code come from the packed
+offer needs in the bundle's catalog (a role it needs written as the offer that fills it) and what
+halo grants each program's node code come from the packed
 code too (`Program::REQUIRES`), so `CONFIG`'s `halo.params` holds halo's lanes alone and is refused
 where it names grants. It refuses code that names no commit it was built from.
 `make wasm-founding ANCHORS=<file>` names the networks whoever publishes the pack recommends: this

@@ -1,34 +1,39 @@
-//! What programs announces at the subscriptions role: that a scheduled change ended, landed or not,
-//! once, at the address of every name it moves (a rename's two), so whoever waits for one is told.
-use std::collections::BTreeSet;
-
-use ::program::{AccountNumber, ExecCtx, Reply};
+//! What programs announces at the subscriptions role: that a change was scheduled, and that one ended,
+//! landed or not, each once at the address of every name it moves (a rename's two) and in a run of its
+//! own in the next block, so nobody who hears of a change can undo it.
+use ::program::{AccountNumber, ExecCtx};
+use scheduler_contract::run_apart;
 use subscriptions_contract::{Announced, Op, seated};
 
-use crate::{Change, ChangeEnded, ENDED_KIND, Why, address_of};
+use crate::{Change, ChangeEnded, ENDED_KIND, Pending, SCHEDULED_KIND, Why, address_of};
 
-pub(crate) fn announce(
+pub(crate) fn scheduled(ctx: &ExecCtx, pending: &Pending) {
+    let program = pending.change.program();
+    let said = Announced {
+        addresses: Vec::new(),
+        kind: SCHEDULED_KIND.to_owned(),
+        by: pending.by,
+        text: format!(
+            "{program}'s change for block {} was scheduled",
+            pending.height
+        ),
+        settles: false,
+        asks: false,
+        closed: false,
+        related: Vec::new(),
+        event: abi::encode(pending),
+    };
+    announce(ctx, &pending.change, said);
+}
+
+pub(crate) fn ended(
     ctx: &ExecCtx,
     change: &Change,
     scheduled_by: Option<AccountNumber>,
     ended: &ChangeEnded,
 ) {
-    let Some(subscriptions) = seated(ctx.env()) else {
-        return;
-    };
-    let names: BTreeSet<&str> = std::iter::once(change.program())
-        .chain(change.lands())
-        .collect();
-    let programs = ctx.env().program.clone();
-    let addresses: Vec<String> = names
-        .into_iter()
-        .filter_map(|name| address_of(&programs, name))
-        .collect();
-    if addresses.is_empty() {
-        return;
-    }
-    let announced = Announced {
-        addresses,
+    let said = Announced {
+        addresses: Vec::new(),
         kind: ENDED_KIND.to_owned(),
         by: match &ended.unlanded {
             None | Some(Why::Refused(_)) => scheduled_by,
@@ -42,7 +47,23 @@ pub(crate) fn announce(
         related: Vec::new(),
         event: abi::encode(ended),
     };
-    ctx.emit(subscriptions, &Op::Announce(announced), Reply::Wanted);
+    announce(ctx, change, said);
+}
+
+fn announce(ctx: &ExecCtx, change: &Change, said: Announced) {
+    let Some(subscriptions) = seated(ctx.env()) else {
+        return;
+    };
+    let programs = &ctx.env().program;
+    let names = change.names().into_iter();
+    let addresses: Vec<String> = names
+        .filter_map(|name| address_of(programs, &name))
+        .collect();
+    if addresses.is_empty() {
+        return;
+    }
+    let announced = Announced { addresses, ..said };
+    run_apart(ctx, subscriptions, abi::encode(&Op::Announce(announced)));
 }
 
 fn words(ended: &ChangeEnded) -> String {

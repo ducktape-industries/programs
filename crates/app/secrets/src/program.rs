@@ -34,11 +34,10 @@ impl Program for Secrets {
     const ANSWERS: Option<::program::answers::Answers<Query, Reply>> = Some(Query::ANSWERS);
 
     const REQUIRES: Requires = Requires {
-        programs: &[
-            conversations_contract::PROGRAM,
-            "ducktape-industries/attribution",
-            approvals_contract::PROGRAM,
-            ownership_contract::PROGRAM,
+        programs: &[conversations_contract::PROGRAM, ownership_contract::PROGRAM],
+        roles: &[
+            notifications_contract::ROLE,
+            ::program::abi::role::APPROVALS,
         ],
         halo: Some(Halo {
             grants: &[Capability::Lane, Capability::Secrets, Capability::Submit],

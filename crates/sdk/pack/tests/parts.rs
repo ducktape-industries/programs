@@ -265,6 +265,7 @@ fn a_founding_grants_each_programs_node_code_what_its_own_code_states() {
     };
     let bell = Stated {
         programs: vec!["bells/tower".into()],
+        roles: vec!["scheduler".into()],
         halo: Some(StatedHalo {
             grants: vec![Capability::Submit],
             targets: vec!["blobs".into()],
@@ -287,7 +288,9 @@ fn a_founding_grants_each_programs_node_code_what_its_own_code_states() {
     );
     let refused = pack::granted(granted, &stated).unwrap_err();
     assert!(refused.to_string().contains("name grants"), "{refused}");
-    assert_eq!(pack::needs(&stated)["bells/bell"], ["bells/tower"]);
+    let needs = pack::needs(&stated);
+    assert_eq!(needs["bells/bell"].programs, ["bells/tower"]);
+    assert_eq!(needs["bells/bell"].roles, ["scheduler"]);
 }
 
 #[test]

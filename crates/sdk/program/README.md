@@ -92,9 +92,10 @@ against (its own contract is held to say what it answers, and to link no contrac
 leaves out), packed as the `ducktape.calls` section (`CALLS_SECTION`): a `Callee::Role` where the program
 fills a role (a network may fill it with another program that honours the contract), else a
 `Callee::Program` by name. What of that a code cannot run without is its `Program::REQUIRES`, packed
-as the `ducktape.requires` section of every program, an empty one where it needs nothing:
-`schema::judge` lets code go live beside an absent callee it does not need (`stops`). `schema::diff` compares two
-interfaces. `differences`, `decoded` and `sent` say
+as the `ducktape.requires` section of every program, an empty one where it needs nothing: by role
+what it reaches through a role, whichever program fills it, and by id only a program it calls by
+that id. `schema::judge` lets code go live beside an absent callee it does not need (`stops`).
+`schema::diff` compares two interfaces. `differences`, `decoded` and `sent` say
 where a new interface reads old bytes otherwise (pack's `schema-diff` prints them), `called`
 what a caller built against one meets in the other (what it sends and the other can't read, and
 what it is answered and can't read itself), `met` the same for each request it can send, and

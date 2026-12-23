@@ -167,19 +167,22 @@ pub(crate) fn notes() -> Query {
     }
 }
 
-pub(crate) fn settle() -> Op {
-    Op::Settle { arrival: 1 }
+pub(crate) fn judge() -> Op {
+    Op::Judge { arrival: 1 }
 }
 
-pub(crate) fn set_ended() -> Op {
-    Op::SetEnded {
+pub(crate) fn judge_refused() -> Op {
+    Op::JudgeRefused {
         arrival: 1,
-        ended: programs_contract::ChangeEnded {
-            height: 4_200_060,
-            program: "ducktape-industries/chat".into(),
-            unlanded: None,
+        refused: scheduler_contract::RunRefused {
+            entry: 4_410,
+            refusal: abi::Refusal::new("exhausted", "the run ran out of fuel"),
         },
     }
+}
+
+pub(crate) fn hear() -> Op {
+    Op::Hear { after: None }
 }
 
 pub(crate) fn taken() -> Op {

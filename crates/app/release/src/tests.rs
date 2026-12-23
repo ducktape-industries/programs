@@ -11,8 +11,11 @@ use crosspond_contract::{Carried, Carrying, Delivery, Link};
 use identity_contract::mock::HostIdentity;
 use identity_contract::{Kind, Profile};
 use notifications_contract::{Object, Strength, Words};
+use programs::{Change, ENDED_KIND, Entry, SCHEDULED_KIND, Why};
 use protocol::{Peer, Protocol};
 use release_protocol::{Answer, Arrival as Taken, ReleasePeer};
+use subscriptions_contract::Announcement;
+use valset_contract::{Adopted, web::Web};
 
 use ::program::schema::Callee;
 
@@ -46,6 +49,7 @@ const BREAKS: BlobId = BlobId::Sha256([5; 32]);
 const CALLS_GONE: BlobId = BlobId::Sha256([4; 32]);
 const CALLS_NEWER_CHAT: BlobId = BlobId::Sha256([3; 32]);
 const UNCALLED: BlobId = BlobId::Sha256([2; 32]);
+const NEEDS_ROLE_GONE: BlobId = BlobId::Sha256([15; 32]);
 const NEEDS_GONE: BlobId = BlobId::Sha256([13; 32]);
 const DOES_WITHOUT_GONE: BlobId = BlobId::Sha256([14; 32]);
 const GONE: &str = "ducktape-industries/gone";
@@ -60,15 +64,15 @@ const UNHEARD_LINK: u64 = 7;
 
 thread_local! {
     static LIVE_CODE: Cell<BlobId> = const { Cell::new(LIVE) };
-    static WAITING: Cell<Option<(u64, BlobId)>> = const { Cell::new(None) };
-    static WAITS_PAST_ITS_BLOCK: Cell<bool> = const { Cell::new(false) };
-    static UNLANDED: RefCell<Option<programs::Unlanded>> = const { RefCell::new(None) };
+    static WAITING: Cell<Option<(u64, BlobId, AccountNumber)>> = const { Cell::new(None) };
+    static PROGRAMS_ANSWERS: Cell<bool> = const { Cell::new(true) };
     static MAY_UPDATE: Cell<bool> = const { Cell::new(false) };
     static CLOSED_LINKS: RefCell<Vec<u64>> = const { RefCell::new(Vec::new()) };
 }
 const LEN: u64 = 5;
 const CROSSPOND: &str = "crosspond";
 const ATTRIBUTION: &str = "ducktape-industries/attribution";
+const SUBSCRIPTIONS: &str = "ducktape-industries/subscriptions";
 
 fn roles() -> Roles {
     MockHost::roles()
@@ -77,6 +81,10 @@ fn roles() -> Roles {
         .chain([
             (abi::role::CROSSPOND.to_owned(), CROSSPOND.into()),
             (notifications_contract::ROLE.to_owned(), ATTRIBUTION.into()),
+            (
+                subscriptions_contract::ROLE.to_owned(),
+                SUBSCRIPTIONS.into(),
+            ),
             (BOARD_ROLE.to_owned(), BOARD.into()),
         ])
         .collect()
@@ -106,15 +114,61 @@ fn decoded<T: borsh::BorshDeserialize>(request: &[u8]) -> Result<T, Error> {
 }
 
 fn chat_code(at_height: u64) -> BlobId {
-    let lands = WAITING.get().filter(|_| !WAITS_PAST_ITS_BLOCK.get());
-    match lands {
-        Some((lands, code)) if at_height >= lands => code,
+    match WAITING.get() {
+        Some((lands, code, _)) if at_height >= lands => code,
         _ => LIVE_CODE.get(),
     }
 }
 
+fn sets(program: &str, code: BlobId) -> Change {
+    Change::Set(Entry {
+        program: program.into(),
+        code,
+        params: vec![7],
+    })
+}
+
+fn standing_under(asked: &str, at_height: u64) -> programs::Standing {
+    let (name, before) = match asked {
+        CHAT_BEFORE | CHAT => (CHAT, Some(CHAT_BEFORE)),
+        NOTES_BEFORE | NOTES => (NOTES, Some(NOTES_BEFORE)),
+        other => (other, None),
+    };
+    let runs = match name {
+        CHAT => Some(chat_code(at_height)),
+        _ if name.starts_with(BOARD) => Some(LIVE_CODE.get()),
+        _ => None,
+    };
+    let view = (name == NOTES).then(|| programs::View {
+        name: NOTES.into(),
+        view: LIVE,
+    });
+    let waits = WAITING.get().filter(|_| name == CHAT);
+    let names = [name].into_iter().chain(before);
+    programs::Standing {
+        names: names.map(str::to_owned).collect(),
+        program: runs.map(|code| Entry {
+            program: name.into(),
+            code,
+            params: vec![7],
+        }),
+        view,
+        waits: waits
+            .into_iter()
+            .map(|(height, code, by)| programs::Pending {
+                height,
+                change: sets(CHAT, code),
+                by: Some(by),
+            })
+            .collect(),
+    }
+}
+
 fn programs_role(env: Env, request: &[u8]) -> Result<Vec<u8>, Error> {
-    use programs::{Change, Entry, Holder, Pending, Query, Reply};
+    use programs::{Holder, Query, Reply};
+    if !PROGRAMS_ANSWERS.get() {
+        return Err(Error::new(code::WRONG_STATE, "programs answers nothing"));
+    }
     let reply = match decoded::<Query>(request)? {
         Query::Owner(name) => {
             let holder = match name.as_str() {
@@ -126,63 +180,13 @@ fn programs_role(env: Env, request: &[u8]) -> Result<Vec<u8>, Error> {
                 holder: Some(holder),
             }
         }
-        Query::Program(asked) => {
-            let name = match asked.as_str() {
-                CHAT_BEFORE => CHAT.to_owned(),
-                _ => asked,
-            };
-            let runs = name == CHAT || name == BOARD;
-            Reply::Program {
-                height: env.height,
-                entry: runs.then(|| Entry {
-                    program: name,
-                    code: LIVE_CODE.get(),
-                    params: vec![7],
-                }),
-            }
-        }
-        Query::ProgramsAt { at_height } => {
-            let runs = |program: &str, code| Entry {
-                program: program.into(),
-                code,
-                params: vec![7],
-            };
-            let chat = runs(CHAT, chat_code(at_height));
-            Reply::Programs(vec![chat, runs(BOARD, LIVE_CODE.get())])
-        }
-        Query::ViewsAt { .. } => Reply::Views(vec![programs::View {
-            name: NOTES.into(),
-            view: LIVE,
-        }]),
-        Query::Renames(_) => {
-            let renames = [(CHAT_BEFORE, CHAT), (NOTES_BEFORE, NOTES)];
-            let renames = renames.map(|(from, to)| (from.to_owned(), to.to_owned()));
-            Reply::Renames(renames.into())
-        }
         Query::MayUpdate { account } => {
             Reply::MayUpdate((account == OWN).then(|| MAY_UPDATE.get()))
         }
-        Query::Scheduled { .. } => {
-            let chat = WAITING.get().map(|(height, code)| Pending {
-                height,
-                change: Change::Set(Entry {
-                    program: CHAT.into(),
-                    code,
-                    params: vec![7],
-                }),
-                by: None,
-            });
-            Reply::Scheduled(store::PageResponse {
-                height: env.height,
-                items: chat.into_iter().collect(),
-                next: None,
-            })
+        Query::Standing { names, at_height } => {
+            let names = names.iter();
+            Reply::Standing(names.map(|name| standing_under(name, at_height)).collect())
         }
-        Query::Unlanded { .. } => Reply::Unlanded(store::PageResponse {
-            height: env.height,
-            items: UNLANDED.with_borrow(|ended| ended.iter().cloned().collect()),
-            next: None,
-        }),
         other => return Err(Error::new(code::UNSUPPORTED, format!("{other:?}"))),
     };
     Ok(abi::encode(&reply))
@@ -236,7 +240,6 @@ fn blobs_role(_: Env, request: &[u8]) -> Result<Vec<u8>, Error> {
 }
 
 fn validators_role(_: Env, request: &[u8]) -> Result<Vec<u8>, Error> {
-    use valset_contract::web::Web;
     use valset_contract::{Query, Reply};
     match decoded::<Query>(request)? {
         Query::Web => Ok(abi::encode(&Reply::Web(Some(Web {
@@ -272,7 +275,7 @@ fn custom(out: &mut Vec<u8>, name: &str, payload: &[u8]) {
 fn module_declaring(
     interface: &borsh::schema::BorshSchemaContainer,
     calls: Option<Vec<(Callee, &borsh::schema::BorshSchemaContainer)>>,
-    needs: Option<&str>,
+    needs: Option<requires::Stated>,
 ) -> Vec<u8> {
     let mut out = MODULE.to_vec();
     custom(
@@ -291,14 +294,19 @@ fn module_declaring(
             &abi::encode(&calls),
         );
     }
-    if let Some(needed) = needs {
-        let stated = requires::Stated {
-            programs: vec![needed.to_owned()],
-            halo: None,
-        };
+    if let Some(stated) = needs {
         custom(&mut out, requires::SECTION, &requires::write(&stated));
     }
     out
+}
+
+fn needs(programs: &[&str], roles: &[&str]) -> Option<requires::Stated> {
+    let owned = |names: &[&str]| names.iter().map(|name| (*name).to_owned()).collect();
+    Some(requires::Stated {
+        programs: owned(programs),
+        roles: owned(roles),
+        halo: None,
+    })
 }
 
 fn host() -> MockHost {
@@ -330,8 +338,9 @@ fn scripted(host: &MockHost) {
         let other = module_declaring(&theirs, Some(Vec::new()), None);
         let gone = vec![(program(GONE), &ours), (Callee::Role("gone".into()), &ours)];
         let calls_gone = module_declaring(&ours, Some(gone.clone()), None);
-        let needs_gone = module_declaring(&ours, Some(gone.clone()), Some(GONE));
-        let does_without = module_declaring(&ours, Some(gone), Some(CHAT));
+        let needs_gone = module_declaring(&ours, Some(gone.clone()), needs(&[GONE], &[]));
+        let needs_role = module_declaring(&ours, Some(gone.clone()), needs(&[], &["gone"]));
+        let does_without = module_declaring(&ours, Some(gone), needs(&[CHAT], &[BOARD_ROLE]));
         let calls_newer = module_declaring(&ours, Some(vec![(program(CHAT), &theirs)]), None);
         let calls_role = module_declaring(&ours, Some(vec![(role, &theirs)]), None);
         let uncalled = module_declaring(&ours, None, None);
@@ -341,6 +350,7 @@ fn scripted(host: &MockHost) {
             (BREAKS, &other),
             (CALLS_GONE, &calls_gone),
             (NEEDS_GONE, &needs_gone),
+            (NEEDS_ROLE_GONE, &needs_role),
             (DOES_WITHOUT_GONE, &does_without),
             (CALLS_NEWER_CHAT, &calls_newer),
             (UNCALLED, &uncalled),
@@ -359,10 +369,75 @@ fn scripted(host: &MockHost) {
         };
         mock.blobs.insert(WEB_APP, archive);
     }
+    crate::state::HEARS.put(&host.exec(base()), &hears());
+}
+
+fn hears() -> [String; 3] {
+    let programs = MockHost::role(abi::role::PROGRAMS);
+    let valset = MockHost::role(abi::role::VALIDATORS);
+    [SUBSCRIPTIONS.to_owned(), programs, valset]
 }
 
 fn run(host: &MockHost, env: Env, op: Op) -> Result<(), Error> {
-    host.attempt(|| Release::execute(&host.exec(env), op))
+    let own = Env {
+        roles: env.roles.clone(),
+        ..own_run()
+    };
+    let sent_before = host.borrow().emissions.len();
+    host.attempt(|| Release::execute(&host.exec(env), op))?;
+    let sent = host.borrow().emissions.clone();
+    for (seq, message) in sent.iter().enumerate().skip(sent_before) {
+        let Some(booked) = booking(message).filter(|booked| booked.target == PROGRAM) else {
+            continue;
+        };
+        if booked.told.is_some() {
+            let output = abi::encode(&0u64);
+            replied(host, seq as u64, Outcome::Applied { output });
+        }
+        let ran = run(host, own.clone(), decoded(&booked.payload).unwrap());
+        if let (Err(refused), Some(told)) = (ran, booked.told) {
+            let refused = scheduler::RunRefused {
+                entry: 0,
+                refusal: ::program::kernel::refusal_from(refused),
+            };
+            let hears = decoded(&[told, abi::encode(&refused)].concat()).unwrap();
+            run(host, base().from_program(scheduler::PROGRAM, None), hears).unwrap();
+        }
+    }
+    Ok(())
+}
+
+struct Booking {
+    height: u64,
+    target: String,
+    payload: Vec<u8>,
+    told: Option<Vec<u8>>,
+}
+
+fn booking(message: &::program::Message) -> Option<Booking> {
+    if message.target != scheduler::PROGRAM {
+        return None;
+    }
+    let (height, target, payload, told) = match decoded(&message.payload).unwrap() {
+        scheduler::Op::Schedule {
+            height,
+            target,
+            payload,
+        } => (height, target, payload, None),
+        scheduler::Op::ScheduleTold {
+            when: scheduler::When::Height(height),
+            target,
+            payload,
+            told,
+        } => (height, target, payload, Some(told)),
+        other => panic!("{other:?}"),
+    };
+    Some(Booking {
+        height,
+        target,
+        payload,
+        told,
+    })
 }
 
 fn replied(host: &MockHost, seq: u64, outcome: Outcome) {
@@ -373,30 +448,90 @@ fn replied(host: &MockHost, seq: u64, outcome: Outcome) {
     Release::reply(&host.exec(from_crosspond()), &id, &outcome).unwrap();
 }
 
-fn took(host: &MockHost, seq: u64) -> u64 {
+fn took(host: &MockHost, seq: u64, payload: &[u8]) -> u64 {
+    let programs::Op::ScheduleOverIn { change, .. } = decoded(payload).unwrap() else {
+        panic!("release schedules each Set");
+    };
     let at = base().height + programs::NOTICE;
-    let output = abi::encode(&at);
-    replied(host, seq, Outcome::Applied { output });
+    WAITING.set(change.code().map(|code| (at, code, OWN)));
+    replied(host, seq, Outcome::Applied { output: Vec::new() });
     at
 }
 
-fn told_as(arrival: u64) -> Vec<u8> {
-    [vec![14], abi::encode(&arrival)].concat()
+fn takes_the_set(host: &MockHost) -> u64 {
+    let (seq, payload) = sent_to(&host.take_emitted(), "programs").remove(0);
+    took(host, seq, &payload)
 }
 
-fn ends(
-    host: &MockHost,
-    arrival: u64,
-    height: u64,
-    unlanded: Option<programs::Why>,
-) -> Result<(), Error> {
+fn announced(address: String, kind: &str, event: Vec<u8>) -> Op {
+    let activity = Announcement {
+        n: 1,
+        addresses: vec![address],
+        kind: kind.to_owned(),
+        by: None,
+        height: base().height,
+        text: String::new(),
+        settles: true,
+        asks: false,
+        closed: false,
+        related: Vec::new(),
+        event,
+    };
+    decoded(&Announcement::payload(
+        crate::rules::TAG_OF_ANNOUNCED,
+        &activity,
+    ))
+    .unwrap()
+}
+
+fn programs_says(name: &str, kind: &str, event: Vec<u8>) -> Op {
+    let address = programs::address_of(programs::PROGRAM, name).unwrap();
+    announced(address, kind, event)
+}
+
+fn release_hears(host: &MockHost, op: Op) {
+    run(host, base().from_program(SUBSCRIPTIONS, None), op).unwrap();
+}
+
+fn hears_adopted(host: &MockHost, adopted: &Adopted) {
+    let op = announced("valset".to_owned(), "adopted", abi::encode(adopted));
+    release_hears(host, op);
+}
+
+fn chat_is_scheduled(host: &MockHost, code: BlobId, by: AccountNumber) -> u64 {
+    let height = base().height + programs::NOTICE;
+    WAITING.set(Some((height, code, by)));
+    let pending = programs::Pending {
+        height,
+        change: sets(CHAT, code),
+        by: Some(by),
+    };
+    release_hears(
+        host,
+        programs_says(CHAT, SCHEDULED_KIND, abi::encode(&pending)),
+    );
+    height
+}
+
+fn chat_ends(host: &MockHost, change: (u64, BlobId), unlanded: Option<Why>) {
+    WAITING.set(None);
+    release_hears(host, chat_ended(change, unlanded));
+}
+
+fn chat_ended((height, code): (u64, BlobId), unlanded: Option<Why>) -> Op {
+    if unlanded.is_none() {
+        LIVE_CODE.set(code);
+    }
     let ended = programs::ChangeEnded {
         height,
-        program: CHAT.into(),
+        program: CHAT.to_owned(),
         unlanded,
     };
-    let programs = base().from_program("programs", None);
-    run(host, programs, Op::SetEnded { arrival, ended })
+    programs_says(CHAT, ENDED_KIND, abi::encode(&ended))
+}
+
+fn trapped() -> Why {
+    Why::Refused(abi::Refusal::new("trap", "its init trapped"))
 }
 
 fn set_of_a_release(host: &MockHost) -> u64 {
@@ -408,8 +543,7 @@ fn set_of_a_release(host: &MockHost) -> u64 {
     )
     .unwrap();
     fetched(host);
-    let (seq, _) = sent_to(&host.take_emitted(), "programs").remove(0);
-    let at = took(host, seq);
+    let at = takes_the_set(host);
     host.take_emitted();
     at
 }
@@ -534,11 +668,13 @@ fn arrival(host: &MockHost, n: u64) -> Arrival {
 }
 
 fn sent_to(emitted: &[Emitted], target: &str) -> Vec<(u64, Vec<u8>)> {
-    emitted
-        .iter()
-        .enumerate()
-        .filter(|(_, emitted)| emitted.message.target == target)
-        .map(|(seq, emitted)| (seq as u64, emitted.message.payload.clone()))
+    let reaches_it = |Emitted { message }: &Emitted| match booking(message) {
+        Some(booked) => (booked.target == target).then_some(booked.payload),
+        None => (message.target == target).then(|| message.payload.clone()),
+    };
+    let numbered = emitted.iter().enumerate();
+    numbered
+        .filter_map(|(seq, emitted)| Some((seq as u64, reaches_it(emitted)?)))
         .collect()
 }
 
@@ -720,18 +856,8 @@ fn set_over_live_with_no_review(host: &MockHost) {
     let Some((seq, payload)) = set.first().cloned() else {
         panic!("no Set was scheduled: {:?}", arrival(host, 1).state);
     };
-    let wanted = programs::Op::ScheduleTold {
-        blocks: programs::NOTICE,
-        change: programs::Change::Set(programs::Entry {
-            program: CHAT.into(),
-            code: NEW,
-            params: vec![7],
-        }),
-        expected: Some(LIVE),
-        told: told_as(1),
-    };
-    assert_eq!(payload, abi::encode(&wanted));
-    let at = took(host, seq);
+    assert_eq!(payload, abi::encode(&new_code(CHAT, NEW)));
+    let at = took(host, seq, &payload);
     assert_eq!(arrival(host, 1).state, State::Scheduled { at });
     assert_eq!(
         told(&sent_to(&host.take_emitted(), ATTRIBUTION)),
@@ -791,10 +917,12 @@ fn an_arrival_whose_set_is_in_flight_is_ended_by_programs_answer_not_superseded(
     )
     .unwrap();
     fetched(&host);
-    let (seq, _) = sent_to(&host.take_emitted(), "programs")
+    let (seq, set) = sent_to(&host.take_emitted(), "programs")
         .first()
         .cloned()
         .expect("a scheduled Set");
+    let no_number_twice = seq + 1;
+    host.borrow_mut().next_message = no_number_twice;
     let manual = Op::Settings {
         link: LINK,
         channel: STABLE.into(),
@@ -809,7 +937,7 @@ fn an_arrival_whose_set_is_in_flight_is_ended_by_programs_answer_not_superseded(
     );
     assert_eq!(newer, Ok(Taken::Announced));
     assert_eq!(arrival(&host, 1).state, State::Held);
-    let at = took(&host, seq);
+    let at = took(&host, seq, &set);
     assert_eq!(arrival(&host, 1).state, State::Scheduled { at });
     assert_eq!(arrival(&host, 2).state, State::Requesting);
 }
@@ -897,19 +1025,14 @@ fn the_ring_account_says_go_for_a_fetched_release() {
     assert_eq!(refused.code, code::UNAUTHORIZED);
     run(&host, signed(RING), Op::Go { arrival: 1 }).unwrap();
     assert_eq!(arrival(&host, 1).state, State::Held);
-    assert_eq!(set_sent(&host), Some(new_code(1, CHAT, NEW)));
+    assert_eq!(set_sent(&host), Some(new_code(CHAT, NEW)));
 }
 
-fn new_code(arrival: u64, program: &str, code: BlobId) -> programs::Op {
-    programs::Op::ScheduleTold {
+fn new_code(program: &str, code: BlobId) -> programs::Op {
+    programs::Op::ScheduleOverIn {
         blocks: programs::NOTICE,
-        change: programs::Change::Set(programs::Entry {
-            program: program.into(),
-            code,
-            params: vec![7],
-        }),
+        change: sets(program, code),
         expected: Some(LIVE),
-        told: told_as(arrival),
     }
 }
 
@@ -920,10 +1043,6 @@ fn set_sent(host: &MockHost) -> Option<programs::Op> {
 
 fn stands(host: &MockHost, n: u64) -> State {
     arrival(host, n).state
-}
-
-fn set_here(height: u64, code: BlobId) {
-    WAITING.set(Some((height, code)));
 }
 
 #[test]
@@ -943,7 +1062,7 @@ fn with_auto_off_each_release_is_fetched_and_waits_and_one_notice_tells_however_
     );
     let one = waiting_words(&host).unwrap();
     assert_eq!(one.title, "1 app update waits for you");
-    assert_eq!(one.body, "Update all in Apps installs it");
+    assert_eq!(one.body, "It is fetched and can be installed now");
     arrive(&host, &peer(THEIRS), released(STABLE, board(NEW))).unwrap();
     fetched_at(&host, 2, NEW);
     assert_eq!(stands(&host, 2), State::ReadyToSet);
@@ -951,7 +1070,7 @@ fn with_auto_off_each_release_is_fetched_and_waits_and_one_notice_tells_however_
     assert!(second.is_empty(), "{second:?}");
     let two = waiting_words(&host).unwrap();
     assert_eq!(two.title, "2 app updates wait for you");
-    assert_eq!(two.body, "Update all in Apps installs them");
+    assert_eq!(two.body, "They are fetched and can be installed now");
 }
 
 #[test]
@@ -962,29 +1081,46 @@ fn a_waiting_release_a_person_sets_reads_scheduled_and_landed_and_its_notice_goe
     arrive(&host, &peer(THEIRS), kept).unwrap();
     fetched(&host);
     host.take_emitted();
-    let settle = || run(&host, signed(STRANGER), Op::Settle { arrival: 1 }).unwrap();
-    settle();
-    assert_eq!(stands(&host, 1), State::ReadyToSet);
-    let at = base().height + programs::NOTICE;
-    set_here(at, NEW);
-    settle();
+    let at = chat_is_scheduled(&host, NEW, HOLDER);
     assert_eq!(stands(&host, 1), State::Scheduled { at });
     assert_eq!(waiting_words(&host), None);
     host.take_emitted();
-    WAITING.set(None);
-    settle();
+    let taken_back = Why::Cancelled { by: Some(HOLDER) };
+    chat_ends(&host, (at, NEW), Some(taken_back));
     assert_eq!(stands(&host, 1), State::ReadyToSet);
     assert_eq!(
         told(&sent_to(&host.take_emitted(), ATTRIBUTION)),
         [(RING, Some(Strength::Alert))]
     );
-    LIVE_CODE.set(NEW);
-    settle();
+    let at = chat_is_scheduled(&host, NEW, HOLDER);
+    chat_ends(&host, (at, NEW), None);
     assert_eq!(stands(&host, 1), State::Landed);
     assert_eq!(waiting_words(&host), None);
     let reports = sent_to(&host.take_emitted(), ATTRIBUTION);
-    assert!(told(&reports).is_empty());
-    assert_eq!(reports.len(), 2);
+    assert!(!reports.is_empty() && told(&reports).is_empty());
+}
+
+#[test]
+#[allow(deprecated)]
+fn an_older_pages_settle_reads_anew_where_an_arrival_stands() {
+    let host = host();
+    follow(&host, STABLE, false);
+    let kept = released(STABLE, chat(NEW, Params::Kept));
+    arrive(&host, &peer(THEIRS), kept).unwrap();
+    fetched(&host);
+    let settle = || run(&host, signed(STRANGER), Op::Settle { arrival: 1 }).unwrap();
+    settle();
+    assert_eq!(stands(&host, 1), State::ReadyToSet);
+    let at = base().height + programs::NOTICE;
+    WAITING.set(Some((at, NEW, HOLDER)));
+    settle();
+    assert_eq!(stands(&host, 1), State::Scheduled { at });
+    WAITING.set(None);
+    settle();
+    assert_eq!(stands(&host, 1), State::ReadyToSet);
+    LIVE_CODE.set(NEW);
+    settle();
+    assert_eq!(stands(&host, 1), State::Landed);
 }
 
 #[test]
@@ -1056,7 +1192,10 @@ fn a_releases_notice_says_what_waits_and_is_filed_nowhere_since_release_shows_no
     arrive(&host, &peer(THEIRS), released(STABLE, web(NEW))).unwrap();
     let words = worded(&host, 1).unwrap();
     assert_eq!(words.title, "A new release of the web app");
-    assert_eq!(words.body, "It waits for your go in Apps");
+    assert_eq!(
+        words.body,
+        "It waits for your go, and is fetched once you give it"
+    );
     let sent = sent_to(&host.take_emitted(), ATTRIBUTION);
     let notifications_contract::Op::ReportWorded { report, .. } = decoded(&sent[0].1).unwrap()
     else {
@@ -1088,18 +1227,8 @@ fn the_ring_accounts_go_sets_a_release_held_for_review_over_the_code_it_was_held
     run(&host, signed(RING), Op::Go { arrival: 1 }).unwrap();
     let set = sent_to(&host.take_emitted(), "programs");
     let (seq, payload) = set.first().cloned().expect("a scheduled Set");
-    let wanted = programs::Op::ScheduleTold {
-        blocks: programs::NOTICE,
-        change: programs::Change::Set(programs::Entry {
-            program: CHAT.into(),
-            code: BREAKS,
-            params: vec![7],
-        }),
-        expected: Some(LIVE),
-        told: told_as(1),
-    };
-    assert_eq!(payload, abi::encode(&wanted));
-    let at = took(&host, seq);
+    assert_eq!(payload, abi::encode(&new_code(CHAT, BREAKS)));
+    let at = took(&host, seq, &payload);
     assert_eq!(arrival(&host, 1).state, State::Scheduled { at });
 }
 
@@ -1107,19 +1236,10 @@ fn the_ring_accounts_go_sets_a_release_held_for_review_over_the_code_it_was_held
 fn a_set_that_did_not_land_is_told_with_why_and_a_go_sets_it_again() {
     let host = host();
     let at = set_of_a_release(&host);
-    let ended = programs::ChangeEnded {
-        height: at,
-        program: CHAT.into(),
-        unlanded: None,
-    };
-    let forged = Op::SetEnded { arrival: 1, ended };
-    let refused = run(&host, signed(HOLDER), forged).unwrap_err();
-    assert_eq!(refused.code, code::UNAUTHORIZED);
-    ends(&host, 1, at + 1, None).unwrap();
+    chat_ends(&host, (at + 1, NEW), Some(trapped()));
     assert_eq!(arrival(&host, 1).state, State::Scheduled { at });
 
-    let refusal = abi::Refusal::new("trap", "its init trapped");
-    ends(&host, 1, at, Some(programs::Why::Refused(refusal))).unwrap();
+    chat_ends(&host, (at, NEW), Some(trapped()));
     let why = "its init trapped".to_owned();
     assert_eq!(arrival(&host, 1).state, State::NotLanded { why });
     let alerted = told(&sent_to(&host.take_emitted(), ATTRIBUTION));
@@ -1127,9 +1247,41 @@ fn a_set_that_did_not_land_is_told_with_why_and_a_go_sets_it_again() {
 
     run(&host, signed(RING), Op::Go { arrival: 1 }).unwrap();
     assert_eq!(arrival(&host, 1).state, State::Held);
-    let (seq, _) = sent_to(&host.take_emitted(), "programs").remove(0);
-    let at = took(&host, seq);
-    ends(&host, 1, at, None).unwrap();
+    let at = takes_the_set(&host);
+    chat_ends(&host, (at, NEW), None);
+    assert_eq!(arrival(&host, 1).state, State::Landed);
+}
+
+#[test]
+fn a_set_of_releases_own_that_was_cancelled_says_who_took_it_back() {
+    let host = host();
+    let at = set_of_a_release(&host);
+    let cancelled = Why::Cancelled { by: Some(HOLDER) };
+    chat_ends(&host, (at, NEW), Some(cancelled));
+    let why = format!("account {HOLDER} cancelled it before it landed");
+    assert_eq!(arrival(&host, 1).state, State::NotLanded { why });
+}
+
+#[test]
+#[allow(deprecated)]
+fn a_set_scheduled_by_an_older_release_ends_as_programs_tells_it() {
+    let host = host();
+    let at = set_of_a_release(&host);
+    let ended = |height| programs::ChangeEnded {
+        height,
+        program: CHAT.into(),
+        unlanded: None,
+    };
+    let tells = |env, height| {
+        let ended = ended(height);
+        run(&host, env, Op::SetEnded { arrival: 1, ended })
+    };
+    let programs = || base().from_program("programs", None);
+    let forged = tells(signed(HOLDER), at).unwrap_err();
+    assert_eq!(forged.code, code::UNAUTHORIZED);
+    tells(programs(), at + 1).unwrap();
+    assert_eq!(arrival(&host, 1).state, State::Scheduled { at });
+    tells(programs(), at).unwrap();
     assert_eq!(arrival(&host, 1).state, State::Landed);
 }
 
@@ -1144,98 +1296,75 @@ fn a_release_that_did_not_land_ends_superseded_once_a_newer_one_arrived() {
     )
     .unwrap();
     assert_eq!(arrival(&host, 1).state, State::Scheduled { at });
-    let refusal = abi::Refusal::new("trap", "its init trapped");
-    ends(&host, 1, at, Some(programs::Why::Refused(refusal))).unwrap();
+    chat_ends(&host, (at, NEW), Some(trapped()));
     assert_eq!(arrival(&host, 1).state, State::Superseded);
 }
 
 fn booked(host: &MockHost) -> Vec<(u64, Vec<u8>)> {
-    let sent = sent_to(&host.take_emitted(), scheduler::PROGRAM).into_iter();
-    let entries = sent.map(|(_, payload)| match decoded(&payload).unwrap() {
-        scheduler::Op::Schedule {
-            height, payload, ..
-        } => (height, payload),
-        other => panic!("{other:?}"),
-    });
-    entries.collect()
-}
-
-fn settles(host: &MockHost, env: Env, height: u64) {
-    run(host, Env { height, ..env }, Op::Settle { arrival: 1 }).unwrap();
+    let sent = host.take_emitted();
+    let booked = sent.iter().filter_map(|sent| booking(&sent.message));
+    let its_own = booked.filter(|booked| booked.target == PROGRAM);
+    its_own
+        .map(|booked| (booked.height, booked.payload))
+        .collect()
 }
 
 fn own_run() -> Env {
     base().from_program(PROGRAM, None)
 }
 
-fn a_person_sets_what_waited(host: &MockHost) -> u64 {
-    follow(host, STABLE, false);
+fn judges(arrival: u64) -> (u64, Vec<u8>) {
+    (base().height + 1, abi::encode(&Op::Judge { arrival }))
+}
+
+#[test]
+fn a_persons_set_the_kernel_refused_is_told_with_its_reason() {
+    let host = host();
+    follow(&host, STABLE, false);
     let kept = released(STABLE, chat(NEW, Params::Kept));
-    arrive(host, &peer(THEIRS), kept).unwrap();
-    fetched(host);
+    arrive(&host, &peer(THEIRS), kept).unwrap();
+    fetched(&host);
+    let at = chat_is_scheduled(&host, NEW, HOLDER);
     host.take_emitted();
-    let at = base().height + programs::NOTICE;
-    set_here(at, NEW);
-    settles(host, signed(STRANGER), base().height);
-    assert_eq!(stands(host, 1), State::Scheduled { at });
-    let settle = abi::encode(&Op::Settle { arrival: 1 });
-    assert_eq!(booked(host), [(at, settle)]);
-    at
-}
-
-#[test]
-fn a_set_from_before_programs_told_how_one_ends_is_read_by_the_run_booked_for_it() {
-    let host = host();
-    let at = set_of_a_release(&host);
-    set_here(at, NEW);
-    settles(&host, own_run(), at);
-    assert_eq!(stands(&host, 1), State::Landed);
-}
-
-#[test]
-fn a_persons_set_that_waits_past_its_block_is_read_each_block_until_it_lands() {
-    let host = host();
-    let at = a_person_sets_what_waited(&host);
-    WAITS_PAST_ITS_BLOCK.set(true);
-    settles(&host, own_run(), at);
-    assert_eq!(stands(&host, 1), State::Scheduled { at });
-    let settle = abi::encode(&Op::Settle { arrival: 1 });
-    assert_eq!(booked(&host), [(at + 1, settle)]);
-    settles(&host, signed(STRANGER), at + 1);
-    assert!(booked(&host).is_empty(), "one run reads on, whoever asks");
-    WAITS_PAST_ITS_BLOCK.set(false);
-    settles(&host, own_run(), at + 1);
-    assert_eq!(stands(&host, 1), State::Landed);
-    assert!(booked(&host).is_empty());
-}
-
-#[test]
-fn a_persons_set_the_kernel_refused_is_told_with_the_reason_programs_kept() {
-    let host = host();
-    let at = a_person_sets_what_waited(&host);
-    WAITING.set(None);
-    let asked = |height| programs::Asked { height, time: 0 };
-    let refused = programs::Unlanded {
-        height: at,
-        ended: asked(at),
-        program: CHAT.into(),
-        change: programs::Change::Set(programs::Entry {
-            program: CHAT.into(),
-            code: NEW,
-            params: vec![7],
-        }),
-        stays: Some(LIVE),
-        by: Some(HOLDER),
-        asked: Some(asked(base().height)),
-        source: None,
-        why: programs::Why::Refused(abi::Refusal::new("trap", "its init trapped")),
-    };
-    UNLANDED.set(Some(refused));
-    settles(&host, own_run(), at);
+    chat_ends(&host, (at, NEW), Some(trapped()));
     let why = "its init trapped".to_owned();
     assert_eq!(stands(&host, 1), State::NotLanded { why });
     let alerted = told(&sent_to(&host.take_emitted(), ATTRIBUTION));
     assert_eq!(alerted, [(RING, Some(Strength::Alert))]);
+}
+
+#[test]
+fn a_change_that_ends_while_another_brings_the_same_code_leaves_the_arrival_to_that_one() {
+    let host = host();
+    follow(&host, STABLE, false);
+    let kept = released(STABLE, chat(NEW, Params::Kept));
+    arrive(&host, &peer(THEIRS), kept).unwrap();
+    fetched(&host);
+    let at = chat_is_scheduled(&host, NEW, HOLDER);
+    let the_votes = at + 5;
+    WAITING.set(Some((the_votes, NEW, HOLDER)));
+    release_hears(&host, chat_ended((at, NEW), Some(Why::Overruled)));
+    assert_eq!(stands(&host, 1), State::Scheduled { at: the_votes });
+    chat_ends(&host, (the_votes, NEW), None);
+    assert_eq!(stands(&host, 1), State::Landed);
+}
+
+#[test]
+fn code_that_lands_while_it_is_still_fetched_ends_the_fetch_and_the_arrival() {
+    let host = host();
+    follow(&host, STABLE, false);
+    let kept = released(STABLE, chat(NEW, Params::Kept));
+    arrive(&host, &peer(THEIRS), kept).unwrap();
+    let requests = sent_to(&host.take_emitted(), CROSSPOND);
+    let output = abi::encode(&77u64);
+    replied(&host, requests[0].0, Outcome::Applied { output });
+    let at = chat_is_scheduled(&host, NEW, HOLDER);
+    assert_eq!(stands(&host, 1), State::Requesting);
+    chat_ends(&host, (at, NEW), None);
+    assert_eq!(stands(&host, 1), State::Landed);
+    let cancel = crosspond_contract::Op::Cancel { request: 77 };
+    let sent = sent_to(&host.take_emitted(), CROSSPOND);
+    assert_eq!(sent[0].1, abi::encode(&cancel));
 }
 
 #[test]
@@ -1248,9 +1377,201 @@ fn a_release_held_for_its_callee_is_judged_again_as_that_callees_own_update_land
     fetched_at(&host, 2, CALLS_NEWER_CHAT);
     assert!(matches!(stands(&host, 2), State::Review { .. }));
     host.take_emitted();
-    ends(&host, 1, at, None).unwrap();
-    let settle = abi::encode(&Op::Settle { arrival: 2 });
-    assert_eq!(booked(&host), [(base().height + 1, settle)]);
+    chat_ends(&host, (at, NEW), None);
+    assert_eq!(booked(&host), [judges(2)]);
+}
+
+#[test]
+fn only_the_subscriptions_role_hands_release_an_activity_and_only_release_takes_its_next_steps() {
+    let host = host();
+    let at = set_of_a_release(&host);
+    let ended = programs::ChangeEnded {
+        height: at,
+        program: CHAT.to_owned(),
+        unlanded: None,
+    };
+    let landed = programs_says(CHAT, ENDED_KIND, abi::encode(&ended));
+    for env in [signed(HOLDER), base().from_program("programs", None)] {
+        let forged = run(&host, env, landed.clone()).unwrap_err();
+        assert_eq!(forged.code, code::UNAUTHORIZED);
+    }
+    let refused = scheduler::RunRefused {
+        entry: 0,
+        refusal: abi::Refusal::new("trap", "said by a stranger"),
+    };
+    let its_own = [
+        Op::Judge { arrival: 1 },
+        Op::JudgeRefused {
+            arrival: 1,
+            refused,
+        },
+        Op::Hear { after: None },
+    ];
+    for op in its_own {
+        let forged = run(&host, signed(HOLDER), op).unwrap_err();
+        assert_eq!(forged.code, code::UNAUTHORIZED);
+    }
+}
+
+#[test]
+fn release_subscribes_to_programs_and_valset_once_for_each_program_that_fills_the_role() {
+    let host = host();
+    crate::state::HEARS.remove(&host.exec(base()));
+    let subscribes = |to: &str| {
+        let another = MockHost::roles_and(roles(), subscriptions_contract::ROLE, to);
+        let env = Env {
+            roles: another,
+            ..signed(HOLDER)
+        };
+        run(&host, env, Op::GoLatest { after: None }).unwrap();
+        let sent = sent_to(&host.take_emitted(), to).into_iter();
+        let addresses = sent.map(|(_, payload)| match decoded(&payload).unwrap() {
+            subscriptions_contract::Op::Subscribe { address, .. } => address,
+            other => panic!("{other:?}"),
+        });
+        addresses.collect::<Vec<String>>()
+    };
+    assert_eq!(subscribes(SUBSCRIPTIONS), ["programs", "valset"]);
+    assert!(subscribes(SUBSCRIPTIONS).is_empty());
+    let another = "ducktape-industries/another";
+    assert_eq!(subscribes(another), ["programs", "valset"]);
+}
+
+#[test]
+fn as_it_begins_to_hear_release_reads_where_each_arrival_stands_since_it_heard_nothing_before() {
+    let host = host();
+    follow(&host, STABLE, false);
+    arrive(
+        &host,
+        &peer(THEIRS),
+        released(STABLE, chat(NEW, Params::Kept)),
+    )
+    .unwrap();
+    fetched(&host);
+    assert_eq!(stands(&host, 1), State::ReadyToSet);
+    crate::state::HEARS.remove(&host.exec(base()));
+    LIVE_CODE.set(NEW);
+    run(&host, signed(HOLDER), Op::GoLatest { after: None }).unwrap();
+    assert_eq!(stands(&host, 1), State::Landed);
+}
+
+#[test]
+fn as_it_begins_to_hear_release_reads_every_newest_arrival_a_page_a_run() {
+    let host = host();
+    follow(&host, STABLE, false);
+    let kept = released(STABLE, chat(NEW, Params::Kept));
+    arrive(&host, &peer(THEIRS), kept).unwrap();
+    fetched(&host);
+    host.take_emitted();
+    let rows = host.exec(base());
+    let subjects = crate::rules::PAGE + 1;
+    for n in 2..=subjects {
+        let mut another = arrival(&host, 1);
+        another.n = n;
+        another.released.what = What::Program {
+            name: format!("{BOARD}-{n}"),
+            code: Code {
+                blob: NEW,
+                len: LEN,
+            },
+            params: Params::Kept,
+        };
+        crate::state::ARRIVALS.put(&rows, &n, &another);
+        crate::state::LATEST.put(&rows, &another.released.what.subject(), &n);
+    }
+    crate::state::HEARS.remove(&rows);
+    LIVE_CODE.set(NEW);
+    run(&host, signed(HOLDER), Op::GoLatest { after: None }).unwrap();
+    assert!((1..=subjects).all(|n| stands(&host, n) == State::Landed));
+    let begins = |ran: &(u64, Vec<u8>)| matches!(decoded(&ran.1).unwrap(), Op::Hear { .. });
+    assert_eq!(booked(&host).iter().filter(|ran| begins(ran)).count(), 2);
+    run(&host, signed(HOLDER), Op::GoLatest { after: None }).unwrap();
+    assert!(booked(&host).is_empty());
+}
+
+#[test]
+fn a_web_app_the_vote_put_up_waits_no_more_whoever_asked_for_the_vote() {
+    let host = host();
+    follow(&host, STABLE, false);
+    arrive(&host, &peer(THEIRS), released(STABLE, web(NEW))).unwrap();
+    assert_eq!(stands(&host, 1), State::Announced);
+    let serves = |archive| {
+        let before = Some(SERVED);
+        hears_adopted(&host, &Adopted::Web(Web { archive, before }));
+    };
+    serves(OTHER);
+    assert_eq!(stands(&host, 1), State::Announced);
+    host.take_emitted();
+    serves(NEW);
+    assert_eq!(stands(&host, 1), State::Landed);
+    let reports = sent_to(&host.take_emitted(), ATTRIBUTION);
+    assert!(!reports.is_empty() && told(&reports).is_empty());
+}
+
+#[test]
+fn a_core_the_vote_chose_waits_no_more_and_another_one_leaves_it_waiting() {
+    use valset_contract::protocol::{Binary, Core, Platform};
+    let host = host();
+    follow(&host, STABLE, false);
+    let code = |blob| Code { blob, len: LEN };
+    let platforms = vec![release_protocol::Platform {
+        name: "linux-x86_64".into(),
+        node: code(NEW),
+        halo: code(OTHER),
+    }];
+    let core = What::Core {
+        protocol: 4,
+        platforms,
+    };
+    arrive(&host, &peer(THEIRS), released(STABLE, core)).unwrap();
+    assert_eq!(stands(&host, 1), State::Announced);
+    let runs = |node, halo| {
+        let binary = |blob| Binary { blob, len: LEN };
+        let platform = Platform {
+            name: "linux-x86_64".into(),
+            node: binary(node),
+            halo: binary(halo),
+        };
+        let core = Core {
+            version: 4,
+            platforms: vec![platform],
+        };
+        hears_adopted(&host, &Adopted::Core(core));
+        stands(&host, 1)
+    };
+    assert_eq!(runs(NEW, LIVE), State::Announced);
+    assert_eq!(runs(NEW, OTHER), State::Landed);
+}
+
+#[test]
+fn release_needs_no_program_by_name_and_its_notices_name_no_page() {
+    assert!(<Release as Program>::REQUIRES.programs.is_empty());
+    let host = host();
+    follow(&host, STABLE, false);
+    arrive(&host, &peer(THEIRS), released(STABLE, web(NEW))).unwrap();
+    let requests_nothing = worded(&host, 1).unwrap();
+    let kept = released(STABLE, chat(NEW, Params::Kept));
+    arrive(&host, &peer(THEIRS), kept).unwrap();
+    fetched_at(&host, 2, NEW);
+    let one_waits = worded(&host, 2).unwrap();
+    let they_wait = waiting_words(&host).unwrap();
+    for words in [requests_nothing, one_waits, they_wait] {
+        assert!(!words.body.contains("Apps"), "{}", words.body);
+    }
+}
+
+#[test]
+fn bytes_that_cannot_be_kept_fail_the_arrival_and_say_so() {
+    let host = host();
+    follow(&host, STABLE, true);
+    let unheld = released(STABLE, chat(OTHER, Params::Kept));
+    arrive(&host, &peer(THEIRS), unheld).unwrap();
+    fetched_as(&host, OTHER);
+    let State::Failed { why } = stands(&host, 1) else {
+        panic!("{:?}", stands(&host, 1));
+    };
+    assert!(why.contains("could not be kept"), "{why}");
+    assert!(!arrival(&host, 1).fetches[0].held);
 }
 
 #[test]
@@ -1342,8 +1663,8 @@ fn a_release_by_the_name_an_app_has_now_ends_the_one_held_by_the_name_it_had() {
     assert_eq!(stands(&host, 1), State::Superseded);
     assert_eq!(newest(&host), [2]);
     fetched_at(&host, 2, NEW);
-    assert_eq!(set_sent(&host), Some(new_code(2, CHAT, NEW)));
-    run(&host, base().root(), Op::Settle { arrival: 1 }).unwrap();
+    assert_eq!(set_sent(&host), Some(new_code(CHAT, NEW)));
+    run(&host, own_run(), Op::Judge { arrival: 1 }).unwrap();
     assert_eq!(set_sent(&host), None);
 }
 
@@ -1433,14 +1754,13 @@ fn a_view_released_by_the_name_it_had_is_set_under_the_name_it_has() {
     let taken = arrive(&host, &peer(THEIRS), released(STABLE, view));
     assert_eq!(taken, Ok(Taken::Announced));
     fetched(&host);
-    let set = programs::Op::ScheduleTold {
+    let set = programs::Op::ScheduleOverIn {
         blocks: programs::NOTICE,
-        change: programs::Change::SetView(programs::View {
+        change: Change::SetView(programs::View {
             name: NOTES.into(),
             view: NEW,
         }),
         expected: Some(LIVE),
-        told: told_as(1),
     };
     assert_eq!(set_sent(&host), Some(set));
 }
@@ -1536,6 +1856,7 @@ fn a_release_calling_what_runs_nowhere_here_or_naming_no_calls_is_held_for_revie
         (CALLS_GONE, unfilled),
         (NEEDS_GONE, GONE),
         (NEEDS_GONE, unfilled),
+        (NEEDS_ROLE_GONE, unfilled),
         (UNCALLED, "ducktape.calls"),
     ] {
         let host = host();
@@ -1583,7 +1904,7 @@ fn a_caller_is_judged_against_the_callee_code_set_to_land_before_it() {
     run(&host, signed(RING), Op::Go { arrival: 1 }).unwrap();
     assert_eq!(arrival(&host, 1).state, State::Held);
     host.take_emitted();
-    WAITING.set(Some((base().height + programs::NOTICE, BREAKS)));
+    WAITING.set(Some((base().height + programs::NOTICE, BREAKS, HOLDER)));
     arrive(
         &host,
         &peer(THEIRS),
@@ -1619,7 +1940,7 @@ fn by_the_votes_right_auto_sets_a_name_whose_holder_does_not_list_release() {
     arrive(&host, &peer(THEIRS), released(STABLE, board(NEW))).unwrap();
     fetched(&host);
     assert_eq!(stands(&host, 1), State::Held);
-    assert_eq!(set_sent(&host), Some(new_code(1, BOARD, NEW)));
+    assert_eq!(set_sent(&host), Some(new_code(BOARD, NEW)));
 }
 
 #[test]
@@ -1759,15 +2080,10 @@ fn a_release_held_for_its_callee_is_set_once_that_callees_own_update_is_schedule
     fetched_at(&host, 2, BREAKS);
     host.take_emitted();
     run(&host, signed(RING), Op::Go { arrival: 2 }).unwrap();
-    let sets = sent_to(&host.take_emitted(), "programs");
-    let (seq, _) = sets.first().expect("the callee's Set");
-    let at = took(&host, *seq);
-    set_here(at, BREAKS);
-    let settle = abi::encode(&Op::Settle { arrival: 1 });
-    assert_eq!(booked(&host), [(base().height + 1, settle)]);
-    run(&host, base().root(), Op::Settle { arrival: 1 }).unwrap();
+    takes_the_set(&host);
+    chat_is_scheduled(&host, BREAKS, OWN);
     assert_eq!(stands(&host, 1), State::Held);
-    assert_eq!(set_sent(&host), Some(new_code(1, BOARD, CALLS_NEWER_CHAT)));
+    assert_eq!(set_sent(&host), Some(new_code(BOARD, CALLS_NEWER_CHAT)));
 }
 
 #[test]

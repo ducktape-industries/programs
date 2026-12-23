@@ -33,7 +33,8 @@ impl Program for Profile {
     const ANSWERS: Option<::program::answers::Answers<Query, Reply>> = Some(Query::ANSWERS);
 
     const REQUIRES: Requires = Requires {
-        programs: &[ownership_contract::PROGRAM, "blobs"],
+        programs: &[],
+        roles: &[::program::abi::role::OWNERSHIP, ::program::abi::role::BLOBS],
         halo: None,
     };
     const TABLES: &'static [::program::schema::Table] = crate::state::TABLES;

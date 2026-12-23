@@ -20,7 +20,8 @@ impl Program for Approvals {
     const ANSWERS: Option<::program::answers::Answers<Query, Reply>> = Some(Query::ANSWERS);
 
     const REQUIRES: Requires = Requires {
-        programs: &["ducktape-industries/attribution"],
+        programs: &[],
+        roles: &[notifications_contract::ROLE],
         halo: None,
     };
 

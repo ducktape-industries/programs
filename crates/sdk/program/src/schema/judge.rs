@@ -5,7 +5,7 @@ use borsh::BorshDeserialize;
 use borsh::schema::BorshSchemaContainer;
 
 use super::{CALLS_SECTION, Callee, Calls, SECTION, diff};
-use crate::requires;
+use crate::requires::{self, Stated};
 
 #[cfg(test)]
 mod tests;
@@ -68,11 +68,10 @@ pub fn callee(
     }
 }
 
-pub fn needs(read: Read, whose: &str) -> Result<Option<Vec<String>>, String> {
+pub fn needs(read: Read, whose: &str) -> Result<Option<Stated>, String> {
     let section = read.map_err(|message| format!("{whose} could not be read: {message}"))?;
     let stated = section.map(|section| requires::read(&section)).transpose();
-    let stated = stated.map_err(|refusal| refusal.message)?;
-    Ok(stated.map(|stated| stated.programs))
+    stated.map_err(|refusal| refusal.message)
 }
 
 /// The protocol version this code runs since; none where every version runs it.
@@ -82,11 +81,11 @@ pub fn since(read: Read, whose: &str) -> Result<Option<u64>, String> {
     version.map_err(|refusal| refusal.sentence)
 }
 
-pub fn stops(callee: &Callee, needs: Option<&[String]>, lacks_one: bool) -> bool {
+pub fn stops(callee: &Callee, needs: Option<&Stated>, lacks_a_stated_program: bool) -> bool {
     match (callee, needs) {
         (_, None) => true,
-        (Callee::Program(name), Some(needs)) => needs.contains(name),
-        (Callee::Role(_), Some(_)) => lacks_one,
+        (Callee::Program(name), Some(needs)) => needs.programs.contains(name),
+        (Callee::Role(role), Some(needs)) => needs.roles.contains(role) || lacks_a_stated_program,
     }
 }
 

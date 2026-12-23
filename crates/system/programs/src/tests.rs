@@ -805,6 +805,7 @@ fn the_retired_views_tag_is_no_query_and_the_live_ones_keep_theirs() {
 }
 
 #[test]
+#[allow(deprecated)]
 fn the_retired_schedule_tag_is_no_op_and_the_live_ones_keep_theirs() {
     let (store, code) = founded();
     let scheduled = Scheduled {

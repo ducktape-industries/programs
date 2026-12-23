@@ -34,11 +34,8 @@ impl Program for Chat {
     const ANSWERS: Option<::program::answers::Answers<Query, Reply>> = Some(Query::ANSWERS);
 
     const REQUIRES: Requires = Requires {
-        programs: &[
-            conversations_contract::PROGRAM,
-            ownership_contract::PROGRAM,
-            hierarchy_contract::PROGRAM,
-        ],
+        programs: &[conversations_contract::PROGRAM],
+        roles: &[::program::abi::role::OWNERSHIP, hierarchy_contract::ROLE],
         halo: None,
     };
     const TABLES: &'static [::program::schema::Table] = crate::state::TABLES;

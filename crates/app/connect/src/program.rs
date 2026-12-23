@@ -27,10 +27,8 @@ impl Program for Connect {
     const ANSWERS: Option<::program::answers::Answers<Query, Reply>> = Some(Query::ANSWERS);
 
     const REQUIRES: Requires = Requires {
-        programs: &[
-            approvals_contract::PROGRAM,
-            "ducktape-industries/attribution",
-        ],
+        programs: &[],
+        roles: &[::program::abi::role::APPROVALS, "notifications"],
         halo: Some(Halo {
             grants: &[
                 Capability::Http,

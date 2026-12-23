@@ -69,6 +69,7 @@ impl Program for Rank {
 
     const REQUIRES: Requires = Requires {
         programs: &[],
+        roles: &[],
         halo: Some(Halo {
             grants: &[Capability::Http, Capability::Secrets, Capability::Submit],
             targets: &[],

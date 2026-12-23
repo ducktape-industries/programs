@@ -252,6 +252,7 @@ fn web_is(cx: &TestAppContext, now: WebNow) {
         assert_eq!(asked.id, format!("sha256:{}", abi::hex(&NOW)));
         let stated = requires::Stated {
             programs: Vec::new(),
+            roles: Vec::new(),
             halo: Some(requires::StatedHalo {
                 grants: vec![Grant::Submit],
                 targets: Vec::new(),

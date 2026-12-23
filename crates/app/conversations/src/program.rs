@@ -52,11 +52,11 @@ impl Program for Conversations {
     const ANSWERS: Option<::program::answers::Answers<Query, Reply>> = Some(Query::ANSWERS);
 
     const REQUIRES: Requires = Requires {
-        programs: &[
-            "ducktape-industries/attribution",
-            files_contract::PROGRAM,
-            ownership_contract::PROGRAM,
-            scheduler_contract::PROGRAM,
+        programs: &[files_contract::PROGRAM],
+        roles: &[
+            notifications_contract::ROLE,
+            ::program::abi::role::OWNERSHIP,
+            ::program::abi::role::SCHEDULER,
         ],
         halo: None,
     };

@@ -336,9 +336,9 @@ Who asks it:
    admitted (its `init` gets `params`) and registered with identity.
 4. `Landed` lists the change once it runs. A change the kernel refused (its code does not
    load, its `init` or its role's trial failed) is in `Unlanded` with the reason, and the old
-   code goes on; so is one that was cancelled or overruled. A program schedules with
-   `ScheduleTold` and hears which of the two it was; one that scheduled nothing subscribes to
-   the name at the subscriptions role, where programs announces every end (`address_of`).
+   code goes on; so is one that was cancelled or overruled. programs announces each change at the
+   subscriptions role, as it is scheduled and as it ends, landed or not, at the address of each name
+   it moves (`address_of`), so a program that subscribes there hears which of the two it was.
 
 A change that waits for nothing lands at its height whether or not an op runs on the
 programs role after it: the kernel asks `Lands(height)` for the first height, at or after

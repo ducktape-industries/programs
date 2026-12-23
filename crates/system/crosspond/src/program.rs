@@ -37,6 +37,7 @@ impl Program for Crosspond {
 
     const REQUIRES: Requires = Requires {
         programs: &[],
+        roles: &[],
         halo: Some(Halo {
             grants: &[Capability::Lane, Capability::Submit],
             targets: &[],

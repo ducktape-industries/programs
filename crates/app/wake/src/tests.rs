@@ -354,13 +354,21 @@ impl Program for ProgramsStand {
             pending.height > height || waits.iter().any(|name| name == pending.change.program())
         };
         match query {
-            programs::Query::Scheduled { .. } => {
-                let items = planned.into_iter().filter(to_land).collect();
-                Ok(programs::Reply::Scheduled(PageResponse {
-                    height,
-                    items,
-                    next: None,
-                }))
+            programs::Query::Standing { names, .. } => {
+                let standing = names.into_iter().map(|name| {
+                    let moves_it = |pending: &&programs::Pending| {
+                        let changed = pending.change.names();
+                        to_land(pending) && changed.contains(&name)
+                    };
+                    let waits = planned.iter().filter(moves_it).cloned().collect();
+                    programs::Standing {
+                        names: vec![name],
+                        program: None,
+                        view: None,
+                        waits,
+                    }
+                });
+                Ok(programs::Reply::Standing(standing.collect()))
             }
             programs::Query::Program(program) => {
                 let renamed = RENAMED.get(ctx)?.unwrap_or_default();
@@ -385,7 +393,7 @@ impl Program for ProgramsStand {
                 RENAMED.get(ctx)?.unwrap_or_default(),
             )),
             _ => Err(invalid(
-                "the programs stand-in answers Scheduled, Program and Renames",
+                "the programs stand-in answers Standing, Program and Renames",
             )),
         }
     }
@@ -1215,7 +1223,7 @@ fn a_program_wake_is_refused_with_nothing_scheduled_and_told_when_the_code_lands
     assert!(world.told(world.ada).is_empty());
     world.to(9);
     let words = format!(
-        "Wake {id} is over: program fresh's code changed at block 8 from {} to {}.",
+        "Wake {id} is over: program fresh's code changed as of block 8 from {} to {}.",
         "01".repeat(32),
         "02".repeat(32)
     );
@@ -1240,7 +1248,7 @@ fn a_program_wake_whose_change_was_cancelled_follows_the_next_or_says_none_is_le
     );
     world.to(13);
     let words = format!(
-        "Wake {id} is over: program fresh's code changed at block 12 from {} to {}.",
+        "Wake {id} is over: program fresh's code changed as of block 12 from {} to {}.",
         "01".repeat(32),
         "03".repeat(32)
     );
@@ -1289,7 +1297,7 @@ fn none_is_left(id: u64, due: u64) -> String {
 fn became_two(id: u64, height: u64) -> String {
     let (before, after) = ("01".repeat(32), "02".repeat(32));
     format!(
-        "Wake {id} is over: program fresh's code changed at block {height} from {before} to {after}."
+        "Wake {id} is over: program fresh's code changed as of block {height} from {before} to {after}."
     )
 }
 
@@ -1388,10 +1396,11 @@ fn a_rename_that_lands_late_ends_the_wakes_on_both_names() {
     world.to(landed + 4);
     let code = "01".repeat(32);
     let renamed = format!(
-        "Wake {from} is over: program fresh was renamed to o/moved at block {landed}, code {code}."
+        "Wake {from} is over: program fresh was renamed to o/moved as of block {landed}, code {code}."
     );
     assert_eq!(world.told(world.ada), [renamed]);
-    let set = format!("Wake {to} is over: program o/moved was set at block {landed}, code {code}.");
+    let set =
+        format!("Wake {to} is over: program o/moved was set as of block {landed}, code {code}.");
     assert_eq!(world.told(world.bo), [set]);
 }
 
