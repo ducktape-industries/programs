@@ -1,7 +1,7 @@
 //! A client's side of conversations' sealed conversations over mls-view: each room's group as its
 //! people use it (`room`), the account's device group and its one leaf in each room, the archive
 //! another device opens a room from (`archive`), and what the recovery words open (`recovery`).
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::collections::btree_map::Entry;
 use std::marker::PhantomData;
@@ -32,6 +32,7 @@ const KEY: usize = 32;
 const NONCE: usize = 24;
 const PAGE: u32 = 200;
 const CARRIED: usize = 8 + 8 + KEY;
+const PASS: &str = "account/pass";
 
 type Targets = BTreeMap<u64, Vec<Target>>;
 
@@ -87,6 +88,18 @@ pub struct Local {
     recovered: RefCell<Option<Vec<mls_view::recovery::Opened>>>,
     pass: futures::lock::Mutex<()>,
     enrolled: RefCell<Option<Vec<u8>>>,
+    writes: Cell<bool>,
+    owes: Cell<bool>,
+}
+
+impl Local {
+    pub(crate) fn may_write(&self) -> bool {
+        let may = self.writes.get();
+        if !may {
+            self.owes.set(true);
+        }
+        may
+    }
 }
 
 pub struct Sealed<C>(PhantomData<C>);
@@ -483,6 +496,9 @@ async fn found<C: Client>(
     kept: &str,
     generation: u64,
 ) -> Result<bool, Error> {
+    if !held.local.may_write() {
+        return Ok(false);
+    }
     let place = devices_place(kept, held.account, generation);
     let keys = held.keys(host);
     let earlier = newest_held::<C>(host, held, kept, generation).await?;
@@ -583,7 +599,7 @@ async fn offer<C: Client>(
         Some(package) => keys.last_resort(package).await? == Some(false),
         None => false,
     };
-    if one_time {
+    if one_time || !held.local.may_write() {
         return Ok(());
     }
     let turn = keys.turn().await?;
@@ -626,13 +642,27 @@ async fn enroll<C: Client>(
         if another_app_took_the_entry {
             return Ok(false);
         }
+        if !held.local.may_write() {
+            return Ok(false);
+        }
         mls_view::publish_entry(host, held).await?;
     }
     *held.local.enrolled.borrow_mut() = Some(signer.to_vec());
-    if let Err(fault) = mls_view::offer_key_packages(host, held, signer).await {
+    if let Err(fault) = offer_to_rooms::<C>(host, held, signer).await {
         host.log(&format!("device entry: no KeyPackage offered: {fault:?}"));
     }
     Ok(true)
+}
+
+async fn offer_to_rooms<C: Client>(
+    host: &C::Host,
+    held: &Held<C>,
+    signer: &[u8],
+) -> Result<(), Error> {
+    if mls_view::offers_key_packages(host, held, signer).await? || !held.local.may_write() {
+        return Ok(());
+    }
+    mls_view::offer_key_packages(host, held, signer).await
 }
 
 pub async fn keep_account<C: Client>(
@@ -649,6 +679,26 @@ pub async fn keep_account<C: Client>(
     if entered() {
         return Ok(true);
     }
+    let only_window = !host.shares_turns().await;
+    let read = pass::<C>(host, held, signer, pressed, only_window).await;
+    if !held.local.owes.get() {
+        return read;
+    }
+    let turn = host.turn(PASS).await?;
+    let kept = pass::<C>(host, held, signer, pressed, true).await;
+    drop(turn);
+    kept
+}
+
+async fn pass<C: Client>(
+    host: &C::Host,
+    held: &Held<C>,
+    signer: &[u8],
+    pressed: bool,
+    writes: bool,
+) -> Result<bool, Error> {
+    held.local.writes.set(writes);
+    held.local.owes.set(false);
     if !enroll::<C>(host, held, signer, pressed).await? {
         *held.local.devices.borrow_mut() = None;
         *held.local.emulation.borrow_mut() = None;
@@ -765,7 +815,7 @@ async fn keep<C: Client>(
     let unchanged = adds.is_empty() && removes.is_empty();
     let advertised = keys.advertises(place.clone()).await?;
     let settled = unchanged && advertised && !group.behind;
-    if settled {
+    if settled || !held.local.may_write() {
         return Ok(true);
     }
     let turn = keys.turn().await?;
@@ -1211,7 +1261,7 @@ async fn account_key<C: Client>(
     if let (Some(_), Some(secret)) = (live, &secret) {
         return hold_account_key(&keys, secret.clone()).await.map(Some);
     }
-    if !keys.all_vc(devices.to_owned()).await? {
+    if !keys.all_vc(devices.to_owned()).await? || !held.local.may_write() {
         return Ok(None);
     }
     let at = (devices, generation);
@@ -1301,6 +1351,9 @@ async fn move_seats<C: Client>(host: &C::Host, held: &Held<C>) -> Result<(), Err
             }
         }
         let movable = |seat: &&AccountSeat| held_keys[&seat.mls_signature_key];
+        if seats.iter().any(|seat| movable(&seat)) && !held.local.may_write() {
+            return Ok(());
+        }
         let moves = seats.iter().filter(movable).map(|seat| async move {
             let place = C::place(&seat.resource);
             if let Err(fault) = commit::<C>(host, held, &place).await {
@@ -1365,6 +1418,9 @@ async fn share<C: Client>(
         if keys.cursor(cursor.clone()).await? != 0 {
             continue;
         }
+        if !held.local.may_write() {
+            return Ok(());
+        }
         let state = keys.share(emulation.clone()).await?;
         share_secret::<C>(host, held, (devices, generation), &emulation, &state).await?;
         let turn = keys.turn().await?;
@@ -1385,6 +1441,9 @@ async fn share_archives<C: Client>(
     let keys = held.keys(host);
     let cursor = format!("archives shared/{kept}");
     let from = keys.cursor(cursor.clone()).await?;
+    if from < generation && !held.local.may_write() {
+        return Ok(());
+    }
     for earlier in from..generation {
         let Some((epoch, key)) = held_archive::<C>(host, held, &kept, earlier).await? else {
             continue;
@@ -1538,7 +1597,7 @@ async fn publish_account_packages<C: Client>(
         conversations_contract::account_device(&kept::<C>(host, held).await?, held.account);
     let offered = <Sealed<C> as Program>::key_packages(host, vec![device]).await?;
     let current = tagged && !offered.is_empty();
-    if current {
+    if current || !held.local.may_write() {
         return Ok(());
     }
     let turn = keys.turn().await?;

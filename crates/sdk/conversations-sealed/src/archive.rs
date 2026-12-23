@@ -16,6 +16,7 @@ use crate::{
 };
 
 const PENDING: &str = "mls/archives";
+const SENDING: &str = "mls/archives/sending";
 
 type Pending = Vec<(String, u64)>;
 
@@ -100,13 +101,17 @@ pub async fn send_archives<C: Client>(host: &C::Host, held: &Held<C>) {
 }
 
 async fn send<C: Client>(host: &C::Host, held: &Held<C>) -> Result<(), Error> {
-    let waiting = pending(host).await?;
-    if waiting.is_empty() {
+    if pending(host).await?.is_empty() {
         return Ok(());
     }
     let Some((devices, generation)) = held.local.devices.borrow().clone() else {
         return Ok(());
     };
+    let _turn = match host.shares_turns().await {
+        true => Some(host.turn(SENDING).await?),
+        false => None,
+    };
+    let waiting = pending(host).await?;
     for (named, epoch) in waiting {
         let sent = send_one(host, held, (&devices, generation), &named, epoch).await?;
         if sent {

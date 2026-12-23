@@ -228,18 +228,25 @@ pub async fn publish_entry<G: Program>(host: &G::Host, held: &Held<G>) -> Result
     host.submit(op).await
 }
 
+pub async fn offers_key_packages<G: Program>(
+    host: &G::Host,
+    held: &Held<G>,
+    signer: &[u8],
+) -> Result<bool, Error> {
+    let offered = G::key_packages(host, vec![signer.to_vec()]).await?;
+    match offered.into_iter().next() {
+        Some(add) => Ok(held.keys(host).last_resort(add.key_package).await? == Some(false)),
+        None => Ok(false),
+    }
+}
+
 pub async fn offer_key_packages<G: Program>(
     host: &G::Host,
     held: &Held<G>,
     signer: &[u8],
 ) -> Result<(), Error> {
     let keys = held.keys(host);
-    let offered = G::key_packages(host, vec![signer.to_vec()]).await?;
-    let one_time = match offered.into_iter().next() {
-        Some(add) => keys.last_resort(add.key_package).await? == Some(false),
-        None => false,
-    };
-    if one_time {
+    if offers_key_packages(host, held, signer).await? {
         return Ok(());
     }
     let turn = keys.turn().await?;

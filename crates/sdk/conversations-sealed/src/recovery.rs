@@ -82,6 +82,9 @@ async fn seal_to<C: Client>(
         random,
     )
     .map_err(|refused| fault(format!("a recovery key takes no seal: {refused:?}")))?;
+    if !held.local.may_write() {
+        return Ok(());
+    }
     let op = identity_contract::Op::SealToRecoveryKey {
         key: to.key,
         program: program.to_owned(),

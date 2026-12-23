@@ -351,7 +351,14 @@ post of a sealed room is one conversations-view hands chat over its frame (`POST
 the sealed rows that view asks for (`SEALED_OPEN`). A direct room with a peer who has no chat entry
 yet stays open and says so.
 
-The account's device group is identity's (`conversations_sealed::keep_account`, one pass at a time). A device follows the
+The account's device group is identity's (`conversations_sealed::keep_account`, one pass at a time).
+Every open chat view runs these passes over the one member its app holds, so a pass first only reads
+what it owes the account; one that owes an op takes the store's turn `account/pass`, which every
+window of the app shares, and passes again, so windows that see one change at once send each op once
+(`Local::may_write` stands before every op by which a device keeps its account). The archives a
+device kept are sent in a pass and beside each seal a view reads, so they have a turn of their own,
+`mls/archives/sending`, and the list of them is read inside it. A turn is taken in one order: the
+pass, the archives, the member. A device follows the
 group identity holds and adds the account's devices by the KeyPackages they offer there
 (`PublishDeviceKeyPackages`); a device that does not follow the group, because no live device
 has added it or because its member refuses a commit there (mls-keys `hear` answers `Unheard`)

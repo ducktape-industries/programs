@@ -3,9 +3,12 @@
 //! comes back by the words its person wrote down, the room starts again, and each still reads on.
 use std::cell::Cell;
 use std::rc::Rc;
+use std::sync::Arc;
 
 use conversations::{Address, Block};
 use futures::executor::block_on;
+use futures::future::{join_all, poll_fn};
+use futures::lock::{Mutex, OwnedMutexGuard};
 use mls_keys::{Kept, KeptAt, Names};
 use mls_view::{Slot, recovery};
 use program::{Ask, Interface, MockChain, MockHost, Origin, Scheme};
@@ -34,12 +37,16 @@ const WORDS: [u8; 32] = [0x77; 32];
 
 struct Rooms;
 
+type Turns = Rc<RefCell<BTreeMap<String, Arc<Mutex<()>>>>>;
+
 struct Machine {
     chain: Rc<MockChain>,
     key: &'static [u8],
     draws: Cell<u8>,
-    secrets: RefCell<BTreeMap<String, [u8; 32]>>,
-    kept: RefCell<BTreeMap<String, Vec<u8>>>,
+    secrets: Rc<RefCell<BTreeMap<String, [u8; 32]>>>,
+    kept: Rc<RefCell<BTreeMap<String, Vec<u8>>>>,
+    windows: Option<Turns>,
+    sent: Rc<RefCell<Vec<String>>>,
     recovered: Vec<recovery::Opened>,
     signs_seals: Cell<bool>,
     connection_drops: Cell<bool>,
@@ -58,8 +65,20 @@ fn signed(key: &[u8]) -> Origin {
     Origin::Signed(key.to_vec())
 }
 
+async fn the_other_windows_run() {
+    let mut ran = false;
+    poll_fn(move |cx| match std::mem::replace(&mut ran, true) {
+        true => std::task::Poll::Ready(()),
+        false => {
+            cx.waker().wake_by_ref();
+            std::task::Poll::Pending
+        }
+    })
+    .await
+}
+
 impl Store for Machine {
-    type Turn = ();
+    type Turn = Option<OwnedMutexGuard<()>>;
 
     async fn random32(&self) -> Result<[u8; 32], Error> {
         self.draws.set(self.draws.get() + 1);
@@ -91,11 +110,19 @@ impl Store for Machine {
     }
 
     async fn shares_turns(&self) -> bool {
-        false
+        self.windows.is_some()
     }
 
-    async fn turn(&self, _name: &str) -> Result<(), Error> {
-        Ok(())
+    async fn turn(&self, name: &str) -> Result<Self::Turn, Error> {
+        let Some(turns) = &self.windows else {
+            return Ok(None);
+        };
+        let turn = turns
+            .borrow_mut()
+            .entry(name.to_owned())
+            .or_default()
+            .clone();
+        Ok(Some(turn.lock_owned().await))
     }
 
     fn log(&self, line: &str) {
@@ -111,6 +138,7 @@ impl Device for Machine {
     }
 
     async fn submit(&self, op: identity::Op) -> Result<(), Error> {
+        self.others_run().await;
         self.send(identity::PROGRAM, &op)
     }
 
@@ -118,6 +146,7 @@ impl Device for Machine {
         if self.offline.get() {
             return Err(fault("the node cannot be reached"));
         }
+        self.others_run().await;
         let query: <A::Program as Interface>::Query = ask.into();
         let origin = signed(self.key);
         let reply = (self.chain).query_as(origin, <A::Program as Interface>::NAME, &query)?;
@@ -134,7 +163,25 @@ impl Device for Machine {
 }
 
 impl Machine {
-    fn send<O: borsh::BorshSerialize>(&self, program: &str, op: &O) -> Result<(), Error> {
+    async fn others_run(&self) {
+        if self.windows.is_some() {
+            the_other_windows_run().await;
+        }
+    }
+
+    fn takes_turns_at(&self, name: &str) -> bool {
+        let turns = self.windows.as_ref();
+        turns.is_some_and(|turns| turns.borrow().contains_key(name))
+    }
+
+    fn send<O: borsh::BorshSerialize + std::fmt::Debug>(
+        &self,
+        program: &str,
+        op: &O,
+    ) -> Result<(), Error> {
+        let said = format!("{op:?}");
+        let name = said.split([' ', '(']).next().unwrap_or_default();
+        self.sent.borrow_mut().push(name.to_owned());
         self.chain.submit(signed(self.key), program, op).map(|_| ())
     }
 }
@@ -196,6 +243,7 @@ impl Client for Rooms {
     }
 
     async fn submit(host: &Machine, op: Op) -> Sent {
+        host.others_run().await;
         match host.send(conversations::PROGRAM, &op) {
             Ok(()) => Sent::Taken,
             Err(refusal) => Sent::Refused(refusal),
@@ -210,8 +258,10 @@ impl Hand {
                 chain: chain.clone(),
                 key,
                 draws: Cell::new(0),
-                secrets: RefCell::default(),
-                kept: RefCell::default(),
+                secrets: Rc::default(),
+                kept: Rc::default(),
+                windows: None,
+                sent: Rc::default(),
                 recovered: Vec::new(),
                 signs_seals: Cell::new(true),
                 connection_drops: Cell::new(false),
@@ -230,6 +280,24 @@ impl Hand {
             sends: Cell::new(true),
             ..self
         }
+    }
+
+    fn in_windows(self, count: usize) -> Vec<Hand> {
+        let turns = Turns::default();
+        let window = |_| {
+            let window = Hand::new(&self.machine.chain, self.account, self.machine.key);
+            Hand {
+                machine: Machine {
+                    secrets: self.machine.secrets.clone(),
+                    kept: self.machine.kept.clone(),
+                    windows: Some(turns.clone()),
+                    sent: self.machine.sent.clone(),
+                    ..window.machine
+                },
+                ..window
+            }
+        };
+        (0..count).map(window).collect()
     }
 
     fn signs_by(self, key: &'static [u8]) -> Hand {
@@ -366,6 +434,23 @@ impl Hand {
         };
         block_on(self.machine.query(asked)).unwrap().0
     }
+}
+
+fn keep_at_once(windows: &[Hand], pressed: bool) -> Vec<bool> {
+    let held: Vec<_> = windows.iter().map(Hand::held).collect();
+    let passes = windows.iter().zip(&held).map(|(window, held)| {
+        let host = &window.machine;
+        keep_account::<Rooms>(host, held, host.key, pressed)
+    });
+    let kept = block_on(join_all(passes)).into_iter();
+    kept.map(Result::unwrap).collect()
+}
+
+fn archive_at_once(windows: &[Hand]) {
+    let held: Vec<_> = windows.iter().map(Hand::held).collect();
+    let sends = windows.iter().zip(&held);
+    let sends = sends.map(|(window, held)| send_archives::<Rooms>(&window.machine, held));
+    block_on(join_all(sends));
 }
 
 fn network() -> Rc<MockChain> {
@@ -597,6 +682,48 @@ fn a_device_whose_app_replaced_its_keys_sends_with_every_other_device_asleep() {
     assert!(phone.open_chat());
     assert_eq!(phone.reads(), all);
     assert_eq!(laptop.reads(), all, "the phone shared the key it held");
+}
+
+#[test]
+fn windows_of_one_app_that_keep_the_account_at_once_send_each_op_once() {
+    let (chain, _laptop, desk) = talking();
+    approve(&chain, LAPTOP, PHONE);
+    let windows = Hand::new(&chain, ADA, PHONE).in_windows(3);
+    let ops = windows[0].machine.sent.clone();
+    let times = |sent: &[String], op: &str| sent.iter().filter(|sent| *sent == op).count();
+
+    assert_eq!(keep_at_once(&windows, false), [false; 3]);
+    let offered = [
+        "PublishDeviceEntry",
+        "PublishKeyPackages",
+        "PublishDeviceKeyPackages",
+    ];
+    assert_eq!(ops.take(), offered);
+
+    assert_eq!(keep_at_once(&windows, true), [true; 3]);
+    let sent = ops.take();
+    assert_eq!(times(&sent, "FoundDeviceGroup"), 1, "{sent:?}");
+    assert_eq!(times(&sent, "SetAccountMlsKey"), 1, "{sent:?}");
+
+    windows[1].sends.set(false);
+    windows[1].say("from another window").unwrap();
+    let kept = windows[1].machine.kept.clone();
+    let kept = || {
+        kept.borrow()
+            .keys()
+            .filter(|name| name.starts_with("mls/archive/"))
+            .count()
+    };
+    let entered = kept();
+    assert!(
+        entered > 0,
+        "it entered the room and sent nothing of it yet"
+    );
+    archive_at_once(&windows);
+    assert_eq!(times(&ops.take(), "ArchiveAt"), entered);
+    assert_eq!(kept(), 0);
+    desk.say("got it").unwrap();
+    assert_eq!(windows[2].reads()[2..], ["from another window", "got it"]);
 }
 
 #[test]
@@ -909,6 +1036,13 @@ fn a_recovery_key_nothing_can_be_sealed_to_keeps_no_other_from_being_covered() {
     let order: Vec<_> = listed.items.into_iter().map(|row| row.key).collect();
     assert_eq!(order, [UNKNOWN, SPOILED, PAPER], "the good one is met last");
     assert_eq!(opened_by_the_words(&chain).len(), 1);
+
+    let windows = laptop.in_windows(1);
+    assert!(windows[0].open_chat());
+    assert!(
+        !windows[0].machine.takes_turns_at(PASS),
+        "the two it cannot seal to are nothing it owes"
+    );
 }
 
 #[test]
