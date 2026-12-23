@@ -406,7 +406,39 @@ fn prev_kept(tree: &Tree, id: BlockId, kept: &BTreeSet<BlockId>) -> Option<Block
         .copied()
 }
 
+fn longest_rising<Key: Ord>(siblings: &[(Key, BlockId)]) -> Vec<BlockId> {
+    let mut ends: Vec<usize> = Vec::new();
+    let mut before = Vec::with_capacity(siblings.len());
+    for (at, (key, _)) in siblings.iter().enumerate() {
+        let length = ends.partition_point(|end| siblings[*end].0 < *key);
+        before.push(length.checked_sub(1).map(|shorter| ends[shorter]));
+        match ends.get_mut(length) {
+            Some(end) => *end = at,
+            None => ends.push(at),
+        }
+    }
+    let run = std::iter::successors(ends.last().copied(), |at| before[*at]);
+    run.map(|at| siblings[at].1).collect()
+}
+
+fn standing(heard: &Tree, wanted: &[Want]) -> BTreeSet<BlockId> {
+    let mut siblings: BTreeMap<Option<BlockId>, Vec<_>> = BTreeMap::new();
+    for want in wanted.iter().filter(|want| want.id != TITLE) {
+        let node = heard.nodes.get(&want.id);
+        if let Some(node) = node.filter(|node| node.parent == want.parent) {
+            let place = (&node.pos, want.id);
+            siblings
+                .entry(want.parent)
+                .or_default()
+                .push((place, want.id));
+        }
+    }
+    let kept = siblings.values().flat_map(|row| longest_rising(row));
+    kept.collect()
+}
+
 pub(crate) fn diff(heard: &Tree, wanted: &[Want]) -> (Vec<BlockEdit>, Tree) {
+    let standing = standing(heard, wanted);
     let mut sim = heard.clone();
     let mut edits = Vec::new();
     let mut push = |sim: &mut Tree, edit: BlockEdit| {
@@ -418,7 +450,8 @@ pub(crate) fn diff(heard: &Tree, wanted: &[Want]) -> (Vec<BlockEdit>, Tree) {
     for want in wanted.iter().filter(|want| want.id != TITLE) {
         let stands = sim.nodes.get(&want.id).map(|node| {
             let same_parent = node.parent == want.parent;
-            same_parent & (prev_kept(&sim, want.id, &kept) == want.after)
+            let in_place = || prev_kept(&sim, want.id, &kept) == want.after;
+            standing.contains(&want.id) || (same_parent && in_place())
         });
         match stands {
             None => push(
@@ -946,6 +979,34 @@ mod tests {
 
     fn typed(block: BlockId, rev: u64, edits: Vec<Splice>) -> Change {
         Change::Text { block, rev, edits }
+    }
+
+    fn diffed(order: &[BlockId]) -> Vec<BlockEdit> {
+        let blocks = (2..8).map(|id| block(id, "", Vec::new(), 1, id as u8));
+        let heard = Tree::of(blocks.collect());
+        let before = std::iter::once(None).chain(order.iter().copied().map(Some));
+        let wanted: Vec<Want> = (order.iter().zip(before))
+            .map(|(id, before)| want(*id, before, "", Vec::new()))
+            .collect();
+        let (edits, sent) = diff(&heard, &wanted);
+        let again = diff(&sent, &wanted).0;
+        assert!(again.is_empty(), "{order:?} is not whole yet: {again:?}");
+        edits
+    }
+
+    #[test]
+    fn a_new_order_is_sent_in_the_fewest_moves() {
+        let moved = |block, after| BlockEdit::Move {
+            block,
+            parent: None,
+            after,
+        };
+        assert_eq!(diffed(&[2, 3, 4, 5, 6, 7]), []);
+        assert_eq!(diffed(&[3, 4, 5, 6, 7, 2]), [moved(2, Some(7))]);
+        assert_eq!(diffed(&[7, 2, 3, 4, 5, 6]), [moved(7, None)]);
+        let two = [moved(2, Some(4)), moved(5, Some(7))];
+        assert_eq!(diffed(&[3, 4, 2, 6, 7, 5]), two);
+        assert_eq!(diffed(&[7, 6, 5, 4, 3, 2]).len(), 5);
     }
 
     #[test]

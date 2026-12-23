@@ -32,6 +32,7 @@ impl Pages {
         let (moved, ask) = doc.changed(id, change);
         self.pending.extend(ask);
         if moved {
+            self.struck.remove(&id);
             self.edited(cx);
         }
         if let Some((caret, commands)) = self.doc.as_mut().and_then(|doc| doc.shortcut(id, change))
@@ -553,8 +554,8 @@ impl Pages {
     }
 
     pub(crate) fn check(&mut self, id: u64, cx: &mut Context<Self>) {
-        if let Some(doc) = &mut self.doc {
-            doc.check(id);
+        if let Some(is_done) = self.doc.as_mut().and_then(|doc| doc.check(id)) {
+            self.shows_tick(id, is_done);
         }
         self.edited(cx);
         cx.notify();

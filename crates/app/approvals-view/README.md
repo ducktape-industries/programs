@@ -70,7 +70,8 @@ Decline N stand under them.
 Each request is answered in a frame of its own, oldest first, so one refused leaves the others
 standing. The refused one stays in Waiting with its reason, and offers Try again and Decline where
 it was told. A request that no longer waits by its turn is not sent. One send is out at a time in
-the view: while it is, nothing else starts.
+the view: while it is, nothing else starts. Before each request stands a ring: empty until its turn,
+going round while it is sent, and closing into a check as it lands.
 
 The app asks the person itself about an identity removal, and one press opens one such question.
 Of several removals the first is asked; the host refuses the others with `needs_gesture`, unsent,
@@ -90,8 +91,22 @@ verbs. That is for one op whose every value, whatever its kind, is one line no l
 a digest in hex, which is the longest a description carries whole (`Value::WHOLE_BYTES`). A request
 of several ops, or one with a longer value (a text, a list, bytes given as a preview), is a
 summary with one button that opens the request in a pane. The summary carries no Approve, since it
-is not the full list of what Approve signs. Answered, the same frame loses its verbs and nothing
-else.
+is not the full list of what Approve signs. Answered, the same frame has a signature where its verbs
+stood; declined, or a summary, it loses them and nothing else.
+
+## The signature
+
+Once the reader has nothing left to press on it, an approved request ends in a signature
+(`signature.rs`): the reader's own, or that of the first who approved. The head then leaves that
+signer out. It is written before a reader who had the request open unsigned, and stands written for
+anyone who opens it later. The signature and the verbs hold one place of one height
+(`approval-answer`), because an answer is a signature and nothing may slide under a press: a card
+that is answered leaves the ones around it where they were. A summary has no signature, since it had
+no Approve.
+
+A name in Latin letters is drawn as script (`signature/letters.rs`), the first word alone when the
+whole is wider than the narrowest card, and as large as fits there. Any other name is set in type and
+comes from its start to its end.
 
 ## What a verb sends
 
@@ -116,5 +131,6 @@ there were several. Decisions are made by a refusal's code, never by its sentenc
 ## Tests
 
 `src/tests.rs` drives the card against a fake host that keeps a book of requests, `src/tests/lists.rs`
-the lists and the window's history, and `src/tests/many.rs` the gathering and what each press sends.
+the lists and the window's history, `src/tests/many.rs` the gathering and what each press sends, and
+`src/tests/signed.rs` the signature.
 The rule for alike has its own tests in `src/alike.rs`.

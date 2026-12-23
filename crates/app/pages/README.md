@@ -364,6 +364,29 @@ A sub-page picked in a page is linked there at once and made by the edit that fi
 the `CreatePage` and the `Edit` go as one `op.bulk` (`crates/app/pages-view/src/sub_page.rs`). Both are kept or neither,
 a refusal is the edit's, and a link taken out before it was saved makes no page.
 
+## What a tick does
+
+The pages view sends a to-do that is ticked to the end of its run (the to-dos of one depth that
+follow one another, with what is under them), and what is under it goes along; one that is no longer
+done goes back above the row it stood before while that is open, else above the first finished one
+(`crates/app/pages-view/src/todos.rs`). It sends that `Move` beside the `SetChecked`, so everyone
+reads one order. pages itself moves nothing: a `SetChecked` alone leaves its block where it is.
+
+The app slides what moves within one line of a list, never the lines themselves, so the view turns a
+move of lines into one within each of them (`crates/app/pages-view/src/slides.rs`):
+
+1. The lines stay in their old order while the app tells where the ones at the ends of the move
+   stand. It tells the paper's place last, so a line it has not told by then is out of view.
+2. They are laid in their new order, each set back to where it stood.
+3. They are let go: each belongs where it is laid, and slides there. The app starts a slide in the
+   drawing after the one it saw the move in, so the motion stays on for those two and no longer, or
+   a pane pulled narrower would play it.
+
+Only the lines in view and as many below them are drawn for a slide, however long the run is. A line
+whose new place is out of view leaves over the paper, as a copy whose box still unticks it. One that
+goes to or from above the view changes places at once. A scroll, or lines that move for anything
+else, ends the slide with every line where it belongs.
+
 ## Code blocks that draw
 
 A `Code` block whose language is `mermaid`, `spec` or `json-render` is stored as its source, as any

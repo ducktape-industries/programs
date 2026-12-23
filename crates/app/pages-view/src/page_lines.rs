@@ -7,11 +7,12 @@ use std::ops::Range;
 use std::rc::Rc;
 
 use pages_contract::{BlockId, PageId};
+use view::motion::Motion;
 use view::prelude::*;
-use view::{ListAlignment, ListState};
 
 use crate::block::{Kind, Shape};
 use crate::doc::{Row, field_id};
+use crate::slides::{Leaving, Placing, Slides, Spot};
 use crate::{Cx, Pages};
 
 /// One line of the page's list.
@@ -82,7 +83,7 @@ fn holds(row: &Row, block: BlockId) -> bool {
 
 /// The one splice that turns `was` into `now`: where it starts, how many lines it takes and how
 /// many it puts.
-fn splice(was: &[Line], now: &[Line]) -> (usize, usize, usize) {
+pub(crate) fn splice(was: &[Line], now: &[Line]) -> (usize, usize, usize) {
     let start = (was.iter().zip(now))
         .take_while(|(was, now)| was == now)
         .count();
@@ -99,46 +100,56 @@ fn splice(was: &[Line], now: &[Line]) -> (usize, usize, usize) {
 pub(crate) struct Listed(RefCell<Held>);
 
 /// The list as last drawn: its page, the doc's lines it drew (shared with the doc, never copied),
-/// its state, and the line a reader was sent to before the list held it.
+/// its state, the line a reader was sent to before the list held it, and what slides in it.
 #[derive(Default)]
 struct Held {
     page: Option<PageId>,
     drawn: Option<Rc<Laid>>,
     state: Option<ListState>,
     aim: Option<Line>,
+    slides: Slides,
+}
+
+/// The list to draw the page in, and the lines it holds.
+pub(crate) struct Drawn {
+    pub(crate) state: ListState,
+    pub(crate) laid: Rc<Laid>,
+    pub(crate) is_new: bool,
 }
 
 impl Listed {
     /// The list for `page` laid as `laid`: the one held, spliced to it when the doc laid its lines
-    /// again since, else a new one, which comes with `true` so its scroll gets heard.
-    pub(crate) fn list(&self, page: PageId, laid: Rc<Laid>) -> (ListState, bool) {
-        let mut held = self.0.borrow_mut();
+    /// again since and none of them waits to slide, else a new one, whose scroll is to be heard.
+    pub(crate) fn list(&self, page: PageId, laid: Rc<Laid>) -> Drawn {
+        let held = &mut *self.0.borrow_mut();
         let same_page = held.page == Some(page);
         let kept = (held.state.take().zip(held.drawn.take())).filter(|_| same_page);
-        let new = kept.is_none();
-        let state = match kept {
-            Some((state, drawn)) => {
-                if !Rc::ptr_eq(&drawn, &laid) {
-                    let (at, taken, put) = splice(&drawn.lines, &laid.lines);
-                    if (taken > 0) | (put > 0) {
-                        state.splice(at..at + taken, put);
-                    }
-                }
-                state
+        let is_new = kept.is_none();
+        let (state, laid) = match kept {
+            Some((state, drawn)) if Rc::ptr_eq(&drawn, &laid) => (state, drawn),
+            Some((state, drawn)) => match held.slides.splice(&state, &drawn.lines, &laid.lines) {
+                true => (state, laid),
+                false => (state, drawn),
+            },
+            None => {
+                held.slides = Slides::default();
+                let count = laid.lines.len();
+                let state = ListState::new(count, ListAlignment::Top, px(0.)).lower_every_row();
+                (state, laid)
             }
-            None => ListState::new(laid.lines.len(), ListAlignment::Top, px(0.)).lower_every_row(),
         };
         let aimed = (held.aim.take()).and_then(|aim| position(&laid, aim));
         if let Some(at) = aimed {
             state.scroll_to_reveal_item(at);
         }
-        *held = Held {
-            page: Some(page),
-            drawn: Some(laid),
-            state: Some(state.clone()),
-            aim: None,
-        };
-        (state, new)
+        held.page = Some(page);
+        held.drawn = Some(laid.clone());
+        held.state = Some(state.clone());
+        Drawn {
+            state,
+            laid,
+            is_new,
+        }
     }
 
     /// Turns the list to `line`; a line the list doesn't hold yet waits for its next drawing.
@@ -149,6 +160,51 @@ impl Listed {
             (Some(state), Some(at)) => state.scroll_to_reveal_item(at),
             _ => held.aim = Some(line),
         }
+    }
+
+    fn turns(&self, ticked: BlockId, line: Line, laid: &Laid) {
+        let held = &mut *self.0.borrow_mut();
+        let Some(drawn) = held.drawn.as_ref() else {
+            return;
+        };
+        match line == Line::Block(ticked) {
+            true => held.slides.begin(line, &drawn.lines, &laid.lines),
+            false => held.slides.begin_within_a_line(),
+        }
+    }
+
+    pub(crate) fn told(&self, asked: u64, spot: Spot, place: Bounds<Pixels>) -> bool {
+        self.0.borrow_mut().slides.told(asked, spot, place)
+    }
+
+    fn is_scrolled(&self, seen: Range<usize>) -> bool {
+        let held = &mut *self.0.borrow_mut();
+        let top = held.state.as_ref().map(ListState::logical_scroll_top);
+        held.slides.is_scrolled(seen, top.unwrap_or_default())
+    }
+
+    pub(crate) fn stop(&self) -> bool {
+        self.0.borrow_mut().slides.stop()
+    }
+
+    pub(crate) fn placing(&self, line: usize) -> Placing {
+        self.0.borrow().slides.placing(line)
+    }
+
+    pub(crate) fn asks_the_paper(&self) -> Option<u64> {
+        self.0.borrow().slides.asks_the_paper()
+    }
+
+    pub(crate) fn lets_go(&self) -> bool {
+        self.0.borrow().slides.lets_go()
+    }
+
+    pub(crate) fn motion(&self) -> Motion {
+        self.0.borrow().slides.motion()
+    }
+
+    pub(crate) fn leaving(&self) -> Vec<Leaving> {
+        self.0.borrow().slides.leaving().to_vec()
     }
 }
 
@@ -163,9 +219,35 @@ impl Pages {
         };
         let (page, laid) = (doc.page.id, doc.laid());
         let was = self.contents.clone();
+        let has_stopped = self.listed.is_scrolled(seen.clone()) && self.stops_moving();
         self.contents.heard_lines(page, seen, &laid.heads);
-        if self.contents != was {
+        let reads_another_heading = self.contents != was;
+        if has_stopped | reads_another_heading {
             cx.notify();
+        }
+    }
+
+    pub(crate) fn line_told(&mut self, asked: u64, spot: Spot, place: Bounds<Pixels>, cx: Cx) {
+        if self.listed.told(asked, spot, place) {
+            cx.notify();
+        }
+    }
+
+    pub(crate) fn stops_moving(&mut self) -> bool {
+        let struck = std::mem::take(&mut self.struck);
+        self.listed.stop() || !struck.is_empty()
+    }
+
+    pub(crate) fn shows_tick(&mut self, id: BlockId, is_done: bool) {
+        match is_done {
+            true => self.struck.insert(id),
+            false => self.struck.remove(&id),
+        };
+        let Some(doc) = self.doc.as_ref() else {
+            return;
+        };
+        if let Some(line) = line_of(&doc.rows, id) {
+            self.listed.turns(id, line, &doc.laid());
         }
     }
 

@@ -24,9 +24,11 @@ mod pointer;
 mod records;
 mod search;
 mod sections;
+mod slides;
 mod store;
 mod sub_page;
 mod sync;
+mod todos;
 mod tree;
 mod ui;
 mod unsent;
@@ -200,6 +202,8 @@ pub struct Pages {
     #[serde(skip)]
     pub(crate) pending_focus: Option<u64>,
     #[serde(skip)]
+    pub(crate) struck: BTreeSet<u64>,
+    #[serde(skip)]
     pub(crate) rem: f32,
     #[serde(skip)]
     pub(crate) lane_shown: bool,
@@ -281,6 +285,7 @@ impl Default for Pages {
             link_under: None,
             pending: Vec::new(),
             pending_focus: None,
+            struck: Default::default(),
             rem: design::ROOT as f32,
             lane_shown: false,
             touch: false,

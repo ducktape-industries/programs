@@ -1386,3 +1386,32 @@ fn a_change_lists_its_checks_under_its_body() {
         );
     }
 }
+
+fn is_closing(mark: &wire::Node) -> bool {
+    let motion = mark.interactivity().and_then(|mark| mark.motion.as_ref());
+    motion.is_some_and(|motion| motion.enter.is_some()) || mark.children().iter().any(is_closing)
+}
+
+#[test]
+fn a_check_that_ends_while_shown_closes_its_ring_and_one_ended_before_stands_closed() {
+    let desktop = change_screen("default", ChangeTab::Conversation).0;
+    for mut cx in [desktop, change("default")] {
+        let closing = |cx: &TestAppContext, check: &str| {
+            is_closing(cx.node(&format!("forge-check-head-{check}-mark")))
+        };
+        assert!(!closing(&cx, "Rae-check.toml#check") && !closing(&cx, "Ada-build.sh#lane"));
+        cx.host().handle::<Ask>(|query| {
+            let mut answered = answer(&query, "default");
+            if let Reply::Statuses { page, .. } = &mut answered {
+                let ends =
+                    |check: &mut forge::CommitStatus| check.state = forge::CheckState::Passed;
+                page.items.iter_mut().for_each(ends);
+            }
+            Ok(answered)
+        });
+        cx.host().stand::<forge::Forge>().moved();
+        cx.run_until_parked();
+        assert!(closing(&cx, "Rae-check.toml#check"), "{:?}", cx.texts());
+        assert!(!closing(&cx, "Ada-build.sh#lane"));
+    }
+}

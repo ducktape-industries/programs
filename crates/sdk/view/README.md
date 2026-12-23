@@ -1088,12 +1088,18 @@ only motions that repeat are the marks of work under way (`pulses`, `turns`, `br
 | A mark changes to another | `design::swapped_icon(resting, swapped, is_swapped, side)` crosses them; `design::struck_icon(glyph, struck, side)` draws the stroke of `<glyph>-off` over `<glyph>`; `design::tick(on, side, mark, &theme)` fills a box and draws its check. Both marks stay in the tree, so none plays when a screen first shows one. |
 | A row changes its place | `.motion(design::reorders())`, or `design::slides()` for a row whose ground follows the pointer and must not lag it. Everything the rows push down slides too: the heads, the lines and the rows, and never a box as well as the rows in it, which would move them twice. |
 | A row comes in | `design::appears_in_turn(turn, rests)`, with `turn` from the list's `design::Arrivals`: `self.arrivals.turns(ids, cx)`, asked in every render that draws the list. A list first shown or shown again stands still, and later rows come one after another. A list that draws only its first rows asks `turns_of_first(drawn, ids, cx)` with every row it knows, so a row reached by scrolling stands still. |
+| A row shows something else than it did | `design::Moves`: `self.moves.of(rows, cx)`, or `.row(id, shown, cx)` for one row of a `list`, asked in every render that draws it, answers what the row showed before. A row first shown has not moved. |
+| A step of a job waits, runs and ends | `design::step(id, label, step, was, &ladder, &theme)`, with `was` from a `design::Moves` of the steps: an empty ring, an arc that goes round it, a ring that closes with a check. The arc keeps its length while the step runs, since nobody knows how far it has come. A step that failed is not one of these: it takes a still mark. |
+| A line is finished | `design::wipes_off(id, cover, design::STRIKE)` over the words as they end up, with `cover` a copy of them as they were on the row's own ground: it is wiped off from the start of the line, and the line and its colour come from under it together. The cover stays in the tree unseen, so the view takes it away before the row is drawn anew. |
+| A finished row goes to its place | `.motion(design::sinks())` on the rows in the render that moves them and the one after, and `design::stands()` in every other, so a resize never plays the slow slide. A row that goes out of sight is drawn where it goes with `design::sinks_from(above)`. |
 | A part has to know whether it stood on screen | `design::Stood`: `stood.until(cx)` says whether the last render drew it too. |
 
 A turn stays with its row until more rows come, because a frame without it would cut the entrance
 short. A row that keeps itself with `cx.memo` holds its turn in its `deps`. Only a node with an `id`
-is followed from frame to frame, and the rows of a `list` do not slide. A sensor stands around a
-sliding row and not in it: it is told the row's new place once instead of every frame on the way.
+is followed from frame to frame, and it is followed within its row of a `list`: the rows themselves
+do not slide. A page's to-dos do by being set back within their rows first (`crates/app/pages/README.md`,
+"What a tick does"). A sensor stands around a sliding row and not in it: it is told the row's new
+place once instead of every frame on the way.
 
 ## Exporting
 

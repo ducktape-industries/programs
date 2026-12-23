@@ -8,6 +8,7 @@ mod gather;
 mod lists;
 mod read;
 mod send;
+mod signature;
 #[cfg(test)]
 mod tests;
 mod ui;
@@ -134,6 +135,10 @@ pub struct Requests {
     ticked: BTreeSet<u64>,
     #[serde(skip)]
     batch: Option<Batch>,
+    #[serde(skip)]
+    steps: design::Moves<u64, Option<design::Step>>,
+    #[serde(skip)]
+    signed: design::Moves<u64, bool>,
     #[serde(skip)]
     acting: Option<(u64, usize, Task<()>)>,
     #[serde(skip)]

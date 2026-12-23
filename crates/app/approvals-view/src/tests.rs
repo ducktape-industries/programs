@@ -24,6 +24,7 @@ use super::*;
 
 mod lists;
 mod many;
+mod signed;
 mod titled;
 
 const TECH: u64 = 21;
@@ -445,7 +446,8 @@ fn approve_sends_the_op_and_its_record_as_one() {
     assert_eq!(sent, [vec![step(archive("builds", true)), ran(3)]]);
     assert!(cx.host().requests::<NamedSubmit>().is_empty());
     assert!(shows(&cx, "approval-badge"), "{:?}", cx.texts());
-    assert!(cx.has_text("Asked by tech · approved by orthory"));
+    assert!(cx.has_text("Asked by tech"), "{:?}", cx.texts());
+    assert!(shows(&cx, "approval-signature"));
     assert!(!shows(&cx, "approval-verb-0"));
 }
 

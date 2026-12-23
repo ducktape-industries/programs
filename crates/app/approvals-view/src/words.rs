@@ -246,6 +246,13 @@ pub fn answered_by(answered: &Answered, by: &str) -> String {
     }
 }
 
+pub fn approves(answered: &Answered) -> bool {
+    match answered {
+        Answered::Ran | Answered::Approved | Answered::Applied { .. } => true,
+        Answered::Sent | Answered::Failed { .. } | Answered::Declined => false,
+    }
+}
+
 pub fn answers(answered: &Answered, count: usize) -> (String, Tone) {
     let (word, tone) = self::answered(answered);
     match count {

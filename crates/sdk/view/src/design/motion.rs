@@ -3,7 +3,7 @@
 //! a read runs, and the motions built from them.
 use crate::motion::{Leg, Motion, Pose};
 use crate::wire::{Curve, Timing};
-use gpui::StyleRefinement;
+use gpui::{Pixels, StyleRefinement};
 
 pub const ARRIVE: Timing = Timing {
     duration_ms: 250,
@@ -50,6 +50,16 @@ pub const STROKE: Timing = Timing {
     delay_ms: 0,
     curve: Curve {
         bezier: Some([0.3, 0.0, 0.3, 1.0]),
+        spring_damping: None,
+        steps: None,
+    },
+};
+
+pub const SINK: Timing = Timing {
+    duration_ms: 420,
+    delay_ms: 900,
+    curve: Curve {
+        bezier: Some([0.3, 0.0, 0.1, 1.0]),
         spring_damping: None,
         steps: None,
     },
@@ -129,6 +139,31 @@ pub fn slides() -> Motion {
         layout: Some(CHANGE),
         ..Default::default()
     }
+}
+
+pub fn sinks() -> Motion {
+    Motion {
+        layout: Some(SINK),
+        ..Default::default()
+    }
+}
+
+pub fn sinks_from(above: Pixels) -> Motion {
+    Motion {
+        enter: Some(Leg {
+            pose: Pose {
+                translate: Some([0., -f32::from(above)]),
+                ..Default::default()
+            },
+            timing: SINK,
+            alternate: false,
+        }),
+        ..Default::default()
+    }
+}
+
+pub fn stands() -> Motion {
+    Motion::default()
 }
 
 pub fn reorders() -> Motion {

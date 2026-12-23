@@ -494,6 +494,7 @@ mod tests {
     mod left;
     mod message_links;
     mod sub_page;
+    mod ticks;
 
     const FRAME: [u8; 32] = [9; 32];
     const UNTIL: u64 = 50;

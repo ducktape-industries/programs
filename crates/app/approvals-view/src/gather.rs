@@ -1,7 +1,8 @@
 //! Everything one press would answer, written out whole above its Approve and Decline: the unlike
 //! requests first, then each group of alike ones with what tells them apart; the same list as it
 //! is sent, and how each stood after.
-use view::design::{Ladder, Nav, Page, space};
+use std::collections::HashMap;
+use view::design::{Ladder, Nav, Page, Step, space, step};
 use view::prelude::*;
 use view::{Div, FontWeight, Stateful};
 
@@ -12,6 +13,7 @@ use crate::send::{Stands, Verb};
 use crate::{Asked, Batch, Requests, Screen, ui, words};
 
 type Marks<'a> = &'a dyn Fn(usize, &Asked) -> AnyElement;
+type Steps = HashMap<u64, Option<Step>>;
 
 pub(crate) fn chosen(
     view: &Requests,
@@ -72,15 +74,17 @@ pub(crate) fn batch(
     cx: &mut Context<Requests>,
 ) -> Page {
     let page = design::page("approval-page", batch.title(), nav, ladder, theme);
+    let steps = batch.each.iter().map(|each| (each.asked.n, step_of(each)));
+    let steps = &view.steps.of(steps, cx);
     let whole = batch.is_first_pass() || batch.all_landed();
     let listed = match whole {
         true => {
             let asked: Vec<Asked> = batch.each.iter().map(|each| each.asked.clone()).collect();
             let groups: Vec<&Group> = batch.groups.iter().collect();
-            let marked = |at: usize, _: &Asked| mark(&batch.each[at], ladder, theme);
+            let marked = |at: usize, _: &Asked| mark(&batch.each[at], steps, ladder, theme);
             written_out(&asked, &groups, &marked, ladder, theme)
         }
-        false => stood_after(batch, !view.is_sending(), ladder, theme, cx),
+        false => stood_after(batch, !view.is_sending(), steps, ladder, theme, cx),
     };
     let foot = match batch.is_out() {
         true => {
@@ -305,20 +309,32 @@ fn value_of(asks: &Asks, varies: usize) -> String {
     }
 }
 
-fn mark(each: &Each, ladder: &Ladder, theme: &Theme) -> AnyElement {
+fn step_of(each: &Each) -> Option<Step> {
+    match (each.stood, each.stands()) {
+        (Stood::Sending, _) => Some(Step::Going),
+        (Stood::Next, _) => Some(Step::Waits),
+        (Stood::Landed, _) | (_, None) => Some(Step::Done),
+        (Stood::Stopped, Some(_)) => None,
+    }
+}
+
+fn mark(each: &Each, steps: &Steps, ladder: &Ladder, theme: &Theme) -> AnyElement {
     let n = each.asked.n;
-    let (word, glyph, tone) = match (each.stood, each.stands()) {
-        (Stood::Sending, _) => {
-            let id = format!("approval-sending-{n}");
-            let word = words::READING_ANSWER;
-            return design::spinner_toned(id, word, theme.foreground).into_any_element();
-        }
-        (Stood::Next, _) => ("next", "circle", theme.faint),
-        (Stood::Landed, _) | (_, None) => ("landed", "circle-check", theme.success),
-        (_, Some(Stands::Refused)) => ("refused", "circle-x", theme.danger),
-        (_, Some(Stands::NeedsPress)) => ("needs-press", "circle", theme.muted),
-        (_, Some(Stands::Unrecorded)) => ("unrecorded", "circle", theme.warning),
-        (_, Some(Stands::Unknown)) => ("unknown", "circle", theme.warning),
+    if let Some(now) = step_of(each) {
+        let (id, word) = match now {
+            Step::Going => ("sending", words::READING_ANSWER),
+            Step::Waits => ("next", "next"),
+            Step::Done => ("landed", "landed"),
+        };
+        let was = steps.get(&n).copied().flatten();
+        return step(format!("approval-{id}-{n}"), word, now, was, ladder, theme)
+            .into_any_element();
+    }
+    let (word, glyph, tone) = match each.stands() {
+        Some(Stands::NeedsPress) => ("needs-press", "circle", theme.muted),
+        Some(Stands::Unrecorded) => ("unrecorded", "circle", theme.warning),
+        Some(Stands::Unknown) => ("unknown", "circle", theme.warning),
+        Some(Stands::Refused) | None => ("refused", "circle-x", theme.danger),
     };
     div()
         .id(format!("approval-{word}-{n}"))
@@ -343,6 +359,7 @@ const SECTIONS: [(Stands, &str, &str); 4] = [
 fn stood_after(
     batch: &Batch,
     idle: bool,
+    steps: &Steps,
     ladder: &Ladder,
     theme: &Theme,
     cx: &mut Context<Requests>,
@@ -353,8 +370,8 @@ fn stood_after(
         let ours = each.filter(|(_, each)| each.stands() == Some(stands));
         let ours: Vec<AnyElement> = ours
             .map(|(at, each)| match stands {
-                Stands::Unknown => landed_one(each, ladder, theme),
-                _ => stopped_one(at, each, stands, idle, ladder, theme, cx),
+                Stands::Unknown => landed_one(each, steps, ladder, theme),
+                _ => stopped_one(at, each, idle, steps, ladder, theme, cx),
             })
             .collect();
         if !ours.is_empty() {
@@ -387,13 +404,13 @@ fn stood_after(
             let ours: Vec<usize> = (group.members.iter().copied())
                 .filter(|at| places.contains(at))
                 .collect();
-            laid = laid.children(landed_group(batch, group, &ours, ladder, theme));
+            laid = laid.children(landed_group(batch, group, &ours, steps, ladder, theme));
         }
     }
     laid
 }
 
-fn landed_one(each: &Each, ladder: &Ladder, theme: &Theme) -> AnyElement {
+fn landed_one(each: &Each, steps: &Steps, ladder: &Ladder, theme: &Theme) -> AnyElement {
     let line = match &*each.asked.asks {
         Asks::One(Said::Described(told)) => words::line(told, None),
         Asks::One(Said::Unread(_)) => each.asked.why.clone(),
@@ -406,7 +423,7 @@ fn landed_one(each: &Each, ladder: &Ladder, theme: &Theme) -> AnyElement {
         .items_center()
         .gap(space::MD)
         .text_type(ladder.secondary)
-        .child(mark(each, ladder, theme))
+        .child(mark(each, steps, ladder, theme))
         .child(div().min_w_0().child(line))
         .into_any_element()
 }
@@ -415,12 +432,13 @@ fn landed_group(
     batch: &Batch,
     group: &Group,
     ours: &[usize],
+    steps: &Steps,
     ladder: &Ladder,
     theme: &Theme,
 ) -> Option<AnyElement> {
     let first = batch.each.get(*ours.first()?)?;
     let Some(varies) = group.varies else {
-        return Some(landed_one(first, ladder, theme));
+        return Some(landed_one(first, steps, ladder, theme));
     };
     let title = match &*first.asked.asks {
         Asks::One(said) => words::said_line(said, group.varies),
@@ -433,7 +451,7 @@ fn landed_group(
             .items_center()
             .gap(space::SM)
             .text_type(ladder.secondary)
-            .child(mark(each, ladder, theme))
+            .child(mark(each, steps, ladder, theme))
             .child(div().min_w_0().child(value_of(&each.asked.asks, varies)))
             .into_any_element()
     });
@@ -451,26 +469,27 @@ fn landed_group(
 fn stopped_one(
     at: usize,
     each: &Each,
-    stands: Stands,
     idle: bool,
+    steps: &Steps,
     ladder: &Ladder,
     theme: &Theme,
     cx: &mut Context<Requests>,
 ) -> AnyElement {
     let asked = &each.asked;
     let n = asked.n;
-    let told = each.stop.as_ref().filter(|_| stands != Stands::NeedsPress);
+    let stands = each.stands();
+    let told = (each.stop.as_ref()).filter(|_| stands != Some(Stands::NeedsPress));
     let why = told.map(|stop| {
         let why = words::stopped(stop, &asked.asks);
         ui::refusal(format!("approval-refusal-{n}"), why, ladder, theme)
     });
     let offered = match stands {
-        Stands::Unrecorded => vec![Verb::Approve],
+        Some(Stands::Unrecorded) => vec![Verb::Approve],
         _ => vec![Verb::Approve, Verb::Decline],
     };
     let verbs = offered.into_iter().map(|verb| {
         let word = match (verb == each.verb, verb) {
-            (true, Verb::Approve) => words::approve_after(Some(stands)),
+            (true, Verb::Approve) => words::approve_after(stands),
             (true, Verb::Decline) => words::TRY_AGAIN,
             (false, verb) => verb.label(),
         };
@@ -494,7 +513,7 @@ fn stopped_one(
         .pb(space::MD)
         .border_b_1()
         .border_color(theme.border)
-        .child(mark(each, ladder, theme))
+        .child(mark(each, steps, ladder, theme))
         .child(
             div()
                 .flex_1()

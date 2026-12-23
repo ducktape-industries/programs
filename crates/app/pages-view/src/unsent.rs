@@ -178,6 +178,7 @@ impl Pages {
     pub(crate) fn put_by(&mut self, cx: &mut Context<Self>) {
         self.save(cx);
         let Some(doc) = self.doc.take() else { return };
+        self.stops_moving();
         self.left.insert(doc.key(), doc);
         self.drop_saved(cx);
     }
@@ -340,14 +341,21 @@ impl Pages {
         let flew = doc.sync.flown();
         let mut commands = Vec::new();
         let mut gap = false;
+        let mut ticks = Vec::new();
         for event in &events {
             if event.seq <= doc.sync.seq {
                 continue;
             }
+            let told = doc.ticks_in(event);
             let heard = match event.seq == doc.sync.seq + 1 {
                 true => doc.hear(event, key.0),
                 false => Err(crate::sync::Gap),
             };
+            let stands = |(id, is_done): &(u64, bool)| {
+                doc.row(*id)
+                    .is_some_and(|row| row.block.checked == *is_done)
+            };
+            ticks.extend(told.into_iter().filter(stands));
             match heard {
                 Ok(heard) => commands.extend(heard),
                 Err(crate::sync::Gap) => {
@@ -377,6 +385,9 @@ impl Pages {
         let refused = matches!(doc.saving, Saving::Refused(_));
         if open {
             self.pending.extend(commands);
+            for (id, is_done) in ticks {
+                self.shows_tick(id, is_done);
+            }
         }
         if gap {
             return self.read_again(key, cx);

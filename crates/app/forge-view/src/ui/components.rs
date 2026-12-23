@@ -6,7 +6,8 @@ use std::rc::Rc;
 use crate::Forge;
 use crate::state::Menu;
 use crate::words;
-use view::design::Ladder;
+use forge_contract::CheckState;
+use view::design::{Ladder, Step};
 pub(crate) use view::design::{badge, button, empty_state, heading, short_hex};
 use view::prelude::*;
 use view::wire::{
@@ -20,6 +21,39 @@ pub(crate) const PRESS_TARGET: Pixels = px(24.);
 pub(crate) use crate::id;
 pub(crate) use crate::list::{cursor, list, walked, window};
 pub(crate) use crate::words::{path_text, ref_label};
+
+pub(crate) fn check_mark(
+    forge: &Forge,
+    commit: &str,
+    row: &str,
+    state: &CheckState,
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &App,
+) -> AnyElement {
+    let now = match state {
+        CheckState::Pending => Some(Step::Going),
+        CheckState::Passed => Some(Step::Done),
+        CheckState::Failed | CheckState::Errored | CheckState::Superseded { .. } => None,
+    };
+    let was = forge.checks.row(format!("{commit}/{row}"), now, cx);
+    let key = id(format!("{row}-mark"));
+    if let Some(now) = now {
+        return design::step(key, state.word(), now, was.flatten(), ladder, theme)
+            .into_any_element();
+    }
+    let (glyph, tone) = match state {
+        CheckState::Superseded { .. } => ("circle", theme.faint),
+        _ => ("circle-x", theme.danger),
+    };
+    div()
+        .id(key)
+        .flex_none()
+        .role(Role::Image)
+        .aria_label(state.word())
+        .child(design::icon(glyph, ladder.icon_row).text_color(tone))
+        .into_any_element()
+}
 
 #[derive(IntoElement)]
 pub(crate) struct Row {

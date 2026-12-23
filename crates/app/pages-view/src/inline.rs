@@ -1,6 +1,8 @@
 //! A block's words in the editor: the text its field shows, the marks drawn over it and the
 //! mentions held whole, with the edits typing and the mark buttons make to them.
+use view::prelude::*;
 use view::wire::{Mark, TextMark, TextRange, TextToken};
+use view::{FontStyle, FontWeight, HighlightStyle, StrikethroughStyle, UnderlineStyle};
 
 pub(crate) use pages_contract::markdown::Names;
 
@@ -200,6 +202,62 @@ impl Inline {
         *self = tidied;
         self.join_touching();
     }
+
+    pub(crate) fn looks(&self, theme: &Theme) -> Vec<(std::ops::Range<usize>, HighlightStyle)> {
+        let ends = (self.marks.iter()).flat_map(|mark| [mark.range.start, mark.range.end]);
+        let mut cuts: Vec<usize> = ends.map(|at| at as usize).collect();
+        cuts.sort_unstable();
+        cuts.dedup();
+        let between = cuts.windows(2).map(|pair| pair[0]..pair[1]);
+        let looked = between.map(|part| {
+            let over = self.marks.iter().filter(|mark| {
+                (mark.range.start as usize) <= part.start && part.end <= mark.range.end as usize
+            });
+            let look = over.fold(HighlightStyle::default(), |look, mark| {
+                look.highlight(look_of(&mark.mark, theme))
+            });
+            (part, look)
+        });
+        looked
+            .filter(|(_, look)| *look != HighlightStyle::default())
+            .collect()
+    }
+
+    pub(crate) fn code(&self) -> impl Iterator<Item = TextMark> {
+        let code = self.marks.iter().filter(|mark| mark.mark == Mark::Code);
+        code.cloned()
+    }
+}
+
+fn look_of(mark: &Mark, theme: &Theme) -> HighlightStyle {
+    let line = px(1.);
+    match mark {
+        Mark::Strong => HighlightStyle {
+            font_weight: Some(FontWeight::BOLD),
+            ..Default::default()
+        },
+        Mark::Emphasis => HighlightStyle {
+            font_style: Some(FontStyle::Italic),
+            ..Default::default()
+        },
+        Mark::Strikethrough => HighlightStyle {
+            strikethrough: Some(StrikethroughStyle {
+                thickness: line,
+                color: None,
+            }),
+            ..Default::default()
+        },
+        Mark::Link(_) => HighlightStyle {
+            color: Some(theme.link),
+            underline: Some(UnderlineStyle {
+                thickness: line,
+                color: Some(theme.link.opacity(0.5)),
+                wavy: false,
+            }),
+            ..Default::default()
+        },
+        Mark::Code | Mark::Comment { .. } | Mark::Found { .. } => HighlightStyle::default(),
+    }
 }
 
 fn same_kind(a: &Mark, b: &Mark) -> bool {
@@ -289,5 +347,34 @@ mod tests {
         let mut joined = head;
         joined.append(&tail);
         assert_eq!(joined, words);
+    }
+
+    #[test]
+    fn words_under_two_marks_take_the_look_of_both_and_code_is_told_apart_from_looks() {
+        let theme = Theme::light();
+        let words = marked(
+            "one two three four",
+            &[
+                (0, 7, Mark::Strong),
+                (4, 13, Mark::Emphasis),
+                (14, 18, Mark::Code),
+            ],
+        );
+        let looks = words.looks(&theme).into_iter();
+        let looks: Vec<_> = looks
+            .map(|(range, look)| (range, look.font_weight, look.font_style))
+            .collect();
+        let (bold, italic) = (Some(FontWeight::BOLD), Some(FontStyle::Italic));
+        assert_eq!(
+            looks,
+            [
+                (0..4, bold, None),
+                (4..7, bold, italic),
+                (7..13, None, italic)
+            ]
+        );
+        let code = words.code().map(|mark| (mark.range.start, mark.range.end));
+        assert_eq!(code.collect::<Vec<_>>(), [(14, 18)]);
+        assert!(Inline::plain("one two").looks(&theme).is_empty());
     }
 }

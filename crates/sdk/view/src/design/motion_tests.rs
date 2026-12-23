@@ -47,6 +47,8 @@ fn nothing_that_answers_a_person_keeps_moving() {
         appears_in_turn(Some(3), reorders()),
         gives(),
         eases(STROKE),
+        sinks(),
+        sinks_from(px(320.)),
         changes(),
     ];
     for motion in once {
@@ -66,6 +68,10 @@ fn nothing_that_answers_a_person_keeps_moving() {
         assert!(!repeats(&drawn(|| tick(on, side, side, &theme)).0));
         let pair = || swapped_icon(icon("plus", side), icon("x", side), on, side);
         assert!(!repeats(&drawn(pair).0));
+    }
+    for was in [None, Some(Step::Waits), Some(Step::Going)] {
+        let ring = || step("build", "passed", Step::Done, was, &POINTER, &theme);
+        assert!(!repeats(&drawn(ring).0));
     }
 }
 
@@ -158,4 +164,25 @@ fn a_row_comes_in_after_the_ones_before_it_and_no_batch_makes_the_last_wait_long
     assert_eq!(delay(Some(0)), Some(0));
     assert_eq!(delay(Some(2)), Some(2 * STAGGER_MS));
     assert_eq!(delay(Some(500)), Some(10 * STAGGER_MS));
+}
+
+#[test]
+fn a_step_first_shown_done_stands_closed_and_one_that_ends_sweeps_on_and_then_closes() {
+    let theme = Theme::light();
+    let entrances = |was| {
+        fn of(node: &wire::Node, found: &mut Vec<u32>) {
+            let enter = motion(node).and_then(|motion| motion.enter.as_ref());
+            found.extend(enter.map(|leg| leg.timing.delay_ms));
+            node.children().iter().for_each(|child| of(child, found));
+        }
+        let (ring, _) = drawn(|| step("build", "passed", Step::Done, was, &POINTER, &theme));
+        let mut found = Vec::new();
+        of(&ring, &mut found);
+        found
+    };
+    assert!(entrances(None).is_empty() && entrances(Some(Step::Done)).is_empty());
+    assert_eq!(entrances(Some(Step::Waits)), [0, 180, 360, 360]);
+    assert_eq!(entrances(Some(Step::Going)), [0, 102, 360, 360]);
+    let going = |was| drawn(|| step("build", "running", Step::Going, was, &POINTER, &theme)).0;
+    assert!(repeats(&going(None)) && repeats(&going(Some(Step::Waits))));
 }

@@ -103,7 +103,9 @@ reader retries. The Refs tab reads every branch's
 standing in one `Compares`. A change's conversation carries its checks: forge's
 `Statuses` of its head, and, while it is open, of its latest `Preview`'s squash,
 marked stale when either head that Preview read (the change's or its target's)
-has since moved, as forge's merge gate then refuses it.
+has since moved, as forge's merge gate then refuses it. A check that ends while its row is on
+screen closes its ring into a check once; one that had ended before the row was drawn stands closed,
+and one that failed, or was superseded, takes a still mark.
 
 ## Links
 The pane names a change it shows `<repo>/change/<n>` (`forge_contract::change_path`, the path forge's

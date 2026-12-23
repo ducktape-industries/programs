@@ -99,6 +99,8 @@ pub struct Forge {
     #[serde(skip)]
     pub(crate) closing: Option<String>,
     #[serde(skip)]
+    pub(crate) checks: design::Moves<String, Option<design::Step>>,
+    #[serde(skip)]
     pub(crate) touch: bool,
     #[serde(skip)]
     pub(crate) menu: Option<Menu>,

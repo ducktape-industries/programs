@@ -8,9 +8,9 @@ use view::{Div, FontWeight, Stateful};
 
 use crate::alike::Group;
 use crate::describe::{Asks, Said};
-use crate::read::Person;
+use crate::read::{Person, Reply};
 use crate::send::Stands;
-use crate::{Requests, Screen, Shown, gather, lists, words};
+use crate::{Requests, Screen, Shown, gather, lists, signature, words};
 
 const LIST: f32 = 400.;
 const PANE_KEEPS: f32 = 440.;
@@ -179,19 +179,20 @@ fn under_its_title(
     theme: &Theme,
     cx: &mut Context<Requests>,
 ) -> AnyElement {
-    let others = (shown.answers.iter()).filter(|(person, _)| Some(person.number) != view.reader);
-    let answered = others.map(|(person, answered)| words::answered_by(answered, &person.name));
-    let answered: String = answered.map(|said| format!(" · {said}")).collect();
     let asks = &*shown.asked.asks;
     let whole = asks.is_told_whole_in_a_card();
+    let signed = shown.signed(view.reader).filter(|_| whole);
+    let answered = answered_beside(shown, |reply| {
+        Some(reply.by.number) != view.reader && Some(reply) != signed
+    });
     let (told, verbs) = match asks {
         Asks::One(said) if whole => (
             one_op(said, None, ladder, theme),
-            verbs(view, shown, ladder, theme, cx),
+            answer(view, shown, ladder, theme, cx),
         ),
         _ => (
             summed(asks, ladder, theme),
-            Some(review(asks, ladder, theme, cx)),
+            Some(review(asks, ladder, theme, cx).into_any_element()),
         ),
     };
     div()
@@ -283,7 +284,12 @@ fn card(
         .gap_x(space::MD)
         .gap_y(space::XS)
         .children(badge)
-        .child(by(&shown.asked.asker, &standing(shown), ladder, theme));
+        .child(by(
+            &shown.asked.asker,
+            &standing(shown, view.reader),
+            ladder,
+            theme,
+        ));
     let head = div()
         .flex()
         .items_start()
@@ -322,7 +328,8 @@ fn card(
             stopped(view, shown, ladder, theme).map(|said| said.px(space::BLOCK).pb(space::BLOCK)),
         )
         .children(
-            verbs(view, shown, ladder, theme, cx).map(|row| row.px(space::BLOCK).pb(space::BLOCK)),
+            answer(view, shown, ladder, theme, cx)
+                .map(|answer| div().px(space::BLOCK).pb(space::BLOCK).child(answer)),
         )
         .into_any_element()
 }
@@ -355,13 +362,55 @@ fn copy_link(
     )
 }
 
-fn standing(shown: &Shown) -> String {
-    let answers =
-        (shown.answers.iter()).map(|(person, answered)| words::answered_by(answered, &person.name));
+fn standing(shown: &Shown, reader: Option<u64>) -> String {
+    let signed = shown.signed(reader);
+    let answers = answered_beside(shown, |reply| Some(reply) != signed);
     let waits = shown.open && !shown.actions.is_empty();
     let waits = waits.then(|| words::WAITS_FOR_YOU.to_owned());
-    let said = answers.chain(waits).map(|said| format!(" · {said}"));
-    said.collect()
+    let waits = waits.map(|said| format!(" · {said}")).unwrap_or_default();
+    format!("{answers}{waits}")
+}
+
+fn answered_beside(shown: &Shown, told: impl Fn(&Reply) -> bool) -> String {
+    let answers = shown.answers.iter().filter(|reply| told(reply));
+    let said = answers.map(|reply| words::answered_by(&reply.answered, &reply.by.name));
+    said.map(|said| format!(" · {said}")).collect()
+}
+
+fn answer(
+    view: &Requests,
+    shown: &Shown,
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &mut Context<Requests>,
+) -> Option<AnyElement> {
+    let verbs = verbs(view, shown, ladder, theme, cx);
+    let signed = shown.signed(view.reader);
+    let was = view.signed.row(shown.asked.n, signed.is_some(), cx);
+    let is_new = was == Some(false);
+    let held = match (verbs, signed) {
+        (Some(verbs), _) => verbs.into_any_element(),
+        (None, Some(signed)) => {
+            let told = match is_new {
+                true => design::clock,
+                false => design::day,
+            };
+            let when = (signed.at.map(told)).unwrap_or_else(|| words::block(signed.height));
+            let signed = signature::Signed {
+                name: &signed.by.name,
+                said: words::answered_by(&signed.answered, &signed.by.name),
+                caption: format!("{} · {when}", signed.by.name),
+                is_new,
+            };
+            signature::signature(signed, ladder, theme).into_any_element()
+        }
+        (None, None) => return None,
+    };
+    let place = div()
+        .id("approval-answer")
+        .min_h(signature::height(ladder))
+        .child(held);
+    Some(place.into_any_element())
 }
 
 fn tone(tone: approvals_contract::Tone) -> design::Tone {

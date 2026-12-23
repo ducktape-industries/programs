@@ -21,6 +21,7 @@ use crate::id;
 use crate::markdown;
 use crate::select::{ChangeEvent, Standings};
 use crate::state::{ChangeTab, Sheet, change_key, verdict_label};
+use crate::ui::components::check_mark;
 use crate::words::{self, path_text};
 use ::markdown::phone as document;
 use forge_contract::{
@@ -312,7 +313,7 @@ fn timeline(
         .flex_col()
         .pb(design::space::BLOCK)
         .children(body)
-        .children(checks(forge, ladder, theme))
+        .children(checks(forge, ladder, theme, cx))
         .children(events(forge, change, cx, ladder, theme))
         .child(section_aside(
             "forge-reviews-head",
@@ -1248,7 +1249,7 @@ fn close_for_good(cx: &mut Context<Forge>, ladder: &Ladder, theme: &Theme) -> Di
         ))
 }
 
-fn checks(forge: &Forge, ladder: &Ladder, theme: &Theme) -> Vec<AnyElement> {
+fn checks(forge: &Forge, ladder: &Ladder, theme: &Theme, cx: &App) -> Vec<AnyElement> {
     let groups = forge.check_groups();
     if groups.is_empty() {
         return Vec::new();
@@ -1313,7 +1314,17 @@ fn checks(forge: &Forge, ladder: &Ladder, theme: &Theme) -> Vec<AnyElement> {
                         ladder,
                         theme,
                     );
+                    let mark = check_mark(
+                        forge,
+                        &group.commit,
+                        &row_id,
+                        &status.state,
+                        ladder,
+                        theme,
+                        cx,
+                    );
                     let row = Row::titled(id(row_id), words::reported(&reporter, &status.context))
+                        .lead(mark)
                         .tail(state);
                     let row = match words::check_caption(status) {
                         Some(caption) => row.caption(

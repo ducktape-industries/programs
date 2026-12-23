@@ -25,6 +25,8 @@
 //!   [`breathing`], [`bar`], [`top_bar`]; how it ends: [`Button::result`], [`done_icon`]
 //! - what moves: a row [`reorders`] or [`slides`], or comes in with [`appears_in_turn`] and
 //!   [`Arrivals`]; a mark that turns, [`swapped_icon`], [`struck_icon`], [`tick`]
+//! - what ends: a step of a job, [`step`], with [`Moves`] for what its row showed before; a line
+//!   struck through or written, [`wipes_off`] and [`wipes_in`]; a finished row, [`sinks`]
 //! - a press: [`pressed`], [`hit`] for a control smaller than a finger,
 //!   [`dense`] for a dense list's row
 //! - words: [`sentence`], [`failure`], [`fingerprint`], [`short_hex`]
@@ -39,6 +41,7 @@ mod gallery_tests;
 mod motion;
 #[cfg(test)]
 mod motion_tests;
+mod moves;
 mod pages;
 mod parts;
 mod picker;
@@ -46,11 +49,14 @@ pub mod placeholder;
 mod progress;
 #[cfg(test)]
 mod progress_tests;
+mod ring;
 mod side_pane;
+mod steps;
 mod swaps;
 mod timeline;
 #[cfg(test)]
 mod web_tests;
+mod wipes;
 mod words;
 pub use arrivals::{Arrivals, Stood};
 pub use blocks::{
@@ -63,9 +69,11 @@ pub use chart::{
 pub(crate) use format::set_utc_offset;
 pub use format::{ago, byte_size, clock, date, day, grouped, initial, local, plural};
 pub use motion::{
-    ARRIVE, CHANGE, LEAVE, PULSE, STAGGER_MS, STROKE, TAP, TURN, appears, appears_in_turn, arrives,
-    arrives_from, changes, eases, gives, pulses, reorders, slides, turns,
+    ARRIVE, CHANGE, LEAVE, PULSE, SINK, STAGGER_MS, STROKE, TAP, TURN, appears, appears_in_turn,
+    arrives, arrives_from, changes, eases, gives, pulses, reorders, sinks, sinks_from, slides,
+    stands, turns,
 };
+pub use moves::Moves;
 pub(crate) use pages::FLOATED_CONTROLS;
 pub use pages::{
     Nav, Page, PageHeader, Pages, TitleRow, back_arrow, back_button, page, page_header, title_row,
@@ -79,8 +87,10 @@ pub use progress::{
     spinner, spinner_after, spinner_sized, spinner_toned, top_bar, unconfirmed, waiting,
 };
 pub use side_pane::SidePane;
+pub use steps::{Step, step};
 pub use swaps::{struck_icon, swapped_icon, tick};
 pub use timeline::{UNDER_NAME, reply_box, timeline_body, timeline_event, timeline_head};
+pub use wipes::{STRIKE, wipes_in, wipes_off};
 pub use words::{failure, sentence};
 
 use crate::element::Capitals;

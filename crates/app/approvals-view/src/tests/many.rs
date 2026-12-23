@@ -6,6 +6,7 @@ use view::methods::{
     BulkStep, Bulked, Changes, HostSession, NamedSubmit, OpBulk, Submitted, refusal,
 };
 use view::testing::TestAppContext;
+use view::wire::Node;
 
 use super::{
     Book, CHIEF, ProgramOp, archive, asked, hosting, one, press, ran, rename, shows, sign_in, step,
@@ -217,6 +218,30 @@ fn while_they_are_sent_nothing_else_starts_and_each_shows_where_it_stands() {
     press(&mut cx, "approval-waiting-5");
     press(&mut cx, "approval-verb-0");
     assert_eq!(cx.host().requests::<OpBulk>().len(), 1);
+}
+
+fn is_closing(mark: &Node) -> bool {
+    let motion = mark.interactivity().and_then(|mark| mark.motion.as_ref());
+    motion.is_some_and(|motion| motion.enter.is_some()) || mark.children().iter().any(is_closing)
+}
+
+#[test]
+fn each_ring_closes_into_a_check_as_its_request_lands() {
+    let book = three();
+    let mut cx = wide(&book);
+    cx.host().never::<OpBulk>();
+    press(&mut cx, "approval-alike-3");
+    press(&mut cx, "approval-approve-all");
+    assert!(shows(&cx, "approval-sending-3") && shows(&cx, "approval-next-6"));
+    let sent = book.clone();
+    cx.host().handle::<OpBulk>(move |steps| Ok(sent.run(steps)));
+    cx.host().answer_held::<OpBulk>();
+    cx.run_until_parked();
+    assert!(cx.has_text("3 approved"), "{:?}", cx.texts());
+    for n in [3, 4, 6] {
+        let mark = format!("approval-landed-{n}");
+        assert!(is_closing(cx.node(&mark)), "{n}");
+    }
 }
 
 #[test]

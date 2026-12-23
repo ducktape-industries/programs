@@ -16,6 +16,7 @@ use crate::blocks;
 use crate::inline::{Inline, Names};
 use crate::page_lines::{self, Laid};
 use crate::sync::{Gap, Shown, Sync, Tree, splice_between};
+use crate::todos;
 use crate::unsent::{Key, Saving};
 
 /// One block on screen: its kind, its field, its table's cells and a toggle's blocks.
@@ -55,6 +56,7 @@ pub(crate) struct Doc {
     pub(crate) is_recorded: bool,
     moved: Moved,
     laid: OnceCell<Rc<Laid>>,
+    stood_before: BTreeMap<BlockId, BlockId>,
 }
 
 #[derive(Default)]
@@ -304,6 +306,7 @@ impl Doc {
                 shape: true,
             },
             laid: OnceCell::new(),
+            stood_before: BTreeMap::new(),
         }
     }
 
@@ -1097,13 +1100,42 @@ impl Doc {
         }
     }
 
-    pub(crate) fn check(&mut self, id: u64) {
-        let Some(row) = self.row_mut(id) else {
-            return;
-        };
-        if let Kind::Todo { .. } = row.block.kind {
-            row.block.checked = !row.block.checked;
+    pub(crate) fn check(&mut self, id: u64) -> Option<bool> {
+        let at = self.locate(id)?;
+        let (at, above) = at.split_last()?;
+        let row = self.row_mut(id)?;
+        if !matches!(row.block.kind, Kind::Todo { .. }) {
+            return None;
         }
+        row.block.checked = !row.block.checked;
+        let is_done = row.block.checked;
+        let stood_before = self.stood_before.remove(&id);
+        let rows = self.list_mut(above);
+        let held = todos::held(rows, *at);
+        match is_done {
+            true => {
+                let end = todos::sinks(rows, &held);
+                let next = rows.get(held.end).map(|row| row.id);
+                rows[held.start..end].rotate_left(held.len());
+                self.stood_before.extend(next.map(|next| (id, next)));
+            }
+            false => {
+                let start = todos::rises(rows, &held, stood_before);
+                rows[start..held.end].rotate_right(held.len());
+            }
+        }
+        Some(is_done)
+    }
+
+    pub(crate) fn ticks_in(&self, event: &Event) -> Vec<(BlockId, bool)> {
+        let news = |change: &Change| {
+            let Change::Checked { block, checked, .. } = change else {
+                return None;
+            };
+            let row = self.row(*block)?;
+            (row.block.checked != *checked).then_some((*block, *checked))
+        };
+        event.changes.iter().filter_map(news).collect()
     }
 
     pub(crate) fn size_columns(&mut self, id: u64, widths: Vec<u32>) {
@@ -1376,6 +1408,7 @@ mod tests {
             is_recorded: false,
             moved: Moved::default(),
             laid: std::cell::OnceCell::new(),
+            stood_before: BTreeMap::new(),
         }
     }
 

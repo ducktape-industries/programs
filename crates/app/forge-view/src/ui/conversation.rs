@@ -6,7 +6,7 @@ use crate::Forge;
 use crate::Stage;
 use crate::select::{ChangeEvent, CheckGroup};
 use crate::state::verdict_verb;
-use crate::ui::components::{badge, empty_state, id, quiet, waiting};
+use crate::ui::components::{badge, check_mark, empty_state, id, quiet, waiting};
 use crate::ui::scroller;
 use crate::words;
 use forge_contract::{CheckState, CommitStatus, Reply};
@@ -47,7 +47,7 @@ pub(crate) fn render(
                 )),
         );
     }
-    if let Some(checks) = checks(forge, theme, ladder) {
+    if let Some(checks) = checks(forge, theme, ladder, cx) {
         column = column.child(checks);
     }
     // Until chat answers, the reviews stand on their own; once it has, each
@@ -274,7 +274,7 @@ fn composer(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladd
     .into_any_element()
 }
 
-fn checks(forge: &Forge, theme: &Theme, ladder: &Ladder) -> Option<AnyElement> {
+fn checks(forge: &Forge, theme: &Theme, ladder: &Ladder, cx: &App) -> Option<AnyElement> {
     let groups = forge.check_groups();
     if groups.is_empty() {
         return None;
@@ -294,12 +294,18 @@ fn checks(forge: &Forge, theme: &Theme, ladder: &Ladder) -> Option<AnyElement> {
                 .child(words::CHECKS),
         );
     for group in &groups {
-        block = block.child(check_group(forge, group, theme, ladder));
+        block = block.child(check_group(forge, group, theme, ladder, cx));
     }
     Some(block.into_any_element())
 }
 
-fn check_group(forge: &Forge, group: &CheckGroup, theme: &Theme, ladder: &Ladder) -> AnyElement {
+fn check_group(
+    forge: &Forge,
+    group: &CheckGroup,
+    theme: &Theme,
+    ladder: &Ladder,
+    cx: &App,
+) -> AnyElement {
     let key = "head";
     let head = div()
         .id(id(format!("forge-checks-{key}")))
@@ -324,7 +330,7 @@ fn check_group(forge: &Forge, group: &CheckGroup, theme: &Theme, ladder: &Ladder
         Stage::Ready(Reply::Statuses { page, .. }) => page
             .items
             .iter()
-            .map(|status| check_row(forge, key, status, theme, ladder))
+            .map(|status| check_row(forge, (key, &group.commit), status, theme, ladder, cx))
             .collect(),
         Stage::Ready(_) => Vec::new(),
     };
@@ -333,10 +339,11 @@ fn check_group(forge: &Forge, group: &CheckGroup, theme: &Theme, ladder: &Ladder
 
 fn check_row(
     forge: &Forge,
-    key: &str,
+    (key, commit): (&str, &str),
     status: &CommitStatus,
     theme: &Theme,
     ladder: &Ladder,
+    cx: &App,
 ) -> AnyElement {
     let (foreground, background) = check_colours(&status.state, theme);
     let reporter = forge.principal_name(&status.reporter);
@@ -346,12 +353,14 @@ fn check_row(
         .flex()
         .items_center()
         .gap(design::space::SM)
-        .child(badge(
-            id(format!("{row_id}-state")),
-            status.state.word(),
+        .child(check_mark(
+            forge,
+            commit,
+            &row_id,
+            &status.state,
             ladder,
-            foreground,
-            background,
+            theme,
+            cx,
         ))
         .child(
             div()
@@ -363,6 +372,14 @@ fn check_row(
                 .text_size(design::text::CAPTION)
                 .text_color(theme.muted)
         }))
+        .child(div().flex_1())
+        .child(badge(
+            id(format!("{row_id}-state")),
+            status.state.word(),
+            ladder,
+            foreground,
+            background,
+        ))
         .into_any_element()
 }
 

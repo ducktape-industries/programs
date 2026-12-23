@@ -51,7 +51,26 @@ pub(crate) struct Shown {
     pub(crate) open: bool,
     pub(crate) status: Option<LinkStatus>,
     pub(crate) actions: Vec<LinkAction>,
-    pub(crate) answers: Vec<(Person, Answered)>,
+    pub(crate) answers: Vec<Reply>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Reply {
+    pub(crate) by: Person,
+    pub(crate) answered: Answered,
+    pub(crate) height: u64,
+    pub(crate) at: Option<u64>,
+}
+
+impl Shown {
+    pub(crate) fn signed(&self, reader: Option<u64>) -> Option<&Reply> {
+        if !self.actions.is_empty() {
+            return None;
+        }
+        let approved = || (self.answers.iter()).filter(|reply| words::approves(&reply.answered));
+        let own = approved().find(|reply| Some(reply.by.number) == reader);
+        own.or_else(|| approved().next())
+    }
 }
 
 #[derive(Default)]
@@ -244,7 +263,12 @@ impl Source {
         let (status, actions, asked) = futures::join!(status, actions, asked);
         let mut answers = Vec::new();
         for answer in approval.answers {
-            answers.push((self.person(answer.by).await, answer.answered));
+            answers.push(Reply {
+                by: self.person(answer.by).await,
+                at: self.time(answer.height).await,
+                height: answer.height,
+                answered: answer.answered,
+            });
         }
         Ok(Some(Shown {
             asked,
