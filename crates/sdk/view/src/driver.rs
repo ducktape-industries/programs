@@ -76,6 +76,8 @@ impl<V: View> Driver<V> {
         app.inner
             .root
             .set(Some((entity.id, encode_snapshot_for_notify_check::<V>)));
+        let hears_the_app = V::CAPABILITIES.contains(&crate::methods::Capability::Host);
+        app.inner.host.tells_sessions(hears_the_app);
         app.update(|app| {
             let mut window = app.window();
             let mut cx = Context {

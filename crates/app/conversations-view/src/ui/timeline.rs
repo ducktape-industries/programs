@@ -42,7 +42,7 @@ pub fn list(
         .flex_col();
     let has_rows = !messages.is_empty() || chat.steps_only(pane, &messages);
     if let Some(nothing) = (!has_rows)
-        .then(|| nothing_yet(chat, pane, theme))
+        .then(|| nothing_yet(chat, pane, theme, ladder))
         .flatten()
     {
         return content
@@ -92,10 +92,18 @@ pub fn list(
         .when_some(editing, |el, editing| el.child(editing))
 }
 
-fn nothing_yet(chat: &Conversation, pane: Pane, theme: &Theme) -> Option<AnyElement> {
+fn nothing_yet(
+    chat: &Conversation,
+    pane: Pane,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Option<AnyElement> {
     let room = chat.room.as_ref()?;
     if let Some(filter) = room.filter.as_ref().filter(|_| pane == Pane::Timeline) {
         return Some(filtered_nothing(filter, pane, theme));
+    }
+    if let Some(game) = chat.game(pane) {
+        return Some(away(game).into_any_element());
     }
     let rows = match pane {
         Pane::Timeline => Some(&room.messages),
@@ -113,8 +121,23 @@ fn nothing_yet(chat: &Conversation, pane: Pane, theme: &Theme) -> Option<AnyElem
     }
     match pane {
         Pane::Thread(_) => Some(no_replies(theme).into_any_element()),
-        Pane::Timeline => Some(intro_row(chat.intro.as_deref()?, theme).into_any_element()),
+        Pane::Timeline => match chat.intro.as_deref() {
+            Some(intro) => Some(intro_row(intro, theme).into_any_element()),
+            None => super::unspoken::scene(chat, pane, theme, ladder),
+        },
     }
+}
+
+/// The game in the middle of the pane, over why the room is not there.
+pub(super) fn away(game: Entity<hurdle_view::Hurdles>) -> Stateful<Div> {
+    div()
+        .id("chat-away")
+        .flex_1()
+        .min_h(px(0.))
+        .flex()
+        .flex_col()
+        .justify_center()
+        .child(game)
 }
 
 fn older(chat: &Conversation, theme: &Theme) -> Option<AnyElement> {

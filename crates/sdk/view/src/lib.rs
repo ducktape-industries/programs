@@ -135,6 +135,7 @@ mod paged;
 pub use paged::Paged;
 mod asks;
 pub use asks::Reading;
+mod feed;
 mod standing;
 pub use standing::Standing;
 mod cards;

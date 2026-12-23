@@ -2,7 +2,7 @@
 //! place until it lands, and the pattern of their name where it is no picture.
 use super::*;
 use crate::faces::{Card, Portraits};
-use crate::methods::BlobGet;
+use crate::methods::{BlobGet, ChainHeads, Head, HostSession, Session, refusal};
 use program::abi::BlobId;
 
 const PNG: &[u8] = b"\x89PNG\r\n\x1a\nface";
@@ -14,7 +14,11 @@ struct Faces {
 }
 impl View for Faces {
     const NAME: &'static str = "Faces";
-    const CAPABILITIES: &'static [wire::methods::Capability] = &[wire::methods::Capability::Blob];
+    const CAPABILITIES: &'static [wire::methods::Capability] = &[
+        wire::methods::Capability::Blob,
+        wire::methods::Capability::Chain,
+        wire::methods::Capability::Host,
+    ];
     fn new(_: &mut Window, cx: &mut Context<Self>) -> Self {
         Self {
             portraits: Some(cx.new(|_| Portraits::default())),
@@ -98,4 +102,62 @@ fn nothing_stands_in_for_a_picture_while_it_is_read() {
     assert_eq!(drawn(&cx, is_picture), 0);
     assert_eq!(drawn(&cx, is_pattern), 0);
     assert!(cx.texts().is_empty());
+}
+
+fn head(height: u64) -> Head {
+    Head {
+        height,
+        ..Head::default()
+    }
+}
+
+fn asked(cx: &TestAppContext) -> usize {
+    cx.host().requests::<BlobGet>().len()
+}
+
+#[test]
+fn a_picture_no_node_answered_for_is_read_again_once_a_later_block() {
+    let mut cx = TestAppContext::new();
+    cx.host()
+        .refuse::<BlobGet>(refusal::RPC_CLIENT, "connection refused");
+    let heads = cx.host().stream::<ChainHeads>();
+    heads.hold(head(7));
+    cx.open::<Faces>();
+    cx.run_until_parked();
+    assert_eq!(asked(&cx), 3, "the block that stood brings nothing new");
+    assert_eq!(drawn(&cx, is_picture), 0);
+    assert_eq!(drawn(&cx, is_pattern), 0, "nobody said it is no picture");
+    heads.send(head(8));
+    cx.run_until_parked();
+    assert_eq!(asked(&cx), 6, "each once more, and refused again");
+    cx.host().handle::<BlobGet>(|_| Ok(Some(PNG.to_vec())));
+    heads.send(head(9));
+    cx.run_until_parked();
+    assert_eq!(asked(&cx), 9);
+    assert_eq!(drawn(&cx, is_picture), 4);
+    assert!(!heads.subscribed(), "nothing is waited for any more");
+}
+
+#[test]
+fn a_picture_no_node_was_connected_for_is_read_once_one_is() {
+    let mut cx = TestAppContext::new();
+    cx.host()
+        .refuse::<BlobGet>(refusal::NOT_CONNECTED, "no node");
+    cx.open::<Faces>();
+    cx.run_until_parked();
+    let heads = cx.host().stream::<ChainHeads>();
+    heads.end_refused(refusal::NOT_CONNECTED, "no node");
+    cx.run_until_parked();
+    let sessions = cx.host().stream::<HostSession>();
+    sessions.send(Session::default());
+    cx.run_until_parked();
+    assert_eq!(asked(&cx), 3, "no node is connected yet");
+    cx.host().handle::<BlobGet>(|_| Ok(Some(PNG.to_vec())));
+    sessions.send(Session {
+        connected: true,
+        ..Session::default()
+    });
+    cx.run_until_parked();
+    assert_eq!(asked(&cx), 6);
+    assert_eq!(drawn(&cx, is_picture), 4);
 }

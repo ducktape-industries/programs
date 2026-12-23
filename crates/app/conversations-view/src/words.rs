@@ -143,6 +143,9 @@ pub(crate) const LOADING_THREAD: &str = "Loading the thread…";
 pub(crate) const LOADING_OLDER: &str = "Loading older messages";
 pub(crate) const SHOW_OLDER: &str = "Show older messages";
 pub(crate) const NO_REPLIES: &str = "No replies yet";
+pub(crate) const NO_MESSAGES: &str = "No messages yet";
+pub(crate) const SAY_THE_FIRST_THING: &str = "Say the first thing.";
+pub(crate) const NOTHING_SAID: &str = "Nobody has said anything here.";
 
 pub(crate) fn no_tagged(tag: &str) -> String {
     format!("No #{tag} posts yet")

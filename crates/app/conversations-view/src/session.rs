@@ -58,6 +58,7 @@ impl Conversation {
             self.statuses = Default::default();
             self.titles = Default::default();
             self.fences = Default::default();
+            self.away = None;
         }
         if reader_replaced {
             self.reads.reset();
@@ -118,19 +119,29 @@ impl Conversation {
     }
 
     fn retry_refused(&mut self, cx: &mut Context<Self>) {
-        let refused = |pane: &Pane| match (&self.room, pane.root()) {
-            (Some(room), None) => room.messages.failed().is_some(),
-            (Some(room), Some(root)) => {
-                (room.threads.get(&root)).is_some_and(|thread| thread.replies.failed().is_some())
+        self.retry_reads(|_| true, cx);
+        self.retry_files();
+        self.check_deliveries(cx);
+    }
+
+    /// A node told a block, so what no node was there to answer is asked again.
+    pub(crate) fn retry_unreached(&mut self, cx: &mut Context<Self>) {
+        self.retry_reads(view::host::unreached, cx);
+    }
+
+    fn retry_reads(&mut self, again: impl Fn(&Error) -> bool, cx: &mut Context<Self>) {
+        let refusal = |pane: &Pane| {
+            let room = self.room.as_ref()?;
+            match pane.root() {
+                None => room.messages.failed(),
+                Some(root) => room.threads.get(&root)?.replies.failed(),
             }
-            (None, _) => false,
         };
+        let refused = |pane: &Pane| refusal(pane).is_some_and(&again);
         let refused: Vec<Pane> = self.panes().into_iter().filter(refused).collect();
         for pane in refused {
             self.retry_read(pane, cx);
         }
-        self.retry_files();
-        self.check_deliveries(cx);
     }
 
     pub(crate) fn load_names(&mut self, cx: &mut Context<Self>) {

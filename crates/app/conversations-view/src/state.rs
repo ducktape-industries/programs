@@ -65,6 +65,8 @@ pub struct Conversation {
     pub(crate) faces: Faces,
     pub(crate) room: Option<Room>,
     #[serde(skip)]
+    pub(crate) away: Option<crate::away::Away>,
+    #[serde(skip)]
     pub(crate) left: BTreeMap<String, LeftRoom>,
     #[serde(skip)]
     pub(crate) head: Option<u64>,

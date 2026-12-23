@@ -204,6 +204,10 @@ fn keep<V: 'static, Q: Question>(
         loop {
             asks.begin();
             let read = read::<Q>(&host, &program, &paths, limit).await;
+            let answered = matches!(read, Read::Answered(_) | Read::Unasked);
+            if !answered && asks.waits_for_a_node() {
+                continue;
+            }
             asks.landed();
             let unstood = matches!(read, Read::Unstood);
             let landed = this.update(cx, |view, cx| {

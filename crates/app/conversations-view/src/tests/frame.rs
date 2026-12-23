@@ -38,7 +38,7 @@ pub(super) fn framed(cx: &mut TestAppContext, entry: Option<u64>, hears: bool) {
     cx.run_until_parked();
 }
 
-fn framed_whole(cx: &mut TestAppContext) {
+pub(super) fn framed_whole(cx: &mut TestAppContext) {
     let given = borsh::to_vec(&Given {
         whole: true,
         ..Given::default()

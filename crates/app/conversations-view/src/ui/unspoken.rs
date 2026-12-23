@@ -1,0 +1,47 @@
+//! A room nobody has spoken in: the scene its pane shows until someone, or an agent at work, does.
+use view::design::Ladder;
+use view::prelude::*;
+
+use crate::{Conversation, Pane, words};
+
+impl Conversation {
+    fn unspoken(&self, pane: Pane) -> bool {
+        let Some(room) = self.room.as_ref().filter(|_| pane == Pane::Timeline) else {
+            return false;
+        };
+        let messages = self.messages(pane);
+        self.has_a_pane()
+            && room.filter.is_none()
+            && room.messages.ready().is_some()
+            && !room.has_older
+            && messages.is_empty()
+            && !self.steps_only(pane, &messages)
+            && self.intro.is_none()
+            && self.answering(pane).is_empty()
+            && !crate::working::ends(self, pane)
+    }
+}
+
+pub(super) fn scene(
+    chat: &Conversation,
+    pane: Pane,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Option<AnyElement> {
+    if !chat.unspoken(pane) {
+        return None;
+    }
+    let detail = match chat.may_write() {
+        true => words::SAY_THE_FIRST_THING,
+        false => words::NOTHING_SAID,
+    };
+    let scene = design::empty_scene(
+        "chat-unspoken",
+        scene_view::by_a_fire(),
+        words::NO_MESSAGES,
+        detail,
+        ladder,
+        theme,
+    );
+    Some(scene.into_any_element())
+}

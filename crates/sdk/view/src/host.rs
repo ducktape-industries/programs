@@ -30,22 +30,38 @@ pub fn malformed(error: String) -> Error {
     Error::new(::error::code::UNEXPECTED_REPLY, error)
 }
 
-/// Whether a failure is of the way to the network and not its answer: the same question asked later
-/// may be answered.
-pub fn unanswered(failed: &Error) -> bool {
+/// Whether the request got to no node: none is connected, or none was reached. The network is away.
+pub fn unreached(failed: &Error) -> bool {
     use methods::refusal;
-    [
-        refusal::NOT_CONNECTED,
-        refusal::STALE_CONNECTION,
-        refusal::SESSION_LOCKED,
-        refusal::RPC_CLIENT,
-        refusal::NODE_FAILED,
-        refusal::HOST_FAULT,
-        refusal::REQUEST_CLOSED,
-        ::error::code::STALE,
-        ::error::code::NOT_YET,
-    ]
-    .contains(&failed.code.as_str())
+    matches!(
+        failed.code.as_str(),
+        refusal::NOT_CONNECTED | refusal::RPC_CLIENT
+    )
+}
+
+/// Whether a failure is of the way to the network and holds no node's word: [`unreached`], or cut short
+/// on this device, on the way or at the node. What was last heard of the question still stands.
+pub fn unheard(failed: &Error) -> bool {
+    use methods::refusal;
+    let cut_short = matches!(
+        failed.code.as_str(),
+        refusal::STALE_CONNECTION
+            | refusal::SESSION_LOCKED
+            | refusal::NODE_FAILED
+            | refusal::HOST_FAULT
+            | refusal::REQUEST_CLOSED
+    );
+    cut_short || unreached(failed)
+}
+
+/// Whether the same question asked later may be answered: [`unheard`], or the node said not yet, or that
+/// the cursor it was asked from is behind.
+pub fn unanswered(failed: &Error) -> bool {
+    let later = matches!(
+        failed.code.as_str(),
+        ::error::code::STALE | ::error::code::NOT_YET
+    );
+    later || unheard(failed)
 }
 
 pub(crate) fn unexpected_reply_variant() -> Error {
@@ -129,6 +145,7 @@ struct Registry {
     unknown: std::collections::BTreeSet<String>,
     misread: std::collections::BTreeSet<String>,
     stands_no_question: bool,
+    tells_sessions: bool,
 }
 
 impl Registry {
@@ -560,6 +577,18 @@ impl Host {
 
     pub(crate) fn stood_no_question(&self) {
         self.0.borrow_mut().stands_no_question = true;
+    }
+
+    pub(crate) fn tells_sessions(&self, tells: bool) {
+        self.0.borrow_mut().tells_sessions = tells;
+    }
+
+    pub(crate) fn sessions(
+        &self,
+    ) -> Option<impl Stream<Item = Result<methods::Session, Error>> + 'static + use<>> {
+        let tells = self.0.borrow().tells_sessions;
+        let host = self.standing_nothing();
+        tells.then(|| host.subscribe::<methods::HostSession>(()))
     }
 
     pub fn drain_outbox(&self) -> Vec<Request> {

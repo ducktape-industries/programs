@@ -1,9 +1,20 @@
 //! State transfer into a fresh root entity without replaying construction.
-//! The bytes are the view's own serde as the wire's named MessagePack.
+//! The bytes are the view's own serde as the wire's named MessagePack, with what its questions
+//! were last answered as one more entry, passed over by code that knows none of it.
+use crate::asks::Answers;
 use crate::{App, Driver, View, wire};
+use serde::{Deserialize, Serialize};
+
+#[derive(Serialize, Deserialize)]
+pub(crate) struct Remembered {
+    #[serde(rename = "$answers", with = "crate::borsh_bytes")]
+    pub(crate) answers: Answers,
+}
+
 impl<V: View> Driver<V> {
     pub fn snapshot(&self) -> Result<Vec<u8>, String> {
-        self.entity.read(|view| wire::try_encode(view))
+        let view = self.entity.read(|view| wire::try_encode(view))?;
+        with_answers(view, self.app.inner.memory.answers())
     }
     pub(crate) fn from_snapshot_dressed(
         app: App,
@@ -11,6 +22,37 @@ impl<V: View> Driver<V> {
         dress: fn(&mut V),
     ) -> Result<Self, String> {
         let view = wire::decode(bytes)?;
+        if let Ok(Remembered { answers }) = wire::decode(bytes) {
+            app.inner.memory.start_from(answers);
+        }
         Ok(Self::dressed_in(app, Some(view), dress))
+    }
+}
+
+pub(crate) fn with_answers(view: Vec<u8>, answers: Answers) -> Result<Vec<u8>, String> {
+    if answers.is_empty() {
+        return Ok(view);
+    }
+    let remembered = wire::try_encode(&Remembered { answers })?;
+    let (Some((fields, view_from)), Some((entries, from))) = (entries(&view), entries(&remembered))
+    else {
+        return Ok(view);
+    };
+    let mut bytes = Vec::with_capacity(MAP_32 + view.len() + remembered.len());
+    bytes.push(0xdf);
+    bytes.extend((fields + entries).to_be_bytes());
+    bytes.extend(&view[view_from..]);
+    bytes.extend(&remembered[from..]);
+    Ok(bytes)
+}
+
+const MAP_32: usize = 5;
+
+fn entries(bytes: &[u8]) -> Option<(u32, usize)> {
+    match *bytes {
+        [marker @ 0x80..=0x8f, ..] => Some((u32::from(marker & 0x0f), 1)),
+        [0xde, high, low, ..] => Some((u32::from(u16::from_be_bytes([high, low])), 3)),
+        [0xdf, a, b, c, d, ..] => Some((u32::from_be_bytes([a, b, c, d]), MAP_32)),
+        _ => None,
     }
 }

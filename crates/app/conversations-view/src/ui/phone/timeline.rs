@@ -38,6 +38,11 @@ pub(super) fn list(
     if let Some(state) = filtered_state(chat, pane, cx, theme, ladder) {
         return frame.child(state).into_any_element();
     }
+    if let Some(game) = chat.game(pane) {
+        return frame
+            .child(crate::ui::timeline::away(game))
+            .into_any_element();
+    }
     let read = match pane {
         Pane::Timeline => Some(&room.messages),
         Pane::Thread(root) => room.threads.get(&root).map(|thread| &thread.replies),
@@ -60,6 +65,9 @@ pub(super) fn list(
             retry,
         );
         return frame.child(refused).into_any_element();
+    }
+    if let Some(scene) = crate::ui::unspoken::scene(chat, pane, theme, ladder) {
+        return frame.child(scene).into_any_element();
     }
     let timeline = pane == Pane::Timeline;
     frame

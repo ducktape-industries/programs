@@ -5,6 +5,7 @@ mod accessories;
 mod account_reads;
 mod actions;
 mod attach;
+mod away;
 mod bursts;
 mod cards;
 mod compose;
@@ -90,6 +91,8 @@ impl View for Conversation {
         Capability::Text,
         Capability::Microphone,
         Capability::Recording,
+        // a round of the game a room shows while its network is away
+        Capability::Clock,
     ];
     // at 480 an agent message's head line is cut at the room's edge
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(560.);
@@ -142,6 +145,7 @@ impl Render for Conversation {
         self.settle_kept_drafts(cx);
         self.settle_keyboard(window);
         self.settle_gates(cx);
+        self.settle_away(cx);
         self.settle_quotes(cx);
         self.settle_previews(cx);
         self.settle_place_names(cx);

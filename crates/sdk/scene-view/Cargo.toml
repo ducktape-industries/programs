@@ -1,0 +1,9 @@
+[package]
+name = "scene-view"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+view = { path = "../view" }

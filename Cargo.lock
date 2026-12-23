@@ -2334,6 +2334,7 @@ dependencies = [
  "gif",
  "harness",
  "harness-contract",
+ "hurdle-view",
  "identity",
  "identity-contract",
  "image",
@@ -2347,6 +2348,7 @@ dependencies = [
  "programs",
  "programs-contract",
  "rig",
+ "scene-view",
  "serde",
  "serde_json",
  "store",
@@ -3637,6 +3639,7 @@ dependencies = [
  "policy-view",
  "programs-contract",
  "rig",
+ "scene-view",
  "schema-view",
  "seal",
  "serde",
@@ -5243,6 +5246,15 @@ dependencies = [
  "store",
  "view",
  "view-gpui",
+]
+
+[[package]]
+name = "hurdle-view"
+version = "0.1.0"
+dependencies = [
+ "scene-view",
+ "serde",
+ "view",
 ]
 
 [[package]]
@@ -8780,6 +8792,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "scene-view"
+version = "0.1.0"
+dependencies = [
+ "view",
+]
+
+[[package]]
 name = "schedule-view"
 version = "0.1.0"
 dependencies = [
@@ -10066,6 +10085,7 @@ dependencies = [
  "identity",
  "identity-contract",
  "programs-contract",
+ "scene-view",
  "serde",
  "task",
  "task-contract",

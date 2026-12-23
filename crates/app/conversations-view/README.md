@@ -35,6 +35,23 @@ retry.
 Embedded and sealed posts take the embedder’s outcome and fail in place the same way. Edits keep
 their own draft, and a refused edit offers Restore in its composer.
 
+## A room that cannot be read
+
+Where nothing of the room is held and its read was refused because no node was reached
+(`host::unreached`), its pane shows a small game over why (`hurdle-view`, `away.rs`): the room keeps
+its header, and the game stands still until it is pressed. The next block a node tells asks what was
+refused so again, and the rows take the game's place as they land, a round under way included. A room
+that holds messages keeps showing them, a refusal a node gave is said in its own words, and a comment
+list framed in a page says the refusal in a line.
+
+## A room nobody has spoken in
+
+A room read to its start that holds no message shows a scene in its pane (`scene-view`,
+`ui/unspoken.rs`) over "No messages yet" and "Say the first thing.", or, to a reader who may not write
+there, that nobody has said anything. It leaves for the list as soon as there is a row to draw: a
+message, a post on its way, an embedder's row or an agent at work. Where a place's program gave an
+intro the intro stands instead, and a conversation framed in another's page draws no scene.
+
 ## Framed or in a pane of its own
 
 A view that owns a place (pages-view for a block, chat-view for a room) draws its conversation by

@@ -406,9 +406,9 @@ fn listing(view: &mut Tasks, ladder: &Ladder, theme: &Theme, cx: &mut Context<Ta
                 retry,
             ))
         }
-        (None, Some(0)) => page.child(design::empty_state(
+        (None, Some(0)) => page.child(design::empty_scene(
             "tasks-empty",
-            "list-checks",
+            scene_view::in_a_hammock(),
             "No tasks",
             "A task shows here once someone opens one.",
             ladder,

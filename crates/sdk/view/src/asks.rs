@@ -1,18 +1,18 @@
-//! What a read asked, kept standing: each question a read asks its host goes to the node once
-//! (`program.watch`), and the read runs again when an answer it was made of moves. A question the
-//! node stands nothing for, or refused, is asked again after each block its program wrote.
-use std::cell::RefCell;
+//! What a read asked, kept standing (`program.watch`): the read runs again when an answer moves, or
+//! after each block its program wrote where none stands. Answers go with the view's state (`Memory`):
+//! until a node answers the instance started from it, a question is answered as last heard.
+use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::future::{Future, poll_fn};
 use std::rc::{Rc, Weak};
 use std::task::{Poll, Waker};
 
 use futures::StreamExt;
-use futures::stream::LocalBoxStream;
 
 use crate::context::AppState;
-use crate::host::{Error, Host, malformed};
-use crate::methods::{self, Call, Change, NamedChanges, Pushed};
+use crate::feed::Feed;
+use crate::host::{Error, Host, malformed, unheard};
+use crate::methods::{self, Call, NamedChanges, Pushed};
 use crate::{App, Task};
 
 type Answer = Result<Vec<u8>, Error>;
@@ -41,6 +41,8 @@ type Asked = Vec<u8>;
 
 enum Latest {
     Waiting(Vec<Waker>),
+    /// As the view last heard it: no node has answered this instance yet.
+    Remembered(Vec<u8>),
     Answered(Answer),
     /// Nothing stands for it: the next read asks the program itself.
     Unread,
@@ -49,17 +51,90 @@ enum Latest {
 struct Question {
     run: u64,
     latest: Latest,
+    silent: bool,
     _heard: Task<()>,
 }
 
+impl Question {
+    fn waits_for_no_one(&self) -> bool {
+        self.silent && matches!(self.latest, Latest::Waiting(_) | Latest::Remembered(_))
+    }
+}
+
+/// What a view's questions were last answered, by the call each carries.
+pub(crate) type Answers = BTreeMap<Vec<u8>, Vec<u8>>;
+
+/// What the view last heard: the answers its state came with, until a node answers, and every
+/// reader that stands questions now.
+#[derive(Default)]
+pub(crate) struct Memory {
+    came_with: RefCell<Answers>,
+    standing: RefCell<BTreeMap<u64, Weak<RefCell<Held>>>>,
+    named: Cell<u64>,
+}
+
+impl Memory {
+    pub(crate) fn start_from(&self, answers: Answers) {
+        *self.came_with.borrow_mut() = answers;
+    }
+
+    pub(crate) fn answers(&self) -> Answers {
+        let mut answers = self.came_with.borrow().clone();
+        for held in self.standing.borrow().values() {
+            let Some(held) = held.upgrade() else {
+                continue;
+            };
+            let held = held.borrow();
+            let answered =
+                held.asked
+                    .iter()
+                    .filter_map(|(call, question)| match &question.latest {
+                        Latest::Answered(Ok(answer)) | Latest::Remembered(answer) => {
+                            Some((call.clone(), answer.clone()))
+                        }
+                        _ => None,
+                    });
+            answers.extend(answered);
+        }
+        answers
+    }
+
+    fn latest(&self, asked: &Asked) -> Latest {
+        match self.came_with.borrow().get(asked) {
+            Some(answer) => Latest::Remembered(answer.clone()),
+            None => Latest::Waiting(Vec::new()),
+        }
+    }
+
+    fn holds(&self, held: &Rc<RefCell<Held>>) {
+        let name = held.borrow().name;
+        let held = Rc::downgrade(held);
+        self.standing.borrow_mut().insert(name, held);
+    }
+
+    fn answered_by_a_node(&self) {
+        self.came_with.take();
+    }
+}
+
 struct Held {
+    name: u64,
     app: Weak<AppState>,
     host: Host,
     run: u64,
     moves: u64,
     seen: u64,
     asked: BTreeMap<Asked, Question>,
+    from_memory: bool,
     waiting: Option<Waker>,
+}
+
+impl Drop for Held {
+    fn drop(&mut self) {
+        if let Some(app) = self.app.upgrade() {
+            app.memory.standing.borrow_mut().remove(&self.name);
+        }
+    }
 }
 
 #[derive(Clone)]
@@ -67,15 +142,22 @@ pub(crate) struct Asks(Rc<RefCell<Held>>);
 
 impl Asks {
     pub(crate) fn new(app: &App) -> Asks {
-        Asks(Rc::new(RefCell::new(Held {
+        let memory = &app.inner.memory;
+        let name = memory.named.get();
+        memory.named.set(name + 1);
+        let held = Rc::new(RefCell::new(Held {
+            name,
             app: Rc::downgrade(&app.inner),
             host: app.host(),
             run: 0,
             moves: 0,
             seen: 0,
             asked: BTreeMap::new(),
+            from_memory: false,
             waiting: None,
-        })))
+        }));
+        memory.holds(&held);
+        Asks(held)
     }
 
     pub(crate) fn reading(&self) -> Reading {
@@ -89,6 +171,7 @@ impl Asks {
     pub(crate) fn begin(&self) {
         let mut held = self.0.borrow_mut();
         held.run += 1;
+        held.from_memory = false;
         let asked_for = held.seen == held.moves;
         held.seen = held.moves;
         drop(held);
@@ -116,6 +199,19 @@ impl Asks {
         drop(held);
         let let_go: BTreeMap<Asked, Question> = let_go;
         drop(let_go);
+    }
+
+    pub(crate) fn waits_for_a_node(&self) -> bool {
+        let mut held = self.0.borrow_mut();
+        let from_memory = std::mem::take(&mut held.from_memory);
+        if from_memory {
+            for question in held.asked.values_mut() {
+                if let Latest::Remembered(_) = question.latest {
+                    question.latest = Latest::Waiting(Vec::new());
+                }
+            }
+        }
+        from_memory
     }
 
     pub(crate) fn let_go(&self) {
@@ -172,7 +268,7 @@ impl Asks {
 
     pub(crate) fn forget(&self) {
         for question in self.0.borrow_mut().asked.values_mut() {
-            if let Latest::Answered(_) = question.latest {
+            if let Latest::Answered(_) | Latest::Remembered(_) = question.latest {
                 question.latest = Latest::Unread;
             }
         }
@@ -183,15 +279,22 @@ impl Asks {
         let run = held.run;
         if let Some(question) = held.asked.get_mut(asked) {
             question.run = run;
-            return;
+            if !question.waits_for_no_one() {
+                return;
+            }
         }
         let Some(app) = held.app.upgrade() else {
             return;
         };
+        let latest = match held.asked.remove(asked) {
+            Some(question) => question.latest,
+            None => app.memory.latest(asked),
+        };
         let hearing = heard(Rc::downgrade(&self.0), host.clone(), asked.clone());
         let question = Question {
             run,
-            latest: Latest::Waiting(Vec::new()),
+            latest,
+            silent: false,
             _heard: App::from_state(app).spawn(async move |_| hearing.await),
         };
         held.asked.insert(asked.clone(), question);
@@ -199,11 +302,16 @@ impl Asks {
 
     fn poll_latest(&self, asked: &Asked, waker: &Waker) -> Poll<Option<Answer>> {
         let mut held = self.0.borrow_mut();
+        let held = &mut *held;
         let Some(question) = held.asked.get_mut(asked) else {
             return Poll::Ready(None);
         };
         match &mut question.latest {
             Latest::Answered(answer) => Poll::Ready(Some(answer.clone())),
+            Latest::Remembered(answer) => {
+                held.from_memory = true;
+                Poll::Ready(Some(Ok(answer.clone())))
+            }
             Latest::Unread => Poll::Ready(None),
             Latest::Waiting(wakers) => {
                 wakers.push(waker.clone());
@@ -214,6 +322,9 @@ impl Asks {
 
     fn read(&self, asked: &Asked, answer: &Answer, moves: u64) {
         let mut held = self.0.borrow_mut();
+        if let (Ok(_), Some(app)) = (answer, held.app.upgrade()) {
+            app.memory.answered_by_a_node();
+        }
         let moved_meanwhile = held.moves != moves;
         if moved_meanwhile {
             return;
@@ -229,14 +340,26 @@ fn hear(asks: &Weak<RefCell<Held>>, asked: &Asked, latest: Latest) {
         return;
     };
     let mut held = asks.borrow_mut();
+    if let (Latest::Answered(Ok(_)), Some(app)) = (&latest, held.app.upgrade()) {
+        app.memory.answered_by_a_node();
+    }
     let Some(question) = held.asked.get_mut(asked) else {
         return;
     };
-    let same = matches!(
-        (&question.latest, &latest),
-        (Latest::Answered(before), Latest::Answered(now)) if before == now
-    );
+    let no_node_said_it = match (&question.latest, &latest) {
+        (Latest::Remembered(_), Latest::Answered(Err(refusal))) => unheard(refusal),
+        _ => false,
+    };
+    if no_node_said_it {
+        return;
+    }
+    let same = match (&question.latest, &latest) {
+        (Latest::Answered(before), Latest::Answered(now)) => before == now,
+        (Latest::Remembered(before), Latest::Answered(Ok(now))) => before == now,
+        _ => false,
+    };
     if same {
+        question.latest = latest;
         return;
     }
     match std::mem::replace(&mut question.latest, latest) {
@@ -246,7 +369,7 @@ fn hear(asks: &Weak<RefCell<Held>>, asked: &Asked, latest: Latest) {
                 waker.wake();
             }
         }
-        Latest::Answered(_) | Latest::Unread => {
+        Latest::Answered(_) | Latest::Remembered(_) | Latest::Unread => {
             held.moves += 1;
             if let (Some(reader), Some(app)) = (held.waiting.take(), held.app.upgrade()) {
                 app.readers_of_moved_answers.borrow_mut().push(reader);
@@ -257,21 +380,15 @@ fn hear(asks: &Weak<RefCell<Held>>, asked: &Asked, latest: Latest) {
 
 /// A program's blocks while a question to it waits for one. The first is reached at once: the program may have written before its blocks were followed.
 #[derive(Default)]
-pub(crate) struct Blocks(Option<LocalBoxStream<'static, Result<Option<Change>, Error>>>);
+pub(crate) struct Blocks(Option<Feed<NamedChanges>>);
 
 impl Blocks {
     pub(crate) async fn reached(&mut self, host: &Host, program: &str) -> bool {
         let Some(blocks) = &mut self.0 else {
-            let blocks = host.subscribe::<NamedChanges>(program.to_owned());
-            self.0 = Some(blocks.boxed_local());
+            self.0 = Some(Feed::open(program.to_owned(), host));
             return true;
         };
-        while let Some(change) = blocks.next().await {
-            if change.is_ok() {
-                return true;
-            }
-        }
-        false
+        blocks.next(host).await.is_some()
     }
 }
 
@@ -285,24 +402,35 @@ enum Over {
 }
 
 async fn heard(asks: Weak<RefCell<Held>>, host: Host, asked: Asked) {
-    let Ok(call) = crate::wire::decode_asked::<Call>(&asked) else {
-        return hear(&asks, &asked, Latest::Unread);
+    listen(&asks, &host, &asked).await;
+    let Some(asks) = asks.upgrade() else {
+        return;
+    };
+    let mut held = asks.borrow_mut();
+    if let Some(question) = held.asked.get_mut(&asked) {
+        question.silent = true;
+    }
+}
+
+async fn listen(asks: &Weak<RefCell<Held>>, host: &Host, asked: &Asked) {
+    let Ok(call) = crate::wire::decode_asked::<Call>(asked) else {
+        return hear(asks, asked, Latest::Unread);
     };
     let mut blocks = Blocks::default();
     while !host.stands_no_question() {
-        match stood(&asks, &host, &asked, &mut blocks).await {
+        match stood(asks, host, asked, &mut blocks).await {
             Over::Refused => {}
             Over::Stale => return,
             Over::Unsupported => break,
         }
-        let reached = blocks.reached(&host, &call.target).await;
+        let reached = blocks.reached(host, &call.target).await;
         if !reached {
             return;
         }
     }
     let mut blocks = Blocks::default();
-    while blocks.reached(&host, &call.target).await {
-        hear(&asks, &asked, Latest::Unread);
+    while blocks.reached(host, &call.target).await {
+        hear(asks, asked, Latest::Unread);
     }
 }
 

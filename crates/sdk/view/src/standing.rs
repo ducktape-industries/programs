@@ -73,6 +73,9 @@ impl<V: 'static> Context<'_, V> {
                     return;
                 };
                 let read = read.await;
+                if read.is_err() && asks.waits_for_a_node() {
+                    continue;
+                }
                 asks.landed();
                 let moved = told.as_ref() != Some(&read);
                 if moved {

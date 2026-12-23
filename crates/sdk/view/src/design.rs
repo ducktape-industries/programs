@@ -10,7 +10,7 @@
 //! picks by the session's pointer ([`ladder`]), the page stack ([`Pages`])
 //! and the page frame ([`page`]) a Compact layout is made of, and the sheet
 //! ([`sheet`]). The words every view says of a refusal and of a write that
-//! did not land ([`sentence`], [`failure`]) sit here too.
+//! did not land ([`sentence`], [`failure`]), and of a network that is away ([`away`]), sit here too.
 //!
 //! The kit a phone page reaches for, each piece as the Expo app's kit
 //! draws it under a finger and as the desktop always has under a pointer
@@ -31,7 +31,7 @@
 //!   struck through or written, [`wipes_off`] and [`wipes_in`]; a finished row, [`sinks`]
 //! - a press: [`pressed`], [`hit`] for a control smaller than a finger,
 //!   [`dense`] for a dense list's row
-//! - words: [`sentence`], [`failure`], [`fingerprint`], [`short_hex`]
+//! - words: [`sentence`], [`failure`], [`away`], [`fingerprint`], [`short_hex`]
 pub use ::design::*;
 
 mod arrivals;
@@ -109,7 +109,7 @@ pub use steps::{Step, step};
 pub use swaps::{struck_icon, swapped_icon, tick};
 pub use timeline::{UNDER_NAME, reply_box, timeline_body, timeline_event, timeline_head};
 pub use wipes::{STRIKE, wipes_in, wipes_off};
-pub use words::{failure, sentence};
+pub use words::{away, failure, sentence};
 
 use crate::element::Capitals;
 use crate::prelude::*;
@@ -1269,58 +1269,76 @@ pub fn empty_state(
     ladder: &Ladder,
     theme: &Theme,
 ) -> Stateful<Div> {
-    let (title, detail) = (title.into(), detail.into());
+    let picture = ladder.touch.then(|| {
+        let side = rem(::design::height::touch::ICON_EMPTY);
+        icon(glyph, side).text_color(theme.faint).into_any_element()
+    });
+    nothing_under(
+        id.into(),
+        picture,
+        [title.into(), detail.into()],
+        ladder,
+        theme,
+    )
+}
+
+/// `empty_state` with a small scene (`scene-view`'s) over its words, under a finger and a pointer
+/// alike, for a screen a person meets empty.
+pub fn empty_scene(
+    id: impl Into<ElementId>,
+    scene: Div,
+    title: impl Into<SharedString>,
+    detail: impl Into<SharedString>,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Stateful<Div> {
+    let words = [title.into(), detail.into()];
+    let under = |scene: Div| {
+        let scene = Some(scene.into_any_element());
+        nothing_under(id.into(), scene, words, ladder, theme)
+    };
     match ladder.touch {
-        true => div()
-            .id(id)
-            .flex()
-            .flex_col()
-            .items_center()
-            .justify_center()
+        true => under(scene).flex_1(),
+        false => under(scene.mb(space::XXS)),
+    }
+}
+
+fn nothing_under(
+    id: ElementId,
+    picture: Option<AnyElement>,
+    [title, detail]: [SharedString; 2],
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Stateful<Div> {
+    let screen = div()
+        .id(id)
+        .flex()
+        .flex_col()
+        .items_center()
+        .justify_center()
+        .children(picture);
+    let title = div()
+        .font_weight(FontWeight::MEDIUM)
+        .text_center()
+        .child(title);
+    let detail = div()
+        .max_w(EMPTY_DETAIL)
+        .text_color(theme.muted)
+        .text_center()
+        .child(detail);
+    match ladder.touch {
+        true => screen
             .gap(space::SM)
             .py(EMPTY_Y)
             .px(EMPTY_X)
-            .child(icon(glyph, rem(::design::height::touch::ICON_EMPTY)).text_color(theme.faint))
-            .child(
-                div()
-                    .text_type(ladder.body)
-                    .font_weight(FontWeight::MEDIUM)
-                    .text_color(theme.foreground)
-                    .text_center()
-                    .child(title),
-            )
-            .child(
-                div()
-                    .max_w(EMPTY_DETAIL)
-                    .text_type(ladder.secondary)
-                    .text_color(theme.muted)
-                    .text_center()
-                    .child(detail),
-            ),
-        false => div()
-            .id(id)
+            .child(title.text_type(ladder.body).text_color(theme.foreground))
+            .child(detail.text_type(ladder.secondary)),
+        false => screen
             .size_full()
-            .flex()
-            .flex_col()
-            .items_center()
-            .justify_center()
             .gap(space::XXS)
             .p(space::XL)
-            .child(
-                div()
-                    .text_size(text::SECTION)
-                    .font_weight(FontWeight::MEDIUM)
-                    .text_center()
-                    .child(title),
-            )
-            .child(
-                div()
-                    .max_w(EMPTY_DETAIL)
-                    .text_size(text::SECONDARY)
-                    .text_color(theme.muted)
-                    .text_center()
-                    .child(detail),
-            ),
+            .child(title.text_size(text::SECTION))
+            .child(detail.text_size(text::SECONDARY)),
     }
 }
 

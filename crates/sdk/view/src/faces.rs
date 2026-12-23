@@ -1,6 +1,6 @@
 //! Whose face stands on the screen and what it is drawn from (`design::face`): one account's as
 //! far as it is known, and those of the accounts a view has read.
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -8,7 +8,9 @@ use identity_contract::{Account, AccountNumber, Being};
 use program::Principal;
 use program::abi::BlobId;
 
-use crate::methods::BlobGet;
+use crate::feed::{Feed, Told};
+use crate::host::unanswered;
+use crate::methods::{BlobGet, ChainHeads};
 use crate::pictures::blob_get_id;
 use crate::{AppContext, Context, Entity, Image, Reread, SharedString, Task};
 
@@ -147,6 +149,9 @@ impl Card {
 pub struct Portraits {
     held: BTreeMap<BlobId, Option<Arc<Image>>>,
     reading: BTreeMap<BlobId, Task<()>>,
+    /// Those no node answered for, each asked again at a later block: `heads` stands for that long.
+    unanswered: BTreeSet<BlobId>,
+    heads: Option<Task<()>>,
     linked: BTreeMap<AccountNumber, Reread<Option<Being>>>,
 }
 
@@ -190,24 +195,68 @@ impl Portraits {
         if let Some(read) = self.held.get(blob) {
             return read.clone().map_or(Picture::Unset, Picture::Drawn);
         }
-        if self.reading.contains_key(blob) {
-            return Picture::Coming;
+        let asked_again = self.heads.is_some() && self.unanswered.contains(blob);
+        if !asked_again && !self.reading.contains_key(blob) {
+            self.read(*blob, cx);
         }
-        let ask = cx.host().ask::<BlobGet>(blob_get_id(blob));
-        let id = *blob;
+        Picture::Coming
+    }
+
+    fn read(&mut self, id: BlobId, cx: &mut Context<Self>) {
+        let ask = cx.host().ask::<BlobGet>(blob_get_id(&id));
         let task = cx.spawn(async move |this, cx| {
-            let picture = ask.await.ok().flatten().and_then(|bytes| {
+            let answer = ask.await;
+            let lost = answer.as_ref().is_err_and(unanswered);
+            let picture = answer.ok().flatten().and_then(|bytes| {
                 let format = crate::picture::picture_format(&bytes)?;
                 Some(Arc::new(Image::from_bytes(format, bytes)))
             });
             let _ = this.update(cx, |portraits, cx| {
                 portraits.reading.remove(&id);
+                if lost {
+                    portraits.unanswered.insert(id);
+                    return portraits.follow_heads(cx);
+                }
+                portraits.unanswered.remove(&id);
+                if portraits.unanswered.is_empty() {
+                    portraits.heads = None;
+                }
                 portraits.held.insert(id, picture);
                 cx.notify();
             });
         });
         self.reading.insert(id, task);
-        Picture::Coming
+    }
+
+    fn follow_heads(&mut self, cx: &mut Context<Self>) {
+        if self.heads.is_some() {
+            return;
+        }
+        let host = cx.host();
+        self.heads = Some(cx.spawn(async move |this, cx| {
+            let mut heads = Feed::<ChainHeads>::open((), &host);
+            let mut standing = None;
+            while let Some(told) = heads.next(&host).await {
+                let later = match told {
+                    Told::Connected => true,
+                    Told::Item(head) => {
+                        let stood = standing.replace(head.height);
+                        stood.is_some_and(|stood| head.height > stood)
+                    }
+                };
+                if later && this.update(cx, Self::ask_again).is_err() {
+                    return;
+                }
+            }
+            let _ = this.update(cx, |portraits, _| portraits.heads = None);
+        }));
+    }
+
+    fn ask_again(&mut self, cx: &mut Context<Self>) {
+        let resting = (self.unanswered.iter()).filter(|id| !self.reading.contains_key(id));
+        for id in resting.copied().collect::<Vec<_>>() {
+            self.read(id, cx);
+        }
     }
 }
 

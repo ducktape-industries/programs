@@ -1,7 +1,7 @@
 //! What a view follows is answers: a `Reread` slot and `cx.watch` hear every answer that moved,
 //! wherever the program keeps it now, on a node that stands questions and on one that does not.
 use crate::host::Error;
-use crate::methods::{Capability, Change, Changes, Query, Watch};
+use crate::methods::{Capability, Change, Changes, HostSession, Query, Session, Watch, refusal};
 use crate::testing::TestAppContext;
 use crate::{Context, IntoElement, ParentElement, Render, Reread, Standing, View, Window};
 use borsh::{BorshDeserialize, BorshSerialize};
@@ -64,7 +64,7 @@ impl Default for Counted {
 
 impl View for Counted {
     const NAME: &'static str = "Counted";
-    const CAPABILITIES: &'static [Capability] = &[Capability::Program];
+    const CAPABILITIES: &'static [Capability] = &[Capability::Program, Capability::Host];
     fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
         self.read(cx);
     }
@@ -214,6 +214,229 @@ fn wrote(key: &[u8]) -> Option<Change> {
         height: 9,
         keys: vec![key.to_vec()],
     })
+}
+
+fn left_by<V: View>(cx: &TestAppContext, view: &V) -> Vec<u8> {
+    let state = cx.snapshot().unwrap();
+    let answers = crate::wire::decode::<crate::snapshot::Remembered>(&state).unwrap();
+    let view = crate::wire::try_encode(view).unwrap();
+    crate::snapshot::with_answers(view, answers.answers).unwrap()
+}
+
+fn unreached<V: View>(state: &[u8]) -> (TestAppContext, crate::Entity<V>) {
+    let mut cx = TestAppContext::new();
+    cx.host().never::<Query<Tally>>();
+    let view = cx.restore::<V>(state).unwrap();
+    cx.run_until_parked();
+    (cx, view)
+}
+
+fn reached(cx: &mut TestAppContext, counts: &Rc<Counts>) {
+    answers(cx, counts);
+    cx.host().answer_held::<Query<Tally>>();
+    cx.run_until_parked();
+}
+
+#[test]
+fn a_view_says_what_it_last_heard_until_a_node_answers() {
+    let counts = counts(&[("tea", 50)]);
+    let mut cx = counted(&counts);
+    cx.open::<Tens>();
+    cx.run_until_parked();
+    let (away, _) = unreached::<Tens>(&cx.snapshot().unwrap());
+    assert!(away.has_text("5 tens"), "{:?}", away.texts());
+    let (mut still_away, _) = unreached::<Tens>(&away.snapshot().unwrap());
+    assert!(still_away.has_text("5 tens"), "{:?}", still_away.texts());
+    let renders = still_away.renders();
+    reached(&mut still_away, &counts);
+    assert_eq!(still_away.renders(), renders, "the node says the same");
+    counts.set("tea", 70);
+    let (mut away, _) = unreached::<Tens>(&cx.snapshot().unwrap());
+    reached(&mut away, &counts);
+    assert!(away.has_text("7 tens"), "{:?}", away.texts());
+}
+
+#[test]
+fn a_refusal_no_node_gave_takes_nothing_last_heard_away() {
+    let mut cx = counted(&counts(&[("tea", 5)]));
+    cx.open::<Counted>();
+    cx.run_until_parked();
+    let state = cx.snapshot().unwrap();
+    let said = Err("no".to_owned());
+    for (code, heard) in [
+        (refusal::RPC_CLIENT, vec![Ok(5)]),
+        (refusal::NOT_CONNECTED, vec![Ok(5)]),
+        (refusal::STALE_CONNECTION, vec![Ok(5)]),
+        (refusal::SESSION_LOCKED, vec![Ok(5)]),
+        (refusal::NODE_FAILED, vec![Ok(5)]),
+        ("not_yours", vec![Ok(5), said]),
+    ] {
+        let mut cx = TestAppContext::new();
+        cx.host().refuse::<Query<Tally>>(code, "no");
+        let view = cx.restore::<Counted>(&state).unwrap();
+        cx.update(&view, |view, _, cx| view.watch(cx));
+        cx.run_until_parked();
+        view.read(|view| assert_eq!(view.heard, heard, "{code}"));
+    }
+}
+
+fn unconnected<V: View>(state: &[u8]) -> (TestAppContext, crate::Entity<V>) {
+    let mut cx = TestAppContext::new();
+    cx.host()
+        .refuse::<Query<Tally>>(refusal::NOT_CONNECTED, "no node");
+    let view = cx.restore::<V>(state).unwrap();
+    cx.run_until_parked();
+    cx.host()
+        .stream::<Changes<Tally>>()
+        .end_refused(refusal::NOT_CONNECTED, "no node");
+    cx.run_until_parked();
+    (cx, view)
+}
+
+#[test]
+fn a_question_no_node_was_connected_for_is_asked_again_once_one_is() {
+    let counts = counts(&[("tea", 5)]);
+    let mut cx = counted(&counts);
+    cx.open::<Counted>();
+    cx.run_until_parked();
+    let (mut cx, _) = unconnected::<Counted>(&cx.snapshot().unwrap());
+    assert!(cx.has_text("5"), "{:?}", cx.texts());
+    let said = |connected| Session {
+        connected,
+        ..Session::default()
+    };
+    let sessions = cx.host().stream::<HostSession>();
+    let (asked_before, _) = asked(&cx);
+    sessions.send(said(false));
+    cx.run_until_parked();
+    assert_eq!(asked(&cx).0, asked_before);
+    sessions.send(said(true));
+    cx.run_until_parked();
+    assert_eq!(asked(&cx).0, asked_before + 1, "refused still, and at rest");
+    assert!(cx.has_text("5"), "{:?}", cx.texts());
+    cx.host()
+        .stream::<Changes<Tally>>()
+        .end_refused(refusal::NOT_CONNECTED, "no node");
+    cx.run_until_parked();
+    counts.set("tea", 6);
+    answers(&cx, &counts);
+    sessions.send(said(true));
+    cx.run_until_parked();
+    assert!(cx.has_text("6"), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_view_told_of_no_connection_asks_a_node_at_its_next_read() {
+    let counts = counts(&[("tea", 50)]);
+    let mut cx = counted(&counts);
+    cx.open::<Tens>();
+    cx.run_until_parked();
+    let (mut cx, view) = unconnected::<Tens>(&cx.snapshot().unwrap());
+    assert!(cx.has_text("5 tens"), "{:?}", cx.texts());
+    counts.set("tea", 70);
+    answers(&cx, &counts);
+    cx.update(&view, |view, _, cx| view.read(cx));
+    cx.run_until_parked();
+    assert!(cx.has_text("7 tens"), "{:?}", cx.texts());
+}
+
+#[test]
+fn what_was_last_heard_answers_nothing_asked_once_a_node_has_answered() {
+    let counts = counts(&[("tea", 5), ("milk", 8)]);
+    let mut cx = counted(&counts);
+    let view = cx.open::<Counted>();
+    cx.update(&view, |view, _, cx| {
+        view.watch(cx);
+        view.ask_of("milk", cx);
+    });
+    cx.run_until_parked();
+    let state = cx.snapshot().unwrap();
+    counts.set("tea", 6);
+    for (node_answers, heard) in [(false, 5), (true, 6)] {
+        let (mut cx, view) = unreached::<Counted>(&state);
+        assert!(cx.has_text("8"), "{:?}", cx.texts());
+        if node_answers {
+            reached(&mut cx, &counts);
+        }
+        cx.update(&view, |view, _, cx| {
+            view.of = "tea".to_owned();
+            view.watch(cx);
+            cx.notify();
+        });
+        cx.run_until_parked();
+        view.read(|view| assert_eq!(view.heard, [Ok(heard)], "node answers: {node_answers}"));
+    }
+}
+
+#[derive(Default, Serialize, Deserialize)]
+struct Plenty {
+    #[serde(skip)]
+    count: Reread<u64>,
+}
+
+impl View for Plenty {
+    const NAME: &'static str = "Plenty";
+    const CAPABILITIES: &'static [Capability] = &[Capability::Program];
+    fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+        self.read(cx);
+    }
+}
+
+impl Plenty {
+    fn read(&mut self, cx: &mut Context<Self>) {
+        cx.reread(
+            self,
+            |view| &mut view.count,
+            |_, reading| {
+                let count = reading.host().query(ask::Count { of: "tea".into() });
+                async move {
+                    match count.await? {
+                        few @ ..10 => Err(Error::new("too_few", format!("only {few}"))),
+                        plenty => Ok(plenty),
+                    }
+                }
+            },
+            Self::read,
+        );
+    }
+}
+
+impl Render for Plenty {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let shown = match (self.count.ready(), self.count.failed()) {
+            (Some(count), _) => count.to_string(),
+            (None, Some(refusal)) => refusal.message.clone(),
+            (None, None) => "…".to_owned(),
+        };
+        crate::div().child(shown)
+    }
+}
+
+#[test]
+fn a_read_that_fails_over_what_was_last_heard_waits_for_the_node() {
+    let few = counts(&[("tea", 5)]);
+    let mut cx = counted(&few);
+    cx.open::<Tens>();
+    cx.run_until_parked();
+    let state = left_by(&cx, &Plenty::default());
+    for (now, shown) in [(5, "only 5"), (50, "50")] {
+        let (mut cx, _) = unreached::<Plenty>(&state);
+        assert!(cx.has_text("…"), "no node said it: {:?}", cx.texts());
+        reached(&mut cx, &counts(&[("tea", now)]));
+        assert!(cx.has_text(shown), "{:?}", cx.texts());
+    }
+}
+
+#[test]
+fn code_that_knows_no_answers_opens_a_state_that_holds_some_and_the_other_way_round() {
+    let mut cx = counted(&counts(&[("tea", 5)]));
+    cx.open::<Counted>();
+    cx.run_until_parked();
+    let older_code: Counted = crate::wire::decode(&cx.snapshot().unwrap()).unwrap();
+    assert_eq!(older_code.count.ready(), Some(&5));
+    let older_state = crate::wire::try_encode(&Tens::default()).unwrap();
+    let (cx, _) = unreached::<Tens>(&older_state);
+    assert!(cx.has_text("none"), "{:?}", cx.texts());
 }
 
 #[test]

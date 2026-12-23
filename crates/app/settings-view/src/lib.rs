@@ -29,6 +29,7 @@ impl View for Settings {
         Capability::Clipboard,
         Capability::File,
         Capability::Blob,
+        Capability::Chain,
         Capability::Link,
     ];
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(560.);

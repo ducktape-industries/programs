@@ -51,9 +51,9 @@ pub(super) fn folder(view: &Files, path: &str, cx: Cx, k: &Kit) -> AnyElement {
 fn entries(entries: &[EntryRow], writable: bool, sealed: bool, cx: Cx, k: &Kit) -> AnyElement {
     if entries.is_empty() {
         let detail = words::empty_folder(writable);
-        return design::empty_state(
+        return design::empty_scene(
             "files-empty",
-            "folder-open",
+            scene_view::in_a_box(),
             words::EMPTY_FOLDER,
             detail,
             &k.ladder,

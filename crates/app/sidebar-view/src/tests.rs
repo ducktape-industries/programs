@@ -940,7 +940,7 @@ fn a_tidys_groups_draw_under_their_names_on_every_device_and_a_row_dragged_into_
 }
 
 #[test]
-fn a_refused_roster_is_logged_once_and_not_asked_again_on_a_later_rail() {
+fn a_refused_roster_is_not_asked_again_on_a_later_rail() {
     let mut cx = TestAppContext::new();
     shared(&cx, &Rc::new(Tree::default()));
     let rail = cx.host().stream::<WatchSlotRail>();
@@ -960,12 +960,12 @@ fn a_refused_roster_is_logged_once_and_not_asked_again_on_a_later_rail() {
     cx.run_until_parked();
     assert_eq!(
         cx.host().requests::<Asked<Programs>>().len(),
-        9,
-        "the rail's icons once; the renames and whether quickchat, task and approvals run, each once more as the blocks are followed"
+        10,
+        "the rail's icons, the renames and whether quickchat, task and approvals run, each once more as the blocks are followed"
     );
     rail.send(chat(3));
     cx.run_until_parked();
-    assert_eq!(cx.host().requests::<Asked<Programs>>().len(), 9);
+    assert_eq!(cx.host().requests::<Asked<Programs>>().len(), 10);
     assert!(cx.host().requests::<BlobManifest>().is_empty());
 }
 
@@ -3768,6 +3768,63 @@ fn a_sidebar_swapped_in_from_before_keeps_its_folds_and_the_store_takes_them() {
     assert!(
         again.find("filed-chat/infra").is_some(),
         "and keeps them, so the next sidebar built unfolds them"
+    );
+}
+
+#[test]
+fn a_sidebar_built_with_no_node_reached_shows_the_workspace_it_last_showed() {
+    use view::methods::{
+        HostSession, ListRow, Session, SlotListed, SlotTitles, Titles, WatchSlotTitled,
+    };
+    let tree = Rc::new(Tree::default());
+    tree.put(Parent::Top, folder(1, "tf"));
+    tree.put(Parent::Folder(1), filed("chat/infra", Parent::Folder(1)));
+    tree.personal.borrow_mut().push("chat/dm-7-9".to_owned());
+    let signed_in = Session {
+        chain_id: "testnet#0a1b2c3d".into(),
+        signer: "aa".into(),
+        account: Some(7),
+        ..Session::default()
+    };
+    let mut before = TestAppContext::new();
+    workspace_host(&before, &tree);
+    let session = before.host().stream::<HostSession>();
+    let titled = before.host().stream::<WatchSlotTitled>();
+    let titles = before.host().stream::<SlotTitles>();
+    before.open::<Sidebar>();
+    before.run_until_parked();
+    session.send(signed_in.clone());
+    titled.send(SlotListed {
+        programs: vec!["chat".into()],
+    });
+    before.run_until_parked();
+    before.simulate_click("folder-1");
+    before.run_until_parked();
+    titles.send(Titles {
+        rows: vec![ListRow {
+            item: "infra".into(),
+            title: "Infrastructure".into(),
+        }],
+    });
+    before.run_until_parked();
+    let state = before.snapshot().expect("the sidebar's state");
+
+    let mut away = TestAppContext::new();
+    away.host().never::<Asked<Hierarchy>>();
+    away.host().never::<Asked<Programs>>();
+    let session = away.host().stream::<HostSession>();
+    away.restore::<Sidebar>(&state).expect("the state restores");
+    session.send(signed_in);
+    away.run_until_parked();
+    let infra = format!("{:?}", away.node("filed-chat/infra"));
+    assert!(infra.contains("Infrastructure"), "{infra}");
+    assert!(
+        away.find("filed-chat/dm-7-9").is_some(),
+        "the reader's direct rooms are theirs still"
+    );
+    assert!(
+        !away.host().requests::<Asked<Hierarchy>>().is_empty(),
+        "and what it shows is asked again"
     );
 }
 

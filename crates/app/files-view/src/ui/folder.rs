@@ -96,9 +96,9 @@ fn entries(view: &Files, folder: &Folder, listing: &Listing, cx: Cx, k: &Kit) ->
     }
     if folder.entries.is_empty() {
         let detail = words::empty_folder(view.reader.writes(&folder.children()));
-        return list.child(design::empty_state(
+        return list.child(design::empty_scene(
             "files-empty",
-            "folder-open",
+            scene_view::in_a_box(),
             words::EMPTY_FOLDER,
             detail,
             &k.ladder,

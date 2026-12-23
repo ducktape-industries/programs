@@ -180,6 +180,9 @@ impl<T: PartialEq + 'static, V: 'static> Paged<T, V> {
                     Err(refusal) if refusal.code == ::error::code::STALE => {
                         return paged.walk(paged.held.len() + 1, true, cx);
                     }
+                    Err(_) if paged.asks.waits_for_a_node() => {
+                        return paged.read(paged.held.len() + 1, cx);
+                    }
                     Err(refusal) => {
                         paged.was_refused(paged.held.len() + 1, refusal, cx);
                         return;
@@ -240,6 +243,10 @@ impl<T: PartialEq + 'static, V: 'static> Paged<T, V> {
     fn land(&mut self, walked: Result<Walked<T>, Error>, cx: &mut Context<V>) -> bool {
         let wanted = self.wanted();
         self.reading = None;
+        if walked.is_err() && self.asks.waits_for_a_node() {
+            self.read(wanted, cx);
+            return false;
+        }
         self.behind = false;
         self.asks.landed();
         let moved = match walked {
@@ -525,6 +532,48 @@ mod tests {
         cx.update(&view, |_, _, cx| cx.notify());
         cx.run_until_parked();
         assert_eq!(asked(&cx), [None, Some(64)], "one read out");
+    }
+
+    fn unreached(answers: crate::asks::Answers) -> (TestAppContext, Entity<History>) {
+        let view = crate::wire::try_encode(&History::default()).unwrap();
+        let state = crate::snapshot::with_answers(view, answers).unwrap();
+        let mut cx = TestAppContext::new();
+        cx.host().never::<Query<Numbers>>();
+        let view = cx.restore::<History>(&state).unwrap();
+        cx.simulate_range("history", 50..64);
+        (cx, view)
+    }
+
+    #[test]
+    fn a_listing_shows_the_pages_it_last_heard_and_waits_for_the_node_on_one_it_cannot_read() {
+        let mut cx = TestAppContext::new();
+        serve(&cx, 100);
+        cx.open::<History>();
+        cx.simulate_range("history", 50..64);
+        let state = cx.snapshot().unwrap();
+        let heard = crate::wire::decode::<crate::snapshot::Remembered>(&state).unwrap();
+        let (first, second) = {
+            let mut calls: Vec<_> = heard.answers.keys().cloned().collect();
+            calls.sort_by_key(Vec::len);
+            assert_eq!(calls.len(), 2, "the two pages held");
+            (calls.remove(0), calls.remove(0))
+        };
+        let (_cx, view) = unreached(heard.answers.clone());
+        rows(&view, |rows| assert_eq!(rows.rows().len(), 100));
+        for (unread, shown) in [(first, 0), (second, 64)] {
+            let mut answers = heard.answers.clone();
+            answers.insert(unread, vec![9]);
+            let (mut cx, view) = unreached(answers);
+            rows(&view, |rows| {
+                assert_eq!(rows.rows().len(), shown);
+                assert!(rows.failed().is_none() && rows.refused().is_none());
+            });
+            serve(&cx, 100);
+            cx.host().answer_held::<Query<Numbers>>();
+            cx.run_until_parked();
+            cx.simulate_range("history", 50..64);
+            rows(&view, |rows| assert_eq!(rows.rows().len(), 100));
+        }
     }
 
     #[test]

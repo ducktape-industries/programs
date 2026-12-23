@@ -39,6 +39,23 @@ pub fn failure(answer: &Result<Submitted, Error>) -> Option<String> {
     }
 }
 
+/// Why a page has nothing to show while the network of `chain` is away
+/// ([`host::unreached`](crate::host::unreached)), then what comes next, in the words the app's own shell
+/// says it in where it has no programs to list.
+pub fn away(chain: &str, korean: bool) -> (String, &'static str) {
+    let network = chain.split('#').next().unwrap_or(chain);
+    match korean {
+        true => (
+            format!("지금 {network}에 연결할 수 없습니다"),
+            "연결되면 저절로 열립니다.",
+        ),
+        false => (
+            format!("Can't connect to {network} right now"),
+            "It opens by itself once it connects.",
+        ),
+    }
+}
+
 const IN_DOUBT: &str =
     "This may have gone through: no answer came back. What you see is read again from the node.";
 
@@ -83,6 +100,21 @@ mod tests {
         );
         let stopped = "activity is on the roster at code 0a but does not run: trap: no fuel";
         assert_eq!(sentence(&error("unknown_program", stopped)), stopped);
+    }
+
+    #[test]
+    fn a_network_that_is_away_is_named_without_its_salt() {
+        assert_eq!(
+            away("testpond#0a1b2c3d", false),
+            (
+                "Can't connect to testpond right now".to_owned(),
+                "It opens by itself once it connects."
+            )
+        );
+        assert_eq!(
+            away("testpond#0a1b2c3d", true).0,
+            "지금 testpond에 연결할 수 없습니다"
+        );
     }
 
     #[test]

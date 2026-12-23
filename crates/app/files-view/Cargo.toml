@@ -30,6 +30,7 @@ markdown = { path = "../../sdk/markdown", features = ["parse"] }
 fence-view = { path = "../../sdk/fence-view" }
 # a `.schema` record drawn as its shapes, as forge-view draws one
 schema-view = { path = "../../sdk/schema-view" }
+scene-view = { path = "../../sdk/scene-view" }
 # sealed folders: this device's MLS member; the folder's group, keys, envelopes and index
 # as files-sealed reads them on every device
 mls-view = { path = "../../sdk/mls-view", features = ["view"] }

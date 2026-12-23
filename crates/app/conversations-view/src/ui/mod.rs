@@ -25,6 +25,7 @@ pub(crate) mod reply_mark;
 pub mod room;
 pub(crate) mod snippet;
 pub(crate) mod timeline;
+mod unspoken;
 pub(crate) mod voice;
 
 pub(crate) use view::design::{badge, button, empty_state, quiet};

@@ -1,0 +1,134 @@
+//! The panel against a fake host: what a press, a key and a tick do to what is drawn, and when the
+//! clock is asked for.
+use view::testing::{StreamSender, TestAppContext};
+
+use super::*;
+
+#[derive(Default, serde::Serialize, serde::Deserialize)]
+struct Pane {
+    #[serde(skip)]
+    game: Option<Entity<Hurdles>>,
+}
+
+impl View for Pane {
+    const NAME: &'static str = "Pane";
+    const CAPABILITIES: &'static [Capability] = &[Capability::Clock, Capability::Host];
+    fn new(_: &mut Window, _: &mut Context<Self>) -> Self {
+        Self::default()
+    }
+    fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+        self.game = Some(cx.new(|cx| Hurdles::new("testpond#0a1b2c3d", cx)));
+    }
+}
+
+impl Render for Pane {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div().size_full().children(self.game.clone())
+    }
+}
+
+struct Played {
+    cx: TestAppContext,
+    ticks: StreamSender<ClockTicks>,
+    sight: StreamSender<HostVisible>,
+}
+
+fn opened() -> Played {
+    let mut cx = TestAppContext::new();
+    cx.host()
+        .handle::<HostId>(|kind: String| Ok(format!("{kind}-18f2c0a1-1")));
+    let ticks = cx.host().stream::<ClockTicks>();
+    let sight = cx.host().stream::<HostVisible>();
+    cx.open::<Pane>();
+    cx.run_until_parked();
+    Played { cx, ticks, sight }
+}
+
+impl Played {
+    fn press(&mut self) {
+        self.cx.simulate_key_down("hurdles", "space");
+        self.cx.run_until_parked();
+    }
+
+    fn ticks(&mut self, many: usize) {
+        for _ in 0..many {
+            self.ticks.send(());
+            self.cx.run_until_parked();
+        }
+    }
+
+    fn clocks(&self) -> usize {
+        self.cx.host().requests::<ClockTicks>().len()
+    }
+}
+
+#[test]
+fn it_says_what_a_press_does_and_follows_no_clock_until_one() {
+    let mut played = opened();
+    assert!(played.cx.has_text("Press to jump"));
+    assert_eq!(played.clocks(), 0);
+    played.press();
+    assert_eq!(played.clocks(), 1);
+    assert!(!played.cx.has_text("Press to jump"));
+    assert!(played.cx.has_text("00000"), "{:?}", played.cx.texts());
+    played.ticks(30);
+    assert!(played.cx.has_text("00010"), "{:?}", played.cx.texts());
+}
+
+#[test]
+fn once_the_duck_lies_down_the_count_stays_and_ticks_draw_nothing() {
+    let mut played = opened();
+    played.press();
+    played.ticks(400);
+    let (renders, texts) = (played.cx.renders(), played.cx.texts());
+    played.ticks(10);
+    assert_eq!(played.cx.renders(), renders);
+    assert_eq!(played.cx.texts(), texts);
+    played.press();
+    assert!(played.cx.has_text("00000"), "{:?}", played.cx.texts());
+    assert_eq!(played.clocks(), 2);
+}
+
+#[test]
+fn a_round_waits_while_its_pane_is_off_screen() {
+    let mut played = opened();
+    played.press();
+    played.ticks(30);
+    played.sight.send(false);
+    played.cx.run_until_parked();
+    played.ticks(30);
+    assert!(played.cx.has_text("00010"), "{:?}", played.cx.texts());
+    played.sight.send(true);
+    played.cx.run_until_parked();
+    played.ticks(15);
+    assert!(played.cx.has_text("00016"), "{:?}", played.cx.texts());
+}
+
+#[test]
+fn it_says_which_network_is_away_and_what_comes_next_in_the_readers_language() {
+    let mut played = opened();
+    for (locale, said) in [
+        (
+            "en-US",
+            [
+                "Press to jump",
+                "Can't connect to testpond right now",
+                "It opens by itself once it connects.",
+            ],
+        ),
+        (
+            "ko-KR",
+            [
+                "누르면 뜁니다",
+                "지금 testpond에 연결할 수 없습니다",
+                "연결되면 저절로 열립니다.",
+            ],
+        ),
+    ] {
+        played.cx.simulate_locale(&[locale]);
+        played.cx.run_until_parked();
+        for line in said {
+            assert!(played.cx.has_text(line), "{:?}", played.cx.texts());
+        }
+    }
+}

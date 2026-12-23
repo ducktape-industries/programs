@@ -87,6 +87,7 @@ with these; the rest of this page is reference.
 | `let theme = *cx.global::<Theme>();` | 6/6 | The host's colors, light or dark: gpui's `cx.theme()`. The first line of a render; `design`'s functions take `&theme`. |
 | `design::space`, `design::size`, `design::text` | 6/6 | The spacing, control and type tokens every screen is laid out in. |
 | `design::empty_state(id, glyph, title, detail, &ladder, &theme)` | 6/6 | What a list says when it has no rows; under a finger the Expo kit's, the Lucide `glyph` over the words. |
+| `design::empty_scene(id, scene, title, detail, &ladder, &theme)` | 3/6 | The same words under a small scene of `scene-view`'s, for a screen a person meets empty: a room nobody spoke in, a list of tasks, a folder. A filter that found nothing, a failure and a small pane keep `empty_state`. |
 | `design::placeholder::region(id, label)` of `placeholder::line(role, width, fill)`, `placeholder::face(face, fill)`, `placeholder::bar(fill)` | 1/6 | What stands where a read has not landed: shapes in the raised tone of their ground, no words, no pictures, laid out as the rows that replace them; the region pulses while it stands, says it is busy and names what is read. |
 | `design::badge(..)` | 6/6 | A small labelled state: "agent", "suspended". |
 | `design::refused(name, message, &ladder, &theme, retry)` | 5/6 | A refused read: the reason beside circle-x and Try again, under the ids `<name>-refused` and `<name>-retry`. |
@@ -115,6 +116,7 @@ pointer. Pick the ladder once per render, then hand it to every piece.
 | `design::disc_button(id, glyph, name, side, click, &ladder, &theme)` | A round button in ink around a glyph, as the one that plays a voice; it takes a press as wide as a finger's whatever its side, and with no `click` it stands grey. |
 | `design::dense(row)` | A dense list's row (a chat message, a diff line) keeps its own height; the sweep lets it through. |
 | `design::sentence(&refusal)`, `design::failure(&answer)` | What a refusal and a write that did not land say, in the same words on every page. |
+| `design::away(&chain, korean)` | The title and note a page with nothing to show says while no node is reached (`host::unreached(&refusal)`), as the app's own shell says them. |
 
 A phone puts its own controls in a screen's title row: `···` at its end, and
 `←` at its start where the row has no Back of its own. The row says it is one
@@ -580,7 +582,11 @@ account alone asks `Wearer::of(&account, portraits, cx)` with a
 `faces::Portraits` entity of its own, and one that keeps rows of its own
 builds a `faces::Card` of each. Every way each blob id is read once, with
 `blob.get`: a picture is a blob (identity's card names it, `avatar`), so a view
-that draws faces declares `Capability::Blob`. What an account of a linked
+that draws faces declares `Capability::Blob`. One no node answered for, while
+the network is out of reach, keeps its plain ground and is asked again once the
+app says it is connected, and at each block after the one that stood: the same
+view declares `Capability::Host` and `Capability::Chain`, which those come
+under. What an account of a linked
 network is, its row does not say (`Account::being` answers none): the same
 entity asks identity `Being` for it as its face is first drawn, and follows the
 answer. Identity has none until that network sends a card that says it, which
@@ -938,6 +944,14 @@ bytes differ. A program declares nothing for this, and moving a table changes no
 - `slot.rest()` lets go of what stands and keeps what is shown, for what a view hides itself (a
   closed pane); the next read of it asks again. A read still out when the slot is told lands what it
   read, and nothing is followed after it. A view wholly off screen needs none of this.
+- A view that starts from its state asks its questions anew, and each is answered at once as the view
+  last heard it, a slot it keeps `#[serde(skip)]` included: with no node in reach it shows what it
+  showed. The node's answer moves only what differs, and from the first one on nothing remembered
+  answers any more. A refusal that holds no node's word (`host::unheard`) takes none of it away. A
+  read that fails over remembered answers lands no failure: it is made again of the node's. What a
+  read asks of the host itself is not remembered.
+- A question refused because no node is connected is asked again as the app says it is connected, by
+  the slot itself, in a view that declares `Capability::Host`; in another, by its next read.
 - The clock moves no answer: a program that says what is due by now wrote nothing when it came due.
   Ask it for the times and compare them with the head's (`ChainHeads`), or, at the head where a time
   the view holds has passed, `slot.ask_anew()` and read again.
@@ -1021,12 +1035,15 @@ derives only borsh goes in the state as its bytes:
 `#[serde(with = "view::borsh_bytes")]` on the field
 (`src/borsh_bytes.rs`). The snapshot crosses a redeploy in a running app, and
 the app keeps the one of a pane that leaves on its own disk, as plain bytes, to open the pane
-where it was for as long as the app runs. So nothing sealed or private goes in it (a decrypted
-name, a sealed file's text, the words of a draft in a sealed place): keep it `#[serde(skip)]` and
-read it again, or keep it sealed in the store (files-sealed `keep_sealed`). Every launch of the app
-and another network start the view from `new`, so what must outlive the app's run (a fold, a way
-picked, a size set) goes in the store, read in `attach` and written as it changes (Keeping things
-on the device).
+where it was for as long as the app runs, and seals the one of each pane that stands open as the app
+goes, to open the next start with it. What the view's standing questions were last answered goes with
+it, and answers them in the next instance until a node does ("What changed"). So nothing sealed or
+private goes in it (a decrypted name, a sealed file's text, the words of a draft in a sealed place):
+keep it `#[serde(skip)]` and read it again, or keep it sealed in the store (files-sealed
+`keep_sealed`). No view is owed it at a launch: an app may keep none (an older one, a device with no
+key store), and another network starts the view from `new`. So what must outlive the app's run (a
+fold, a way picked, a size set) goes in the store, read in `attach` and written as it changes
+(Keeping things on the device).
 
 ### What a person wrote
 

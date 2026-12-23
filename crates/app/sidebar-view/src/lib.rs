@@ -106,8 +106,10 @@ pub struct Sidebar {
     followed: BTreeMap<Level, Fold>,
     #[serde(skip)]
     fits: u32,
+    #[serde(default)]
+    icons: Reread<BTreeMap<String, (String, Tint)>>,
     #[serde(skip)]
-    icons: BTreeMap<String, Icon>,
+    icons_asked: BTreeSet<String>,
     #[serde(skip)]
     drag: Option<Drag>,
     #[serde(skip)]
@@ -128,9 +130,9 @@ pub struct Sidebar {
     levels: BTreeMap<Holder, Held>,
     #[serde(skip)]
     refused: Option<String>,
-    #[serde(skip)]
+    #[serde(default)]
     entry_titles: BTreeMap<(String, String), String>,
-    #[serde(skip)]
+    #[serde(default)]
     ended: BTreeSet<(String, String)>,
     #[serde(skip)]
     notices: Reread<(Vec<Notice>, bool)>,
@@ -388,12 +390,6 @@ impl Fold {
     fn ended(&self) -> bool {
         matches!(self.state, FoldState::Ended(_))
     }
-}
-
-enum Icon {
-    Asking,
-    Drawn(String, Tint),
-    Refused,
 }
 
 /// What the pointer holds: one of the user's rows, a resource to file in the workspace, or a
@@ -1224,6 +1220,9 @@ impl Sidebar {
     ) {
         match titles {
             Ok(titles) => {
+                let asked = (self.item_asks.get(program))
+                    .map_or(&[] as &[String], |(items, _)| items.as_slice());
+                (self.entry_titles).retain(|(of, item), _| of != program || asked.contains(item));
                 for row in &titles.rows {
                     let named = (program.to_owned(), row.item.clone());
                     self.entry_titles.insert(named, row.title.clone());
@@ -1239,50 +1238,36 @@ impl Sidebar {
     }
 
     fn ask_icons(&mut self, cx: &mut Context<Self>) {
-        let unasked: Vec<String> = (self.rail.rows.iter())
+        let on_the_rail: BTreeSet<String> = (self.rail.rows.iter())
             .map(|row| row.program.clone())
             .filter(|program| program != sidebar_contract::PROGRAM)
-            .filter(|program| !self.icons.contains_key(program))
             .collect();
-        if unasked.is_empty() {
+        if on_the_rail == self.icons_asked {
             return;
         }
-        for program in &unasked {
-            self.icons.insert(program.clone(), Icon::Asking);
+        self.icons_asked = on_the_rail;
+        self.read_icons(cx);
+    }
+
+    fn read_icons(&mut self, cx: &mut Context<Self>) {
+        cx.reread_then(
+            self,
+            |view| &mut view.icons,
+            |view, reading| icons_of(reading.host(), view.icons_asked.clone()),
+            Self::read_icons,
+            Self::icons_landed,
+        );
+    }
+
+    fn icons_landed(&mut self, cx: &mut Context<Self>) {
+        if let Some(refused) = self.icons.failed().or(self.icons.refused()) {
+            cx.log_refused("the programs' icons", refused);
         }
-        let read = icons_of(cx.host().clone(), unasked.clone());
-        cx.land(read, move |view, icons, cx| {
-            match icons {
-                Ok(icons) => {
-                    for (program, icon) in icons {
-                        match icon {
-                            Ok((icon, tint)) => {
-                                view.icons.insert(program, Icon::Drawn(icon, tint));
-                            }
-                            Err(refusal) => {
-                                cx.log_refused(&format!("{program}'s manifest"), &refusal);
-                                view.icons.insert(program, Icon::Refused);
-                            }
-                        }
-                    }
-                }
-                Err(refusal) => {
-                    cx.log_refused("the programs roster", &refusal);
-                    for program in unasked {
-                        view.icons.insert(program, Icon::Refused);
-                    }
-                }
-            }
-            cx.notify();
-        })
-        .detach();
     }
 
     fn drawn(&self, program: &str) -> render::Drawn {
-        let tint = match self.icons.get(program) {
-            Some(Icon::Drawn(_, tint)) => *tint,
-            _ => Tint::None,
-        };
+        let read = (self.icons.ready()).and_then(|icons| icons.get(program));
+        let tint = read.map_or(Tint::None, |(_, tint)| *tint);
         render::Drawn {
             icon: self.icon(program),
             tint,
@@ -1295,10 +1280,8 @@ impl Sidebar {
     }
 
     fn icon(&self, program: &str) -> Option<String> {
-        match self.icons.get(program) {
-            Some(Icon::Drawn(icon, _)) if !icon.is_empty() => Some(icon.clone()),
-            _ => None,
-        }
+        let (icon, _) = self.icons.ready()?.get(program)?;
+        (!icon.is_empty()).then(|| icon.clone())
     }
 
     fn pick_mode(&mut self, index: usize, cx: &mut Context<Self>) {
@@ -2210,8 +2193,8 @@ async fn kept_under<T: BorshDeserialize>(store: &Store, prefix: &str) -> BTreeMa
 
 async fn icons_of(
     host: Host,
-    wanted: Vec<String>,
-) -> Result<Vec<(String, Result<(String, Tint), Error>)>, Error> {
+    wanted: BTreeSet<String>,
+) -> Result<BTreeMap<String, (String, Tint)>, Error> {
     let (_, running, views) = host.query(programs_contract::ask::Roster).await?;
     let codes: BTreeMap<String, BlobId> = (running.into_iter())
         .map(|entry| (entry.program, entry.code))
@@ -2222,17 +2205,25 @@ async fn icons_of(
         let ask = (codes.get(&program)).map(|code| host.ask::<BlobManifest>(blob_name(code)));
         asks.push((program, ask));
     }
-    let mut icons = Vec::new();
+    let mut icons = BTreeMap::new();
     for (program, ask) in asks {
-        let icon = match ask {
-            Some(ask) => ask.await.map(|manifested| {
-                let carried = manifested.and_then(|manifested| manifested.view);
-                let manifest = carried.and_then(|carried| carried.manifest);
-                (manifest.map(|manifest| (manifest.icon, manifest.tint))).unwrap_or_default()
-            }),
-            None => Ok(Default::default()),
+        let manifested = match ask {
+            Some(ask) => match ask.await {
+                Err(unreached) if view::host::unreached(&unreached) => return Err(unreached),
+                Err(refusal) => {
+                    host.log(format!("Sidebar: {program}'s manifest: {refusal}"));
+                    None
+                }
+                Ok(manifested) => manifested,
+            },
+            None => None,
         };
-        icons.push((program, icon));
+        let carried = manifested.and_then(|manifested| manifested.view);
+        let manifest = carried.and_then(|carried| carried.manifest);
+        icons.insert(
+            program,
+            (manifest.map(|manifest| (manifest.icon, manifest.tint))).unwrap_or_default(),
+        );
     }
     Ok(icons)
 }
