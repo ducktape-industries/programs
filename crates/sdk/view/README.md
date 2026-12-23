@@ -1106,11 +1106,14 @@ history. A view keeps none of its own: no trail, no record of where the reader c
 part is `view::Visits`, one field of its state:
 
 - **Name the place.** Each time the reader settles somewhere, call
-  `visits.settle(depth, place, cx)`: `place` is bytes only this view reads (the empty place is
-  its root), `depth` how many pages it draws over its root. `Visits` sends `host.navigate` a
-  `Visit` when the place moved. A view opening on its root names nothing: the host reads a view
-  that has named no place as on its root, so a link into a view just opened has no root under
-  it. A view opening elsewhere (its state restored) says where it stands with a `Replace`.
+  `visits.settle(lands, place, cx)`: `place` is bytes only this view reads (the empty place is
+  its root), `lands` how many of the pages it draws over its root a reader can land on. A page
+  that is part of the one under it (a chat's thread, of its room) is not counted: a link or a
+  return may show it, but Back from it is always the view's and leads to the page it is part
+  of. `Visits` sends `host.navigate` a `Visit` when the place moved. A view opening on its root
+  names nothing: the host reads a view that has named no place as on its root, so a link into a
+  view just opened has no root under it. A view opening elsewhere (its state restored) says
+  where it stands with a `Replace`.
 - **Say how the reader arrived**, before that settle: `routed()` when `host.route` or a link
   followed inside the view brought them (a visit even to the place already shown);
   `returned()` when `host.return` did; `replaces()` when the view popped a page, closed the

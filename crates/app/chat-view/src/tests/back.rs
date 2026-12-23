@@ -131,6 +131,51 @@ fn a_place_returned_to_opens_where_the_route_had_put_the_reader() {
 }
 
 #[test]
+fn on_the_phone_a_thread_the_window_returned_to_is_left_for_its_room() {
+    for swiped in [false, true] {
+        let (mut cx, view) = boot(true);
+        route(&mut cx, "general/150");
+        super::frame::thread_beside(&mut cx, 10);
+        route(&mut cx, "design/260");
+        let room = crate::history::place_of("general", Some(150), None);
+        let thread = crate::history::place_of("general", Some(150), Some(10));
+        returned(&mut cx, thread.clone());
+        assert_eq!(top(&view), Page::Thread);
+        assert_eq!(last_step(&cx), Some(Navigation::Replace(thread)));
+        match swiped {
+            true => cx.simulate_back(),
+            false => cx.simulate_click("chat-thread-page-back"),
+        }
+        cx.run_until_parked();
+        assert_eq!(top(&view), Page::Room);
+        assert_eq!(room_shown(&view).as_deref(), Some("general"));
+        assert_eq!(last_step(&cx), Some(Navigation::Replace(room)));
+        assert_eq!(cx.back_handler(), None, "Back from the room is the host's");
+    }
+}
+
+#[test]
+fn a_route_to_a_room_shows_it_on_the_phone_and_leaves_what_stands_beside_it_elsewhere() {
+    for touch in [false, true] {
+        let (mut cx, view) = boot(touch);
+        route(&mut cx, "general/150");
+        super::frame::thread_beside(&mut cx, 10);
+        route_untaken(&mut cx, "general");
+        let beside = view.read(|chat| chat.thread_beside());
+        assert_eq!(beside, (!touch).then_some(10));
+        cx.simulate_click("chat-room-details");
+        cx.run_until_parked();
+        assert!(view.read(|chat| chat.details.is_some()));
+        route_untaken(&mut cx, "general");
+        assert_eq!(view.read(|chat| chat.details.is_some()), !touch);
+        if touch {
+            assert_eq!(top(&view), Page::Room);
+            assert_eq!(cx.back_handler(), None, "the page a route landed on");
+        }
+    }
+}
+
+#[test]
 fn the_root_returned_to_closes_the_room() {
     for touch in [false, true] {
         let (mut cx, view) = boot(touch);

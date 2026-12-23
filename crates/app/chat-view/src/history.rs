@@ -27,7 +27,10 @@ impl Chat {
     pub(crate) fn follow_route(&mut self, channel: String, seq: u64, cx: &mut Context<Self>) {
         self.visits.routed();
         self.search_clear();
-        self.open_at(channel, seq, cx);
+        match self.layout.touch {
+            true => self.restore(channel, (seq > 0).then_some(seq), None, cx),
+            false => self.open_at(channel, seq, cx),
+        }
     }
 
     pub(crate) fn return_to(&mut self, place: Vec<u8>, cx: &mut Context<Self>) {
@@ -47,8 +50,9 @@ impl Chat {
             Some(room) => place_of(&room.id, room.landing, room.thread),
             None => Vec::new(),
         };
-        let depth = self.pages().depth();
-        self.visits.settle(depth, place, cx);
+        let pages = self.pages();
+        let lands = pages.iter().filter(|page| !page.is_part_of_room());
+        self.visits.settle(lands.count() - 1, place, cx);
     }
 
     pub(crate) fn step_back(&mut self, cx: &mut Context<Self>) {

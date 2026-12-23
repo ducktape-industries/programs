@@ -83,7 +83,10 @@ Chat's NOTIFIER (`notifier.rs`) is exported from the same module.
   root) and opens the place the host returns it to. On the phone a page chat pushed pops in chat and
   replaces its visit, and the page a route or a return landed on is left by the window's Back
   (`view::Visits`); under a pointer the room has no Back of its own. A closed room or thread
-  replaces its visit, so Back never returns to it.
+  replaces its visit, so Back never returns to it. A thread and the details are parts of their room
+  (`Page::is_part_of_room`), never where a link or a return lands, so Back from them is always
+  chat's and leads to the room. On the phone a route shows the room it names with neither over it;
+  under a pointer both stay, since they stand beside it.
 - Details (`ui/side.rs`, `ui/phone/details.rs`, `ui/channel_meta.rs`), search (`search.rs`), the
   inbox (`inbox/`), huddles (`huddles.rs`) and widgets (`widget/`, `ui/widget.rs`) are chat's panes; a text widget reads its
   file as chat reads a message (`conversations_contract::document`) and draws it with the markdown crate.

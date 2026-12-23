@@ -66,16 +66,16 @@ impl Visits {
         self.arriving.get_or_insert(Arriving::Replacing);
     }
 
-    pub fn settle<V: 'static>(&mut self, depth: usize, place: Vec<u8>, cx: &mut Context<V>) {
+    pub fn settle<V: 'static>(&mut self, lands: usize, place: Vec<u8>, cx: &mut Context<V>) {
         let stood = self.named.replace(place.clone());
         let moved = stood.as_deref().unwrap_or_default() != place.as_slice();
         let step = match (self.arriving.take(), stood) {
             (Some(Arriving::Routed), _) => {
-                self.landed = depth;
+                self.landed = lands;
                 Some(Navigation::Visit(place))
             }
             (Some(Arriving::Returned), _) => {
-                self.landed = depth;
+                self.landed = lands;
                 Some(Navigation::Replace(place))
             }
             (Some(Arriving::Replacing), _) | (None, None) => {
@@ -109,6 +109,8 @@ mod tests {
     use crate::prelude::*;
     use crate::testing::TestAppContext;
     use serde::{Deserialize, Serialize};
+
+    const PART: &str = "part:";
 
     #[derive(Default, Serialize, Deserialize)]
     struct Shelf {
@@ -161,7 +163,8 @@ mod tests {
 
         fn settle(&mut self, cx: &mut Context<Self>) {
             let place = self.open.join("/").into_bytes();
-            self.visits.settle(self.open.len(), place, cx);
+            let lands = self.open.iter().filter(|page| !page.starts_with(PART));
+            self.visits.settle(lands.count(), place, cx);
             cx.notify();
         }
     }
@@ -284,6 +287,28 @@ mod tests {
         view.read(|shelf| assert_eq!(shelf.open, ["a"]));
         assert_eq!(steps(&cx).last(), Some(&Navigation::Replace(place("a"))));
         assert_eq!(cx.back_handler(), None, "Back from there is the window's");
+    }
+
+    #[test]
+    fn a_page_that_is_part_of_the_one_under_it_is_left_for_that_one_however_it_was_reached() {
+        for returned in [false, true] {
+            let (mut cx, view) = opened();
+            match returned {
+                true => cx.host().stream::<HostReturn>().send(place("a/part:b")),
+                false => cx.host().stream::<HostRoute>().send("a/part:b".to_owned()),
+            }
+            cx.run_until_parked();
+            view.read(|shelf| assert_eq!(shelf.open, ["a", "part:b"]));
+            cx.simulate_back();
+            cx.run_until_parked();
+            view.read(|shelf| assert_eq!(shelf.open, ["a"]));
+            assert_eq!(steps(&cx).last(), Some(&Navigation::Replace(place("a"))));
+            assert_eq!(
+                cx.back_handler(),
+                None,
+                "the page it is part of is where the reader landed"
+            );
+        }
     }
 
     #[test]

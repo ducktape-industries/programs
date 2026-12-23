@@ -226,6 +226,12 @@ pub enum Page {
     Details,
 }
 
+impl Page {
+    pub(crate) fn is_part_of_room(self) -> bool {
+        matches!(self, Page::Thread | Page::Details)
+    }
+}
+
 impl Chat {
     /// Where the reader is, as the phone's screens stack: read off the
     /// data that is open (`search`, `create`, `room`, its `thread`,
