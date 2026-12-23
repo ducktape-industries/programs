@@ -74,6 +74,7 @@ const UNROSTERED: &str = "unrostered";
 
 thread_local! {
     static RENAMED: RefCell<Vec<(String, String)>> = const { RefCell::new(Vec::new()) };
+    static ROSTER_ASKED: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
 }
 
 struct Roster;
@@ -90,6 +91,7 @@ impl ::program::Program for Roster {
     ) -> Result<programs_contract::Reply, Error> {
         match query {
             programs_contract::Query::Program(program) => {
+                ROSTER_ASKED.with_borrow_mut(|asked| asked.push(program.clone()));
                 let digest = match program.as_str() {
                     "compute" => Some([9; 32]),
                     UNROSTERED => None,

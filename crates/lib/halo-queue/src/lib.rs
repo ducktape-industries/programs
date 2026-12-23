@@ -232,30 +232,14 @@ pub fn placed_on(ctx: &QueryCtx, node: &[u8]) -> Result<Option<Placement>, Error
 
 pub fn placed_as(ctx: &QueryCtx, node: &[u8], program: &str) -> Result<Option<Placement>, Error> {
     let halo = ctx.env().role(abi::role::HALO)?.clone();
-    let mut after = None;
-    loop {
-        let asked = HaloQuery::Placements {
-            node: node.to_vec(),
-            after,
-            limit: Some(MAX_PAGE),
-        };
-        let answer = ctx.query_raw(halo.clone(), abi::encode(&asked))?;
-        let HaloReply::Placements {
-            placements, next, ..
-        } = abi::decode(&answer).map_err(error_from)?
-        else {
-            return Err(wrong_state("halo answered Placements with another reply"));
-        };
-        let mine = placements
-            .into_iter()
-            .find(|placement| placement.program == program);
-        if mine.is_some() {
-            return Ok(mine);
-        }
-        match next {
-            Some(next) => after = Some(next),
-            None => return Ok(None),
-        }
+    let asked = HaloQuery::SlotOf {
+        program: program.to_owned(),
+        node: node.to_vec(),
+    };
+    let answer = ctx.query_raw(halo, abi::encode(&asked))?;
+    match abi::decode(&answer).map_err(error_from)? {
+        HaloReply::SlotOf(slot) => Ok(slot),
+        _ => Err(wrong_state("halo answered SlotOf with another reply")),
     }
 }
 

@@ -1,7 +1,7 @@
 //! The opener key's secret, held only as the key model names now: drawn while no node model runs on
 //! holds it, kept once model's row for this node holds it sealed here, sealed on to each other model
 //! node with accounts that lacks it, and the screenshots sealed to that key opened with it.
-use abi::role::halo::{FollowAsk, MAX_PAGE, QUERY, QueryAsk};
+use abi::role::halo::{FollowAsk, QUERY, QueryAsk};
 use contract::Op;
 use ed25519_dalek::SigningKey;
 use model::SealedOpener;
@@ -218,30 +218,17 @@ async fn halo_program(ctx: &Ctx) -> Result<String, Error> {
 }
 
 async fn placed(ctx: &Ctx, halo: &str, node: &[u8]) -> Result<bool, Error> {
-    let mut after = None;
-    loop {
-        let asked = halo_contract::Query::Placements {
-            node: node.to_vec(),
-            after,
-            limit: Some(MAX_PAGE),
-        };
-        let asked = QueryAsk {
-            program: halo.to_owned(),
-            query: abi::encode(&asked),
-        };
-        let answer = ctx.call_raw(QUERY, abi::encode(&asked)).await?;
-        let halo_contract::Reply::Placements {
-            placements, next, ..
-        } = abi::decode(&answer).map_err(program::kernel::error_from)?
-        else {
-            return Err(wrong_state("halo answered Placements with another reply"));
-        };
-        if (placements.iter()).any(|placement| placement.program == ctx.env().program) {
-            return Ok(true);
-        }
-        match next {
-            Some(next) => after = Some(next),
-            None => return Ok(false),
-        }
+    let asked = halo_contract::Query::SlotOf {
+        program: ctx.env().program.clone(),
+        node: node.to_vec(),
+    };
+    let asked = QueryAsk {
+        program: halo.to_owned(),
+        query: abi::encode(&asked),
+    };
+    let answer = ctx.call_raw(QUERY, abi::encode(&asked)).await?;
+    match abi::decode(&answer).map_err(program::kernel::error_from)? {
+        halo_contract::Reply::SlotOf(slot) => Ok(slot.is_some()),
+        _ => Err(wrong_state("halo answered SlotOf with another reply")),
     }
 }

@@ -1099,6 +1099,7 @@ fn destinations(
     need: Option<Capability>,
 ) -> Result<Destinations, Error> {
     let mut pool = Destinations::default();
+    let mut runs_model: BTreeMap<Vec<u8>, bool> = BTreeMap::new();
     for (key, kept) in ordered(ctx, provider)? {
         if matches!(purpose, Purpose::HandOn(passing) if passing == key.1) {
             continue;
@@ -1109,7 +1110,15 @@ fn destinations(
             continue;
         }
         pool.registered = true;
-        if halo_queue::placed_on(ctx, &kept.node)?.is_none() {
+        let runs = match runs_model.get(&kept.node) {
+            Some(runs) => *runs,
+            None => {
+                let runs = halo_queue::placed_on(ctx, &kept.node)?.is_some();
+                runs_model.insert(kept.node.clone(), runs);
+                runs
+            }
+        };
+        if !runs {
             pool.unavailable
                 .get_or_insert_with(|| format!("The node holding {} no longer runs model", key.1));
             pool.pass_over(&key);

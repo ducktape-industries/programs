@@ -1174,6 +1174,9 @@ pub(crate) fn program_at(
     asked: ProgramId,
 ) -> Result<Option<Entry>, Error> {
     let listed = Listed::at(ctx, height)?;
+    if let Some(entry) = listed.program(ctx, &asked)? {
+        return Ok(Some(entry));
+    }
     let renames = through_later_hops(&listed.hops(ctx, height)?);
     let moved = renames
         .into_iter()

@@ -430,13 +430,13 @@ fn a_rename_onto_an_id_since_removed_holds_no_longer() {
 }
 
 #[test]
-fn a_program_asked_by_the_id_it_runs_as_reads_its_own_row_and_the_renames_alone() {
+fn a_program_asked_by_the_id_it_runs_as_reads_its_own_row_alone() {
     let (store, _) = founded();
     schedule(&store, 5, rename("boot", "o/boot")).unwrap();
     fold_to(&store, 5);
     let before = store.borrow().work;
     assert!(program(&store, 6, "o/boot").is_some());
     let after = store.borrow().work;
-    assert_eq!(after.scanned - before.scanned, 1, "the one landed rename");
+    assert_eq!(after.scanned - before.scanned, 0, "no landed rename");
     assert_eq!(after.gets - before.gets, 1, "the program's own row");
 }

@@ -5,8 +5,8 @@ use ::program::{Env, Error, MockChain, MockHost, Origin, Program as _, code};
 use abi::carrier::{self, halo};
 
 use super::{
-    BOOKED, PLACER, STRANGER, Scheduler, UNROSTERED, as_key, asking, chain, claimed, enacted,
-    founded_code, founded_grants, key, listed, owned_by, placements_on, registered,
+    BOOKED, PLACER, ROSTER_ASKED, STRANGER, Scheduler, UNROSTERED, as_key, asking, chain, claimed,
+    enacted, founded_code, founded_grants, key, listed, owned_by, placements_on, registered,
 };
 use crate::{
     Capability, Grants, Halo, Hosting, Migrated, Moved, Op, PROGRAM, Placement, PlacementId,
@@ -1303,6 +1303,19 @@ fn slots_of(chain: &MockChain, program: &str, after: Option<Vec<u8>>, limit: u32
         }
         other => panic!("{other:?}"),
     }
+}
+
+#[test]
+fn a_programs_slots_read_its_code_once_however_many_nodes_hold_one() {
+    let chain = placed();
+    for node in [20, 21, 22] {
+        hosted(&chain, node);
+        place(&chain, DEPLOYER, node, "compute").unwrap();
+    }
+    ROSTER_ASKED.take();
+    let (slots, next) = slots_of(&chain, "compute", None, 10);
+    assert_eq!((slots.len(), next), (3, None));
+    assert_eq!(ROSTER_ASKED.take(), ["compute"]);
 }
 
 #[test]

@@ -231,19 +231,14 @@ fn placement(node: &[u8]) -> Placement {
 fn halo_role(world: &World, env: &Env, request: &[u8]) -> Result<Vec<u8>, Error> {
     use halo_contract::{Query, Reply};
     let height = env.height;
-    let placed = |wanted: &dyn Fn(&[u8]) -> bool| {
-        let nodes = world.placed.iter().filter(|node| wanted(node.as_slice()));
-        nodes.map(|node| placement(node)).collect()
-    };
     let reply = match decoded::<Query>(request)? {
-        Query::Placements { node, .. } => Reply::Placements {
-            height,
-            placements: placed(&|placed| placed == node),
-            next: None,
-        },
+        Query::SlotOf { node, .. } => {
+            let holds = world.placed.iter().any(|placed| placed[..] == node[..]);
+            Reply::SlotOf(holds.then(|| placement(&node)))
+        }
         Query::SlotsOf { .. } => Reply::SlotsOf {
             height,
-            placements: placed(&|_| true),
+            placements: world.placed.iter().map(|node| placement(node)).collect(),
             next: None,
         },
         other => return Err(unsupported(other)),

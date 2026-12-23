@@ -12,7 +12,7 @@ each is asked only as its own `Request` variant (`Http`, `Relay`,
 
 **Which nodes run egress, and with which grants, is halo's fact alone.** Egress keeps no list of
 nodes and no node says what it serves: each election reads egress's slots from halo (`SlotsOf`,
-or `Placements` for each node an `Assign` list names) and takes, of the nodes that hold every
+or `SlotOf` for each node an `Assign` list names) and takes, of the nodes that hold every
 grant the service's endpoint needs and that its `Servers` or `Assign` admits, the one holding the
 fewest open requests, in turn from the last one elected and no further than the first idle one. So
 a node halo placed egress on a block ago answers, one it unplaced is passed over at once, and there

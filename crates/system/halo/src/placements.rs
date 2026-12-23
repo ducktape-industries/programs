@@ -149,6 +149,13 @@ pub(crate) fn optional(ctx: &QueryCtx, program: &str) -> Result<Vec<Capability>,
 }
 
 fn granted(ctx: &QueryCtx, slot: Slot) -> Result<Option<Placement>, Error> {
+    match rostered(ctx, &slot.program)? {
+        Some(code) => granted_at(ctx, slot, code),
+        None => Ok(None),
+    }
+}
+
+fn granted_at(ctx: &QueryCtx, slot: Slot, code: BlobId) -> Result<Option<Placement>, Error> {
     let Some(row) = grants(ctx, &slot.program)? else {
         return Ok(None);
     };
@@ -157,9 +164,6 @@ fn granted(ctx: &QueryCtx, slot: Slot) -> Result<Option<Placement>, Error> {
     if idle {
         return Ok(None);
     }
-    let Some(code) = rostered(ctx, &slot.program)? else {
-        return Ok(None);
-    };
     let offered = optional(ctx, &slot.program)?;
     let grants = row.granted(&offered, &taken);
     Ok(Some(slot.placed(code, grants)))
@@ -1025,9 +1029,12 @@ pub(crate) fn slots_of(
     let mut rows = PLACED_FOR.scan(ctx, range.limit(u64::from(size) + 1))?;
     let next = cut_page(&mut rows, size).map(|((_, node), _)| node.clone());
     let mut admitted = Vec::new();
-    for (_, id) in rows {
-        if let Some(placement) = held(ctx, id)? {
-            admitted.push(placement);
+    let Some(code) = rostered(ctx, &program)? else {
+        return Ok((admitted, next));
+    };
+    for ((_, node), id) in rows {
+        if let Some(slot) = SLOTS.get(ctx, &(node, id))? {
+            admitted.extend(granted_at(ctx, slot, code)?);
         }
     }
     Ok((admitted, next))

@@ -119,6 +119,10 @@ fn chain_with(params: Vec<u8>) -> MockChain {
 }
 
 fn placed_by_the_vote(chain: &MockChain, node: &[u8]) {
+    program_placed_by_the_vote(chain, PROGRAM, node);
+}
+
+fn program_placed_by_the_vote(chain: &MockChain, program: &str, node: &[u8]) {
     let by_the_vote = Origin::Program("valset".into());
     let register = abi::kernel::identity::Ask::RegisterProgram {
         program: "valset".into(),
@@ -127,7 +131,7 @@ fn placed_by_the_vote(chain: &MockChain, node: &[u8]) {
         .kernel(identity::PROGRAM, abi::kernel::Ask::Identity(register))
         .unwrap();
     let granted = halo::Op::Grants {
-        program: PROGRAM.into(),
+        program: program.into(),
         grants: Some(halo::Grants {
             grants: Vec::new(),
             targets: Vec::new(),
@@ -138,7 +142,7 @@ fn placed_by_the_vote(chain: &MockChain, node: &[u8]) {
         .unwrap();
     let place = halo::Op::PlaceOn {
         node: node.to_vec(),
-        program: PROGRAM.into(),
+        program: program.into(),
         folder: None,
     };
     chain.submit(by_the_vote, halo::PROGRAM, &place).unwrap();

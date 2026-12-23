@@ -53,6 +53,25 @@ fn availability_distinguishes_missing_opening_and_refused_accounts() {
 }
 
 #[test]
+fn accounts_sharing_a_node_and_its_other_slots_ask_halo_no_more() {
+    let chain = chain();
+    let asked_of_halo = || {
+        let work = || chain.host(halo::PROGRAM).borrow().work;
+        let before = work();
+        availability(&chain, "anthropic");
+        let after = work();
+        (after.gets - before.gets, after.scanned - before.scanned)
+    };
+    say(&chain, OWNER_KEY, NODE, "a");
+    let one = asked_of_halo();
+    say(&chain, OWNER_KEY, NODE, "b");
+    say(&chain, OWNER_KEY, NODE, "c");
+    assert_eq!(asked_of_halo(), one);
+    program_placed_by_the_vote(&chain, "valset", &NODE);
+    assert_eq!(asked_of_halo(), one);
+}
+
+#[test]
 fn a_full_window_limits_before_any_call_but_the_soonest_account_still_routes() {
     let chain = chain();
     say(&chain, OWNER_KEY, NODE, "a");
