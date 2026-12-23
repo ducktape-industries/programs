@@ -4,8 +4,6 @@ use view::methods::catalog::Offered;
 
 use crate::pack::{Cancelling, Checked, Gathering, Landing, Next, Pack, Runs, Stands};
 
-mod page;
-
 const ME: [u8; 32] = [9; 32];
 const HEIGHT: u64 = 1_000;
 
@@ -175,7 +173,7 @@ fn a_frame_ends_by_naming_each_change_it_schedules_or_cancels() {
     assert_eq!(pack.whole(&steps), updates::Op::Whole { changes });
     pack.landing = vec![landing("valset", at, None), landing("identity", at, None)];
     let changes = vec![named("valset", at), named("identity", at)];
-    let cancels = pack.take_back(&Reader::default());
+    let cancels = pack.take_back(&Reader::default(), "identity");
     assert_eq!(pack.whole(&cancels), updates::Op::Whole { changes });
 }
 
@@ -257,7 +255,8 @@ fn a_validator_joins_votes_that_stand_level_and_then_waits() {
 }
 
 #[test]
-fn a_change_the_reader_scheduled_is_taken_back_before_those_the_vote_did() {
+fn a_change_the_reader_scheduled_is_taken_back_before_those_the_vote_did_and_the_app_pressed_last()
+{
     let mut pack = pack(2, true);
     let at = HEIGHT + 500;
     pack.landing = vec![
@@ -272,11 +271,16 @@ fn a_change_the_reader_scheduled_is_taken_back_before_those_the_vote_did() {
         account: Some(21),
         signer: Vec::new(),
     };
-    assert_eq!(pack.take_back(&reader), [(cancel("identity"), Way::Held)]);
+    let (held, voted) = (
+        [(cancel("identity"), Way::Held)],
+        [(cancel("valset"), Way::Vote)],
+    );
+    assert_eq!(pack.take_back(&reader, "valset"), held);
+    assert_eq!(pack.take_back(&reader, "identity"), voted);
     pack.landing.pop();
-    assert_eq!(pack.take_back(&reader), [(cancel("valset"), Way::Vote)]);
+    assert_eq!(pack.take_back(&reader, "valset"), voted);
     pack.voices.clear();
-    assert!(pack.take_back(&reader).is_empty());
+    assert!(pack.take_back(&reader, "valset").is_empty());
 }
 
 #[test]
@@ -300,10 +304,11 @@ fn cancels_only_some_of_which_would_pass_go_in_two_frames_the_lagging_votes_firs
     };
     let reader = Reader::default();
     pack.cancelling = vec![cancelling("valset", [2; 32])];
-    assert_eq!(pack.take_back(&reader), cancels(&["identity", "x/chat"]));
+    let taken = pack.take_back(&reader, "valset");
+    assert_eq!(taken, cancels(&["identity", "x/chat"]));
     pack.cancelling.push(cancelling("identity", ME));
     pack.cancelling.push(cancelling("x/chat", ME));
-    assert_eq!(pack.take_back(&reader), cancels(&["valset"]));
+    assert_eq!(pack.take_back(&reader, "valset"), cancels(&["valset"]));
 }
 
 #[test]
@@ -321,15 +326,16 @@ fn a_cancel_that_needs_more_votes_is_counted_and_the_next_one_offered() {
         program: id.into(),
     };
     let reader = Reader::default();
-    assert_eq!(pack.take_back(&reader), [(cancel("valset"), Way::Vote)]);
+    let back = |pack: &Pack| pack.take_back(&reader, "identity");
+    assert_eq!(back(&pack), [(cancel("valset"), Way::Vote)]);
     assert_eq!(pack.votes_to_take_back("valset"), None);
     pack.cancelling.push(cancelling("valset"));
-    assert_eq!(pack.take_back(&reader), [(cancel("identity"), Way::Vote)]);
+    assert_eq!(back(&pack), [(cancel("identity"), Way::Vote)]);
     assert_eq!(pack.votes_to_take_back("valset"), Some(1));
     pack.cancelling.push(cancelling("identity"));
-    assert!(pack.take_back(&reader).is_empty());
+    assert!(back(&pack).is_empty());
     pack.voices = vec![vec![2; 32]];
-    assert_eq!(pack.take_back(&reader), [(cancel("valset"), Way::Vote)]);
+    assert_eq!(back(&pack), [(cancel("valset"), Way::Vote)]);
 }
 
 #[test]
@@ -392,4 +398,236 @@ fn the_web_app_is_voted_beside_the_apps_and_waits_for_no_block() {
     assert_eq!(pack.next(&checked), Next::Votes(at));
     checked.apps.drain(..3);
     assert_eq!(pack.next(&checked), Next::WebAppVoted);
+}
+
+fn taken_back(pack: &Pack, id: &str) -> Vec<String> {
+    let steps = pack.take_back(&Reader::default(), id).into_iter();
+    steps
+        .map(|(op, _)| match op {
+            Op::Cancel { program, .. } => program,
+            op => panic!("not a cancel: {op:?}"),
+        })
+        .collect()
+}
+
+#[test]
+fn an_app_goes_back_with_what_was_judged_beside_it_and_leaves_what_lands_before_it() {
+    let mut pack = pack(1, true);
+    pack.landing = vec![
+        landing("valset", HEIGHT + 100, None),
+        landing("identity", HEIGHT + 500, None),
+        landing("x/chat", HEIGHT + 500, None),
+    ];
+    assert_eq!(taken_back(&pack, "identity"), ["x/chat", "identity"]);
+    assert_eq!(
+        taken_back(&pack, "valset"),
+        ["identity", "x/chat", "valset"]
+    );
+}
+
+#[test]
+fn an_app_goes_back_with_what_needs_it_and_with_what_was_added_for_it_alone() {
+    let mut pack = pack(1, true);
+    let needs_sessions = |id: &str| Offered {
+        needs: vec!["sessions".into()],
+        ..offered(id, &[])
+    };
+    pack.offered.extend([
+        offered("sessions", &["sessions"]),
+        needs_sessions("x/town"),
+        needs_sessions("x/arena"),
+    ]);
+    let sessions = landing("sessions", HEIGHT + 1, None);
+    let town = landing("x/town", HEIGHT + 60, None);
+    let arena = landing("x/arena", HEIGHT + 90, None);
+    pack.landing = vec![sessions.clone(), town.clone()];
+    assert_eq!(taken_back(&pack, "x/town"), ["sessions", "x/town"]);
+    assert_eq!(taken_back(&pack, "sessions"), ["x/town", "sessions"]);
+    pack.landing = vec![sessions, town, arena];
+    assert_eq!(taken_back(&pack, "x/arena"), ["x/arena"]);
+}
+
+#[test]
+fn the_old_pages_removal_goes_back_alone() {
+    let mut pack = pack(1, true);
+    let old_page = "ducktape-industries/apps";
+    pack.offered.push(Offered {
+        view: true,
+        code: String::new(),
+        ..offered(old_page, &[])
+    });
+    let at = HEIGHT + 500;
+    let removal = Landing {
+        code: String::new(),
+        ..landing(old_page, at, None)
+    };
+    pack.landing = vec![landing("identity", at, None), removal];
+    assert_eq!(taken_back(&pack, "identity"), ["identity"]);
+    assert_eq!(taken_back(&pack, old_page), [old_page]);
+}
+
+#[test]
+fn an_added_app_goes_back_without_what_lands_after_it_and_does_not_need_it() {
+    let mut pack = pack(1, true);
+    pack.offered
+        .extend([offered("x/ranking", &[]), offered("x/voice", &[])]);
+    pack.landing = vec![
+        landing("x/ranking", HEIGHT + 60, None),
+        landing("x/voice", HEIGHT + 70, None),
+        landing("x/chat", HEIGHT + 120, None),
+    ];
+    assert_eq!(taken_back(&pack, "x/ranking"), ["x/ranking"]);
+    assert_eq!(taken_back(&pack, "x/voice"), ["x/voice"]);
+    pack.landing[0].at = HEIGHT + 500;
+    assert_eq!(taken_back(&pack, "x/chat"), ["x/chat"]);
+}
+
+#[test]
+fn a_set_judged_together_goes_back_whole_from_the_pane_of_any_app_in_it() {
+    let mut pack = pack(1, true);
+    pack.offered.push(offered("sessions", &["sessions"]));
+    let chat = pack.offered.iter_mut().find(|app| app.id == "x/chat");
+    chat.unwrap().needs = vec!["sessions".into()];
+    let at = HEIGHT + 120;
+    pack.landing = vec![
+        landing("valset", HEIGHT + 60, None),
+        landing("identity", at, None),
+        landing("x/chat", at, None),
+        landing("sessions", at, None),
+    ];
+    for pressed in ["identity", "x/chat", "sessions"] {
+        let mut goes_back = taken_back(&pack, pressed);
+        assert_eq!(goes_back.last().map(String::as_str), Some(pressed));
+        goes_back.sort();
+        assert_eq!(goes_back, ["identity", "sessions", "x/chat"], "{pressed}");
+    }
+}
+
+#[test]
+fn a_change_release_scheduled_is_never_taken_back_from_here() {
+    let mut pack = pack(1, true);
+    let release = Runs {
+        code: code(1),
+        params: Vec::new(),
+    };
+    pack.runs.insert(release_contract::PROGRAM.into(), release);
+    pack.offered.push(offered("sessions", &["sessions"]));
+    let needs_sessions = pack.offered.iter_mut().find(|app| app.id == "x/chat");
+    needs_sessions.unwrap().needs = vec!["sessions".into()];
+    pack.landing = vec![
+        landing("sessions", HEIGHT + 60, None),
+        landing("x/chat", HEIGHT + 120, Some(7)),
+    ];
+    assert!(taken_back(&pack, "x/chat").is_empty());
+    assert_eq!(taken_back(&pack, "sessions"), ["sessions"]);
+    pack.runs.remove(release_contract::PROGRAM);
+    assert_eq!(taken_back(&pack, "sessions"), ["x/chat", "sessions"]);
+}
+
+const OLD_PAGE: &str = "ducktape-industries/apps";
+
+fn lists_the_old_page(pack: &mut Pack) {
+    pack.offered.push(Offered {
+        view: true,
+        code: String::new(),
+        ..offered(OLD_PAGE, &[])
+    });
+    let listed = Runs {
+        code: code(1),
+        params: Vec::new(),
+    };
+    pack.runs.insert(OLD_PAGE.into(), listed);
+}
+
+fn removes_the_old_page(at: u64) -> Op {
+    Op::ScheduleOver {
+        scheduled: Scheduled {
+            height: at,
+            change: Change::RemoveView(OLD_PAGE.into()),
+        },
+        expected: Some(abi::BlobId::Sha256([1; 32])),
+    }
+}
+
+fn removal_voted_by_me(at: u64) -> Gathering {
+    Gathering {
+        app: OLD_PAGE.into(),
+        code: String::new(),
+        at,
+        op: abi::encode(&removes_the_old_page(at)),
+        voters: vec![ME.to_vec()],
+    }
+}
+
+#[test]
+fn without_bulks_the_old_page_leaves_the_app_to_go_alone_and_takes_the_next_press() {
+    let mut pack = pack(1, false);
+    lists_the_old_page(&mut pack);
+    let by_the_vote = |id: &str| (id.to_owned(), Whose::By(Way::Vote));
+    let checked = Checked {
+        apps: vec![by_the_vote("identity"), by_the_vote(OLD_PAGE)],
+        ..Checked::default()
+    };
+    assert_eq!(pack.next(&checked).sends(), ["identity"]);
+    pack.landing = vec![landing("identity", HEIGHT + 2 * NOTICE, None)];
+    assert_eq!(pack.next(&checked).sends(), [OLD_PAGE]);
+
+    pack.landing.clear();
+    pack.needed = 3;
+    let at = HEIGHT + 500;
+    pack.gathering = vec![gathering("identity", 5, at, &[ME])];
+    assert_eq!(pack.next(&checked).sends(), [OLD_PAGE]);
+    pack.gathering.push(removal_voted_by_me(at));
+    assert_eq!(pack.next(&checked), Next::Votes(at));
+}
+
+#[test]
+fn the_old_page_joins_the_votes_others_began_and_each_is_voted_once() {
+    let mut pack = pack(3, true);
+    lists_the_old_page(&mut pack);
+    let mut checked = checked();
+    let old_page = (OLD_PAGE.to_owned(), Whose::By(Way::Vote));
+    checked.apps.push(old_page);
+    let asks = hosting_view::Row {
+        kept: None,
+        optional: Vec::new(),
+        lacks: Vec::new(),
+    };
+    checked.allows = [("identity".to_owned(), asks)].into();
+    let at = HEIGHT + 500;
+    let removal = removes_the_old_page(at);
+    let sends = |steps: Vec<(Op, Way)>| Next::Send {
+        steps,
+        at,
+        web: None,
+    };
+    let Next::Send { steps: updates, .. } = all_three(at) else {
+        unreachable!("all three are sent");
+    };
+    let mut all_four = updates.clone();
+    all_four.push((removal.clone(), Way::Vote));
+    pack.gathering = gathering_all(at, &[[2; 32]]);
+    assert_eq!(pack.next(&checked), sends(all_four));
+    assert_eq!(pack.asks_with(&checked), Some(&checked.allows));
+    pack.gathering = gathering_all(at, &[[2; 32], ME]);
+    let only_the_removal = vec![(removal, Way::Vote)];
+    assert_eq!(pack.next(&checked), sends(only_the_removal));
+    assert_eq!(pack.asks_with(&checked), None);
+    pack.gathering.push(removal_voted_by_me(at));
+    assert_eq!(pack.next(&checked), Next::Votes(at));
+    pack.gathering = gathering_all(at, &[[2; 32]]);
+    pack.gathering.push(removal_voted_by_me(at));
+    assert_eq!(pack.next(&checked), sends(updates));
+}
+
+#[test]
+fn the_old_pages_removal_puts_off_no_update() {
+    let mut pack = pack(1, true);
+    let first = pack.next(&checked());
+    pack.landing = vec![Landing {
+        code: String::new(),
+        ..landing(OLD_PAGE, HEIGHT + 9 * NOTICE, None)
+    }];
+    lists_the_old_page(&mut pack);
+    assert_eq!(pack.next(&checked()), first);
 }

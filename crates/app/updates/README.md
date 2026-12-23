@@ -2,7 +2,7 @@
 
 Whether changes to what a network runs, sent together, are scheduled together.
 
-The Updates page (crates/app/updates-view, which rides this program) sends a set of apps as one
+The Apps page (crates/app/apps-view, which rides this program) sends a set of apps as one
 `$bulk`, which core keeps whole or not at all: one refused step undoes the rest. A change the
 validators vote is a step that does not refuse, though. valset counts the vote and takes the refusal
 of the op it passed (crates/system/valset), so where programs refuses one change of the set, the
@@ -19,7 +19,7 @@ cancels, by block, name and code, and reads programs `Scheduled` as those steps 
 Only some stand where programs refused a change, and also where one vote of the frame passes while
 another is still being counted. `Whole` reads what is scheduled, never the votes, so it cannot tell
 the two apart and refuses both. Whoever sends the frame reads the votes (valset `Motions`) and puts
-together only changes that will all pass or all still be counted, as the Updates page does. Why
+together only changes that will all pass or all still be counted, as the Apps page does. Why
 programs refused a change is in its own step's receipt, which the refused frame keeps: the page reads
 it there (crates/sdk/vote-view).
 

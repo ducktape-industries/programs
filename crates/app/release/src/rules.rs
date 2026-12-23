@@ -1308,8 +1308,8 @@ pub(crate) fn words(ctx: &QueryCtx, change: &Told) -> Result<Option<Words>, Erro
         What::Web { .. } => "the web app".to_owned(),
     };
     let waits = match &arrived.state {
-        State::Announced => "It waits for your go in Updates".to_owned(),
-        State::Review { why, .. } => format!("It waits for your review in Updates: {why}"),
+        State::Announced => "It waits for your go in Apps".to_owned(),
+        State::Review { why, .. } => format!("It waits for your review in Apps: {why}"),
         State::ReadyToSet => "It is fetched, and yours to apply".to_owned(),
         State::Scheduled { at } => format!("It lands at block {at}"),
         State::Landed => "It runs now".to_owned(),

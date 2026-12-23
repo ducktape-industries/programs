@@ -1,0 +1,103 @@
+//! Adding an app with each need it names that neither runs nor is scheduled yet: their code put from
+//! the node's archive, what they do on a node voted, then each name scheduled (README).
+use hosting_view::stopped;
+use programs_contract::{Change, NOTICE};
+use schedule_view::{VOTE_FLOOR, Way, Whose};
+use view::methods::OpCatalogPut;
+use view::methods::catalog::{CatalogPut, Offered};
+use view::prelude::*;
+
+use crate::pack::{self, Pack};
+
+pub fn with_needs<'a>(pack: &'a Pack, id: &str) -> Vec<&'a Offered> {
+    let Some(app) = pack.offer(id) else {
+        return Vec::new();
+    };
+    let offered = pack.offered.iter();
+    offered
+        .filter(|offered| offered.id == app.id || app.needs.contains(&offered.id))
+        .filter(|offered| !pack.runs.contains_key(&offered.id))
+        .collect()
+}
+
+pub fn to_add<'a>(pack: &'a Pack, id: &str) -> Vec<&'a Offered> {
+    let apps = with_needs(pack, id).into_iter();
+    apps.filter(|each| each.id == id || pack.lands_at(&each.id).is_none())
+        .collect()
+}
+
+pub fn listed_with<'a>(pack: &'a Pack, id: &str) -> Vec<(&'a Offered, u64)> {
+    let goes_back = pack.goes_back_with(id);
+    let needs = with_needs(pack, id);
+    let offered = pack.offered.iter();
+    let listed = offered.filter(|each| {
+        let is_needed = needs.iter().any(|need| need.id == each.id);
+        is_needed || goes_back.contains(each.id.as_str())
+    });
+    listed
+        .filter_map(|each| Some((each, pack.lands_at(&each.id)?)))
+        .collect()
+}
+
+pub fn op(change: Change, way: Way) -> programs_contract::Op {
+    let blocks = match way {
+        Way::Held => NOTICE,
+        Way::Vote => VOTE_FLOOR,
+    };
+    programs_contract::Op::ScheduleOverIn {
+        blocks,
+        change,
+        expected: None,
+    }
+}
+
+fn step(app: &Offered, whose: Whose) -> Result<(Change, Way), String> {
+    let title = &app.title;
+    let way = match whose {
+        Whose::By(way) => way,
+        Whose::NotYours => {
+            return Err(format!(
+                "{title} is not yours to add: its name is held by someone else."
+            ));
+        }
+        Whose::AtFounding => {
+            return Err(format!(
+                "{title} is added only when a network is founded: a new name has to name its owner."
+            ));
+        }
+    };
+    let change = schedule_view::adds(app);
+    let change = change.ok_or_else(|| format!("The node's catalog names no code for {title}."))?;
+    Ok((change, way))
+}
+
+pub async fn add(host: Host, pack: Pack, adds: Vec<(String, Whose)>) -> Result<Vec<String>, Error> {
+    let apps: Vec<(&Offered, Whose)> = adds
+        .iter()
+        .filter_map(|(id, whose)| Some((pack.offer(id)?, *whose)))
+        .collect();
+    let steps: Result<Vec<(Change, Way)>, String> =
+        apps.iter().map(|(app, whose)| step(app, *whose)).collect();
+    let steps = match steps {
+        Ok(steps) => steps,
+        Err(problem) => return Ok(vec![problem]),
+    };
+    let codes = apps.iter().map(|(app, _)| pack::code_to_put(app)).collect();
+    host.ask::<OpCatalogPut>(CatalogPut { codes }).await?;
+    let votes = !pack.voices.is_empty();
+    for (app, _) in apps.iter().filter(|(app, _)| votes && !app.view) {
+        let Some(row) = hosting_view::lacks(&host, &app.id, &app.code).await? else {
+            continue;
+        };
+        if let Some(why) = hosting_view::allow(&host, &row.lacks).await {
+            return Ok(vec![why]);
+        }
+    }
+    for (change, way) in steps {
+        let sent = schedule_view::send(&host, op(change, way), way).await;
+        if let Some(why) = stopped(sent) {
+            return Ok(vec![why]);
+        }
+    }
+    Ok(Vec::new())
+}

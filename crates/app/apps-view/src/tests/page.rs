@@ -5,6 +5,7 @@ use std::rc::Rc;
 
 use borsh::schema::BorshSchemaContainer;
 use halo::{Capability, Contract as Halo, Grants};
+use identity::Identity;
 use program::requires::{self, Stated, StatedHalo};
 use program::schema::{CALLS_SECTION, Callee, Calls, Interface};
 use programs::{Change, Holder, NOTICE, Op, PageResponse, Pending, Programs, Scheduled};
@@ -13,17 +14,19 @@ use valset::protocol::{Founding, Start};
 use valset::{Motion, Valset};
 use view::methods::catalog::{CatalogPage, Offered, PackPage, Packed};
 use view::methods::{
-    BlobSection, ChainCatalog, ChainHeads, ChainPack, Head, HostMethods, HostSession, Hosted,
-    Method, OpCatalogPut, Sectioned, Session, Submit, refusal,
+    BlobSection, ChainCatalog, ChainHeads, ChainPack, ChainStatus, Head, HostMethods, HostSession,
+    Hosted, Method, NodeStatus, OpCatalogPut, Sectioned, Session, Submit, refusal,
 };
 use view::prelude::Query as Asked;
 use view::prelude::*;
 use view::testing::TestAppContext;
 
-use crate::Updates;
+use crate::Apps;
 
 const CROSSPOND: &str = "ducktape-industries/crosspond";
+const OLD_PAGE: &str = "ducktape-industries/apps";
 const HEIGHT: u64 = 10;
+const TEN_BLOCKS_IN_AT_3_40_PM: u64 = 56_400_000;
 const LIVE: u8 = 1;
 const WEB: u8 = 21;
 const IDENTITY: u8 = 11;
@@ -178,6 +181,7 @@ struct Network {
     waiting: Vec<Pending>,
     programs_rule: Rule,
     runs: Vec<(&'static str, u8)>,
+    lists_the_old_page: bool,
     accounts_offered: u8,
     crosspond_offered: u8,
     lists: Lists,
@@ -217,6 +221,7 @@ impl Default for Network {
             waiting: Vec::new(),
             programs_rule: |_, _| Ok(()),
             runs: vec![("identity", 5), (CROSSPOND, 6), ("files", 7)],
+            lists_the_old_page: false,
             accounts_offered: IDENTITY,
             crosspond_offered: NEW_CROSSPOND,
             lists: Lists::default(),
@@ -232,6 +237,7 @@ impl Default for Network {
 #[derive(Default)]
 struct Chain {
     runs: Vec<programs::Entry>,
+    views: Vec<programs::View>,
     waiting: Vec<Pending>,
     before_the_frame: Vec<Pending>,
     steps: Vec<Receipt>,
@@ -350,11 +356,14 @@ impl Chain {
 
     fn lands(&mut self) {
         for pending in std::mem::take(&mut self.waiting) {
-            let (Change::Set(entry) | Change::Publish { entry, .. }) = pending.change else {
-                panic!("unexpected change: {:?}", pending.change);
-            };
-            self.runs.retain(|runs| runs.program != entry.program);
-            self.runs.push(entry);
+            match pending.change {
+                Change::Set(entry) | Change::Publish { entry, .. } => {
+                    self.runs.retain(|runs| runs.program != entry.program);
+                    self.runs.push(entry);
+                }
+                Change::RemoveView(name) => self.views.retain(|view| view.name != name),
+                change => panic!("unexpected change: {change:?}"),
+            }
         }
         self.before_the_frame.clear();
     }
@@ -431,7 +440,7 @@ fn programs_answer(cx: &TestAppContext, height: Rc<Cell<u64>>, chain: Held) {
             programs::Query::Roster => programs::Reply::Roster {
                 height: height.get(),
                 programs: chain.borrow().runs.clone(),
-                views: Vec::new(),
+                views: chain.borrow().views.clone(),
             },
             programs::Query::Scheduled { .. } => programs::Reply::Scheduled(PageResponse {
                 height: HEIGHT,
@@ -506,6 +515,26 @@ fn valset_answers(
     });
 }
 
+fn kept((program, grants): &(&'static str, Grants)) -> halo::ProgramGrants {
+    halo::ProgramGrants {
+        program: (*program).into(),
+        grants: grants.clone(),
+    }
+}
+
+fn on_someones_node(program: &str) -> halo::Placement {
+    halo::Placement {
+        id: 4,
+        node: vec![7; 32],
+        program: program.into(),
+        code: blob(LIVE),
+        grants: Vec::new(),
+        folder: None,
+        by: 15,
+        since: 2,
+    }
+}
+
 fn halo_answers(cx: &TestAppContext, chain: Held, takes_connections: Vec<u8>) {
     cx.host().handle::<BlobSection>(move |ask| {
         Ok(Some(Sectioned {
@@ -515,6 +544,21 @@ fn halo_answers(cx: &TestAppContext, chain: Held, takes_connections: Vec<u8>) {
     cx.host().handle::<Asked<Halo>>(move |query| {
         Ok(match query {
             halo::Query::Grants { program } => halo::Reply::Grants(chain.borrow().row(&program)),
+            halo::Query::GrantsOf { .. } => halo::Reply::GrantsOf {
+                height: HEIGHT,
+                grants: chain.borrow().rows.iter().map(kept).collect(),
+                next: None,
+            },
+            halo::Query::SlotsOf { program, .. } => halo::Reply::SlotsOf {
+                height: HEIGHT,
+                placements: vec![on_someones_node(&program)],
+                next: None,
+            },
+            halo::Query::NodesOf { .. } => halo::Reply::Nodes {
+                height: HEIGHT,
+                nodes: Vec::new(),
+                next: None,
+            },
             halo::Query::Optional { .. } => {
                 let why = "halo: Query did not decode";
                 return Err(Error::new(abi::reason::INVALID_INPUT, why));
@@ -525,8 +569,16 @@ fn halo_answers(cx: &TestAppContext, chain: Held, takes_connections: Vec<u8>) {
 }
 
 fn opened(cx: &mut TestAppContext, touch: bool) {
+    cx.host().handle::<ChainStatus>(|_| {
+        Ok(NodeStatus {
+            height: HEIGHT,
+            time: TEN_BLOCKS_IN_AT_3_40_PM,
+            block_time_ms: 1000,
+            ..NodeStatus::default()
+        })
+    });
     let session = cx.host().stream::<HostSession>();
-    cx.open::<Updates>();
+    cx.open::<Apps>();
     session.send(Session {
         connected: true,
         signer: "ab".into(),
@@ -545,6 +597,9 @@ fn on_chain(network: Network) -> (TestAppContext, Held) {
     let mut cx = TestAppContext::new();
     let chain = Chain::running(&network.runs, network.waiting);
     chain.borrow_mut().serves = network.serves;
+    if network.lists_the_old_page {
+        chain.borrow_mut().views.push(the_old_page());
+    }
     catalog(&cx, network.accounts_offered, network.crosspond_offered);
     pack(&cx, network.lists);
     programs_answer(&cx, network.height, chain.clone());
@@ -559,13 +614,25 @@ fn on_chain(network: Network) -> (TestAppContext, Held) {
     cx.host().handle::<OpCatalogPut>(|_| Ok(()));
     chain.borrow_mut().rows = network.rows;
     halo_answers(&cx, chain.clone(), network.takes_connections);
+    takes_submits(&cx, &chain, network.programs_rule, network.node_refuses);
+    opened(&mut cx, network.touch);
+    (cx, chain)
+}
+
+fn the_old_page() -> programs::View {
+    programs::View {
+        name: OLD_PAGE.into(),
+        view: blob(LIVE),
+    }
+}
+
+fn takes_submits(cx: &TestAppContext, chain: &Held, rule: Rule, node_refuses: bool) {
     let held = chain.clone();
     cx.host().handle::<Submit<Programs>>(move |op| {
         held.borrow_mut().takes(op, Some(21));
         Ok(view::testing::applied(Vec::new()))
     });
-    let (voted, rule) = (chain.clone(), network.programs_rule);
-    let node_refuses = network.node_refuses;
+    let voted = chain.clone();
     cx.host().handle::<Submit<Valset>>(move |op| {
         let mut voted = voted.borrow_mut();
         match op {
@@ -589,8 +656,6 @@ fn on_chain(network: Network) -> (TestAppContext, Held) {
     let read = chain.clone();
     cx.host()
         .handle::<ChainTx>(move |_| Ok(Some(landed(read.borrow_mut().last_frame()))));
-    opened(&mut cx, network.touch);
-    (cx, chain)
 }
 
 fn press(cx: &mut TestAppContext, id: &str) {
@@ -652,7 +717,7 @@ fn a_network_without_bulks_is_told_the_protocol_comes_first_and_sends_nothing() 
         protocol: 2,
         ..Network::default()
     });
-    press(&mut cx, "updates-check");
+    press(&mut cx, "apps-update");
     reads(
         &cx,
         &[
@@ -660,7 +725,7 @@ fn a_network_without_bulks_is_told_the_protocol_comes_first_and_sends_nothing() 
             "These 2 apps update together, all of them or none. This network can do that from protocol 3, so its validators vote that first. Then update them here.",
         ],
     );
-    assert!(cx.find("updates-update").is_none(), "{:?}", cx.texts());
+    assert!(cx.find("apps-update-checked").is_none(), "{:?}", cx.texts());
     assert!(cx.host().requests::<Submit<Valset>>().is_empty());
 }
 
@@ -673,8 +738,8 @@ fn a_set_programs_takes_only_in_part_is_undone_whole_naming_each_app_refused_and
         },
         ..Network::default()
     });
-    press(&mut cx, "updates-check");
-    press(&mut cx, "updates-update");
+    press(&mut cx, "apps-update");
+    press(&mut cx, "apps-update-checked");
     let at = HEIGHT + 2 * NOTICE;
     assert_eq!(
         cx.host().requests::<Submit<::updates::Updates>>(),
@@ -692,8 +757,8 @@ fn a_set_programs_takes_only_in_part_is_undone_whole_naming_each_app_refused_and
     let blames_accounts = texts.iter().any(|text| text.starts_with("Accounts: "));
     assert!(!blames_accounts, "{texts:?}");
     assert!(chain.borrow().waiting.is_empty());
-    assert!(cx.find("updates-take-back").is_none(), "{texts:?}");
-    assert!(cx.find("updates-update").is_some(), "{texts:?}");
+    assert!(cx.find("apps-take-back").is_none(), "{texts:?}");
+    assert!(cx.find("apps-update-checked").is_some(), "{texts:?}");
 }
 
 fn takes_no_role_with_a_slash_until_updated(chain: &Chain, change: &Change) -> Result<(), Error> {
@@ -734,22 +799,22 @@ fn an_app_an_older_programs_may_refuse_waits_until_the_packs_programs_has_landed
         runs: vec![("programs", 4), ("identity", 5), (CROSSPOND, 6), (CHAT, 8)],
         ..Network::default()
     });
-    press(&mut cx, "update-ducktape-industries/chat");
-    press(&mut cx, "updates-check");
+    press(&mut cx, "app-ducktape-industries/chat");
+    press(&mut cx, "apps-update");
     reads(
         &cx,
         &[
             "Updates first",
             "Update 3 apps",
-            "Chat goes after Programs: the Programs this network runs now may refuse a change made for the new one. Check Chat again once Programs has landed.",
+            "Chat goes after Programs: the Programs this network runs now may refuse a change made for the new one. Update Chat once Programs has landed.",
         ],
     );
-    press(&mut cx, "updates-update");
+    press(&mut cx, "apps-update-checked");
     let first = scheduled_by_vote(&cx);
     let named: Vec<&str> = first.iter().map(Change::program).collect();
     assert_eq!(named, ["programs", "identity", CROSSPOND]);
     assert_eq!(chain.borrow().waiting.len(), 3, "{:?}", cx.texts());
-    assert!(cx.find("updates-check").is_none(), "{:?}", cx.texts());
+    assert!(cx.find("apps-update").is_none(), "{:?}", cx.texts());
 
     let at = HEIGHT + 2 * NOTICE;
     height.set(at);
@@ -759,9 +824,7 @@ fn an_app_an_older_programs_may_refuse_waits_until_the_packs_programs_has_landed
         ..Head::default()
     });
     cx.run_until_parked();
-    press(&mut cx, "updates-check");
-    reads(&cx, &["Update Chat"]);
-    press(&mut cx, "updates-update");
+    press(&mut cx, "apps-update");
     let sent = scheduled_by_vote(&cx);
     let Some(Change::Publish { entry, roles }) = sent.last() else {
         panic!("{sent:?}");
@@ -786,68 +849,77 @@ fn an_app_checked_while_the_packs_programs_is_landing_waits_for_it() {
         }],
         ..Network::default()
     });
-    press(&mut cx, "update-ducktape-industries/chat");
-    press(&mut cx, "updates-check");
+    press(&mut cx, "app-ducktape-industries/chat");
+    press(&mut cx, "apps-update");
     reads(
         &cx,
         &[
-            "lands at block 130",
+            "Updates first",
+            "updates around 3:42 PM",
             "waits",
-            "Chat goes after Programs: the Programs this network runs now may refuse a change made for the new one. Check Chat again once Programs has landed.",
+            "Chat goes after Programs: the Programs this network runs now may refuse a change made for the new one. Update Chat once Programs has landed.",
         ],
     );
-    assert!(cx.find("updates-update").is_none(), "{:?}", cx.texts());
+    assert!(cx.find("apps-update-checked").is_none(), "{:?}", cx.texts());
 }
 
 #[test]
-fn a_set_is_checked_then_updated_by_one_press_and_taken_back_by_one() {
+fn a_set_that_grew_is_shown_before_it_updates_and_is_taken_back_by_one_press() {
     let mut cx = network(Network::default());
     reads(
         &cx,
         &[
-            "2 differ from this node's pack · you hold a validator vote",
-            "Check all · 2",
-            "Same as the pack",
-            &code(LIVE),
-            &code(IDENTITY),
+            "3 running · 2 to add · 2 updates · you hold a validator vote",
+            "Update all · 2",
         ],
     );
-    assert!(cx.find("updates-update").is_none(), "{:?}", cx.texts());
-    press(&mut cx, "updates-check");
+    assert!(!cx.has_text(&code(IDENTITY)), "{:?}", cx.texts());
+    press(&mut cx, "apps-code");
+    reads(&cx, &[&code(LIVE), &code(IDENTITY)]);
+    assert!(cx.find("apps-update-checked").is_none(), "{:?}", cx.texts());
+    press(&mut cx, "apps-update");
     reads(
         &cx,
         &[
             "Updates together",
-            &code(NEW_CROSSPOND),
-            "Your vote",
+            "Crosspond summary",
             "Update 2 apps",
-            "Checked: the new code fits what runs, once these 2 apps update together.",
+            "Checked: the new code fits what runs, once these 2 apps update together. Your validator vote updates both.",
         ],
     );
     assert!(cx.host().requests::<Submit<Valset>>().is_empty());
     assert!(cx.host().requests::<Submit<Programs>>().is_empty());
 
     let at = HEIGHT + 2 * NOTICE;
-    press(&mut cx, "updates-update");
+    press(&mut cx, "apps-update-checked");
     let mut votes = vec![
         voted(&over("identity", IDENTITY, 5, at)),
         voted(&over(CROSSPOND, NEW_CROSSPOND, 6, at)),
     ];
     assert_eq!(cx.host().requests::<Submit<Valset>>(), votes);
-    reads(&cx, &["lands at block 130"]);
-    assert!(cx.find("updates-update").is_none(), "{:?}", cx.texts());
+    reads(
+        &cx,
+        &[
+            "Updates around 3:42 PM",
+            "These 2 apps change together then. Until then everything runs as it does now.",
+        ],
+    );
+    assert!(cx.find("apps-update-checked").is_none(), "{:?}", cx.texts());
 
-    press(&mut cx, "updates-take-back");
-    votes.extend(["identity", CROSSPOND].map(|program| {
+    press(&mut cx, "apps-take-back");
+    votes.extend([CROSSPOND, "identity"].map(|program| {
         voted(&Op::Cancel {
             height: at,
             program: program.into(),
         })
     }));
     assert_eq!(cx.host().requests::<Submit<Valset>>(), votes);
+    let ::updates::Op::Whole { mut changes } = whole(at);
+    changes.reverse();
+    let taken_back = ::updates::Op::Whole { changes };
     assert_eq!(
         cx.host().requests::<Submit<::updates::Updates>>(),
-        vec![whole(at), whole(at)]
+        vec![whole(at), taken_back]
     );
     assert!(cx.host().requests::<Submit<Programs>>().is_empty());
 }
@@ -866,19 +938,11 @@ fn the_packs_web_app_is_one_of_the_updates_and_goes_up_by_the_same_press() {
     reads(
         &cx,
         &[
-            "3 differ from this node's pack · you hold a validator vote",
+            "4 running · 2 to add · 3 updates · you hold a validator vote",
             "Web app",
         ],
     );
-    press(&mut cx, "updates-check-all");
-    reads(
-        &cx,
-        &[
-            "Update 3 apps",
-            "Checked: the new code fits what runs, once these 2 apps update together. The web app goes up as soon as the vote passes.",
-        ],
-    );
-    press(&mut cx, "updates-update");
+    press(&mut cx, "apps-update-all");
     let at = HEIGHT + 2 * NOTICE;
     let votes = vec![
         voted(&over("identity", IDENTITY, 5, at)),
@@ -890,8 +954,16 @@ fn the_packs_web_app_is_one_of_the_updates_and_goes_up_by_the_same_press() {
         cx.host().requests::<Submit<::updates::Updates>>(),
         vec![whole(at)]
     );
-    press(&mut cx, "update-web");
-    reads(&cx, &["Updating", "Up to date", &code(WEB)]);
+    press(&mut cx, "app-web");
+    press(&mut cx, "apps-code");
+    reads(
+        &cx,
+        &[
+            "Updating",
+            "Up to date with what this node offers.",
+            &code(WEB),
+        ],
+    );
 }
 
 #[test]
@@ -901,10 +973,10 @@ fn a_network_that_voted_for_no_web_app_writes_its_first_record_by_that_press() {
         serves: Serves::NoneVoted,
         ..Network::default()
     });
-    press(&mut cx, "update-web");
+    press(&mut cx, "app-web");
+    press(&mut cx, "apps-code");
     assert!(!cx.has_text("Live code"), "{:?}", cx.texts());
-    press(&mut cx, "updates-check");
-    press(&mut cx, "updates-update");
+    press(&mut cx, "apps-update");
     assert_eq!(cx.host().requests::<Submit<Valset>>(), vec![voted_web()]);
     assert!(
         cx.host()
@@ -923,8 +995,7 @@ fn a_holders_own_updates_do_not_wait_for_the_vote_the_web_app_takes() {
         needed: 3,
         ..Network::default()
     });
-    press(&mut cx, "updates-check-all");
-    press(&mut cx, "updates-update");
+    press(&mut cx, "apps-update-all");
     assert_eq!(cx.host().requests::<Submit<Programs>>().len(), 1);
     assert_eq!(cx.host().requests::<Submit<Valset>>(), vec![voted_web()]);
 }
@@ -938,16 +1009,14 @@ fn a_holder_with_no_voice_updates_their_own_and_is_told_only_the_web_app_is_not_
         voice: false,
         ..Network::default()
     });
-    press(&mut cx, "updates-check-all");
-    reads(&cx, &["Update Crosspond"]);
-    press(&mut cx, "updates-update");
+    press(&mut cx, "apps-update-all");
     assert_eq!(cx.host().requests::<Submit<Programs>>().len(), 1);
     assert!(cx.host().requests::<Submit<Valset>>().is_empty());
     reads(
         &cx,
         &["You cannot update Web app: its holder or the validators' vote does."],
     );
-    assert!(cx.find("updates-update").is_none(), "{:?}", cx.texts());
+    assert!(cx.find("apps-update-checked").is_none(), "{:?}", cx.texts());
 }
 
 #[test]
@@ -959,12 +1028,11 @@ fn without_bulks_the_web_app_waits_for_a_press_of_its_own() {
         protocol: 2,
         ..Network::default()
     });
-    press(&mut cx, "updates-check-all");
-    press(&mut cx, "updates-update");
+    press(&mut cx, "apps-update-all");
     assert_eq!(cx.host().requests::<Submit<Programs>>().len(), 1);
     assert!(cx.host().requests::<Submit<Valset>>().is_empty());
     reads(&cx, &["Update Web app"]);
-    press(&mut cx, "updates-update");
+    press(&mut cx, "apps-update-checked");
     assert_eq!(cx.host().requests::<Submit<Programs>>().len(), 1);
     assert_eq!(cx.host().requests::<Submit<Valset>>(), vec![voted_web()]);
 }
@@ -982,9 +1050,9 @@ fn an_older_app_node_or_valset_lists_no_web_app_and_updates_the_rest() {
             serves,
             ..Network::default()
         });
-        assert!(cx.find("update-web").is_none(), "{:?}", cx.texts());
+        assert!(cx.find("app-web").is_none(), "{:?}", cx.texts());
         assert!(!cx.has_text(OLDER_APP), "{:?}", cx.texts());
-        reads(&cx, &["Check all · 2"]);
+        reads(&cx, &["Update all · 2"]);
     }
 }
 
@@ -1008,18 +1076,18 @@ fn a_vote_that_ran_out_of_blocks_holds_no_other_app_and_is_offered_again() {
         motions: vec![pending(&over("identity", IDENTITY, 5, at), 9)],
         ..Network::default()
     });
-    reads(&cx, &["Vote gathering", "Check all · 1"]);
-    press(&mut cx, "update-ducktape-industries/crosspond");
-    press(&mut cx, "updates-check");
-    reads(&cx, &["Update Crosspond"]);
-    assert!(cx.find("updates-take-back").is_none(), "{:?}", cx.texts());
+    reads(&cx, &["Vote gathering", "Update all · 1"]);
+    press(&mut cx, "app-ducktape-industries/crosspond");
+    press(&mut cx, "apps-update");
+    assert_eq!(cx.host().requests::<Submit<Programs>>().len(), 1);
+    assert!(cx.find("apps-update-all").is_none(), "{:?}", cx.texts());
     height.set(at);
     cx.host().stream::<ChainHeads>().send(Head {
         height: at,
         ..Head::default()
     });
     cx.run_until_parked();
-    reads(&cx, &["Check all · 2"]);
+    reads(&cx, &["Update all · 1"]);
 }
 
 #[test]
@@ -1048,12 +1116,14 @@ fn a_cancel_other_validators_still_owe_shows_its_votes_and_what_can_still_pass()
     reads(
         &cx,
         &[
-            "lands at block 190; 1 of 3 votes to take it back",
+            "Updates around 3:43 PM",
+            "Your vote to take it back is in. It still updates then unless other validators take it back here too.",
+            "1 of 3 votes to take it back",
             "1 of 3 votes, more needed",
-            "A vote already cast cannot be withdrawn: it can still pass before block 190.",
+            "A vote already cast cannot be withdrawn: it can still pass before 3:43 PM.",
         ],
     );
-    assert!(cx.find("updates-take-back").is_none(), "{:?}", cx.texts());
+    assert!(cx.find("apps-take-back").is_none(), "{:?}", cx.texts());
 }
 
 #[test]
@@ -1062,17 +1132,21 @@ fn new_code_that_does_not_fit_what_runs_is_refused_with_its_reason_and_offers_no
         crosspond_offered: LIVE,
         ..Network::default()
     });
-    press(&mut cx, "updates-check");
+    press(&mut cx, "apps-update");
     reads(
         &cx,
-        &["Not updated", "Nothing was scheduled.", "Check again"],
+        &[
+            "Not updated",
+            "The new code does not fit what runs here, so nothing was scheduled.",
+            "Try again",
+        ],
     );
     let texts = cx.texts();
     let says_why = texts
         .iter()
         .any(|text| text.starts_with("Accounts: it calls ducktape-industries/crosspond"));
     assert!(says_why, "{texts:?}");
-    assert!(cx.find("updates-update").is_none(), "{texts:?}");
+    assert!(cx.find("apps-update-checked").is_none(), "{texts:?}");
     assert!(cx.host().requests::<Submit<Valset>>().is_empty());
 }
 
@@ -1082,11 +1156,11 @@ fn new_code_that_needs_what_the_network_does_not_run_offers_no_update() {
         accounts_offered: NEEDS_RANK,
         ..Network::default()
     });
-    press(&mut cx, "updates-check");
+    press(&mut cx, "apps-update");
     let why = "Accounts: it calls ducktape-industries/rank, which does not run here";
     let texts = cx.texts();
     assert!(texts.iter().any(|text| text.starts_with(why)), "{texts:?}");
-    assert!(cx.find("updates-update").is_none(), "{texts:?}");
+    assert!(cx.find("apps-update-checked").is_none(), "{texts:?}");
 }
 
 #[test]
@@ -1095,28 +1169,39 @@ fn a_reader_without_a_vote_reads_whose_the_update_is() {
         voice: false,
         ..Network::default()
     });
-    press(&mut cx, "updates-check");
+    press(&mut cx, "apps-update");
     reads(
         &cx,
         &[
-            "Not you",
+            "Updates together",
             "You cannot update Accounts: its holder or the validators' vote does.",
         ],
     );
-    assert!(cx.find("updates-update").is_none(), "{:?}", cx.texts());
+    assert!(cx.find("apps-update-checked").is_none(), "{:?}", cx.texts());
 }
 
 #[test]
-fn a_phone_opens_an_app_on_its_own_page_and_checks_it_there() {
+fn a_phone_opens_an_app_on_its_own_page_and_updates_it_there_by_one_press() {
     let mut cx = network(Network {
         touch: true,
         ..Network::default()
     });
-    assert!(cx.find("updates-detail").is_none(), "{:?}", cx.texts());
-    press(&mut cx, "update-ducktape-industries/crosspond");
-    assert!(cx.find("updates-detail").is_some(), "{:?}", cx.texts());
-    press(&mut cx, "updates-check");
-    reads(&cx, &["Update Crosspond"]);
+    assert!(cx.find("apps-detail").is_none(), "{:?}", cx.texts());
+    press(&mut cx, "app-ducktape-industries/crosspond");
+    assert!(cx.find("apps-detail").is_some(), "{:?}", cx.texts());
+    press(&mut cx, "apps-update");
+    let at = HEIGHT + 2 * NOTICE;
+    assert_eq!(
+        cx.host().requests::<Submit<Programs>>(),
+        vec![over(CROSSPOND, NEW_CROSSPOND, 6, at)]
+    );
+    reads(
+        &cx,
+        &[
+            "Updates around 3:42 PM",
+            "Until then it runs as it does now.",
+        ],
+    );
 }
 
 const BEFORE: &[Capability] = &[Capability::Http, Capability::Submit];
@@ -1133,8 +1218,8 @@ fn new_accounts_takes_connections() -> Network {
 #[test]
 fn an_update_that_does_more_on_a_node_says_so_and_votes_to_allow_it_in_the_same_frame() {
     let (mut cx, chain) = on_chain(new_accounts_takes_connections());
-    assert!(cx.find("updates-allow").is_none(), "{:?}", cx.texts());
-    press(&mut cx, "updates-check");
+    assert!(cx.find("apps-allow").is_none(), "{:?}", cx.texts());
+    press(&mut cx, "apps-update");
     reads(
         &cx,
         &[
@@ -1144,7 +1229,7 @@ fn an_update_that_does_more_on_a_node_says_so_and_votes_to_allow_it_in_the_same_
         ],
     );
     let at = HEIGHT + 2 * NOTICE;
-    press(&mut cx, "updates-update");
+    press(&mut cx, "apps-update-checked");
     assert_eq!(
         cx.host().requests::<Submit<Valset>>(),
         vec![
@@ -1184,18 +1269,22 @@ fn who_updates_while_others_vote_or_an_app_lands_is_shown_what_it_allows() {
         }],
         ..new_accounts_takes_connections()
     };
-    for moving in [joins_a_vote, beside_a_landing] {
+    let shown = [
+        "Waiting for votes",
+        "Checked: the new code fits what runs. Your validator vote updates it.",
+    ];
+    for (moving, says) in [joins_a_vote, beside_a_landing].into_iter().zip(shown) {
         let mut cx = network(moving);
-        press(&mut cx, "updates-check");
+        press(&mut cx, "apps-update");
         reads(
             &cx,
             &[
-                "Stands",
+                says,
                 "Newly allowed on a node",
                 "Take connections from other computers",
             ],
         );
-        press(&mut cx, "updates-update");
+        press(&mut cx, "apps-update-checked");
         let votes = cx.host().requests::<Submit<Valset>>();
         assert_eq!(votes.last(), Some(&allowed("identity", AFTER)));
     }
@@ -1207,10 +1296,10 @@ fn an_update_votes_for_nothing_the_check_did_not_show() {
         rows: vec![("identity", row(AFTER))],
         ..new_accounts_takes_connections()
     });
-    press(&mut cx, "updates-check");
+    press(&mut cx, "apps-update");
     assert!(!cx.has_text("Newly allowed on a node"), "{:?}", cx.texts());
     chain.borrow_mut().rows = vec![("identity", row(BEFORE))];
-    press(&mut cx, "updates-update");
+    press(&mut cx, "apps-update-checked");
     let at = HEIGHT + 2 * NOTICE;
     assert_eq!(
         cx.host().requests::<Submit<Valset>>(),
@@ -1232,11 +1321,14 @@ fn a_running_app_still_waits_where_its_update_asks_for_nothing_more() {
         ],
         ..Network::default()
     });
-    press(&mut cx, "update-ducktape-industries/crosspond");
-    assert!(cx.find("updates-allow").is_some(), "{:?}", cx.texts());
-    press(&mut cx, "updates-check");
-    reads(&cx, &["Update Crosspond", "Not allowed on a node yet"]);
-    assert!(cx.find("updates-allow").is_some(), "{:?}", cx.texts());
+    press(&mut cx, "app-ducktape-industries/crosspond");
+    assert!(cx.find("apps-allow").is_some(), "{:?}", cx.texts());
+    press(&mut cx, "apps-update");
+    reads(
+        &cx,
+        &["Updates around 3:42 PM", "Not allowed on a node yet"],
+    );
+    assert!(cx.find("apps-allow").is_some(), "{:?}", cx.texts());
 }
 
 #[test]
@@ -1245,8 +1337,8 @@ fn an_update_stays_scheduled_where_a_node_refuses_what_it_newly_does_there() {
         node_refuses: true,
         ..new_accounts_takes_connections()
     });
-    press(&mut cx, "updates-check");
-    press(&mut cx, "updates-update");
+    press(&mut cx, "apps-update");
+    press(&mut cx, "apps-update-checked");
     reads(
         &cx,
         &["Accounts: Vote passed, change refused: invalid_input: node 3f9a takes no lane"],
@@ -1262,9 +1354,9 @@ fn an_app_updated_alone_without_bulks_is_allowed_by_a_vote_of_its_own() {
         rows: vec![(CROSSPOND, row(BEFORE))],
         ..Network::default()
     });
-    press(&mut cx, "update-ducktape-industries/crosspond");
-    press(&mut cx, "updates-check");
-    press(&mut cx, "updates-update");
+    press(&mut cx, "app-ducktape-industries/crosspond");
+    press(&mut cx, "apps-update");
+    press(&mut cx, "apps-update-checked");
     assert_eq!(
         cx.host().requests::<Submit<Valset>>(),
         vec![allowed(CROSSPOND, AFTER)]
@@ -1289,8 +1381,8 @@ fn a_holder_with_no_vote_updates_and_reads_what_the_vote_has_yet_to_allow() {
         rows: vec![(CROSSPOND, row(BEFORE))],
         ..Network::default()
     });
-    press(&mut cx, "update-ducktape-industries/crosspond");
-    press(&mut cx, "updates-check");
+    press(&mut cx, "app-ducktape-industries/crosspond");
+    press(&mut cx, "apps-update");
     reads(
         &cx,
         &[
@@ -1298,7 +1390,7 @@ fn a_holder_with_no_vote_updates_and_reads_what_the_vote_has_yet_to_allow() {
             "Part of an app runs on a node, one of the computers that hold this network. The new code does more there. Only the validators' vote allows that, and until it does, this does not work:",
         ],
     );
-    press(&mut cx, "updates-update");
+    press(&mut cx, "apps-update-checked");
     assert_eq!(cx.host().requests::<Submit<Programs>>().len(), 1);
     assert!(cx.host().requests::<Submit<Valset>>().is_empty());
 }
@@ -1324,9 +1416,9 @@ fn a_running_app_the_network_has_not_allowed_on_a_node_yet_is_allowed_by_one_pre
         });
         reads(
             &cx,
-            &["2 differ from this node's pack · 1 not allowed yet · you hold a validator vote"],
+            &["3 running · 2 to add · 2 updates · 1 not allowed yet · you hold a validator vote"],
         );
-        press(&mut cx, "update-files");
+        press(&mut cx, "app-files");
         reads(
             &cx,
             &[
@@ -1335,14 +1427,14 @@ fn a_running_app_the_network_has_not_allowed_on_a_node_yet_is_allowed_by_one_pre
                 "Take connections from other computers",
             ],
         );
-        press(&mut cx, "updates-allow");
+        press(&mut cx, "apps-allow");
         assert_eq!(
             cx.host().requests::<Submit<Valset>>(),
             vec![allowed("files", AFTER)]
         );
         assert_eq!(chain.borrow().row("files"), Some(row(AFTER)));
-        assert!(cx.find("updates-allow").is_none(), "{:?}", cx.texts());
-        reads(&cx, &["It runs the code this node's pack carries."]);
+        assert!(cx.find("apps-allow").is_none(), "{:?}", cx.texts());
+        reads(&cx, &["Up to date with what this node offers."]);
     }
 }
 
@@ -1352,13 +1444,13 @@ fn a_vote_a_node_refuses_leaves_the_app_waiting_and_says_why() {
         node_refuses: true,
         ..running_files_waits()
     });
-    press(&mut cx, "update-files");
-    press(&mut cx, "updates-allow");
+    press(&mut cx, "app-files");
+    press(&mut cx, "apps-allow");
     reads(
         &cx,
         &["Vote passed, change refused: invalid_input: node 3f9a takes no lane"],
     );
-    assert!(cx.find("updates-allow").is_some(), "{:?}", cx.texts());
+    assert!(cx.find("apps-allow").is_some(), "{:?}", cx.texts());
 }
 
 #[test]
@@ -1376,7 +1468,7 @@ fn a_vote_to_allow_shows_how_it_stands_to_who_voted_who_has_not_and_who_cannot()
         ..running_files_waits()
     };
     let mut voted = network(gathering(9, true));
-    press(&mut voted, "update-files");
+    press(&mut voted, "app-files");
     reads(
         &voted,
         &[
@@ -1384,19 +1476,19 @@ fn a_vote_to_allow_shows_how_it_stands_to_who_voted_who_has_not_and_who_cannot()
             "Your vote is in. Other validators allow it on this page too.",
         ],
     );
-    assert!(voted.find("updates-allow").is_none(), "{:?}", voted.texts());
+    assert!(voted.find("apps-allow").is_none(), "{:?}", voted.texts());
     let mut has_not = network(gathering(2, true));
-    press(&mut has_not, "update-files");
+    press(&mut has_not, "app-files");
     reads(&has_not, &["1 of 3 votes, more needed"]);
-    let button = has_not.find("updates-allow");
+    let button = has_not.find("apps-allow");
     assert!(button.is_some(), "{:?}", has_not.texts());
     let mut cannot = network(gathering(2, false));
-    press(&mut cannot, "update-files");
+    press(&mut cannot, "app-files");
     reads(
         &cannot,
         &["This does not work until the validators' vote allows it, and you hold no vote."],
     );
-    let button = cannot.find("updates-allow");
+    let button = cannot.find("apps-allow");
     assert!(button.is_none(), "{:?}", cannot.texts());
 }
 
@@ -1407,8 +1499,8 @@ fn the_votes_to_allow_go_beside_the_web_apps_in_one_frame() {
         serves: Serves::Archive(blob(LIVE)),
         ..new_accounts_takes_connections()
     });
-    press(&mut cx, "updates-check-all");
-    press(&mut cx, "updates-update");
+    press(&mut cx, "apps-update-all");
+    press(&mut cx, "apps-update-checked");
     let at = HEIGHT + 2 * NOTICE;
     assert_eq!(
         cx.host().requests::<Submit<Valset>>(),
@@ -1459,6 +1551,15 @@ fn arrivals() -> Vec<(release::Arrival, bool)> {
 }
 
 fn channels(ring: u64, follows: bool, touch: bool) -> TestAppContext {
+    channels_on(ring, follows, touch, false).0
+}
+
+fn channels_on(
+    ring: u64,
+    follows: bool,
+    touch: bool,
+    lists_the_old_page: bool,
+) -> (TestAppContext, Held) {
     let mut cx = TestAppContext::new();
     catalog(&cx, IDENTITY, NEW_CROSSPOND);
     let runs = [
@@ -1469,6 +1570,21 @@ fn channels(ring: u64, follows: bool, touch: bool) -> TestAppContext {
     ];
     let height = Rc::new(Cell::new(HEIGHT));
     let chain = Chain::running(&runs, Vec::new());
+    if lists_the_old_page {
+        chain.borrow_mut().views.push(the_old_page());
+    }
+    cx.host().handle::<Asked<Identity>>(|query| {
+        let identity::Query::Profile { number } = query else {
+            panic!("unexpected query: {query:?}");
+        };
+        Ok(identity::Reply::Profile(Some(identity::Profile {
+            number,
+            name: "mina".into(),
+            kind: identity::Kind::User,
+        })))
+    });
+    cx.host().handle::<OpCatalogPut>(|_| Ok(()));
+    takes_submits(&cx, &chain, |_, _| Ok(()), false);
     programs_answer(&cx, height, chain.clone());
     let taken = ["identity", CROSSPOND, release::PROGRAM].map(|id| (id, row(AFTER)));
     chain.borrow_mut().rows = taken.into_iter().chain([("files", row(BEFORE))]).collect();
@@ -1479,7 +1595,7 @@ fn channels(ring: u64, follows: bool, touch: bool) -> TestAppContext {
         true,
         1,
         Vec::new(),
-        chain,
+        chain.clone(),
     );
     cx.host().handle::<Asked<Release>>(move |query| {
         Ok(match query {
@@ -1525,7 +1641,7 @@ fn channels(ring: u64, follows: bool, touch: bool) -> TestAppContext {
         Ok(view::testing::applied(abi::encode(&next)))
     });
     opened(&mut cx, touch);
-    cx
+    (cx, chain)
 }
 
 #[test]
@@ -1535,14 +1651,14 @@ fn update_all_says_go_page_by_page_and_leaves_the_update_in_review_to_its_agent(
         reads(
             &cx,
             &[
-                "2 updates from stable · 1 not allowed yet",
+                "3 running · 2 to add · 2 updates from stable · 1 not allowed yet · you hold a validator vote",
                 "Update",
                 "In review",
                 "Update all · 1",
                 "1 update breaks what runs now, so an agent reviews it first.",
             ],
         );
-        press(&mut cx, "updates-update-all");
+        press(&mut cx, "apps-update-all");
         assert_eq!(
             cx.host().requests::<Submit<Release>>(),
             vec![
@@ -1558,28 +1674,45 @@ fn update_all_says_go_page_by_page_and_leaves_the_update_in_review_to_its_agent(
 #[test]
 fn an_update_shows_its_release_its_code_and_where_it_stands() {
     let mut cx = channels(21, true, false);
-    press(&mut cx, "update-ducktape-industries/crosspond");
+    press(&mut cx, "app-ducktape-industries/crosspond");
+    reads(
+        &cx,
+        &[
+            "ducktape-industries/crosspond keeps a draft per thread.",
+            "stable · release 42",
+            "The new code would break apps that run here, so it is held.",
+            "You review it, and it updates once you apply it. Until then it runs as it does now.",
+        ],
+    );
+    press(&mut cx, "apps-code");
     reads(
         &cx,
         &[
             &code(LIVE),
             &code(NEW_CROSSPOND),
-            "ducktape-industries/crosspond keeps a draft per thread.",
-            "stable · release 42",
-            "held for an agent's review, not applied: ! op::Carry: a field moved",
+            "! op::Carry: a field moved",
         ],
     );
-    assert!(cx.find("updates-check").is_none(), "{:?}", cx.texts());
+    assert!(cx.find("apps-update").is_none(), "{:?}", cx.texts());
 }
 
 #[test]
 fn a_reader_the_release_channel_does_not_tell_reads_whose_updates_they_are() {
-    let cx = channels(15, true, false);
-    assert!(cx.find("updates-update-all").is_none(), "{:?}", cx.texts());
+    let mut cx = channels(15, true, false);
+    for id in ["apps-update-all", "apps-update"] {
+        assert!(cx.find(id).is_none(), "{id}: {:?}", cx.texts());
+    }
     reads(
         &cx,
         &[
             "Updates are applied by the account the release channel tells, or by whoever holds release's name.",
+        ],
+    );
+    press(&mut cx, "app-ducktape-industries/crosspond");
+    reads(
+        &cx,
+        &[
+            "mina reviews it, and Crosspond updates once mina applies it. Until then it runs as it does now.",
         ],
     );
 }
@@ -1590,9 +1723,221 @@ fn a_network_that_follows_no_channel_says_nothing_arrives_until_it_does() {
     reads(
         &cx,
         &[
-            "No release channel followed · 1 not allowed yet",
+            "3 running · 2 to add · no release channel followed · 1 not allowed yet · you hold a validator vote",
             "This network follows no release channel, so nothing arrives until it does.",
         ],
     );
-    assert!(cx.find("updates-update-all").is_none(), "{:?}", cx.texts());
+    assert!(cx.find("apps-update-all").is_none(), "{:?}", cx.texts());
+}
+
+#[test]
+fn an_update_from_a_channel_goes_by_a_press_in_its_own_pane() {
+    let mut cx = channels(21, true, false);
+    press(&mut cx, "app-identity");
+    press(&mut cx, "apps-update");
+    assert_eq!(
+        cx.host().requests::<Submit<Release>>(),
+        vec![release::Op::Go { arrival: 1 }]
+    );
+}
+
+fn removes_the_old_page(at: u64) -> Op {
+    Op::ScheduleOver {
+        scheduled: Scheduled {
+            height: at,
+            change: Change::RemoveView(OLD_PAGE.into()),
+        },
+        expected: Some(blob(LIVE)),
+    }
+}
+
+fn comes(cx: &mut TestAppContext, chain: &Held, height: &Cell<u64>, at: u64) {
+    height.set(at);
+    chain.borrow_mut().lands();
+    cx.host().stream::<ChainHeads>().send(Head {
+        height: at,
+        ..Head::default()
+    });
+    cx.run_until_parked();
+}
+
+#[test]
+fn update_all_on_an_old_network_removes_the_old_page_with_the_rest_and_leaves_this_one_alone() {
+    let height = Rc::new(Cell::new(HEIGHT));
+    let (mut cx, chain) = on_chain(Network {
+        height: height.clone(),
+        lists_the_old_page: true,
+        ..Network::default()
+    });
+    reads(&cx, &["Update all · 3", "Old Apps page", "Replaced"]);
+    press(&mut cx, "apps-update-all");
+    let at = HEIGHT + 2 * NOTICE;
+    assert_eq!(
+        cx.host().requests::<Submit<Valset>>(),
+        vec![
+            voted(&over("identity", IDENTITY, 5, at)),
+            voted(&over(CROSSPOND, NEW_CROSSPOND, 6, at)),
+            voted(&removes_the_old_page(at)),
+        ]
+    );
+    assert_eq!(
+        cx.host().requests::<Submit<::updates::Updates>>(),
+        vec![whole(at)]
+    );
+    comes(&mut cx, &chain, &height, at);
+    let row = format!("app-{OLD_PAGE}");
+    assert!(cx.find(&row).is_none(), "{:?}", cx.texts());
+    assert!(cx.find("apps-update-all").is_none(), "{:?}", cx.texts());
+}
+
+#[test]
+fn the_old_page_alone_is_removed_from_its_own_pane_and_can_be_kept_until_it_goes() {
+    let (mut cx, chain) = on_chain(Network {
+        lists_the_old_page: true,
+        ..Network::default()
+    });
+    press(&mut cx, &format!("app-{OLD_PAGE}"));
+    reads(
+        &cx,
+        &[
+            "This page adds, updates and takes back every app, so the old one, which could only add, goes.",
+            "Remove",
+        ],
+    );
+    assert!(cx.find("apps-code").is_none(), "{:?}", cx.texts());
+    press(&mut cx, "apps-update");
+    let at = HEIGHT + 2 * NOTICE;
+    let removed = voted(&removes_the_old_page(at));
+    assert_eq!(cx.host().requests::<Submit<Valset>>(), vec![removed]);
+    assert!(cx.host().requests::<OpCatalogPut>().is_empty());
+    reads(&cx, &["Removing", "Goes around 3:42 PM"]);
+    press(&mut cx, "apps-take-back");
+    assert!(chain.borrow().waiting.is_empty(), "{:?}", cx.texts());
+    reads(&cx, &["Replaced"]);
+}
+
+#[test]
+fn the_old_page_neither_draws_the_others_into_the_vote_nor_holds_them_back() {
+    for voice in [false, true] {
+        let mut cx = network(Network {
+            runs: vec![(CROSSPOND, 6), ("files", 7)],
+            lists_the_old_page: true,
+            voice,
+            ..Network::default()
+        });
+        reads(&cx, &["Update all · 2"]);
+        press(&mut cx, "apps-update-all");
+        assert_eq!(cx.host().requests::<Submit<Programs>>().len(), 1);
+        assert!(cx.host().requests::<Submit<Valset>>().is_empty());
+        reads(&cx, &["Update all · 1"]);
+        press(&mut cx, "apps-update-all");
+        let votes = cx.host().requests::<Submit<Valset>>();
+        assert_eq!(votes.len(), usize::from(voice), "{:?}", cx.texts());
+    }
+}
+
+#[test]
+fn without_bulks_the_old_page_is_removed_by_a_press_of_its_own_after_the_app() {
+    let mut cx = network(Network {
+        runs: vec![(CHAT, 8), ("files", 7)],
+        lists_the_old_page: true,
+        protocol: 2,
+        ..Network::default()
+    });
+    press(&mut cx, "apps-update-all");
+    let names = |cx: &TestAppContext| -> Vec<String> {
+        let changes = scheduled_by_vote(cx).into_iter();
+        changes.map(|change| change.program().to_owned()).collect()
+    };
+    assert_eq!(names(&cx), [CHAT]);
+    reads(&cx, &["Remove Old Apps page"]);
+    press(&mut cx, "apps-update-checked");
+    assert_eq!(names(&cx), [CHAT, OLD_PAGE]);
+    let wholes = cx.host().requests::<Submit<::updates::Updates>>();
+    assert!(wholes.is_empty(), "{wholes:?}");
+}
+
+#[test]
+fn the_old_page_does_not_wait_for_the_packs_programs() {
+    let mut cx = network(Network {
+        programs_rule: takes_no_role_with_a_slash_until_updated,
+        runs: vec![("programs", 4), ("identity", 5), (CROSSPOND, 6), (CHAT, 8)],
+        lists_the_old_page: true,
+        ..Network::default()
+    });
+    press(&mut cx, "apps-update-all");
+    reads(
+        &cx,
+        &[
+            "Update 4 apps",
+            "Chat goes after Programs: the Programs this network runs now may refuse a change made for the new one. Update Chat once Programs has landed.",
+        ],
+    );
+    press(&mut cx, "apps-update-checked");
+    let sent = scheduled_by_vote(&cx);
+    let named: Vec<&str> = sent.iter().map(Change::program).collect();
+    assert_eq!(named, ["programs", "identity", CROSSPOND, OLD_PAGE]);
+}
+
+#[test]
+fn update_all_where_release_runs_says_go_then_removes_the_old_page() {
+    let (mut cx, chain) = channels_on(21, true, false, true);
+    reads(&cx, &["Update all · 2"]);
+    press(&mut cx, "apps-update-all");
+    assert_eq!(cx.host().requests::<Submit<Release>>().len(), 2);
+    let at = HEIGHT + 2 * NOTICE;
+    let removed = voted(&removes_the_old_page(at));
+    assert_eq!(cx.host().requests::<Submit<Valset>>(), vec![removed]);
+    chain.borrow_mut().lands();
+    assert!(chain.borrow().views.is_empty());
+}
+
+#[test]
+fn a_node_whose_older_pack_still_offers_the_old_page_offers_it_to_nobody() {
+    for lists_the_old_page in [false, true] {
+        let mut cx = network(Network {
+            lists_the_old_page,
+            ..Network::default()
+        });
+        cx.host().handle::<ChainCatalog>(|_| {
+            Ok(CatalogPage {
+                offered: vec![
+                    offered("files", "Files", LIVE),
+                    Offered {
+                        view: true,
+                        ..offered(OLD_PAGE, "Apps", NEW_CHAT)
+                    },
+                ],
+                next: None,
+            })
+        });
+        let session = cx.host().stream::<HostSession>();
+        session.send(Session {
+            connected: true,
+            signer: "cd".into(),
+            account: Some(21),
+            ..Session::default()
+        });
+        cx.run_until_parked();
+        assert!(cx.find("app-files").is_some(), "{:?}", cx.texts());
+        let row = cx.find(&format!("app-{OLD_PAGE}"));
+        assert_eq!(row.is_some(), lists_the_old_page, "{:?}", cx.texts());
+        assert_eq!(cx.has_text("Old Apps page"), lists_the_old_page);
+    }
+}
+
+#[test]
+fn what_a_press_was_refused_for_stands_in_the_pane_it_was_pressed_in() {
+    let mut cx = network(Network {
+        node_refuses: true,
+        ..running_files_waits()
+    });
+    press(&mut cx, "app-files");
+    press(&mut cx, "apps-allow");
+    let why = "Vote passed, change refused: invalid_input: node 3f9a takes no lane";
+    reads(&cx, &[why]);
+    press(&mut cx, "app-identity");
+    assert!(!cx.has_text(why), "{:?}", cx.texts());
+    press(&mut cx, "app-files");
+    reads(&cx, &[why]);
 }

@@ -453,16 +453,24 @@ name = "apps-view"
 version = "0.1.0"
 dependencies = [
  "abi 0.1.0 (git+duck://duckpond-725bcad1/forge/core?rev=0bb3d42016ad9fd8f3d3207101ffb1aebc6e8543)",
+ "borsh",
  "futures",
  "halo",
  "halo-contract",
  "hosting-view",
+ "identity",
+ "identity-contract",
  "program 0.1.0",
  "programs",
  "programs-contract",
+ "release",
+ "release-contract",
  "schedule-view",
  "serde",
+ "updates",
+ "updates-contract",
  "valset",
+ "valset-contract 0.1.0",
  "view",
 ]
 
@@ -10698,30 +10706,6 @@ version = "0.1.0"
 dependencies = [
  "program 0.1.0",
  "updates",
-]
-
-[[package]]
-name = "updates-view"
-version = "0.1.0"
-dependencies = [
- "abi 0.1.0 (git+duck://duckpond-725bcad1/forge/core?rev=0bb3d42016ad9fd8f3d3207101ffb1aebc6e8543)",
- "borsh",
- "futures",
- "halo",
- "halo-contract",
- "hosting-view",
- "program 0.1.0",
- "programs",
- "programs-contract",
- "release",
- "release-contract",
- "schedule-view",
- "serde",
- "updates",
- "updates-contract",
- "valset",
- "valset-contract 0.1.0",
- "view",
 ]
 
 [[package]]

@@ -1,0 +1,149 @@
+//! The picked app's pane: the one act it takes under its name, what the network has yet to allow it,
+//! what it is, its part on a node, and its code behind a closed row.
+use view::design::{Kind, Tone};
+use view::prelude::*;
+use view::{Div, FontWeight, Stateful};
+
+use super::words::{counted, state};
+use super::{On, adding, codes, danger, group, heading, problems, released, update, warning};
+use crate::pack::{Checked, Stands};
+use crate::{Apps, Busy, old_page};
+
+pub const NOT_ON_A_NODE: &str = "Not allowed on a node yet";
+const UP_TO_DATE: &str = "Up to date with what this node offers.";
+const UNTIL_ALLOWED: &str = "This does not work until the validators' vote allows it. The vote is refused while the owner of a node it runs on does not allow it there.";
+const UNTIL_OTHERS_ALLOW: &str =
+    "This does not work until the validators' vote allows it, and you hold no vote.";
+
+pub fn checked<'a>(on: On<'a>, app: &str) -> Option<&'a Checked> {
+    let checked = on.view.checked.as_ref();
+    checked.filter(|checked| checked.covers(app))
+}
+
+fn waits(on: On, app: &str, cx: &mut Context<Apps>) -> Option<Div> {
+    let On {
+        view,
+        ladder,
+        theme,
+        ..
+    } = on;
+    let nodes = view.nodes.ready()?;
+    let row = nodes.lacks.get(app)?;
+    let lead = format!(
+        "{} The code this one runs now also asks to:",
+        hosting_view::ON_A_NODE
+    );
+    let asks = row.asks().into_iter();
+    let waits = group()
+        .child(heading(NOT_ON_A_NODE, on))
+        .child(design::quiet(lead, theme))
+        .children(asks.map(|words| hosting_view::asked(words, ladder)));
+    if nodes.voices.is_empty() {
+        return Some(waits.child(design::quiet(UNTIL_OTHERS_ALLOW, theme)));
+    }
+    let votes = nodes.votes(row);
+    let cast = (votes.cast > 0).then(|| counted(votes.cast, nodes.needed));
+    let waits = waits.children(cast.map(|words| design::fact("Votes", words, ladder, theme)));
+    if votes.mine_are_in {
+        let others = "Your vote is in. Other validators allow it on this page too.";
+        return Some(waits.child(warning(others, on)));
+    }
+    let pressed = cx.listener(|view: &mut Apps, _: &ClickEvent, _, cx| view.allow(cx));
+    let verb = design::button("apps-allow", "Allow", ladder, theme, pressed)
+        .kind(Kind::Primary)
+        .enabled(view.busy.is_none())
+        .busy(view.busy == Some(Busy::Allowing));
+    let waits = waits
+        .child(design::quiet(UNTIL_ALLOWED, theme))
+        .children(problems(view.said(&[Busy::Allowing]), on))
+        .child(div().flex().child(verb));
+    Some(waits)
+}
+
+fn on_a_node(on: On, app: &str, cx: &mut Context<Apps>) -> Option<Div> {
+    let view = on.view;
+    if let Some(Err(unread)) = view.shown(app) {
+        let is_running = on.shelf.runs(app);
+        let section = || design::section(on.theme).child(danger(unread.clone(), on));
+        return is_running.then(section);
+    }
+    let shown = hosting_view::Shown {
+        title: on.shelf.title(app),
+        running: on.shelf.runs(app),
+        busy: view.busy.is_some(),
+        problem: view.said(&[Busy::Hosting]).first().map(String::as_str),
+    };
+    let hosted = view.hosted(app)?;
+    Some(hosting_view::section(
+        hosted,
+        &shown,
+        on.ladder,
+        on.theme,
+        cx,
+        Apps::press,
+    ))
+}
+
+fn settled(on: On, app: &str) -> Option<Div> {
+    let is_the_packs = on.shelf.channels.is_none() && on.shelf.pack.stands(app) == Stands::Same;
+    is_the_packs.then(|| design::quiet(UP_TO_DATE, on.theme))
+}
+
+fn groups(on: On, app: &str, cx: &mut Context<Apps>) -> Vec<Div> {
+    let update_asks = checked(on, app).and_then(|checked| on.shelf.pack.asks_with(checked));
+    let is_asked_there = update_asks.is_some_and(|asks| asks.contains_key(app));
+    let mut groups = released::groups(on, app, cx);
+    groups.extend(update::groups(on, app, cx));
+    groups.extend(adding::groups(on, app, cx));
+    if !is_asked_there {
+        groups.extend(waits(on, app, cx));
+    }
+    if groups.is_empty() {
+        groups.extend(settled(on, app));
+    }
+    groups
+}
+
+pub fn pane(on: On, app: &str, cx: &mut Context<Apps>) -> Stateful<Div> {
+    let On {
+        shelf,
+        ladder,
+        theme,
+        ..
+    } = on;
+    let is_refused = checked(on, app).is_some_and(|checked| !checked.breaks.is_empty());
+    let (word, tone) = match is_refused {
+        true => ("Not updated", Tone::Danger),
+        false => state(on, app),
+    };
+    let line = design::status_line(
+        design::row_title(shelf.title(app).to_owned(), ladder, theme)
+            .font_weight(FontWeight::MEDIUM),
+        Some(design::status("app-detail-state", word, tone, theme).into_any_element()),
+        None,
+        Some(app.to_owned().into()),
+        ladder,
+        theme,
+    );
+    let mut groups = groups(on, app, cx).into_iter();
+    let top = design::section(theme).child(line).children(groups.next());
+    let offer = shelf.pack.offer(app).filter(|offer| !old_page::is(offer));
+    let about = offer.map(|offer| {
+        let words = div().text_type(ladder.secondary);
+        design::section(theme)
+            .child(heading("About", on))
+            .child(words.child(offer.summary.clone()))
+    });
+    div()
+        .id("apps-detail")
+        .flex()
+        .flex_col()
+        .flex_1()
+        .min_w(px(0.))
+        .overflow_y_scroll()
+        .child(top)
+        .children(groups.map(|group| design::section(theme).child(group)))
+        .children(about)
+        .children(on_a_node(on, app, cx))
+        .children(codes::section(on, app, cx))
+}

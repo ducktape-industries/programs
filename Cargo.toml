@@ -188,8 +188,6 @@ opt-level = 3
 opt-level = 3
 [profile.release.package.apps-view]
 opt-level = 3
-[profile.release.package.updates-view]
-opt-level = 3
 [profile.release.package.approvals-view]
 opt-level = 3
 [profile.release.package.settings-view]

@@ -1,13 +1,35 @@
 # apps-view
 
-The Apps page: the first-party apps the connected node's catalog offers (`chain.catalog`), beside
-what this network runs now (programs `Roster`) and what is about to land (programs `Scheduled`).
-On a desktop the shelf (search, a Running / To add filter, the apps grouped) sits beside the picked
-app; on a phone the shelf is a page and each app opens one of its own.
+The Apps page: the one place a network's apps are managed. It lists every app the connected node's
+pack offers (`chain.catalog`) beside what the network runs (programs `Roster`) and what is scheduled
+to change (programs `Scheduled`), and each app takes its one act in its own pane: adding it, updating
+it, or taking either back before it lands. On a desktop the shelf (one button for every update that
+waits, search, a Running / To add filter, the apps in groups) sits beside the picked app; on a phone
+the shelf is a page and each app opens one of its own.
 
-Adding an app adds it with each need it names that does not run yet, in catalog order. The view
-first asks the host to put their code, as the catalog offered it, from the node's archive
-(`op.catalog_put`, answered once the blobs program holds it), then schedules each name:
+The view rides the updates program (crates/app/updates), which the founding and the catalog name as
+`ducktape-industries/updates` and title Apps.
+
+## One page on every network
+
+A network once had two of these pages: `ducktape-industries/apps`, a view alone, which could only add
+apps, and an Updates page, which rode the updates program. A page that can only add takes a name the
+network does not run yet and can never replace itself, so this page keeps the updates program's name:
+an old network adds it from the page it has, and manages every app from it after that.
+
+Where the network still lists the old page, it is one of the updates that wait (`old_page.rs`).
+"Update all" removes it with the rest (programs `RemoveView`), or Remove does in its own pane, and
+the network is left with this page alone. Nothing needs the old page and it needs nothing, so it
+neither draws the others into the vote nor holds them back: where the reader cannot remove it the way
+the rest goes, it waits for a press of its own. A node whose older pack still offers the old page
+offers it to nobody here.
+
+## Adding an app
+
+Adding an app adds it with each need it names that neither runs nor is scheduled yet, in catalog
+order, by one press. The view first asks the host to put their code, as the catalog offered it, from
+the node's archive (`op.catalog_put`, answered once the blobs program holds it), then schedules each
+name:
 
 - not after founding, where nobody holds the name and it has no namespace: programs refuses a new
   id that names no owner, by vote too;
@@ -17,28 +39,231 @@ first asks the host to put their code, as the catalog offered it, from the node'
   group holder is asked of ownership `InGroup`, and a key programs still answers holds nothing);
 - else by the validators' vote, as valset `Vote(Role { programs, ScheduleOverIn })` one block out,
   where the reader's key has a voice (valset `Voices`);
-- else not at all: the page says whose it is to add.
+- else not at all: the pane says whose it is to add.
 
-Each name the page would add stands beside the code ID it would run, before anything is sent. An app
-that runs already is updated from the Updates page (crates/app/updates-view/README.md).
+A role app is `Publish`ed with its roles, a view-only app `SetView`, the rest `Set`. If a role vote is
+still gathering votes, the operation was refused or its result cannot be confirmed, the pane says so
+and stops before scheduling the next app. Once an app is scheduled its pane says when it starts, with
+each need that starts before it, and offers Take back until then.
 
-If a role vote is still gathering votes, the operation was refused or its result cannot be
-confirmed, the page says so and stops before scheduling the next app.
+A holder read the node refuses (a programs without `Namespace`) shows in the app's pane, not over the
+shelf.
+
+## Where updates come from
+
+One of two owners says which updates wait:
+
+- where the network runs the release program, the channels release follows;
+- else the pack the connected node keeps, so a network founded before release existed, or one that
+  never added it, updates from its app alone.
+
+The pack stops where release starts because it says only that two codes differ, never which is
+newer; release takes only a followed channel's newest release, so it knows. The old page is the one
+exception: it goes from here on either network, since no channel carries its removal.
+
+The view needs no other app: it asks programs whether release runs before it reads it.
+
+## From this node's pack
+
+Update is one press. It brings the new code onto the network and judges it, which changes nothing
+that runs, and schedules it at once where nothing more would change than the person asked for
+(`Pack::is_all_that_was_asked`). Where more apps have to go along, some have to wait for programs, or
+the new code does more on a node, the pane shows that and asks once more. "Update all" does the same
+for every app that waits.
+
+What the check judged holds only while the rest of the network runs the codes it was judged beside,
+so the page drops a check once any of them changes, and reads them again as the update is sent.
+
+The check starts from the apps asked for and puts their code from the node's archive
+(`op.catalog_put`). It then grows the set until nothing joins it: each need the catalog names that
+does not run yet, and each app the new code calls whose live code does not meet what that code was
+built against, where the pack offers another code for it. Programs call each other both ways, so
+most update only together.
+
+The set is judged as the network will run it, by the judgment release's review makes
+(`program::schema::judge`), over sections of the code read through the host (`blob.section`):
+
+- the new code reads the bytes of the code it replaces as that code did;
+- each program the new code calls meets it. That program's code is the set's where it is in the set,
+  else the code scheduled for it, else its live code. One the network does not run stops the update
+  only where the new code's `ducktape.requires` section says it cannot run without it
+  (`judge::stops`, the rule release holds a release by); such an app the pack offers joins the set by
+  the catalog's `needs`, written from the same statement.
+
+If anything breaks, the pane says why, nothing is scheduled, and Try again checks anew. A view has no
+interface to judge, and neither has the old page's removal.
+
+### The pack's programs goes first
+
+The judgment above says the codes fit each other. Whether a change is taken is another program's to
+say: programs refuses or schedules it by the rules of the code it runs when the change is sent, never
+by those of the code the pack carries. A pack is made for its own programs, so an older one can refuse
+what the pack names: one built before a role name could hold a namespace refuses a chat that fills
+`crosspond/messaging`.
+
+A change that only puts new code under an app that runs, with its live params and the roles it fills,
+names nothing the running programs has not taken already. A change that adds an app, or fills a role
+nothing fills here, does. So where the set names something new and the programs that runs is not the
+pack's, the check answers the smallest set that puts the pack's programs on: programs, and what must
+update with it by the rules above. The old page's removal and the web app go beside it where they were
+asked for, since an older programs takes the one and is not asked about the other. The pane offers
+that, says which apps come after it (`Checked::after_programs`), and drops the check once programs has
+landed, so the next one judges them under the pack's programs. While that programs is scheduled and
+has not landed, nothing is offered for them.
+
+That first set is judged by the older programs too, so nothing in it may name what only a newer one
+takes: programs calls no app that fills a role in a namespace (crates/sdk/founding/tests/updating.rs).
+
+### Sending the set
+
+What was judged is what lands, so every change of the set is scheduled for one block (programs
+`ScheduleOver`, expecting the code it replaces), in one frame. programs says which code that is, by who sends the
+change: a holder's change follows whatever is scheduled for the name, while a vote first removes
+what accounts scheduled for it, so a vote is judged against, and expects, the code without those.
+The block is `programs_contract::NOTICE` blocks out, and
+as many again for each approval it takes, and never before a block the pack's code is already
+scheduled for. Each change keeps the app's live params. A role the pack's app fills and nothing
+fills here is published with the roles the app fills already.
+
+Who sends each change is schedule-view's to say. Where any of a set needs the validators' vote, all
+of it goes by the vote. A set of several apps goes as one `$bulk`, by one approval, and ends with
+updates `Whole` (crates/app/updates): core keeps the frame only where programs took every change of
+it, or none yet because votes are still being counted. So a set is scheduled whole or not at all, and
+a refusal leaves what runs and what is scheduled as they were. The pane then lists each app whose
+change was not taken with the reason programs gave for it, read from that change's own step in the
+refused frame's receipt (`vote_view::Undone`). `Whole` names changes of code, so the old page's
+removal is no part of it: one programs refuses leaves the updates scheduled and the old page waiting
+as before.
+
+Votes are counted for each change alone, so one frame can pass some of a set and only count the
+rest, which `Whole` refuses. The page therefore votes for a set only where every change of it holds
+the same votes: it joins the block where validators already voted for exactly these changes, all of
+them alike, the one with the most votes first. Where one of them has votes the others lack, as after
+a validator updated it alone, the set starts at a block none of its changes has votes for. The old
+page's removal is not asked about there: it goes at the block the apps go at, and where the reader's
+vote for either is already in, only the other is sent.
+
+A network runs bulks from protocol `abi::version::Version::Bulk`. Before that the page updates an app that
+needs no other, and for a set says that its validators vote the protocol first: it never sends a set
+in parts. The old page's removal and the web app are no part of a set, and there each goes by a press
+of its own once the reader has sent the app.
+
+### Taking a change back
+
+Take back stands in the pane of an app that is scheduled and has not landed, added or updated from
+here, and cancels it with what cannot stay without it (`Pack::goes_back_with`), which the pane lists:
+
+- with each update that goes back, the updates the pack scheduled for its block or a later one, which
+  were judged with it in place;
+- what names a new app that goes back as a need;
+- a new app that was added only for what goes back.
+
+Everything else stays. Adding is judged beside nothing, so what lands after an added app stays unless
+it needs that app, and the old page's removal goes back alone. Where release runs, what runs is
+release's to update, and it schedules nothing the network does not run, so none of its changes is
+ever among these.
+
+A change the reader scheduled goes back by the reader, the rest by the vote. Where one vote is not
+enough, each app shows how many validators voted to take it back, and their Apps pages vote for the
+same cancel. valset withdraws no vote, so the pane says that votes already cast for an update can
+still pass until its time.
+
+One press sends one frame: the reader's own cancels, which go at once; then those this vote is only
+counted for; then those it passes. The app whose pane it is goes last in each frame, and where the
+reader scheduled it the reader's frame goes last, so the button stays until all of it is sent. Unlike
+an update, a cancel names a block that is already set, so uneven votes cannot start again elsewhere,
+and one set can take more than one press.
+
+Take back cancels changes to what runs, and nothing else. What the update's votes allowed on a node
+stays allowed to the app, on the code it keeps, and such a vote still being counted can still pass,
+since valset withdraws none. The next update needs it anyway; the validators' vote can narrow halo's
+row before.
+
+Votes for a block that has passed count for nothing, so the page reads the network again as each
+block it waits on passes (`chain.heads`) and offers those apps again.
+
+### The web app
+
+The pack also holds the web app, which the page lists with the apps and updates by the same
+presses. The node lists what its pack holds with each blob's kind (`chain.pack`), and the page takes
+the one of kind `web` (valset `web::KIND`) and passes over every kind it does not know. It is an
+update waiting where the archive the network serves (valset `Web`) is another, or where the network
+has voted for none.
+
+Only the validators' vote puts it up (valset `Vote(Web)`), so it is the reader's where the reader has
+a voice. No app needs it and it needs none, so it neither draws an app into the vote nor holds one
+back: whether apps can go together is asked of the apps alone, and its vote goes beside them where the
+reader has a voice and the network runs bulks, or by a press of its own after them. It names no block:
+it goes up as soon as the vote passes, and the apps land at theirs. An open page works with programs
+older than itself, as an app does. Votes for it stand until it goes up, so it waits for no block where
+every vote starts level.
+
+An app or a node too old to say what a pack holds, and a valset too old to know this vote, list no
+web app, and the rest updates as it did. On such a network the first update brings the new valset, and
+the web app is the next one waiting. The page asks the app what it answers (`host.methods`) before it
+asks for the pack, so nobody is told to update an app that has no newer one to get.
+
+## From release's channels
+
+Each subject's newest arrival (release `Latest`) whose code is not the live code is an update, with
+its release, its note and where it stands. release decides which is newer and whether it breaks
+what runs, and holds a breaking one for review (its README): the pane says why it is held, who its
+channel rings to review it, by name (identity `Profile`), and that the app updates once they apply it.
+
+Update in an app's pane sends release `Go` for that arrival. "Update all" sends `GoLatest` a page of
+subjects at a time until it answers no next subject. release says go to each newest arrival that
+waits for one and whose go the reader may give, and passes over the rest, so an update held for
+review stays with the agent its channel rings. Either button shows where an update waits for the
+reader's go, as `Latest` answers asked with the reader's account (`waits_for_go`, `gives_go`).
+Otherwise the page says whose updates they are, and on a network that follows no channel, that nothing
+arrives until it does (release `Follows`).
+
+Once release has every go, "Update all" also removes the old page where the network still lists it. An
+app the network does not run is added from the pack here too. An update release scheduled is release's,
+and nothing here takes it back.
 
 ## An app's part on a node
 
 An app whose code runs partly on nodes states what it asks for there (`Program::REQUIRES`, packed as
 `ducktape.requires`). The picked app shows that in plain words, where it runs, and one button for
 each node of the reader's that takes it (`crates/sdk/hosting-view`). A running app halo has a grants
-row for and that runs on no node reads "Needs a node" on the shelf. A founding seeds halo's grants
-for every app its catalog offers. On a network founded before that the row is missing, so adding the
-app first sends halo's `Grants` and `Optional` to the validators' vote, read from the code just put,
-and only then schedules the app. An app that runs already with no row, or with one that lacks what
-its code states, says so, and a reader who votes allows it there with one button.
+row for and that runs on no node reads "Needs a node" on the shelf.
 
-A holder read the node refuses (a programs without `Namespace`) shows under Adding, not over the
-shelf.
+halo keeps what the network allows an app there, its grants row, which only the validators' vote
+changes. Changing the code leaves the row as it was, so code that needs more would land with that part
+of it not working. The page asks `hosting_view::lacks` of three codes and sends the votes that add
+what is missing, halo's `Grants` and `Optional`:
 
-A role app is `Publish`ed with its roles, a view-only app `SetView`, the rest `Set`. The view
-ships alone (no `rides`): the founding lists it under `[[views]]` as `ducktape-industries/apps`, and the catalog offers
-it as a view.
+- **the code an app is added with.** A founding seeds halo's rows for every app its catalog offers; on
+  a network founded before that the row is missing. The votes go first, read from the code just put,
+  and only then is the app scheduled.
+- **the code an update brings.** Wherever the update sends the votes that allow what it newly asks
+  for, the pane shows it above the button (`Pack::asks_with`), also to a validator who joins a vote
+  others began. It votes for nothing the check did not show, so where halo's row lost something
+  since, the app stands under "Not allowed yet" once it lands. The votes go in the frame of the
+  app's own change, so one approval does both, and a press that sends only the old page's removal or
+  the web app carries none. They stand after the changes and `Whole` does not count them:
+  halo refuses such a vote while a node the app runs on does not take the grant, and that node's
+  owner must not hold up the update. The pane then says which vote was refused and why. Where the
+  network runs no bulk they go first, one by one. A reader with no vote updates what they hold and
+  reads that the validators' vote has yet to allow the rest.
+- **the code that runs.** An app that lacks something stands under "Not allowed yet" with one button,
+  Allow, which sends the votes (`nodes.rs`). It is there for a network that updated before its page
+  knew this, for one whose release channel set the code, and for votes still being counted when the
+  code landed.
+
+The lanes that part of an app answers on need no vote: its code opens them itself once a node runs it
+(`halo_contract::placed_opens`).
+
+## What the pane says
+
+Nobody decides anything by a hash, so the codes, where the new one comes from, the block a change
+lands at and release's reason for holding one stand behind one closed row, Code, at the pane's foot.
+
+When a change lands is said as a time of day (`clock.rs`): the time of the tip the node applied last
+(`chain.status`) and the blocks still to go at the network's block time. It is worked out as the page
+reads the network and not followed block by block, so the page redraws only where something it shows
+changed.
+
+What a press was refused for stands in the pane it was pressed in, and not on the app picked next.
+"Update all" through release is about no one app, so its refusal stands over the list.

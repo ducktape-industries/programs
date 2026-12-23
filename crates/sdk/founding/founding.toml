@@ -170,6 +170,3 @@ roles = ["profile"]
 name = "explorer"
 code = "explorer_view.wasm"
 
-[[views]]
-name = "ducktape-industries/apps"
-code = "apps_view.wasm"

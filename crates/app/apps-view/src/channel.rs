@@ -1,19 +1,17 @@
 //! The updates release holds for what runs: each subject's newest arrival whose code is not the
-//! live code, and saying go to every one that waits for the reader's (README).
+//! live code, who reviews one held for review, and saying go to one or to every one that waits (README).
 use std::collections::BTreeMap;
 
 use release_contract::Contract as Release;
 use serde::{Deserialize, Serialize};
-use view::methods::catalog::Offered;
 use view::methods::{Submit, Submitted};
 use view::prelude::*;
 
+use crate::old_page;
 use crate::pack::Runs;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Channels {
-    pub offered: Vec<Offered>,
-    pub runs: BTreeMap<String, Runs>,
     pub follows: bool,
     pub updates: Vec<Update>,
 }
@@ -22,12 +20,14 @@ pub struct Channels {
 pub struct Update {
     pub app: String,
     pub code: String,
+    pub arrival: u64,
     pub channel: String,
     pub release: u64,
     pub note: String,
     pub stands: Stands,
     pub waits: bool,
     pub yours: bool,
+    pub reviewer: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -43,27 +43,38 @@ pub enum Stands {
     Review(String),
 }
 
+impl Channels {
+    pub fn update(&self, app: &str) -> Option<&Update> {
+        self.updates.iter().find(|update| update.app == app)
+    }
+}
+
 impl Update {
-    pub fn goes_by_update_all(&self) -> bool {
+    pub fn goes_by_the_reader(&self) -> bool {
         self.waits && self.yours
+    }
+}
+
+fn every(after: Option<Vec<u8>>) -> release_contract::PageRequest {
+    release_contract::PageRequest {
+        after,
+        ..release_contract::PageRequest::every()
     }
 }
 
 pub async fn read(
     host: &Host,
     account: Option<u64>,
-    offered: Vec<Offered>,
-    runs: BTreeMap<String, Runs>,
+    runs: &BTreeMap<String, Runs>,
 ) -> Result<Channels, Error> {
-    let every = |after| release_contract::PageRequest {
-        after,
-        ..release_contract::PageRequest::every()
-    };
     let latest = host
         .query_all(|after| release_contract::ask::Latest {
             page: every(after),
             asker: account,
         })
+        .await?;
+    let followed = host
+        .query_all(|after| release_contract::ask::Follows { page: every(after) })
         .await?;
     let mut updates = Vec::new();
     for newest in latest {
@@ -72,33 +83,45 @@ pub async fn read(
             continue;
         };
         let runs_it = runs.get(&app).is_some_and(|runs| runs.code == code);
-        if runs_it {
+        let is_passed_over = runs_it || app == old_page::ID;
+        if is_passed_over {
             continue;
         }
         let Some(stands) = stands(&arrived.state) else {
             continue;
         };
+        let its_channel = |follow: &&release_contract::Follow| {
+            (follow.link, &follow.channel) == (arrived.link, &arrived.released.channel)
+        };
+        let told = followed.iter().find(its_channel);
+        let told = told.and_then(|follow| follow.ring);
+        let reviewer = match (&stands, told) {
+            (Stands::Review(_), Some(account)) => Some(name(host, account).await?),
+            _ => None,
+        };
         updates.push(Update {
             app,
             code,
+            arrival: arrived.n,
             channel: arrived.released.channel,
             release: arrived.released.n,
             note: arrived.released.note,
             stands,
             waits: newest.waits_for_go,
             yours: newest.gives_go,
+            reviewer,
         });
     }
-    let first = release_contract::ask::Follows {
-        page: release_contract::PageRequest::first(1),
-    };
-    let follows = !host.query(first).await?.items.is_empty();
     Ok(Channels {
-        offered,
-        runs,
-        follows,
+        follows: !followed.is_empty(),
         updates,
     })
+}
+
+async fn name(host: &Host, number: u64) -> Result<String, Error> {
+    let asked = identity_contract::ask::Profile { number };
+    let profile = host.query(asked).await?;
+    Ok(profile.map_or_else(|| format!("account {number}"), |profile| profile.name))
 }
 
 fn released_code(what: &release_contract::What) -> Option<(String, String)> {
@@ -124,6 +147,11 @@ fn stands(state: &release_contract::State) -> Option<Stands> {
         State::Review { why, .. } => Stands::Review(why.clone()),
         State::Landed | State::Superseded => return None,
     })
+}
+
+pub async fn go(host: &Host, arrival: u64) -> Option<String> {
+    let go = release_contract::Op::Go { arrival };
+    design::failure(&host.ask::<Submit<Release>>(go).await)
 }
 
 pub async fn go_latest(host: &Host) -> Result<Option<String>, Error> {

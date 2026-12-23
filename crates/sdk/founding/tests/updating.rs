@@ -1,5 +1,5 @@
-//! What a network running an older programs is updated to first: this pack's programs and all it
-//! needs or calls, however far, which that older programs judges (crates/app/updates-view/README.md).
+//! What an older network is updated by and to first: one page that manages every app, and this pack's
+//! programs with all it needs or calls, which that older programs judges (crates/app/apps-view/README.md).
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 
@@ -60,4 +60,17 @@ fn programs_and_all_it_calls_fill_only_roles_an_older_programs_takes() {
             "{id} fills {in_a_namespace:?}, and programs built before role names had a namespace refuses that: fill it from an app programs doesn't call, or no older network updates from this pack"
         );
     }
+}
+
+#[test]
+fn one_app_offered_manages_every_app_and_a_network_whose_page_only_adds_can_add_it() {
+    let offered = offers(founding::CATALOG).unwrap();
+    let titled = offered.iter().filter(|offer| offer.title == "Apps");
+    let titled: Vec<&str> = titled.map(|offer| offer.id.as_str()).collect();
+    assert_eq!(titled, [updates::PROGRAM]);
+    let page_that_only_adds = "ducktape-industries/apps";
+    assert!(offered.iter().all(|offer| offer.id != page_that_only_adds));
+    assert!(!founding::FOUNDING.contains(page_that_only_adds));
+    let needs = founding::requires(crate_of(updates::PROGRAM)).unwrap();
+    assert!(needs.programs.is_empty(), "{:?}", needs.programs);
 }

@@ -835,7 +835,7 @@ fn a_releases_notice_says_what_waits_and_is_filed_nowhere_since_release_shows_no
     arrive(&host, &peer(THEIRS), offered).unwrap();
     let words = worded(&host, 1).unwrap();
     assert_eq!(words.title, format!("A new release of {CHAT}"));
-    assert_eq!(words.body, "It waits for your go in Updates");
+    assert_eq!(words.body, "It waits for your go in Apps");
     assert_eq!((words.link, words.filed, words.leave), (None, None, None));
     assert_eq!(worded(&host, 2), None);
 }

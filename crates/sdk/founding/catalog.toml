@@ -208,15 +208,9 @@ title = "Explorer"
 summary = "blocks, frames and programs"
 
 [[programs]]
-id = "ducktape-industries/apps"
-view = "apps_view"
-title = "Apps"
-summary = "the apps this node offers, and adding one later"
-
-[[programs]]
 id = "ducktape-industries/updates"
-title = "Updates"
-summary = "each running app's code and the code it can update to"
+title = "Apps"
+summary = "every app this network can run: adding one, and updating what runs"
 
 [[programs]]
 id = "ducktape-industries/canvas"

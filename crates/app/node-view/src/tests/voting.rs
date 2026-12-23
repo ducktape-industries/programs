@@ -975,7 +975,7 @@ fn an_egress_from_before_the_switch_is_to_be_updated_first() {
         ..TURNED_OFF
     };
     let (cx, _) = sheet_with_web(cx, older);
-    assert!(shows(&cx, "Update it in Updates first"), "{:?}", cx.texts());
+    assert!(shows(&cx, "Update it in Apps first"), "{:?}", cx.texts());
     assert!(cx.find("nodes-web-turn").is_none(), "{:?}", cx.texts());
 }
 

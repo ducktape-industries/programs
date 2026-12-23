@@ -12,8 +12,6 @@ pub const ON_A_NODE: &str =
     "Part of an app runs on a node, one of the computers that hold this network.";
 const LEAD: &str = "Part of this app runs on a node, one of the computers that hold this network. There it asks to:";
 const NOWHERE: &str = "No node yet, so this part of it is not running.";
-const NOT_ALLOWED: &str = "The validators' vote has not allowed it on a node here yet.";
-const PARTLY_ALLOWED: &str = "The validators' vote has not allowed all of this here yet.";
 const NO_NODE: &str = "You own no node here. Whoever owns one can run it there.";
 const COMMANDS: &str =
     "It can run any command on the computer it is on, so it is never opened to everyone from here.";
@@ -155,7 +153,6 @@ pub fn section<V: 'static>(
         };
         return section.child(design::quiet(later, theme));
     }
-    let section = section.children(allowing(hosted, shown, ladder, theme, cx, press));
     let problem = shown
         .problem
         .map(|problem| wrong(problem.to_owned(), ladder, theme));
@@ -172,31 +169,6 @@ pub fn section<V: 'static>(
         .children(unstarted(hosted).map(|why| design::quiet(why, theme)))
         .children(nodes)
         .children(problem)
-}
-
-fn allowing<V: 'static>(
-    hosted: &Hosted,
-    shown: &Shown<'_>,
-    ladder: &Ladder,
-    theme: &Theme,
-    cx: &mut Context<V>,
-    press: fn(&mut V, Press, &mut Context<V>),
-) -> Option<Div> {
-    let why = match (hosted.lacks.is_empty(), hosted.allowed) {
-        (true, _) => return None,
-        (false, true) => PARTLY_ALLOWED,
-        (false, false) => NOT_ALLOWED,
-    };
-    let does = Press::Allow(hosted.lacks.clone());
-    let pressed =
-        cx.listener(move |view: &mut V, _: &ClickEvent, _, cx| press(view, does.clone(), cx));
-    let button = design::button("on-node-allow", "Allow it here", ladder, theme, pressed)
-        .kind(Kind::Primary)
-        .enabled(!shown.busy)
-        .busy(shown.busy);
-    let button = hosted.votes.then(|| div().flex().child(button));
-    let said = div().flex().flex_col().gap(design::space::SM);
-    Some(said.child(design::quiet(why, theme)).children(button))
 }
 
 fn node_row<V: 'static>(

@@ -1,7 +1,7 @@
 # schedule-view
 
-How a view changes what a network runs, for the views that add an app (apps-view) and update what
-runs (updates-view): whose a name is to change, and sending changes that way.
+How a view changes what a network runs, for the page that adds an app, updates what runs and takes a
+change back (apps-view): whose a name is to change, and sending changes that way.
 
 `whose` asks programs `Owner` for the name's holder, then `Namespace` for a free name's namespace:
 

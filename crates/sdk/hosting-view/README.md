@@ -7,10 +7,10 @@ The part of an app that runs on a node, for a view that offers it, as Apps does:
 - its grants row (`Grants`) and what a node's owner may add (`Optional`), beside what the code it
   runs states (`Program::REQUIRES`, its `ducktape.requires` section, read with `blob.section`). A
   founding seeds a row for every program it offers; a network founded before the code stated it has
-  no row, or one that lacks something. The section shows the row as it is once completed, says the
-  validators' vote has not allowed it, or all of it, yet, and gives a reader who votes one button
-  (`Press::Allow`) that votes what is missing. That starts nothing. A program with neither a row nor
-  a statement has no part on a node, and `read` answers `None`;
+  no row, or one that lacks something. The section shows the row as it is once completed, and where
+  there is no row yet offers no node to run it on. What is missing, and the votes that add it, are the
+  view's to show from `lacks`. A program with neither a row nor a statement has no part on a node, and
+  `read` answers `None`;
 - the nodes it runs on (`SlotsOf`), and for each node the reader owns (`NodesOf`) whether it runs
   there (`SlotOf`), who may call it there (`Terms`) and which grants the node does not take
   (`Hosting`).
@@ -35,7 +35,7 @@ lacks something the code states, with what is missing added to what the row held
 founded without the row gets it whole, one whose row is from before the code needed a grant gets that
 grant, and one voted while the other still waited is sent on the next try. A halo older than
 `Optional` keeps no such grants, so none is missing there. apps-view sends the votes before the
-change that adds the app. updates-view sends them in the frame of the update, and asks the same of
-the code that runs already, since no Set completes a row. A view that shows what a running program's
+change that adds an app and in the frame of an update, and asks the same of the code that runs
+already, since no Set completes a row. A view that shows what a running program's
 grants let a person do reads `row` (what halo keeps, and what the code states and halo lacks) and
 votes the missing part from there, as Nodes does for egress's `http`.

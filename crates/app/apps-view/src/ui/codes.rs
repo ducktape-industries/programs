@@ -1,0 +1,82 @@
+//! The closed row at the end of an app's pane, for a reader who checks code: the codes, where the new
+//! one comes from, the block a change lands at, and why release holds one.
+use view::Div;
+use view::prelude::*;
+
+use super::{On, code, heading};
+use crate::adding::with_needs;
+use crate::channel::Stands;
+use crate::{Apps, old_page};
+
+fn rows(on: On, app: &str) -> Vec<Div> {
+    let On {
+        shelf,
+        ladder,
+        theme,
+        ..
+    } = on;
+    if app == old_page::ID {
+        return Vec::new();
+    }
+    let pack = &shelf.pack;
+    let said = |label: &'static str, words: String| design::fact(label, words, ladder, theme);
+    let codes = |label: String, id: &str| design::fact(label, code(id), ladder, theme);
+    let block = |at: u64| said("Block", design::grouped(at));
+    let live = pack.runs.get(app).filter(|runs| !runs.code.is_empty());
+    let mut rows = Vec::new();
+    rows.extend(live.map(|runs| codes("Live code".to_owned(), &runs.code)));
+    if let Some(update) = shelf.released(app) {
+        rows.push(codes("New code".to_owned(), &update.code));
+        rows.extend(match &update.stands {
+            Stands::Lands(at) => Some(block(*at)),
+            Stands::Review(why) => Some(said("Why held", why.clone())),
+            _ => None,
+        });
+        return rows;
+    }
+    let offer = pack.offer(app);
+    if let Some(offer) = offer.filter(|_| shelf.packed(app).is_some()) {
+        rows.push(codes("New code".to_owned(), &offer.code));
+        rows.push(said("From", "This node's pack".to_owned()));
+        let is_program = !offer.view;
+        rows.extend(is_program.then(|| said("Settings", "kept as they are".to_owned())));
+    }
+    if !shelf.runs(app) {
+        let adds = with_needs(pack, app).into_iter();
+        rows.extend(adds.map(|add| match add.id == app {
+            true => codes("New code".to_owned(), &add.code),
+            false => codes(add.title.clone(), &add.code),
+        }));
+    }
+    rows.extend(pack.moves_at(app).map(block));
+    rows
+}
+
+pub fn section(on: On, app: &str, cx: &mut Context<Apps>) -> Option<Div> {
+    let rows = rows(on, app);
+    if rows.is_empty() {
+        return None;
+    }
+    let is_open = on.view.code_is_open;
+    let glyph = match is_open {
+        true => "chevron-down",
+        false => "chevron-right",
+    };
+    let pressed = cx.listener(|view: &mut Apps, _: &ClickEvent, _, cx| view.toggle_code(cx));
+    let head = div()
+        .id("apps-code")
+        .flex()
+        .items_center()
+        .justify_between()
+        .min_h(on.ladder.hit)
+        .cursor_pointer()
+        .role(Role::Button)
+        .aria_label("Code")
+        .aria_expanded(is_open)
+        .focusable()
+        .on_click(pressed)
+        .child(heading("Code", on))
+        .child(design::icon(glyph, on.ladder.icon_row).text_color(on.theme.faint));
+    let rows = is_open.then_some(rows).into_iter().flatten();
+    Some(design::section(on.theme).child(head).children(rows))
+}

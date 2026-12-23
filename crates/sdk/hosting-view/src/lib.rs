@@ -19,8 +19,6 @@ pub struct Hosted {
     pub asks: Vec<Capability>,
     pub optional: Vec<Capability>,
     pub allowed: bool,
-    pub lacks: Vec<halo_contract::Op>,
-    pub votes: bool,
     pub runs_on: Vec<Vec<u8>>,
     pub more: bool,
     pub mine: Vec<Mine>,
@@ -38,7 +36,6 @@ pub struct Mine {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Press {
-    Allow(Vec<halo_contract::Op>),
     Run(Mine),
     Stop(PlacementId),
 }
@@ -89,17 +86,14 @@ pub async fn read(
         limit: None,
     };
     let (_, slots, next) = host.query(slots).await?;
-    let voices = schedule_view::voices(&host, &reader).await?.len() as u64;
     let mine = match reader.account {
-        Some(account) => mine(&host, voices, account, &program, &asks).await?,
+        Some(account) => mine(&host, &reader, account, &program, &asks).await?,
         None => Vec::new(),
     };
     Ok(Some(Hosted {
         asks,
         optional: whole.optional,
         allowed: row.kept.is_some(),
-        lacks: row.lacks,
-        votes: voices > 0,
         runs_on: slots.into_iter().map(|slot| slot.node).collect(),
         more: next.is_some(),
         mine,
@@ -108,7 +102,7 @@ pub async fn read(
 
 async fn mine(
     host: &Host,
-    voices: u64,
+    reader: &Reader,
     account: u64,
     program: &str,
     asks: &[Capability],
@@ -123,6 +117,7 @@ async fn mine(
         return Ok(Vec::new());
     }
     let connected = host.ask::<ChainStatus>(()).await?.identity;
+    let voices = schedule_view::voices(host, reader).await?.len() as u64;
     let passes = passes_alone(host, voices).await?;
     let mut mine = Vec::with_capacity(nodes.len());
     for node in nodes {
@@ -283,7 +278,6 @@ pub async fn allow(host: &Host, rows: &[halo_contract::Op]) -> Option<String> {
 
 pub async fn send(host: Host, program: String, press: Press) -> Result<Option<String>, Error> {
     Ok(match press {
-        Press::Allow(rows) => allow(&host, &rows).await,
         Press::Stop(id) => design::failure(
             &host
                 .ask::<Submit<Halo>>(halo_contract::Op::Unplace { id })

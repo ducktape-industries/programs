@@ -1,18 +1,33 @@
-//! Apps: the first-party apps the connected node's catalog offers beside what this network runs, and
-//! adding one (its code put from the node's archive, then each name scheduled by its holder or the
-//! validators' vote), with the part of it that runs on a node (README).
-use futures::future::try_join_all;
-use hosting_view::{Hosted, Press, stopped};
-use programs_contract::{Change, NOTICE};
-use schedule_view::{Reader, VOTE_FLOOR, Way, Whose};
+//! Apps: every app this node's pack offers beside what the network runs, and the one act each takes
+//! in its own pane: adding it, updating it, or taking a change back before it lands (README).
+use hosting_view::{Hosted, Press, Row};
+use programs_contract::Op;
+use schedule_view::{Reader, Way};
 use serde::{Deserialize, Serialize};
-use view::methods::catalog::{CatalogCode, CatalogPut, Offered};
-use view::methods::{HostSession, OpCatalogPut, Session};
+use view::methods::{BulkStep, ChainHeads, HostSession, Session, Submit};
 use view::prelude::*;
+
+pub mod adding;
+pub mod channel;
+pub mod clock;
+pub mod nodes;
+mod old_page;
+pub mod pack;
+mod picked;
+mod shelf;
+mod ui;
+mod web_app;
 
 #[cfg(test)]
 mod tests;
-mod ui;
+
+use nodes::Nodes;
+use pack::{Checked, Next, Pack};
+use picked::{Picked, Shown};
+use shelf::{Shelf, read_pack};
+
+const CHANGED: &str =
+    "What this network runs changed since the check, so nothing was sent. Press again.";
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Filter {
@@ -22,23 +37,31 @@ pub enum Filter {
     ToAdd,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-pub struct Shelf {
-    pub height: u64,
-    pub offered: Vec<Offered>,
-    pub running: Vec<String>,
-    pub landing: Vec<(String, u64)>,
-    pub on_no_node: Vec<String>,
-    pub voice: bool,
-    pub plan: Option<Plan>,
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Group {
+    Updates,
+    NotAllowed,
+    Running,
+    ToAdd,
+    Views,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Plan {
-    pub id: String,
-    pub code: String,
-    pub adds: Vec<(String, Whose)>,
-    pub refused: Option<String>,
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Busy {
+    Checking,
+    Updating,
+    Releasing,
+    Going,
+    TakingBack,
+    Allowing,
+    Adding,
+    Hosting,
+}
+
+struct Said {
+    act: Busy,
+    app: Option<String>,
+    problems: Vec<String>,
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -48,30 +71,26 @@ pub struct Apps {
     filter: Filter,
     opened: bool,
     #[serde(skip)]
+    code_is_open: bool,
+    #[serde(skip)]
     search: TextField,
+    #[serde(skip)]
+    nodes: Reread<Nodes>,
+    #[serde(skip)]
+    picked: Reread<Picked>,
     #[serde(skip)]
     reader: Reader,
     #[serde(skip)]
-    adding: Option<String>,
+    checked: Option<Checked>,
     #[serde(skip)]
-    problem: Option<String>,
+    busy: Option<Busy>,
     #[serde(skip)]
-    hosted: Reread<Part>,
-    #[serde(skip)]
-    pressing: Option<Task<()>>,
-    #[serde(skip)]
-    press_problem: Option<String>,
-}
-
-#[derive(Debug, PartialEq, Eq)]
-struct Part {
-    program: String,
-    hosted: Option<Hosted>,
+    said: Option<Said>,
 }
 
 impl View for Apps {
     const NAME: &'static str = "Apps";
-    const DESCRIPTION: &'static str = "The apps this node offers beside what the network runs, and adding one with what it needs.";
+    const DESCRIPTION: &'static str = "Every app this network can run: adding one, updating what runs, and taking a change back before it lands.";
     const ICON: &'static str = "icons/package.svg";
     const TINT: Tint = Tint::Green;
     const GROUP: &'static str = "Monitor";
@@ -90,76 +109,166 @@ impl View for Apps {
             Err(refusal) => cx.log_refused("the session", &refusal),
         })
         .detach();
-        self.reread(cx);
+        cx.follow::<ChainHeads>((), |view, head, cx| match head {
+            Ok(head) => view.head_moved(head.height, cx),
+            Err(refusal) => cx.log_refused("the chain's heads", &refusal),
+        })
+        .detach();
+        self.read_again(cx);
     }
 }
 
 impl Apps {
+    fn read_again(&mut self, cx: &mut Context<Self>) {
+        self.reread(cx);
+        self.reread_nodes(cx);
+    }
+
     fn reread(&mut self, cx: &mut Context<Self>) {
         cx.reread_then(
             self,
             |view| &mut view.shelf,
-            |view, reading| read_shelf(reading.host(), view.reader.clone(), view.selected.clone()),
+            |view, reading| shelf::read(reading.host(), view.reader.clone()),
             Self::reread,
-            Self::read_part,
+            |view, cx| {
+                view.drop_a_stale_check();
+                cx.notify();
+                view.read_picked(cx);
+            },
         );
     }
 
-    fn read_part(&mut self, cx: &mut Context<Self>) {
-        let Some((program, code)) = self.shelf.ready().and_then(Shelf::planned) else {
+    fn reread_nodes(&mut self, cx: &mut Context<Self>) {
+        cx.reread_then(
+            self,
+            |view| &mut view.nodes,
+            |view, reading| nodes::read(reading.host(), view.reader.clone()),
+            Self::reread_nodes,
+            Self::read_picked,
+        );
+    }
+
+    fn read_picked(&mut self, cx: &mut Context<Self>) {
+        let pack = self.pack().cloned();
+        let Some((app, pack)) = self.app().zip(pack) else {
             return;
         };
         cx.reread(
             self,
-            |view| &mut view.hosted,
-            |view, reading| {
-                let read =
-                    hosting_view::read(reading.host(), view.reader.clone(), program.clone(), code);
-                async move {
-                    let hosted = read.await?;
-                    Ok(Part { program, hosted })
-                }
-            },
-            Self::read_part,
+            |view| &mut view.picked,
+            |view, reading| picked::read(reading.host(), view.reader.clone(), pack, app),
+            Self::read_picked,
         );
     }
 
-    fn part(&self, program: &str) -> Option<&Hosted> {
-        let part = self.hosted.ready()?;
-        part.hosted.as_ref().filter(|_| part.program == program)
-    }
-
-    fn press(&mut self, press: Press, cx: &mut Context<Self>) {
-        let Some((program, _)) = self.shelf.ready().and_then(Shelf::planned) else {
-            return;
-        };
-        self.press_problem = None;
-        let sent = hosting_view::send(cx.host(), program, press);
-        self.pressing = Some(cx.land(sent, |view, answer, cx| {
-            view.pressing = None;
-            view.press_problem = answer.unwrap_or_else(|refusal| Some(design::sentence(&refusal)));
-            cx.notify();
-            view.reread(cx);
-        }));
-        cx.notify();
+    fn head_moved(&mut self, height: u64, cx: &mut Context<Self>) {
+        let next = self.pack().and_then(Pack::next_block);
+        let has_passed = next.is_some_and(|at| height >= at);
+        if has_passed {
+            self.shelf.ask_anew();
+            self.read_again(cx);
+        }
     }
 
     fn session_changed(&mut self, session: Session, cx: &mut Context<Self>) {
         let reader = Reader::of(&session);
         if reader != self.reader {
             self.reader = reader;
-            self.reread(cx);
+            self.checked = None;
+            self.read_again(cx);
         }
+    }
+
+    fn pack(&self) -> Option<&Pack> {
+        Some(&self.shelf.ready()?.pack)
+    }
+
+    fn lacks(&self, app: &str) -> Option<&Row> {
+        self.nodes.ready()?.lacks.get(app)
+    }
+
+    fn needs_a_node(&self, app: &str) -> bool {
+        let nodes = self.nodes.ready();
+        nodes.is_some_and(|nodes| nodes.on_no_node.iter().any(|name| name == app))
+    }
+
+    fn group(&self, shelf: &Shelf, app: &str) -> Group {
+        let is_view = shelf.pack.offer(app).is_some_and(|offer| offer.view);
+        match (shelf.is_update(app), shelf.runs(app), is_view) {
+            (true, ..) => Group::Updates,
+            (false, true, _) if self.lacks(app).is_some() => Group::NotAllowed,
+            (false, true, _) => Group::Running,
+            (false, false, false) => Group::ToAdd,
+            (false, false, true) => Group::Views,
+        }
+    }
+
+    fn grouped<'a>(&self, shelf: &'a Shelf) -> Vec<(Group, Vec<&'a str>)> {
+        let of = |group: Group| {
+            let apps = shelf.apps().into_iter();
+            let apps: Vec<&str> = apps.filter(|app| self.group(shelf, app) == group).collect();
+            (group, apps)
+        };
+        [
+            Group::Updates,
+            Group::NotAllowed,
+            Group::Running,
+            Group::ToAdd,
+            Group::Views,
+        ]
+        .map(of)
+        .into()
+    }
+
+    fn app(&self) -> Option<String> {
+        let shelf = self.shelf.ready()?;
+        let is_listed = |id: &&str| shelf.apps().contains(id);
+        let selected = self.selected.as_deref().filter(is_listed);
+        let groups = self.grouped(shelf).into_iter();
+        let first = groups.flat_map(|(_, apps)| apps).next();
+        selected.or(first).map(str::to_owned)
+    }
+
+    fn keep_picked(&mut self) -> Option<String> {
+        self.selected = self.app();
+        self.selected.clone()
+    }
+
+    fn shown(&self, app: &str) -> Option<&Result<Shown, String>> {
+        let picked = self.picked.ready()?;
+        (picked.app == app).then_some(&picked.read)
+    }
+
+    fn hosted(&self, app: &str) -> Option<&Hosted> {
+        self.shown(app)?.as_ref().ok()?.hosted.as_ref()
+    }
+
+    fn said(&self, acts: &[Busy]) -> &[String] {
+        let picked = self.app();
+        let is_shown = |said: &&Said| {
+            let is_here = said.app.is_none() || said.app == picked;
+            acts.contains(&said.act) && is_here
+        };
+        let said = self.said.as_ref().filter(is_shown);
+        said.map_or(&[], |said| &said.problems)
+    }
+
+    fn drop_a_stale_check(&mut self) -> bool {
+        let Some(checked) = &self.checked else {
+            return false;
+        };
+        let stands = self.pack().is_some_and(|pack| pack.still_judged(checked));
+        if !stands {
+            self.checked = None;
+        }
+        !stands
     }
 
     fn select(&mut self, id: String, cx: &mut Context<Self>) {
         self.opened = true;
-        self.problem = None;
-        self.press_problem = None;
-        if self.selected.as_ref() != Some(&id) {
-            self.selected = Some(id);
-            self.reread(cx);
-        }
+        self.code_is_open = false;
+        self.selected = Some(id);
+        self.read_picked(cx);
         cx.notify();
     }
 
@@ -168,235 +277,264 @@ impl Apps {
         cx.notify();
     }
 
+    fn toggle_code(&mut self, cx: &mut Context<Self>) {
+        self.code_is_open = !self.code_is_open;
+        cx.notify();
+    }
+
     fn back(&mut self, cx: &mut Context<Self>) {
         self.opened = false;
         cx.notify();
     }
 
-    fn add(&mut self, cx: &mut Context<Self>) {
-        let Some(shelf) = self.shelf.ready() else {
+    fn update_all(&mut self, cx: &mut Context<Self>) {
+        let released = self.shelf.ready().map_or(0, Shelf::released_to_go);
+        if released == 0 {
+            return self.update_the_packs(cx);
+        }
+        let host = cx.host();
+        let work = async move {
+            let problem = channel::go_latest(&host).await?;
+            Ok(problem.into_iter().collect())
+        };
+        self.act(Busy::Releasing, work, cx);
+    }
+
+    fn go(&mut self, cx: &mut Context<Self>) {
+        let app = self.app();
+        let shelf = self.shelf.ready();
+        let update = app.and_then(|app| shelf?.released(&app));
+        let Some(arrival) = update.map(|update| update.arrival) else {
             return;
         };
-        let Some(plan) = shelf.plan.clone() else {
+        let host = cx.host();
+        let work = async move { Ok(channel::go(&host, arrival).await.into_iter().collect()) };
+        self.act(Busy::Going, work, cx);
+    }
+
+    fn update_the_packs(&mut self, cx: &mut Context<Self>) {
+        let asked = self.shelf.ready().map(Shelf::outdated);
+        let asked = asked.unwrap_or_default();
+        let Some(first) = asked.first().cloned() else {
             return;
         };
-        if self.adding.is_some() {
+        self.select(first, cx);
+        self.check(asked, cx);
+    }
+
+    fn check(&mut self, asked: Vec<String>, cx: &mut Context<Self>) {
+        let Some(pack) = self.pack().cloned() else {
+            return;
+        };
+        if self.busy.is_some() {
             return;
         }
-        let steps = match steps(&shelf.offered, &plan) {
-            Ok(steps) => steps,
-            Err(problem) => {
-                self.problem = Some(problem);
-                cx.notify();
-                return;
-            }
-        };
-        self.adding = Some(plan.id.clone());
-        self.problem = None;
-        let host = cx.host();
-        let apps: Vec<&Offered> = (plan.adds.iter())
-            .filter_map(|(id, _)| shelf.offered.iter().find(|app| &app.id == id))
-            .collect();
-        let voted: Vec<(String, String)> = (apps.iter())
-            .filter(|app| shelf.voice && !app.view)
-            .map(|app| (app.id.clone(), app.code.clone()))
-            .collect();
-        let codes = (apps.iter())
-            .map(|app| CatalogCode {
-                code: app.code.clone(),
-                len: app.code_len,
-            })
-            .collect();
-        let work = async move {
-            host.ask::<OpCatalogPut>(CatalogPut { codes }).await?;
-            for (program, code) in voted {
-                let Some(row) = hosting_view::lacks(&host, &program, &code).await? else {
-                    continue;
-                };
-                if let Some(why) = hosting_view::allow(&host, &row.lacks).await {
-                    return Ok(Some(why));
+        let app = self.keep_picked();
+        self.busy = Some(Busy::Checking);
+        self.checked = None;
+        self.said = None;
+        let (host, reader) = (cx.host(), self.reader.clone());
+        let work = async move { pack::check(&host, &reader, &pack, &asked).await };
+        cx.land(work, |view, answer: Result<Checked, Error>, cx| {
+            view.busy = None;
+            let problem = match answer {
+                Ok(checked) => {
+                    view.checked = Some(checked);
+                    view.drop_a_stale_check().then(|| CHANGED.to_owned())
                 }
-            }
-            for (change, way) in steps {
-                if let Some(why) = stopped(schedule_view::send(&host, op(change, way), way).await) {
-                    return Ok(Some(why));
-                }
-            }
-            Ok(None)
-        };
-        cx.land(work, |view, answer: Result<Option<String>, Error>, cx| {
-            view.adding = None;
-            view.problem = match answer {
-                Ok(problem) => problem,
                 Err(refusal) => Some(design::sentence(&refusal)),
             };
+            view.said = problem.map(|problem| Said {
+                act: Busy::Checking,
+                app,
+                problems: vec![problem],
+            });
             cx.notify();
-            view.reread(cx);
+            let checked = view.checked.as_ref().zip(view.pack());
+            let goes = checked.is_some_and(|(checked, pack)| pack.is_all_that_was_asked(checked));
+            if goes {
+                view.update(cx);
+            }
+        })
+        .detach();
+        cx.notify();
+    }
+
+    fn update(&mut self, cx: &mut Context<Self>) {
+        let (Some(pack), Some(checked)) = (self.pack(), self.checked.clone()) else {
+            return;
+        };
+        let offered = pack.offered.clone();
+        let (host, reader) = (cx.host(), self.reader.clone());
+        let work = async move {
+            let pack = read_pack(&host, &reader, offered).await?;
+            if !pack.still_judged(&checked) {
+                return Ok(vec![CHANGED.to_owned()]);
+            }
+            let (steps, web) = match pack.next(&checked) {
+                Next::Send { steps, web, .. } => (steps, web),
+                Next::VoteWebApp(archive) => (Vec::new(), Some(archive)),
+                _ => return Ok(Vec::new()),
+            };
+            let votes = !pack.voices.is_empty() && !steps.is_empty();
+            let allows = match votes {
+                true => allows(&host, &pack, &checked, &steps).await?,
+                false => Vec::new(),
+            };
+            Ok(send(&host, &pack, steps, allows, web).await)
+        };
+        self.act(Busy::Updating, work, cx);
+    }
+
+    fn take_back(&mut self, cx: &mut Context<Self>) {
+        let Some((app, pack)) = self.app().zip(self.pack()) else {
+            return;
+        };
+        let offered = pack.offered.clone();
+        let (host, reader) = (cx.host(), self.reader.clone());
+        let work = async move {
+            let pack = read_pack(&host, &reader, offered).await?;
+            let steps = pack.take_back(&reader, &app);
+            Ok(send(&host, &pack, steps, Vec::new(), None).await)
+        };
+        self.act(Busy::TakingBack, work, cx);
+    }
+
+    fn allow(&mut self, cx: &mut Context<Self>) {
+        let app = self.app();
+        let row = app.and_then(|app| self.lacks(&app).cloned());
+        let Some(row) = row else {
+            return;
+        };
+        let host = cx.host();
+        let work = async move {
+            let mut refused = Vec::new();
+            for op in &row.lacks {
+                refused.extend(hosting_view::vote(&host, op).await.err());
+            }
+            Ok(refused)
+        };
+        self.act(Busy::Allowing, work, cx);
+    }
+
+    fn add(&mut self, cx: &mut Context<Self>) {
+        let app = self.app();
+        let shown = app.and_then(|app| self.shown(&app)?.clone().ok());
+        let Some((shown, pack)) = shown.zip(self.pack().cloned()) else {
+            return;
+        };
+        self.act(Busy::Adding, adding::add(cx.host(), pack, shown.adds), cx);
+    }
+
+    fn press(&mut self, press: Press, cx: &mut Context<Self>) {
+        let Some(app) = self.app() else {
+            return;
+        };
+        let sent = hosting_view::send(cx.host(), app, press);
+        let work = async move { Ok(sent.await?.into_iter().collect()) };
+        self.act(Busy::Hosting, work, cx);
+    }
+
+    fn act(
+        &mut self,
+        busy: Busy,
+        work: impl Future<Output = Result<Vec<String>, Error>> + 'static,
+        cx: &mut Context<Self>,
+    ) {
+        if self.busy.is_some() {
+            return;
+        }
+        let picked = self.keep_picked();
+        let app = picked.filter(|_| busy != Busy::Releasing);
+        self.busy = Some(busy);
+        self.said = None;
+        cx.land(work, move |view, answer: Result<Vec<String>, Error>, cx| {
+            view.busy = None;
+            let problems = answer.unwrap_or_else(|refusal| vec![design::sentence(&refusal)]);
+            let is_done = problems.is_empty();
+            view.said = Some(Said {
+                act: busy,
+                app,
+                problems,
+            });
+            cx.notify();
+            view.read_again(cx);
+            let packs_are_left = busy == Busy::Releasing && is_done;
+            if packs_are_left {
+                view.update_the_packs(cx);
+            }
         })
         .detach();
         cx.notify();
     }
 }
 
-impl Shelf {
-    fn planned(&self) -> Option<(String, String)> {
-        let plan = self.plan.as_ref()?;
-        let app = self.offered.iter().find(|app| app.id == plan.id)?;
-        (!app.view).then(|| (plan.id.clone(), plan.code.clone()))
-    }
-}
-
-pub fn adding<'a>(
-    offered: &'a [Offered],
-    running: &[String],
-    id: &str,
-) -> Option<Vec<&'a Offered>> {
-    let app = offered.iter().find(|offered| offered.id == id)?;
-    let adding = offered
+async fn allows(
+    host: &Host,
+    pack: &Pack,
+    checked: &Checked,
+    steps: &[(Op, Way)],
+) -> Result<Vec<(String, halo_contract::Op)>, Error> {
+    let sent: Vec<&str> = steps
         .iter()
-        .filter(|offered| offered.id == app.id || app.needs.contains(&offered.id))
-        .filter(|offered| !running.contains(&offered.id))
+        .filter_map(|(op, _)| pack::app_of(op))
         .collect();
-    Some(adding)
-}
-
-pub fn op(change: Change, way: Way) -> programs_contract::Op {
-    let blocks = match way {
-        Way::Held => NOTICE,
-        Way::Vote => VOTE_FLOOR,
+    let mut codes = pack.new_codes(&checked.apps);
+    codes.retain(|(app, _)| sent.contains(&app.as_str()));
+    let lacks = nodes::lacking(host, codes).await?;
+    let was_shown = |(app, row): &(String, Row)| {
+        let shown = checked.allows.get(app).map(Row::asks).unwrap_or_default();
+        row.asks().iter().all(|asked| shown.contains(asked))
     };
-    programs_contract::Op::ScheduleOverIn {
-        blocks,
-        change,
-        expected: None,
-    }
-}
-
-fn steps(offered: &[Offered], plan: &Plan) -> Result<Vec<(Change, Way)>, String> {
-    let mut steps = Vec::with_capacity(plan.adds.len());
-    for (id, way) in &plan.adds {
-        let app = offered.iter().find(|app| &app.id == id);
-        let title = app.map_or(id.as_str(), |app| app.title.as_str());
-        let way = match *way {
-            Whose::By(way) => way,
-            Whose::NotYours => {
-                return Err(format!(
-                    "{title} is not yours to add: its name is held by someone else."
-                ));
-            }
-            Whose::AtFounding => {
-                return Err(format!(
-                    "{title} is added only when a network is founded: a new name has to name its owner."
-                ));
-            }
-        };
-        let Some(change) = app.and_then(schedule_view::adds) else {
-            return Err(format!("The node's catalog names no code for {title}."));
-        };
-        steps.push((change, way));
-    }
-    Ok(steps)
-}
-
-async fn read_shelf(host: Host, reader: Reader, selected: Option<String>) -> Result<Shelf, Error> {
-    let offered = schedule_view::offered(&host).await?;
-    let (height, programs, views) = host.query(programs_contract::ask::Roster).await?;
-    let live: Vec<(String, String)> = (programs.iter())
-        .map(|entry| (entry.program.clone(), schedule_view::code_id(&entry.code)))
-        .collect();
-    let on_no_node = on_no_node(&host, &live).await?;
-    let running: Vec<String> = programs
-        .into_iter()
-        .map(|entry| entry.program)
-        .chain(views.into_iter().map(|view| view.name))
-        .collect();
-    let pending = host
-        .query_all(|after| programs_contract::ask::Scheduled {
-            page: programs_contract::PageRequest {
-                after,
-                ..programs_contract::PageRequest::every()
-            },
-        })
-        .await?;
-    let landing = pending
-        .iter()
-        .filter(|pending| pending.height > height)
-        .filter(|pending| pending.change.code().is_some())
-        .map(|pending| (pending.change.program().to_owned(), pending.height))
-        .collect();
-    let voice = !schedule_view::voices(&host, &reader).await?.is_empty();
-    let picked = selected.or_else(|| {
-        offered
-            .iter()
-            .find(|app| !running.contains(&app.id))
-            .map(|app| app.id.clone())
+    let votes = lacks.into_iter().filter(was_shown).flat_map(|(app, row)| {
+        let votes = row.lacks.into_iter();
+        votes.map(move |op| (app.clone(), op))
     });
-    let mut plan = None;
-    if let Some(id) = picked
-        && let Some(apps) = adding(&offered, &running, &id)
-    {
-        let mut adds = Vec::with_capacity(apps.len());
-        let mut refused = None;
-        for app in apps {
-            let publishes = !app.roles.is_empty();
-            match schedule_view::whose(&host, &reader, voice, &app.id, publishes).await {
-                Ok(way) => adds.push((app.id.clone(), way)),
-                Err(refusal) => {
-                    refused = Some(design::sentence(&refusal));
-                    adds.clear();
-                    break;
-                }
-            }
-        }
-        let runs = live.into_iter().find(|(program, _)| *program == id);
-        let offers = || offered.iter().find(|app| app.id == id);
-        let code = match runs {
-            Some((_, code)) => code,
-            None => offers().map(|app| app.code.clone()).unwrap_or_default(),
-        };
-        plan = Some(Plan {
-            id,
-            code,
-            adds,
-            refused,
-        });
-    }
-    Ok(Shelf {
-        height,
-        offered,
-        running,
-        landing,
-        on_no_node,
-        voice,
-        plan,
-    })
+    Ok(votes.collect())
 }
 
-async fn on_no_node(host: &Host, live: &[(String, String)]) -> Result<Vec<String>, Error> {
-    let mut rows = Vec::new();
-    let mut after = None;
-    loop {
-        let (_, page, next) = host
-            .query(halo_contract::ask::GrantsOf { after, limit: None })
-            .await?;
-        rows.extend(page.into_iter().map(|row| row.program));
-        match next {
-            Some(next) => after = Some(next),
-            None => break,
-        }
-    }
-    rows.retain(|program| live.iter().any(|(runs, _)| runs == program));
-    let slots = rows.into_iter().map(|program| async move {
-        let asked = halo_contract::ask::SlotsOf {
-            program: program.clone(),
-            after: None,
-            limit: Some(1),
+async fn send(
+    host: &Host,
+    pack: &Pack,
+    steps: Vec<(Op, Way)>,
+    allows: Vec<(String, halo_contract::Op)>,
+    web: Option<abi::BlobId>,
+) -> Vec<String> {
+    let web = web.map(web_app::vote);
+    let several = steps.len() + allows.len() + usize::from(web.is_some()) > 1;
+    let go_as_one = pack.bulks && several;
+    if go_as_one {
+        let step = |target: &str, body: Vec<u8>| BulkStep {
+            target: target.to_owned(),
+            body,
+            fills: Vec::new(),
         };
-        let (_, slots, _) = host.query(asked).await?;
-        Ok(slots.is_empty().then_some(program))
-    });
-    let read: Result<Vec<Option<String>>, Error> = try_join_all(slots).await;
-    Ok(read?.into_iter().flatten().collect())
+        let web = web.map(|vote| step(valset_contract::PROGRAM, abi::encode(&vote)));
+        let whole = step(updates_contract::PROGRAM, abi::encode(&pack.whole(&steps)));
+        let votes = allows.iter().map(|(_, op)| hosting_view::motion(op));
+        let beside = web.into_iter().chain([whole]).collect();
+        let sent = schedule_view::send_as_one(host, &steps, votes.collect(), beside).await;
+        let Err(undone) = sent else {
+            return Vec::new();
+        };
+        let changed = steps.iter().filter_map(|(op, _)| pack::app_of(op));
+        let allowed = allows.iter().map(|(app, _)| app.as_str());
+        let apps: Vec<&str> = changed.chain(allowed).collect();
+        return pack.why_undone(&apps, undone);
+    }
+    let mut problem = Vec::new();
+    for (app, op) in &allows {
+        let refused = hosting_view::vote(host, op).await.err();
+        problem.extend(refused.map(|why| pack.why(app, &why)));
+    }
+    if let Some(vote) = web {
+        let sent = host.ask::<Submit<valset_contract::Contract>>(vote).await;
+        problem.extend(design::failure(&sent));
+    }
+    for (op, way) in steps {
+        problem.extend(schedule_view::send(host, op, way).await.err());
+    }
+    problem
 }
 
 export_view!(Apps);
