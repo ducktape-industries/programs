@@ -1,6 +1,6 @@
 //! One call answered: harness's ask read from its parts, spelled in the provider's wire with
 //! model-wire's adapt steps, sent as the account model named, and its answer read back, a streamed
-//! one's events sent as they fold; an account its provider limits or refuses goes back to model to hand on.
+//! one's events sent as they fold; a limited or refused account, or access of a login, goes back to model.
 use abi::role::halo::http::{Head, Method, Opened, Response};
 use abi::{Blob, BlobId};
 use contract::{Ask, Evidence, Limit, Report, UsageWindow, Use};
@@ -12,7 +12,7 @@ use model_wire::{
 };
 use program::{Ctx, Error};
 
-use crate::accounts::{self, Account, Reached};
+use crate::accounts::{self, Account, Auth, Reached};
 use crate::hosted;
 use crate::kept::kept;
 use crate::reply::Replying;
@@ -197,12 +197,18 @@ pub(crate) async fn answer(
     }
     let first = sent(ctx, &account, &spelled, now_ms).await?;
     let unauthorized = matches!(&first, Sent::Opened(opened) if opened.status == UNAUTHORIZED);
-    let sending = match unauthorized {
-        true => match accounts::named(ctx, id).await? {
-            Some(renewed) if renewed != account => sent(ctx, &renewed, &spelled, now_ms).await?,
-            _ => first,
-        },
-        false => first,
+    let since_renewed = match unauthorized {
+        true => accounts::named(ctx, id)
+            .await?
+            .filter(|renewed| *renewed != account),
+        false => None,
+    };
+    let (account, sending) = match since_renewed {
+        Some(renewed) => {
+            let again = sent(ctx, &renewed, &spelled, now_ms).await?;
+            (renewed, again)
+        }
+        None => (account, first),
     };
     let opened = match sending {
         Sent::Opened(opened) => opened,
@@ -266,6 +272,16 @@ pub(crate) fn limited_report(
         limit,
         evidence: evidence.clone(),
     })
+}
+
+pub(crate) fn refusal(sent_as: &Account, status: u16, why: String) -> Report {
+    match &sent_as.auth {
+        Auth::Grant(grant) if status == UNAUTHORIZED => Report::RefusedAccess {
+            why,
+            ends: grant.expires_at,
+        },
+        _ => Report::Refused { why },
+    }
 }
 
 enum Sent {
@@ -359,9 +375,8 @@ async fn answered(
         };
         let refused = adapt::account_refused(asking.provider, opened.status, &bytes);
         if let Some(why) = refused {
-            return hosted::land(ctx, &replying.report(Report::Refused { why }))
-                .await
-                .map(drop);
+            let refusal = refusal(account, opened.status, why);
+            return hosted::land(ctx, &replying.report(refusal)).await.map(drop);
         }
         let now = ctx.env().time / 1000;
         let read = adapt::read(

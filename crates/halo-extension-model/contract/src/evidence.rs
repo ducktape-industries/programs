@@ -48,6 +48,10 @@ pub enum Report {
         limit: Limit,
         evidence: Evidence,
     },
+    RefusedAccess {
+        why: String,
+        ends: u64,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]

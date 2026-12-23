@@ -15,7 +15,7 @@ fn check(chain: &MockChain, provider: &str, usage: UsageCheck) -> Availability {
     status
 }
 
-fn window(name: &str, used: u64, reset: u64) -> UsageWindow {
+pub(super) fn window(name: &str, used: u64, reset: u64) -> UsageWindow {
     UsageWindow {
         name: name.into(),
         used,
@@ -23,7 +23,7 @@ fn window(name: &str, used: u64, reset: u64) -> UsageWindow {
     }
 }
 
-fn report(chain: &MockChain, node: [u8; 32], name: &str, windows: Vec<UsageWindow>) {
+pub(super) fn report(chain: &MockChain, node: [u8; 32], name: &str, windows: Vec<UsageWindow>) {
     let read = Used {
         provider: "anthropic".into(),
         name: name.into(),
@@ -131,7 +131,7 @@ fn a_login_is_opened_before_its_first_usage_read_and_old_reads_do_not_limit_it()
     assert_eq!(status(), Availability::Available(1));
 }
 
-fn login(chain: &MockChain) {
+pub(super) fn login(chain: &MockChain) {
     let add = Op::Add {
         node: NODE.to_vec(),
         name: "login".into(),
@@ -996,13 +996,13 @@ fn an_item_no_wire_knows_reaches_the_stored_record_under_its_own_name() {
     assert_eq!(names, ["extra_usage", "seven_day", "seven_day_fable"]);
 }
 
-fn registration(chain: &MockChain) -> Registered {
+pub(super) fn registration(chain: &MockChain) -> Registered {
     let ctx = chain.host(PROGRAM).query(chain.env(PROGRAM));
     let key = ("anthropic".to_owned(), "login".to_owned());
     registered(&key, number(&ctx, &key).unwrap())
 }
 
-fn checking(chain: &MockChain) -> bool {
+pub(super) fn checking(chain: &MockChain) -> bool {
     let ctx = chain.host(PROGRAM).query(chain.env(PROGRAM));
     !CHECKS.all(&ctx).unwrap().is_empty()
 }
@@ -1024,13 +1024,14 @@ fn a_login_is_checked_past_the_moment_its_node_said_and_not_after_so_many_blocks
     let chain = chain();
     login(&chain);
     report(&chain, NODE, "login", vec![window("five_hour", 10, 50)]);
-    let renews = Op::Renews {
+    let holds = Op::Holds {
         account: registration(&chain),
-        at: 500_000,
+        ends: 560_000,
+        renews_at: 500_000,
     };
-    let by_another = node_says(&chain, OTHER, &renews).unwrap_err();
+    let by_another = node_says(&chain, OTHER, &holds).unwrap_err();
     assert_eq!(by_another.code, code::UNAUTHORIZED);
-    node_says(&chain, NODE, &renews).unwrap();
+    node_says(&chain, NODE, &holds).unwrap();
     chain.at(1_000, 499_999);
     chain.at(1_001, 499_999);
     assert!(!checking(&chain), "blocks alone renew nothing");
@@ -1044,11 +1045,12 @@ fn a_renewal_due_while_a_check_runs_is_followed_by_a_check_begun_after_it() {
     let chain = chain();
     login(&chain);
     report(&chain, NODE, "login", vec![window("five_hour", 10, 50)]);
-    let renews = Op::Renews {
+    let holds = Op::Holds {
         account: registration(&chain),
-        at: 500_000,
+        ends: 560_000,
+        renews_at: 500_000,
     };
-    node_says(&chain, NODE, &renews).unwrap();
+    node_says(&chain, NODE, &holds).unwrap();
     node_says(&chain, NODE, &Op::AskUsage).unwrap();
     chain.at(1_000, 500_000);
     chain.at(1_001, 500_000);

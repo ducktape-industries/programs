@@ -32,7 +32,9 @@ the provider's own headers (its rate-limit windows) passed back as they came.
 An answer that refuses the account itself rather than the one request (`adapt::account_refused`:
 Anthropic's 401, or its 403 that the organization allows no OAuth login; OpenAI's 401) is not
 passed back: the placed code tells model the account was refused, and model marks it lapsed and
-hands the call to another ready account.
+hands the call to another ready account. A login's 401 refuses the access it was sent with, not the
+login: model marks the login lapsed only until its node holds a later access, and while the login is
+being renewed its calls wait for that.
 Every answer also carries harness's own words (`budget`): `x-harness-account`, the account that answered, by the name
 a `pinned` or `preferred` target gives it where the service names its accounts, else the provider's own id for it,
 and `x-harness-identity` where the gate names the login that answers under that account (a provider

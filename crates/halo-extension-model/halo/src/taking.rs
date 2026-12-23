@@ -94,9 +94,15 @@ pub(crate) fn renewable(ctx: &QueryCtx, id: &Registered) -> Result<bool, Error> 
     if !model::VERIFIED.row_of(ctx, program, &key)? || registration(ctx, &key)? != *id {
         return Ok(false);
     }
+    let lapse = model::LAPSES.row_of(ctx, program, &key)?;
     Ok(model::ACCOUNTS
         .row_of(ctx, program, &key)?
-        .is_some_and(|account| account.kind() == Kind::Grant && account.state() == &State::Ready))
+        .is_some_and(|account| account.is_renewed(lapse.as_ref())))
+}
+
+pub(crate) fn is_renewal_under_way(ctx: &QueryCtx, id: &Registered) -> Result<bool, Error> {
+    let said = model::RENEWALS.row_of(ctx, &ctx.env().program, &id.key())?;
+    Ok(model::is_under_way(said, ctx.env().time))
 }
 
 pub(crate) fn continuing<'a>(

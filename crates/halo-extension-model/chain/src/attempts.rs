@@ -1,6 +1,6 @@
 //! The call id and delivery survive handoff. Each assignment owns one registration and its start
 //! revision. Evidence is final even if delivery waits for earlier events.
-//! A call its node lost before delivering anything is assigned again, never ended lost.
+//! A call its node lost before delivering anything, or whose login's refusal is past, is assigned again.
 //! A complete end may wait for its events; its node's break or loss takes that end's place.
 use super::*;
 
@@ -87,21 +87,6 @@ pub(super) fn numbered(ctx: &QueryCtx, id: u64) -> Result<bool, Error> {
     Ok(ASSIGNMENTS.get(ctx, &id)?.is_some())
 }
 
-pub(super) fn lapsed(ctx: &ExecCtx, account: &Registered, why: &str) -> Result<(), Error> {
-    let key = account.key();
-    if number(ctx, &key)? != account.number {
-        return Ok(());
-    }
-    let Some(mut current) = ACCOUNTS.get(ctx, &key)? else {
-        return Ok(());
-    };
-    current.state = State::Lapsed(why.to_owned());
-    CHECKS.remove(ctx, &(current.node.clone(), key.clone()));
-    RENEWALS.remove(ctx, &key);
-    ACCOUNTS.put(ctx, &key, &current);
-    Ok(())
-}
-
 fn outcome(ctx: &ExecCtx, assignment: &Assignment, mut evidence: Evidence) -> Result<(), Error> {
     if assignment.ended {
         return Ok(());
@@ -183,8 +168,15 @@ pub(super) async fn report(ctx: &Ctx, attempt: Attempt, report: Report) -> Resul
             return limited(ctx, id, ask).await;
         }
         Report::Refused { why } => {
-            lapsed(ctx, &attempt.account, &why)?;
+            lapses::account_refused(ctx, &attempt.account, &why)?;
             return refused(ctx, id, ask, why).await;
+        }
+        Report::RefusedAccess { why, ends } => {
+            let refusal = lapses::access_refused(ctx, &attempt.account, &why, ends)?;
+            return match refusal {
+                lapses::Refusal::Stands => refused(ctx, id, ask, why).await,
+                lapses::Refusal::IsPast => returned_undelivered(ctx, id).await,
+            };
         }
     }
     if halo_queue::call_of(ctx, id)?.is_none() {

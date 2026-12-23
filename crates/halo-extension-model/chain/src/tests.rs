@@ -16,6 +16,7 @@ use ::identity;
 use crate::*;
 
 mod availability;
+mod lapses;
 mod registration;
 
 const NODE: [u8; 32] = [7; 32];
@@ -1686,6 +1687,7 @@ fn op_variants_only_append() {
             "Renews",
             "Renew",
             "Lapsed",
+            "Holds",
         ]
     );
 }

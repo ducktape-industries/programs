@@ -1,8 +1,13 @@
-//! When each login's access is renewed: its node says the moment, and model asks that node to check
-//! the login in the first block past it, so no node watches blocks for one.
+//! When each login's access is renewed: its node says which access it holds and the moment, and model
+//! asks that node to check the login in the first block past it, so no node watches blocks for one. A
+//! login has no moment kept from then until its node says the next: that is its renewal under way.
 use super::*;
 
 pub const RENEWALS: Map<Key, u64> = Map::new("renewal/");
+
+pub fn is_under_way(said: Option<u64>, now: u64) -> bool {
+    said.is_none_or(|at| at <= now)
+}
 
 fn said_by_its_node(ctx: &ExecCtx, account: &Registered) -> Result<Option<Kept>, Error> {
     let key = account.key();
@@ -20,18 +25,26 @@ fn said_by_its_node(ctx: &ExecCtx, account: &Registered) -> Result<Option<Kept>,
     Ok(Some(kept))
 }
 
-pub(super) async fn said(ctx: &Ctx, account: Registered, at: u64) -> Result<(), Error> {
-    if said_by_its_node(ctx, &account)?.is_none() {
+pub(super) async fn said(ctx: &Ctx, account: Registered, ends: u64, at: u64) -> Result<(), Error> {
+    let Some(kept) = said_by_its_node(ctx, &account)? else {
+        return Ok(());
+    };
+    let key = account.key();
+    if !lapses::is_renewed(ctx, &key, &kept)? {
         return Ok(());
     }
-    if RENEWALS.get(ctx, &account.key())? == Some(at) {
-        return Ok(());
+    let had_lapsed = kept.state != State::Ready;
+    lapses::access_held(ctx, &key, kept, ends)?;
+    if RENEWALS.get(ctx, &key)? != Some(at) {
+        RENEWALS.put(ctx, &key, &at);
+        let program = ctx.env().program.clone();
+        ctx.schedule_at(at, program, &Op::Renew { account, at })
+            .await?;
     }
-    RENEWALS.put(ctx, &account.key(), &at);
-    let program = ctx.env().program.clone();
-    ctx.schedule_at(at, program, &Op::Renew { account, at })
-        .await?;
-    Ok(())
+    match had_lapsed {
+        true => unroutable(ctx, &key.0).await,
+        false => Ok(()),
+    }
 }
 
 pub(super) fn due(ctx: &ExecCtx, account: Registered, at: u64) -> Result<(), Error> {
@@ -58,6 +71,6 @@ pub(super) async fn refused(ctx: &Ctx, account: Registered, why: String) -> Resu
     if said_by_its_node(ctx, &account)?.is_none() {
         return Ok(());
     }
-    attempts::lapsed(ctx, &account, &why)?;
+    lapses::account_refused(ctx, &account, &why)?;
     unroutable(ctx, &account.provider).await
 }

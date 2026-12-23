@@ -1,5 +1,6 @@
-//! Each sealed account and its current grant belong to one registration. Refreshes lock that
-//! registration, then check it again under HOLD before committing the result.
+//! Each sealed account and its current grant belong to one registration. A renewal locks that
+//! registration, asks its provider outside HOLD, then checks it again under HOLD and keeps the
+//! answer at once; what this node holds is said to model, never of a grant another run is renewing.
 use abi::role::halo::Lock;
 use abi::role::halo::http::{Head, Method};
 use contract::{Kind, Op, Registered};
@@ -199,9 +200,16 @@ pub(crate) async fn credential(
 }
 
 async fn granted(ctx: &Ctx) -> Result<Vec<(Registered, Grant)>, Error> {
+    granted_of(ctx, |_| true).await
+}
+
+async fn granted_of(
+    ctx: &Ctx,
+    wanted: impl Fn(&Registered) -> bool,
+) -> Result<Vec<(Registered, Grant)>, Error> {
     let mut granted = Vec::new();
     for account in kept(ctx).await? {
-        let Some(id) = account.registered() else {
+        let Some(id) = account.registered().filter(&wanted) else {
             continue;
         };
         if let Auth::Grant(grant) = account.auth {
@@ -411,49 +419,87 @@ pub(crate) fn still_held(current: &[(Registered, Grant)], id: &Registered, from:
         .any(|(registration, grant)| registration == id && grant == from)
 }
 
-pub(crate) async fn renew(ctx: &Ctx) -> Result<(), Error> {
+struct Renewed {
+    id: Registered,
+    from: Grant,
+    to: Grant,
+}
+
+async fn renewed_by_its_provider(
+    ctx: &Ctx,
+    id: &Registered,
+    now_ms: u64,
+) -> Result<Option<Renewed>, Error> {
+    let still_due = grant_of(ctx, id).await?.filter(|grant| due(grant, now_ms));
+    let Some(from) = still_due else {
+        return Ok(None);
+    };
+    let to = refreshed(ctx, &from, now_ms).await?;
+    let id = id.clone();
+    Ok(Some(Renewed { id, from, to }))
+}
+
+async fn keep_renewed(ctx: &Ctx, renewed: &[Renewed]) -> Result<(), Error> {
+    if renewed.is_empty() {
+        return Ok(());
+    }
+    hosted::hold(ctx).await?;
+    let now = granted_of(ctx, |id| renewed.iter().any(|one| one.id == *id)).await?;
+    for Renewed { id, from, to } in renewed {
+        if still_held(&now, id, from) {
+            let text = serde_json::to_vec(to).map_err(|error| invalid(error.to_string()))?;
+            hosted::keep(ctx, &grant_secret(ctx, id), text).await?;
+        }
+    }
+    Ok(())
+}
+
+#[derive(Default)]
+pub(crate) struct Renewal {
+    pub(crate) in_another_run: Vec<Registered>,
+    pub(crate) failed: Option<Error>,
+}
+
+async fn renewed_here(ctx: &Ctx, renewal: &mut Renewal) -> Result<(), Error> {
     let now_ms = ctx.env().time;
-    let mut refreshes = Vec::new();
-    let mut failed = None;
+    let mut locked = Vec::new();
     for (id, grant) in granted(ctx).await? {
-        if !due(&grant, now_ms) || !crate::taking::renewable(ctx, &id)? {
+        let renews_now = due(&grant, now_ms)
+            && crate::taking::renewable(ctx, &id)?
+            && crate::taking::is_renewal_under_way(ctx, &id)?;
+        if !renews_now {
             continue;
         }
-        let lock = grant_secret(ctx, &id);
-        let another_run_refreshes = hosted::lock(ctx, &lock).await? == Lock::Busy;
-        if another_run_refreshes {
-            continue;
+        match hosted::lock(ctx, &grant_secret(ctx, &id)).await? {
+            Lock::Busy => renewal.in_another_run.push(id),
+            Lock::Taken => locked.push(id),
         }
-        let still_due = grant_of(ctx, &id).await?.filter(|grant| due(grant, now_ms));
-        let Some(from) = still_due else {
-            hosted::unlock(ctx, &lock).await?;
-            continue;
-        };
-        match refreshed(ctx, &from, now_ms).await {
-            Ok(grant) => refreshes.push((id, from, grant)),
+    }
+    let asked = locked
+        .iter()
+        .map(|id| renewed_by_its_provider(ctx, id, now_ms));
+    let mut renewed = Vec::new();
+    for answered in program::all(asked).await {
+        match answered {
+            Ok(answered) => renewed.extend(answered),
             Err(error) => {
-                hosted::unlock(ctx, &lock).await?;
-                failed.get_or_insert(error);
+                renewal.failed.get_or_insert(error);
             }
         }
     }
-    if !refreshes.is_empty() {
-        hosted::hold(ctx).await?;
-        let now = granted(ctx).await?;
-        for (id, from, grant) in refreshes {
-            let lock = grant_secret(ctx, &id);
-            if still_held(&now, &id, &from) {
-                let text =
-                    serde_json::to_vec(&grant).map_err(|error| invalid(error.to_string()))?;
-                hosted::keep(ctx, &lock, text).await?;
-            }
-            hosted::unlock(ctx, &lock).await?;
-        }
+    keep_renewed(ctx, &renewed).await?;
+    for id in &locked {
+        hosted::unlock(ctx, &grant_secret(ctx, id)).await?;
     }
-    match failed {
-        Some(error) => Err(error),
-        None => Ok(()),
+    Ok(())
+}
+
+pub(crate) async fn renew(ctx: &Ctx) -> Renewal {
+    let mut renewal = Renewal::default();
+    if let Err(error) = renewed_here(ctx, &mut renewal).await {
+        renewal.failed.get_or_insert(error);
     }
+    renewal
 }
 
 pub(crate) fn renews_at(grant: &Grant, now_ms: u64) -> u64 {
@@ -463,9 +509,10 @@ pub(crate) fn renews_at(grant: &Grant, now_ms: u64) -> u64 {
     }
 }
 
-pub(crate) async fn announced(ctx: &Ctx) -> Result<(), Error> {
+pub(crate) async fn announced(ctx: &Ctx, renewal: &Renewal) -> Result<(), Error> {
     let program = &ctx.env().program;
-    for (account, grant) in granted(ctx).await? {
+    let known_here = |id: &Registered| !renewal.in_another_run.contains(id);
+    for (account, grant) in granted_of(ctx, known_here).await? {
         if !crate::taking::renewable(ctx, &account)? {
             continue;
         }
@@ -473,10 +520,18 @@ pub(crate) async fn announced(ctx: &Ctx) -> Result<(), Error> {
             hosted::land(ctx, &Op::Lapsed { account, why }).await?;
             continue;
         }
-        let said = model::RENEWALS.row_of(ctx, program, &account.key())?;
-        if said.is_none() {
-            let at = renews_at(&grant, ctx.env().time);
-            hosted::land(ctx, &Op::Renews { account, at }).await?;
+        let key = account.key();
+        let ends = grant.expires_at;
+        let is_said = model::ACCESS.row_of(ctx, program, &key)? == Some(ends)
+            && model::RENEWALS.row_of(ctx, program, &key)?.is_some();
+        if !is_said {
+            let renews_at = renews_at(&grant, ctx.env().time);
+            let holds = Op::Holds {
+                account,
+                ends,
+                renews_at,
+            };
+            hosted::land(ctx, &holds).await?;
         }
     }
     Ok(())

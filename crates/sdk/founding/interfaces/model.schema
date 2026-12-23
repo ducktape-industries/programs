@@ -1013,6 +1013,46 @@
       }
     ],
     [
+      "Lapse",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Account",
+              "Lapse__Account"
+            ],
+            [
+              1,
+              "Access",
+              "Lapse__Access"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Lapse__Access",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "u64"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Lapse__Account",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "LastRead",
       {
         "struct": {
@@ -1470,6 +1510,11 @@
               33,
               "Lapsed",
               "Op__Lapsed"
+            ],
+            [
+              34,
+              "Holds",
+              "Op__Holds"
             ]
           ]
         }
@@ -1642,6 +1687,29 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Op__Holds",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "Registered"
+              ],
+              [
+                "ends",
+                "u64"
+              ],
+              [
+                "renews_at",
+                "u64"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -3666,6 +3734,11 @@
               5,
               "LimitedBy",
               "Report__LimitedBy"
+            ],
+            [
+              6,
+              "RefusedAccess",
+              "Report__RefusedAccess"
             ]
           ]
         }
@@ -3770,6 +3843,25 @@
               [
                 "why",
                 "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Report__RefusedAccess",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "why",
+                "String"
+              ],
+              [
+                "ends",
+                "u64"
               ]
             ]
           }
@@ -4164,6 +4256,14 @@
               ],
               [
                 "renewal/",
+                "u64"
+              ],
+              [
+                "lapse/",
+                "Lapse"
+              ],
+              [
+                "access/",
                 "u64"
               ],
               [

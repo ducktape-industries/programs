@@ -98,9 +98,9 @@ async fn opened(ctx: &Ctx) -> Result<(), Error> {
 
 async fn taken_up(ctx: &Ctx) -> Result<(), Error> {
     followed(ctx).await?;
-    let renewed = accounts::renew(ctx).await;
-    accounts::announced(ctx).await?;
-    renewed
+    let renewal = accounts::renew(ctx).await;
+    accounts::announced(ctx, &renewal).await?;
+    renewal.failed.map_or(Ok(()), Err)
 }
 
 async fn followed(ctx: &Ctx) -> Result<(), Error> {

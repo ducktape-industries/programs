@@ -144,7 +144,7 @@ pub enum Registration {
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "The pool of AI provider accounts that answers every agent's model calls. Use it to add a provider account, order them, or see which are ready or limited when agents stall. Model calls answered from one network pool of provider accounts: an account is added to any node model is placed on, sealed to that node's key, and is of the provider its base calls; the node keeps it ready, lapsed or failed. harness asks a provider in the harness wire and model assigns the call at once to the node of the first account in the provider's order (each added at its end, moved by the owners group's Order) that may answer it now, whatever account the call names, so calls stay on one account until its provider limits it or reports a full account-wide usage window, and that node's answer, events and end answer the call; an account the provider limits is passed over until its reset, a later confirmed use or a later usage reading that shows room in the window it was limited by, and is given a call only when no unlimited account is ready and its limit ends soonest; a call arriving while no account may answer it but one is still being checked, and a call its account gave back (limited, refused, lost before it delivered anything, or on a node that lost model's placement) while no other unlimited account is ready, waits on chain, named to no node, and model assigns it with the write that lets an account take it; a waiting call ends as no ready account once no account can take it, and otherwise a call stays open until its node answers, fails or loses it or its requester withdraws it, and no number of blocks ends it."
+    "The pool of AI provider accounts that answers every agent's model calls. Use it to add a provider account, order them, or see which are ready or limited when agents stall. Model calls answered from one network pool of provider accounts: an account is added to any node model is placed on, sealed to that node's key, and is of the provider its base calls; the node keeps it ready, lapsed or failed, and a login whose access the provider refused is ready again once its node holds a later one. harness asks a provider in the harness wire and model assigns the call at once to the node of the first account in the provider's order (each added at its end, moved by the owners group's Order) that may answer it now, whatever account the call names, so calls stay on one account until its provider limits it or reports a full account-wide usage window, and that node's answer, events and end answer the call; an account the provider limits is passed over until its reset, a later confirmed use or a later usage reading that shows room in the window it was limited by, and is given a call only when no unlimited account is ready and its limit ends soonest; a call arriving while no account may answer it but one is still being checked, a call a login gave back because its access was refused while it is being renewed, and a call its account gave back (limited, refused, lost before it delivered anything, or on a node that lost model's placement) while no other unlimited account is ready, waits on chain, named to no node, and model assigns it with the write that lets an account take it; a waiting call ends as no ready account once no account can take it, and otherwise a call stays open until its node answers, fails or loses it or its requester withdraws it, and no number of blocks ends it."
 )]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
@@ -234,7 +234,7 @@ pub enum Op {
     Label { account: Registered, label: String },
     #[tool_op(description = "The holding node reports up to one halo page of registrations it opened and checked against the declared provider, name and credential kind, ready or failed. A replaced registration is ignored.", example = crate::examples::checked)]
     Checked(Vec<(Registered, State)>),
-    #[tool_op(description = "The assigned node delivers one attempt's events (up to a halo page) or outcome, including what it learned about the account. Only this attempt can finish the call, and only the same registration can receive its evidence.", example = crate::examples::report)]
+    #[tool_op(description = "The assigned node delivers one attempt's events (up to a halo page) or outcome, including what it learned about the account. Only this attempt can finish the call, and only the same registration can receive its evidence. Refused lapses the account until it is added again. RefusedAccess names the access of a login the provider refused by when it ends: while the login is being renewed, or once its node holds a later access, the call waits or goes on and the renewal decides, else the login lapses until its node holds a later one.", example = crate::examples::report)]
     Report { attempt: Attempt, report: Report },
     #[tool_op(description = "A holding node returns up to one halo page of the readings model asked for, with each registration and revision as assigned. Earlier readings do not replace later evidence.", example = crate::examples::measured)]
     Measured(Vec<Measurement>),
@@ -250,12 +250,18 @@ pub enum Op {
     OpenLanes,
     #[tool_op(description = "Anyone: model names Lost to halo as the op it hears each node that stops running it by. model's placed code sends it when it loads and halo names no such op for model yet.", example = crate::examples::hear)]
     Hear,
-    #[tool_op(description = "The node a login is on, with its own key, says when it is to renew that login's access (`at`, ms since the epoch): model asks it to check the login in the first block past that moment, so no node watches blocks for it. Said again, the later word stands. A replaced registration is ignored.", example = crate::examples::renews)]
+    #[tool_op(description = "Retired, and changes nothing: a node says Holds, which names the access it holds as well as when it renews it.", example = crate::examples::renews)]
     Renews { account: Registered, at: u64 },
-    #[tool_op(description = "This program's own scheduled run alone, which Renews books: ask the login's node to check it, which renews its access and reads its usage.", example = crate::examples::renew)]
+    #[tool_op(description = "This program's own scheduled run alone, which Holds books: ask the login's node to check it, which renews its access and reads its usage.", example = crate::examples::renew)]
     Renew { account: Registered, at: u64 },
-    #[tool_op(description = "The node a login is on, with its own key, says its provider refused to renew it, and why: the account lapses at once, and the calls that wait go to another account. A replaced registration is ignored.", example = crate::examples::lapsed)]
+    #[tool_op(description = "The node a login is on, with its own key, says its provider refused to renew it, and why: the account lapses at once, until it is added again, and the calls that wait go to another account. A replaced registration is ignored.", example = crate::examples::lapsed)]
     Lapsed { account: Registered, why: String },
+    #[tool_op(description = "The node a login is on, with its own key, says which access of that login it holds, by when it ends, and when it is to renew it (both ms since the epoch): model asks it to check the login in the first block past that moment, so no node watches blocks for it. A login that lapsed because its provider refused an earlier access is ready again. Said again, the later word stands. A replaced registration, or an account that lapsed until it is added again, is ignored.", example = crate::examples::holds)]
+    Holds {
+        account: Registered,
+        ends: u64,
+        renews_at: u64,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]

@@ -11,6 +11,8 @@ use crate::reply::Replying;
 use crate::split::Splitter;
 use crate::taking;
 
+mod renewal;
+
 fn attempt(call: u64) -> Attempt {
     let account = model::registered(&("anthropic".to_owned(), "a".to_owned()), Some(7));
     Attempt {

@@ -74,7 +74,9 @@ pub(super) fn request_begun_now(ctx: &ExecCtx, key: &Key, kept: &Kept) -> Result
 }
 
 fn check(ctx: &ExecCtx, key: &Key, kept: &Kept) -> Result<(), Error> {
-    if kept.state != State::Ready || !VERIFIED.has(ctx, key) {
+    let is_in_use = kept.state == State::Ready || lapses::awaits_its_renewal(ctx, key)?;
+    let is_checked = is_in_use && VERIFIED.has(ctx, key);
+    if !is_checked {
         return Ok(());
     }
     let index = (kept.node.clone(), key.clone());

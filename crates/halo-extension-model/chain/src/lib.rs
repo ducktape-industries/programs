@@ -2,6 +2,7 @@
 //! takes it under the first unlimited account it holds, or the one whose limit ends soonest.
 //! Availability counts only unlimited accounts.
 mod attempts;
+mod lapses;
 mod readings;
 mod renewals;
 mod status;
@@ -21,10 +22,11 @@ use abi::role::halo::{Capability as Grant, MAX_PAGE};
 pub use attempts::{ASSIGNMENTS, Assignment, AttemptState};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use contract::*;
+pub use lapses::{ACCESS, LAPSES, Lapse};
 use model_wire::adapt::{Credential, Provider};
 use readings::EVIDENCE;
 pub use readings::{CHECKS, Check};
-pub use renewals::RENEWALS;
+pub use renewals::{RENEWALS, is_under_way};
 use scheduler_contract::Schedule;
 pub use status::{Generation, NUMBER, registered};
 use status::{LABELS, LAST_NUMBER, number};
@@ -64,6 +66,15 @@ impl Kept {
 
     pub fn state(&self) -> &State {
         &self.state
+    }
+
+    pub fn is_renewed(&self, lapse: Option<&Lapse>) -> bool {
+        let is_current = match self.state {
+            State::Ready => true,
+            State::Lapsed(_) => lapse != Some(&Lapse::Account),
+            State::Waiting | State::Failed(_) => false,
+        };
+        self.kind == Kind::Grant && is_current
     }
 }
 
@@ -183,6 +194,8 @@ const OWN: &[Table] = &[
     REQUIREMENTS.table(),
     OPENER.table(),
     RENEWALS.table(),
+    LAPSES.table(),
+    ACCESS.table(),
 ];
 
 impl Program for Model {
@@ -423,7 +436,12 @@ impl Awaiting for Model {
                 "model refuses SetOwners: the validators' vote names the group that owns the network with ownership's NameOwners",
             )),
             Op::Unroutable { provider } => unroutable(&ctx, &provider).await,
-            Op::Renews { account, at } => renewals::said(&ctx, account, at).await,
+            Op::Renews { .. } => Ok(()),
+            Op::Holds {
+                account,
+                ends,
+                renews_at,
+            } => renewals::said(&ctx, account, ends, renews_at).await,
             Op::Renew { account, at } => renewals::due(&ctx, account, at),
             Op::Lapsed { account, why } => renewals::refused(&ctx, account, why).await,
         }
@@ -631,6 +649,8 @@ fn register(
         SEALED.put(ctx, &key, &account.sealed);
         WAITING.insert(ctx, &(node.clone(), key.clone()));
         RENEWALS.remove(ctx, &key);
+        LAPSES.remove(ctx, &key);
+        ACCESS.remove(ctx, &key);
         LIMITS.remove(ctx, &key);
         REASONS.remove(ctx, &key);
         WINDOWS.remove(ctx, &key);
@@ -675,6 +695,8 @@ fn remove(ctx: &ExecCtx, key: Key) -> Result<(), Error> {
     }
     ACCOUNTS.remove(ctx, &key);
     RENEWALS.remove(ctx, &key);
+    LAPSES.remove(ctx, &key);
+    ACCESS.remove(ctx, &key);
     NUMBER.remove(ctx, &key);
     VERIFIED.remove(ctx, &key);
     LABELS.remove(ctx, &key);
@@ -1084,7 +1106,12 @@ fn destinations(
                 .get_or_insert_with(|| format!("The node holding {} no longer runs model", key.1));
             continue;
         }
+        let awaits_its_renewal = lapses::awaits_its_renewal(ctx, &key)?;
         match kept.state {
+            State::Lapsed(_) if awaits_its_renewal => {
+                pool.waiting = true;
+                pool.checking = true;
+            }
             State::Failed(why) | State::Lapsed(why) => {
                 pool.unavailable.get_or_insert(why);
             }
@@ -1568,7 +1595,8 @@ async fn refused(ctx: &Ctx, id: u64, ask: Ask, why: String) -> Result<(), Error>
 
 fn held(ctx: &QueryCtx, key: Key, mut kept: Kept) -> Result<Held, Error> {
     let unchecked = kept.state == State::Ready && !VERIFIED.has(ctx, &key);
-    if unchecked {
+    let waits = unchecked || lapses::awaits_its_renewal(ctx, &key)?;
+    if waits {
         kept.state = State::Waiting;
     }
     let limited = Window::of(ctx, &key)?.limit(ctx, &key)?;
@@ -1762,8 +1790,9 @@ pub fn describe(op: &Op) -> describe::Description {
             "Wait again on the call delivered as named".to_owned(),
             Vec::new(),
         ),
-        Op::Renews { account, .. } => (
-            format!("Say when login {} renews", account.name),
+        Op::Renews { .. } => ("Retired: say when a login renews".to_owned(), Vec::new()),
+        Op::Holds { account, .. } => (
+            format!("Say which access login {} holds", account.name),
             Vec::new(),
         ),
         Op::Renew { account, .. } => (format!("Have login {} renewed", account.name), Vec::new()),
