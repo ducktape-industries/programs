@@ -139,8 +139,11 @@ pub(crate) fn retire(ctx: &ExecCtx, program: ProgramId) -> Result<(), Error> {
     Ok(())
 }
 
-pub(crate) fn stopped(ctx: &ExecCtx, account: AccountNumber, key: &[u8]) {
-    STOPPED.put(ctx, &(account, key.to_vec()), &ctx.env().height);
+/// Notes until which height a key acted: now, or since when the network has the account stopped.
+pub(crate) fn stopped(ctx: &ExecCtx, account: AccountNumber, key: &[u8]) -> Result<(), Error> {
+    let height = crate::rules::stopped_since(ctx, account)?.unwrap_or(ctx.env().height);
+    STOPPED.put(ctx, &(account, key.to_vec()), &height);
+    Ok(())
 }
 
 fn suspended(ctx: &QueryCtx, number: AccountNumber) -> Result<bool, Error> {
@@ -156,18 +159,19 @@ fn suspended(ctx: &QueryCtx, number: AccountNumber) -> Result<bool, Error> {
 
 pub(crate) fn acting(ctx: &QueryCtx, number: AccountNumber, key: Vec<u8>) -> Result<Acting, Error> {
     let held = OF_KEY.get(ctx, &key)? == Some(number);
-    let acts = held && !suspended(ctx, number)?;
-    if acts {
-        return Ok(Acting::Now);
+    let runs = held && !suspended(ctx, number)?;
+    if !runs {
+        let until = STOPPED.get(ctx, &(number, key))?;
+        return Ok(until.map_or(Acting::Never, Acting::Until));
     }
-    let until = STOPPED.get(ctx, &(number, key))?;
-    Ok(until.map_or(Acting::Never, Acting::Until))
+    let since = crate::rules::stopped_since(ctx, number)?;
+    Ok(since.map_or(Acting::Now, Acting::Until))
 }
 
 pub(crate) fn forget(ctx: &ExecCtx, account: AccountNumber, key: &[u8]) -> Result<(), Error> {
     let key = key.to_vec();
     if !suspended(ctx, account)? {
-        stopped(ctx, account, &key);
+        stopped(ctx, account, &key)?;
     }
     crate::recovery::forget(ctx, account, &key)?;
     let Some(device) = DEVICES.get(ctx, &key)? else {

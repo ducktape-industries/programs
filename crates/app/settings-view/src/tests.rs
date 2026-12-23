@@ -10,6 +10,7 @@ mod keys;
 mod phone;
 mod photo;
 mod policies;
+mod trust;
 
 fn identity_moves(cx: &mut TestAppContext) {
     cx.host().stand::<Identity>().moved();
@@ -24,6 +25,22 @@ fn press(cx: &TestAppContext, key: &str) -> wire::Event {
     }
 }
 
+// What identity answers an account that blocks nobody on a network it does not run.
+fn ungoverned(query: identity::Query) -> identity::Reply {
+    match query {
+        identity::Query::Blocked { .. } => identity::Reply::Blocked(identity::PageResponse {
+            height: 42,
+            items: Vec::new(),
+            next: None,
+        }),
+        identity::Query::Operators { .. } => identity::Reply::Operators(identity::PageResponse {
+            height: 42,
+            items: vec![1],
+            next: None,
+        }),
+        query => panic!("unexpected query: {query:?}"),
+    }
+}
 fn account(number: u64, name: &str, control: identity::Control) -> identity::Account {
     identity::Account {
         number,
@@ -89,7 +106,7 @@ fn scout_is(cx: &TestAppContext, life: identity::Life) {
                 items: vec![(12, identity::Ownership::Owner)],
                 next: None,
             }),
-            q => panic!("unexpected query: {q:?}"),
+            q => ungoverned(q),
         })
     });
 }
@@ -128,7 +145,7 @@ fn respond(cx: &TestAppContext) {
                     next: None,
                 })
             }
-            q => panic!("unexpected query: {q:?}"),
+            q => ungoverned(q),
         })
     });
     policies::owning(cx);
@@ -193,7 +210,7 @@ fn scout_seated(cx: &TestAppContext) {
                 items: vec![(13, identity::Ownership::Owner)],
                 next: None,
             }),
-            q => panic!("unexpected query: {q:?}"),
+            q => ungoverned(q),
         })
     });
 }
@@ -231,7 +248,7 @@ fn seated(state: &str, dark: bool) -> (TestAppContext, StreamSender<HostSession>
                         };
                         identity::Reply::Account(Some(scout))
                     }
-                    q => panic!("unexpected query: {q:?}"),
+                    q => ungoverned(q),
                 })
             })
         }
@@ -442,7 +459,7 @@ fn an_invite_made_before_is_listed_from_identity_and_withdrawn_by_its_key() {
                 items: vec![],
                 next: None,
             }),
-            q => panic!("unexpected query: {q:?}"),
+            q => ungoverned(q),
         })
     });
     cx.simulate_click("settings/nav/account");
@@ -633,7 +650,7 @@ fn unregistered_key_creates_an_account() {
                 items: vec![],
                 next: None,
             }),
-            q => panic!("unexpected query: {q:?}"),
+            q => ungoverned(q),
         })
     });
     cx.simulate_click("settings/account/create/submit");
@@ -734,7 +751,7 @@ fn long_host_key_is_truncated_and_non_validator_standing_is_quiet() {
     });
     cx.host().handle::<Query<Identity>>(|q| match q {
         identity::Query::Resolve { .. } => Ok(identity::Reply::Resolved(vec![None])),
-        q => panic!("unexpected query: {q:?}"),
+        q => Ok(ungoverned(q)),
     });
     cx.set_global(Theme::light());
     cx.host().runs(&[crate::queries::HARNESS]);
@@ -861,7 +878,7 @@ fn with_scout_on(state: &str, agent: identity::Account, harness_now: &str) -> Te
                 items: vec![(12, identity::Ownership::Owner)],
                 next: None,
             }),
-            q => panic!("unexpected query: {q:?}"),
+            q => ungoverned(q),
         })
     });
     props.send(Session {
@@ -1166,7 +1183,7 @@ fn an_account_that_moves_is_shown_as_it_now_stands() {
                 items: vec![(12, identity::Ownership::Owner)],
                 next: None,
             }),
-            q => panic!("unexpected query: {q:?}"),
+            q => ungoverned(q),
         })
     });
     cx.host().stand::<Identity>().moved();
@@ -1305,7 +1322,7 @@ fn answering(ownership: identity::Ownership) -> (TestAppContext, Answers) {
                     next: None,
                 })
             }
-            q => panic!("unexpected query: {q:?}"),
+            q => ungoverned(q),
         })
     });
     let landed = answers.clone();
@@ -1427,7 +1444,7 @@ fn the_people_every_agent_answers_are_named_by_one_read() {
                 log.borrow_mut().push("list");
                 listing(&[person(8, "Bob"), person(9, "Eve")])
             }
-            q => panic!("unexpected query: {q:?}"),
+            q => ungoverned(q),
         })
     });
     cx.host().stand::<Identity>().moved();

@@ -252,6 +252,10 @@ pub struct Conversation {
     #[serde(skip)]
     pub(crate) standing: view::scroll::Keeper,
     #[serde(skip)]
+    pub(crate) trust: trust_view::Trust,
+    #[serde(default)]
+    pub(crate) reports: crate::reports::Reports,
+    #[serde(skip)]
     pub(crate) message_policy: policy_view::Editing<Self>,
     #[serde(skip)]
     pub(crate) typing: crate::typing::Typing,

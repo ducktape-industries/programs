@@ -65,6 +65,7 @@ impl Conversation {
             self.origins = Default::default();
             self.quotes = Default::default();
             self.unfollow_room();
+            self.forget_reports();
             self.forget_files();
             self.previews = Default::default();
             self.left.clear();

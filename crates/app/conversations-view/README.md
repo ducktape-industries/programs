@@ -409,6 +409,19 @@ asked again once it changes.
 A card opening changes no row's key, so the list keeps what a scrolled reader has at the top, and a reader at
 the end stays there. A card inside a quoted message never opens by itself.
 
+## Reporting and blocking
+
+Someone else's message carries Report and, while its author is an account the reader has not
+blocked, Block, in its actions on a pointer and on a phone (`trust-view`'s dialogs). A deleted
+message and the reader's own carry neither.
+
+Reports (`src/reports.rs`, `ui/reports.rs`) is what whoever runs the network was told: the route
+`conversations_contract::link::REPORTS` opens the list and `report/<n>` one of them. It takes the
+place of the open room, and a room's route puts it away. The list is conversations' `Reports`,
+which refuses everyone else, and says so. A report shows the message as it stood when it was
+reported, opens it where it is, deletes it, suspends or resumes its author, and is settled for
+every operator at once. The report the reader picked stays picked as newer ones arrive.
+
 ## Writing
 
 A post goes to `conversations_contract::Op::Post` at the open address, a reply at its root's thread

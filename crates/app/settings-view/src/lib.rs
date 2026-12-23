@@ -1,12 +1,13 @@
 //! Account (the `settings` program's view): the seated key's account, its
-//! picture and keys, its agents, policies and invites, each a section a route
-//! opens (`agents`); `ui/` draws for a pointer, `ui/phone/` for a finger.
+//! picture and keys, whom it blocks, the reports where it runs the network and its deletion
+//! (`trust`), its agents, policies and invites, each a section a route opens (`agents`); `ui/` draws for a pointer, `ui/phone/` for a finger.
 mod actions;
 mod avatar;
 mod photo;
 mod policies;
 mod queries;
 mod state;
+mod trust;
 mod ui;
 mod watch;
 mod words;
@@ -17,8 +18,7 @@ use view::prelude::*;
 
 impl View for Settings {
     const NAME: &'static str = "Account";
-    const DESCRIPTION: &'static str =
-        "Your account, its keys, the agents it manages, your policies, and invites.";
+    const DESCRIPTION: &'static str = "Your account, its keys, whom it blocks, the agents it manages, your policies, and invites.";
     const ICON: &'static str = "icons/circle-user.svg";
     const TINT: Tint = Tint::Pink;
     const CAPABILITIES: &'static [Capability] = &[

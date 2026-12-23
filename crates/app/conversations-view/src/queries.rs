@@ -72,21 +72,63 @@ pub(crate) async fn read(
         rows: Vec::new(),
         next: None,
     };
-    for _ in 0..pages {
+    let mut left = pages;
+    while left > 0 {
         let asked = conversations_contract::ask::Reread {
             read: read.clone(),
             held: held.named.clone(),
         };
         let (root, page) = host.query(asked).await?;
+        let shows_some = !page.items.is_empty();
+        left -= usize::from(shows_some);
         whole.root = root;
         whole.rows.extend(page.items);
         whole.next = page.next;
-        let (Rows::Thread { page, .. }, Some(next)) = (&mut read, &whole.next) else {
+        let Some(next) = whole.next.clone().and_then(|next| after(read, next)) else {
             break;
         };
-        page.after = Some(next.clone());
+        read = next;
     }
     Ok(whole)
+}
+
+// The page past `next`. A page may show nothing and go on, where a reader blocks everyone in it.
+fn after(read: Rows, next: Vec<u8>) -> Option<Rows> {
+    match read {
+        Rows::Thread {
+            resource,
+            root_seq,
+            viewer,
+            page,
+        } => Some(Rows::Thread {
+            resource,
+            root_seq,
+            viewer,
+            page: PageRequest {
+                after: Some(next),
+                ..page
+            },
+        }),
+        Rows::Between {
+            at, viewer, limit, ..
+        } => Some(Rows::Roots {
+            at,
+            viewer,
+            page: PageRequest {
+                after: Some(next),
+                limit: Some(limit),
+            },
+        }),
+        Rows::Roots { at, viewer, page } => Some(Rows::Roots {
+            at,
+            viewer,
+            page: PageRequest {
+                after: Some(next),
+                ..page
+            },
+        }),
+        Rows::Around { .. } => None,
+    }
 }
 
 pub(crate) async fn once(host: Host, asked: Rows, held: RowsHeld) -> Result<Page<MsgRow>, Error> {
@@ -142,16 +184,34 @@ pub(crate) async fn tagged(
     tag: String,
     resource: conversations_contract::Resource,
     viewer: Vec<Principal>,
-    after: Option<Vec<u8>>,
+    mut after: Option<Vec<u8>>,
     screenful: usize,
 ) -> Result<(Vec<MsgRow>, Option<Vec<u8>>), Error> {
+    loop {
+        let found = host
+            .query(conversations_contract::ask::TagSearch {
+                tag: tag.clone(),
+                viewer: viewer.clone(),
+                resource: Some(resource.clone()),
+                page: page(after, screenful),
+            })
+            .await?;
+        let shows_some = !found.items.is_empty();
+        if shows_some || found.next.is_none() {
+            return Ok((found.items, found.next));
+        }
+        after = found.next;
+    }
+}
+
+pub(crate) async fn reports(
+    host: Host,
+    after: Option<Vec<u8>>,
+    screenful: usize,
+) -> Result<(Vec<conversations_contract::ReportRow>, Option<Vec<u8>>), Error> {
+    let page = page(after, screenful);
     let found = host
-        .query(conversations_contract::ask::TagSearch {
-            tag,
-            viewer,
-            resource: Some(resource),
-            page: page(after, screenful),
-        })
+        .query(conversations_contract::ask::Reports { page })
         .await?;
     Ok((found.items, found.next))
 }
@@ -331,16 +391,22 @@ pub(crate) async fn text_hits(
     text: String,
     channel_id: String,
     viewer: Vec<Principal>,
-    after: Option<Vec<u8>>,
+    mut after: Option<Vec<u8>>,
     screenful: usize,
 ) -> Result<(Vec<MsgRow>, Option<Vec<u8>>), Error> {
-    let found = host
-        .query(conversations_contract::ask::TextSearch {
-            text,
-            viewer,
-            resource: Some(crate::place::resource(&channel_id)),
-            page: page(after, screenful),
-        })
-        .await?;
-    Ok((found.items, found.next))
+    loop {
+        let found = host
+            .query(conversations_contract::ask::TextSearch {
+                text: text.clone(),
+                viewer: viewer.clone(),
+                resource: Some(crate::place::resource(&channel_id)),
+                page: page(after, screenful),
+            })
+            .await?;
+        let shows_some = !found.items.is_empty();
+        if shows_some || found.next.is_none() {
+            return Ok((found.items, found.next));
+        }
+        after = found.next;
+    }
 }

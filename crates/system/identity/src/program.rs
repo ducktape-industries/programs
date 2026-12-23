@@ -11,7 +11,8 @@ use crate::rules::{
     add_reader_key, answers, create, create_agent, foreign, foreign_named, generation, hears,
     index, migrate, needs, of_key, profiles, reader_keys, reads_as, register_program,
     removal_agreements, remove_key, rename_program, resolve, resource, resume, revoke, revoke_many,
-    runs, set_manager, set_name, set_ownership, set_profile, set_script, set_status, suspend,
+    runs, set_manager, set_name, set_ownership, set_profile, set_script, set_status, shown,
+    suspend, told,
 };
 use crate::{Op, Query, Reply};
 
@@ -185,11 +186,15 @@ impl Program for Identity {
                 hello,
                 sealed,
             } => crate::asking::answer(ctx, request, hello, sealed),
+            Op::Block { account, blocked } => crate::blocks::block(ctx, account, blocked),
         }
     }
 
-    fn access(_: &QueryCtx, op: &Op) -> Result<Vec<::program::Need>, Error> {
-        Ok(needs(op))
+    fn access(ctx: &QueryCtx, op: &Op) -> Result<Vec<::program::Need>, Error> {
+        match crate::operators::may_send(ctx, op)? {
+            true => Ok(Vec::new()),
+            false => Ok(needs(op)),
+        }
     }
 
     fn resource(ctx: &QueryCtx, key: &str) -> Result<::program::Resource, Error> {
@@ -248,11 +253,11 @@ impl Program for Identity {
             Query::OfKey { key } => Reply::Number(of_key(ctx, &key)?),
             Query::OfProgram { program } => Reply::Number(OF_PROGRAM.get(ctx, &program)?),
             Query::Profile { number } => {
-                Reply::Profile(ACCOUNTS.get(ctx, &number)?.map(|account| account.profile()))
+                Reply::Profile(shown(ctx, number)?.map(|account| account.profile()))
             }
             Query::Profiles { after, limit } => profiles(ctx, after, limit)?,
             Query::Runs { program, account } => Reply::Number(runs(ctx, &program, account)?),
-            Query::Get { number } => Reply::Account(ACCOUNTS.get(ctx, &number)?),
+            Query::Get { number } => Reply::Account(shown(ctx, number)?),
             Query::Generation { key } => Reply::Generation(generation(ctx, &key)?),
             Query::Resolve { references } => Reply::Resolved(
                 references
@@ -261,12 +266,13 @@ impl Program for Identity {
                     .collect::<Result<Vec<_>, _>>()?,
             ),
             Query::List { page } => {
-                Reply::Accounts(ACCOUNTS.range(ctx, &page)?.map(|(_, account)| account))
+                let held = ACCOUNTS.range(ctx, &page)?;
+                Reply::Accounts(held.try_map(|(_, account)| told(ctx, account))?)
             }
             Query::Managed { by, page } => Reply::Accounts(
                 MANAGED
                     .range_of(ctx, &by, &page)?
-                    .try_map(|(_, number)| account(ctx, number))?,
+                    .try_map(|(_, number)| told(ctx, account(ctx, number)?))?,
             ),
             Query::Answers { account } => Reply::Answers(answers(ctx, account)?),
             Query::Hears { account, from } => Reply::Hears(hears(ctx, account, from)?),
@@ -393,6 +399,18 @@ impl Program for Identity {
                 limit,
             } => Reply::AskingAnswers(crate::asking::answers(ctx, request, from, limit)?),
             Query::Acts { account, key } => Reply::Acts(crate::devices::acting(ctx, account, key)?),
+            Query::Blocks { pairs } => Reply::Blocks(crate::blocks::hold(ctx, &pairs)),
+            Query::Blocked { by, page } => Reply::Blocked(crate::blocks::made_by(ctx, by, &page)?),
+            Query::Operates { account } => {
+                Reply::Operates(crate::operators::operates(ctx, account)?)
+            }
+            Query::Operators { page } => Reply::Operators(crate::operators::operators(ctx, page)?),
+            Query::Standings { accounts } => Reply::Standings(
+                accounts
+                    .into_iter()
+                    .map(|number| crate::rules::standing(ctx, number))
+                    .collect::<Result<Vec<_>, _>>()?,
+            ),
         })
     }
 }

@@ -1484,6 +1484,33 @@ fn a_notice_of_a_place_its_reader_may_not_post_in_offers_no_answer() {
 }
 
 #[test]
+fn a_reports_notice_reads_who_reported_what_and_opens_the_report() {
+    let chain = chain();
+    chain.operate(3);
+    open_general(&chain);
+    post(&chain, ADA, "general", "m1", "something vile");
+    let report = Op::Report {
+        resource: room("general"),
+        seq: Some(1),
+        note: None,
+    };
+    chain.submit(signed(BO), crate::PROGRAM, &report).unwrap();
+    let asked = attribution::Query::LiveNotices {
+        recipient: 3,
+        page: PageRequest::every(),
+    };
+    let attribution::Reply::Notices(told) = chain.query(attribution::PROGRAM, &asked).unwrap()
+    else {
+        panic!()
+    };
+    let told = told.items.last().expect("the operator is told").change.seq;
+    let words = worded(&chain, told).unwrap();
+    assert_eq!(words.body, "Bo reported a message");
+    let link = words.link.expect("a report opens at its own link");
+    assert!(link.ends_with("/report/1"), "{link}");
+}
+
+#[test]
 fn a_messages_words_are_told_to_the_notifications_role_alone() {
     let chain = chain();
     open_on(

@@ -39,7 +39,9 @@ is waiting for the recipient now and stands until its source withdraws it, `aler
 only for a reader following as it happens, `quiet` stays in the record and is told nowhere (no
 notification row, banner or push). A change that adds a
 relation joins its recipient's notices when the report names a strength for it and another
-than the recipient made it: what an account did itself is no notice to it. A change that withdraws a relation whose
+than the recipient made it: what an account did itself is no notice to it. What an account does
+is no notice either to one that blocks it (identity's `Block`): the relation is recorded, since the
+object still holds it, but joins no notices and is handed to no program. A change that withdraws a relation whose
 addition joined the notices joins them too, at that addition's strength and whoever withdraws
 it, so a call answered on one device stops ringing on the others. A strength is fixed when its
 relation is added: reporting the same relation at another strength records no change. A source

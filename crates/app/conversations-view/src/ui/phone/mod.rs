@@ -30,9 +30,13 @@ pub fn render(chat: &Conversation, cx: &mut Context<Conversation>) -> AnyElement
         .or_else(|| crate::peek::sheet(chat, cx, &theme, ladder))
         .or_else(|| crate::policies::sheet(chat, cx, ladder, &theme));
     let confirm = actions::confirm(chat, cx, &theme, ladder);
-    let back = (sheet.is_some() || confirm.is_some()).then(|| {
+    let open = sheet.is_some() || confirm.is_some() || chat.trust.is_open();
+    let back = open.then(|| {
         cx.listener(|chat, _: &BackEvent, _window, cx| {
-            chat.back();
+            match chat.trust.is_open() {
+                true => trust_view::close(chat, crate::trust::trust, cx),
+                false => chat.back(),
+            }
             cx.notify();
         })
     });
@@ -53,6 +57,7 @@ pub fn render(chat: &Conversation, cx: &mut Context<Conversation>) -> AnyElement
         .into_any_element();
     let screen = actions::with_confirm(chat, screen, confirm, cx, &theme);
     let screen = crate::ui::attachment::over(chat, screen, cx, &theme, ladder);
+    let screen = crate::trust::over(chat, screen, cx, ladder, &theme);
     div()
         .id("chat")
         .map(|root| chat.frame_box(root))

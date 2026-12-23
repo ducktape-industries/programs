@@ -159,7 +159,7 @@ fn an_account_identity_does_not_hold_says_so() {
     let mut cx = phone("refused");
     cx.host().handle::<Query<Identity>>(|q| match q {
         identity::Query::Get { number: 7 } => Ok(identity::Reply::Account(None)),
-        q => panic!("unexpected query: {q:?}"),
+        q => Ok(ungoverned(q)),
     });
     cx.simulate_click("settings/account-retry");
     cx.run_until_parked();

@@ -30,6 +30,7 @@ that link core alongside the SDK use that same revision so their ABI types agree
 - [crates/sdk/view-derive](crates/sdk/view-derive/README.md)
 - [crates/sdk/design](crates/sdk/design/README.md)
 - [crates/sdk/policy-view](crates/sdk/policy-view/README.md)
+- [crates/sdk/trust-view](crates/sdk/trust-view/README.md)
 - [crates/sdk/markdown](crates/sdk/markdown/README.md)
 - [crates/sdk/fence-view](crates/sdk/fence-view/README.md)
 - [crates/system/programs](crates/system/programs/README.md)

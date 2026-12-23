@@ -66,7 +66,7 @@ fn cards(cx: &mut TestAppContext, avatar: Option<abi::BlobId>, agent: identity::
                 items: vec![(agent.number, identity::Ownership::Owner)],
                 next: None,
             }),
-            q => panic!("unexpected query: {q:?}"),
+            q => ungoverned(q),
         })
     });
     identity_moves(cx);

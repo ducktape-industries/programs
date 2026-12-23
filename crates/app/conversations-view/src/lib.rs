@@ -42,6 +42,7 @@ mod queries;
 mod questions;
 mod quoting;
 mod read;
+mod reports;
 mod room;
 mod saved;
 mod sealed;
@@ -56,6 +57,7 @@ mod statuses;
 mod tagged;
 mod threads_open;
 mod titles;
+mod trust;
 mod typing;
 mod ui;
 mod voice;
@@ -158,6 +160,7 @@ impl Render for Conversation {
         self.settle_rows(cx);
         self.settle_sealed(cx);
         self.settle_filter(cx);
+        self.settle_reports(window.touch(), cx);
         self.settle_notes(cx);
         self.settle_accessories(cx);
         self.settle_named(cx);
@@ -172,10 +175,10 @@ impl Render for Conversation {
         self.settle_typing(cx);
         // the one pick: a phone draws the Expo app's own screens, every
         // other window the desktop's (STRUCTURE v2)
-        let screen = if window.touch() {
-            ui::phone::render(self, cx)
-        } else {
-            ui::render(self, cx).into_any_element()
+        let screen = match (self.reports.opened, window.touch()) {
+            (true, touch) => ui::reports::render(self, touch, cx),
+            (false, true) => ui::phone::render(self, cx),
+            (false, false) => ui::render(self, cx).into_any_element(),
         };
         self.in_its_frame(screen, window.touch())
     }

@@ -2354,6 +2354,7 @@ dependencies = [
  "serde",
  "serde_json",
  "store",
+ "trust-view",
  "unicode-normalization",
  "valset",
  "view",
@@ -5442,6 +5443,7 @@ dependencies = [
  "identity-contract",
  "mls-groups",
  "moves",
+ "ownership-contract",
  "program",
  "programs-contract",
  "store",
@@ -6298,6 +6300,7 @@ dependencies = [
  "activity-contract",
  "chat",
  "chat-contract",
+ "conversations-contract",
  "ducklink",
  "identity",
  "identity-contract",
@@ -6310,6 +6313,7 @@ dependencies = [
  "rig",
  "serde",
  "serde_json",
+ "trust-view",
  "valset",
  "valset-contract",
  "view",
@@ -9252,6 +9256,7 @@ name = "settings-view"
 version = "0.1.0"
 dependencies = [
  "abi",
+ "conversations-contract",
  "ducklink",
  "identity",
  "identity-contract",
@@ -9263,6 +9268,7 @@ dependencies = [
  "rig",
  "serde",
  "serde_json",
+ "trust-view",
  "valset",
  "valset-contract",
  "view",
@@ -10596,6 +10602,17 @@ dependencies = [
  "tracing-core",
  "tracing-log",
  "tracing-serde",
+]
+
+[[package]]
+name = "trust-view"
+version = "0.1.0"
+dependencies = [
+ "conversations-contract",
+ "identity-contract",
+ "program",
+ "serde",
+ "view",
 ]
 
 [[package]]

@@ -1,11 +1,15 @@
 //! A conversation's link under this program: the resource's program (`@owner` and name when it is
 //! namespaced), kind and id, each part as `kind:id`, and a message's seq last when it names one.
 //! Chat's older `at/` and `embed/` links put their form before the same path.
-use crate::{Address, Part, Resource};
+use crate::attributed::REPORT;
+use crate::{Address, PROGRAM, Part, Resource};
 
 pub const CHAT_AT: &str = "at";
 
 pub const CHAT_EMBEDDED: &str = "embed";
+
+// What was reported to whoever runs the network, all of it.
+pub const REPORTS: &str = "reports";
 
 pub fn path(at: &Address, seq: Option<u64>) -> Vec<String> {
     let mut path = match at.resource.program.split_once('/') {
@@ -40,6 +44,16 @@ pub fn of(path: &[&str]) -> Option<(Address, Option<u64>)> {
     let anchor = parts.iter().map(part).collect::<Option<Vec<_>>>()?;
     let at = Address::at(Resource::new(&program, kind, id), anchor);
     at.check().is_ok().then_some((at, seq))
+}
+
+// The report `path` names, or none of them where it names them all.
+pub fn reported(path: &[&str]) -> Option<Option<u64>> {
+    if path == [REPORTS] {
+        return Some(None);
+    }
+    let Resource { program, kind, id } = of(path)?.0.resource;
+    let names_a_report = program == PROGRAM && kind == REPORT;
+    names_a_report.then(|| id.parse().ok())
 }
 
 pub fn chat_path(form: &str, at: &Address, seq: u64) -> Vec<String> {

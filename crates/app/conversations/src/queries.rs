@@ -23,6 +23,7 @@ pub(crate) fn seen_by(
     mut reply: Reply,
     viewer: Vec<Principal>,
 ) -> Result<Reply, Error> {
+    crate::blocked::threads_shown(ctx, reader, rows_in(&mut reply))?;
     let mut quoting = crate::quoted::Quoting::new(ctx, reader);
     for row in rows_in(&mut reply) {
         mark_reacted(ctx, &viewer, row);
@@ -57,18 +58,21 @@ pub(crate) fn attention(
 
 pub(crate) fn roots(
     ctx: &QueryCtx,
+    reader: &Reader,
     root_key: String,
     page: &PageRequest,
 ) -> Result<PageResponse<MsgRow>, Error> {
     let keys = ROOTS.range_of(ctx, &root_key, page)?;
-    rows_at(
+    let rows = rows_at(
         ctx,
         keys.map(|(root_key, newest)| (root_key, newest_first(newest))),
-    )
+    )?;
+    crate::blocked::shown_page(ctx, reader, rows)
 }
 
 pub(crate) fn roots_between(
     ctx: &QueryCtx,
+    reader: &Reader,
     root_key: String,
     (from, before): (u64, Option<u64>),
     limit: u64,
@@ -85,30 +89,37 @@ pub(crate) fn roots_between(
             Ok((entry.key, (root_key, newest_first(newest))))
         })
         .collect::<Result<Vec<_>, Error>>()?;
-    rows_at(ctx, listing.reply(rows))
+    crate::blocked::shown_page(ctx, reader, rows_at(ctx, listing.reply(rows))?)
 }
 
 pub(crate) fn thread(
     ctx: &QueryCtx,
+    reader: &Reader,
     root_key: String,
     root: u64,
     page: &PageRequest,
 ) -> Result<Reply, Error> {
-    let keys = REPLIES.range_of(ctx, &(crate::state::seq_key(&root_key), root), page)?;
+    let head = (crate::state::seq_key(&root_key), root);
+    let keys = REPLIES.range_of(ctx, &head, page)?;
+    let replies = rows_at(ctx, keys.map(|(root_key, _, reply)| (root_key, reply)))?;
+    let replies = crate::blocked::shown_page(ctx, reader, replies)?;
+    let root = stored(ctx, &(root_key, root))?.map(Stored::row);
     Ok(Reply::Thread {
-        root: stored(ctx, &(root_key, root))?.map(Stored::row),
-        replies: rows_at(ctx, keys.map(|(root_key, _, reply)| (root_key, reply)))?,
+        root: crate::blocked::shown_row(ctx, reader, root)?,
+        replies,
     })
 }
 
 pub(crate) fn around(
     ctx: &QueryCtx,
+    reader: &Reader,
     root_key: String,
     seq: u64,
     page: &PageRequest,
 ) -> Result<Vec<MsgRow>, Error> {
     let rows = crate::state::around_place(ctx, &root_key, seq, page.limit())?;
-    Ok(rows.into_iter().map(Stored::row).collect())
+    let rows = rows.into_iter().map(Stored::row).collect();
+    crate::blocked::shown(ctx, reader, rows, |row| row)
 }
 
 pub(crate) fn text_search(
@@ -122,9 +133,10 @@ pub(crate) fn text_search(
     let wanted = words::wanted(&terms).map_err(invalid)?;
     let scope = PageRequest::scope_of(&(&terms, &root_key));
     let lists = wanted.lists();
-    paged(ctx, reader, scope, root_key, page, lists, |row| {
+    let hits = paged(ctx, reader, scope, root_key, page, lists, |row| {
         holds_every(&terms, &wanted, row)
-    })
+    })?;
+    crate::blocked::shown_page(ctx, reader, hits)
 }
 
 pub(crate) fn tagged(
@@ -137,9 +149,10 @@ pub(crate) fn tagged(
     let label = tag_label(tag);
     let scope = PageRequest::scope_of(&(&label, &root_key));
     let lists = Lists::Words(vec![format!("#{label}")]);
-    paged(ctx, reader, scope, root_key, page, lists, |row| {
+    let hits = paged(ctx, reader, scope, root_key, page, lists, |row| {
         tags(&row.blocks).contains(&label)
-    })
+    })?;
+    crate::blocked::shown_page(ctx, reader, hits)
 }
 
 fn terms(text: &str) -> Result<Vec<String>, Error> {
@@ -307,6 +320,8 @@ fn rows_in(reply: &mut Reply) -> Vec<&mut MsgRow> {
         | Reply::Hearers(_)
         | Reply::Members(_)
         | Reply::Nameable(_)
+        | Reply::Reports(_)
+        | Reply::NewReports(_)
         | Reply::OldSeats { .. }
         | Reply::Refused(_)
         | Reply::ThreadLinks(_)
@@ -333,6 +348,7 @@ fn mark_reacted(ctx: &QueryCtx, viewer: &[Principal], row: &mut MsgRow) {
 
 pub(crate) fn repliers(
     ctx: &QueryCtx,
+    reader: &Reader,
     root_key: &str,
     roots: Vec<u64>,
 ) -> Result<Vec<(u64, Vec<MsgRow>)>, Error> {
@@ -346,7 +362,8 @@ pub(crate) fn repliers(
                 .into_iter()
                 .map(|(channel, _, seq)| (channel, seq));
             let mut answered: Vec<MsgRow> = Vec::new();
-            for row in messages(ctx, at)? {
+            let rows = crate::blocked::shown(ctx, reader, messages(ctx, at)?, |row| row)?;
+            for row in rows {
                 let first = answered.iter().all(|kept| kept.author != row.author);
                 let answers = first && row.notice().is_none();
                 if answers {
@@ -392,6 +409,7 @@ pub(crate) fn quotes(
         } else {
             None
         };
+        let row = crate::blocked::shown_row(ctx, reader, row)?;
         rows.push((key, (source, row)));
     }
     Ok(listing.reply(rows))

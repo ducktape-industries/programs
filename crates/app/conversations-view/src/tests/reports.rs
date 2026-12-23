@@ -1,0 +1,162 @@
+//! Reports as whoever runs the network reads and answers them, opened by its link, on the desk and
+//! on a phone.
+use super::*;
+use conversations::{Op, ReportRow, Settled};
+
+fn reported(number: u64, seq: u64) -> ReportRow {
+    ReportRow {
+        number,
+        resource: a_page(),
+        seq: Some(seq),
+        author: Some(Principal::Account(8)),
+        text: Some("hi there".into()),
+        note: Some("Threatens me".into()),
+        by: 7,
+        time: 1_799_999_000_000,
+        settled: None,
+    }
+}
+
+fn link_of(number: u64) -> String {
+    let report = conversations::Resource::new(
+        conversations::PROGRAM,
+        conversations::attributed::REPORT,
+        &number.to_string(),
+    );
+    conversations::link::path(&Address::of(report), None).join("/")
+}
+
+fn settled(number: u64) -> ReportRow {
+    ReportRow {
+        settled: Some(Settled {
+            by: 7,
+            time: 1_799_999_500_000,
+        }),
+        ..reported(number, 2)
+    }
+}
+
+fn operating(
+    route: &str,
+    touch: bool,
+    reports: Vec<ReportRow>,
+) -> (TestAppContext, Entity<Conversation>, Talk) {
+    let talk = Talk::new();
+    let answering = talk.clone();
+    let (mut cx, view, talk) =
+        open_on(talk, move |cx| {
+            cx.host()
+                .handle::<Ask<::conversations::Conversations>>(move |query| {
+                    Ok(match query {
+                        conversations::Query::Reports { .. } => {
+                            conversations::Reply::Reports(page(reports.clone()))
+                        }
+                        query => answering.answer(query),
+                    })
+                });
+            let accounts = [person(7, "eddy"), person(8, "ada")];
+            cx.host().handle::<Ask<Identity>>(move |query| match query {
+                identity::Query::Standings { accounts } => Ok(identity::Reply::Standings(vec![
+                Some(identity::Standing::Active);
+                accounts.len()
+            ])),
+                query => in_the_roster(&accounts, query),
+            });
+            cx.host()
+                .handle::<Submit<Identity>>(|_| Ok(view::testing::applied(Vec::new())));
+            if touch {
+                cx.simulate_touch(true);
+                cx.simulate_resize(390., 844.);
+            }
+        });
+    cx.host().stream::<HostRoute>().send(route.into());
+    cx.run_until_parked();
+    (cx, view, talk)
+}
+
+#[test]
+fn on_the_desk_the_first_report_stands_beside_the_list_and_another_is_picked_from_it() {
+    let (mut cx, view, _) = operating("reports", false, vec![reported(2, 2), settled(1)]);
+    view.read(|chat| assert!(chat.room.is_none(), "it takes the room's place"));
+    assert!(cx.find("report-settle").is_some(), "{:?}", cx.texts());
+    cx.simulate_click("report-1");
+    cx.run_until_parked();
+    assert!(cx.find("report-settle").is_none(), "it is settled already");
+    assert!(cx.find("report-settling").is_some());
+}
+
+#[test]
+fn a_reports_link_opens_that_one() {
+    for touch in [false, true] {
+        let (cx, view, _) = operating(&link_of(1), touch, vec![reported(2, 2), settled(1)]);
+        let shown = view.read(|chat| chat.reports.shown().map(|row| row.number));
+        assert_eq!(shown, Some(1), "touch {touch}: {:?}", cx.texts());
+    }
+}
+
+#[test]
+fn the_message_is_deleted_once_confirmed_and_the_report_settled() {
+    let (mut cx, _view, talk) = operating("reports", false, vec![reported(2, 2)]);
+    cx.simulate_click("report-delete");
+    cx.run_until_parked();
+    assert!(talk.posted.borrow().is_empty(), "it asks first");
+    cx.simulate_click("report-delete-it");
+    cx.run_until_parked();
+    assert!(cx.find("report-deleting").is_none());
+    cx.simulate_click("report-settle");
+    cx.run_until_parked();
+    let delete = Op::Delete {
+        resource: a_page(),
+        seq: 2,
+    };
+    let settle = Op::SettleReport { number: 2 };
+    assert_eq!(*talk.posted.borrow(), [delete, settle]);
+}
+
+#[test]
+fn its_author_is_suspended_once_confirmed() {
+    let (mut cx, _view, _) = operating("reports", false, vec![reported(2, 2)]);
+    cx.simulate_click("report-suspend");
+    cx.run_until_parked();
+    cx.simulate_click("trust-confirm");
+    cx.run_until_parked();
+    let sent = cx.host().requests::<Submit<Identity>>();
+    assert!(
+        matches!(sent.as_slice(), [identity::Op::Suspend { account: 8 }]),
+        "{sent:?}"
+    );
+}
+
+#[test]
+fn on_a_phone_back_lets_go_of_the_dialog_then_the_report() {
+    let (mut cx, _view, _) = operating("reports", true, vec![reported(2, 2)]);
+    assert!(cx.find("report-detail").is_none(), "the list first");
+    cx.simulate_click("report-2");
+    cx.run_until_parked();
+    cx.simulate_click("report-delete");
+    cx.run_until_parked();
+    cx.simulate_back();
+    cx.run_until_parked();
+    assert!(cx.find("report-deleting").is_none());
+    assert!(cx.find("report-detail").is_some());
+    cx.simulate_back();
+    cx.run_until_parked();
+    assert!(cx.find("report-detail").is_none());
+    assert!(cx.find("report-2").is_some());
+}
+
+#[test]
+fn a_rooms_route_puts_the_reports_away() {
+    let (mut cx, view, _) = operating("reports", false, vec![reported(2, 2)]);
+    cx.host().stream::<HostRoute>().send(route());
+    cx.run_until_parked();
+    view.read(|chat| assert!(!chat.reports.opened));
+    assert!(cx.has_text("a third"), "{:?}", cx.texts());
+}
+
+#[test]
+fn every_report_is_one_item_of_a_pane() {
+    assert_eq!(crate::watch::item_of(&link_of(3)), "reports");
+    assert_eq!(crate::watch::item_of("reports"), "reports");
+    assert_ne!(crate::watch::item_of(&route()), "reports");
+}

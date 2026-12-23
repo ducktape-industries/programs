@@ -99,6 +99,20 @@ pub fn describe(op: &Op) -> Description {
         Op::Delete { resource, seq: at } => {
             ("Delete message", vec![resource_field(resource), seq(*at)])
         }
+        Op::Report {
+            resource,
+            seq: at,
+            note,
+        } => {
+            let mut fields = vec![resource_field(resource)];
+            fields.extend(at.map(seq));
+            fields.extend(note.as_ref().map(|note| field("note", Value::text(note))));
+            ("Report to the network's operators", fields)
+        }
+        Op::SettleReport { number } => (
+            "Settle a report",
+            vec![field("report", Value::text(number.to_string()))],
+        ),
         Op::React {
             resource,
             seq: at,

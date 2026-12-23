@@ -24,6 +24,7 @@ mod queries;
 mod quoted;
 pub mod read;
 mod refused;
+mod reports;
 pub mod reread;
 mod restarts;
 mod saved;
@@ -65,6 +66,7 @@ pub use queries::text_search_after;
 pub use quoted::this_chain;
 pub use read::ReadPosition;
 pub use refused::Refused;
+pub use reports::{ReportRow, Settled};
 pub use reread::{RowHeld, RowNow, Rows};
 pub use restarts::Restart;
 pub use saved::SavedMessage;
@@ -132,7 +134,7 @@ pub enum Op {
         blocks: Vec<Block>,
         base_rev: Option<u32>,
     } = 3,
-    #[tool_op(description = "Delete a message, leaving a tombstone. Its author, or the resource's program, which carries its moderators' deletes (chat's DeleteMessage).", example = examples::delete)]
+    #[tool_op(description = "Delete a message, leaving a tombstone. Its author; whoever operates the network (identity's Operates), any message; or the resource's program, which carries its moderators' deletes (chat's DeleteMessage).", example = examples::delete)]
     Delete { resource: Resource, seq: u64 } = 4,
     #[tool_op(description = "React to a message as yourself with one emoji, or take your reaction back (on false): a fully-qualified Unicode emoji, like 👍, or a custom emoji the network holds (Emojis lists them), written :name:. A sealed conversation takes only Unicode's.", example = examples::react)]
     React {
@@ -326,6 +328,14 @@ pub enum Op {
         description = "The next page of what conversations' rows from earlier builds need. An upgrade starts it and conversations books each next page itself, so nobody has to send it; sent while a page is booked, it moves one more. Writes nothing once every move is done. Anyone."
     )]
     CarryOn = 59,
+    #[tool_op(description = "Report a message you can read (resource and its seq), or a resource itself with no seq (an account as identity's account <number>), to whoever operates the network, with a note saying what is wrong if you have one. Each operator is told, and the report keeps the message's text as it stood, so what is said in a direct room reaches them; a sealed conversation's words do not, only your note. The note is public on the chain, as every message is.", example = examples::report)]
+    Report {
+        resource: Resource,
+        seq: Option<u64>,
+        note: Option<String>,
+    } = 60,
+    #[tool_op(description = "Mark a report dealt with, which takes its notice off every operator. Whoever operates the network (identity's Operates).", example = examples::settle_report)]
+    SettleReport { number: u64 } = 61,
 }
 
 #[derive(
@@ -788,6 +798,12 @@ pub enum Query {
     Drawn {
         change: Box<notifications_contract::Reported>,
     } = 93,
+    #[ask(Reply::Reports(PageResponse<ReportRow>))]
+    #[tool_query(description = "What was reported to whoever operates the network, newest first, a page at a time: what each is about with its author and text as it stood, the note, who reported it and when, and who settled it. Refused to anyone who does not operate the network.", example = examples::reports)]
+    Reports { page: PageRequest } = 94,
+    #[ask(Reply::NewReports(u64))]
+    #[tool_query(description = "How many reports nobody has settled yet. Refused to anyone who does not operate the network.", example = examples::new_reports)]
+    NewReports = 95,
 }
 
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]
@@ -880,6 +896,8 @@ pub enum Reply {
     Restarts(Vec<Open<Restart>>) = 78,
     LinkedAt(Option<(Address, Option<u64>)>) = 79,
     Drawn(Option<Open<notifications_contract::Drawn>>) = 80,
+    Reports(PageResponse<ReportRow>) = 81,
+    NewReports(u64) = 82,
 }
 
 #[derive(
@@ -1290,6 +1308,8 @@ fn op_variants_only_append() {
             "ArchiveAt",
             "RegisterLinkPlace",
             "CarryOn",
+            "Report",
+            "SettleReport",
         ]
     );
 }

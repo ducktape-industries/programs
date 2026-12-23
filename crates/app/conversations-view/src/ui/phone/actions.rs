@@ -1,6 +1,7 @@
 //! What a pressed message offers (Expo `Actions.tsx`, design §4.4): who wrote it, quick reactions,
 //! Reply in thread, Copy text and link, each link opened separately, Who can edit, Edit or Delete where
-//! the reader may; the `Dialog` a delete asks first; and who chose a reaction.
+//! the reader may, Report and Block on someone else's; the `Dialog` a delete asks first; and who chose a
+//! reaction.
 use view::Rems;
 use view::prelude::*;
 use view::{Div, Stateful};
@@ -363,6 +364,29 @@ fn rows(
             true,
             reopen(Mode::Delete, cx),
         ));
+    }
+    if chat.reported(pane, seq).is_some() {
+        let report = cx.listener(move |chat, _: &ClickEvent, window, cx| {
+            chat.report(pane, seq, window, cx);
+        });
+        rows.push(row(
+            "chat-actions-report",
+            "flag",
+            trust_view::words::REPORT_MESSAGE,
+            false,
+            Box::new(report),
+        ));
+    }
+    if let Some(who) = chat.blockable(pane, seq) {
+        let block = cx.listener(move |chat, _: &ClickEvent, window, cx| {
+            chat.block(pane, seq, window, cx);
+        });
+        let label = trust_view::words::block(&who.name);
+        rows.push(
+            design::sheet_row("chat-actions-block", label, ladder, theme, block)
+                .icon("ban")
+                .into_any_element(),
+        );
     }
     rows
 }

@@ -21,8 +21,8 @@ fn faces(touch: bool) -> TestAppContext {
     let mut cx = TestAppContext::new();
     respond(&mut cx);
     cx.host().handle::<Query<Identity>>(|query| {
-        if matches!(query, identity::Query::Status { .. }) {
-            return Ok(identity::Reply::Status(None));
+        if let Some(answer) = unmoderated(&query) {
+            return Ok(answer);
         }
         assert!(matches!(query, identity::Query::List { .. }));
         Ok(identity::Reply::Accounts(page(vec![

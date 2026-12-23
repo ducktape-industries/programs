@@ -12,7 +12,7 @@ use crate::Settings;
 use crate::photo::Photo;
 use crate::queries::{Account, Agent, Seat, Stopped};
 use crate::state::{Form, Problem};
-use identity_contract::Contract as Identity;
+use identity_contract::{AccountNumber, Contract as Identity};
 
 const KIND: &str = "avatar";
 
@@ -75,6 +75,21 @@ impl Settings {
             being: stopped.being,
             name: stopped.name.clone().into(),
             avatar: stopped.avatar,
+        };
+        card.worn(self.portraits.as_ref(), cx)
+    }
+
+    pub(crate) fn blocked_face(
+        &self,
+        number: AccountNumber,
+        card: &identity_contract::Card,
+        cx: &mut Context<Self>,
+    ) -> Wearer {
+        let card = Card {
+            number,
+            being: None,
+            name: card.name.clone().into(),
+            avatar: card.avatar,
         };
         card.worn(self.portraits.as_ref(), cx)
     }

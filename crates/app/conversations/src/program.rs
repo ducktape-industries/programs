@@ -71,6 +71,7 @@ impl Program for Conversations {
         "Listen",
         "SetNotices",
         "Relay",
+        "Report",
     ];
 
     fn init(ctx: &ExecCtx, _params: &[u8]) -> Result<(), Error> {
@@ -144,6 +145,12 @@ impl Program for Conversations {
                 base_rev,
             } => edit(ctx, &sender, &key(&resource)?, seq, blocks, base_rev),
             Op::Delete { resource, seq } => delete(ctx, &sender, &key(&resource)?, seq),
+            Op::Report {
+                resource,
+                seq,
+                note,
+            } => crate::reports::report(ctx, resource, seq, note),
+            Op::SettleReport { number } => crate::reports::settle(ctx, number),
             Op::React {
                 resource,
                 seq,
@@ -388,6 +395,7 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
             if let Some(row) = &row {
                 reader.room(ctx, &row.root_key)?;
             }
+            let row = crate::blocked::shown_row(ctx, reader, row)?;
             (Reply::Message(row), vec![])
         }
         Query::Refused { message_id } => {
@@ -409,8 +417,8 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
             let (root_key, anchor) = place(&at)?;
             reader.room(ctx, &root_key)?;
             match anchor {
-                None => (Reply::Roots(roots(ctx, root_key, &page)?), viewer),
-                Some(root_seq) => (thread(ctx, root_key, root_seq, &page)?, viewer),
+                None => (Reply::Roots(roots(ctx, reader, root_key, &page)?), viewer),
+                Some(root_seq) => (thread(ctx, reader, root_key, root_seq, &page)?, viewer),
             }
         }
         Query::RootsBetween {
@@ -427,7 +435,7 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
                     "RootsBetween reads a timeline; Thread reads the replies under a message",
                 ));
             }
-            let rows = roots_between(ctx, root_key, (from, before), limit)?;
+            let rows = roots_between(ctx, reader, root_key, (from, before), limit)?;
             (Reply::Roots(rows), viewer)
         }
         Query::MessagesAround {
@@ -438,7 +446,8 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
         } => {
             let (root_key, _) = place(&crate::Address::of(resource))?;
             reader.room(ctx, &root_key)?;
-            (Reply::Messages(around(ctx, root_key, seq, &page)?), viewer)
+            let rows = around(ctx, reader, root_key, seq, &page)?;
+            (Reply::Messages(rows), viewer)
         }
         Query::MessagesAroundAt {
             at,
@@ -448,7 +457,8 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
         } => {
             let (root_key, _) = place(&at)?;
             reader.room(ctx, &root_key)?;
-            (Reply::Messages(around(ctx, root_key, seq, &page)?), viewer)
+            let rows = around(ctx, reader, root_key, seq, &page)?;
+            (Reply::Messages(rows), viewer)
         }
         Query::Thread {
             resource,
@@ -458,7 +468,8 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
         } => {
             let root_key = key(&resource)?;
             reader.room(ctx, &root_key)?;
-            (thread(ctx, root_key, root_seq, &page)?, viewer)
+            let thread = thread(ctx, reader, root_key, root_seq, &page)?;
+            (thread, viewer)
         }
         Query::TagSearch {
             tag,
@@ -560,7 +571,7 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
             let root_key = key(&resource)?;
             reader.room(ctx, &root_key)?;
             (
-                Reply::Repliers(crate::queries::repliers(ctx, &root_key, roots)?),
+                Reply::Repliers(crate::queries::repliers(ctx, reader, &root_key, roots)?),
                 vec![],
             )
         }
@@ -759,12 +770,16 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
         }
         Query::Unread { places } => {
             let me = reader.account(ctx)?.and_then(|me| me.account());
+            let mut blocker = crate::blocked::Blocker::of(ctx, reader)?;
             let mut unread = Vec::new();
             for (at, position) in places {
                 let (root_key, _) = place(&at)?;
                 let readable = reader.may_read(ctx, &root_key)?;
                 let lit = match (me, readable) {
-                    (Some(me), true) => crate::involved::unread(ctx, me, &root_key, &position)?,
+                    (Some(me), true) => {
+                        let blocker = blocker.as_mut();
+                        crate::involved::unread(ctx, me, blocker, &root_key, &position)?
+                    }
                     _ => false,
                 };
                 unread.push(lit);
@@ -1017,6 +1032,14 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
                 vec![],
             )
         }
+        Query::Reports { page } => (
+            Reply::Reports(crate::reports::reports(ctx, reader, &page)?),
+            vec![],
+        ),
+        Query::NewReports => (
+            Reply::NewReports(crate::reports::new_reports(ctx, reader)?),
+            vec![],
+        ),
         Query::Swept => (Reply::Swept { swept: 0, head: 0 }, vec![]),
         Query::Reread { read, held } => {
             let now = answer_named_as_now(ctx, reader, read.into())?;

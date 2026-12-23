@@ -30,6 +30,17 @@
       }
     ],
     [
+      "(u64, Card)",
+      {
+        "tuple": {
+          "elements": [
+            "u64",
+            "Card"
+          ]
+        }
+      }
+    ],
+    [
       "(u64, Ownership)",
       {
         "tuple": {
@@ -1439,6 +1450,11 @@
               39,
               "CarryOn",
               "Op__CarryOn"
+            ],
+            [
+              40,
+              "Block",
+              "Op__Block"
             ]
           ]
         }
@@ -1561,6 +1577,25 @@
               [
                 "hello",
                 "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Block",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "blocked",
+                "bool"
               ]
             ]
           }
@@ -2625,6 +2660,26 @@
       }
     ],
     [
+      "Option<Standing>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Standing"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<Status>",
       {
         "enum": {
@@ -2820,6 +2875,29 @@
       }
     ],
     [
+      "PageResponse<(u64, Card)>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<(u64, Card)>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PageResponse<(u64, Ownership)>",
       {
         "struct": {
@@ -2993,6 +3071,29 @@
               [
                 "items",
                 "Vec<Vec<u8>>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<u64>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<u64>"
               ],
               [
                 "next",
@@ -3343,6 +3444,31 @@
               48,
               "Statuses",
               "Query__Statuses"
+            ],
+            [
+              49,
+              "Blocks",
+              "Query__Blocks"
+            ],
+            [
+              50,
+              "Blocked",
+              "Query__Blocked"
+            ],
+            [
+              51,
+              "Operates",
+              "Query__Operates"
+            ],
+            [
+              52,
+              "Operators",
+              "Query__Operators"
+            ],
+            [
+              53,
+              "Standings",
+              "Query__Standings"
             ]
           ]
         }
@@ -3452,6 +3578,40 @@
               [
                 "number",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Blocked",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "by",
+                "u64"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Blocks",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "pairs",
+                "Vec<(u64, u64)>"
               ]
             ]
           }
@@ -3992,6 +4152,36 @@
       }
     ],
     [
+      "Query__Operates",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Operators",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Profile",
       {
         "struct": {
@@ -4205,6 +4395,21 @@
               [
                 "name",
                 "[u8; 32]"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Standings",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "accounts",
+                "Vec<u64>"
               ]
             ]
           }
@@ -4610,6 +4815,31 @@
               36,
               "Statuses",
               "Reply__Statuses"
+            ],
+            [
+              37,
+              "Blocks",
+              "Reply__Blocks"
+            ],
+            [
+              38,
+              "Blocked",
+              "Reply__Blocked"
+            ],
+            [
+              39,
+              "Operates",
+              "Reply__Operates"
+            ],
+            [
+              40,
+              "Operators",
+              "Reply__Operators"
+            ],
+            [
+              41,
+              "Standings",
+              "Reply__Standings"
             ]
           ]
         }
@@ -4706,6 +4936,30 @@
           "fields": {
             "unnamed_fields": [
               "Option<Being>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Blocked",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<(u64, Card)>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Blocks",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<bool>"
             ]
           }
         }
@@ -4899,6 +5153,30 @@
       }
     ],
     [
+      "Reply__Operates",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "bool"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Operators",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<u64>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__Profile",
       {
         "struct": {
@@ -5046,6 +5324,18 @@
           "fields": {
             "unnamed_fields": [
               "Option<SharedSecret>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Standings",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<Option<Standing>>"
             ]
           }
         }
@@ -5462,6 +5752,14 @@
                 "u64"
               ],
               [
+                "suspended/",
+                "u64"
+              ],
+              [
+                "blocks/",
+                "()"
+              ],
+              [
                 "shared-secret/",
                 "SharedSecret"
               ],
@@ -5641,6 +5939,19 @@
       }
     ],
     [
+      "Vec<(u64, Card)>",
+      {
+        "sequence": {
+          "elements": "(u64, Card)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<(u64, Ownership)>",
       {
         "sequence": {
@@ -5797,6 +6108,19 @@
       }
     ],
     [
+      "Vec<Option<Standing>>",
+      {
+        "sequence": {
+          "elements": "Option<Standing>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<Option<u64>>",
       {
         "sequence": {
@@ -5944,6 +6268,19 @@
       {
         "sequence": {
           "elements": "Vec<u8>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<bool>",
+      {
+        "sequence": {
+          "elements": "bool",
           "length_range": {
             "end": 4294967295,
             "start": 0

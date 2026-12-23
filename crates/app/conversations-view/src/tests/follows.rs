@@ -1,6 +1,6 @@
 //! What the open conversation shows follows what its program answers, named by no key: an answer that
-//! moved brings the rows that moved alone, a refused room shows once it is answered, and a room the
-//! reader left asks nothing.
+//! moved brings the rows that moved alone, a refused room shows once it is answered, a page that shows
+//! nothing is read past, and a room the reader left asks nothing.
 use super::*;
 use conversations::Query;
 
@@ -37,6 +37,45 @@ fn a_room_refused_at_first_shows_once_it_is_answered() {
     assert!(!cx.has_text("a third"));
     refuses.set(false);
     moved(&mut cx);
+    assert!(cx.has_text("a third"), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_page_that_shows_nothing_and_goes_on_is_read_past() {
+    let talk = Talk::new();
+    let answering = talk.clone();
+    let (cx, _view, _) = open_on(talk, |cx| {
+        cx.host()
+            .handle::<Ask<::conversations::Conversations>>(move |query| {
+                let (read, held) = match query {
+                    Query::Reread { read, held } => (read, held),
+                    query => return Ok(answering.answer(query)),
+                };
+                let read = match read {
+                    conversations::Rows::Between { .. } => {
+                        return Ok(conversations::Reply::Reread {
+                            root: None,
+                            rows: ::chat::PageResponse {
+                                next: Some(vec![7]),
+                                ..page(Vec::new())
+                            },
+                        });
+                    }
+                    conversations::Rows::Roots { at, viewer, page } => {
+                        assert_eq!(page.after, Some(vec![7]));
+                        conversations::Rows::Between {
+                            at,
+                            viewer,
+                            from: 0,
+                            before: None,
+                            limit: page.limit.expect("a screenful"),
+                        }
+                    }
+                    read => read,
+                };
+                Ok(answering.answer(Query::Reread { read, held }))
+            });
+    });
     assert!(cx.has_text("a third"), "{:?}", cx.texts());
 }
 

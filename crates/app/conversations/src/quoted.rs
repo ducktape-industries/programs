@@ -82,7 +82,7 @@ impl<'a> Quoting<'a> {
                 .filter(|row| !row.deleted),
             false => None,
         };
-        let Some(row) = row else {
+        let Some(row) = crate::blocked::shown_row(self.ctx, self.reader, row)? else {
             return Ok(format!("Quoted message ({link}), unavailable"));
         };
         let author = crate::previews::author_name(self.ctx, &row.author).unwrap_or_else(|_| {

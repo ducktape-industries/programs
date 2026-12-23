@@ -8,10 +8,10 @@
 //! - [`parts`]: what both screens draw the same way.
 //!
 //! Reads the model the desk reads ([`Members`]); writes only where the
-//! reader is: the page stack, the filter, the chip, the cursor.
+//! reader is: the page stack, the filter, the chip, the cursor, and what they
+//! ask about an account (`trust`).
 use view::design::TOUCH;
 use view::prelude::*;
-use view::{Div, Stateful};
 
 use crate::{Members, Page};
 
@@ -19,7 +19,7 @@ mod member;
 mod members;
 mod parts;
 
-pub(crate) fn render(view: &Members, cx: &mut Context<Members>) -> Stateful<Div> {
+pub(crate) fn render(view: &Members, cx: &mut Context<Members>) -> AnyElement {
     let theme = *cx.global::<Theme>();
     let ladder = &TOUCH;
     let (page, back) = match *view.pages.top() {
@@ -34,7 +34,8 @@ pub(crate) fn render(view: &Members, cx: &mut Context<Members>) -> Stateful<Div>
             true,
         ),
     };
-    div()
+    let pops = back && view.visits.pops(view.pages.depth());
+    let screen = div()
         .id("members")
         .flex()
         .flex_col()
@@ -42,8 +43,17 @@ pub(crate) fn render(view: &Members, cx: &mut Context<Members>) -> Stateful<Div>
         .bg(theme.background)
         .text_color(theme.foreground)
         .text_type(ladder.body)
-        .when(back && view.visits.pops(view.pages.depth()), |root| {
-            root.on_back(cx.listener(|view, _: &BackEvent, _, cx| view.back(cx)))
+        .child(page);
+    let screen = crate::trust::over(view, screen, cx, ladder, &theme);
+    div()
+        .id("members-root")
+        .size_full()
+        .when(pops || view.acts(), |root| {
+            root.on_back(cx.listener(|view, _: &BackEvent, _, cx| match view.acts() {
+                true => view.let_go(cx),
+                false => view.back(cx),
+            }))
         })
-        .child(page)
+        .child(screen)
+        .into_any_element()
 }

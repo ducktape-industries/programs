@@ -228,7 +228,9 @@ fn a_ring_no_one_can_be_told_the_end_of_still_runs_out() {
 
 #[test]
 fn a_network_that_seats_no_program_at_the_role_is_told_nothing() {
+    use identity_contract::mock::{HostIdentity as _, Roster};
     let host = MockHost::default();
+    host.identity(Roster::default());
     let signed = MockHost::env(PROGRAM).signed(ADA.to_be_bytes(), Some(ADA));
     Huddle::execute(&host.exec(signed), start(CALL, &[BO])).unwrap();
     let told = host.take_emissions();

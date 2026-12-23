@@ -40,6 +40,7 @@ fn in_conversation(op: &Op) -> Option<(&Resource, Takes<'_>)> {
         | Op::Enter { resource, .. }
         | Op::OpenDoor { resource, .. }
         | Op::Delete { resource, .. }
+        | Op::Report { resource, .. }
         | Op::Take { resource, .. }
         | Op::Release { resource, .. }
         | Op::Break { resource, .. }
@@ -87,6 +88,7 @@ fn in_conversation(op: &Op) -> Option<(&Resource, Takes<'_>)> {
         | Op::Move { .. }
         | Op::SealDevices { .. }
         | Op::CommitDevices { .. }
+        | Op::SettleReport { .. }
         | Op::RetireTurns { .. }
         | Op::IndexSeats { .. }
         | Op::CarryOn

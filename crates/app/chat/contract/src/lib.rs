@@ -57,7 +57,7 @@ pub enum Op {
         name: String,
         post_policy: PostPolicy,
     } = 0,
-    #[tool_op(description = "Open the members-only room between you and counterpart, id `dm-<lower>-<higher>`. Only the two of you see it in the app, but its text is public on chain like every message's: a secret never goes in a plain post. Only a sealed room (SealGroup, PostMls) hides one. Opening it again does nothing.", example = examples::dm)]
+    #[tool_op(description = "Open the members-only room between you and counterpart, id `dm-<lower>-<higher>`. Only the two of you see it in the app, but its text is public on chain like every message's: a secret never goes in a plain post. Only a sealed room (SealGroup, PostMls) hides one. Opening it again does nothing. Refused when counterpart blocks you (identity's Block), and while either of the two blocks the other, the blocked one writes nothing there.", example = examples::dm)]
     CreateDmChannel {
         counterpart: AccountNumber,
         name: String,

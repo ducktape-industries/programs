@@ -78,13 +78,13 @@ fn card(name: &str, avatar: Option<BlobId>, being: Being) -> HomeCard {
     }
 }
 
-fn picture(store: &MockHost, body: &[u8]) -> BlobId {
+pub(super) fn picture(store: &MockHost, body: &[u8]) -> BlobId {
     let ctx = store.exec(MockHost::env("blobs"));
     ctx.blob_put(HashKind::Sha256, "picture", body.to_vec())
         .unwrap()
 }
 
-fn picture_on_line(store: &MockHost, number: u64) -> Option<BlobId> {
+pub(super) fn picture_on_line(store: &MockHost, number: u64) -> Option<BlobId> {
     let line = [b"picture/".as_slice(), &number.to_be_bytes()].concat();
     let state = store.borrow();
     let on_this_line =

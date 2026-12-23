@@ -25,6 +25,7 @@ impl Settings {
         }
         self.policies_reseated(cx);
         self.read_account(cx);
+        self.read_governed(cx);
         if self.section == Section::Invites {
             self.read_device_invites(cx);
         }

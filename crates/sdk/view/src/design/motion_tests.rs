@@ -67,7 +67,13 @@ fn nothing_that_answers_a_person_keeps_moving() {
     }
     let theme = Theme::light();
     for ladder in [&POINTER, &TOUCH] {
-        for kind in [Kind::Primary, Kind::Plain, Kind::Outline, Kind::Quiet] {
+        for kind in [
+            Kind::Primary,
+            Kind::Plain,
+            Kind::Outline,
+            Kind::Danger,
+            Kind::Quiet,
+        ] {
             let (node, _) =
                 drawn(|| button("save", "Save", ladder, &theme, |_, _, _| {}).kind(kind));
             assert!(!repeats(&node));

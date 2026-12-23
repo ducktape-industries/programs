@@ -97,6 +97,26 @@ pub(crate) fn delete() -> Op {
     }
 }
 
+pub(crate) fn report() -> Op {
+    Op::Report {
+        resource: folder(),
+        seq: Some(1),
+        note: Some("It threatens someone.".into()),
+    }
+}
+
+pub(crate) fn settle_report() -> Op {
+    Op::SettleReport { number: 1 }
+}
+
+pub(crate) fn reports() -> Query {
+    Query::Reports { page: twenty() }
+}
+
+pub(crate) fn new_reports() -> Query {
+    Query::NewReports
+}
+
 pub(crate) fn react() -> Op {
     Op::React {
         resource: folder(),

@@ -12,7 +12,7 @@ pub use crate::legacy::{ACCOUNT_KEYS, ACCOUNT_UPLOADS, SWEPT};
 
 pub use crate::seats::{DOORS, INDEXING, SEATS};
 
-use store::{Map, Owned, Set};
+use store::{Item, Map, Owned, Set};
 
 use crate::{AccountNumber, Block, Emoji, MsgRow, Notices, Principal, Reaction, plain_text, tags};
 
@@ -45,6 +45,9 @@ pub const TAKING_PART: Map<(RootKey, Option<Seq>, Principal), Seq> = Map::new("t
 pub const INVOLVED: Map<(AccountNumber, RootKey, Option<Seq>), Seq> = Map::new("involved/");
 pub const INVOLVED_BY_TIP: Set<(AccountNumber, RootKey, u64, Option<Seq>)> =
     Set::new("involved-tip/");
+pub const SPOKEN: Map<(RootKey, Option<Seq>, Option<AccountNumber>), Seq> = Map::new("spoken/");
+pub const SPOKEN_BY_TIP: Set<(RootKey, Option<Seq>, u64, Option<AccountNumber>)> =
+    Set::new("spoken-tip/");
 
 pub const NOTICES: Map<(AccountNumber, RootKey), Notices> = Map::new("notices/");
 pub const WATCHERS: Map<(RootKey, AccountNumber), u64> = Map::new("watcher/");
@@ -73,6 +76,8 @@ pub const SAVED: Set<(AccountNumber, u64, RootKey, Seq)> = Set::new("saved/");
 pub const SAVED_AT: Map<(AccountNumber, RootKey, Seq), u64> = Map::new("saved-at/");
 pub const PART_HEADS: Map<(RootKey, String), (u64, Seq)> = Map::new("part-head/");
 pub const SEQ_PLACES: Map<(RootKey, Seq), String> = Map::new("seq-place/");
+pub const REPORTS: Map<u64, crate::ReportRow> = Map::new("report/");
+pub const NEW_REPORTS: Item<u64> = Item::new("new-reports");
 
 pub(crate) const TABLES: &[Table] = &joined::<
     { OWN.len() + mls_groups::TABLES.len() + moves::TABLES.len() },
@@ -107,6 +112,8 @@ const OWN: &[Table] = &[
     TAKING_PART.table(),
     INVOLVED.table(),
     INVOLVED_BY_TIP.table(),
+    SPOKEN.table(),
+    SPOKEN_BY_TIP.table(),
     NOTICES.table(),
     WATCHERS.table(),
     LEASES.table(),
@@ -148,6 +155,8 @@ const OWN: &[Table] = &[
     WORDS.table(),
     ROOM_WORDS.table(),
     SAVED.table(),
+    REPORTS.table(),
+    NEW_REPORTS.table(),
 ];
 
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema)]

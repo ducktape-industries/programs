@@ -553,10 +553,12 @@ pub(crate) fn place_shown(
 }
 
 pub(crate) fn label(ctx: &QueryCtx, resource: &Resource) -> Result<Option<crate::Label>, Error> {
-    let a_message =
-        resource.program == ctx.env().program && resource.kind == crate::attributed::MESSAGE;
-    if a_message {
-        return message_label(ctx, &resource.id);
+    if resource.program == ctx.env().program {
+        return match resource.kind.as_str() {
+            crate::attributed::MESSAGE => message_label(ctx, &resource.id),
+            crate::attributed::REPORT => crate::reports::label(ctx, &resource.id),
+            _ => Ok(None),
+        };
     }
     let Some(tags) = HOOKS
         .get(ctx, &resource.program)?

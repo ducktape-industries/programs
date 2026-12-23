@@ -16,7 +16,7 @@ use store::{Item, Map, Mentions, Set};
 use crate::{
     Account, AccountNumber, Admission, CONSENT_NAMESPACE, Card, Category, Consent, Control,
     Crossing, FOREIGN, Founder, Genesis, Key, Life, LinkId, Op, PageRequest, PageResponse,
-    ReaderKey, Reference, RemovalAgreement, Reply, Script, Status,
+    ReaderKey, Reference, RemovalAgreement, Reply, Script, Standing, Status,
 };
 
 pub(crate) use identity_contract::tables::{ACCOUNTS, ANSWERS, CROSSINGS, DEPARTED, OF_KEY};
@@ -35,6 +35,9 @@ pub(crate) const REMOVAL_AGREEMENTS: Set<(AccountNumber, Vec<u8>, Vec<u8>)> = Se
 pub(crate) const READER_KEYS: Map<Vec<u8>, ReaderKey> = Map::new("reader/");
 pub(crate) const READER_KEYS_OF: Set<(AccountNumber, Vec<u8>)> = Set::new("readers/");
 pub(crate) const READER_KEYS_BY: Set<(Vec<u8>, Vec<u8>)> = Set::new("readers-by/");
+// whom the network suspended, a user or a program account, and the height it did; a manager's pause
+// is its `Life`
+pub(crate) const SUSPENDED: Map<AccountNumber, u64> = Map::new("suspended/");
 // the accounts whose script calls a program or that answer one
 pub(crate) const NAMING: Mentions<AccountNumber> = Mentions::new("named/", "named-walk");
 
@@ -76,17 +79,88 @@ pub(crate) fn reader_keys(
 }
 
 fn acts(ctx: &QueryCtx, number: AccountNumber) -> Result<Option<AccountNumber>, Error> {
+    not_suspended(ctx, &account(ctx, number)?)?;
     match may_act(ctx, number)? {
         true => Ok(Some(number)),
         false => Err(suspended(number)),
     }
 }
 
+/// The accounts whose suspension by the network stops this one, nearest first, each with the
+/// height it was suspended at: itself, and whoever manages it, however many managers up.
+fn stopped_with(ctx: &QueryCtx, account: &Account) -> Result<Vec<(AccountNumber, u64)>, Error> {
+    let mut met = std::collections::BTreeSet::new();
+    let mut stopping = Vec::new();
+    let mut at = account.number;
+    let mut control = Some(account.control.clone());
+    while met.insert(at) {
+        if let Some(height) = SUSPENDED.get(ctx, &at)? {
+            stopping.push((at, height));
+        }
+        let Some(Control::Program { manager, .. }) = control else {
+            break;
+        };
+        at = manager;
+        control = ACCOUNTS.get(ctx, &manager)?.map(|held| held.control);
+    }
+    Ok(stopping)
+}
+
+/// The height the network stopped an account at, if it is stopped now.
+pub(crate) fn stopped_since(ctx: &QueryCtx, number: AccountNumber) -> Result<Option<u64>, Error> {
+    let stopping = stopped_with(ctx, &account(ctx, number)?)?;
+    Ok(stopping.into_iter().map(|(_, height)| height).min())
+}
+
+fn not_suspended(ctx: &QueryCtx, account: &Account) -> Result<(), Error> {
+    let number = account.number;
+    match stopped_with(ctx, account)?.first() {
+        None => Ok(()),
+        Some((stopped, _)) if *stopped == number => Err(suspended(number)),
+        Some((manager, _)) => Err(unauthorized(format!(
+            "account {number} is suspended with account {manager}, which manages it"
+        ))),
+    }
+}
+
+/// An account as every answer tells it: a program account the network stopped, itself or with
+/// whoever manages it, reads as suspended whatever its manager says of it.
+pub(crate) fn told(ctx: &QueryCtx, mut account: Account) -> Result<Account, Error> {
+    if stopped_with(ctx, &account)?.is_empty() {
+        return Ok(account);
+    }
+    if let Control::Program { life, .. } = &mut account.control
+        && let Life::Active { keys } = life
+    {
+        *life = Life::Suspended {
+            keys: std::mem::take(keys),
+        };
+    }
+    Ok(account)
+}
+
+pub(crate) fn shown(ctx: &QueryCtx, number: AccountNumber) -> Result<Option<Account>, Error> {
+    let held = ACCOUNTS.get(ctx, &number)?;
+    held.map(|account| told(ctx, account)).transpose()
+}
+
+pub(crate) fn standing(ctx: &QueryCtx, number: AccountNumber) -> Result<Option<Standing>, Error> {
+    let Some(account) = shown(ctx, number)? else {
+        return Ok(None);
+    };
+    if account.revoked() {
+        return Ok(Some(Standing::Revoked));
+    }
+    Ok(Some(match &account.control {
+        Control::Program { life, .. } => life.standing(),
+        Control::User { .. } if SUSPENDED.has(ctx, &number) => Standing::Suspended,
+        Control::User { .. } | Control::System { .. } | Control::Foreign { .. } => Standing::Active,
+    }))
+}
+
 fn may_act(ctx: &QueryCtx, number: AccountNumber) -> Result<bool, Error> {
-    Ok(match account(ctx, number)?.control {
-        Control::User { .. } | Control::System { .. } | Control::Foreign { .. } => true,
-        Control::Program { life, .. } => matches!(life, Life::Active { .. }),
-    })
+    account(ctx, number)?;
+    Ok(standing(ctx, number)? == Some(Standing::Active))
 }
 
 pub(crate) fn resolve(
@@ -113,10 +187,9 @@ pub(crate) fn profiles(
     let more = accounts.len() as u64 > limit;
     accounts.truncate(limit as usize);
     let next = accounts.last().filter(|_| more).map(|(number, _)| *number);
-    let profiles = accounts
-        .iter()
-        .map(|(_, account)| account.profile())
-        .collect();
+    let profiles = (accounts.into_iter())
+        .map(|(_, account)| Ok(told(ctx, account)?.profile()))
+        .collect::<Result<_, Error>>()?;
     Ok(Reply::Profiles { profiles, next })
 }
 
@@ -457,7 +530,7 @@ pub(crate) fn create(ctx: &ExecCtx, name: String, scheme: Scheme) -> Result<(), 
     Ok(())
 }
 
-fn acting(ctx: &ExecCtx) -> Result<AccountNumber, Error> {
+pub(crate) fn acting(ctx: &ExecCtx) -> Result<AccountNumber, Error> {
     ctx.sender()?
         .account()
         .ok_or_else(|| unauthorized("the system acts as no account"))
@@ -558,7 +631,7 @@ pub(crate) fn crossing(
     ctx: &QueryCtx,
     number: AccountNumber,
 ) -> Result<Option<Open<Crossing>>, Error> {
-    let Some(account) = ACCOUNTS.get(ctx, &number)? else {
+    let Some(account) = shown(ctx, number)? else {
         return Ok(None);
     };
     match account.crossing(halo_account(ctx)?) {
@@ -579,9 +652,7 @@ pub(crate) fn home_card(
     number: AccountNumber,
 ) -> Result<Option<crate::HomeCard>, Error> {
     let halo = halo_account(ctx)?;
-    Ok(ACCOUNTS
-        .get(ctx, &number)?
-        .and_then(|account| account.crossing(halo)?.home_card()))
+    Ok(shown(ctx, number)?.and_then(|account| account.crossing(halo)?.home_card()))
 }
 
 fn halo_account(ctx: &QueryCtx) -> Result<Option<AccountNumber>, Error> {
@@ -738,8 +809,8 @@ fn node_account_standing(
     }
     match (life.clone(), active) {
         (Life::Revoked, _) => return Err(revoked(number)),
-        (Life::Active { keys }, false) => live(ctx, account, Life::Suspended { keys }),
-        (Life::Suspended { keys }, true) => live(ctx, account, Life::Active { keys }),
+        (Life::Active { keys }, false) => live(ctx, account, Life::Suspended { keys })?,
+        (Life::Suspended { keys }, true) => live(ctx, account, Life::Active { keys })?,
         (Life::Active { .. }, true) | (Life::Suspended { .. }, false) => {}
     }
     Ok(Some(number))
@@ -747,9 +818,9 @@ fn node_account_standing(
 
 // Moves a program account's life. One that leaves Active says until when its keys acted; a revoked
 // account's keys say it as each is taken off (`devices::forget`).
-fn live(ctx: &ExecCtx, mut account: Account, now: Life) {
+fn live(ctx: &ExecCtx, mut account: Account, now: Life) -> Result<(), Error> {
     let Control::Program { life, .. } = &mut account.control else {
-        return;
+        return Ok(());
     };
     let still_acts = matches!(now, Life::Active { .. });
     let stopping = match std::mem::replace(life, now) {
@@ -757,9 +828,10 @@ fn live(ctx: &ExecCtx, mut account: Account, now: Life) {
         _ => Vec::new(),
     };
     for held in stopping {
-        crate::devices::stopped(ctx, account.number, &held.key);
+        crate::devices::stopped(ctx, account.number, &held.key)?;
     }
     save(ctx, account);
+    Ok(())
 }
 
 fn picture_line(number: AccountNumber) -> Vec<u8> {
@@ -811,12 +883,6 @@ fn suspended(number: AccountNumber) -> Error {
 
 fn not_managed(number: AccountNumber) -> Error {
     wrong_state(format!("account {number} is not a program account"))
-}
-
-fn revoked_only_by_the_vote(number: AccountNumber) -> Error {
-    unauthorized(format!(
-        "account {number} is a user's: only the validators' vote revokes it"
-    ))
 }
 
 fn ruled_by_the_vote(number: AccountNumber) -> Error {
@@ -1239,6 +1305,7 @@ pub(crate) fn needs(op: &Op) -> Vec<Need> {
         | Op::AskToJoin { .. }
         | Op::StopAsking { .. }
         | Op::AnswerAsking { .. }
+        | Op::Block { .. }
         | Op::RemoveKey { .. } => Vec::new(),
     }
 }
@@ -1366,40 +1433,86 @@ pub(crate) fn set_profile(
     Ok(())
 }
 
-fn relive(
+fn already_suspended(number: AccountNumber) -> Error {
+    wrong_state(format!("account {number} is already suspended"))
+}
+
+fn already_active(number: AccountNumber) -> Error {
+    wrong_state(format!(
+        "account {number} is active: use the active account without resuming it"
+    ))
+}
+
+/// The account, and whether the sender runs it: a program account's manager or itself. Refused
+/// for anyone who neither runs it nor moderates the network.
+fn suspendable(
     ctx: &ExecCtx,
     number: AccountNumber,
-    change: impl FnOnce(Life) -> Result<Life, Error>,
-) -> Result<(), Error> {
+) -> Result<(Account, Result<(), Error>), Error> {
     let account = account(ctx, number)?;
-    governed(ctx, &account)?;
-    stewarded(ctx, &account)?;
-    let Control::Program { life, .. } = &account.control else {
-        return Err(not_managed(number));
+    let run = match account.control {
+        Control::Program { .. } => governed(ctx, &account).and_then(|()| stewarded(ctx, &account)),
+        Control::User { .. } => Err(unauthorized(format!(
+            "user {number} is suspended and resumed by an operator of the network or the validators' vote"
+        ))),
+        Control::System { .. } | Control::Foreign { .. } => {
+            stewarded(ctx, &account)?;
+            return Err(not_managed(number));
+        }
     };
-    let now = change(life.clone())?;
-    live(ctx, account, now);
-    Ok(())
+    if !crate::operators::moderating(ctx)? {
+        run.clone()?;
+    }
+    if account.revoked() {
+        return Err(revoked(number));
+    }
+    Ok((account, run))
 }
 
 pub(crate) fn suspend(ctx: &ExecCtx, number: AccountNumber) -> Result<(), Error> {
-    relive(ctx, number, |life| match life {
-        Life::Active { keys } => Ok(Life::Suspended { keys }),
-        Life::Suspended { .. } => Err(wrong_state(format!(
-            "account {number} is already suspended"
-        ))),
-        Life::Revoked => Err(revoked(number)),
-    })
+    let (account, run) = suspendable(ctx, number)?;
+    if run.is_err() {
+        if SUSPENDED.has(ctx, &number) {
+            return Err(already_suspended(number));
+        }
+        SUSPENDED.put(ctx, &number, &ctx.env().height);
+        save(ctx, account);
+        return Ok(());
+    }
+    let Control::Program {
+        life: Life::Active { keys },
+        ..
+    } = &account.control
+    else {
+        return Err(already_suspended(number));
+    };
+    let keys = keys.clone();
+    live(ctx, account, Life::Suspended { keys })
 }
 
 pub(crate) fn resume(ctx: &ExecCtx, number: AccountNumber) -> Result<(), Error> {
-    relive(ctx, number, |life| match life {
-        Life::Suspended { keys } => Ok(Life::Active { keys }),
-        Life::Active { .. } => Err(wrong_state(format!(
-            "account {number} is active: use the active account without resuming it"
-        ))),
-        Life::Revoked => Err(revoked(number)),
-    })
+    let (account, run) = suspendable(ctx, number)?;
+    let lifted = SUSPENDED.has(ctx, &number) && crate::operators::moderating(ctx)?;
+    if lifted {
+        SUSPENDED.remove(ctx, &number);
+    }
+    let paused = match &account.control {
+        Control::Program {
+            life: Life::Suspended { keys },
+            ..
+        } => Some(keys.clone()),
+        _ => None,
+    };
+    match (paused, run) {
+        (Some(keys), Ok(())) => live(ctx, account, Life::Active { keys })?,
+        (Some(_), Err(refusal)) if !lifted => return Err(refusal),
+        _ if lifted => save(ctx, account),
+        _ => {
+            not_suspended(ctx, &account)?;
+            return Err(already_active(number));
+        }
+    }
+    Ok(())
 }
 
 pub(crate) fn revoke(ctx: &ExecCtx, number: AccountNumber) -> Result<(), Error> {
@@ -1412,13 +1525,17 @@ pub(crate) fn revoke_many(ctx: &ExecCtx, accounts: Vec<AccountNumber>) -> Result
         .into_iter()
         .map(|number| revocation(ctx, number))
         .collect::<Result<Vec<_>, Error>>()?;
-    for (account, keys) in revocations {
+    for (mut account, keys) in revocations {
         drop_keys_preserving_generations(ctx, account.number, &keys)?;
         for key in &keys {
             drop_reader_keys_added_by(ctx, &key.key)?;
         }
         drop_reader_keys(ctx, account.number)?;
         forget_removal_agreements(ctx, account.number, |_, _| true)?;
+        STATUSES.remove(ctx, &account.number);
+        ctx.blob_release_lines(picture_line(account.number));
+        account.card.avatar = None;
+        account.card.bio = None;
         save(ctx, account);
     }
     Ok(())
@@ -1433,7 +1550,6 @@ fn revocation(ctx: &QueryCtx, number: AccountNumber) -> Result<(Account, Vec<Key
     }
     let keys = match &mut account.control {
         Control::User { keys } if keys.is_empty() => return Err(revoked(number)),
-        Control::User { .. } if !voted => return Err(revoked_only_by_the_vote(number)),
         Control::User { keys } => std::mem::take(keys),
         Control::Program { life, .. } => match std::mem::replace(life, Life::Revoked) {
             Life::Active { keys } | Life::Suspended { keys } => keys,
@@ -1478,7 +1594,9 @@ pub(crate) fn runs(
     number: AccountNumber,
 ) -> Result<Option<AccountNumber>, Error> {
     let not_run = || unauthorized(format!("{program} does not run account {number}"));
-    let (life, script) = match account(ctx, number)?.control {
+    let account = account(ctx, number)?;
+    not_suspended(ctx, &account)?;
+    let (life, script) = match account.control {
         Control::Program { life, script, .. } => (life, script),
         Control::Foreign { .. } => {
             let env = ctx.env();
@@ -1583,6 +1701,13 @@ pub(crate) fn set_manager(
     if named.revoked() {
         return Err(wrong_state(format!(
             "account {manager} is revoked and manages nothing"
+        )));
+    }
+    let another = manager != number;
+    let stopped = another && !stopped_with(ctx, &named)?.is_empty();
+    if stopped {
+        return Err(wrong_state(format!(
+            "account {manager} is suspended and takes no account over until it acts again"
         )));
     }
     *current = manager;

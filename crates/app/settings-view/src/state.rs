@@ -53,6 +53,8 @@ pub struct Settings {
     pub(crate) harness: view::Running,
     #[serde(skip)]
     pub(crate) device: DeviceInviting,
+    #[serde(skip)]
+    pub(crate) governed: crate::trust::Governed,
 }
 
 /// Invites' device invites: the text of the one just made, for Copy; a page of the invites this

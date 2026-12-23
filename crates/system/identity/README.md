@@ -26,13 +26,44 @@ it is in the `Invite` op and its reads). `WithdrawInvite` is its maker's alone; 
 invites a maker made that still stand, so a maker always finds one to withdraw. Nothing expires an
 invite.
 
+## Blocks
+
+`Block { account, blocked }` puts an account on the sender's own block list or takes it off.
+The list is one row a pair here (`BLOCKS`), and each program that carries something from one
+account to another asks it (`Blocks { pairs }`, or the contract's `Moderation` trait) rather than
+keep a list of its own: chat refuses a direct message to someone who blocks its sender,
+attribution drops the notice, huddle rings no one who blocks the caller, and conversations
+leaves a blocked author's messages out of what the blocker reads. `Blocked { by, page }` lists
+whom an account blocks. The list is public, as all of the chain is.
+
+## Operators
+
+The network's operators suspend and resume any user or program account without a vote, and
+reports reach them (conversations). They are the members of the group the ownership program names
+as the network's owners (`NameOwners`), as for harness, model and profile; identity keeps no group
+of its own, and while none is named nobody operates it and the validators' vote alone suspends.
+`Operates { account }` and `Operators { page }` answer who they are.
+
+The network's suspension is one row an account (`SUSPENDED`), written by an operator or the vote
+and lifted by them alone. A suspended account keeps its keys, every frame they sign is refused,
+and so is every account it manages, however many managers down: they come back when it does. If
+the vote then revokes it, they stay stopped until the vote gives them another manager. A suspended
+account takes none over (`SetManager`), so an account always stopped when its manager did.
+
+A manager's own `Suspend` of an account it manages is that account's pause (`Life::Suspended`), a
+fact apart: the manager lifts it and no operator does, and an account paused and suspended acts once
+both are lifted. `Standings { accounts }` says of any account whether it acts, and every answer that tells a
+program account's standing (`Get`, `List`, `Managed`, `Profile`, `Profiles`, `Crossing`, `HomeCard`)
+says suspended for either.
+
 ## Pictures
 
 identity holds the avatar each account shows, on that account's own picture line, and lets it go
-when `SetProfile` names another or none. So the upload that brought it ends there: whoever put the
-blob sends the blobs program `Taken` and nothing else keeps it. An avatar no one holds is refused;
-one the account already shows never stops a change of its bio. An upgrade holds the
-pictures set before identity did this, by itself (`src/upgrade.rs`), as `Migrate` does.
+when `SetProfile` names another or none, or the account is revoked. So the upload that brought it
+ends there: whoever put the blob sends the blobs program `Taken` and nothing else keeps it. An
+avatar no one holds is refused; one the account already shows never stops a change of its bio. An
+upgrade holds the pictures set before identity did this, by itself (`src/upgrade.rs`), as `Migrate`
+does.
 
 ## A device that asks to join
 
@@ -126,8 +157,8 @@ The removal log numbers, from 1, each record that went with its key (`RemoveKey`
 `Acts { account, key }` answers whether a key acts for an account now, until which height it did, or
 that it never did. A program that settles later what a key signed before (a session's inputs, which
 reach the chain a period after they were played) asks this rather than `OfKey`, so a key that leaves
-its account, or an account suspended, undoes nothing it signed while it acted. The height kept is
-that of the last stop.
+its account, or an account suspended (by its manager, or by the network with whoever manages it), undoes nothing it
+signed while it acted. The height kept is that of the last stop.
 
 ## Device groups
 

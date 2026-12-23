@@ -73,6 +73,7 @@ pub(super) fn account(
                 .child(keys_head(view, account.keys.len(), theme))
                 .children(keys)
                 .children(add_device_help(view, theme))
+                .children(super::trust::sections(view, account, cx, ladder, theme))
                 .into_any_element()
         }
         Loadable::Ready(None) | Loadable::Reloading(None, _) => design::empty_state(

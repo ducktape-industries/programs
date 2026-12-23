@@ -27,11 +27,15 @@ pub fn warning(op: &Op) -> Description {
         Op::Suspend { account } => said(
             [
                 say![named(account), " stops until it is resumed"],
-                say!["It does nothing until then. Its keys stay."],
+                say![
+                    "It does nothing until then. Its keys stay. Suspended by whoever runs the network, it stops the accounts it manages too."
+                ],
             ],
             [
                 say![named(account), " 계정이 다시 켤 때까지 멈춥니다"],
-                say!["그동안 아무 일도 하지 못합니다. 키는 그대로 남습니다."],
+                say![
+                    "그동안 아무 일도 하지 못합니다. 키는 그대로 남습니다. 네트워크 운영자가 멈추면 이 계정이 관리하는 계정도 함께 멈춥니다."
+                ],
             ],
         ),
         Op::SetScript {
@@ -82,7 +86,8 @@ pub fn warning(op: &Op) -> Description {
         | Op::AskToJoin { .. }
         | Op::StopAsking { .. }
         | Op::AnswerAsking { .. }
-        | Op::CarryOn => Description::default(),
+        | Op::CarryOn
+        | Op::Block { .. } => Description::default(),
     }
 }
 

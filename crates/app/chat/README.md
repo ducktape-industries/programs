@@ -11,7 +11,8 @@ the room's resource (chat, room, id). Its contract is its row in the repository'
 Chat registers its hooks with conversations as it is founded (its init, so a founding founds
 conversations before chat), and again as its code is upgraded (`src/upgrade.rs`; `Discuss`, anyone's, does the same): `Discussable`
 answers a room's access (an open room's readers are everyone, a direct room's its two peers;
-a members-only room asks `MayPost` of each sender), `Written` seats a post's author and whom it
+a members-only room asks `MayPost` of each sender, and a direct room's answers no for one its peer
+blocks with identity's `Block`, who opens no direct room with them either), `Written` seats a post's author and whom it
 mentions and sends the write over the room's link (a write whose blocks chat cannot read lands here and is refused only
 in its `Deliveries`; `Told` is the same from a conversations that has no `RegisterWritten`), `Link` reads a `chat/<room>` tail as the room and a `chat/<room>/<seq>` tail as its message,
 `Label` answers a room's name and its path `[room]`, `Hearing` (registered with

@@ -3,6 +3,7 @@
 //! A write is an [`Op`], a read a [`Query`] answered by a [`Reply`], all borsh.
 mod attached;
 pub mod attributed;
+mod blocked;
 mod custom_emoji;
 mod description;
 mod discussion;
@@ -33,6 +34,7 @@ mod queries;
 mod quoted;
 mod reader;
 mod refused;
+mod reports;
 pub mod reread;
 mod retired;
 mod rules;
@@ -40,6 +42,7 @@ mod saved;
 mod sealed;
 mod searched;
 mod seats;
+mod spoken;
 mod state;
 #[cfg(test)]
 mod tests;

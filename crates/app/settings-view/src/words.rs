@@ -325,3 +325,52 @@ pub(crate) const YOUR_AGENTS: &str = "Your agents";
 pub(crate) const STANDING: &str = "Standing";
 pub(crate) const STANDING_WHY: &str =
     "Suspend stops it acting until you resume it. Revoke stops it for good.";
+
+pub(crate) const REPORTS: &str = "Reports";
+pub(crate) const SHOW_MORE: &str = "Show more";
+pub(crate) const BLOCKED_ACCOUNTS: &str = "Blocked accounts";
+pub(crate) const DELETE_ACCOUNT: &str = "Delete account";
+pub(crate) const WHAT_A_DELETE_LEAVES: &str =
+    "What you posted stays: every node of the network keeps a copy, and it can’t be called back.";
+
+pub(crate) fn running(network: &str) -> String {
+    format!("Running {network}")
+}
+
+pub(crate) fn runs(others: usize, new: u64) -> String {
+    let with = match others {
+        0 => "You run this network.".to_owned(),
+        1 => "You and 1 other run this network.".to_owned(),
+        others => format!("You and {others} others run this network."),
+    };
+    match new {
+        0 => format!("{with} No report is new."),
+        1 => format!("{with} 1 report is new."),
+        new => format!("{with} {new} reports are new."),
+    }
+}
+
+pub(crate) fn what_deleting_ends(network: &str) -> String {
+    format!("Ends your account on {network} for good, with the agents it manages.")
+}
+
+pub(crate) fn delete_whom(name: &str) -> String {
+    format!("Delete {name}?")
+}
+
+pub(crate) fn type_to_confirm(name: &str) -> String {
+    format!("Type {name} to confirm")
+}
+
+pub(crate) fn what_a_delete_takes(agents: usize) -> String {
+    let takes = "This can’t be undone. Your keys stop working on every device";
+    match agents {
+        0 => format!("{takes}, and your picture, bio and status are removed."),
+        1 => format!(
+            "{takes}, your picture, bio and status are removed, and the agent you manage ends with you."
+        ),
+        agents => format!(
+            "{takes}, your picture, bio and status are removed, and the {agents} agents you manage end with you."
+        ),
+    }
+}

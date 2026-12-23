@@ -1,7 +1,7 @@
 //! One function per room [`Op`](crate::Op), each named by [`Chat::execute`](crate::Chat)'s match.
 //! Each checks first (`rules`), then writes, so a refused op leaves the store as it found it; a
 //! change to who reads or posts in a room is told to conversations.
-use identity_contract::RequireAccount as _;
+use identity_contract::{Moderation as _, RequireAccount as _};
 use std::collections::BTreeMap;
 
 use ::program::{Error, ExecCtx, already_exists, invalid, unauthorized};
@@ -97,6 +97,7 @@ pub(crate) fn open_dm(
         return Ok(());
     }
     ctx.require_account(counterpart)?;
+    reaches(ctx, me, counterpart)?;
     rules::name(&name)?;
     let channel = room(ctx, sender, &id, name, PostPolicy::MembersOnly);
     keep(ctx, &channel);
@@ -104,6 +105,15 @@ pub(crate) fn open_dm(
         seat(ctx, &id, Principal::Account(peer))?;
     }
     crate::workspace::made(ctx, &id)
+}
+
+fn reaches(ctx: &ExecCtx, from: AccountNumber, to: AccountNumber) -> Result<(), Error> {
+    match ctx.those_who_block(from, [to])?.is_empty() {
+        true => Ok(()),
+        false => Err(unauthorized(format!(
+            "account {to} blocks account {from}: no direct room opens from it"
+        ))),
+    }
 }
 
 pub(crate) fn open_foreign_dm(
@@ -162,6 +172,7 @@ pub(crate) fn open_from_afar(
         return Ok(());
     }
     ctx.require_account(account)?;
+    reaches(ctx, afar, account)?;
     let direct = crate::linked::direct_peer(ctx, account, afar)?;
     let owner = Principal::Account(account);
     let channel = room(ctx, &owner, id, direct.name, PostPolicy::MembersOnly);

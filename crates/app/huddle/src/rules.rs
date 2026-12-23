@@ -8,6 +8,8 @@ use ::program::{
     unexpected_reply, wrong_state,
 };
 
+use identity_contract::Moderation as _;
+
 use crate::heard::announce_progress;
 use crate::state::{ASKS, CALLS, HERE, KNOCKS, MINE, OUT, PLACES, PUBLIC, spot};
 use crate::{
@@ -34,7 +36,7 @@ pub(crate) fn start(
         started: now,
         ended: None,
     };
-    let rung = ask_in(ctx, &id, &mut call, invited, now)?;
+    let rung = ask_in(ctx, &id, &mut call, reached(ctx, me, invited)?, now)?;
     CALLS.put(ctx, &id, &call);
     sit(ctx, &id, &call, me);
     for account in rung {
@@ -42,6 +44,14 @@ pub(crate) fn start(
         ask(ctx, &id, account, Asking::Ring)?;
     }
     Ok(())
+}
+
+fn reached(ctx: &QueryCtx, me: u64, accounts: Vec<u64>) -> Result<Vec<u64>, Error> {
+    let blocking = ctx.those_who_block(me, accounts.iter().copied())?;
+    Ok(accounts
+        .into_iter()
+        .filter(|account| !blocking.contains(account))
+        .collect())
 }
 
 pub(crate) fn start_public(
@@ -96,7 +106,7 @@ pub(crate) fn invite(
     let mut call = open(ctx, &id)?;
     in_the_call(&call, me, "asks people into it")?;
     not_ended(&call, &id)?;
-    let asked = ask_in(ctx, &id, &mut call, accounts, now)?;
+    let asked = ask_in(ctx, &id, &mut call, reached(ctx, me, accounts)?, now)?;
     if asked.is_empty() {
         return Ok(());
     }

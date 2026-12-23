@@ -17,6 +17,7 @@ mod owned;
 mod phone;
 mod screens;
 mod status;
+mod trust;
 
 #[test]
 fn the_root_tracks_the_shared_theme() {
@@ -194,11 +195,28 @@ fn listed() -> identity::Reply {
     ]))
 }
 
+// What identity says of an account nobody blocked or suspended, to a reader who runs nothing.
+fn unmoderated(query: &identity::Query) -> Option<identity::Reply> {
+    use identity::{Query, Reply};
+    match query {
+        Query::Blocks { pairs } => Some(Reply::Blocks(vec![false; pairs.len()])),
+        Query::Operates { .. } => Some(Reply::Operates(false)),
+        Query::Standings { accounts } => {
+            Some(Reply::Standings(vec![
+                Some(identity::Standing::Active);
+                accounts.len()
+            ]))
+        }
+        Query::Status { .. } => Some(Reply::Status(None)),
+        _ => None,
+    }
+}
+
 fn respond(cx: &mut TestAppContext) {
     cx.host().runs(&[chat::PROGRAM]);
     cx.host().handle::<Query<Identity>>(|query| {
-        if matches!(query, identity::Query::Status { .. }) {
-            return Ok(identity::Reply::Status(None));
+        if let Some(answer) = unmoderated(&query) {
+            return Ok(answer);
         }
         assert!(matches!(query, identity::Query::List { .. }));
         Ok(listed())
@@ -491,8 +509,8 @@ fn a_live_bump_re_reads_and_a_snapshot_restores_the_choice() {
         1
     );
     cx.host().handle::<Query<Identity>>(|query| {
-        if matches!(query, identity::Query::Status { .. }) {
-            return Ok(identity::Reply::Status(None));
+        if let Some(answer) = unmoderated(&query) {
+            return Ok(answer);
         }
         Ok(identity::Reply::Accounts(page(vec![
             person(7, "eddy", vec![key(EDDY, "laptop")]),
@@ -778,8 +796,8 @@ fn a_managed_agent_is_named_by_the_agent_not_the_avatar() {
 fn a_kind_with_no_one_in_it_says_so_without_quoting_an_empty_filter() {
     let mut cx = TestAppContext::new();
     cx.host().handle::<Query<Identity>>(|query| {
-        if matches!(query, identity::Query::Status { .. }) {
-            return Ok(identity::Reply::Status(None));
+        if let Some(answer) = unmoderated(&query) {
+            return Ok(answer);
         }
         Ok(identity::Reply::Accounts(page(vec![person(
             7,

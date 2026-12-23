@@ -2,6 +2,7 @@
 //! its author's to edit, the resource's program deletes any message in it, and a list the author
 //! sets in the access program lets others edit it.
 use ::program::{MockChain, Origin, Ownership, Party, code};
+use identity_contract::mock::Profiles as _;
 
 use super::rooms::{ROOMS, open_on};
 use super::{at, key, open, room};
@@ -103,6 +104,16 @@ fn a_message_is_its_authors_and_the_resources_program_deletes_it() {
     )
     .unwrap();
     run(&chain, signed(CY), &edit(2)).unwrap();
+}
+
+#[test]
+fn whoever_operates_the_network_deletes_any_message_and_edits_none() {
+    let chain = chain();
+    post(&chain, BO, "m1", "hello");
+    chain.operate(3);
+    let unauthorized = Err(code::UNAUTHORIZED.to_owned());
+    assert_eq!(run(&chain, signed(CY), &edit(1)), unauthorized);
+    run(&chain, signed(CY), &delete(1)).unwrap();
 }
 
 #[test]

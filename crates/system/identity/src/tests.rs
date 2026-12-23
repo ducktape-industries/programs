@@ -2,6 +2,7 @@
 
 mod agreement;
 mod asking;
+mod blocks;
 mod devices;
 mod foreign;
 mod founder;
@@ -11,6 +12,7 @@ mod labels;
 mod listed;
 mod managers;
 mod nodes;
+mod operators;
 mod post_quantum;
 mod readers;
 mod recovery;
@@ -20,7 +22,7 @@ mod status;
 
 use ::program::{Env, Origin, Principal, Scheme, code};
 use ::program::{MockHost, Program};
-use store::PageRequest;
+use store::{PageRequest, PageResponse};
 
 use crate::{
     Account, Acting, Admission, CONSENT_NAMESPACE, Category, Consent, Control, Identity, Kind,

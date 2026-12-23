@@ -9,6 +9,8 @@ programs-contract = { path = "../programs/contract" }
 access-contract = { path = "../access/contract" }
 identity-contract = { path = "contract" }
 mls-groups = { path = "../../lib/mls-groups" }
+# `Group`, `InGroup` and `Members`: who the network's operators are
+ownership-contract = { path = "../ownership/contract" }
 abi = { workspace = true }
 describe = { path = "../../sdk/describe" }
 # an upgrade brings the rows earlier builds kept to what this one reads

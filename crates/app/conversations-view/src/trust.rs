@@ -1,0 +1,86 @@
+//! Reporting a message and blocking who wrote it, through `trust_view`: what a message's menu may
+//! offer of them, and the slot their dialogs keep.
+use chat_contract::Principal;
+use trust_view::{About, Asking, Message, Someone, Trust};
+use view::design::Ladder;
+use view::prelude::*;
+
+use crate::{Conversation, Pane};
+
+pub(crate) fn trust(chat: &mut Conversation) -> &mut Trust {
+    &mut chat.trust
+}
+
+impl Conversation {
+    // The message at `seq`, for whoever may report it: an account that did not write it.
+    pub(crate) fn reported(&self, pane: Pane, seq: u64) -> Option<Message> {
+        let me = self.my_account()?;
+        let resource = crate::place::resource(&self.room_id());
+        let sealed = (self.shown(pane))
+            .find(|row| row.seq == seq)
+            .map(crate::sealed::sealed_row)?;
+        let messages = self.messages(pane);
+        let message = messages.iter().find(|message| message.seq == seq)?;
+        let by = match message.from {
+            Principal::Account(account) => Some(Someone {
+                account,
+                name: message.author.clone(),
+            }),
+            _ => None,
+        };
+        let mine = by.as_ref().is_some_and(|who| who.account == me);
+        let stands = seq != 0 && !message.deleted && !mine;
+        stands.then(|| Message {
+            resource,
+            seq,
+            author: message.author.clone(),
+            text: message.body.clone(),
+            sealed,
+            by,
+        })
+    }
+
+    pub(crate) fn blockable(&self, pane: Pane, seq: u64) -> Option<Someone> {
+        self.reported(pane, seq)?.by
+    }
+
+    pub(crate) fn report(
+        &mut self,
+        pane: Pane,
+        seq: u64,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(message) = self.reported(pane, seq) else {
+            return;
+        };
+        self.close_menu();
+        let asking = Asking::Report(About::Message(message));
+        trust_view::ask(self, trust, asking, window, cx);
+    }
+
+    pub(crate) fn block(
+        &mut self,
+        pane: Pane,
+        seq: u64,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(who) = self.blockable(pane, seq) else {
+            return;
+        };
+        self.close_menu();
+        trust_view::ask(self, trust, Asking::Block(who), window, cx);
+    }
+}
+
+pub(crate) fn over(
+    chat: &Conversation,
+    screen: AnyElement,
+    cx: &mut Context<Conversation>,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> AnyElement {
+    let frame = (chat.session.chain_id.as_str(), chat.fits_frame());
+    trust_view::over(&chat.trust, screen, frame, trust, cx, ladder, theme)
+}

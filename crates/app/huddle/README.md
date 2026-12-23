@@ -92,6 +92,9 @@ took them and at no other.
 
 ## What is asked, and how it runs out
 
+Start, StartIn and Invite ask in everyone they name but whoever blocks the
+sender (identity's Block): the call goes on without them.
+
 A ring (Start, StartIn, Invite), a knock (Knock) and a let in (Admit) each
 stand as one row, ask/<call>/<account>, from the op that asks until
 something ends it: a Join, a Decline, a Leave, an answer at the door, the

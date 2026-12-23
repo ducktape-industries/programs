@@ -7,6 +7,8 @@ pub mod mock;
 pub mod view;
 mod warning;
 
+use std::collections::BTreeSet;
+
 use abi::ProgramId;
 pub use abi::carrier::crosspond::LinkId;
 pub use abi::kernel::identity::{
@@ -412,7 +414,7 @@ pub fn device_entry_statement(
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub enum Control {
-    /// A user: their own keys, which they add and remove; none once the validators' vote revoked it.
+    /// A user: their own keys, which they add and remove; none once revoked.
     User { keys: Vec<Key> },
     Program {
         manager: AccountNumber,
@@ -622,15 +624,11 @@ pub enum Op {
         avatar: Option<BlobId>,
         bio: Option<String>,
     },
-    /// A program account stops acting; its keys stay for `Resume`. Its
-    /// manager's.
-    #[tool_op(description = "Stop a program account acting; its keys stay for Resume. Its manager or the account itself. For an account that manages itself or whose manager is revoked, only the validators' vote.", example = examples::suspend)]
+    #[tool_op(description = "Stop an account acting; its keys stay for Resume. From a program account's manager or the account itself it is that account's pause (for an account that manages itself or whose manager is revoked, the validators' vote pauses it). From an operator of the network (Operates) or the vote, for any other user or program account, it is the network's suspension: every account it manages stops with it, and no manager lifts it.", example = examples::suspend)]
     Suspend { account: AccountNumber },
-    #[tool_op(description = "Let a suspended program account act again. Its manager or the account itself. For an account that manages itself or whose manager is revoked, only the validators' vote.", example = examples::resume)]
+    #[tool_op(description = "Let a suspended account act again. A program account's manager or the account itself lifts its pause; an operator of the network or the validators' vote lifts the network's suspension. An account that was both paused and suspended acts once both are lifted.", example = examples::resume)]
     Resume { account: AccountNumber },
-    /// A program account stops for good: its keys are dropped. Its
-    /// manager's.
-    #[tool_op(description = "Stop an account for good: its keys are dropped, its number, card and history stay. A program account's manager or the account itself, and the validators' vote for any user or program account; only the vote revokes a user's account, one that manages itself or one whose manager is revoked.", example = examples::revoke)]
+    #[tool_op(description = "Stop an account for good: its keys are dropped and its avatar, bio and status cleared; its number, name and history stay. The account itself, a program account's manager, and the validators' vote for any user or program account; only the vote revokes another user's account, one that manages itself or one whose manager is revoked.", example = examples::revoke)]
     Revoke { account: AccountNumber },
     #[tool_op(description = "Set whom a program account answers: Anyone (the default), Owner (its manager only) or Listed (its manager and these accounts or programs). Its manager or the account itself, not once revoked.", example = examples::set_ownership)]
     SetOwnership {
@@ -648,7 +646,7 @@ pub enum Op {
         first: Option<AccountNumber>,
         last: Option<AccountNumber>,
     } = 13,
-    #[tool_op(description = "Move a program account to a new manager at once, dropping every reader key it has (whoever reads as it for the new manager gets one of theirs), and, while a program fills the access role, clear the list on its key there. Its manager sends it; for an account that manages itself or whose manager is revoked, only the validators' vote. Naming the account itself makes it manage itself: it then runs its own name, profile, script and whom it answers, and only the validators' vote suspends, resumes, revokes or moves it, or adds a key to it that no key of its own consents to. Not a user's, a system account's or a revoked one's, and never to a revoked account.", example = examples::set_manager)]
+    #[tool_op(description = "Move a program account to a new manager at once, dropping every reader key it has (whoever reads as it for the new manager gets one of theirs), and, while a program fills the access role, clear the list on its key there. Its manager sends it; for an account that manages itself or whose manager is revoked, only the validators' vote. Naming the account itself makes it manage itself: it then runs its own name, profile, script and whom it answers, and only the validators' vote suspends, resumes, revokes or moves it, or adds a key to it that no key of its own consents to. Not a user's, a system account's or a revoked one's, and never to a revoked account or one the network suspended.", example = examples::set_manager)]
     SetManager {
         account: AccountNumber,
         manager: AccountNumber,
@@ -781,6 +779,11 @@ pub enum Op {
         description = "The next page of what identity's rows from earlier builds need. An upgrade starts it and identity books each next page itself, so nobody has to send it; sent while a page is booked, it moves one more. Writes nothing once every move is done. Anyone."
     )]
     CarryOn,
+    #[tool_op(description = "Block an account, or with blocked false take the block back. While it stands, what that account sends straight to you is refused (a direct message, a notice, a call), and what it posts where others read too is left out of what you read. The list is public, as everything on the chain is. Any account, for itself.", example = examples::block)]
+    Block {
+        account: AccountNumber,
+        blocked: bool,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -1035,6 +1038,26 @@ pub enum Query {
     #[ask(Reply::Statuses(PageResponse<Open<Stated>>))]
     #[tool_query(description = "Every account that has a custom status, with the status Status answers for it, in number order a page at a time; an account not listed has none. What shows a status beside each of many names reads, once for all of them.", example = examples::statuses)]
     Statuses { page: PageRequest },
+    #[ask(Reply::Blocks(Vec<bool>))]
+    #[tool_query(description = "For each pair (by, account), in the order given, whether by blocks account: what a program asks before it delivers something from one account to others.", example = examples::blocks)]
+    Blocks {
+        pairs: Vec<(AccountNumber, AccountNumber)>,
+    },
+    #[ask(Reply::Blocked(PageResponse<(AccountNumber, Card)>))]
+    #[tool_query(description = "The accounts an account blocks, each with its card, in number order, a page at a time.", example = examples::blocked)]
+    Blocked {
+        by: AccountNumber,
+        page: PageRequest,
+    },
+    #[ask(Reply::Operates(bool))]
+    #[tool_query(description = "Whether an account operates the network: a member of the group ownership names as the network's owners (NameOwners); nobody while it names none.", example = examples::operates)]
+    Operates { account: AccountNumber },
+    #[ask(Reply::Operators(PageResponse<AccountNumber>))]
+    #[tool_query(description = "The accounts that operate the network, a page at a time: whom a report reaches.", example = examples::operators)]
+    Operators { page: PageRequest },
+    #[ask(Reply::Standings(Vec<Option<Standing>>))]
+    #[tool_query(description = "For each account, in the order given, whether it acts, is suspended or is revoked, a user's as well as a program account's; null for no account.", example = examples::standings)]
+    Standings { accounts: Vec<AccountNumber> },
 }
 
 /// Whether a key acts for an account, and if it did, the height it stopped at: `Until` a height
@@ -1099,6 +1122,11 @@ pub enum Reply {
     AskingAnswers(Vec<Open<AskingAnswer>>),
     Acts(Acting),
     Statuses(PageResponse<Open<Stated>>),
+    Blocks(Vec<bool>),
+    Blocked(PageResponse<(AccountNumber, Card)>),
+    Operates(bool),
+    Operators(PageResponse<AccountNumber>),
+    Standings(Vec<Option<Standing>>),
 }
 
 /// What the identity role says about an account a program is asked to name.
@@ -1143,6 +1171,87 @@ impl CallsAccount for program::QueryCtx {
     fn called(&self, number: AccountNumber) -> Result<String, program::Error> {
         let name = profile_of(self, number)?.map(|profile| profile.name);
         Ok(name.unwrap_or_else(|| format!("account {number}")))
+    }
+}
+
+/// What the identity role says of who blocks whom and who operates the network.
+pub trait Moderation {
+    fn those_who_block(
+        &self,
+        account: AccountNumber,
+        among: impl IntoIterator<Item = AccountNumber>,
+    ) -> Result<BTreeSet<AccountNumber>, program::Error>;
+
+    fn those_blocked_by(
+        &self,
+        by: AccountNumber,
+        among: impl IntoIterator<Item = AccountNumber>,
+    ) -> Result<BTreeSet<AccountNumber>, program::Error>;
+
+    fn blocks_anyone(&self, by: AccountNumber) -> Result<bool, program::Error>;
+
+    fn operates_the_network(&self, account: AccountNumber) -> Result<bool, program::Error>;
+}
+
+impl Moderation for program::QueryCtx {
+    fn those_who_block(
+        &self,
+        account: AccountNumber,
+        among: impl IntoIterator<Item = AccountNumber>,
+    ) -> Result<BTreeSet<AccountNumber>, program::Error> {
+        let pairs = among.into_iter().map(|by| (by, account)).collect();
+        let held = blocks_held(self, pairs)?;
+        Ok(held.into_iter().map(|(by, _)| by).collect())
+    }
+
+    fn those_blocked_by(
+        &self,
+        by: AccountNumber,
+        among: impl IntoIterator<Item = AccountNumber>,
+    ) -> Result<BTreeSet<AccountNumber>, program::Error> {
+        let pairs = among.into_iter().map(|account| (by, account)).collect();
+        let held = blocks_held(self, pairs)?;
+        Ok(held.into_iter().map(|(_, blocked)| blocked).collect())
+    }
+
+    fn blocks_anyone(&self, by: AccountNumber) -> Result<bool, program::Error> {
+        let identity = self.env().role(abi::role::IDENTITY)?.clone();
+        let page = PageRequest::first(1);
+        match self.query::<Query, Reply>(&identity, &Query::Blocked { by, page })? {
+            Reply::Blocked(blocked) => Ok(!blocked.items.is_empty()),
+            other => Err(program::unexpected_reply(&identity, "Blocked", &other)),
+        }
+    }
+
+    fn operates_the_network(&self, account: AccountNumber) -> Result<bool, program::Error> {
+        let identity = self.env().role(abi::role::IDENTITY)?.clone();
+        let asked = Query::Operates { account };
+        match self.query::<Query, Reply>(&identity, &asked)? {
+            Reply::Operates(operates) => Ok(operates),
+            other => Err(program::unexpected_reply(&identity, "Operates", &other)),
+        }
+    }
+}
+
+fn blocks_held(
+    ctx: &program::QueryCtx,
+    pairs: BTreeSet<(AccountNumber, AccountNumber)>,
+) -> Result<Vec<(AccountNumber, AccountNumber)>, program::Error> {
+    if pairs.is_empty() {
+        return Ok(Vec::new());
+    }
+    let pairs: Vec<_> = pairs.into_iter().collect();
+    let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
+    let asked = Query::Blocks {
+        pairs: pairs.clone(),
+    };
+    match ctx.query::<Query, Reply>(&identity, &asked)? {
+        Reply::Blocks(held) => Ok(pairs
+            .into_iter()
+            .zip(held)
+            .filter_map(|(pair, held)| held.then_some(pair))
+            .collect()),
+        other => Err(program::unexpected_reply(&identity, "Blocks", &other)),
     }
 }
 
@@ -1291,7 +1400,7 @@ mod tests {
 pub mod tables {
     use abi::ProgramId;
     use abi::open::Open;
-    use store::Map;
+    use store::{Map, Set};
 
     use crate::{Account, AccountMlsKey, AccountNumber, Crossing, Device, Ownership};
 
@@ -1308,6 +1417,7 @@ pub mod tables {
         Map::new("account-mls-key/");
     pub const DEVICE_OFFERS: Map<(ProgramId, AccountNumber), u64> = Map::new("device-offers/");
     pub const INVITES: Map<Vec<u8>, AccountNumber> = Map::new("invite/");
+    pub const BLOCKS: Set<(AccountNumber, AccountNumber)> = Set::new("blocks/");
 }
 
 #[test]
@@ -1355,6 +1465,7 @@ fn op_variants_only_append() {
             "StopAsking",
             "AnswerAsking",
             "CarryOn",
+            "Block",
         ]
     );
 }
@@ -1413,6 +1524,11 @@ fn query_and_reply_variants_only_append() {
             "AskingAnswers",
             "Acts",
             "Statuses",
+            "Blocks",
+            "Blocked",
+            "Operates",
+            "Operators",
+            "Standings",
         ]
     );
     assert_eq!(
@@ -1455,6 +1571,11 @@ fn query_and_reply_variants_only_append() {
             "AskingAnswers",
             "Acts",
             "Statuses",
+            "Blocks",
+            "Blocked",
+            "Operates",
+            "Operators",
+            "Standings",
         ]
     );
 }

@@ -1,11 +1,11 @@
-// Revoke by the validators' vote: a user's account or any program account stops for good and
-// keeps its number and card; only the vote revokes a user, and one vote revokes a list.
+// Revoke: a user stops its own account, the validators' vote stops any account, one vote revokes
+// a list; a revoked account keeps its number and name and nothing else it showed.
 
 use super::managers::writers;
 use super::*;
 
 #[test]
-fn only_the_vote_revokes_a_user_and_its_number_and_name_stay() {
+fn a_user_revokes_itself_and_keeps_only_its_number_and_name() {
     let store = memory();
     let alice = create(&store, ALICE, "Alice");
     let bob = create(&store, BOB, "Bob");
@@ -19,8 +19,6 @@ fn only_the_vote_revokes_a_user_and_its_number_and_name_stay() {
     assert!(bob_key.allows(&[Party::Program(validators.clone())]));
     assert!(!bob_key.allows(&[Party::Account(alice)]));
 
-    let by_itself = refused(&store, &signed(&store, BOB), revoke());
-    assert_eq!(by_itself.code, code::UNAUTHORIZED);
     let by_another = refused(&store, &signed(&store, ALICE), revoke());
     assert_eq!(by_another.code, code::UNAUTHORIZED);
     let rename_by_vote = Op::SetName {
@@ -32,14 +30,42 @@ fn only_the_vote_revokes_a_user_and_its_number_and_name_stay() {
         code::UNAUTHORIZED,
         "the vote revokes a user, it does not edit one"
     );
+    let face = super::foreign::picture(&store, b"bob at the pond");
+    run(
+        &store,
+        &signed(&store, BOB),
+        Op::SetProfile {
+            account: bob,
+            avatar: Some(face),
+            bio: Some("Bob's bio".into()),
+        },
+    )
+    .unwrap();
+    assert_eq!(super::foreign::picture_on_line(&store, bob), Some(face));
+    run(
+        &store,
+        &signed(&store, BOB),
+        Op::SetStatus {
+            account: bob,
+            text: Some("away".into()),
+        },
+    )
+    .unwrap();
     assert!(!get(&store, bob).revoked());
 
-    run(&store, &vote, revoke()).unwrap();
+    run(&store, &signed(&store, BOB), revoke()).unwrap();
     let gone = get(&store, bob);
     assert!(gone.revoked());
     assert!(gone.keys().is_empty());
     assert_eq!(gone.number, bob);
     assert_eq!(gone.card.name, "Bob");
+    assert_eq!(gone.card.bio, None);
+    assert_eq!(gone.card.avatar, None);
+    assert_eq!(super::foreign::picture_on_line(&store, bob), None);
+    assert_eq!(
+        query(&store, Query::Status { account: bob }),
+        Reply::Status(None)
+    );
     assert_eq!(gone.kind(), Kind::User);
     assert_eq!(
         query(&store, Query::OfKey { key: BOB.to_vec() }),
@@ -64,6 +90,9 @@ fn only_the_vote_revokes_a_user_and_its_number_and_name_stay() {
         code::WRONG_STATE,
         "no key joins a revoked user"
     );
+
+    run(&store, &vote, Op::Revoke { account: alice }).unwrap();
+    assert!(get(&store, alice).revoked(), "the vote revokes a user");
 }
 
 #[test]

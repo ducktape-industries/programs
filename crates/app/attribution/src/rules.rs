@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use ::program::{Error, ExecCtx, QueryCtx, Range, Reply, invalid, stale, unexpected_reply};
 
-use identity_contract::{Kind as Account, Profile, Standing};
+use identity_contract::{Kind as Account, Moderation as _, Profile, Standing};
 use notifications_contract::tables::{ENDS, NOTICES, RECEIVED};
 use programs_contract::renames::Renames;
 
@@ -209,6 +209,25 @@ fn strength_ended(
     })
 }
 
+fn begins(kind: &Kind) -> bool {
+    matches!(kind, Kind::Added | Kind::TransferredIn { .. })
+}
+
+fn blocking(
+    ctx: &QueryCtx,
+    actor: &Actor,
+    kinds: &BTreeMap<(AccountNumber, Reason), Kind>,
+) -> Result<BTreeSet<AccountNumber>, Error> {
+    let Actor::Account(actor) = actor else {
+        return Ok(BTreeSet::new());
+    };
+    let told = kinds
+        .iter()
+        .filter(|(_, kind)| begins(kind))
+        .map(|((recipient, _), _)| *recipient);
+    ctx.those_who_block(*actor, told)
+}
+
 fn report_one(ctx: &ExecCtx, program: &ProgramId, report: Report) -> Result<(), Error> {
     well_formed(&report)?;
     let mut strengths = BTreeMap::new();
@@ -250,6 +269,7 @@ fn report_one(ctx: &ExecCtx, program: &ProgramId, report: Report) -> Result<(), 
         .unwrap_or_default();
     let after = held(&relations);
     let kinds = kinds(&before, &after, &report.transfers)?;
+    let blocking = blocking(ctx, &report.actor, &kinds)?;
     let lets_go = kinds
         .values()
         .any(|kind| matches!(kind, Kind::Withdrawn | Kind::TransferredOut { .. }));
@@ -286,11 +306,15 @@ fn report_one(ctx: &ExecCtx, program: &ProgramId, report: Report) -> Result<(), 
         };
         CHANGES.put(ctx, &seq, &change);
         TO.insert(ctx, &(change.recipient, seq));
+        let blocked = begins(&change.kind) && blocking.contains(&change.recipient);
+        let strength = match blocked {
+            true => None,
+            false => strengths.get(&(change.recipient, change.reason.clone())),
+        };
         match change.kind {
             Kind::Added | Kind::TransferredIn { .. } => {
                 LIVE.insert(ctx, &(change.recipient, newest_first(seq)));
-                let told = strengths.get(&(change.recipient, change.reason.clone()));
-                if let Some(strength) = told {
+                if let Some(strength) = strength {
                     NOTICES.put(ctx, &(change.recipient, seq), strength);
                     LIVE_NOTICES.insert(ctx, &(change.recipient, newest_first(seq)));
                 }
@@ -309,7 +333,11 @@ fn report_one(ctx: &ExecCtx, program: &ProgramId, report: Report) -> Result<(), 
             }
         }
         OF.insert(ctx, &(key.0.clone(), key.1.clone(), key.2.clone(), seq));
-        if let Some((calls, deliver)) = handed_to(ctx, change.recipient)? {
+        let hand = match blocked {
+            true => None,
+            false => handed_to(ctx, change.recipient)?,
+        };
+        if let Some((calls, deliver)) = hand {
             ctx.emit_raw(calls, Change::payload(&deliver, &change), Reply::Wanted);
         }
     }

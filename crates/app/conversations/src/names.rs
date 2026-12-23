@@ -136,6 +136,7 @@ pub(crate) fn op_in(ctx: &QueryCtx, op: &mut Op) -> Result<(), Error> {
         | Op::PostAccountMls { at, .. } => names.address(at),
         Op::Edit { resource, .. }
         | Op::Delete { resource, .. }
+        | Op::Report { resource, .. }
         | Op::React { resource, .. }
         | Op::Save { resource, .. }
         | Op::Listen { resource, .. }
@@ -179,6 +180,7 @@ pub(crate) fn op_in(ctx: &QueryCtx, op: &mut Op) -> Result<(), Error> {
         | Op::RegisterPartLabel { .. }
         | Op::RegisterPlaceOf { .. }
         | Op::RegisterLinkPlace { .. }
+        | Op::SettleReport { .. }
         | Op::RetireTurns { .. }
         | Op::IndexSeats { .. }
         | Op::CarryOn
@@ -278,6 +280,8 @@ pub(crate) fn query_in(ctx: &QueryCtx, query: &mut Query) -> Result<(), Error> {
         | Query::Renamed { .. }
         | Query::Words { .. }
         | Query::Drawn { .. }
+        | Query::Reports { .. }
+        | Query::NewReports
         | Query::KeptAs { .. } => Ok(()),
     }
 }
@@ -319,6 +323,9 @@ pub(crate) fn reply_out(ctx: &QueryCtx, reply: &mut Reply) -> Result<(), Error> 
             names.rows(row.iter_mut())
         }),
         Reply::Saved(page) => names.rows(page.items.iter_mut().map(|saved| &mut saved.message)),
+        Reply::Reports(page) => {
+            names.resources(page.items.iter_mut().map(|report| &mut report.resource))
+        }
         Reply::Reactors(_)
         | Reply::Followed(_)
         | Reply::Chosen { .. }
@@ -342,6 +349,7 @@ pub(crate) fn reply_out(ctx: &QueryCtx, reply: &mut Reply) -> Result<(), Error> 
         | Reply::KeyPackages(_)
         | Reply::MlsSealed(_)
         | Reply::Swept { .. }
+        | Reply::NewReports(_)
         | Reply::Label(_)
         | Reply::Parts(_)
         | Reply::Switches(_)

@@ -7,7 +7,7 @@
 //!
 //! It reads the state the desktop reads (`state.rs`), plus the sheet open
 //! over it, and the words both designs show (`words.rs`); it writes only
-//! through `actions.rs`. It never reaches into the desktop's `ui/` files.
+//! through `actions.rs` and `trust.rs`. It never reaches into the desktop's `ui/` files.
 //! One file per Expo source:
 //! - `account.rs`: `app/account/index.tsx`, the screen and its Account pane;
 //! - `agents.rs`: `src/account/Agents.tsx`, the Agents pane and its sheets;
@@ -20,14 +20,15 @@ mod account;
 mod agents;
 mod parts;
 
-pub(crate) fn render(view: &Settings, cx: &mut Context<Settings>) -> impl IntoElement {
+pub(crate) fn render(view: &Settings, cx: &mut Context<Settings>) -> AnyElement {
     let theme = *cx.global::<Theme>();
     let ladder = &design::TOUCH;
     let sheet = crate::ui::photo::sheet(view, cx, ladder, &theme)
         .or_else(|| crate::ui::keys::sheet(view, cx, ladder, &theme))
         .or_else(|| agents::sheet(view, cx, ladder, &theme))
         .or_else(|| crate::ui::policies::sheet(view, cx, ladder, &theme));
-    div()
+    let back = sheet.is_some() || view.governed.deleting.is_some();
+    let screen = div()
         .id("settings")
         .size_full()
         .flex()
@@ -35,9 +36,20 @@ pub(crate) fn render(view: &Settings, cx: &mut Context<Settings>) -> impl IntoEl
         .bg(theme.background)
         .text_color(theme.foreground)
         .text_type(ladder.body)
-        .when(sheet.is_some(), |root| {
-            root.on_back(cx.listener(|v: &mut Settings, _: &BackEvent, _, cx| v.back(cx)))
-        })
         .child(account::screen(view, cx, ladder, &theme))
-        .children(sheet)
+        .children(sheet);
+    let screen = crate::ui::trust::over(view, screen, cx, ladder, &theme);
+    div()
+        .id("settings/root")
+        .size_full()
+        .when(back, |root| {
+            root.on_back(cx.listener(|v: &mut Settings, _: &BackEvent, _, cx| {
+                match v.governed.deleting.is_some() {
+                    true => v.keep_account(cx),
+                    false => v.back(cx),
+                }
+            }))
+        })
+        .child(screen)
+        .into_any_element()
 }

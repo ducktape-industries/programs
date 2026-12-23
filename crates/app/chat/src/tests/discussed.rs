@@ -3,8 +3,9 @@
 use ::program::code;
 use abi::open::Open;
 use conversations::{Access, Carried, Event, Posting, Readers, Told};
+use identity_contract::mock::HostIdentity as _;
 
-use super::{ADA, BO, CONVERSATIONS, CY, Chat};
+use super::{ADA, BO, CONVERSATIONS, CY, Chat, roster};
 use crate::{Op, PostPolicy, Principal, Query, Reply};
 
 fn discussable(chat: &Chat, id: &str) -> Option<Access> {
@@ -111,6 +112,22 @@ fn a_direct_room_is_read_by_its_two_peers() {
         chat.follows(),
         vec![("dm-1-2".into(), 1, true), ("dm-1-2".into(), 2, true)]
     );
+}
+
+#[test]
+fn a_blocked_account_opens_no_direct_room_and_writes_in_none_and_in_every_other_room_as_before() {
+    let mut chat = Chat::with_channel(PostPolicy::MembersOnly);
+    let dm = |counterpart| Op::CreateDmChannel {
+        counterpart,
+        name: "direct".into(),
+    };
+    chat.ok(&ADA, dm(2));
+    chat.store
+        .moderated_identity(roster(), &[(2, 1), (3, 1)], &[]);
+    assert!(!may_post(&chat, "dm-1-2", &ADA));
+    assert!(may_post(&chat, "dm-1-2", &BO));
+    assert_eq!(chat.refused(&ADA, dm(3)), code::UNAUTHORIZED);
+    assert!(may_post(&chat, "general", &ADA));
 }
 
 #[test]

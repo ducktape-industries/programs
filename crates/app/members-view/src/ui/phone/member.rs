@@ -1,6 +1,6 @@
 //! One member: who the account is, the devices it acts with, the agents it
 //! manages and what it signed lately. Expo `app/(tabs)/members/[number].tsx`
-//! (board 91). Read-only, as the desk's detail is.
+//! (board 91). What the reader may do about it is `trust`'s, as the desk's is.
 //!
 //! Reads the roster, the account's valset standing, its recent activity
 //! (`Members::activity`), and the session's reader, chain and signing key.
@@ -43,7 +43,11 @@ pub(super) fn page(
         .child(head(view, row, rows, cx, ladder, theme))
         .children(bio(row, ladder))
         .child(crate::status::section(view, cx, ladder, theme))
-        .child(actions(view, row, explorer, ladder, theme))
+        .child(actions(view, row, explorer, cx, ladder, theme))
+        .children(
+            crate::trust::told(view, row, ladder, theme)
+                .map(|told| told.px(space::BLOCK).pb(space::LG)),
+        )
         .children(devices(view, row, ladder, theme));
     let managed = view.managed(number);
     if !managed.is_empty() {
@@ -144,7 +148,7 @@ fn head(
                 .gap(space::XXS)
                 .child(title)
                 .child(account_line(row, rows, cx, ladder, theme))
-                .child(badges(row, ladder, theme)),
+                .child(badges(view, row, ladder, theme)),
         )
 }
 
@@ -178,13 +182,14 @@ fn account_line(
     }
 }
 
-fn badges(row: &Row, ladder: &Ladder, theme: &Theme) -> Div {
+fn badges(view: &Members, row: &Row, ladder: &Ladder, theme: &Theme) -> Div {
     let standing = standing_badge("members-standing", row, ladder, theme);
     div()
         .flex()
         .flex_wrap()
         .gap(space::XS)
         .children(standing)
+        .children(crate::trust::badges(view, row, ladder, theme))
         .children(row.seat.map(|seat| valset_badge(seat, ladder, theme)))
 }
 
@@ -200,16 +205,25 @@ fn bio(row: &Row, ladder: &Ladder) -> Option<Stateful<Div>> {
     )
 }
 
-fn actions(view: &Members, row: &Row, explorer: String, ladder: &Ladder, theme: &Theme) -> Div {
+fn actions(
+    view: &Members,
+    row: &Row,
+    explorer: String,
+    cx: &mut Context<Members>,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Div {
     let dm = view.dm_link(row);
     div()
         .flex()
+        .flex_wrap()
         .gap(space::SM)
         .px(space::BLOCK)
         .pb(space::LG)
         .children(
             dm.map(|link| small_button("members-open-dm", words::OPEN_DM, link, ladder, theme)),
         )
+        .children(crate::trust::verbs(view, row, cx, ladder, theme))
         .child(small_button(
             "members-explorer",
             words::EXPLORER,

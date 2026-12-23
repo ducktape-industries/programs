@@ -44,7 +44,7 @@ pub(crate) fn render(view: &Members, cx: &mut Context<Members>) -> impl IntoElem
         .text_color(theme.foreground)
         .text_size(text::BODY)
         .child(list_pane(view, docked.then_some(list), cx, &theme, ladder));
-    match (docked, view.shows_detail()) {
+    let screen = match (docked, view.shows_detail()) {
         (true, _) => screen
             .child(design::divider(
                 "members-list-resize",
@@ -61,7 +61,8 @@ pub(crate) fn render(view: &Members, cx: &mut Context<Members>) -> impl IntoElem
             &theme,
         )),
         (false, false) => screen,
-    }
+    };
+    crate::trust::over(view, screen, cx, ladder, &theme)
 }
 
 /// The list docked: dragged or [`LIST`] wide, within [`LIST_W`] and never
@@ -411,7 +412,7 @@ fn detail(
 }
 
 /// The avatar, the name, one caption line of what the account is, its bio,
-/// and the two ways out of this screen.
+/// what the reader may do about it, and the two ways out of this screen.
 fn head(
     view: &Members,
     row: &Row,
@@ -484,14 +485,22 @@ fn head(
                 .flex_col()
                 .child(
                     div()
-                        .id("members-detail-title")
-                        // one line: a long name ends in an ellipsis
-                        .truncate()
-                        .text_type(ladder.body)
-                        .font_weight(FontWeight::MEDIUM)
-                        .role(Role::Heading)
-                        .aria_level(2)
-                        .child(row.name.clone()),
+                        .flex()
+                        .items_center()
+                        .gap(space::SM)
+                        .child(
+                            div()
+                                .id("members-detail-title")
+                                // one line: a long name ends in an ellipsis
+                                .min_w_0()
+                                .truncate()
+                                .text_type(ladder.body)
+                                .font_weight(FontWeight::MEDIUM)
+                                .role(Role::Heading)
+                                .aria_level(2)
+                                .child(row.name.clone()),
+                        )
+                        .children(crate::trust::badges(view, row, ladder, theme)),
                 )
                 .child(
                     div()
@@ -532,6 +541,7 @@ fn head(
                 theme,
             ))
         })
+        .children(crate::trust::verbs(view, row, cx, ladder, theme))
         .child(outline_button(
             "members-explorer",
             words::EXPLORER,
@@ -552,6 +562,7 @@ fn head(
     design::section(theme)
         .id("members-detail-head")
         .child(design::section_bar(named, buttons))
+        .children(crate::trust::told(view, row, ladder, theme))
 }
 
 fn outline_button(

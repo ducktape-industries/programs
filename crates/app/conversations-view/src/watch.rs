@@ -27,7 +27,10 @@ impl Conversation {
         self.follow_frame(cx);
         cx.follow::<HostRoute>((), |chat, route, cx| match route {
             Ok(route) => {
-                if let Some((place, seq)) = links::route_target(&route) {
+                if let Some(picked) = crate::reports::routed(&route) {
+                    chat.open_reports(picked, cx);
+                } else if let Some((place, seq)) = links::route_target(&route) {
+                    chat.reports = Default::default();
                     chat.routed_to(place, seq, links::route_thread(&route), cx);
                 }
             }
@@ -60,6 +63,7 @@ impl Conversation {
                 }
                 chat.waits_ticked(head.height, head.time, cx);
                 chat.linked_ticked(head.time, cx);
+                chat.reports_ticked(head.time, cx);
                 let today = Some(crate::message::day_of(head.time));
                 if chat.today != today {
                     chat.today = today;
@@ -92,6 +96,9 @@ impl Conversation {
 }
 
 pub(crate) fn item_of(route: &str) -> String {
+    if crate::reports::routed(route).is_some() {
+        return conversations_contract::link::REPORTS.to_owned();
+    }
     links::route_target(route).map_or_else(|| route.to_owned(), |(room, _)| room)
 }
 

@@ -22,6 +22,7 @@ pub(crate) mod placeholders;
 pub(crate) mod proposal;
 pub(crate) mod remark;
 pub(crate) mod reply_mark;
+pub(crate) mod reports;
 pub mod room;
 pub(crate) mod snippet;
 pub(crate) mod timeline;
@@ -159,6 +160,7 @@ pub fn render(chat: &Conversation, cx: &mut Context<Conversation>) -> impl IntoE
     let screen = with_menu(chat, screen, cx, &theme, ladder);
     let screen = attachment::over(chat, screen, cx, &theme, ladder);
     let screen = crate::peek::over(chat, screen, cx, &theme, ladder);
+    let screen = crate::trust::over(chat, screen, cx, ladder, &theme);
     with_adding(chat, screen, cx, &theme, ladder)
 }
 

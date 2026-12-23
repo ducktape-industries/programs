@@ -338,6 +338,7 @@ pub(crate) fn placed(
         ROOTS.insert(ctx, &(root_key.clone(), newest_first(seq)));
     }
     crate::state::note_part(ctx, &root_key, seq, thread.is_none() || in_timeline)?;
+    crate::spoken::noted(ctx, &row, in_timeline)?;
     put_message(ctx, &row)?;
     if let Some(client) = ctx.client() {
         crate::state::CLIENTS.put(ctx, &(crate::state::seq_key(&root_key), seq), &client);
@@ -433,12 +434,12 @@ pub(crate) fn delete(
         false => {
             let resource = Resource::of_key(root_key)
                 .ok_or_else(|| invalid(format!("{root_key} names no resource")))?;
-            crate::opened::from_its_program(ctx, &resource).map_err(|_| {
-                unauthorized(format!(
-                    "its author deletes a message, or {} for its own resources",
+            if !crate::gate::moderates(ctx, &resource)? {
+                return Err(unauthorized(format!(
+                    "its author deletes a message, whoever operates the network any, or {} in its own resources",
                     resource.program
-                ))
-            })?;
+                )));
+            }
         }
     }
     let reacted = REACTIONS.scan(

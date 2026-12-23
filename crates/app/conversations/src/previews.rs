@@ -36,7 +36,7 @@ fn readable_row(
         return Ok(None);
     }
     let row = crate::state::stored(ctx, &(root_key, seq))?.map(|row| row.row());
-    Ok(row.filter(|row| !row.deleted))
+    crate::blocked::shown_row(ctx, reader, row.filter(|row| !row.deleted))
 }
 
 pub(crate) fn label(

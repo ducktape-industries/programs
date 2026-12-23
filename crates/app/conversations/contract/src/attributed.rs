@@ -15,6 +15,7 @@ pub const CHANNEL: &str = "channel";
 pub const HERE: &str = "here";
 pub const NOTICE: &str = "notice";
 pub const REACTION: &str = "reaction";
+pub const REPORT: &str = "report";
 
 pub fn addressed(reason: &Reason) -> bool {
     match reason {

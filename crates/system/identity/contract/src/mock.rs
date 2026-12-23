@@ -1,13 +1,15 @@
 //! The identity role for a native test: profiles over a `MockChain`'s book, or a roster a test
 //! seats as a sibling, answered as identity answers any asker.
 use std::cell::RefCell;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 use abi::kernel::identity::Read as Asked;
 use program::{Acts, Book, Error, IdentityAnswers, MockChain, ProgramId};
 
-use crate::{AccountNumber, Crossing, Kind, Nature, Profile, Query, Reply, Standing};
+use crate::{
+    AccountNumber, Card, Crossing, Kind, Nature, PageResponse, Profile, Query, Reply, Standing,
+};
 
 /// Who holds what, for a host with no identity program seated: each key the account it holds,
 /// and each account's profile (a program's account is the profile whose kind names the program).
@@ -66,7 +68,14 @@ pub fn identity_role_for(
     crosspond: Option<&ProgramId>,
     request: &[u8],
 ) -> Result<Vec<u8>, Error> {
-    answer(&roster.book(), &roster.profiles, crosspond, request)
+    let nobody = Moderated::default();
+    answer(
+        &roster.book(),
+        &roster.profiles,
+        &nobody,
+        crosspond,
+        request,
+    )
 }
 
 fn profile_of(
@@ -122,9 +131,16 @@ fn every(book: &Book, profiles: &BTreeMap<AccountNumber, Profile>) -> Vec<Profil
         .collect()
 }
 
+#[derive(Default)]
+struct Moderated {
+    blocks: BTreeSet<(AccountNumber, AccountNumber)>,
+    operators: BTreeSet<AccountNumber>,
+}
+
 fn answer(
     book: &Book,
     profiles: &BTreeMap<AccountNumber, Profile>,
+    moderated: &Moderated,
     crosspond: Option<&ProgramId>,
     request: &[u8],
 ) -> Result<Vec<u8>, Error> {
@@ -166,6 +182,35 @@ fn answer(
                 next,
             }
         }
+        Query::Blocks { pairs } => Reply::Blocks(
+            (pairs.iter())
+                .map(|pair| moderated.blocks.contains(pair))
+                .collect(),
+        ),
+        Query::Blocked { by, .. } => {
+            let blocked = moderated.blocks.iter().filter(|(who, _)| *who == by);
+            let listed = |&(_, account): &(AccountNumber, AccountNumber)| {
+                let held = profiles.get(&account);
+                let card = Card {
+                    name: held.map(|held| held.name.clone()).unwrap_or_default(),
+                    avatar: None,
+                    bio: None,
+                    updated_at: 0,
+                };
+                (account, card)
+            };
+            Reply::Blocked(PageResponse {
+                height: 0,
+                items: blocked.map(listed).collect(),
+                next: None,
+            })
+        }
+        Query::Operates { account } => Reply::Operates(moderated.operators.contains(&account)),
+        Query::Operators { .. } => Reply::Operators(PageResponse {
+            height: 0,
+            items: moderated.operators.iter().copied().collect(),
+            next: None,
+        }),
         other => {
             return Err(Error::new(
                 program::code::UNSUPPORTED,
@@ -176,7 +221,11 @@ fn answer(
     Ok(abi::encode(&reply))
 }
 
-struct Profiled(RefCell<BTreeMap<AccountNumber, Profile>>);
+#[derive(Default)]
+struct Profiled {
+    profiles: RefCell<BTreeMap<AccountNumber, Profile>>,
+    moderated: RefCell<Moderated>,
+}
 
 impl IdentityAnswers for Profiled {
     fn answer(
@@ -185,7 +234,8 @@ impl IdentityAnswers for Profiled {
         crosspond: Option<&ProgramId>,
         request: &[u8],
     ) -> Result<Vec<u8>, Error> {
-        answer(book, &self.0.borrow(), crosspond, request)
+        let (profiles, moderated) = (self.profiles.borrow(), self.moderated.borrow());
+        answer(book, &profiles, &moderated, crosspond, request)
     }
 }
 
@@ -196,7 +246,7 @@ fn profiled(chain: &MockChain) -> Rc<Profiled> {
             return profiled;
         }
     }
-    let profiled = Rc::new(Profiled(RefCell::default()));
+    let profiled = Rc::new(Profiled::default());
     chain.answer_identity_with(profiled.clone());
     profiled
 }
@@ -207,6 +257,8 @@ fn profiled(chain: &MockChain) -> Rc<Profiled> {
 pub trait Profiles {
     fn profile(&self, profile: Profile);
     fn profiles(&self) -> Vec<Profile>;
+    fn block(&self, by: AccountNumber, account: AccountNumber);
+    fn operate(&self, account: AccountNumber);
 }
 
 impl Profiles for MockChain {
@@ -215,27 +267,57 @@ impl Profiles for MockChain {
             .accounts
             .insert(profile.number, acts(&profile.kind));
         profiled(self)
-            .0
+            .profiles
             .borrow_mut()
             .insert(profile.number, profile);
     }
 
     fn profiles(&self) -> Vec<Profile> {
         let held = profiled(self);
-        let held = held.0.borrow();
+        let held = held.profiles.borrow();
         every(&self.book(), &held)
+    }
+
+    fn block(&self, by: AccountNumber, account: AccountNumber) {
+        let held = profiled(self);
+        held.moderated.borrow_mut().blocks.insert((by, account));
+    }
+
+    fn operate(&self, account: AccountNumber) {
+        let held = profiled(self);
+        held.moderated.borrow_mut().operators.insert(account);
     }
 }
 
 /// The identity role over a fixed roster, seated as a [`program::MockHost`]'s sibling.
 pub trait HostIdentity {
-    fn identity(&self, roster: impl Into<Roster>);
+    fn identity(&self, roster: impl Into<Roster>) {
+        self.moderated_identity(roster, &[], &[]);
+    }
+
+    fn moderated_identity(
+        &self,
+        roster: impl Into<Roster>,
+        blocks: &[(AccountNumber, AccountNumber)],
+        operators: &[AccountNumber],
+    );
 }
 
 impl HostIdentity for program::MockHost {
-    fn identity(&self, roster: impl Into<Roster>) {
+    fn moderated_identity(
+        &self,
+        roster: impl Into<Roster>,
+        blocks: &[(AccountNumber, AccountNumber)],
+        operators: &[AccountNumber],
+    ) {
         let roster = roster.into();
-        let answer: program::Sibling = Box::new(move |_, request| identity_role(&roster, request));
+        let moderated = Moderated {
+            blocks: blocks.iter().copied().collect(),
+            operators: operators.iter().copied().collect(),
+        };
+        let answer: program::Sibling = Box::new(move |_, request| {
+            answer(&roster.book(), &roster.profiles, &moderated, None, request)
+        });
         self.borrow_mut()
             .siblings
             .insert(program::MockHost::role(abi::role::IDENTITY), answer);

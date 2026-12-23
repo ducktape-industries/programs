@@ -9,6 +9,12 @@ a refused write keeps the draft and shows the refusal beside it. Status reads
 follow selection and identity changes, not a timer or per-roster-item queries.
 Custom status is a declaration, not online/offline or observed work activity.
 
+A profile reports the account to whoever runs the network, blocks or unblocks
+it, and lets whoever runs the network suspend or resume it, through
+`trust-view`'s dialogs. Report shows while conversations runs, Suspend only to an
+operator (identity's `Operates`); a blocked account offers no Open DM. The
+reader's own profile and a program's offer none of them.
+
 Each profile lists the policies its account owns, and Members opens two pages of
 the ownership program: a group's (its manager, its members and its policies) and
 a policy's (`policy-view`'s page), at `duck://<chain>/identity/group/<id>` and

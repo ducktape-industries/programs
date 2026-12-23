@@ -235,6 +235,42 @@ pub(crate) fn hears() -> Query {
     }
 }
 
+pub(crate) fn block() -> Op {
+    Op::Block {
+        account: 40,
+        blocked: true,
+    }
+}
+
+pub(crate) fn blocks() -> Query {
+    Query::Blocks {
+        pairs: vec![(21, 40), (40, 21)],
+    }
+}
+
+pub(crate) fn blocked() -> Query {
+    Query::Blocked {
+        by: 21,
+        page: PageRequest::first(20),
+    }
+}
+
+pub(crate) fn operates() -> Query {
+    Query::Operates { account: 21 }
+}
+
+pub(crate) fn operators() -> Query {
+    Query::Operators {
+        page: PageRequest::first(20),
+    }
+}
+
+pub(crate) fn standings() -> Query {
+    Query::Standings {
+        accounts: vec![21, 40],
+    }
+}
+
 pub(crate) fn narrowed() -> Query {
     Query::Narrowed {
         page: PageRequest {

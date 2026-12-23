@@ -4,6 +4,7 @@
 //! their own ops.
 use ::program::live::Grant;
 use ::program::{Cause, Env, Error, MockHost, Program, QueryCtx, code};
+use identity_contract::mock::{HostIdentity as _, Roster};
 use std::cell::RefCell;
 
 use crate::{
@@ -26,13 +27,24 @@ const RING_SECS: u64 = crate::RING_MS / 1000;
 const KNOCK_SECS: u64 = crate::KNOCK_MS / 1000;
 const LET_IN_SECS: u64 = crate::LET_IN_MS / 1000;
 
-#[derive(Default)]
 struct Line {
     store: MockHost,
     /// The chain's time, in seconds.
     now: u64,
     /// Each booked run and the moment, in milliseconds, it is due.
     booked: RefCell<Vec<(u64, Vec<u8>)>>,
+}
+
+impl Default for Line {
+    fn default() -> Line {
+        let store = MockHost::default();
+        store.identity(Roster::default());
+        Line {
+            store,
+            now: 0,
+            booked: RefCell::default(),
+        }
+    }
 }
 
 impl Line {
@@ -229,6 +241,26 @@ impl Line {
         self.run_due();
         self.store.borrow().state.clone()
     }
+}
+
+#[test]
+fn a_call_leaves_out_whoever_blocks_the_one_that_asks_them() {
+    let mut line = Line::default();
+    let blocks = [(BO, ADA)];
+    line.store
+        .moderated_identity(Roster::default(), &blocks, &[]);
+    line.start(ADA, &[BO, CY]);
+    let invite = |account| Op::Invite {
+        call: CALL.into(),
+        accounts: vec![account],
+    };
+    line.ok(ADA, invite(BO));
+    assert_eq!(line.ringing(BO), Vec::<String>::new());
+    assert_eq!(line.row(CALL, Some(BO)), None);
+    assert_eq!(line.ringing(CY), [CALL]);
+    line.ok(CY, Op::Join { call: CALL.into() });
+    line.ok(CY, invite(BO));
+    assert_eq!(line.ringing(BO), [CALL]);
 }
 
 #[test]

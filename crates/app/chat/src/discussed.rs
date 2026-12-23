@@ -8,6 +8,7 @@ use borsh::BorshSerialize;
 use conversations_contract::{
     Access, Event, Hand, Held, Hooks, Posting, Readers, Tags, Told, Writing, Written,
 };
+use identity_contract::Moderation as _;
 
 use crate::state::{CHANNELS, MEMBERS};
 use identity_contract as role;
@@ -309,8 +310,16 @@ pub(crate) fn may_post(
         return Ok(false);
     }
     let room = crate::state::channel(ctx, id)?;
-    let seated = MEMBERS.has(ctx, &(room.id.clone(), sender.clone()));
-    Ok(room.admits(sender, seated))
+    let holds_a_seat = MEMBERS.has(ctx, &(room.id.clone(), sender.clone()));
+    let admitted = room.admits(sender, holds_a_seat);
+    let writes_to_a_peer = admitted && is_direct(&room.id);
+    let Some(author) = sender.account().filter(|_| writes_to_a_peer) else {
+        return Ok(admitted);
+    };
+    let peers = seated(ctx, &room)?
+        .into_iter()
+        .filter(|peer| *peer != author);
+    Ok(ctx.those_who_block(author, peers)?.is_empty())
 }
 
 pub(crate) fn link(tail: &[String]) -> Option<conversations_contract::Linked> {

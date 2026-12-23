@@ -2809,6 +2809,16 @@
               59,
               "CarryOn",
               "Op__CarryOn"
+            ],
+            [
+              60,
+              "Report",
+              "Op__Report"
+            ],
+            [
+              61,
+              "SettleReport",
+              "Op__SettleReport"
             ]
           ]
         }
@@ -3675,6 +3685,29 @@
       }
     ],
     [
+      "Op__Report",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "resource",
+                "Resource"
+              ],
+              [
+                "seq",
+                "Option<u64>"
+              ],
+              [
+                "note",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__RestartGroup",
       {
         "struct": {
@@ -3797,6 +3830,21 @@
               [
                 "notices",
                 "Option<Notices>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__SettleReport",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "number",
+                "u64"
               ]
             ]
           }
@@ -4518,6 +4566,26 @@
       }
     ],
     [
+      "Option<Settled>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Settled"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<String>",
       {
         "enum": {
@@ -4935,6 +5003,29 @@
               [
                 "items",
                 "Vec<PartHead>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<ReportRow>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<ReportRow>"
               ],
               [
                 "next",
@@ -5753,6 +5844,16 @@
               93,
               "Drawn",
               "Query__Drawn"
+            ],
+            [
+              94,
+              "Reports",
+              "Query__Reports"
+            ],
+            [
+              95,
+              "NewReports",
+              "Query__NewReports"
             ]
           ]
         }
@@ -6701,6 +6802,14 @@
       }
     ],
     [
+      "Query__NewReports",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "Query__Newest",
       {
         "struct": {
@@ -6975,6 +7084,21 @@
               [
                 "roots",
                 "Vec<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Reports",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "PageRequest"
               ]
             ]
           }
@@ -7912,6 +8036,16 @@
               80,
               "Drawn",
               "Reply__Drawn"
+            ],
+            [
+              81,
+              "Reports",
+              "Reply__Reports"
+            ],
+            [
+              82,
+              "NewReports",
+              "Reply__NewReports"
             ]
           ]
         }
@@ -8393,6 +8527,18 @@
       }
     ],
     [
+      "Reply__NewReports",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "u64"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__Newest",
       {
         "struct": {
@@ -8550,6 +8696,18 @@
           "fields": {
             "unnamed_fields": [
               "Vec<(u64, Vec<MsgRow>)>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Reports",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<ReportRow>"
             ]
           }
         }
@@ -8799,6 +8957,53 @@
           "fields": {
             "unnamed_fields": [
               "Vec<WrapRow>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "ReportRow",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "number",
+                "u64"
+              ],
+              [
+                "resource",
+                "Resource"
+              ],
+              [
+                "seq",
+                "Option<u64>"
+              ],
+              [
+                "author",
+                "Option<Principal>"
+              ],
+              [
+                "text",
+                "Option<String>"
+              ],
+              [
+                "note",
+                "Option<String>"
+              ],
+              [
+                "by",
+                "u64"
+              ],
+              [
+                "time",
+                "u64"
+              ],
+              [
+                "settled",
+                "Option<Settled>"
+              ]
             ]
           }
         }
@@ -9183,6 +9388,25 @@
       }
     ],
     [
+      "Settled",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "by",
+                "u64"
+              ],
+              [
+                "time",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Span",
       {
         "struct": {
@@ -9560,6 +9784,14 @@
                 "()"
               ],
               [
+                "spoken/",
+                "u64"
+              ],
+              [
+                "spoken-tip/",
+                "()"
+              ],
+              [
                 "notices/",
                 "Notices"
               ],
@@ -9722,6 +9954,14 @@
               [
                 "saved/",
                 "()"
+              ],
+              [
+                "report/",
+                "ReportRow"
+              ],
+              [
+                "new-reports",
+                "u64"
               ],
               [
                 "mls-group/",
@@ -10294,6 +10534,19 @@
       {
         "sequence": {
           "elements": "Refused",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<ReportRow>",
+      {
+        "sequence": {
+          "elements": "ReportRow",
           "length_range": {
             "end": 4294967295,
             "start": 0

@@ -713,6 +713,36 @@ fn at(id: &str, kind: Kind, strength: Strength) -> (String, Kind, Strength) {
 }
 
 #[test]
+fn an_account_that_blocks_the_actor_keeps_its_relation_and_is_told_nothing_of_it() {
+    let chain = scripted_chain();
+    let actor = 9;
+    chain.block(USER, actor);
+    chain.block(SCRIPTED, actor);
+    let alerted = |recipient| noted(recipient, Some(Strength::Alert));
+    let relations = vec![alerted(USER), alerted(SCRIPTED), alerted(UNREGISTERED)];
+    tell(&chain, telling("t", 1, Actor::Account(actor), relations));
+    assert_eq!(relations_held(&chain, "t"), [USER, SCRIPTED, UNREGISTERED]);
+    assert!(notices(&chain, USER).is_empty());
+    assert!(notices(&chain, SCRIPTED).is_empty());
+    assert_eq!(told(&chain, LISTENER), []);
+    assert_eq!(
+        notices(&chain, UNREGISTERED),
+        [at("t", Kind::Added, Strength::Alert)]
+    );
+    let by_another = vec![alerted(USER)];
+    tell(&chain, telling("u", 1, Actor::Account(8), by_another));
+    assert_eq!(
+        notices(&chain, USER),
+        [at("u", Kind::Added, Strength::Alert)]
+    );
+}
+
+fn relations_held(chain: &MockChain, id: &str) -> Vec<AccountNumber> {
+    let held = relations(chain, source(id)).unwrap();
+    held.relations.iter().map(|held| held.recipient).collect()
+}
+
+#[test]
 fn a_report_tells_each_account_at_the_strength_it_names_and_no_one_of_a_relation_with_none() {
     let chain = chain();
     let relations = vec![noted(1, Some(Strength::Alert)), noted(2, None)];

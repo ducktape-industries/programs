@@ -6,13 +6,14 @@ use std::cell::OnceCell;
 use ::program::{
     Error, Origin, Principal, ProgramId, QueryCtx, invalid, unauthorized, unexpected_reply,
 };
-use identity_contract::ReadingAccount as _;
+use identity_contract::{Moderation as _, ReadingAccount as _};
 
-use crate::{Access, Readers};
+use crate::{Access, AccountNumber, Readers};
 
 pub(crate) struct Reader {
     asking: Asking,
     account: OnceCell<Option<Principal>>,
+    blocking: OnceCell<Option<AccountNumber>>,
 }
 
 enum Asking {
@@ -33,6 +34,7 @@ impl Reader {
         Reader {
             asking,
             account: OnceCell::new(),
+            blocking: OnceCell::new(),
         }
     }
 
@@ -52,6 +54,7 @@ impl Reader {
         Ok(Reader {
             asking,
             account: OnceCell::new(),
+            blocking: OnceCell::new(),
         })
     }
 
@@ -81,6 +84,16 @@ impl Reader {
         self.admits(ctx, access)
     }
 
+    pub(crate) fn operates(&self, ctx: &QueryCtx) -> Result<bool, Error> {
+        if matches!(self.asking, Asking::Kernel) {
+            return Ok(true);
+        }
+        match self.account(ctx)?.and_then(|me| me.account()) {
+            Some(me) => ctx.operates_the_network(me),
+            None => Ok(false),
+        }
+    }
+
     fn admits(&self, ctx: &QueryCtx, access: Option<Access>) -> Result<bool, Error> {
         let Some(access) = access else {
             return Ok(true);
@@ -95,6 +108,24 @@ impl Reader {
             Some(Principal::Account(number)) => Ok(access.readers.admit(number)),
             Some(Principal::Root) | None => Ok(false),
         }
+    }
+
+    /// The reader's account, where it blocks someone.
+    pub(crate) fn blocking(&self, ctx: &QueryCtx) -> Result<Option<AccountNumber>, Error> {
+        if let Some(blocking) = self.blocking.get() {
+            return Ok(*blocking);
+        }
+        let me = match self.asking {
+            Asking::Kernel => None,
+            Asking::Reader | Asking::Proxied { .. } => {
+                self.account(ctx)?.and_then(|me| me.account())
+            }
+        };
+        let blocking = match me {
+            Some(me) if ctx.blocks_anyone(me)? => Some(me),
+            _ => None,
+        };
+        Ok(*self.blocking.get_or_init(|| blocking))
     }
 
     pub(crate) fn account(&self, ctx: &QueryCtx) -> Result<Option<Principal>, Error> {

@@ -11,10 +11,12 @@
 //! `RenameProgram` reach `Program::kernel`. Who may do what, op by op:
 //! `docs/roles.md` at the repository root.
 mod asking;
+mod blocks;
 mod devices;
 mod groups;
 mod invites;
 mod kept;
+mod operators;
 mod program;
 mod recovery;
 mod rules;
@@ -366,6 +368,16 @@ pub fn describe(op: &Op) -> describe::Description {
                 field("generation", Value::Text(generation.to_string())),
                 field("epoch", Value::Text(epoch.to_string())),
             ],
+        ),
+        Op::Block {
+            account: number,
+            blocked,
+        } => (
+            match blocked {
+                true => "Block".into(),
+                false => "Unblock".into(),
+            },
+            vec![account(number)],
         ),
         Op::NodeAccount { key, active } => (
             "Node account".into(),

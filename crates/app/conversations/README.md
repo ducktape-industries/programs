@@ -26,7 +26,8 @@ which `Query::Label { resource }` brokers for readers such as harness.
 For this program's own `message` kind (the object attribution's changes name, by message id) it
 answers the title of the message's conversation and `link::path` of its place and seq; `hand` names the query
 and op a program hands its old messages over through (below). A resource whose program
-registered nothing takes no post. `Delete` is its author's, or the resource's program's, which
+registered nothing takes no post. `Delete` is its author's, whoever operates the network's (identity's
+`Operates`) for any message, or the resource's program's, which
 carries its moderators' deletes (chat's `DeleteMessage`).
 
 A program may also name what the parts of its resources are called with
@@ -329,6 +330,34 @@ attribution move with it), and walks on by itself a run a block until the last. 
 linked room's reactions as they are, since its peer keeps them in its own form.
 A view draws the picture where a name has one, so a removed emoji reads as `:name:` again, and a
 linked channel's peer on another network sees the text.
+
+## Blocked authors and reports
+
+Who blocks whom is identity's (`Block`), and conversations keeps no copy. A row by an author its
+reader blocks is left out of every answer that carries rows (`Roots`, `RootsBetween`, `Thread`, `Reread`, `MessagesAround`,
+`MessagesAroundAt`, `MessageById`, `Repliers`, `Quotes`, `Saved`, `TextSearch`, `TagSearch`, link
+previews) and lights no `Unread`, whether it came before the block or after (`src/blocked.rs`). It
+stays for every other reader, and the kernel reads it. A page answers what it read: it may hold
+fewer rows than its limit, or none, with a `next` to read on from. A thread's root says the newest
+reply its reader is shown as `last_reply_seq`, null where they are shown none; its `reply_count`
+counts every reply.
+
+What is newest for a reader who blocks someone is found past one row for each author they block,
+never by reading that author's posts: each author's newest message in a timeline and in a thread is
+one row (`src/spoken.rs`, `SPOKEN`), written as it is posted. Messages kept before that table have
+no row; until someone the reader does not block posts there again, a place whose newest message is
+by someone they block lights nothing for them.
+
+`Report { resource, seq, note }`, any account's, reports a message its reporter can read, or with no
+`seq` the resource itself (an account as `identity`, `account`, its number), to whoever operates the
+network. Each operator is told through the notifications role for the reason `Report`, about the
+object of kind `report` and its number, which `Label` names and links and `Words` tells by who
+reported it. The report keeps the message's
+text as it stood, through a later edit or delete, so an operator reads what was said in a direct room
+when one of its two reports it; of a sealed conversation it keeps only the note. `Reports { page }`
+answers operators alone, newest first, and `SettleReport { number }`, an operator's, marks one dealt
+with and withdraws its notice (`src/reports.rs`). As with every read gate here, that is no secrecy: a
+report's words are public on chain.
 
 ## Deleted threads
 

@@ -7,6 +7,7 @@ use view::{Anchor, AnchoredPositionMode, Edges, Point};
 const ROW: f32 = design::height::CONTROL as f32;
 const ROW_GAP: f32 = design::spacing::HAIR as f32;
 const MENU_INSET: f32 = design::spacing::XS as f32;
+const RULE: f32 = 1.;
 const ICON_W: f32 = 20.;
 const STRIP_CLEAR: f32 = 26. + design::spacing::XS as f32;
 type Press = Box<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>;
@@ -38,7 +39,7 @@ pub fn floating(
     ladder: &Ladder,
 ) -> Option<AnyElement> {
     let menu = chat.menu.as_ref()?;
-    let (at, size) = popup_geometry(menu, more_items(chat, menu).len())?;
+    let (at, size) = popup_geometry(menu, &more_items(chat, menu))?;
     let id = match menu.mode {
         Mode::Reactions => format!("{}reaction-frame", prefix(menu.pane)),
         Mode::Delete => format!("{}delete-frame", prefix(menu.pane)),
@@ -109,7 +110,7 @@ pub fn floating(
 
 type Pair = (f32, f32);
 
-fn popup_geometry(menu: &Menu, items: usize) -> Option<(Pair, Option<Pair>)> {
+fn popup_geometry(menu: &Menu, items: &[Action]) -> Option<(Pair, Option<Pair>)> {
     let size = match menu.mode {
         Mode::More => Some(menu_size(items)),
         Mode::Reactions => Some(picker_size()),
@@ -174,6 +175,15 @@ enum Action {
     WhoCanEdit,
     Edit,
     Delete,
+    Report,
+    Block,
+}
+
+impl Action {
+    // what is done about someone else, under a rule of its own
+    fn is_about_someone(self) -> bool {
+        matches!(self, Action::Report | Action::Block)
+    }
 }
 
 fn more_items(chat: &Conversation, menu: &Menu) -> Vec<Action> {
@@ -192,6 +202,8 @@ fn more_items(chat: &Conversation, menu: &Menu) -> Vec<Action> {
         (Action::WhoCanEdit, chat.message_item(pane, seq).is_some()),
         (Action::Edit, offers.edit),
         (Action::Delete, offers.delete),
+        (Action::Report, chat.reported(pane, seq).is_some()),
+        (Action::Block, chat.blockable(pane, seq).is_some()),
     ]
     .into_iter()
     .filter_map(|(action, offered)| offered.then_some(action))
@@ -204,16 +216,24 @@ fn actions(
     made: Option<&design::Items>,
     theme: &Theme,
 ) -> AnyElement {
-    let items: Vec<Item> = more_items(chat, menu)
-        .into_iter()
-        .enumerate()
-        .map(|(index, action)| Item {
+    let offered = more_items(chat, menu);
+    let ruled = rule_at(&offered);
+    let items = offered.into_iter().enumerate().flat_map(|(index, action)| {
+        let item = Item {
             role: Role::MenuItem,
             active: index == chat.menu_cursor,
             made_by: made.map(|made| (made.clone(), index)),
             ..action_item(action, chat, menu, theme)
-        })
-        .collect();
+        };
+        let rule = (ruled == Some(index)).then(|| {
+            div()
+                .h(px(RULE))
+                .bg(theme.border)
+                .flex_none()
+                .into_any_element()
+        });
+        rule.into_iter().chain([item.into_any_element()])
+    });
     div()
         .id("chat-menu-actions")
         .flex()
@@ -222,6 +242,10 @@ fn actions(
         .p(px(MENU_INSET))
         .children(items)
         .into_any_element()
+}
+
+fn rule_at(items: &[Action]) -> Option<usize> {
+    (items.iter().position(|action| action.is_about_someone())).filter(|index| *index > 0)
 }
 
 fn action_item(action: Action, chat: &Conversation, menu: &Menu, theme: &Theme) -> Item {
@@ -313,6 +337,19 @@ fn action_item(action: Action, chat: &Conversation, menu: &Menu, theme: &Theme) 
             )
             .icon("trash")
         }
+        Action::Report => Item::new(
+            "chat-menu-report",
+            "flag",
+            trust_view::words::REPORT_MESSAGE,
+            press,
+            *theme,
+        ),
+        Action::Block => {
+            let who = chat.blockable(menu.pane, seq);
+            let name = who.map_or_else(String::new, |who| who.name);
+            let label = trust_view::words::block(&name);
+            Item::new("chat-menu-block", "ban", &label, press, *theme)
+        }
     }
 }
 
@@ -336,6 +373,8 @@ fn act(
         }
         Action::Edit => chat.open_menu(pane, seq, rev, Mode::Editing, from, window),
         Action::Delete => chat.open_menu(pane, seq, rev, Mode::Delete, from, window),
+        Action::Report => chat.report(pane, seq, window, cx),
+        Action::Block => chat.block(pane, seq, window, cx),
         Action::CopyText => {
             let text = text_of(chat, pane, seq);
             chat.close_menu();
@@ -415,9 +454,11 @@ fn delete(_chat: &Conversation, cx: &mut Context<Conversation>, theme: &Theme) -
         .into_any_element()
 }
 
-fn menu_size(items: usize) -> (f32, f32) {
-    let n = items as f32;
-    (220., MENU_INSET * 2. + n * ROW + (n - 1.).max(0.) * ROW_GAP)
+fn menu_size(items: &[Action]) -> (f32, f32) {
+    let n = items.len() as f32;
+    let rule = rule_at(items).map_or(0., |_| RULE + ROW_GAP);
+    let rows = n * ROW + (n - 1.).max(0.) * ROW_GAP;
+    (220., MENU_INSET * 2. + rows + rule)
 }
 #[derive(IntoElement)]
 struct Item {
@@ -546,18 +587,22 @@ mod tests {
             at: (617., 449.),
             keyed: false,
         };
-        let sized = |mode, items| {
+        let sized = |mode, items: &[Action]| {
             let (spot, size) = popup_geometry(&at(mode), items).expect("a popup");
             assert_eq!(spot, (617., 449.));
             size
         };
-        let (two, three) = (sized(Mode::More, 2).unwrap(), sized(Mode::More, 3).unwrap());
-        assert_eq!(two.0, three.0, "one width");
-        assert!(three.1 > two.1, "a row more is taller");
-        assert_eq!(sized(Mode::Reactions, 0), Some(picker_size()));
-        assert_eq!(sized(Mode::Delete, 0), None);
+        let three = [Action::Reply, Action::Edit, Action::Delete];
+        let ruled = [Action::Reply, Action::Edit, Action::Report];
+        let of = |items| sized(Mode::More, items).unwrap();
+        assert_eq!(of(&three).0, of(&three[..2]).0, "one width");
+        assert!(of(&three).1 > of(&three[..2]).1, "a row more is taller");
+        assert!(of(&ruled).1 > of(&three).1, "a rule takes its own height");
+        assert_eq!(of(&ruled[2..]), of(&three[2..]), "no rule over the first");
+        assert_eq!(sized(Mode::Reactions, &[]), Some(picker_size()));
+        assert_eq!(sized(Mode::Delete, &[]), None);
         for mode in [Mode::Toolbar, Mode::Editing] {
-            assert_eq!(popup_geometry(&at(mode), 0), None);
+            assert_eq!(popup_geometry(&at(mode), &[]), None);
         }
     }
 }

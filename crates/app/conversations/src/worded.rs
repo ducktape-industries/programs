@@ -1,13 +1,14 @@
 //! A message's notice, as the notifications role hands it to the one it concerns: in words (its
 //! conversation's name, who said it and its first line, else the reason it was told for), and what it
 //! is made of (whose face, the text alone, its first picture and what a typed answer is posted as).
+//! A report's notice is in words alone: its number and who made it.
 use ::program::{Error, QueryCtx, unexpected_reply};
 use abi::open::Open;
 use identity_contract as role;
 use notifications_contract::{Change, Drawn, Filed, Picture, Reason, Said, Words, for_the_seat};
 
 use crate::address::{MESSAGE as MESSAGE_PART, Part};
-use crate::attributed::{CHANNEL, DIRECT, HERE, MESSAGE, THREAD, WATCH};
+use crate::attributed::{CHANNEL, DIRECT, HERE, MESSAGE, REPORT, THREAD, WATCH};
 use crate::state::MESSAGE_IDS;
 use crate::{Address, Block, MsgRow, Op, Principal};
 
@@ -31,8 +32,10 @@ pub(crate) fn drawn(ctx: &QueryCtx, change: &Change) -> Result<Option<Open<Drawn
 fn made(ctx: &QueryCtx, change: &Change) -> Result<Option<(Words, Option<Said>)>, Error> {
     for_the_seat(ctx)?;
     let object = &change.source.object;
-    if object.kind() != MESSAGE {
-        return Ok(None);
+    match object.kind() {
+        MESSAGE => {}
+        REPORT => return Ok(reported(ctx, object.id())?.map(|words| (words, None))),
+        _ => return Ok(None),
     }
     let Some(row) = crate::queries::by_id(ctx, &object.id().to_owned())? else {
         return Ok(None);
@@ -145,17 +148,54 @@ fn answer(
     Ok(Some(op))
 }
 
+fn reported(ctx: &QueryCtx, id: &str) -> Result<Option<Words>, Error> {
+    let Some(report) = crate::reports::numbered(ctx, id)? else {
+        return Ok(None);
+    };
+    let Some(label) = crate::reports::label(ctx, id)? else {
+        return Ok(None);
+    };
+    let by = named(ctx, report.by)?.map_or(format!("account {}", report.by), |by| by.name);
+    let resource = &report.resource;
+    let what = match (
+        report.seq,
+        resource.program == role::PROGRAM,
+        resource.kind.as_str(),
+    ) {
+        (Some(_), _, _) => "a message",
+        (None, true, "account") => "an account",
+        (None, _, _) => "something",
+    };
+    let link: Vec<&str> = label.path.iter().map(String::as_str).collect();
+    Ok(Some(Words {
+        title: label.title.clone(),
+        body: format!("{by} reported {what}"),
+        link: ducklink::path(&ctx.env().program, &link),
+        filed: Some(Filed {
+            conversation: None,
+            program: ctx.env().program.clone(),
+            item: label.path.join("/"),
+            title: label.title,
+        }),
+        leave: None,
+        waits: false,
+    }))
+}
+
+fn named(ctx: &QueryCtx, number: u64) -> Result<Option<role::Profile>, Error> {
+    let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
+    let asked = role::Query::Profile { number };
+    match ctx.query::<role::Query, role::Reply>(&identity, &asked)? {
+        role::Reply::Profile(profile) => Ok(profile),
+        other => Err(unexpected_reply(&identity, "Profile", &other)),
+    }
+}
+
 fn told(ctx: &QueryCtx, row: &MsgRow) -> Result<Option<Told>, Error> {
     let Some(number) = row.author.account() else {
         return Ok(None);
     };
-    let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
-    let asked = role::Query::Profile { number };
-    let profile = match ctx.query::<role::Query, role::Reply>(&identity, &asked)? {
-        role::Reply::Profile(profile) => profile,
-        other => return Err(unexpected_reply(&identity, "Profile", &other)),
-    };
-    let Some(profile) = profile else {
+    let Some(profile) = named(ctx, number)? else {
         return Ok(None);
     };
     let by = match profile.kind {

@@ -486,3 +486,41 @@ pub(crate) fn joined(by: Option<&str>) -> String {
         None => "joined the channel".to_owned(),
     }
 }
+
+pub(crate) const REPORTS: &str = "Reports";
+pub(crate) const READING_REPORTS: &str = "Reading the reports";
+pub(crate) const NO_REPORTS: &str = "No reports";
+pub(crate) const NEW: &str = "New";
+pub(crate) const SETTLED: &str = "Settled";
+pub(crate) const OPEN_MESSAGE: &str = "Open message";
+pub(crate) const DELETE_THIS_MESSAGE: &str = "Delete this message?";
+pub(crate) const REPORTED_DELETED: &str = "The message is deleted.";
+pub(crate) const MARK_SETTLED: &str = "Mark settled";
+pub(crate) const WHAT_SETTLING_DOES: &str = "Settling it clears the notice for everyone.";
+
+pub(crate) fn no_reports(network: &str) -> String {
+    format!("What people report on {network} shows here, and you are told when it does.")
+}
+
+pub(crate) fn as_reported(by: &str) -> String {
+    format!("As it stood when {by} reported it")
+}
+
+pub(crate) fn note_of(by: &str) -> String {
+    format!("{by}’s note")
+}
+
+pub(crate) fn reported(by: &str, ago: &str, place: Option<&str>) -> String {
+    let place = place.map_or_else(String::new, |place| format!(" · in {place}"));
+    format!("Reported by {by} · {ago}{place}")
+}
+
+pub(crate) fn settled(by: &str, ago: &str) -> String {
+    format!("Settled by {by} · {ago}")
+}
+
+pub(crate) fn what_the_delete_does(network: &str, name: &str) -> String {
+    format!(
+        "You run {network}, so this takes {name}’s message down for everyone. Its place in the room stays."
+    )
+}

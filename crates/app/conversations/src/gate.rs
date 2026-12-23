@@ -2,6 +2,7 @@
 //! (`<root key>/<seq>`) by its author, a user of another network too; only the author writes it
 //! unless the author lists others.
 use ::program::{Error, Need, Ownership, Party, Principal, QueryCtx, Resource};
+use identity_contract::Moderation as _;
 
 use crate::Op;
 use crate::state::stored;
@@ -10,8 +11,15 @@ pub fn message_key(root_key: &str, seq: u64) -> String {
     format!("{root_key}/{seq}")
 }
 
-fn from_its_program(ctx: &QueryCtx, resource: &crate::Resource) -> Result<bool, Error> {
-    ctx.sent_by_program(&resource.program)
+pub(crate) fn moderates(ctx: &QueryCtx, resource: &crate::Resource) -> Result<bool, Error> {
+    if ctx.sent_by_program(&resource.program)? {
+        return Ok(true);
+    }
+    let sender = ctx.env().sender.as_ref().and_then(|by| by.account());
+    match sender {
+        Some(sender) => ctx.operates_the_network(sender),
+        None => Ok(false),
+    }
 }
 
 pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
@@ -19,13 +27,15 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         Op::Edit { resource, seq, .. } => {
             vec![Need::write(message_key(&resource.key(), *seq))]
         }
-        Op::Delete { resource, seq } if !from_its_program(ctx, resource)? => {
+        Op::Delete { resource, seq } if !moderates(ctx, resource)? => {
             vec![Need::delete(message_key(&resource.key(), *seq))]
         }
         Op::Post { .. }
         | Op::PostText { .. }
         | Op::Notify { .. }
         | Op::Delete { .. }
+        | Op::Report { .. }
+        | Op::SettleReport { .. }
         | Op::React { .. }
         | Op::AddEmoji { .. }
         | Op::RemoveEmoji { .. }

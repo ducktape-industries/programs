@@ -14,6 +14,10 @@ view = { path = "../../sdk/view" }
 ownership-contract = { path = "../../system/ownership/contract" }
 policy-view = { path = "../../sdk/policy-view" }
 identity-contract = { path = "../../system/identity/contract" }
+# how many reports are new, to whoever runs the network
+conversations-contract = { path = "../conversations/contract" }
+# the dialogs, and unblocking someone
+trust-view = { path = "../../sdk/trust-view" }
 valset-contract = { path = "../../system/valset/contract" }
 # mints the `duck://<chain>/harness/...` links an agent's row opens
 ducklink = { workspace = true }

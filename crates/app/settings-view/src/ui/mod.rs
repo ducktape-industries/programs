@@ -16,8 +16,9 @@ pub(crate) mod phone;
 pub(crate) mod photo;
 mod policies;
 mod shared;
+pub(crate) mod trust;
 
-pub(crate) fn render(view: &Settings, cx: &mut Context<Settings>) -> impl IntoElement {
+pub(crate) fn render(view: &Settings, cx: &mut Context<Settings>) -> AnyElement {
     let theme = *cx.global::<Theme>();
     let ladder = &design::POINTER;
     let section = view.shown();
@@ -30,7 +31,7 @@ pub(crate) fn render(view: &Settings, cx: &mut Context<Settings>) -> impl IntoEl
     let sheet = photo::sheet(view, cx, ladder, &theme)
         .or_else(|| keys::sheet(view, cx, ladder, &theme))
         .or_else(|| policies::sheet(view, cx, ladder, &theme));
-    div()
+    let screen = div()
         .id("settings")
         .flex()
         .size_full()
@@ -56,7 +57,8 @@ pub(crate) fn render(view: &Settings, cx: &mut Context<Settings>) -> impl IntoEl
                         .child(body),
                 ),
         )
-        .children(sheet)
+        .children(sheet);
+    trust::over(view, screen, cx, ladder, &theme)
 }
 
 fn nav(

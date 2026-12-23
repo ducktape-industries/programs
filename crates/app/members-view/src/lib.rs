@@ -15,11 +15,12 @@
 //! stack, the links and the badges), and `words` every
 //! sentence they show; neither tree imports from the other.
 //!
-//! The screen is read-only: suspending, revoking, renaming and keys live in
-//! Settings. Nothing here asks a program anything the list does not: one
-//! `identity` list gives every account whole, `valset` the seats of the
-//! keys, and the recent activity is the `activity` program's index of
-//! what the account did (`activity`).
+//! An account's own things are changed in Settings. What the reader does here
+//! is about someone else: report the account, block it and, for whoever runs
+//! the network, suspend it (`trust`, over `trust_view`'s dialogs); and set a
+//! status (`status`). One `identity` list gives every account whole, `valset`
+//! the seats of the keys, and the recent activity is the `activity` program's
+//! index of what the account did (`activity`).
 //!
 //! The contracts are borsh and this view's state is a serde snapshot, so a
 //! reply is folded to `Row`s as it lands: only what the screen shows is
@@ -28,6 +29,7 @@
 mod activity;
 mod owned;
 mod status;
+mod trust;
 mod ui;
 mod words;
 
@@ -101,6 +103,8 @@ pub struct Members {
     portraits: Option<Entity<view::faces::Portraits>>,
     #[serde(skip)]
     owned: owned::Owned,
+    #[serde(skip)]
+    moderation: trust::Moderation,
 }
 
 impl Default for Members {
@@ -126,6 +130,7 @@ impl Default for Members {
             list: None,
             portraits: None,
             owned: owned::Owned::default(),
+            moderation: trust::Moderation::default(),
         }
     }
 }
@@ -421,6 +426,7 @@ impl View for Members {
                     view.me = session.account;
                     view.chain = session.chain_id;
                     view.signer = session.signer;
+                    view.read_moderation(cx);
                     cx.notify();
                 }
             }
@@ -447,6 +453,12 @@ impl View for Members {
             self,
             chat_contract::PROGRAM,
             |view| &mut view.chat,
+            |_, _| {},
+        );
+        cx.follow_running(
+            self,
+            conversations_contract::PROGRAM,
+            |view| &mut view.moderation.conversations,
             |_, _| {},
         );
         self.read(cx);
@@ -577,6 +589,7 @@ impl Members {
     fn moved(&mut self, cx: &mut Context<Self>) {
         self.show_owned(cx);
         self.read_status(cx);
+        self.read_moderation(cx);
         self.activity = Loadable::Idle;
         self.read_activity(cx);
         self.name_place(cx);
@@ -722,9 +735,13 @@ impl Members {
             .map_or(self.chain.as_str(), |(label, _)| label)
     }
 
-    /// Open DM's link to `row`: any account but the reader, while chat runs.
+    /// Open DM's link to `row`: any account but the reader and one they block,
+    /// while chat runs.
     fn dm_link(&self, row: &Row) -> Option<String> {
         if !self.chat.runs() {
+            return None;
+        }
+        if self.blocks(row) {
             return None;
         }
         let me = self.me.filter(|me| *me != row.number)?;

@@ -1475,9 +1475,12 @@ impl Conversation {
     /// for a channel, the peer for a direct room; empty while the name is
     /// still out, never the room's id. Sent when it changes.
     pub(crate) fn settle_title(&mut self, cx: &mut Context<Self>) {
-        let title = (self.room.as_ref())
-            .and_then(|room| self.named(&room.id).map(str::to_owned))
-            .unwrap_or_default();
+        let title = match self.reports.opened {
+            true => crate::words::REPORTS.to_owned(),
+            false => (self.room.as_ref())
+                .and_then(|room| self.named(&room.id).map(str::to_owned))
+                .unwrap_or_default(),
+        };
         if self.title.as_deref() != Some(title.as_str()) {
             cx.host().notify::<HostTitle>(title.clone());
             self.title = Some(title);

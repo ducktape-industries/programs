@@ -39,6 +39,7 @@ than writing it twice.
   names what runs with `cx.host().runs(&[…])`.
 - `view-wire`: every method a view may ask of the host (`view_wire::methods`).
 - `policy-view`: "Who can edit" on an item, one policy's page, and a policy, a party and a scope in words.
+- `trust-view`: reporting a message or an account, blocking and suspending someone: the dialogs, their words and their ops.
 - `ducklink`: the `duck://` link's one grammar (`duck://<chain>/<id>/<tail>`, an `owner/name` id
   written `@<owner>/<name>`), and a path on the reader's own chain (`path`, `on_chain`) for a
   program, which can't name its chain. It is core's crate (`crates/ducklink`),

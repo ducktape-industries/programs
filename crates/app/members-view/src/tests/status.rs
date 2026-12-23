@@ -23,7 +23,7 @@ fn custom_status_sets_clears_and_names_the_setter_in_both_profile_trees() {
                     Ok(identity::Reply::Status(read.borrow().clone()))
                 }
                 identity::Query::List { .. } => Ok(listed()),
-                other => panic!("unexpected query {other:?}"),
+                other => Ok(unmoderated(&other).expect("a query of the profile's")),
             });
         let write = shown.clone();
         cx.host().handle::<Submit<Identity>>(move |op| {
@@ -88,7 +88,7 @@ fn a_status_read_from_an_old_selection_cannot_replace_the_new_profiles_status() 
     cx.run_until_parked();
     cx.host().handle::<Query<Identity>>(|query| {
         let identity::Query::Status { account } = query else {
-            panic!("status query")
+            return Ok(unmoderated(&query).expect("a query of the profile's"));
         };
         Ok(identity::Reply::Status(Some(identity::Status {
             text: format!("Account {account}'s status"),
