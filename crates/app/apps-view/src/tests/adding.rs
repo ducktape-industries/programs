@@ -131,6 +131,7 @@ fn programs_answer(cx: &TestAppContext, namespace: Option<Holder>, waiting: Wait
                 let filled = [("identity", "identity")];
                 programs::Reply::Roles(filled.into_iter().collect())
             }
+            programs::Query::Renames(_) => programs::Reply::Renames(Vec::new()),
             programs::Query::Scheduled { .. } => {
                 programs::Reply::Scheduled(programs::PageResponse {
                     height: HEIGHT,
@@ -706,6 +707,29 @@ fn a_reader_who_holds_neither_name_nor_vote_reads_whose_it_is_to_add() {
     cx.simulate_click("app-ducktape-industries/wake");
     cx.run_until_parked();
     assert!(cx.has_text("Not you"), "{:?}", cx.texts());
+    assert!(cx.find("apps-add").is_none(), "{:?}", cx.texts());
+}
+
+#[test]
+fn an_app_whose_need_runs_by_another_name_waits_until_both_names_are_the_same() {
+    let chat = "ducktape-industries/chat";
+    let mut cx = opened_where(true, Some(Holder::Account(21)), false, |cx| {
+        cx.host().handle::<ChainCatalog>(move |_| {
+            Ok(CatalogPage {
+                offered: vec![
+                    offered(chat, &[], &["chat"], false),
+                    offered("ducktape-industries/town", &[chat], &[], false),
+                ],
+                next: None,
+            })
+        });
+    });
+    cx.simulate_click("app-ducktape-industries/town");
+    cx.run_until_parked();
+    let why = "It needs chat as ducktape-industries/chat, and this network runs that as chat. It can be added once both names are the same.";
+    for line in [why, "not by the name it asks for"] {
+        assert!(cx.has_text(line), "{line}: {:?}", cx.texts());
+    }
     assert!(cx.find("apps-add").is_none(), "{:?}", cx.texts());
 }
 

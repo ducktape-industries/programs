@@ -10,6 +10,7 @@ use view::prelude::*;
 pub mod adding;
 pub mod channel;
 pub mod clock;
+mod names;
 pub mod nodes;
 mod old_page;
 pub mod pack;
@@ -364,7 +365,7 @@ impl Apps {
         let (Some(pack), Some(checked)) = (self.pack(), self.checked.clone()) else {
             return;
         };
-        let offered = pack.offered.clone();
+        let offered = pack.as_the_node_offers();
         let (host, reader) = (cx.host(), self.reader.clone());
         let work = async move {
             let pack = read_pack(&host, &reader, offered).await?;
@@ -390,7 +391,7 @@ impl Apps {
         let Some((app, pack)) = self.app().zip(self.pack()) else {
             return;
         };
-        let offered = pack.offered.clone();
+        let offered = pack.as_the_node_offers();
         let (host, reader) = (cx.host(), self.reader.clone());
         let work = async move {
             let pack = read_pack(&host, &reader, offered).await?;

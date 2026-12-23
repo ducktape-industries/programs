@@ -34,6 +34,7 @@ const NEW_CROSSPOND: u8 = 12;
 const NEW_PROGRAMS: u8 = 13;
 const NEW_CHAT: u8 = 14;
 const NEEDS_RANK: u8 = 15;
+const CALLS_CHAT: u8 = 16;
 const RANK: &str = "ducktape-industries/rank";
 const CHAT: &str = "ducktape-industries/chat";
 const MESSAGING: &str = "crosspond/messaging";
@@ -119,6 +120,7 @@ fn section(code_asked: &str, name: &str, takes_connections: &[u8]) -> Vec<u8> {
         (IDENTITY, CROSSPOND),
         (IDENTITY, RANK),
         (NEEDS_RANK, RANK),
+        (CALLS_CHAT, CHAT),
         (NEW_PROGRAMS, "identity"),
     ];
     let calls: Calls = calls
@@ -181,6 +183,7 @@ struct Network {
     waiting: Vec<Pending>,
     programs_rule: Rule,
     runs: Vec<(&'static str, u8)>,
+    renames: Option<Vec<(&'static str, &'static str)>>,
     lists_the_old_page: bool,
     accounts_offered: u8,
     crosspond_offered: u8,
@@ -221,6 +224,7 @@ impl Default for Network {
             waiting: Vec::new(),
             programs_rule: |_, _| Ok(()),
             runs: vec![("identity", 5), (CROSSPOND, 6), ("files", 7)],
+            renames: Some(Vec::new()),
             lists_the_old_page: false,
             accounts_offered: IDENTITY,
             crosspond_offered: NEW_CROSSPOND,
@@ -237,6 +241,7 @@ impl Default for Network {
 #[derive(Default)]
 struct Chain {
     runs: Vec<programs::Entry>,
+    renames: Option<Vec<(&'static str, &'static str)>>,
     views: Vec<programs::View>,
     waiting: Vec<Pending>,
     before_the_frame: Vec<Pending>,
@@ -447,6 +452,12 @@ fn programs_answer(cx: &TestAppContext, height: Rc<Cell<u64>>, chain: Held) {
                 items: chain.borrow().waiting.clone(),
                 next: None,
             }),
+            programs::Query::Renames(_) => {
+                let too_old = Error::new(abi::reason::INVALID_INPUT, "the query does not decode");
+                let renames = chain.borrow().renames.clone().ok_or(too_old)?;
+                let held = |(from, to): (&str, &str)| (from.to_owned(), to.to_owned());
+                programs::Reply::Renames(renames.into_iter().map(held).collect())
+            }
             programs::Query::Roles => {
                 let filled = [("identity", "identity"), ("chat", CHAT)];
                 programs::Reply::Roles(filled.into_iter().collect())
@@ -597,6 +608,7 @@ fn on_chain(network: Network) -> (TestAppContext, Held) {
     let mut cx = TestAppContext::new();
     let chain = Chain::running(&network.runs, network.waiting);
     chain.borrow_mut().serves = network.serves;
+    chain.borrow_mut().renames = network.renames;
     if network.lists_the_old_page {
         chain.borrow_mut().views.push(the_old_page());
     }
@@ -1164,6 +1176,88 @@ fn new_code_that_needs_what_the_network_does_not_run_offers_no_update() {
 }
 
 #[test]
+fn an_app_that_runs_without_its_owner_in_its_name_is_not_offered_as_a_new_one() {
+    let mut cx = network(Network {
+        runs: vec![("identity", 5), (CROSSPOND, 6), ("chat", 8)],
+        ..Network::default()
+    });
+    assert!(
+        cx.find(&format!("app-{CHAT}")).is_none(),
+        "{:?}",
+        cx.texts()
+    );
+    reads(&cx, &["Update all · 2"]);
+    press(&mut cx, "app-chat");
+    reads(
+        &cx,
+        &[
+            "Chat",
+            "This network runs it as chat, and this node's pack names it ducktape-industries/chat. It cannot be updated here until both names are the same.",
+        ],
+    );
+    for verb in ["apps-add", "apps-update"] {
+        assert!(cx.find(verb).is_none(), "{verb}: {:?}", cx.texts());
+    }
+    press(&mut cx, "apps-update-all");
+    let sent = scheduled_by_vote(&cx);
+    let named: Vec<&str> = sent.iter().map(Change::program).collect();
+    assert_eq!(named, ["identity", CROSSPOND]);
+}
+
+#[test]
+fn a_programs_too_old_to_say_what_was_renamed_leaves_the_page_as_it_is() {
+    let cx = network(Network {
+        runs: vec![("identity", 5), (CROSSPOND, 6), ("chat", 8)],
+        renames: None,
+        ..Network::default()
+    });
+    reads(&cx, &["Update all · 2"]);
+    assert!(cx.find("app-chat").is_some(), "{:?}", cx.texts());
+    let as_a_new_one = cx.find(&format!("app-{CHAT}"));
+    assert!(as_a_new_one.is_none(), "{:?}", cx.texts());
+}
+
+#[test]
+fn an_app_the_network_renamed_is_that_app_and_new_code_that_calls_it_offers_no_update() {
+    const RENAMED: &str = "mallard/chat";
+    let mut cx = network(Network {
+        runs: vec![("identity", 5), (RENAMED, 8)],
+        renames: Some(vec![(CHAT, RENAMED)]),
+        accounts_offered: CALLS_CHAT,
+        ..Network::default()
+    });
+    let as_a_new_one = cx.find(&format!("app-{CHAT}"));
+    assert!(as_a_new_one.is_none(), "{:?}", cx.texts());
+    assert!(cx.find(&format!("app-{RENAMED}")).is_some());
+    press(&mut cx, "apps-update");
+    reads(
+        &cx,
+        &[
+            "Accounts: it calls ducktape-industries/chat, which this network runs as mallard/chat, so it waits until both names are the same",
+        ],
+    );
+    assert!(cx.find("apps-update-checked").is_none(), "{:?}", cx.texts());
+}
+
+#[test]
+fn new_code_that_calls_an_app_by_a_name_the_network_does_not_run_it_by_offers_no_update() {
+    let mut cx = network(Network {
+        runs: vec![("identity", 5), ("chat", 8)],
+        accounts_offered: CALLS_CHAT,
+        ..Network::default()
+    });
+    press(&mut cx, "apps-update");
+    reads(
+        &cx,
+        &[
+            "Accounts: it calls ducktape-industries/chat, which this network runs as chat, so it waits until both names are the same",
+        ],
+    );
+    assert!(cx.find("apps-update-checked").is_none(), "{:?}", cx.texts());
+    assert!(cx.host().requests::<Submit<Valset>>().is_empty());
+}
+
+#[test]
 fn a_reader_without_a_vote_reads_whose_the_update_is() {
     let mut cx = network(Network {
         voice: false,
@@ -1551,7 +1645,7 @@ fn arrivals() -> Vec<(release::Arrival, bool)> {
 }
 
 fn channels(ring: u64, follows: bool, touch: bool) -> TestAppContext {
-    channels_on(ring, follows, touch, false).0
+    channels_on(ring, follows, touch, false, Vec::new()).0
 }
 
 fn channels_on(
@@ -1559,15 +1653,21 @@ fn channels_on(
     follows: bool,
     touch: bool,
     lists_the_old_page: bool,
+    renames: Vec<(&'static str, &'static str)>,
 ) -> (TestAppContext, Held) {
     let mut cx = TestAppContext::new();
     catalog(&cx, IDENTITY, NEW_CROSSPOND);
+    let runs_as = |id: &'static str| {
+        let renamed = renames.iter().find(|(from, _)| *from == id);
+        renamed.map_or(id, |(_, to)| *to)
+    };
     let runs = [
         ("identity", 5),
         (CROSSPOND, 6),
         ("files", 7),
         (release::PROGRAM, 8),
-    ];
+    ]
+    .map(|(id, params)| (runs_as(id), params));
     let height = Rc::new(Cell::new(HEIGHT));
     let chain = Chain::running(&runs, Vec::new());
     if lists_the_old_page {
@@ -1586,7 +1686,8 @@ fn channels_on(
     cx.host().handle::<OpCatalogPut>(|_| Ok(()));
     takes_submits(&cx, &chain, |_, _| Ok(()), false);
     programs_answer(&cx, height, chain.clone());
-    let taken = ["identity", CROSSPOND, release::PROGRAM].map(|id| (id, row(AFTER)));
+    let taken = ["identity", CROSSPOND, release::PROGRAM].map(|id| (runs_as(id), row(AFTER)));
+    chain.borrow_mut().renames = Some(renames);
     chain.borrow_mut().rows = taken.into_iter().chain([("files", row(BEFORE))]).collect();
     halo_answers(&cx, chain.clone(), vec![LIVE]);
     valset_answers(
@@ -1694,6 +1795,16 @@ fn an_update_shows_its_release_its_code_and_where_it_stands() {
         ],
     );
     assert!(cx.find("apps-update").is_none(), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_release_that_names_an_app_as_it_was_before_its_rename_updates_the_app_that_runs() {
+    let runs_as = "mallard/crosspond";
+    let (mut cx, _) = channels_on(21, true, false, false, vec![(CROSSPOND, runs_as)]);
+    let as_released = cx.find(&format!("app-{CROSSPOND}"));
+    assert!(as_released.is_none(), "{:?}", cx.texts());
+    press(&mut cx, &format!("app-{runs_as}"));
+    reads(&cx, &["stable · release 42"]);
 }
 
 #[test]
@@ -1881,7 +1992,7 @@ fn the_old_page_does_not_wait_for_the_packs_programs() {
 
 #[test]
 fn update_all_where_release_runs_says_go_then_removes_the_old_page() {
-    let (mut cx, chain) = channels_on(21, true, false, true);
+    let (mut cx, chain) = channels_on(21, true, false, true, Vec::new());
     reads(&cx, &["Update all · 2"]);
     press(&mut cx, "apps-update-all");
     assert_eq!(cx.host().requests::<Submit<Release>>().len(), 2);

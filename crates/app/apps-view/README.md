@@ -49,6 +49,27 @@ each need that starts before it, and offers Take back until then.
 A holder read the node refuses (a programs without `Namespace`) shows in the app's pane, not over the
 shelf.
 
+## An app the network runs by another name
+
+A name the pack gives an app and the name the network runs it by can differ, and then they are one app
+all the same (`names.rs`). Two things make them differ. A network founded before a name had to say its
+owner runs `chat` where the pack says `ducktape-industries/chat`; nothing records that, so the page
+takes an app of that bare name for the pack's. And a network renames an app to a name of its choice,
+which programs records and answers (`Renames`, at the height the page reads): the page takes it from
+there and guesses at no name, and a programs too old to answer it renamed nothing. The page lists such
+an app by the network's name, as one that runs, and neither adds nor updates it from the pack: added by
+the pack's name it would be a second, empty one, published over the roles the first fills, and code
+built for one name does not run under the other. Where updates come from the pack, its pane says both
+names. Where the network runs release, a release that names the app as it was before its rename is that
+app's update, as release itself lands it.
+
+Code names the apps it calls. So new code that calls or needs an app the network runs by another name
+breaks the update, also where that code can run without it, since the network would lose what it has
+now; and an app that needs one is not added. Each says which app that is, by both its names, and waits
+until they are the same. A network that runs `chat` can rename it (programs' `Change::Rename`, which
+this page does not make). One that renamed the pack's own name away cannot take it back, since programs
+keeps a name that was renamed retired, so there the pack is what has to name the app as the network does.
+
 ## Where updates come from
 
 One of two owners says which updates wait:

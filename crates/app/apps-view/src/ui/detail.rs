@@ -89,12 +89,22 @@ fn settled(on: On, app: &str) -> Option<Div> {
     is_the_packs.then(|| design::quiet(UP_TO_DATE, on.theme))
 }
 
+fn otherwise_named(on: On, app: &str) -> Option<Div> {
+    let in_the_pack = on.shelf.pack.names_in_the_pack.get(app)?;
+    let is_the_packs = on.shelf.channels.is_none();
+    let words = format!(
+        "This network runs it as {app}, and this node's pack names it {in_the_pack}. It cannot be updated here until both names are the same."
+    );
+    is_the_packs.then(|| design::quiet(words, on.theme))
+}
+
 fn groups(on: On, app: &str, cx: &mut Context<Apps>) -> Vec<Div> {
     let update_asks = checked(on, app).and_then(|checked| on.shelf.pack.asks_with(checked));
     let is_asked_there = update_asks.is_some_and(|asks| asks.contains_key(app));
     let mut groups = released::groups(on, app, cx);
     groups.extend(update::groups(on, app, cx));
     groups.extend(adding::groups(on, app, cx));
+    groups.extend(otherwise_named(on, app));
     if !is_asked_there {
         groups.extend(waits(on, app, cx));
     }

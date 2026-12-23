@@ -1,5 +1,7 @@
 //! Adding an app with each need it names that neither runs nor is scheduled yet: their code put from
 //! the node's archive, what they do on a node voted, then each name scheduled (README).
+use std::collections::BTreeMap;
+
 use hosting_view::stopped;
 use programs_contract::{Change, NOTICE};
 use schedule_view::{VOTE_FLOOR, Way, Whose};
@@ -24,6 +26,12 @@ pub fn to_add<'a>(pack: &'a Pack, id: &str) -> Vec<&'a Offered> {
     let apps = with_needs(pack, id).into_iter();
     apps.filter(|each| each.id == id || pack.lands_at(&each.id).is_none())
         .collect()
+}
+
+pub fn needs_by_another_name<'a>(pack: &'a Pack, id: &str) -> BTreeMap<&'a str, &'a Offered> {
+    let needs = to_add(pack, id).into_iter().flat_map(|each| &each.needs);
+    let otherwise = |need: &'a String| Some((need.as_str(), pack.runs_otherwise_named(need)?));
+    needs.filter_map(otherwise).collect()
 }
 
 pub fn listed_with<'a>(pack: &'a Pack, id: &str) -> Vec<(&'a Offered, u64)> {

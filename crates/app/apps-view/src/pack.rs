@@ -16,7 +16,7 @@ use view::methods::{BlobSection, OpCatalogPut, SectionAsk};
 use view::prelude::*;
 
 use crate::clock::{self, Clock};
-use crate::{nodes, old_page, web_app};
+use crate::{names, nodes, old_page, web_app};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Runs {
@@ -53,6 +53,7 @@ pub struct Pack {
     pub height: u64,
     pub clock: Clock,
     pub offered: Vec<Offered>,
+    pub names_in_the_pack: BTreeMap<String, String>,
     pub runs: BTreeMap<String, Runs>,
     pub roles: Vec<(String, String)>,
     pub landing: Vec<Landing>,
@@ -67,6 +68,7 @@ pub struct Pack {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Stands {
     NotOffered,
+    OtherwiseNamed,
     Same,
     Differs,
     Gathering { votes: u64, needed: u64 },
@@ -163,6 +165,24 @@ impl Pack {
         self.offered.iter().find(|app| app.id == id)
     }
 
+    pub fn runs_otherwise_named(&self, id: &str) -> Option<&Offered> {
+        let mut names = self.names_in_the_pack.iter();
+        let (here, _) = names.find(|(_, in_the_pack)| *in_the_pack == id)?;
+        self.offer(here)
+    }
+
+    pub fn as_the_node_offers(&self) -> Vec<Offered> {
+        let offered = self.offered.iter().cloned();
+        let named_back = |app: Offered| match self.names_in_the_pack.get(&app.id) {
+            Some(in_the_pack) => Offered {
+                id: in_the_pack.clone(),
+                ..app
+            },
+            None => app,
+        };
+        offered.map(named_back).collect()
+    }
+
     fn title<'a>(&'a self, id: &'a str) -> &'a str {
         self.offer(id).map_or(id, |offer| offer.title.as_str())
     }
@@ -190,7 +210,8 @@ impl Pack {
     }
 
     pub fn differs(&self, app: &Offered) -> bool {
-        self.code(&app.id) != Some(app.code.as_str())
+        let is_the_packs_to_change = !self.names_in_the_pack.contains_key(&app.id);
+        is_the_packs_to_change && self.code(&app.id) != Some(app.code.as_str())
     }
 
     fn votes_for(&self, app: &Offered, at: u64) -> Option<&Gathering> {
@@ -229,6 +250,9 @@ impl Pack {
         let Some(app) = self.offer(id) else {
             return Stands::NotOffered;
         };
+        if self.names_in_the_pack.contains_key(id) {
+            return Stands::OtherwiseNamed;
+        }
         let lands = self
             .landing
             .iter()
@@ -940,6 +964,13 @@ impl Codes<'_> {
     }
 }
 
+fn is_named_otherwise(uses: &str, id: &str, runs: &Offered) -> String {
+    let here = &runs.id;
+    format!(
+        "it {uses} {id}, which this network runs as {here}, so it waits until both names are the same"
+    )
+}
+
 async fn judged(codes: &mut Codes<'_>, pack: &Pack, set: &BTreeMap<usize, Whose>) -> Vec<Found> {
     let mut found = Vec::new();
     let each = set.iter().map(|(at, whose)| (&pack.offered[*at], *whose));
@@ -955,6 +986,10 @@ async fn judged(codes: &mut Codes<'_>, pack: &Pack, set: &BTreeMap<usize, Whose>
             continue;
         }
         if app.view {
+            let otherwise = |need: &String| Some((need.clone(), pack.runs_otherwise_named(need)?));
+            for (need, runs) in app.needs.iter().filter_map(otherwise) {
+                says(None, is_named_otherwise("needs", &need, runs));
+            }
             continue;
         }
         if let Some(replaced) = pack.replaced(&app.id, whose) {
@@ -991,10 +1026,18 @@ async fn judged(codes: &mut Codes<'_>, pack: &Pack, set: &BTreeMap<usize, Whose>
                 Some(code) => Some(codes.section(code, SECTION).await),
                 None => None,
             };
-            let judged = stops | beside.is_some();
-            let met = match callee {
-                Ok(callee) => judge::meets(&callee, built_against, runs).map(|why| (callee, why)),
-                Err(why) => Some((String::new(), why)),
+            let named = callee.as_deref().ok();
+            let otherwise = named.and_then(|callee| pack.runs_otherwise_named(callee));
+            let judged = stops | beside.is_some() | otherwise.is_some();
+            let met = match (callee, otherwise) {
+                (Ok(callee), Some(runs)) => {
+                    let why = is_named_otherwise("calls", &callee, runs);
+                    Some((callee, why))
+                }
+                (Ok(callee), None) => {
+                    judge::meets(&callee, built_against, runs).map(|why| (callee, why))
+                }
+                (Err(why), _) => Some((String::new(), why)),
             };
             if let Some((callee, why)) = met.filter(|_| judged) {
                 says(beside.map(|_| callee.as_str()), why);
@@ -1010,6 +1053,7 @@ pub async fn read(
     height: u64,
     offered: Vec<Offered>,
     mut runs: BTreeMap<String, Runs>,
+    renames: &BTreeMap<String, String>,
 ) -> Result<Pack, Error> {
     let offered = old_page::replaced(offered, &runs);
     let web = offered.iter().find(|app| web_app::is(app));
@@ -1025,6 +1069,7 @@ pub async fn read(
         .cloned()
         .collect();
     runs.extend(served.map(|served| (web_app::ID.to_owned(), served)));
+    let (offered, names_in_the_pack) = names::as_run_here(offered, &runs, renames);
     let roles = host.query(programs_contract::ask::Roles).await?;
     let pending = host
         .query_all(|after| programs_contract::ask::Scheduled {
@@ -1057,6 +1102,7 @@ pub async fn read(
         height,
         clock: clock::read(host).await?,
         offered,
+        names_in_the_pack,
         runs,
         roles: roles
             .iter()

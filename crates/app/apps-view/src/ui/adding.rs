@@ -9,7 +9,7 @@ use view::prelude::*;
 use super::update::take_back;
 use super::words::{around, joined, many};
 use super::{On, danger, group, heading, problems};
-use crate::adding::listed_with;
+use crate::adding::{listed_with, needs_by_another_name};
 use crate::picked::Shown;
 use crate::{Apps, Busy};
 
@@ -53,9 +53,15 @@ fn figures(on: On, app: &Offered, shown: Option<&Shown>) -> Div {
         .filter(|need| !shelf.runs(need))
         .map(|need| shelf.title(need))
         .collect();
+    let mut needs = app.needs.iter();
+    let is_otherwise_named = needs.any(|need| shelf.pack.runs_otherwise_named(need).is_some());
+    let note = match is_otherwise_named {
+        true => "not by the name it asks for",
+        false => "not running yet",
+    };
     let needs = match missing.is_empty() {
         true => figure("app-needs", "Needs", "Nothing more".into()),
-        false => figure("app-needs", "Needs", joined(&missing).into()).note("not running yet"),
+        false => figure("app-needs", "Needs", joined(&missing).into()).note(note),
     };
     let mut cells = vec![needs.into_any_element()];
     if let Some(shown) = shown {
@@ -101,8 +107,20 @@ fn landing(on: On, app: &Offered, starts: u64, cx: &mut Context<Apps>) -> Div {
         .children(verb)
 }
 
-fn act(on: On, shown: &Shown, cx: &mut Context<Apps>) -> Div {
+fn waits_for_its_name((need, runs): (&str, &Offered)) -> String {
+    let (title, here) = (&runs.title, &runs.id);
+    format!(
+        "It needs {title} as {need}, and this network runs that as {here}. It can be added once both names are the same."
+    )
+}
+
+fn act(on: On, app: &Offered, shown: &Shown, cx: &mut Context<Apps>) -> Div {
     let theme = on.theme;
+    let otherwise = needs_by_another_name(&on.shelf.pack, &app.id);
+    if !otherwise.is_empty() {
+        let each = otherwise.into_iter().map(waits_for_its_name);
+        return group().children(each.map(|words| design::quiet(words, theme)));
+    }
     if has(&shown.adds, Whose::AtFounding) {
         return group().child(design::quiet(AT_FOUNDING, theme));
     }
@@ -146,5 +164,5 @@ pub fn groups(on: On, app: &str, cx: &mut Context<Apps>) -> Vec<Div> {
             return vec![figures(on, offer, None), group().child(reading)];
         }
     };
-    vec![figures(on, offer, Some(shown)), act(on, shown, cx)]
+    vec![figures(on, offer, Some(shown)), act(on, offer, shown, cx)]
 }

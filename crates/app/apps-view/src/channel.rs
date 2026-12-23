@@ -7,8 +7,8 @@ use serde::{Deserialize, Serialize};
 use view::methods::{Submit, Submitted};
 use view::prelude::*;
 
-use crate::old_page;
 use crate::pack::Runs;
+use crate::{names, old_page};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Channels {
@@ -66,6 +66,7 @@ pub async fn read(
     host: &Host,
     account: Option<u64>,
     runs: &BTreeMap<String, Runs>,
+    renames: &BTreeMap<String, String>,
 ) -> Result<Channels, Error> {
     let latest = host
         .query_all(|after| release_contract::ask::Latest {
@@ -79,9 +80,10 @@ pub async fn read(
     let mut updates = Vec::new();
     for newest in latest {
         let arrived = newest.arrival;
-        let Some((app, code)) = released_code(&arrived.released.what) else {
+        let Some((named, code)) = released_code(&arrived.released.what) else {
             continue;
         };
+        let app = names::runs_as(&named, renames).to_owned();
         let runs_it = runs.get(&app).is_some_and(|runs| runs.code == code);
         let is_passed_over = runs_it || app == old_page::ID;
         if is_passed_over {

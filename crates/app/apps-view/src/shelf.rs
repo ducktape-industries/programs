@@ -9,7 +9,7 @@ use view::prelude::*;
 
 use crate::channel::{Channels, Update};
 use crate::pack::{Pack, Runs, Stands};
-use crate::{channel, pack, web_app};
+use crate::{channel, names, pack, web_app};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Shelf {
@@ -23,7 +23,9 @@ impl Shelf {
     }
 
     pub fn title<'a>(&'a self, id: &'a str) -> &'a str {
-        self.pack.offer(id).map_or(id, |offer| offer.title.as_str())
+        let offer = self.pack.offer(id);
+        let offer = offer.or_else(|| self.pack.runs_otherwise_named(id));
+        offer.map_or(id, |offer| offer.title.as_str())
     }
 
     pub fn summary<'a>(&'a self, id: &'a str) -> &'a str {
@@ -39,7 +41,8 @@ impl Shelf {
     pub fn packed(&self, id: &str) -> Option<Stands> {
         let is_the_packs = !self.pack.is_releases(id);
         let stands = self.pack.stands(id);
-        let is_new = !matches!(stands, Stands::Same | Stands::NotOffered);
+        let has_nothing_new = [Stands::Same, Stands::NotOffered, Stands::OtherwiseNamed];
+        let is_new = !has_nothing_new.contains(&stands);
         (is_the_packs && is_new && self.runs(id)).then_some(stands)
     }
 
@@ -90,21 +93,23 @@ async fn roster(host: &Host) -> Result<(u64, BTreeMap<String, Runs>), Error> {
 
 pub async fn read_pack(host: &Host, reader: &Reader, offered: Vec<Offered>) -> Result<Pack, Error> {
     let (height, runs) = roster(host).await?;
-    pack::read(host, reader, height, offered, runs).await
+    let renames = names::renames(host, height).await?;
+    pack::read(host, reader, height, offered, runs, &renames).await
 }
 
 pub async fn read(host: Host, reader: Reader) -> Result<Shelf, Error> {
     let mut offered = schedule_view::offered(&host).await?;
     let (height, runs) = roster(&host).await?;
+    let renames = names::renames(&host, height).await?;
     let channels = match runs.contains_key(release_contract::PROGRAM) {
-        true => Some(channel::read(&host, reader.account, &runs).await?),
+        true => Some(channel::read(&host, reader.account, &runs, &renames).await?),
         false => None,
     };
     if channels.is_none() {
         offered.extend(web_app::offered(&host).await?);
     }
     Ok(Shelf {
-        pack: pack::read(&host, &reader, height, offered, runs).await?,
+        pack: pack::read(&host, &reader, height, offered, runs, &renames).await?,
         channels,
     })
 }

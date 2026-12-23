@@ -81,7 +81,7 @@ fn move_words(on: On, offer: &Offered, next: &Next, lands_at: Option<u64>) -> St
         (Stands::Lands(at), None) => format!("updates {}", around(on, at)),
         (Stands::Gathering { votes, .. }, _) => counted(votes, pack.needed),
         (Stands::Same | Stands::NotOffered, _) => "runs the new code".to_owned(),
-        (Stands::Differs, _) => "waits".to_owned(),
+        (Stands::Differs | Stands::OtherwiseNamed, _) => "waits".to_owned(),
     }
 }
 
