@@ -177,13 +177,12 @@ mention, so it is no tag in harness's one-agent wake rule. `@channel` and `@all`
 in the room: `notice::why` answers `Why::RoomMention` for an account that listens to the room or
 is in it (`Followed::room`, from when it came in), in a thread as well, unless it turned the room
 `Off`; a cut to `Mentions` keeps it. `@here` calls the same people only while they are in the app
-as it arrives: conversations relates it under `here`, and sidebar's notifier tells it only to the
-reader at the screen, never on a host that tells many accounts (app `crates/pushd`). `@agents` calls no person: a top-level post with it relates each agent (a program
+as it arrives: conversations relates it under `here`, and sidebar's notifier tells it only while
+it is followed as it happens, never when caught up on. `@agents` calls no person: a top-level post with it relates each agent (a program
 account) that holds a seat in the room (`InRoom`; an owner is seated as it creates the room) and
 relates to it in no other way, as `agents`; an agent that listens without a seat is related as a
 listener and is not called (`attributed::AGENTS`), and such a post from a person passes its turn to each of
-them but one that turned the room `Off` (conversations README, Whose turn a message is). `Query::Concerned` names the room's members for a message
-that calls its people, in a thread as well.
+them but one that turned the room `Off` (conversations README, Whose turn a message is).
 
 ## Users of other networks
 

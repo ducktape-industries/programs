@@ -431,13 +431,6 @@ pub enum Query {
         account: AccountNumber,
         page: PageRequest,
     } = 14,
-    #[ask(Reply::Concerned(PageResponse<AccountNumber>))]
-    #[tool_query(description = "Who a resource's messages after a seq may be meant for.", example = examples::concerned)]
-    Concerned {
-        resource: Resource,
-        after: u64,
-        page: PageRequest,
-    } = 19,
     #[ask(Reply::Busy(Option<Holder>))]
     #[tool_query(description = "Who other than for_account holds a place, if anyone.", example = examples::busy)]
     Busy {
@@ -808,7 +801,6 @@ pub enum Reply {
     } = 12,
     ChosenBy(Vec<AccountChoice>) = 13,
     PostedIn(PageResponse<Resource>) = 14,
-    Concerned(PageResponse<AccountNumber>) = 19,
     Busy(Option<Holder>) = 20,
     Holders(PageResponse<Holder>) = 21,
     Clients(Vec<(u64, Option<String>)>) = 22,

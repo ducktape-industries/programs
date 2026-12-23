@@ -245,33 +245,22 @@ fn a_watcher_of_the_record_reads_these_keys() {
 
 pub const PROGRAM: &str = "ducktape-industries/attribution";
 
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Update {
-    pub object: Object,
-    pub revision: u64,
-    pub actor: Actor,
-    pub relations: Vec<Relation>,
-    pub transfers: Vec<Transfer>,
-}
-
 #[derive(
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
     "Notifications: how anyone on the network learns that something concerns them. Read an account's notices here, or see whom an object relates to; a program reports here so the people it concerns get told. The network's record of whom each program's objects concern, filling the notifications role: a program reports, for one of its objects, every account it relates to (a mention, an author, an owner, an assignee, a credit, a result, a report, or a reason of the program's own) and how strongly each is told (ring, alert, present or quiet). A program that words its notices says where it answers them (ReportWorded), so one notice reads finished, title and body and link, from here (Worded), and its words change with that program alone. Every change to those relations is numbered; one that carries a strength joins its account's notices, which a reader follows from the number it read last (Notices) or starts from the ones standing now (LiveNotices); each account records how far it has received them (Received), a number that only moves forward, and how far it has read each place, sealed for its own devices alone (Read, Reads); and each change is handed to the program a scripted recipient's script calls, once it has registered."
 )]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
 pub enum Op {
-    #[tool_op(description = "From a program, about one of its objects (a kind and an id, each named and with no /): replace the accounts it relates to, at a revision later than the last one reported, each account once per reason, with any transfers that match a withdrawal and an addition. Each account added or withdrawn is recorded as a change (a new detail alone records none), and each change is handed to the registered program a recipient's script calls when that recipient is an active program account. Its relations name no strength: an addition another than its recipient made joins the recipient's notices as quiet. Report names each relation's strength.", example = crate::examples::attribute)]
-    Attribute(Update),
-    #[tool_op(description = "Attribute several of the sending program's objects in one op, each as Attribute does, in order; one refused refuses them all.", example = crate::examples::attribute_batch)]
-    AttributeBatch { updates: Vec<Update> },
     #[tool_op(description = "From a program: be handed each change about an account whose script calls it, as deliver followed by the borsh of the Change; registering again replaces deliver.", example = crate::examples::register)]
-    Register { deliver: Vec<u8> },
+    Register { deliver: Vec<u8> } = 2,
     #[tool_op(description = "Rewrite the program ids attribution stores by the programs role's Renames at height, over one table's rows from first to last (null: from the first, or to the last), a call each: Objects (each [program, kind, id]) moves a renamed program's objects to its new id, an object reported there since staying; Of (each [program, kind, id, seq]) moves the index of those objects' changes, so ChangesOf under the new id lists them, while each change keeps the ids it was recorded with; Registered (each a program id) moves a renamed program's registration, one made under the new id since staying. Anyone: it reads the renames from the programs role, never from its sender, so running it again changes nothing.", example = crate::examples::migrate)]
     Migrate { height: u64, rows: Rows },
     #[tool_op(description = "Index the relations reported before attribution kept them by the account that holds them, limit objects after the last this walk reached, so LiveTo lists them too. Returns whether the walk is done. Anyone; running it again after the end changes nothing.", returns = bool, example = crate::examples::index)]
     Index { limit: u64 },
-    #[tool_op(description = "From a program, about one of its objects (a kind and an id, each named and with no /): replace the accounts it relates to, at a revision later than the last one reported, each account once per reason and each with the strength it is told at (ring: someone is waiting for the recipient now, and it rings until withdrawn; alert: a banner or a push; present: only for a reader following as it happens; quiet: listed only), or none for a relation that is no notice. Each account added or withdrawn is recorded as a change and handed on as Attribute does. An addition that names a strength, made by another than its recipient, joins that account's notices; the withdrawal of one that joined them joins them too, whoever withdraws it. A strength is fixed when its relation is added: a new strength alone records no change.", example = crate::examples::report)]
+    #[tool_op(description = "From a program, about one of its objects (a kind and an id, each named and with no /): replace the accounts it relates to, at a revision later than the last one reported, each account once per reason and each with the strength it is told at (ring: someone is waiting for the recipient now, and it rings until withdrawn; alert: a banner or a push; present: only for a reader following as it happens; quiet: listed only), or none for a relation that is no notice. Transfers match a withdrawal and an addition of the same report. Each account added or withdrawn is recorded as a change (a new detail alone records none), and each change is handed to the registered program a recipient's script calls when that recipient is an active program account. An addition that names a strength, made by another than its recipient, joins that account's notices; the withdrawal of one that joined them joins them too, whoever withdraws it. A strength is fixed when its relation is added: a new strength alone records no change.", example = crate::examples::report)]
     Report(Report),
     #[tool_op(description = "Report several of the sending program's objects in one op, each as Report does, in order; one refused refuses them all.", example = crate::examples::report_batch)]
     ReportBatch { reports: Vec<Report> },
@@ -412,8 +401,8 @@ fn op_variants_only_append() {
     assert_eq!(
         describe::variants::<Op>(),
         [
-            "Attribute",
-            "AttributeBatch",
+            "-",
+            "-",
             "Register",
             "Migrate",
             "Index",

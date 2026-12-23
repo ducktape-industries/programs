@@ -27,15 +27,6 @@ pub fn describe(op: &Op) -> describe::Description {
             Value::List(recipients.into_iter().map(Value::Account).collect()),
         )
     };
-    let attributed = |update: &Update| {
-        accounts(
-            update
-                .relations
-                .iter()
-                .map(|relation| relation.recipient)
-                .collect(),
-        )
-    };
     let reported = |report: &Report| {
         accounts(
             report
@@ -46,17 +37,6 @@ pub fn describe(op: &Op) -> describe::Description {
         )
     };
     let (title, fields) = match op {
-        Op::Attribute(update) => (
-            format!("Attribute revision {}", update.revision),
-            vec![object_of(&update.object), attributed(update)],
-        ),
-        Op::AttributeBatch { updates } => (
-            format!("Attribute {} objects", updates.len()),
-            updates
-                .iter()
-                .map(|update| object_of(&update.object))
-                .collect(),
-        ),
         Op::Register { .. } => (
             "Register to be handed changes about the accounts whose script calls this program"
                 .to_owned(),

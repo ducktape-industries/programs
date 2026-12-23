@@ -5,9 +5,7 @@ use borsh::{BorshDeserialize, BorshSerialize};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
-use super::{
-    Addressed, Call, Change, HostMethods, HostWidget, Method as _, Pushed, RecipientCall, Submitted,
-};
+use super::{Call, Change, HostMethods, HostWidget, Method as _, Pushed, Submitted};
 
 type Turned = Result<Vec<u8>, String>;
 
@@ -81,30 +79,9 @@ fn pushed(bytes: &[u8]) -> Turned {
     })
 }
 
-/// A request turned into the wire's codec, and the kind whose reply answers it: the request's own,
-/// but for `recipient.call`, which is answered as the request it carries.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Asked {
-    pub body: Vec<u8>,
-    pub answered_as: String,
-}
-
-pub fn request(kind: &str, body: &[u8]) -> Result<Asked, String> {
-    if kind != RecipientCall::KIND {
-        return Ok(Asked {
-            body: (Bodies::named(kind).request)(body)?,
-            answered_as: kind.to_owned(),
-        });
-    }
-    let addressed: Addressed = super::decode(body)?;
-    let carried = request(&addressed.kind, &addressed.payload)?;
-    Ok(Asked {
-        body: crate::encode(&Addressed {
-            payload: carried.body,
-            ..addressed
-        }),
-        answered_as: carried.answered_as,
-    })
+/// A request turned into the wire's codec.
+pub fn request(kind: &str, body: &[u8]) -> Result<Vec<u8>, String> {
+    (Bodies::named(kind).request)(body)
 }
 
 pub fn reply(kind: &str, body: &[u8]) -> Result<Vec<u8>, String> {
@@ -113,12 +90,5 @@ pub fn reply(kind: &str, body: &[u8]) -> Result<Vec<u8>, String> {
 
 #[cfg(feature = "schema")]
 pub fn asked(kind: &str, body: &[u8]) -> Result<Vec<u8>, String> {
-    if kind != RecipientCall::KIND {
-        return (Bodies::named(kind).asked)(body);
-    }
-    let addressed: Addressed = crate::decode(body)?;
-    Ok(super::encode(&Addressed {
-        payload: asked(&addressed.kind, &addressed.payload)?,
-        ..addressed
-    }))
+    (Bodies::named(kind).asked)(body)
 }

@@ -539,16 +539,6 @@
           "tag_width": 1,
           "variants": [
             [
-              0,
-              "Attribute",
-              "Op__Attribute"
-            ],
-            [
-              1,
-              "AttributeBatch",
-              "Op__AttributeBatch"
-            ],
-            [
               2,
               "Register",
               "Op__Register"
@@ -594,33 +584,6 @@
               "Op__Read"
             ]
           ]
-        }
-      }
-    ],
-    [
-      "Op__Attribute",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "Update"
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__AttributeBatch",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "updates",
-                "Vec<Update>"
-              ]
-            ]
-          }
         }
       }
     ],
@@ -2410,37 +2373,6 @@
       }
     ],
     [
-      "Update",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "object",
-                "Object"
-              ],
-              [
-                "revision",
-                "u64"
-              ],
-              [
-                "actor",
-                "Actor"
-              ],
-              [
-                "relations",
-                "Vec<Relation>"
-              ],
-              [
-                "transfers",
-                "Vec<Transfer>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Vec<Change>",
       {
         "sequence": {
@@ -2549,19 +2481,6 @@
       {
         "sequence": {
           "elements": "Transfer",
-          "length_range": {
-            "end": 4294967295,
-            "start": 0
-          },
-          "length_width": 4
-        }
-      }
-    ],
-    [
-      "Vec<Update>",
-      {
-        "sequence": {
-          "elements": "Update",
           "length_range": {
             "end": 4294967295,
             "start": 0

@@ -133,7 +133,7 @@ pub struct Sidebar {
     #[serde(skip)]
     reading_head: bool,
     #[serde(skip)]
-    shown_through: Option<u64>,
+    received: Reread<Option<u64>>,
     #[serde(skip)]
     filing: Option<Task<()>>,
     #[serde(skip)]
@@ -541,7 +541,7 @@ impl Sidebar {
         self.signer = Some(signer);
         if self.account != account {
             self.account = account;
-            self.shown_through = None;
+            self.received = Reread::default();
             self.levels.remove(&Holder::Direct);
             self.follow_workspace(cx);
             self.follow_notices(cx);
@@ -621,9 +621,9 @@ impl Sidebar {
     }
 
     fn reread(&mut self, key: String, cx: &mut Context<Self>) {
-        let the_notifiers_place = self.account.map(notifier::since_key);
-        if the_notifiers_place.as_ref() == Some(&key) {
-            return self.reread_shown(key, cx);
+        let shown = self.account.map(notifier::shown_key);
+        if shown.as_ref() == Some(&key) {
+            return self.tell_received(cx);
         }
         Shared::reread(self, &key, cx);
         let store = cx.store();
@@ -661,8 +661,10 @@ impl Sidebar {
             & (model::filer(&self.windows) == Some(self.windows.here));
         if !reads_notices {
             self.notices = Reread::default();
+            self.received = Reread::default();
             return;
         }
+        self.follow_received(cx);
         let Some(ask) = self.notices_ask() else {
             return self.read_head(cx);
         };
@@ -769,29 +771,41 @@ impl Sidebar {
         self.filing = Some(filing);
     }
 
-    fn reread_shown(&mut self, key: String, cx: &mut Context<Self>) {
+    fn follow_received(&mut self, cx: &mut Context<Self>) {
+        let Some(account) = self.account else {
+            return;
+        };
+        cx.stand(
+            self,
+            |view| &mut view.received,
+            notifications_contract::ask::Received { account },
+            |received| received,
+            Self::tell_received,
+        );
+    }
+
+    fn tell_received(&mut self, cx: &mut Context<Self>) {
+        let Some(account) = self.account else {
+            return;
+        };
         let store = cx.store();
         cx.spawn(async move |this, cx| {
-            let shown = store.get::<u64>(&key).await.ok().flatten();
-            let _ = this.update(cx, |view, cx| view.shown_moved(shown, cx));
+            let shown = store.get::<u64>(&notifier::shown_key(account)).await;
+            let Some(shown) = shown.ok().flatten() else {
+                return;
+            };
+            let _ = this.update(cx, |view, cx| {
+                let behind = view.account == Some(account)
+                    && (view.received.ready()).is_some_and(|received| *received < Some(shown));
+                if behind {
+                    view.send_received(shown, cx);
+                }
+            });
         })
         .detach();
     }
 
-    fn shown_moved(&mut self, shown: Option<u64>, cx: &mut Context<Self>) {
-        let Some(through) = shown else {
-            return;
-        };
-        let before = self.shown_through;
-        self.shown_through = before.max(shown);
-        let moved_on = before.is_some_and(|before| through > before);
-        let files_notices = model::filer(&self.windows) == Some(self.windows.here);
-        if moved_on & files_notices {
-            self.received(through, cx);
-        }
-    }
-
-    fn received(&mut self, through: u64, cx: &mut Context<Self>) {
+    fn send_received(&mut self, through: u64, cx: &mut Context<Self>) {
         use view::methods::{Submit, Submitted};
         let op = notifications_contract::Op::Received { through };
         let sent = cx

@@ -584,24 +584,6 @@ fn every_method() -> Vec<Sampled> {
                 endpoint: "http://127.0.0.1:1".into(),
             },
         ),
-        exchange::<RecipientList>(
-            (),
-            vec![Session {
-                connected: true,
-                chain_id: "local#1".into(),
-                signer: "ab01".into(),
-                account: Some(5),
-                endpoint: "http://127.0.0.1:1".into(),
-            }],
-        ),
-        exchange::<RecipientCall>(
-            Addressed {
-                account: 5,
-                kind: StoreGet::KIND.into(),
-                payload: StoreGet::encode_request(&"reads/0102".into()),
-            },
-            StoreGet::encode_reply(&Some(vec![3, 4])),
-        ),
         exchange::<HostVisible>((), true),
         exchange::<HostFloat>(
             Float {
@@ -2397,18 +2379,10 @@ fn a_view_built_before_the_bodies_level_is_answered_the_bytes_main_wrote() {
         let (kind, request, reply) = exchange;
         let asked = methods::older::asked(&kind, &request).unwrap();
         let turned = methods::older::request(&kind, &asked).unwrap();
-        assert_eq!(turned.body, request, "{kind}");
-        let answered = methods::older::reply(&turned.answered_as, &reply).unwrap();
+        assert_eq!(turned, request, "{kind}");
+        let answered = methods::older::reply(&kind, &reply).unwrap();
         built.entry(kind).or_default().push((asked, answered));
     }
-    let carrying_no_methods_bytes = methods::Addressed {
-        account: 5,
-        kind: "program.query".into(),
-        payload: vec![1, 2],
-    };
-    let sample = (methods::encode(&carrying_no_methods_bytes), vec![3, 4]);
-    let kind = methods::RecipientCall::KIND.to_owned();
-    built.entry(kind).or_default().push(sample);
     let kinds: BTreeSet<&str> = built.keys().map(String::as_str).collect();
     let all: BTreeSet<&str> = methods::ALL.iter().copied().collect();
     assert_eq!(kinds, all, "an exchange per method in ALL");

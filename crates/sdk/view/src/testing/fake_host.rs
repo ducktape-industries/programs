@@ -21,7 +21,6 @@ struct State {
     refusals: HashMap<Key, Handler>,
     streams: HashMap<Key, Stream>,
     requests: Vec<Request>,
-    addressed: Vec<(u64, Request)>,
     // the asks a handler left out (`never`), until `answer_held` answers them or the view
     // cancels them
     held: Vec<Request>,
@@ -237,22 +236,6 @@ impl FakeHost {
 
     pub fn stands_none(&self) {
         self.0.borrow_mut().stands_none = true;
-    }
-
-    /// Every `C` the view asked in a recipient's name (`recipient.call`), with that recipient,
-    /// in order. A recipient's request is answered as the same request asked directly, and
-    /// [`requests`](Self::requests) lists it too.
-    pub fn addressed<C: Method>(&self) -> Vec<(u64, C::Request)> {
-        self.0
-            .borrow()
-            .addressed
-            .iter()
-            .filter(|(_, r)| matches::<C>(r))
-            .map(|(account, r)| {
-                let request = C::decode_request(&r.payload).expect("valid capability request");
-                (*account, request)
-            })
-            .collect()
     }
 
     /// Every `C` the view asked, subscribed to or notified, in order.
@@ -488,21 +471,7 @@ impl FakeHost {
             watchers.retain(|watcher| !frame.cancels.contains(&watcher.id));
         }
         let mut submitted = false;
-        for sent in &frame.requests {
-            let (recipient, request) = addressed(sent);
-            let request = &request;
-            if let Some(account) = recipient {
-                let declares_recipient = state
-                    .declared
-                    .is_none_or(|declared| declared.contains(&methods::Capability::Recipient));
-                assert!(
-                    declares_recipient,
-                    "{}: `recipient.call` needs the `recipient` capability, \
-                     which this view's CAPABILITIES does not declare",
-                    methods::refusal::UNDECLARED_CAPABILITY,
-                );
-                state.addressed.push((account, request.clone()));
-            }
+        for request in &frame.requests {
             state.requests.push(request.clone());
             if let (Some(declared), Some((capability, _)), false) = (
                 state.declared,
@@ -815,21 +784,6 @@ fn kept(state: &mut State, request: &Request) -> Option<Event> {
         result,
         done: true,
     })
-}
-
-fn addressed(sent: &Request) -> (Option<u64>, Request) {
-    let carried = sent.kind == <methods::RecipientCall as Method>::KIND;
-    if !carried {
-        return (None, sent.clone());
-    }
-    let inner = methods::RecipientCall::decode_request(&sent.payload)
-        .expect("a recipient.call carries an Addressed request");
-    let request = Request {
-        id: sent.id,
-        kind: inner.kind,
-        payload: inner.payload,
-    };
-    (Some(inner.account), request)
 }
 
 fn target_of(request: &Request) -> Option<String> {

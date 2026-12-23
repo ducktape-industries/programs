@@ -285,7 +285,6 @@ fn rows_in(reply: &mut Reply) -> Vec<&mut MsgRow> {
         | Reply::LinkPreview(_)
         | Reply::InTimeline(_)
         | Reply::Emojis(_)
-        | Reply::Concerned(_)
         | Reply::Attached(_)
         | Reply::SavedIn(_)
         | Reply::Switches(_)

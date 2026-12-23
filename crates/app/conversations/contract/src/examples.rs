@@ -628,14 +628,6 @@ pub(crate) fn posted_in() -> Query {
     }
 }
 
-pub(crate) fn concerned() -> Query {
-    Query::Concerned {
-        resource: room(),
-        after: 40,
-        page: twenty(),
-    }
-}
-
 pub(crate) fn reached() -> Query {
     Query::Reached {
         message_id: "general-4".into(),

@@ -512,7 +512,7 @@ fn an_agent_sends_attribution_nothing_as_harness() {
     refused_to_an_agent("network_call", |_, _| {
         call(
             attribution::PROGRAM,
-            json!({ "attribute_batch": { "updates": [] } }),
+            json!({ "report_batch": { "reports": [] } }),
         )
     });
 }

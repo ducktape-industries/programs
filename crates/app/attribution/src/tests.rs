@@ -199,13 +199,23 @@ fn change_at(chain: &MockChain, seq: u64) -> Option<Change> {
 }
 
 fn update(id: &str, revision: u64, relations: Vec<Relation>, transfers: Vec<Transfer>) -> Op {
-    Op::Attribute(Update {
+    Op::Report(crate::Report {
         object: Object::new("task", id).unwrap(),
         revision,
         actor: Actor::System,
-        relations,
+        relations: quietly(relations),
         transfers,
     })
+}
+
+fn quietly(relations: Vec<Relation>) -> Vec<Noted> {
+    let quiet = |relation: Relation| Noted {
+        recipient: relation.recipient,
+        reason: relation.reason,
+        detail: relation.detail,
+        strength: Some(Strength::Quiet),
+    };
+    relations.into_iter().map(quiet).collect()
 }
 
 fn owner(recipient: AccountNumber) -> Relation {
@@ -724,7 +734,7 @@ fn a_report_tells_each_account_at_the_strength_it_names_and_no_one_of_a_relation
             at("t", Kind::Added, Strength::Alert),
             at("u", Kind::Added, Strength::Quiet)
         ],
-        "an Attribute names no strength: it tells quietly"
+        "a quiet relation is a notice too"
     );
     assert_eq!(
         live_notices(&chain, 1),
@@ -858,11 +868,11 @@ fn index_notices_tells_quietly_of_the_changes_recorded_before_notices_were_kept(
     report(&chain, update("t", 1, vec![owner(1)], Vec::new())).unwrap();
     report(&chain, update("u", 1, vec![owner(1), owner(2)], Vec::new())).unwrap();
     report(&chain, update("u", 2, vec![owner(1)], Vec::new())).unwrap();
-    let by_its_holder = Op::Attribute(Update {
+    let by_its_holder = Op::Report(crate::Report {
         object: Object::new("task", "v").unwrap(),
         revision: 1,
         actor: Actor::Account(1),
-        relations: vec![owner(1)],
+        relations: quietly(vec![owner(1)]),
         transfers: Vec::new(),
     });
     report(&chain, by_its_holder).unwrap();
@@ -1157,11 +1167,11 @@ fn an_object_named_with_a_slash_or_not_at_all_is_made_by_no_one_and_refused_off_
         let unmade = Object::new(kind, id).unwrap_err();
         assert_eq!(unmade.code, code::INVALID_INPUT, "{kind:?} {id:?}");
         let decoded: Object = abi::decode(&abi::encode(&(kind, id))).unwrap();
-        let named = Op::Attribute(Update {
+        let named = Op::Report(crate::Report {
             object: decoded,
             revision: 1,
             actor: Actor::System,
-            relations: vec![owner(1)],
+            relations: quietly(vec![owner(1)]),
             transfers: Vec::new(),
         });
         let refused = report(&chain, named).unwrap_err();

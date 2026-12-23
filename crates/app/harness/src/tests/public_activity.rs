@@ -496,14 +496,15 @@ fn a_turn_another_programs_object_woke_works_where_that_program_places_the_objec
     chain
         .submit(signed(ADA), BOARDS, &BoardsOp::Discuss)
         .unwrap();
-    let mention = attribution::Op::Attribute(attribution::Update {
+    let mention = attribution::Op::Report(attribution::Report {
         object: attribution::Object::new("card", "5").unwrap(),
         revision: 1,
         actor: attribution::Actor::Account(world.ada),
-        relations: vec![attribution::Relation {
+        relations: vec![attribution::Noted {
             recipient: world.agent,
             reason: attribution::Reason::Mention,
             detail: Vec::new(),
+            strength: Some(attribution::Strength::Alert),
         }],
         transfers: Vec::new(),
     });

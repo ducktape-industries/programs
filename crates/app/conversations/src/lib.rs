@@ -3,7 +3,6 @@
 //! A write is an [`Op`], a read a [`Query`] answered by a [`Reply`], all borsh.
 mod attached;
 pub mod attributed;
-mod concerned;
 mod custom_emoji;
 mod description;
 mod discussion;

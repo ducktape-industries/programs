@@ -1,4 +1,4 @@
-//! The one notification stream: for each reader, its notices in the notifications record whose
+//! The one notification stream: the reader's notices in the notifications record whose
 //! strength tells the person, each handed to the host as `notify.told`: new only as it is made or
 //! where, caught up on, it still stands and no device received it, and past only where it stood
 //! before this device read any or was taken back; in the words the program that reported it gives.
@@ -8,7 +8,7 @@ use notifications_contract::{Change, Kind, Notice, PageRequest, PageResponse, St
 use view::host::unanswered;
 use view::methods::{
     HostMethods, Method as _, NoticeKind, NoticeNews, NoticeOfChange, NoticeTold, Notification,
-    NotifyChange, NotifyTold, RecipientList, refusal,
+    NotifyChange, NotifyTold, refusal,
 };
 use view::prelude::*;
 use view::{Notifier, store};
@@ -18,8 +18,14 @@ use crate::model::{tells, told_the_person};
 #[cfg(test)]
 mod tests;
 
-pub(crate) fn since_key(account: u64) -> String {
+fn since_key(account: u64) -> String {
     format!("stream/{account}")
+}
+
+/// How far this device has shown the account's notices. Where a device that never read them starts
+/// is kept as its place alone, so nothing shown before it is told.
+pub(crate) fn shown_key(account: u64) -> String {
+    format!("stream/{account}/shown")
 }
 
 fn swept_key(account: u64) -> String {
@@ -30,18 +36,24 @@ fn sweep_at_key(account: u64) -> String {
     format!("stream/{account}/addressed-at")
 }
 
-/// Sidebar's notifier: one reader per account it tells (the session's, or each `recipient.list` names).
+/// Sidebar's notifier: the reader of the session's account.
 #[derive(Default)]
 pub struct SidebarNotices {
-    session: Option<Session>,
-    recipients: Option<Vec<Session>>,
-    readers: BTreeMap<u64, Reader>,
+    reader: Option<Reader>,
 }
 
-/// One reader's place in its notices: the page past it standing on the node, those heard and not
+/// The account the notices are told to, and the network its links are on.
+#[derive(Clone, Default, PartialEq)]
+struct Addressed {
+    account: u64,
+    chain: String,
+}
+
+/// The reader's place in its notices: the page past it standing on the node, those heard and not
 /// handed to the host yet, and the one piece of work out for it.
 #[derive(Default)]
 struct Reader {
+    to: Addressed,
     since: Option<u64>,
     tells: Tells,
     asked: Option<Task<()>>,
@@ -107,7 +119,6 @@ impl Notifier for SidebarNotices {
         Capability::Host,
         Capability::Notify,
         Capability::Store,
-        Capability::Recipient,
         Capability::Chain,
     ];
 
@@ -117,80 +128,47 @@ impl Notifier for SidebarNotices {
             Err(refused) => log_refused(cx, "the session", &refused),
         })
         .detach();
-        cx.follow::<RecipientList>((), |notices, recipients, cx| match recipients {
-            Ok(recipients) => notices.recipients_changed(recipients, cx),
-            Err(refused) if refused.code == refusal::UNKNOWN_REQUEST => {}
-            Err(refused) => log_refused(cx, "the recipients", &refused),
-        })
-        .detach();
         Self::default()
     }
 }
 
 impl SidebarNotices {
     fn session_changed(&mut self, session: Session, cx: &mut Context<Self>) {
-        let held = self.session.as_ref().and_then(|held| held.account);
+        let held = self.reader.as_ref().map(|reader| reader.to.account);
         let dropped_link = (session.account == held) & !session.connected;
         if dropped_link {
             return;
         }
-        self.session = Some(session).filter(|session| session.connected);
-        self.seat_readers(cx);
-    }
-
-    fn recipients_changed(&mut self, recipients: Vec<Session>, cx: &mut Context<Self>) {
-        if self.recipients.is_none() {
-            self.readers.clear();
-        }
-        self.recipients = Some(recipients);
-        self.seat_readers(cx);
-    }
-
-    fn told(&self) -> &[Session] {
-        match &self.recipients {
-            Some(recipients) => recipients.as_slice(),
-            None => self.session.as_slice(),
-        }
-    }
-
-    fn seat_readers(&mut self, cx: &mut Context<Self>) {
-        let accounts: BTreeSet<u64> = self.told().iter().filter_map(|told| told.account).collect();
-        self.readers.retain(|account, _| accounts.contains(account));
-        for account in accounts {
-            let placed = (self.readers.get(&account)).is_some_and(|reader| reader.since.is_some());
-            if !placed {
-                self.start(account, cx);
-            }
-        }
-    }
-
-    fn addressed(&self, account: u64) -> Addressed {
-        let mut told = self.told().iter();
-        let session = told.find(|told| told.account == Some(account));
-        Addressed {
+        let Some(account) = session.account.filter(|_| session.connected) else {
+            self.reader = None;
+            return;
+        };
+        let to = Addressed {
             account,
-            chain: session
-                .map(|told| told.chain_id.clone())
-                .unwrap_or_default(),
-            away: self.recipients.is_some(),
+            chain: session.chain_id,
+        };
+        let placed =
+            (self.reader.as_ref()).is_some_and(|reader| (reader.to == to) & reader.since.is_some());
+        if !placed {
+            self.start(to, cx);
         }
     }
 
-    fn start(&mut self, account: u64, cx: &mut Context<Self>) {
-        let to = self.addressed(account);
+    fn start(&mut self, to: Addressed, cx: &mut Context<Self>) {
+        let reading_for = to.clone();
         let starting = cx.keep(
-            move |_, reading| started(reading.host(), to.clone()),
-            move |notices, start, cx| notices.placed(account, start, cx),
+            move |_, reading| started(reading.host(), reading_for.clone()),
+            Self::placed,
         );
-        let reader = Reader {
+        self.reader = Some(Reader {
+            to,
             out: Some((Out::Starting, starting)),
             ..Reader::default()
-        };
-        self.readers.insert(account, reader);
+        });
     }
 
-    fn placed(&mut self, account: u64, start: Result<Start, Error>, cx: &mut Context<Self>) {
-        let Some(reader) = self.readers.get_mut(&account) else {
+    fn placed(&mut self, start: Result<Start, Error>, cx: &mut Context<Self>) {
+        let Some(reader) = &mut self.reader else {
             return;
         };
         let start = match start {
@@ -202,40 +180,34 @@ impl SidebarNotices {
         reader.tells = start.tells;
         reader.sweep = start.sweep;
         if let Some(first) = start.first {
-            self.hand(account, start.since, first, cx);
+            self.hand(start.since, first, cx);
         }
-        self.ask(account, start.since, cx);
+        self.ask(start.since, cx);
     }
 
-    fn ask(&mut self, account: u64, after: u64, cx: &mut Context<Self>) {
-        let to = self.addressed(account);
-        let asked = cx.keep(
+    fn ask(&mut self, after: u64, cx: &mut Context<Self>) {
+        let Some(reader) = &mut self.reader else {
+            return;
+        };
+        let recipient = reader.to.account;
+        reader.asked = Some(cx.keep(
             move |_, reading| {
-                to.host(reading.host())
-                    .query(notifications_contract::ask::Notices {
-                        recipient: account,
-                        after,
-                        page: PageRequest::default(),
-                    })
+                (reading.host()).query(notifications_contract::ask::Notices {
+                    recipient,
+                    after,
+                    page: PageRequest::default(),
+                })
             },
-            move |notices, page, cx| notices.heard(account, page, cx),
-        );
-        if let Some(reader) = self.readers.get_mut(&account) {
-            reader.asked = Some(asked);
-        }
+            Self::heard,
+        ));
     }
 
-    fn heard(
-        &mut self,
-        account: u64,
-        page: Result<PageResponse<Notice>, Error>,
-        cx: &mut Context<Self>,
-    ) {
+    fn heard(&mut self, page: Result<PageResponse<Notice>, Error>, cx: &mut Context<Self>) {
         let page = match page {
             Ok(page) => page,
             Err(refused) => return log_refused(cx, "the reader's notices", &refused),
         };
-        let Some(reader) = self.readers.get_mut(&account) else {
+        let Some(reader) = &mut self.reader else {
             return;
         };
         let last = page.items.last().map(|told| told.change.seq);
@@ -249,16 +221,16 @@ impl SidebarNotices {
             }
         }
         if let Some(after) = last.filter(|_| page.next.is_some()) {
-            self.ask(account, after, cx);
+            self.ask(after, cx);
         }
-        self.read(account, cx);
+        self.read(cx);
     }
 
-    fn read(&mut self, account: u64, cx: &mut Context<Self>) {
-        let to = self.addressed(account);
-        let Some(reader) = self.readers.get_mut(&account) else {
+    fn read(&mut self, cx: &mut Context<Self>) {
+        let Some(reader) = &mut self.reader else {
             return;
         };
+        let to = reader.to.clone();
         let out = reader.out.as_ref().map(|(out, _)| *out);
         let heard = !reader.waiting.is_empty();
         let busy = match out {
@@ -272,21 +244,16 @@ impl SidebarNotices {
         reader.out = match (&reader.sweep, heard) {
             (_, true) => {
                 let wording = cx.keep(
-                    move |notices, reading| {
-                        let waiting = notices.waiting(account);
-                        worded(to.host(reading.host()), to.clone(), waiting)
-                    },
-                    move |notices, worded, cx| notices.passed(account, worded, cx),
+                    move |notices, reading| worded(reading.host(), to.clone(), notices.waiting()),
+                    Self::passed,
                 );
                 Some((Out::Wording, wording))
             }
             (Sweep::At(after), false) => {
                 let after = after.clone();
                 let sweeping = cx.keep(
-                    move |_, reading| {
-                        sweep_page(to.host(reading.host()), to.clone(), after.clone())
-                    },
-                    move |notices, swept, cx| notices.swept(account, swept, cx),
+                    move |_, reading| sweep_page(reading.host(), to.clone(), after.clone()),
+                    Self::swept,
                 );
                 Some((Out::Sweeping, sweeping))
             }
@@ -294,23 +261,25 @@ impl SidebarNotices {
         };
     }
 
-    fn waiting(&self, account: u64) -> Vec<Waiting> {
-        let reader = self.readers.get(&account).into_iter();
+    fn waiting(&self) -> Vec<Waiting> {
+        let reader = self.reader.iter();
         reader
             .flat_map(|reader| reader.waiting.values().cloned())
             .collect()
     }
 
-    fn passed(&mut self, account: u64, worded: Result<Worded, Error>, cx: &mut Context<Self>) {
-        let Some(reader) = self.readers.get_mut(&account) else {
+    fn passed(&mut self, worded: Result<Worded, Error>, cx: &mut Context<Self>) {
+        let Some(reader) = &mut self.reader else {
             return;
         };
         match worded {
             Ok(worded) => {
                 reader.waiting.retain(|seq, _| *seq > worded.through);
                 reader.out = None;
-                self.hand(account, worded.through, worded.notices, cx);
-                self.read(account, cx);
+                let shown = shown_key(reader.to.account);
+                self.hand(worded.through, worded.notices, cx);
+                store::set(&cx.host(), &shown, Some(&worded.through));
+                self.read(cx);
             }
             Err(refused) => {
                 reader.held();
@@ -319,14 +288,9 @@ impl SidebarNotices {
         }
     }
 
-    fn swept(
-        &mut self,
-        account: u64,
-        swept: Result<(Vec<NoticeTold>, Sweep), Error>,
-        cx: &mut Context<Self>,
-    ) {
-        let host = self.addressed(account).host(cx.host());
-        let Some(reader) = self.readers.get_mut(&account) else {
+    fn swept(&mut self, swept: Result<(Vec<NoticeTold>, Sweep), Error>, cx: &mut Context<Self>) {
+        let host = cx.host();
+        let Some(reader) = &mut self.reader else {
             return;
         };
         match swept {
@@ -334,10 +298,10 @@ impl SidebarNotices {
                 for notice in notices {
                     tell(&host, reader.tells, notice);
                 }
-                keep_sweep(&host, account, &sweep);
+                keep_sweep(&host, reader.to.account, &sweep);
                 reader.sweep = sweep;
                 reader.out = None;
-                self.read(account, cx);
+                self.read(cx);
             }
             Err(failed) => {
                 reader.held();
@@ -346,19 +310,13 @@ impl SidebarNotices {
         }
     }
 
-    fn hand(
-        &mut self,
-        account: u64,
-        through: u64,
-        notices: Vec<NoticeTold>,
-        cx: &mut Context<Self>,
-    ) {
-        let host = self.addressed(account).host(cx.host());
-        let Some(reader) = self.readers.get_mut(&account) else {
+    fn hand(&mut self, through: u64, notices: Vec<NoticeTold>, cx: &mut Context<Self>) {
+        let host = cx.host();
+        let Some(reader) = &mut self.reader else {
             return;
         };
         reader.since = Some(through);
-        store::set(&host, &since_key(account), Some(&through));
+        store::set(&host, &since_key(reader.to.account), Some(&through));
         for notice in notices {
             tell(&host, reader.tells, notice);
         }
@@ -369,24 +327,6 @@ impl Reader {
     fn held(&mut self) {
         if let Some((out, _)) = &mut self.out {
             *out = Out::Held;
-        }
-    }
-}
-
-/// Whom a reader's requests are made for: the session's own account here, or, away, one of the
-/// recipients this device sends notices to, and the network it is on.
-#[derive(Clone)]
-struct Addressed {
-    account: u64,
-    chain: String,
-    away: bool,
-}
-
-impl Addressed {
-    fn host(&self, host: Host) -> Host {
-        match self.away {
-            true => host.for_recipient(self.account),
-            false => host,
         }
     }
 }
@@ -427,7 +367,6 @@ fn log_refused<T>(cx: &mut Context<T>, what: &str, refused: &Error) {
 /// wherever it still stands: here on a first read, and in `news` past what was received.
 async fn started(host: Host, to: Addressed) -> Result<Start, Error> {
     let tells = how_it_tells(&host).await?;
-    let host = to.host(host);
     let account = to.account;
     if let Some(since) = store::get::<u64>(&host, &since_key(account)).await? {
         let sweep = kept_sweep(&host, account).await?;
@@ -483,8 +422,7 @@ async fn wording(
     let mut notices = Vec::new();
     for (Waiting { told, followed }, news) in waiting.iter().zip(news) {
         let seq = told.change.seq;
-        let following = *followed && !to.away;
-        match notice_of(host, to, following, told, news, false).await {
+        match notice_of(host, to, *followed, told, news, false).await {
             Ok(Some(notice)) => notices.push(notice),
             Ok(None) => {}
             Err(failed) if unanswered(&failed) => return Err(failed),

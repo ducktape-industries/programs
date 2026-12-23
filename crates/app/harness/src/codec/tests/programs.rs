@@ -431,14 +431,15 @@ fn attribution_round_trips() {
         program: "chat".into(),
         object: attribution::Object::new("message", "general-1").unwrap(),
     };
-    attribution.op(&attribution::Op::Attribute(attribution::Update {
+    attribution.op(&attribution::Op::Report(attribution::Report {
         object: source.object.clone(),
         revision: 1,
         actor: attribution::Actor::Account(1),
-        relations: vec![attribution::Relation {
+        relations: vec![attribution::Noted {
             recipient: 3,
             reason: attribution::Reason::Defined("review".into()),
             detail: Vec::new(),
+            strength: Some(attribution::Strength::Quiet),
         }],
         transfers: Vec::new(),
     }));

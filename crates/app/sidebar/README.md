@@ -26,7 +26,7 @@ The app seats the view of the program in the `sidebar` role in its sidebar slot.
   and files each under the place its object sits at, by the item that place's label names. A
   notice is filed only where its strength tells the person (`model::tells`, the rule Desk's rows
   follow too): `ring` and `alert` always; `present` while it is followed as it happens, passed
-  over when caught up on or read for another account; `quiet` never, so no notification row,
+  over when caught up on; `quiet` never, so no notification row,
   banner or push shows a quiet notice. It is the one notifier that raises what a program reports,
   whatever program that is, in the words the role answers (`Told`): a `ring` is handed on as a
   call, with the link that leaves it, and what `waits` on the reader alone as one that needs their
@@ -37,8 +37,8 @@ The app seats the view of the program in the `sidebar` role in its sidebar slot.
   account's devices received their notices (`Received`). One already received on another device
   raises no banner and stays unread, since that a device showed it says nothing of whether the
   person looked; one taken back meanwhile is filed read (`notify.told`, `NoticeNews`; a host before
-  it takes `notify.change`, which files both read). This device's own `Received` never passes the
-  place its notifier already kept (Desk tells it from that place, below), so the gate is decided
+  it takes `notify.change`, which files both read). This device's own `Received` never passes what
+  its notifier already showed (Desk tells it from there, below), so the gate is decided
   only by what other devices showed, never by how this device's views race. A notice its program will not word for the reader (it refuses
   the reader the place or the message) is passed and the reader's place moves past it; one the
   host or node did not answer, or that its program says is behind (`stale`, `not_yet`), keeps
@@ -166,11 +166,14 @@ until a later notice. A notice the host or node did not answer keeps the point w
 the next page, as the notifier keeps its place; one its program will not word is passed. With no
 point yet, Desk reads attribution's `Head` and starts after it, so a first launch takes in only
 what comes from then on. Desk also tells attribution, as the account, how far this device has
-shown the account's notices: the sidebar's notifier keeps its place (`stream/<account>`) only after
-it has handed every notice up to it to the host, and each time that place moves on, the copy that
-files notices sends `Received { through: place }`, forward only, so the push sender wakes no other
-device for what this device showed. The first place Desk sees after it starts or the account
-changes tells nothing, and a page Desk takes in tells nothing by itself. Nothing else raises a row by itself: not the centre's unread list, and
+shown the account's notices: the sidebar's notifier keeps that number (`stream/<account>/shown`) as
+it hands each page of notices to the host, apart from its place in them (`stream/<account>`), since a
+device that never read starts at the newest with nothing shown. While that number is past what
+attribution holds (`Received`, a standing read), as it moves or as Desk opens, the copy that files
+notices sends `Received { through }`, so the push sender wakes no other device for it from then on,
+and another device catching up raises no banner for it. While no sidebar is open nothing is told: a
+notifier sends no op, and the push sender waits for no desktop, so a phone may already have been
+woken for what this device showed. A page Desk takes in tells nothing by itself. Nothing else raises a row by itself: not the centre's unread list, and
 not an entry filed in Workspace.
 
 Which item an address belongs to is its program's to say, never Desk's: Desk cuts no address and

@@ -73,7 +73,7 @@ Open, Assign and a Status change into or out of finished report it, so each reac
 account's notices (`Notices`, `LiveNotices`), the record every notifier reads, always `quiet`: a task is listed
 and dotted, and only an explicit tag raises a banner or a push. `Index { limit }` reports, from
 where the last call stopped, up to limit open tasks (todo, then active, then waiting) with an owner
-or requester that attribution holds nothing for, as one `AttributeBatch` whose actor is the task
+or requester that attribution holds nothing for, as one `ReportBatch` whose actor is the task
 program itself: a relation that already held before task reported it is no account's act, so the
 stream does not read it as new. It writes no step and wakes no one, returns true once the walk has
 passed every open task, and the next call starts a new walk, which reports only what is still unheld.

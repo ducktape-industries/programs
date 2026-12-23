@@ -309,25 +309,6 @@ pub(crate) fn stored(ctx: &QueryCtx, key: &(RootKey, Seq)) -> Result<Option<Stor
     MESSAGES.get(ctx, &(place_of(ctx, &key.0, key.1)?, key.1))
 }
 
-pub(crate) fn stored_between(
-    ctx: &QueryCtx,
-    root_key: &str,
-    lo: Seq,
-    hi: Seq,
-) -> Result<Vec<Stored>, Error> {
-    let resource = seq_key(root_key);
-    let at = |seq: Seq| MESSAGES.key(&(resource.clone(), seq));
-    let own = MESSAGES.scan(ctx, Range::new(at(lo), Some(at(hi))))?;
-    let mut rows: Vec<Stored> = own.into_iter().map(|(_, row)| row).collect();
-    let placed = |seq: Seq| SEQ_PLACES.key(&(resource.clone(), seq));
-    for ((_, seq), anchor) in SEQ_PLACES.scan(ctx, Range::new(placed(lo), Some(placed(hi))))? {
-        let place = crate::address::part_root_key(&resource, &anchor);
-        rows.extend(MESSAGES.get(ctx, &(place, seq))?);
-    }
-    rows.sort_by_key(|row| row.seq);
-    Ok(rows)
-}
-
 pub(crate) fn around_place(
     ctx: &QueryCtx,
     place: &str,

@@ -117,8 +117,6 @@ program.changes Some("P") () -> Option<Change>
 program.describe None (String, Vec<u8>) -> Option<Description>
 program.query Some("P") ProgramQuery -> ProgramReply
 program.watch Some("P") ProgramQuery -> Option<ProgramReply>
-recipient.call None Addressed -> raw
-recipient.list None () -> Vec<Session>
 session.send None SessionSend -> Queued
 session.watch None String -> SessionItem
 slot.close None SlotItem -> ()
@@ -176,7 +174,6 @@ ActOutcome__Refused = Struct { fields: UnnamedFields(["String"]) }
 ActRan = Struct { fields: NamedFields([("run", "u64"), ("outcome", "ActOutcome")]) }
 ActRun = Struct { fields: NamedFields([("run", "u64"), ("key", "u64"), ("values", "Vec<String>")]) }
 ActsOffered = Struct { fields: NamedFields([("whole", "bool"), ("put", "Vec<ActOffer>"), ("gone", "Vec<u64>")]) }
-Addressed = Struct { fields: NamedFields([("account", "u64"), ("kind", "String"), ("payload", "Vec<u8>")]) }
 Answered = Struct { fields: NamedFields([("tag", "String"), ("key", "String"), ("text", "String")]) }
 Ask = Struct { fields: NamedFields([("halo_after", "Option<HaloKey>"), ("halo_limit", "u32"), ("peer_after", "Option<Vec<u8>>"), ("peer_limit", "u32"), ("egress_after", "Option<String>"), ("egress_limit", "u32")]) }
 AudioDevice = Struct { fields: NamedFields([("id", "String"), ("name", "String"), ("default", "bool"), ("kind", "AudioKind")]) }
@@ -595,7 +592,6 @@ Vec<ReadStart> = Sequence { length_width: 4, length_range: 0..=4294967295, eleme
 Vec<Receipt> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "Receipt" }
 Vec<SaveFile> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "SaveFile" }
 Vec<SealedMark> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "SealedMark" }
-Vec<Session> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "Session" }
 Vec<SessionEntry> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "SessionEntry" }
 Vec<SessionInput> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "SessionInput" }
 Vec<SessionWrite> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "SessionWrite" }

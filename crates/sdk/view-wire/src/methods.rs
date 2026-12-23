@@ -146,6 +146,8 @@ pub const GONE: &[&str] = &[
     "notify.opening",
     "notify.sealed",
     "op.model_seal",
+    "recipient.call",
+    "recipient.list",
     "slot.act",
     "slot.actables",
     "slot.opened",
@@ -826,40 +828,6 @@ impl Session {
     }
 }
 
-/// `recipient.call`'s request: one request of a notifier that runs for many accounts at once,
-/// asked in the name of one of the recipients `recipient.list` names. The host answers `kind`
-/// with `payload` as it answers that account's own notifier: its reader key signs the queries,
-/// and the store, the notices and the badge are that account's.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
-#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
-pub struct Addressed {
-    pub account: u64,
-    pub kind: String,
-    #[serde(with = "crate::codec::bin")]
-    pub payload: Vec<u8>,
-}
-
-/// `recipient.call`: an [`Addressed`] request, answered with the reply bytes of the request it
-/// carries, as that request's own method reads them.
-pub struct RecipientCall;
-impl sealed::Sealed for RecipientCall {}
-impl Method for RecipientCall {
-    const KIND: &'static str = "recipient.call";
-    type Request = Addressed;
-    type Reply = Vec<u8>;
-    fn encode_request(request: &Addressed) -> Vec<u8> {
-        crate::encode(request)
-    }
-    fn decode_request(bytes: &[u8]) -> Result<Addressed, String> {
-        crate::decode_asked(bytes)
-    }
-    fn encode_reply(reply: &Vec<u8>) -> Vec<u8> {
-        reply.clone()
-    }
-    fn decode_reply(bytes: &[u8]) -> Result<Vec<u8>, String> {
-        Ok(bytes.to_vec())
-    }
-}
 /// `host.float`'s request: this view's pane in a window of its own, the
 /// view laid out `width` by `height` (the window's body, under its title
 /// bar) and never under `min_width` by `min_height`, kept above other
@@ -2107,7 +2075,6 @@ methods! {
         HostWidget::KIND,
         HostMethods::KIND,
         "program.watch",
-        RecipientCall::KIND,
     ];
     /// `chain.status`: the connected node's status.
     ChainStatus, "chain.status", (), NodeStatus;
@@ -2139,11 +2106,6 @@ methods! {
     LinkRead, "link.read", LinkAsk, LinkContent;
     /// `host.session`: a subscription to [`Session`], an item per change.
     HostSession, "host.session", (), Session;
-    /// `recipient.list`: a subscription, an item per change of the accounts a notifier runs for
-    /// when one runs for many at once (a push server's): each one's [`Session`]. Only a
-    /// notifier that declares `recipient` is run so; any other host refuses it
-    /// [`refusal::UNKNOWN_REQUEST`], and the notifier runs for its `host.session` alone.
-    RecipientList, "recipient.list", (), Vec<Session>;
     /// `host.visible`: whether the view is on screen, an item per change.
     HostVisible, "host.visible", (), bool;
     /// `host.float`: this view's pane in a window of its own, laid out at
@@ -3517,8 +3479,8 @@ pub enum Capability {
     Screen,
     /// The view opens the http(s) links the app opens: the app hands each to the view that declares this, as its `host.route` (the whole address; see [`HostRoute`]), and to the system browser when none does or the app has no web view; when more than one installed view declares it, the first by program name gets them. No method starts with it.
     Browse,
-    /// A notifier that runs once for many accounts (`recipient.*`): a host that carries many
-    /// accounts' notices runs one of it per program, not one per account.
+    /// Asked by notifiers built while one could run for many accounts at once. No method starts
+    /// with it any more; it stays because the codec writes a capability as its place here.
     Recipient,
     /// The view reads its program's rooms' sessions and sends them its person's inputs
     /// (`session.*`), through the connected node.
@@ -4086,6 +4048,45 @@ mod tests {
     }
 
     #[test]
+    fn a_capability_crosses_as_the_place_it_has_always_had() {
+        let places = [
+            "chain",
+            "program",
+            "op",
+            "invite",
+            "link",
+            "blob",
+            "host",
+            "clock",
+            "clipboard",
+            "notify",
+            "store",
+            "web",
+            "live",
+            "camera",
+            "microphone",
+            "file",
+            "artifact",
+            "key",
+            "voice",
+            "sound",
+            "perf",
+            "screen",
+            "browse",
+            "recipient",
+            "session",
+            "lane",
+            "code",
+            "slot",
+            "text",
+        ];
+        assert_eq!(Capability::ALL.map(Capability::as_str), places);
+        for (place, capability) in (0u32..).zip(Capability::ALL) {
+            assert_eq!(crate::encode(&capability), crate::encode(&place));
+        }
+    }
+
+    #[test]
     fn capabilities_are_exactly_the_prefixes_of_every_kind() {
         let mut prefixes: Vec<&str> = ALL
             .iter()
@@ -4094,7 +4095,8 @@ mod tests {
         prefixes.sort_unstable();
         prefixes.dedup();
         // `web`, `artifact` and `screen` gate a node (`Node::Web`,
-        // `Node::Artifact`, `Node::Screen`), not a method
+        // `Node::Artifact`, `Node::Screen`), not a method, and
+        // `recipient`'s methods are gone
         let mut known: Vec<&str> = Capability::ALL
             .into_iter()
             .filter(|capability| {
@@ -4104,6 +4106,7 @@ mod tests {
                         | Capability::Artifact
                         | Capability::Screen
                         | Capability::Browse
+                        | Capability::Recipient
                 )
             })
             .map(Capability::as_str)

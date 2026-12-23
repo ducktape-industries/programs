@@ -465,12 +465,6 @@ each relation; a call to the room (`@channel`, `@all`) relates each person in it
 `@here` under `here`, agents never; a person's top-level `@agents` relates each agent among its
 listeners and followers that its program counts as a member (`RegisterMembers`) under `agents`.
 
-`Query::Concerned { resource, after, page }` names, a page at a time, the accounts the messages
-after `after` in a room may concern: a direct room's two peers; else each new message's mentions
-and the accounts its notices concern, each replied thread's root author, mentions and
-participants, the room's listeners, and for a message that calls the room's people its members. It holds every account `notice::why` could say yes for, so a
-notifier that tells many accounts at once reads each room once and asks `why` only for those.
-
 Conversations keeps no reader's read position. The host's notice centre keeps each
 conversation's unread notices as they land and are read (view-wire `host.notice_counts`), and
 `Query::Newest` answers each room's newest message and whether the reader wrote it. This is a
@@ -493,8 +487,8 @@ false. Who is told of a message stays `attributed.rs`'s; this is what a reader d
 Each account chooses what a room tells it, one level of three: All, every message (`Listen`);
 Mentions (`SetNotices` with `Mentions`, or `Listen` false); or Off (`SetNotices` with `Off`).
 `SetNotices` with none takes the choice off, and then the default stands: the level the
-resource's program states through its hearing hook for its owner, else Mentions. `hearing::hears` is that one rule; the
-listeners a post is reported to and `Query::Concerned` both read it.
+resource's program states through its hearing hook for its owner, else Mentions. `hearing::hears` is that one rule, and a
+post is reported to the listeners it names.
 The two ops write one choice, and each takes the other off; listening in a room open to every
 poster joins it, and leaving a room clears the choice. An account's manager in identity chooses for it, or for several accounts at once, with
 `ChooseForMany { accounts, resource, listening, notices }`: one choice for every account named, each the sender or one it manages, all written or none; a
@@ -534,7 +528,7 @@ post (`posted`) leaves them out of a notice of it, so nobody is told one post tw
 Who takes part in each discussion is one table, `TAKING_PART`: (place, the thread's root seq or
 none for a place that uses no threads, account) to the first seq they wrote or were tagged at
 there, noted as each message lands. The notifications role is told them as a message's thread people
-(`thread`), `Query::Concerned` answers them to a notifier, and `Query::Followed` reads a
+(`thread`), and `Query::Followed` reads a
 thread's from it. A relation addresses its recipient only as a mention, a direct room's
 counterpart (`direct`), `@channel`/`@here`, or one a notice concerns (`notice`)
 (`attributed::addressed`); a call reaches a person who already took part as a call too. A thread's people,

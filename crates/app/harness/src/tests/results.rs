@@ -12,19 +12,24 @@ impl ::program::Program for Reporter {
     type Reply = ();
 
     fn execute(ctx: &::program::ExecCtx, relation: attribution::Relation) -> Result<(), Error> {
-        let update = attribution::Update {
+        let report = attribution::Report {
             object: attribution::Object::new(
                 "request",
                 String::from_utf8_lossy(&relation.detail).into_owned(),
             )?,
             revision: 1,
             actor: attribution::Actor::Account(ctx.sender_account()?),
-            relations: vec![relation],
+            relations: vec![attribution::Noted {
+                recipient: relation.recipient,
+                reason: relation.reason,
+                detail: relation.detail,
+                strength: Some(attribution::Strength::Quiet),
+            }],
             transfers: Vec::new(),
         };
         ctx.emit(
             attribution::PROGRAM,
-            &attribution::Op::Attribute(update),
+            &attribution::Op::Report(report),
             ::program::Reply::None,
         );
         Ok(())

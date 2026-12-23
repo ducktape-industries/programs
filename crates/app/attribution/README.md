@@ -13,8 +13,7 @@ attribution holds what it decodes to the same `well_named`.
 A program reports an object of its own (`Report`: its relations as of a revision that only
 grows, one no later than the last reported being refused; a mention, an author, an owner, an assignee, or a reason it names, each with the
 strength it is told at, or none for a relation that is no notice) and attribution records what
-was added, withdrawn or transferred, indexed by recipient and by object. `Attribute` is the
-same report naming no strength. Each change is handed to one program at most: when its
+was added, withdrawn or transferred, indexed by recipient and by object. Each change is handed to one program at most: when its
 recipient is an active program account whose script names a program (identity's `SetScript`),
 and that program registered (`Register`, with the prefix of its own `Op` attribution puts
 before the change), attribution hands it the change as it is recorded; its refusal changes
@@ -40,8 +39,7 @@ is waiting for the recipient now and stands until its source withdraws it, `aler
 only for a reader following as it happens, `quiet` stays in the record and is told nowhere (no
 notification row, banner or push). A change that adds a
 relation joins its recipient's notices when the report names a strength for it and another
-than the recipient made it: what an account did itself is no notice to it. An `Attribute`
-names no strength, so what it adds joins as `quiet`. A change that withdraws a relation whose
+than the recipient made it: what an account did itself is no notice to it. A change that withdraws a relation whose
 addition joined the notices joins them too, at that addition's strength and whoever withdraws
 it, so a call answered on one device stops ringing on the others. A strength is fixed when its
 relation is added: reporting the same relation at another strength records no change. A source
@@ -118,7 +116,7 @@ withdrawal joins as `quiet`.
 
 ## Who may call and who is answered
 
-- `Report`, `ReportWorded`, `ReportBatch`, `Attribute`, `AttributeBatch`: a program, about its own objects.
+- `Report`, `ReportWorded`, `ReportBatch`: a program, about its own objects.
   An op a key signs is refused.
 - `Register`: a program, for itself.
 - `Received` (the op) and `Read`: an account, for itself.

@@ -36,8 +36,8 @@ impl Reading {
     }
 }
 
-/// One question: the recipient it is asked for, if any, and the `Call` a query carries.
-type Asked = (Option<u64>, Vec<u8>);
+/// One question: the `Call` a query carries.
+type Asked = Vec<u8>;
 
 enum Latest {
     Waiting(Vec<Waker>),
@@ -146,9 +146,8 @@ impl Asks {
     pub(crate) fn answer(
         &self,
         host: &Host,
-        payload: Vec<u8>,
+        asked: Asked,
     ) -> impl Future<Output = Answer> + 'static + use<> {
-        let asked: Asked = (host.recipient(), payload);
         let host = host.standing_nothing();
         self.stand(&host, &asked);
         let asks = self.clone();
@@ -158,7 +157,7 @@ impl Asks {
                 Some(answer) => answer,
                 None => {
                     let moves = asks.0.borrow().moves;
-                    let answer = host.request(QUERY, &asked.1).await;
+                    let answer = host.request(QUERY, &asked).await;
                     asks.read(&asked, &answer, moves);
                     answer
                 }
@@ -286,7 +285,7 @@ enum Over {
 }
 
 async fn heard(asks: Weak<RefCell<Held>>, host: Host, asked: Asked) {
-    let Ok(call) = crate::wire::decode_asked::<Call>(&asked.1) else {
+    let Ok(call) = crate::wire::decode_asked::<Call>(&asked) else {
         return hear(&asks, &asked, Latest::Unread);
     };
     let mut blocks = Blocks::default();
@@ -313,7 +312,7 @@ async fn stood(
     asked: &Asked,
     blocks: &mut Blocks,
 ) -> Over {
-    let mut answers = host.raw_subscribe(WATCH, &asked.1);
+    let mut answers = host.raw_subscribe(WATCH, asked);
     while let Some(item) = answers.next().await {
         let over = answers.ended();
         let unstood = |refusal: &_| over && stands_none(refusal);

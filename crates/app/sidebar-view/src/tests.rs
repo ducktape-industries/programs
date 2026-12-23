@@ -1471,6 +1471,7 @@ fn desk_starts_at_the_newest_notice_then_raises_a_row_for_each_notice_that_told_
                 let filed = seq != FILED_NOWHERE;
                 in_words(notice.cloned().expect("a notice Desk read"), filed)
             }
+            attribution::Query::Received { account: READER } => attribution::Reply::Received(None),
             other => panic!("Desk asked attribution {other:?}"),
         })
     });
@@ -1480,6 +1481,7 @@ fn desk_starts_at_the_newest_notice_then_raises_a_row_for_each_notice_that_told_
     let session = cx.host().stream::<HostSession>();
     let slot_windows = cx.host().stream::<WatchSlotWindows>();
     let centre = cx.host().stream::<WatchSlotUnread>();
+    cx.host().keep("stream/7", &3u64);
     let store_changes = cx.host().stream::<StoreChanges>();
     cx.open::<Sidebar>();
     cx.run_until_parked();
@@ -1534,14 +1536,17 @@ fn desk_starts_at_the_newest_notice_then_raises_a_row_for_each_notice_that_told_
         "a page Desk takes in tells attribution nothing"
     );
     for shown in [5u64, 6] {
-        cx.host().keep("stream/7", &shown);
-        store_changes.send("stream/7".to_string());
+        cx.host().keep("stream/7/shown", &shown);
+        store_changes.send("stream/7/shown".to_string());
         cx.run_until_parked();
     }
     assert_eq!(
         cx.host().requests::<Submit<Attribution>>(),
-        [attribution::Op::Received { through: 6 }],
-        "a move of the notifier's place on this device is told, the first place Desk sees is not"
+        [
+            attribution::Op::Received { through: 5 },
+            attribution::Op::Received { through: 6 },
+        ],
+        "each notice this device showed is told received"
     );
 
     tree.put(Parent::Top, filed("chat/later", Parent::Top));
@@ -1551,6 +1556,74 @@ fn desk_starts_at_the_newest_notice_then_raises_a_row_for_each_notice_that_told_
         !row(&cx, "chat", "later"),
         "an entry filed in Workspace raises no row"
     );
+}
+
+fn told_received(kept: &[(&str, u64)], received: Option<u64>) -> Vec<attribution::Op> {
+    use attribution::Attribution;
+    use view::methods::{HostSession, Session, Submit, WatchSlotUnread, WatchSlotWindows};
+    let mut cx = TestAppContext::new();
+    shared(&cx, &Rc::new(Tree::default()));
+    let _workspace = cx.host().stand::<Hierarchy>();
+    network_running(&cx, &[]);
+    cx.host().handle::<Asked<Attribution>>(move |query| {
+        Ok(match query {
+            attribution::Query::Notices { .. } => {
+                attribution::Reply::Notices(attribution::PageResponse {
+                    height: 1,
+                    items: Vec::new(),
+                    next: None,
+                })
+            }
+            attribution::Query::Received { account: READER } => {
+                attribution::Reply::Received(received)
+            }
+            other => panic!("Desk asked attribution {other:?}"),
+        })
+    });
+    let _notices = cx.host().stand::<Attribution>();
+    cx.host()
+        .handle::<Submit<Attribution>>(|_| Ok(view::testing::applied(Vec::new())));
+    cx.host().keep("noticed", &9u64);
+    for (key, place) in kept {
+        cx.host().keep(key, place);
+    }
+    let session = cx.host().stream::<HostSession>();
+    let slot_windows = cx.host().stream::<WatchSlotWindows>();
+    let centre = cx.host().stream::<WatchSlotUnread>();
+    cx.open::<Sidebar>();
+    cx.run_until_parked();
+    session.send(Session {
+        chain_id: "testnet#0a1b2c3d".into(),
+        account: Some(READER),
+        connected: true,
+        ..Session::default()
+    });
+    slot_windows.send(windows(1, 1, &[(1, "chat", "x")]));
+    centre.send(unread(&[("chat", "general", 0)]));
+    cx.run_until_parked();
+    cx.host().requests::<Submit<Attribution>>()
+}
+
+#[test]
+fn a_sidebar_opened_after_a_notice_was_shown_tells_it_received() {
+    let shown = [("stream/7", 9), ("stream/7/shown", 9)];
+    assert_eq!(
+        told_received(&shown, Some(4)),
+        [attribution::Op::Received { through: 9 }]
+    );
+    assert_eq!(
+        told_received(&shown, None),
+        [attribution::Op::Received { through: 9 }]
+    );
+    assert!(
+        told_received(&shown, Some(9)).is_empty(),
+        "what attribution already holds is not told again"
+    );
+}
+
+#[test]
+fn a_device_that_only_started_reading_tells_nothing_received() {
+    assert!(told_received(&[("stream/7", 9)], None).is_empty());
 }
 
 #[test]
@@ -1582,6 +1655,7 @@ fn desk_catching_up_raises_a_row_only_for_a_notice_that_still_stands() {
             attribution::Query::Told { seq } => {
                 in_words(notice(seq, Strength::Alert, Kind::Added), true)
             }
+            attribution::Query::Received { account: READER } => attribution::Reply::Received(None),
             other => panic!("Desk asked attribution {other:?}"),
         })
     });
@@ -4369,6 +4443,7 @@ fn tidy_host(cx: &TestAppContext, quickchat: &Quickchat) {
                     next: None,
                 }))
             }
+            attribution::Query::Received { .. } => Ok(attribution::Reply::Received(None)),
             other => panic!("Tidy asked attribution {other:?}"),
         });
     cx.host()
@@ -4653,6 +4728,7 @@ fn pressing_tidy_opens_nothing_and_its_quickchat_raises_no_desk_row_while_tidy_h
                 let notice = asked.iter().find(|notice| notice.change.seq == seq);
                 in_words(notice.cloned().expect("a notice Desk read"), true)
             }
+            attribution::Query::Received { account: READER } => attribution::Reply::Received(None),
             other => panic!("Desk asked attribution {other:?}"),
         })
     });

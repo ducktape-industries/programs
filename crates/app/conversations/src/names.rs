@@ -200,7 +200,6 @@ pub(crate) fn query_in(ctx: &QueryCtx, query: &mut Query) -> Result<(), Error> {
         | Query::Followed { resource, .. }
         | Query::Chosen { resource, .. }
         | Query::ChosenBy { resource, .. }
-        | Query::Concerned { resource, .. }
         | Query::Busy { resource, .. }
         | Query::Holders { resource, .. }
         | Query::Clients { resource, .. }
@@ -319,7 +318,6 @@ pub(crate) fn reply_out(ctx: &QueryCtx, reply: &mut Reply) -> Result<(), Error> 
         | Reply::Followed(_)
         | Reply::Chosen { .. }
         | Reply::ChosenBy(_)
-        | Reply::Concerned(_)
         | Reply::Busy(_)
         | Reply::Holders(_)
         | Reply::Clients(_)

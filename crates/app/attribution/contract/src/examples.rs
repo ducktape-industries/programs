@@ -1,8 +1,8 @@
 //! A working value of each attribution op and query, as `#[tool_op]` and `#[tool_query]` name
 //! them: what an agent edits rather than build one from the schema.
 use crate::{
-    Actor, Noted, Object, Op, PageRequest, Query, Reason, Relation, Report, Rows, SealedRead,
-    Source, Strength, Update, WordsAsk,
+    Actor, Noted, Object, Op, PageRequest, Query, Reason, Report, Rows, SealedRead, Source,
+    Strength, WordsAsk,
 };
 
 fn object() -> Object {
@@ -13,20 +13,6 @@ fn source() -> Source {
     Source {
         program: "ducktape-industries/chat".into(),
         object: object(),
-    }
-}
-
-fn update() -> Update {
-    Update {
-        object: object(),
-        revision: 1,
-        actor: Actor::Account(21),
-        relations: vec![Relation {
-            recipient: 17,
-            reason: Reason::Mention,
-            detail: Vec::new(),
-        }],
-        transfers: Vec::new(),
     }
 }
 
@@ -42,16 +28,6 @@ fn reported() -> Report {
             strength: Some(Strength::Alert),
         }],
         transfers: Vec::new(),
-    }
-}
-
-pub(crate) fn attribute() -> Op {
-    Op::Attribute(update())
-}
-
-pub(crate) fn attribute_batch() -> Op {
-    Op::AttributeBatch {
-        updates: vec![update()],
     }
 }
 

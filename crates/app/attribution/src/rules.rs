@@ -17,7 +17,7 @@ use crate::state::{
 };
 use crate::{
     AccountNumber, Actor, Change, KeptRead, Kind, Notice, PageRequest, PageResponse, ProgramId,
-    Reason, Relation, Relations, Report, Rows, SealedRead, Source, Strength, Transfer, Update,
+    Reason, Relation, Relations, Report, Rows, SealedRead, Source, Strength, Transfer,
 };
 
 type Held = BTreeMap<(AccountNumber, Reason), Vec<u8>>;
@@ -71,9 +71,9 @@ fn added_at(
     Ok(added)
 }
 
-fn well_formed(update: &Update) -> Result<(), Error> {
-    update.object.well_named()?;
-    let actor_named = match &update.actor {
+fn well_formed(report: &Report) -> Result<(), Error> {
+    report.object.well_named()?;
+    let actor_named = match &report.actor {
         Actor::Account(number) => *number != 0,
         Actor::Key(key) => !key.is_empty(),
         Actor::Program(program) => !program.is_empty(),
@@ -85,7 +85,7 @@ fn well_formed(update: &Update) -> Result<(), Error> {
         ));
     }
     let mut seen = BTreeSet::new();
-    for relation in &update.relations {
+    for relation in &report.relations {
         if relation.recipient == 0 {
             return Err(invalid("a recipient is a live account"));
         }
@@ -143,60 +143,10 @@ fn kinds(
     Ok(kinds)
 }
 
-/// The strengths a report names for its relations.
-enum Told {
-    /// `Attribute` names none: each addition is told as a change recorded before notices is.
-    Unnamed,
-    /// `Report` names each relation's, or none for a relation that is no notice.
-    Named(BTreeMap<(AccountNumber, Reason), Strength>),
-}
-
-impl Told {
-    fn strength_of(&self, change: &Change) -> Option<Strength> {
-        let made_by_its_recipient = change.actor == Actor::Account(change.recipient);
-        if made_by_its_recipient {
-            return None;
-        }
-        match self {
-            Told::Unnamed => Some(Strength::Quiet),
-            Told::Named(strengths) => strengths
-                .get(&(change.recipient, change.reason.clone()))
-                .copied(),
-        }
-    }
-}
-
-pub(crate) fn attribute(ctx: &ExecCtx, updates: Vec<Update>) -> Result<(), Error> {
-    let program = ctx.env().sending_program()?;
-    for update in updates {
-        attribute_one(ctx, &program, update, &Told::Unnamed)?;
-    }
-    Ok(())
-}
-
 pub(crate) fn report(ctx: &ExecCtx, reports: Vec<Report>) -> Result<(), Error> {
     let program = ctx.env().sending_program()?;
     for report in reports {
-        let mut strengths = BTreeMap::new();
-        let mut relations = Vec::new();
-        for noted in report.relations {
-            if let Some(strength) = noted.strength {
-                strengths.insert((noted.recipient, noted.reason.clone()), strength);
-            }
-            relations.push(Relation {
-                recipient: noted.recipient,
-                reason: noted.reason,
-                detail: noted.detail,
-            });
-        }
-        let update = Update {
-            object: report.object,
-            revision: report.revision,
-            actor: report.actor,
-            relations,
-            transfers: report.transfers,
-        };
-        attribute_one(ctx, &program, update, &Told::Named(strengths))?;
+        report_one(ctx, &program, report)?;
     }
     Ok(())
 }
@@ -259,16 +209,24 @@ fn strength_ended(
     })
 }
 
-fn attribute_one(
-    ctx: &ExecCtx,
-    program: &ProgramId,
-    update: Update,
-    told: &Told,
-) -> Result<(), Error> {
-    well_formed(&update)?;
+fn report_one(ctx: &ExecCtx, program: &ProgramId, report: Report) -> Result<(), Error> {
+    well_formed(&report)?;
+    let mut strengths = BTreeMap::new();
+    let mut relations = Vec::new();
+    for noted in report.relations {
+        let made_by_its_recipient = report.actor == Actor::Account(noted.recipient);
+        if let Some(strength) = noted.strength.filter(|_| !made_by_its_recipient) {
+            strengths.insert((noted.recipient, noted.reason.clone()), strength);
+        }
+        relations.push(Relation {
+            recipient: noted.recipient,
+            reason: noted.reason,
+            detail: noted.detail,
+        });
+    }
     let source = Source {
         program: program.clone(),
-        object: update.object.clone(),
+        object: report.object.clone(),
     };
     let key = object_key(&source);
     let at = placed(ctx, &key)?;
@@ -278,20 +236,20 @@ fn attribute_one(
     }
     let reported = previous
         .as_ref()
-        .is_some_and(|previous| update.revision <= previous.revision);
+        .is_some_and(|previous| report.revision <= previous.revision);
     if reported {
         return Err(stale(format!(
             "{program}/{}/{} was already reported at revision {}: read the latest revision before reporting a newer one",
             source.object.kind(),
             source.object.id(),
-            update.revision
+            report.revision
         )));
     }
     let before = previous
         .map(|previous| held(&previous.relations))
         .unwrap_or_default();
-    let after = held(&update.relations);
-    let kinds = kinds(&before, &after, &update.transfers)?;
+    let after = held(&relations);
+    let kinds = kinds(&before, &after, &report.transfers)?;
     let lets_go = kinds
         .values()
         .any(|kind| matches!(kind, Kind::Withdrawn | Kind::TransferredOut { .. }));
@@ -299,11 +257,10 @@ fn attribute_one(
         true => added_at(ctx, &key)?,
         false => BTreeMap::new(),
     };
-    let mut relations = update.relations;
     relations.sort_by(|a, b| (a.recipient, &a.reason).cmp(&(b.recipient, &b.reason)));
     let row = Relations {
         source: source.clone(),
-        revision: update.revision,
+        revision: report.revision,
         relations,
     };
     OBJECTS.put(ctx, &key, &row);
@@ -318,12 +275,12 @@ fn attribute_one(
         let change = Change {
             seq,
             source: source.clone(),
-            revision: update.revision,
+            revision: report.revision,
             recipient,
             reason,
             kind,
             detail,
-            actor: update.actor.clone(),
+            actor: report.actor.clone(),
             cause: ctx.env().cause.clone(),
             height: ctx.env().height,
         };
@@ -332,8 +289,9 @@ fn attribute_one(
         match change.kind {
             Kind::Added | Kind::TransferredIn { .. } => {
                 LIVE.insert(ctx, &(change.recipient, newest_first(seq)));
-                if let Some(strength) = told.strength_of(&change) {
-                    NOTICES.put(ctx, &(change.recipient, seq), &strength);
+                let told = strengths.get(&(change.recipient, change.reason.clone()));
+                if let Some(strength) = told {
+                    NOTICES.put(ctx, &(change.recipient, seq), strength);
                     LIVE_NOTICES.insert(ctx, &(change.recipient, newest_first(seq)));
                 }
             }

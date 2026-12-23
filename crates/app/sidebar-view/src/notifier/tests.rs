@@ -107,7 +107,6 @@ struct World {
     down: Rc<Cell<bool>>,
     live_down: Rc<Cell<bool>>,
     refused: Rc<RefCell<BTreeMap<String, &'static str>>>,
-    fanned: bool,
     paged: bool,
     height: Rc<Cell<u64>>,
     received: Rc<Cell<Option<u64>>>,
@@ -128,9 +127,6 @@ impl World {
             };
             Ok(())
         });
-        if !self.fanned {
-            host.refuse::<RecipientList>(refusal::UNKNOWN_REQUEST, "no recipients here");
-        }
         let world = self.clone();
         host.handle::<Ask<Attribution>>(move |query| match query {
             attribution::Query::LiveNotices { page, .. } => {
@@ -251,30 +247,6 @@ fn started(world: &World) -> TestNotifier<SidebarNotices> {
 }
 
 #[test]
-fn a_reader_for_a_recipient_keeps_and_reads_its_place_in_that_accounts_own_store() {
-    let world = World {
-        fanned: true,
-        ..World::default()
-    };
-    world.live.borrow_mut().push(assigned(4));
-    let mut cx = world.notifier();
-    let recipients = cx.host().stream::<RecipientList>();
-    cx.start();
-    recipients.send(vec![session()]);
-    cx.run_until_parked();
-    let read = cx.host().addressed::<StoreGet>();
-    assert_eq!(read, [(READER, since_key(READER))]);
-    let kept = cx.host().addressed::<StoreSet>();
-    let keys: Vec<(u64, String)> = kept.into_iter().map(|(to, (key, _))| (to, key)).collect();
-    assert_eq!(keys, [(READER, since_key(READER))]);
-    assert_eq!(
-        cx.host().requests::<StoreSet>().len(),
-        1,
-        "the place is kept in the recipient's store alone"
-    );
-}
-
-#[test]
 fn a_first_run_logs_what_is_live_without_a_banner_and_keeps_where_it_read_to() {
     let world = World::default();
     world
@@ -289,6 +261,23 @@ fn a_first_run_logs_what_is_live_without_a_banner_and_keeps_where_it_read_to() {
     assert_eq!(
         world.kept.borrow().get(&since_key(READER)),
         Some(&borsh::to_vec(&6u64).unwrap())
+    );
+    assert!(
+        !world.kept.borrow().contains_key(&shown_key(READER)),
+        "a first run shows nothing, so it says nothing was shown"
+    );
+}
+
+#[test]
+fn a_notice_handed_to_the_host_moves_how_far_this_device_has_shown() {
+    let world = World::default();
+    world.live.borrow_mut().push(assigned(4));
+    let mut cx = started(&world);
+    world.makes(&mut cx, mention(5, Actor::Account(8), Kind::Added));
+    assert_eq!(handed_seqs(&cx), [4, 5]);
+    assert_eq!(
+        world.kept.borrow().get(&shown_key(READER)),
+        Some(&borsh::to_vec(&5u64).unwrap())
     );
 }
 

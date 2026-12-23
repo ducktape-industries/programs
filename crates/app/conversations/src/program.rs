@@ -509,19 +509,6 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
             Reply::PostedIn(crate::order::posted_in(ctx, account, &page)?),
             vec![],
         ),
-        Query::Concerned {
-            resource,
-            after,
-            page,
-        } => (
-            Reply::Concerned(crate::concerned::concerned(
-                ctx,
-                key(&resource)?,
-                after,
-                &page,
-            )?),
-            vec![],
-        ),
         Query::Reached { message_id, page } => (
             Reply::Reached(crate::attributed::reached_by(ctx, &message_id, &page)?),
             vec![],

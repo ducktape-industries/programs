@@ -5,9 +5,9 @@ use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
 use abi::open::Open;
 
 use crate::rules::{
-    attribute, change_at, changes, changes_of, changes_to, changes_to_after, head, index,
-    index_notices, live_notices, live_to, migrate, notice, notices, read, reads, received,
-    received_by, register, registered, relations, report, standing,
+    change_at, changes, changes_of, changes_to, changes_to_after, head, index, index_notices,
+    live_notices, live_to, migrate, notice, notices, read, reads, received, received_by, register,
+    registered, relations, report, standing,
 };
 use crate::words::{ask_at, worded};
 use crate::{Op, PROGRAM, Query, Reply, Told};
@@ -32,8 +32,6 @@ impl Program for Attribution {
 
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
         match op {
-            Op::Attribute(update) => attribute(ctx, vec![update]),
-            Op::AttributeBatch { updates } => attribute(ctx, updates),
             Op::Register { deliver } => register(ctx, deliver),
             Op::Migrate { height, rows } => migrate(ctx, height, rows),
             Op::Index { limit } => index(ctx, limit),

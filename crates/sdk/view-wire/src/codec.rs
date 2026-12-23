@@ -165,8 +165,11 @@ pub(crate) use sparse;
 //
 // GROWING. The two sides of the wire are built at different times, so a later
 // build of this crate only appends: a field at its struct's end, with
-// `#[serde(default)]`; a variant at its enum's end. This reader is what lets
-// it: it steps over the fields past the ones it knows, fills one it was not
+// `#[serde(default)]`; a variant at its enum's end. Nothing leaves from between:
+// a field or a variant crosses as its place in the declaration, whatever borsh
+// discriminant it has, so one nobody uses any more stays declared where it is.
+// A method can go whole, its name kept in [`methods::GONE`]. This reader is what
+// lets a build grow: it steps over the fields past the ones it knows, fills one it was not
 // sent with its default, and where it meets a variant it does not know, loses
 // as little as the types allow:
 //

@@ -144,62 +144,37 @@ impl Registry {
     }
 }
 
-/// The request channel owned by one driver; clones share only that driver. One handed out by
-/// [`Host::for_recipient`] asks everything in that recipient's name, and one a read is handed
+/// The request channel owned by one driver; clones share only that driver. One a read is handed
 /// ([`Reading::host`](crate::Reading::host)) keeps every program query asked on it standing.
 #[derive(Clone, Default)]
-pub struct Host(Rc<RefCell<Registry>>, Option<u64>, Option<Asks>);
+pub struct Host(Rc<RefCell<Registry>>, Option<Asks>);
 
 impl Host {
-    /// This host, asking every request in the name of `account`, one of the recipients
-    /// `recipient.list` names (`recipient.call`): its queries signed by that account's reader key,
-    /// its store, notices and badge that account's.
-    pub fn for_recipient(&self, account: u64) -> Host {
-        Host(self.0.clone(), Some(account), self.2.clone())
-    }
-    /// The recipient this host asks in the name of, if any ([`Host::for_recipient`]).
-    pub fn recipient(&self) -> Option<u64> {
-        self.1
-    }
     pub(crate) fn answer(
         &self,
         payload: Vec<u8>,
     ) -> impl Future<Output = Result<Vec<u8>, Error>> + 'static + use<> {
-        match &self.2 {
+        match &self.1 {
             Some(asks) => Either::Left(asks.answer(self, payload)),
             None => Either::Right(self.request(QUERY, &payload)),
         }
     }
     pub(crate) fn standing(&self, asks: Asks) -> Host {
-        Host(self.0.clone(), self.1, Some(asks))
+        Host(self.0.clone(), Some(asks))
     }
     pub(crate) fn standing_nothing(&self) -> Host {
-        Host(self.0.clone(), self.1, None)
+        Host(self.0.clone(), None)
     }
     pub(crate) fn schemas(&self) -> crate::schema::Schemas {
         self.0.borrow().schemas.clone()
-    }
-    fn addressed(&self, kind: &str, payload: &[u8]) -> (String, Vec<u8>) {
-        match self.1 {
-            Some(account) => (
-                <methods::RecipientCall as Method>::KIND.to_owned(),
-                methods::RecipientCall::encode_request(&methods::Addressed {
-                    account,
-                    kind: kind.to_owned(),
-                    payload: payload.to_vec(),
-                }),
-            ),
-            None => (kind.to_owned(), payload.to_vec()),
-        }
     }
     fn open(&self, kind: &str, payload: &[u8]) -> (u64, Rc<RefCell<Slot>>) {
         let slot = Rc::new(RefCell::new(Slot {
             kind: kind.to_owned(),
             ..Slot::default()
         }));
-        let (sent, payload) = self.addressed(kind, payload);
         let mut registry = self.0.borrow_mut();
-        let id = registry.ask(&sent, &payload);
+        let id = registry.ask(kind, payload);
         registry.pending.insert(id, slot.clone());
         (id, slot)
     }
@@ -240,7 +215,7 @@ impl Host {
         request: D::Request,
     ) -> impl Future<Output = Result<D::Reply, Error>> + 'static + use<D> {
         let payload = D::encode_request(&request);
-        let standing = self.2.as_ref().filter(|_| D::KIND == QUERY);
+        let standing = self.1.as_ref().filter(|_| D::KIND == QUERY);
         let answer = match standing {
             Some(asks) => Either::Left(asks.answer(self, payload)),
             None => {
@@ -385,8 +360,8 @@ impl Host {
     }
     /// A request whose answer nobody waits for.
     pub fn notify<D: Method>(&self, request: D::Request) {
-        let (kind, payload) = self.addressed(D::KIND, &D::encode_request(&request));
-        let id = self.0.borrow_mut().ask(&kind, &payload);
+        let payload = D::encode_request(&request);
+        let id = self.0.borrow_mut().ask(D::KIND, &payload);
         self.remember(id, &request);
     }
     /// Leaves the host `op`, sent once as this view goes, in place of the one left before; `None`
