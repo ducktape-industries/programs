@@ -15,6 +15,7 @@ use abi::{
 };
 use borsh::{BorshDeserialize, BorshSerialize};
 
+use crate::since::{Ask, ask};
 use crate::{AccountNumber, Env, Error, FrameId, MessageId, Principal, ProgramId, Range, Ticket};
 
 pub(crate) struct Frame {
@@ -39,7 +40,8 @@ impl Frame {
         self.reads_for.set(Some(account));
     }
 
-    pub(crate) fn host(&self, op: HostOp) -> HostReply {
+    pub(crate) fn host(&self, ask: Ask) -> HostReply {
+        let op = ask.op();
         #[cfg(target_arch = "wasm32")]
         return ffi::host(&op);
         #[cfg(not(target_arch = "wasm32"))]
@@ -168,12 +170,12 @@ impl QueryCtx {
         &self.frame
     }
 
-    fn host(&self, op: HostOp) -> HostReply {
-        self.frame.host(op)
+    fn host(&self, ask: Ask) -> HostReply {
+        self.frame.host(ask)
     }
 
-    fn done(&self, op: HostOp) {
-        match self.host(op) {
+    fn done(&self, ask: Ask) {
+        match self.host(ask) {
             HostReply::Done => {}
             other => protocol("done", other),
         }
@@ -183,7 +185,7 @@ impl QueryCtx {
     /// so far included. Keys are this program's alone; another program's
     /// state is read by [`query`](QueryCtx::query)ing it.
     pub fn get(&self, key: impl AsRef<[u8]>) -> Option<Vec<u8>> {
-        match self.host(HostOp::Get(key.as_ref().to_vec())) {
+        match self.host(ask!(HostOp::Get(key.as_ref().to_vec()))) {
             HostReply::Value(value) => value,
             other => protocol("value", other),
         }
@@ -192,7 +194,7 @@ impl QueryCtx {
     /// The entries `range` admits, in its order, as this frame sees them.
     /// `store`'s tables build the range (`prefix_of`, `below`, a page).
     pub fn scan(&self, range: Range) -> Vec<Entry> {
-        match self.host(HostOp::Scan(range.into())) {
+        match self.host(ask!(HostOp::Scan(range.into()))) {
             HostReply::Entries(entries) => entries,
             other => protocol("entries", other),
         }
@@ -201,7 +203,7 @@ impl QueryCtx {
     /// [`get`](QueryCtx::get) as of the last committed block: none of this
     /// block's writes, this frame's own included.
     pub fn committed_get(&self, key: impl AsRef<[u8]>) -> Option<Vec<u8>> {
-        match self.host(HostOp::CommittedGet(key.as_ref().to_vec())) {
+        match self.host(ask!(HostOp::CommittedGet(key.as_ref().to_vec()))) {
             HostReply::Value(value) => value,
             other => protocol("value", other),
         }
@@ -209,7 +211,7 @@ impl QueryCtx {
 
     /// [`scan`](QueryCtx::scan) as of the last committed block.
     pub fn committed_scan(&self, range: Range) -> Vec<Entry> {
-        match self.host(HostOp::CommittedScan(range.into())) {
+        match self.host(ask!(HostOp::CommittedScan(range.into()))) {
             HostReply::Entries(entries) => entries,
             other => protocol("entries", other),
         }
@@ -239,7 +241,7 @@ impl QueryCtx {
     /// A blob by id, whole: its kind and body; [`blob_read`](QueryCtx::blob_read)
     /// reads a slice.
     pub fn blob_get(&self, id: BlobId) -> Option<Blob> {
-        match self.host(HostOp::BlobGet(id)) {
+        match self.host(ask!(HostOp::BlobGet(id))) {
             HostReply::Blob(blob) => blob,
             other => protocol("blob", other),
         }
@@ -247,7 +249,7 @@ impl QueryCtx {
 
     /// A blob's kind and length, without its body.
     pub fn blob_stat(&self, id: BlobId) -> Option<BlobHeader> {
-        match self.host(HostOp::BlobStat(id)) {
+        match self.host(ask!(HostOp::BlobStat(id))) {
             HostReply::BlobHeader(header) => header,
             other => protocol("blob header", other),
         }
@@ -255,14 +257,14 @@ impl QueryCtx {
 
     /// Up to `len` bytes of a blob's body from `offset` (fewer at its end).
     pub fn blob_read(&self, id: BlobId, offset: u64, len: u64) -> Option<Vec<u8>> {
-        match self.host(HostOp::BlobRead { id, offset, len }) {
+        match self.host(ask!(HostOp::BlobRead { id, offset, len })) {
             HostReply::Value(bytes) => bytes,
             other => protocol("value", other),
         }
     }
 
     pub fn client(&self) -> Option<String> {
-        match self.host(HostOp::Client) {
+        match self.host(ask!(HostOp::Client)) {
             HostReply::Client(client) => client,
             other => protocol("client", other),
         }
@@ -271,7 +273,7 @@ impl QueryCtx {
     /// `program`'s state root as of the last committed block; `None` for a
     /// program the chain does not run (and always natively).
     pub fn root(&self, program: impl Into<ProgramId>) -> Option<Root> {
-        match self.host(HostOp::Root(program.into())) {
+        match self.host(ask!(HostOp::Root(program.into()))) {
             HostReply::Root(root) => root,
             other => protocol("root", other),
         }
@@ -284,10 +286,10 @@ impl QueryCtx {
         program: impl Into<ProgramId>,
         request: impl Into<Vec<u8>>,
     ) -> Result<Vec<u8>, Error> {
-        match self.host(HostOp::Query {
+        match self.host(ask!(HostOp::Query {
             program: program.into(),
             request: request.into(),
-        }) {
+        })) {
             HostReply::Query(answer) => answer.map_err(crate::kernel::error_from),
             other => protocol("query answer", other),
         }
@@ -298,10 +300,10 @@ impl QueryCtx {
         program: impl Into<ProgramId>,
         key: impl Into<String>,
     ) -> Result<crate::Resource, Error> {
-        match self.host(HostOp::Resource {
+        match self.host(ask!(HostOp::Resource {
             program: program.into(),
             key: key.into(),
-        }) {
+        })) {
             HostReply::Query(answer) => {
                 let bytes = answer.map_err(crate::kernel::error_from)?;
                 abi::decode(&bytes).map_err(crate::kernel::error_from)
@@ -321,7 +323,7 @@ impl QueryCtx {
     }
 
     pub fn replay(&self, replay: abi::session::Replay) -> Result<Root, Error> {
-        match self.host(HostOp::Replay(replay)) {
+        match self.host(ask!(HostOp::Replay(replay))) {
             HostReply::Root(Some(root)) => Ok(root),
             HostReply::Refused(refusal) => Err(crate::kernel::error_from(refusal)),
             other => protocol("root", other),
@@ -330,7 +332,7 @@ impl QueryCtx {
 
     /// The SHA-256 of `bytes`, computed by the host.
     pub fn sha256(&self, bytes: impl Into<Vec<u8>>) -> [u8; 32] {
-        match self.host(HostOp::Crypto(CryptoOp::Sha256(bytes.into()))) {
+        match self.host(ask!(HostOp::Crypto(CryptoOp::Sha256(bytes.into())))) {
             HostReply::Crypto(CryptoReply::Digest(digest)) => digest,
             other => protocol("digest", other),
         }
@@ -347,13 +349,13 @@ impl QueryCtx {
         message: impl Into<Vec<u8>>,
         signature: impl Into<Vec<u8>>,
     ) -> Result<bool, Error> {
-        match self.host(HostOp::Crypto(CryptoOp::Verify {
+        match self.host(ask!(HostOp::Crypto(CryptoOp::Verify {
             scheme,
             key: key.into(),
             namespace: namespace.into(),
             message: message.into(),
             signature: signature.into(),
-        })) {
+        }))) {
             HostReply::Crypto(CryptoReply::Verified(valid)) => Ok(valid),
             HostReply::Refused(refusal) => Err(crate::kernel::error_from(refusal)),
             other => protocol("verdict", other),
@@ -361,7 +363,7 @@ impl QueryCtx {
     }
 
     pub(crate) fn respond(&self, bytes: impl Into<Vec<u8>>) {
-        self.done(HostOp::Respond(bytes.into()))
+        self.done(ask!(HostOp::Respond(bytes.into())))
     }
 }
 
@@ -390,10 +392,10 @@ impl ExecCtx {
     /// Writes `value` at `key` in this program's state. A refused frame's
     /// writes are undone by the host, so a rule checks, then writes.
     pub fn set(&self, key: impl Into<Vec<u8>>, value: impl Into<Vec<u8>>) {
-        self.done(HostOp::Set {
+        self.done(ask!(HostOp::Set {
             key: key.into(),
             value: value.into(),
-        })
+        }))
     }
 
     // Writes `value` at `key` as `set` does; with a kind, the write also claims the key: when it
@@ -408,18 +410,18 @@ impl ExecCtx {
     ) {
         let (key, value) = (key.into(), value.into());
         match claim {
-            Some(kind) => self.done(HostOp::SetOwned {
+            Some(kind) => self.done(ask!(HostOp::SetOwned {
                 key,
                 value,
                 kind: kind.to_owned(),
-            }),
-            None => self.done(HostOp::Set { key, value }),
+            })),
+            None => self.done(ask!(HostOp::Set { key, value })),
         }
     }
 
     /// Removes `key` from this program's state (a missing key is no error).
     pub fn delete(&self, key: impl Into<Vec<u8>>) {
-        self.done(HostOp::Delete(key.into()))
+        self.done(ask!(HostOp::Delete(key.into())))
     }
 
     /// [`set`](ExecCtx::set) the borsh of `record`; [`record`](QueryCtx::record) reads it back.
@@ -435,7 +437,11 @@ impl ExecCtx {
         kind: impl Into<String>,
         body: impl Into<Vec<u8>>,
     ) -> Result<BlobId, Error> {
-        self.stored(HostOp::put(hash, kind.into(), body.into(), None))
+        self.stored(ask!(HostOp::BlobPutAlone {
+            hash,
+            kind: kind.into(),
+            body: body.into(),
+        }))
     }
 
     pub fn blob_put_on(
@@ -445,26 +451,26 @@ impl ExecCtx {
         body: impl Into<Vec<u8>>,
         line: impl Into<Vec<u8>>,
     ) -> Result<BlobId, Error> {
-        self.stored(HostOp::put(
+        self.stored(ask!(HostOp::BlobPut {
             hash,
-            kind.into(),
-            body.into(),
-            Some(line.into()),
-        ))
+            kind: kind.into(),
+            body: body.into(),
+            line: line.into(),
+        }))
     }
 
     pub fn blob_hold_on(&self, id: BlobId, line: impl Into<Vec<u8>>) -> Result<(), Error> {
-        match self.host(HostOp::BlobHold {
+        match self.host(ask!(HostOp::BlobHold {
             id,
             line: line.into(),
-        }) {
+        })) {
             HostReply::Done => Ok(()),
             HostReply::Refused(refusal) => Err(crate::kernel::error_from(refusal)),
             other => protocol("done", other),
         }
     }
 
-    fn stored(&self, put: HostOp) -> Result<BlobId, Error> {
+    fn stored(&self, put: Ask) -> Result<BlobId, Error> {
         match self.host(put) {
             HostReply::BlobId(id) => Ok(id),
             HostReply::Refused(refusal) => Err(crate::kernel::error_from(refusal)),
@@ -476,13 +482,13 @@ impl ExecCtx {
     // that put it holds it, the node drops it. A blob this program holds no hold on stays as it
     // is, as does one put before holds were kept.
     pub fn blob_release(&self, id: BlobId) {
-        self.done(HostOp::BlobRelease(id))
+        self.done(ask!(HostOp::BlobRelease(id)))
     }
 
     pub fn blob_release_lines(&self, prefix: impl Into<Vec<u8>>) {
-        self.done(HostOp::BlobReleaseLines {
+        self.done(ask!(HostOp::BlobReleaseLines {
             prefix: prefix.into(),
-        })
+        }))
     }
 
     /// Has `target` run `op` (its own `Op`, borsh) in this frame, once this
@@ -539,7 +545,7 @@ impl ExecCtx {
     }
 
     fn send(&self, message: Message) -> MessageId {
-        match self.host(HostOp::Emit(message)) {
+        match self.host(ask!(HostOp::Emit(message))) {
             HostReply::Item(item) => item.into(),
             other => protocol("item", other),
         }
@@ -548,16 +554,16 @@ impl ExecCtx {
     /// Adds `payload` to this call's receipt: a record for readers of the
     /// chain, not state any program reads back.
     pub fn event(&self, payload: impl Into<Vec<u8>>) {
-        self.done(HostOp::Event(payload.into()))
+        self.done(ask!(HostOp::Event(payload.into())))
     }
 
     /// The execute's return value (the last one set wins).
     pub fn set_return_data(&self, bytes: impl Into<Vec<u8>>) {
-        self.done(HostOp::Output(bytes.into()))
+        self.done(ask!(HostOp::Output(bytes.into())))
     }
 
     pub fn defer(&self) -> Result<Ticket, Error> {
-        match self.host(HostOp::Defer) {
+        match self.host(ask!(HostOp::Defer)) {
             HostReply::Ticket(ticket) => Ok(ticket),
             HostReply::Refused(refusal) => Err(crate::kernel::error_from(refusal)),
             other => protocol("ticket", other),
@@ -571,11 +577,11 @@ impl ExecCtx {
         answer: Result<Vec<u8>, Error>,
     ) -> Result<(), Error> {
         let answer = answer.map_err(crate::kernel::refusal_from);
-        match self.host(HostOp::Resume {
+        match self.host(ask!(HostOp::Resume {
             frame,
             ticket,
             answer,
-        }) {
+        })) {
             HostReply::Done => Ok(()),
             HostReply::Refused(refusal) => Err(crate::kernel::error_from(refusal)),
             other => protocol("done", other),

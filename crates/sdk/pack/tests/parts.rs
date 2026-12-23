@@ -4,6 +4,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
+use abi::began::FIRST;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use borsh_json::parts::{self, PARTS, SCHEMA};
 use halo_contract::{Capability, Genesis, Grants};
@@ -12,6 +13,7 @@ use pack::{
 };
 use program::requires::{Stated, StatedHalo};
 use program::schema::{Calls, Table};
+use program::since;
 use program::tools::Tools;
 use program::{Error, ExecCtx, Program, QueryCtx};
 use wasm_encoder::{CustomSection, Module};
@@ -59,10 +61,18 @@ impl Program for Bell {
 }
 
 fn module(tag: &str) -> Vec<u8> {
+    marked(tag, FIRST)
+}
+
+fn marked(tag: &str, version: u64) -> Vec<u8> {
     let mut module = Module::new();
     module.section(&CustomSection {
         name: "tag".into(),
         data: tag.as_bytes().into(),
+    });
+    module.section(&CustomSection {
+        name: "mark".into(),
+        data: since::marked(version).to_vec().into(),
     });
     module.finish()
 }
@@ -286,4 +296,20 @@ fn a_schema_part_names_an_op_a_query_and_a_reply() {
     for refused in [&b"\x05"[..], &bare, &[]] {
         assert!(pack::embed_part(&module("program"), SCHEMA, refused).is_err());
     }
+}
+
+#[test]
+fn code_carries_the_version_its_host_calls_need_past_the_first_and_is_refused_with_no_mark() {
+    let folder = tempfile::tempdir().unwrap();
+    built(folder.path());
+    let mut bell = Built::read(folder.path(), "bell", None, false).unwrap();
+    let mut carried = |version| {
+        bell.code = marked("bell", version);
+        section(&bell.pack(None).unwrap(), since::SECTION).unwrap()
+    };
+    assert_eq!(carried(FIRST), None);
+    assert_eq!(carried(FIRST + 3), Some(abi::encode(&(FIRST + 3))));
+    bell.code = Module::new().finish();
+    let refused = bell.pack(None).unwrap_err().to_string();
+    assert!(refused.contains("no version mark"), "{refused}");
 }

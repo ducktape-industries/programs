@@ -285,7 +285,7 @@ fn a_new_owned_id_is_refused_the_slug_of_a_bare_id_that_runs() {
     );
     let blobs = blobs_role(&store);
     fold_to(&store, 1);
-    let code = held(&blobs, CODE_KIND, b"wasm");
+    let code = readable(&store, &blobs, b"wasm");
     for id in ["a-b/c", "a/b-c"] {
         let refused = schedule(&store, 5, Change::Set(entry(id, code))).unwrap_err();
         assert_eq!(refused.code, code::ALREADY_EXISTS, "{id}: {refused:?}");

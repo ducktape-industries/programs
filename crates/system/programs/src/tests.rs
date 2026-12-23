@@ -10,9 +10,11 @@ mod protocols;
 mod readers;
 mod renames;
 mod sections;
+mod since;
 mod sources;
 
-use ::program::{BlobId, Env, MockHost, Origin, Program, code};
+use ::program::section::{CUSTOM, MODULE};
+use ::program::{BlobId, Env, HashKind, MockHost, Origin, Program, code};
 use store::PageRequest;
 
 use crate::{
@@ -71,6 +73,43 @@ fn held(blobs: &MockHost, kind: &str, body: &[u8]) -> BlobId {
     id
 }
 
+fn leb(mut n: usize) -> Vec<u8> {
+    let mut out = Vec::new();
+    loop {
+        let byte = (n & 0x7f) as u8;
+        n >>= 7;
+        if n == 0 {
+            out.push(byte);
+            return out;
+        }
+        out.push(byte | 0x80);
+    }
+}
+
+fn module(section: &str, payload: &[u8]) -> Vec<u8> {
+    let mut body = leb(section.len());
+    body.extend(section.as_bytes());
+    body.extend(payload);
+    let mut out = MODULE.to_vec();
+    out.extend([1, 1, 0]);
+    out.push(CUSTOM);
+    out.extend(leb(body.len()));
+    out.extend(body);
+    out
+}
+
+fn kept(store: &MockHost, code: &[u8]) -> BlobId {
+    let ctx = store.exec(env(1, Origin::Root));
+    ctx.blob_put(HashKind::Sha256, CODE_KIND, code.to_vec())
+        .unwrap()
+}
+
+fn readable(store: &MockHost, blobs: &MockHost, code: &[u8]) -> BlobId {
+    let id = held(blobs, CODE_KIND, code);
+    assert_eq!(kept(store, code), id);
+    id
+}
+
 fn fold_to(store: &MockHost, height: u64) {
     crate::rules::fold(&store.exec(env(height, Origin::Root)), height).unwrap();
 }
@@ -112,7 +151,8 @@ fn seat(program: &str) -> bool {
 
 fn founded() -> (MockHost, BlobId) {
     let (store, blobs) = founded_with_blobs();
-    (store, held(&blobs, CODE_KIND, b"wasm"))
+    let code = readable(&store, &blobs, b"wasm");
+    (store, code)
 }
 
 fn founded_with_blobs() -> (MockHost, MockHost) {
@@ -665,6 +705,7 @@ fn a_schedule_is_refused_until_the_blobs_role_holds_its_code_as_a_program() {
     assert_eq!(refused.code, code::NOT_FOUND);
     assert!(refused.message.contains("not held"), "{refused:?}");
     receipted(&blobs, bundle);
+    assert_eq!(kept(&store, b"new wasm"), code);
     schedule(&store, 5, set).unwrap();
     assert_eq!(programs(&store, 5), ["boot", "o/new"]);
 

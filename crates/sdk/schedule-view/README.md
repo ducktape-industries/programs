@@ -29,4 +29,4 @@ halo to allow), and the steps that follow. A vote is taken as a step once valset
 refuses the change it passed (vote-view), so the caller gives the steps that follow the ops, of which
 the last ends the bulk and refuses it then (crates/app/updates `Whole`). A set that was not kept answers `Undone`: the frame's
 refusal, and each change or vote not taken, by its place in the set, with its own reason. A network runs a bulk from protocol
-`abi::bulk::VERSION`; `bulks` reads the protocol in force from valset (`ProtocolStart`, `Upgrades`).
+`abi::version::Version::Bulk`; `bulks` reads the protocol in force from valset (`ProtocolStart`, `Upgrades`).

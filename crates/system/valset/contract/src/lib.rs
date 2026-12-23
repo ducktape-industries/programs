@@ -6,7 +6,7 @@ pub mod web;
 pub use abi::carrier::valset::{Grant, INVITE_NAMESPACE, Invite, registered_halo};
 pub use abi::kernel::validators::{Genesis, MAX_MEMBERS, Member, QueryPolicy};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use protocol::{Adoption, Core, Import, Start, Upgrade};
+use protocol::{Activation, Adoption, Core, Import, Start, Upgrade};
 pub use store::{PageRequest, PageResponse};
 use web::Web;
 
@@ -181,6 +181,9 @@ pub enum Query {
     #[ask(Reply::Web(Option<Web>))]
     #[tool_query(description = "The web app every node of the network serves under /app: archive, the one the vote put up, a blob of kind web held here, and before, the one it replaced, held too so a vote can go back to it; null while the vote put none up, when each node serves the page it has.", example = crate::tools::web)]
     Web,
+    #[ask(Reply::ProtocolAt(Option<Activation>))]
+    #[tool_query(description = "The protocol version in force at a block and the block it began at, by the upgrades enacted so far; null before the first version, or while none is recorded.", example = crate::tools::protocol_at)]
+    ProtocolAt { height: u64 },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -201,6 +204,7 @@ pub enum Reply {
     Speaks(Vec<String>),
     Core(Option<Core>),
     Web(Option<Web>),
+    ProtocolAt(Option<Activation>),
 }
 
 /// A motion waiting for votes, and the validators that cast one: only

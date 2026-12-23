@@ -35,8 +35,8 @@ fn runs(store: &MockHost, height: u64, program: &str) -> Option<BlobId> {
 fn a_change_over_the_code_it_expects_lands_and_one_over_any_other_is_refused_naming_it() {
     let (store, blobs) = founded_with_blobs();
     let boot = BlobId::Sha256([1; 32]);
-    let first = held(&blobs, CODE_KIND, b"first");
-    let second = held(&blobs, CODE_KIND, b"second");
+    let first = readable(&store, &blobs, b"first");
+    let second = readable(&store, &blobs, b"second");
     let set = |code| Change::Set(entry("boot", code));
     over(&store, 10, set(first), Some(boot)).unwrap();
     let after = over(&store, 20, set(second), Some(boot)).unwrap_err();

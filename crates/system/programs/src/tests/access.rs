@@ -40,7 +40,8 @@ fn seated() -> (MockHost, BlobId) {
     for (name, account) in handed {
         run(&store, vote(), own(name, Holder::Account(account))).unwrap();
     }
-    (store, held(&blobs, CODE_KIND, b"wasm"))
+    let code = readable(&store, &blobs, b"wasm");
+    (store, code)
 }
 
 fn by(account: AccountNumber) -> Env {
@@ -790,7 +791,7 @@ fn a_program_that_sends_as_other_accounts_changes_by_the_vote_alone() {
     crate::rules::init(&store.exec(env(0, Origin::Root)), founded);
     let blobs = blobs_role(&store);
     fold_to(&store, TIP + 1);
-    let code = held(&blobs, CODE_KIND, b"wasm");
+    let code = readable(&store, &blobs, b"wasm");
     assert_eq!(
         refused(&store, vote(), own("chat", Holder::Account(CAROL))),
         code::UNAUTHORIZED,
@@ -824,7 +825,7 @@ fn the_approvals_role_is_held_like_any_other_role() {
     crate::rules::init(&store.exec(env(0, Origin::Root)), founded);
     let blobs = blobs_role(&store);
     fold_to(&store, TIP + 1);
-    let code = held(&blobs, CODE_KIND, b"wasm");
+    let code = readable(&store, &blobs, b"wasm");
     run(&store, vote(), own("chat", Holder::Account(CAROL))).unwrap();
     assert_eq!(owner(&store, "chat"), Some(Holder::Account(CAROL)));
     run(&store, by(CAROL), at(EARLIEST, set("chat", code))).unwrap();

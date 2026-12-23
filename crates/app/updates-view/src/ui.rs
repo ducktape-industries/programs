@@ -635,7 +635,7 @@ fn next_words(shelf: &Shelf, started: bool, next: &Next) -> Option<String> {
         Next::NeedsBulk(apps) => format!(
             "These {} apps update together, all of them or none. This network can do that from protocol {}, so its validators vote that first. Then update them here.",
             design::grouped(*apps as u64),
-            abi::bulk::VERSION
+            abi::version::Version::Bulk as u64
         ),
         Next::Votes(at) => format!(
             "Your votes are in. Other validators vote by updating the same apps here before block {}.",

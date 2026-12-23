@@ -130,6 +130,10 @@ pub(crate) fn web() -> Query {
     Query::Web
 }
 
+pub(crate) fn protocol_at() -> Query {
+    Query::ProtocolAt { height: 1200 }
+}
+
 pub(crate) fn ballots() -> Query {
     Query::Ballots {
         page: PageRequest::default(),

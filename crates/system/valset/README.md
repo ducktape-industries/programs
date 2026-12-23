@@ -41,6 +41,7 @@ Once that version is active, `Upgrade` extends the latest (version, first block)
 with a higher version and an exact start after the opening that settles the vote.
 The vote changes neither program code nor a machine's local contract stamp.
 Anyone can read `ProtocolStart` and page through `Upgrades` in activation order.
+`ProtocolAt { height }` answers the version in force at one block, as enacted so far.
 The start is immutable; each new adoption occupies its own first-block key.
 `Ballots` pages through pending votes including these motions. `Motions` omits
 protocol votes to keep old readers working; follow its cursor even on an empty page.

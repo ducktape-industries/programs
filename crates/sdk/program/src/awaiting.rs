@@ -11,6 +11,8 @@ use std::task::{Context, Poll, Waker};
 
 use abi::role::halo::{Event, Heads};
 use abi::{HostOp, HostReply};
+
+use crate::since::{Ask, ask};
 use borsh::{BorshDeserialize, BorshSerialize};
 
 use crate::ctx::Frame;
@@ -42,20 +44,20 @@ impl Deref for Ctx {
 }
 
 impl Ctx {
-    fn unsent(&self, op: HostOp) -> Call {
+    fn unsent(&self, ask: Ask) -> Call {
         Call {
             frame: self.exec.frame().clone(),
             answers: self.answers.clone(),
-            state: State::Unsent(Some(op)),
+            state: State::Unsent(Some(ask)),
         }
     }
 
     pub fn call_raw(&self, target: impl Into<ProgramId>, payload: impl Into<Vec<u8>>) -> Call {
-        self.unsent(HostOp::Await {
+        self.unsent(ask!(HostOp::Await {
             target: target.into(),
             payload: payload.into(),
             acting: None,
-        })
+        }))
     }
 
     pub fn call_raw_as(
@@ -64,11 +66,11 @@ impl Ctx {
         target: impl Into<ProgramId>,
         payload: impl Into<Vec<u8>>,
     ) -> Call {
-        self.unsent(HostOp::Await {
+        self.unsent(ask!(HostOp::Await {
             target: target.into(),
             payload: payload.into(),
             acting: Some(account),
-        })
+        }))
     }
 
     pub fn carry_raw_as(
@@ -77,11 +79,11 @@ impl Ctx {
         target: impl Into<ProgramId>,
         payload: impl Into<Vec<u8>>,
     ) -> Call {
-        self.unsent(HostOp::Carry {
+        self.unsent(ask!(HostOp::Carry {
             target: target.into(),
             payload: payload.into(),
             account,
-        })
+        }))
     }
 
     pub async fn call<O: BorshSerialize, R: BorshDeserialize>(
@@ -138,7 +140,7 @@ pub struct Call {
 }
 
 enum State {
-    Unsent(Option<HostOp>),
+    Unsent(Option<Ask>),
     Waiting(Ticket),
 }
 
@@ -146,10 +148,10 @@ impl Call {
     pub fn ticket(&mut self) -> Result<Ticket, Error> {
         let unsent = match &mut self.state {
             State::Waiting(ticket) => return Ok(*ticket),
-            State::Unsent(op) => op.take(),
+            State::Unsent(ask) => ask.take(),
         };
-        let op = unsent.ok_or_else(|| crate::wrong_state("a refused call is not sent again"))?;
-        let ticket = match self.frame.host(op) {
+        let ask = unsent.ok_or_else(|| crate::wrong_state("a refused call is not sent again"))?;
+        let ticket = match self.frame.host(ask) {
             HostReply::Ticket(ticket) => ticket,
             HostReply::Refused(refusal) => return Err(crate::kernel::error_from(refusal)),
             other => panic!("host answered {other:?} where a ticket was expected"),

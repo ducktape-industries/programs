@@ -84,7 +84,7 @@ the same votes: it joins the block where validators already voted for exactly th
 them alike, the one with the most votes first. Where one of them has votes the others lack, as after
 a validator updated it alone, the set starts at a block none of its changes has votes for.
 
-A network runs bulks from protocol `abi::bulk::VERSION`. Before that the page updates an app that
+A network runs bulks from protocol `abi::version::Version::Bulk`. Before that the page updates an app that
 needs no other, and for a set says that its validators vote the protocol first: it never sends a set
 in parts.
 

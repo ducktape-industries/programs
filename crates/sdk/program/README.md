@@ -63,6 +63,18 @@ what founding packs as the `ducktape.protocols` section (`SECTION`), and
 version) what it packs as the `ducktape.records` section (`RECORDS_SECTION`).
 The `protocol` crate writes the entry.
 
+`since` is the protocol version a program's code runs since. The SDK makes every
+host call through `ask!`, which marks the code with the version `abi::began`
+gives its op, and the linker drops the mark with the call. `pack` refuses code
+that kept no mark, and writes the newest as the `ducktape.since` section
+(`SECTION`, a borsh `u64`), left out where every version runs the code. The
+programs program refuses to schedule the code on a network whose voted version
+is older at the block it lands. Nobody writes the version by hand, unlike what
+`requires` states. `HostOp` and `CryptoOp` tags are marked. `Scheme` and the
+`$carrier` acts are not, since a signer or a node sends them and no code names
+them. A later tag of any other kind (a `HashKind`, a `$reads` act) fails the
+build of `since` until it is marked or ruled one of those.
+
 `schema` is a program's interface as one borsh schema, what founding packs as the
 `ducktape.schema` section (`SECTION`): `interface::<P>()` writes it and `roots` finds its op,
 query and reply. A program says every table it keeps in `Program::TABLES`, or `&[]`: `interface`

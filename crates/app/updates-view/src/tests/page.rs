@@ -200,7 +200,7 @@ impl Default for Network {
     fn default() -> Self {
         Self {
             height: Rc::new(Cell::new(HEIGHT)),
-            protocol: abi::bulk::VERSION,
+            protocol: abi::version::Version::Bulk as u64,
             voice: true,
             needed: 1,
             motions: Vec::new(),
@@ -1447,7 +1447,14 @@ fn channels(ring: u64, follows: bool, touch: bool) -> TestAppContext {
     let taken = ["identity", CROSSPOND, release::PROGRAM].map(|id| (id, row(AFTER)));
     chain.borrow_mut().rows = taken.into_iter().chain([("files", row(BEFORE))]).collect();
     halo_answers(&cx, chain.clone(), vec![LIVE]);
-    valset_answers(&cx, abi::bulk::VERSION, true, 1, Vec::new(), chain);
+    valset_answers(
+        &cx,
+        abi::version::Version::Bulk as u64,
+        true,
+        1,
+        Vec::new(),
+        chain,
+    );
     cx.host().handle::<Asked<Release>>(move |query| {
         Ok(match query {
             release::Query::Latest { asker, .. } => {

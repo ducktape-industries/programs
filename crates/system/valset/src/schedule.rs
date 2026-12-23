@@ -19,6 +19,16 @@ pub(crate) fn found(ctx: &ExecCtx, params: &[u8]) -> Result<(), Error> {
     rules::init(ctx, decoded::<Genesis>(PROGRAM, "Genesis", params)?)
 }
 
+pub(crate) fn in_force(ctx: &QueryCtx, height: u64) -> Result<Option<Activation>, Error> {
+    let mut version = Schedule::read(ctx)?.latest();
+    while let Some(later) = version.filter(|version| version.from > height) {
+        version = CHANGES
+            .get(ctx, &later.from)?
+            .map(|adoption| adoption.upgrade.previous);
+    }
+    Ok(version)
+}
+
 pub(crate) enum Schedule {
     Unrecorded,
     Recorded {
@@ -41,6 +51,13 @@ impl Schedule {
             latest,
             epoch_length: start.founding().epoch_length,
         })
+    }
+
+    fn latest(&self) -> Option<Activation> {
+        match self {
+            Self::Unrecorded => None,
+            Self::Recorded { latest, .. } => Some(*latest),
+        }
     }
 
     pub(crate) fn permits(

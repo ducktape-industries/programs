@@ -347,6 +347,7 @@ fn schedule(ctx: &ExecCtx, scheduled: Scheduled) -> Result<(), Error> {
     }
     if let Some(code) = scheduled.change.code() {
         held_code(ctx, code)?;
+        runs_at(ctx, code, scheduled.height)?;
     }
     let name = scheduled.change.program();
     let landing = scheduled.change.lands();
@@ -783,6 +784,27 @@ fn spoken_by(
     };
     let spoken: Spoken = abi::decode(&section).map_err(::program::kernel::error_from)?;
     Ok(versions_in(spoken, role))
+}
+
+fn runs_at(ctx: &QueryCtx, code: BlobId, height: u64) -> Result<(), Error> {
+    use ::program::since::SECTION;
+    let Some(section) = ::program::section::read(ctx, code, SECTION)? else {
+        return Ok(());
+    };
+    let needed: u64 = abi::decode(&section).map_err(::program::kernel::error_from)?;
+    let validators = ctx.env().role(abi::role::VALIDATORS)?.clone();
+    let asked = valset_contract::Query::ProtocolAt { height };
+    let answered: valset_contract::Reply = ctx.query(&validators, &asked)?;
+    let valset_contract::Reply::ProtocolAt(active) = answered else {
+        return Err(unexpected_reply(&validators, "ProtocolAt", &answered));
+    };
+    let running = active.map_or(abi::began::FIRST, |active| active.version);
+    if running < needed {
+        return Err(wrong_state(format!(
+            "this code needs protocol {needed}, and block {height} runs protocol {running}: the validators vote protocol {needed} first"
+        )));
+    }
+    Ok(())
 }
 
 fn fillable(roster: &Roster) -> Result<(), Error> {

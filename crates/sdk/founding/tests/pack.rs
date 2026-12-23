@@ -3,15 +3,26 @@
 use std::fs;
 use std::path::Path;
 
+use abi::began::FIRST;
 use borsh_json::parts::{CALLS, GUIDE, PROTOCOLS, RECORDS, REQUIRES};
 use program::crosspond::{Records, Spoken, records_in};
 use program::requires;
 use program::schema::{Callee, Calls};
-use wasm_encoder::Module;
+use program::since;
+use wasm_encoder::{CustomSection, Module};
+
+fn module() -> Vec<u8> {
+    let mut module = Module::new();
+    module.section(&CustomSection {
+        name: "mark".into(),
+        data: since::marked(FIRST).to_vec().into(),
+    });
+    module.finish()
+}
 
 fn chat(dir: &Path) -> Vec<u8> {
     for name in ["chat", "chat_view", "chat.describe"] {
-        fs::write(dir.join(format!("{name}.wasm")), Module::new().finish()).unwrap();
+        fs::write(dir.join(format!("{name}.wasm")), module()).unwrap();
     }
     founding::write_schemas(dir, &["chat"]).unwrap();
     let source = pack::Source {

@@ -540,19 +540,7 @@ ducktape --node <your node> blob put forge.wasm --kind program --wait
 4. Put it on your own network. The id `blob put` prints must be the same id.
 5. Then §9 from step 2: read what runs here, `schema-diff` against it, schedule, check, keep the way back.
 
-Check that your nodes can run it before you schedule it. Code calls its node through core's `abi`, so what counts is which core each of the two was built with. In the checkout a program is built from, its `Cargo.lock` names the core it takes. Run this in your own workspace, or in a checkout of theirs at the commit `Sources` named:
-
-```sh run
-grep -A2 '^name = "abi"$' Cargo.lock | grep -o '[0-9a-f]\{40\}' | sort -u
-```
-
-It prints one commit. If it prints none you are in the wrong folder, and nothing below tells you anything. Your node's own core commit is what `ducktape --version` prints there. Compare `abi` between the two in a checkout of core:
-
-```sh
-git -C core diff --stat <the commit printed> <your node's core commit> -- crates/kernel/abi
-```
-
-If there is no difference, your nodes answer every call the code makes. If there is one, the code may call something your nodes do not answer: move your nodes to a core at least as new, or build the program from its source commit on the SDK your network runs (§8).
+Whether your nodes can run it is not yours to work out. Code says which protocol version its host calls need (its `ducktape.since` section, which packing writes from the code itself), and the programs role refuses to schedule it on a network that runs an older one, naming both. Vote that version first, or build the program from its source commit on an SDK your network runs (§8).
 
 **A linked network takes yours by itself.** Where two networks are linked, `ducktape-industries/release` carries the releases: yours publishes a version in a channel, theirs follows the channel, and with the follow's `auto` on each update is set there with nobody asked ([its README](../crates/app/release/README.md), "Following"). It sets one only when all of these hold, and otherwise asks a person there:
 

@@ -131,6 +131,9 @@ impl Program for Valset {
                     .map(|(_, adoption)| adoption),
             ),
             Query::Speaks { key } => Reply::Speaks(speaks(ctx, &key)?),
+            Query::ProtocolAt { height } => {
+                Reply::ProtocolAt(crate::schedule::in_force(ctx, height)?)
+            }
             Query::Core { version } => Reply::Core(crate::protocol::CORES.get(ctx, &version)?),
             Query::Web => Reply::Web(crate::web::WEB.get(ctx)?),
         })

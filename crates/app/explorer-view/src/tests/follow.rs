@@ -128,8 +128,14 @@ fn programs_swapping(program: &str, at: u64) -> (program::MockHost, BlobId, Blob
         &abi::encode(&genesis),
     )
     .unwrap();
-    let scheduled =
-        program::blob_id(program::HashKind::Sha256, programs::CODE_KIND, b"code").unwrap();
+    let scheduled = store
+        .exec(programs_env(0, Origin::Root))
+        .blob_put(
+            program::HashKind::Sha256,
+            programs::CODE_KIND,
+            b"code".to_vec(),
+        )
+        .unwrap();
     let held: program::Sibling = Box::new(|_, _| {
         Ok(abi::encode(&blobs::Reply::Held(Some(blobs::Holding {
             bundle: 0,

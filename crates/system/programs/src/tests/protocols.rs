@@ -1,8 +1,6 @@
 // A protocol role's versions, as its program's code names them, only grow across a change.
 
-use ::program::HashKind;
 use ::program::crosspond::{SECTION, Spoken, Version};
-use ::program::section::{CUSTOM, MODULE};
 
 use super::*;
 
@@ -11,39 +9,12 @@ const FIRST: Version = [1; 32];
 const SECOND: Version = [2; 32];
 const THIRD: Version = [3; 32];
 
-fn leb(mut n: usize) -> Vec<u8> {
-    let mut out = Vec::new();
-    loop {
-        let byte = (n & 0x7f) as u8;
-        n >>= 7;
-        if n == 0 {
-            out.push(byte);
-            return out;
-        }
-        out.push(byte | 0x80);
-    }
-}
-
-fn module(spoken: &Spoken) -> Vec<u8> {
-    let payload = abi::encode(spoken);
-    let mut body = leb(SECTION.len());
-    body.extend(SECTION.as_bytes());
-    body.extend(payload);
-    let mut out = MODULE.to_vec();
-    out.extend([1, 1, 0]);
-    out.push(CUSTOM);
-    out.extend(leb(body.len()));
-    out.extend(body);
-    out
-}
-
 fn speaking(store: &MockHost, blobs: &MockHost, versions: &[Version]) -> BlobId {
-    let code = module(&vec![(ROLE.to_owned(), versions.to_vec())]);
-    let id = held(blobs, CODE_KIND, &code);
-    let ctx = store.exec(env(1, Origin::Root));
-    let kept = ctx.blob_put(HashKind::Sha256, CODE_KIND, code).unwrap();
-    assert_eq!(kept, id);
-    id
+    let code = module(
+        SECTION,
+        &abi::encode::<Spoken>(&vec![(ROLE.to_owned(), versions.to_vec())]),
+    );
+    readable(store, blobs, &code)
 }
 
 #[test]

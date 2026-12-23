@@ -694,6 +694,26 @@
       }
     ],
     [
+      "Option<Activation>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Activation"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<Assignment>",
       {
         "enum": {
@@ -1098,6 +1118,11 @@
               13,
               "Web",
               "Query__Web"
+            ],
+            [
+              14,
+              "ProtocolAt",
+              "Query__ProtocolAt"
             ]
           ]
         }
@@ -1224,6 +1249,21 @@
               [
                 "page",
                 "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__ProtocolAt",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
               ]
             ]
           }
@@ -1377,6 +1417,11 @@
               12,
               "Web",
               "Reply__Web"
+            ],
+            [
+              13,
+              "ProtocolAt",
+              "Reply__ProtocolAt"
             ]
           ]
         }
@@ -1456,6 +1501,18 @@
                 "page",
                 "PageResponse<Pending>"
               ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__ProtocolAt",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Activation>"
             ]
           }
         }

@@ -24,7 +24,8 @@ fn founded(namespaces: Vec<programs_contract::Namespace>) -> (MockHost, BlobId) 
     crate::rules::init(&store.exec(env(0, Origin::Root)), genesis);
     let blobs = blobs_role(&store);
     fold_to(&store, TIP + 1);
-    (store, held(&blobs, CODE_KIND, b"wasm"))
+    let code = readable(&store, &blobs, b"wasm");
+    (store, code)
 }
 
 fn identified(store: &MockHost) -> MockHost {

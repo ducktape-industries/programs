@@ -279,6 +279,14 @@ refused, since another network may send in any of them. The record of each of th
 the part `<program>.records`, the `ducktape.records` section; crosspond reads it to hand a
 linked network that asks the records it writes an adapter from (`Record`).
 
+Code that names a host op younger than protocol 2 carries the version it needs
+as the `ducktape.since` section, which `pack` writes from marks the SDK leaves in
+the code (SDK README, `since`). A change is refused when the validators role's
+`ProtocolAt` says its landing block runs an older version, so a followed release
+is not Set before the network's nodes have the host ops it names. A signature
+scheme is no need: code meets it in what a signer sends, and below its version
+the kernel refuses it there.
+
 **What a program calls is what its `Cargo.toml` links.** `impl Program` says `fn calls() ->
 Option<Calls> { program::calls!() }`, which reads the crate's manifest: each `[dependencies]`
 package named `<name>-contract` is a program it speaks to, with the interface it was built against.

@@ -1,7 +1,9 @@
 use std::fs;
 use std::path::Path;
 
+use abi::began::FIRST;
 use borsh_json::parts::SCHEMA;
+use program::since;
 use wasm_encoder::{CustomSection, Module};
 use wasmparser::{Parser, Payload};
 
@@ -22,6 +24,10 @@ fn module(tag: &str) -> Vec<u8> {
     module.section(&CustomSection {
         name: "tag".into(),
         data: tag.as_bytes().into(),
+    });
+    module.section(&CustomSection {
+        name: "mark".into(),
+        data: since::marked(FIRST).to_vec().into(),
     });
     module.finish()
 }

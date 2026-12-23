@@ -8,12 +8,14 @@ use std::borrow::Cow;
 use std::fs;
 use std::path::Path;
 
+use abi::began::FIRST;
 use borsh::BorshDeserialize;
 use borsh::schema::BorshSchemaContainer;
 use borsh_json::parts::{self, Part, Written};
 use wasm_encoder::{CustomSection, Encode, Section};
 use wasmparser::{Encoding, Parser, Payload, Validator};
 
+use program::since;
 use program::view::{MANIFEST_SECTION, NOTIFIER_MANIFEST_SECTION};
 
 pub use found::{found, granted, needs};
@@ -64,6 +66,7 @@ impl Built {
         for (part, bytes) in &self.parts {
             packed = embed_part(&packed, *part, bytes)?;
         }
+        packed = embed_since(&packed, &self.code)?;
         match source {
             Some(source) => embed_source(&packed, source),
             None => Ok(packed),
@@ -156,6 +159,18 @@ pub fn embed_part(program: &[u8], part: Part, bytes: &[u8]) -> Result<Vec<u8>> {
     match bytes.is_empty() {
         true => Ok(program.to_vec()),
         false => embed_section(program, part.section, bytes),
+    }
+}
+
+// Writes the protocol version the host calls of `code` run since, where not every version has them.
+fn embed_since(program: &[u8], code: &[u8]) -> Result<Vec<u8>> {
+    let version = since::of(code).ok_or(
+        "the code holds no version mark: it asks its host nothing through the program SDK, \
+         or its build dropped the marks",
+    )?;
+    match version > FIRST {
+        true => embed_section(program, since::SECTION, &abi::encode(&version)),
+        false => Ok(program.to_vec()),
     }
 }
 

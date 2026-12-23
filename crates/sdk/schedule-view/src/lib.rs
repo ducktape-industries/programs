@@ -174,7 +174,8 @@ pub async fn bulks(host: &Host, height: u64) -> Result<bool, Error> {
             },
         })
         .await?;
-    Ok(in_force(start.as_ref(), &adopted, height) >= Some(abi::bulk::VERSION))
+    let running = in_force(start.as_ref(), &adopted, height);
+    Ok(running >= Some(abi::version::Version::Bulk as u64))
 }
 
 fn in_force(start: Option<&Start>, adopted: &[Adoption], height: u64) -> Option<u64> {

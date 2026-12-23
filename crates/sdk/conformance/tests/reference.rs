@@ -2,7 +2,7 @@
 
 use conformance::env;
 use program::{
-    AccountNumber, BlobId, Error, MockChain, MockHost, Origin, Principal, Program, Scheme,
+    AccountNumber, BlobId, Error, HashKind, MockChain, MockHost, Origin, Principal, Program, Scheme,
 };
 use programs_contract::{Entry, View};
 use valset_contract::Member;
@@ -279,6 +279,9 @@ impl conformance::programs::Fixture for Programs {
         let put = blobs::Op::Put { blobs: vec![entry] };
         let bundle: u64 = abi::decode(&self.blobs(put, vec![1; 32])?).unwrap();
         self.blobs(blobs::Op::Receipt { bundle }, vec![VALIDATOR; 32])?;
+        let ctx = host.exec(env("programs", 1, Origin::Root, None));
+        let kept = ctx.blob_put(HashKind::Sha256, programs::CODE_KIND, body.to_vec())?;
+        assert_eq!(kept, code);
         Ok(code)
     }
 

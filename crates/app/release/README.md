@@ -121,7 +121,8 @@ stateDiagram-v2
   reads what runs then: `Landed`, or `NotLanded` with why. Nothing else is asked while it waits.
 - `Go` of an arrival release already holds (`SetRefused`, `NotLanded`, `ReadyToSet`) judges and Sets
   the held bytes again; one it does not hold is fetched first. A `ReadyToSet` takes a `Go` only once
-  the name's holder lists release.
+  the name's holder lists release. Code that programs refused because it needs a protocol version
+  the validators had not voted (`ducktape.since`) is Set by a `Go` after that vote.
 - release retries nothing. Each state the ring account must act on is told to it through the
   notifications role, as object `arrival/<n>`: `Announced`, `Failed`, `SetRefused`, `NotLanded`,
   `Review` and `ReadyToSet` alert, and `Scheduled` and `Landed` are present. None rings: nobody is waiting on the other end.

@@ -250,3 +250,27 @@ fn the_vote_adopts_held_binaries_for_the_latest_protocol_version_only() {
     assert_eq!(adopted, Reply::Core(Some(core(2))));
     assert_eq!(ask(&store, Query::Core { version: 3 }), Reply::Core(None));
 }
+
+#[test]
+fn the_version_in_force_at_a_block_follows_every_enacted_upgrade() {
+    let at = |store: &MockHost, height| match ask(store, Query::ProtocolAt { height }) {
+        Reply::ProtocolAt(active) => active.map(|active| (active.version, active.from)),
+        other => panic!("{other:?}"),
+    };
+    let store = found(&[1], 8).unwrap();
+    assert_eq!(at(&store, 9), None);
+    vote_at(&store, 3, Motion::ImportProtocol(Box::new(import()))).unwrap();
+    assert_eq!([at(&store, 4), at(&store, 5)], [None, Some((2, 5))]);
+    let mut previous = Activation {
+        version: 2,
+        from: 5,
+    };
+    for (voted, version, from) in [(5, 3, 9), (9, 5, 13)] {
+        let next = Activation { version, from };
+        vote_at(&store, voted, Motion::Upgrade(Upgrade { previous, next })).unwrap();
+        previous = next;
+    }
+    let versions = [4, 5, 8, 9, 12, 13, 99].map(|height| at(&store, height).map(|at| at.0));
+    let expected = [None, Some(2), Some(2), Some(3), Some(3), Some(5), Some(5)];
+    assert_eq!(versions, expected);
+}
