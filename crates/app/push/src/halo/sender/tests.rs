@@ -43,6 +43,12 @@ fn told<T: BorshDeserialize>(bytes: &[u8]) -> T {
     abi::decode(bytes).unwrap()
 }
 
+/// What a node takes as a secret's name: core's `named` in `crates/halo-node/src/placed/secrets.rs`.
+fn is_a_name(name: &str) -> bool {
+    let plain = (name.bytes()).all(|byte| byte.is_ascii_alphanumeric() || b"._-".contains(&byte));
+    plain && !name.is_empty() && !name.starts_with('.')
+}
+
 impl Node {
     fn answer(&mut self, ctx: &ExecCtx, call: &str, asked: &[u8]) -> Vec<u8> {
         match call {
@@ -178,6 +184,9 @@ impl Program for Call {
         let call = env.program.as_str();
         let named = match call {
             SECRETS => match told(&asked) {
+                SecretAsk::Get { name } | SecretAsk::Put { name, .. } if !is_a_name(&name) => {
+                    return Err(wrong_state(format!("{name:?} is no secret name")));
+                }
                 SecretAsk::Put { name, .. } => name,
                 _ => call.to_owned(),
             },
@@ -402,7 +411,7 @@ fn what_an_account_was_handed_is_known_after_the_node_refused_to_keep_it() {
     let chain = started();
     hears(&chain, changed(ENROLLED, enrolls(phone(1, 1)))).unwrap();
     alerts(RECORD, 1, None);
-    refuses("marked/15");
+    refuses("marked.15");
     assert!(hears(&chain, changed(FOLLOWED, Vec::new())).is_err());
     hears(&chain, unanswered(FOLLOWED, Vec::new())).unwrap();
     assert_eq!(sent(), [(1, 1, What::Notice)]);
@@ -462,8 +471,6 @@ fn a_sender_that_built_batches_for_an_older_route_counts_on_from_them() {
     ON.with_borrow_mut(|node| {
         let stood = abi::encode(&(4u64, 7u64));
         node.secrets.insert("sender".into(), stood);
-        let handed = abi::encode(&(1u64, 4u64));
-        node.secrets.insert(format!("handed/{ADA}"), handed);
     });
     let chain = seated_with(RECORD);
     hears(&chain, Event::Placed { id: 1 }).unwrap();

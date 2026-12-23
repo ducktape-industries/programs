@@ -65,7 +65,7 @@ struct Handed {
 }
 
 fn handed(account: u64) -> String {
-    format!("marked/{account}")
+    format!("marked.{account}")
 }
 
 async fn mark(ctx: &Ctx, place: &mut Place) -> Result<(), Error> {

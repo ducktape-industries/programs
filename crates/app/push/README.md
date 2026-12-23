@@ -114,6 +114,10 @@ program takes the `notifications` role it goes on with that one's record at once
 change. What an account was handed is kept with the record its number is of, and a number is never read
 against another record.
 
+All of it is kept in the node's own store, as `place` and `marked.<account>`. A node takes only letters,
+digits, `.`, `_` and `-` in such a name, not led by `.`, and refuses any other: the run ends there and
+wakes nobody. The node the tests play refuses the same names.
+
 Each batch's header, signed under the program's `push-batch/v1` purpose, binds the path, the relay, the
 number, and the length and digest of the body. The relay reads the sender's authority from the network
 that keeps its trusted keys and checks the signature before it reads the body.
