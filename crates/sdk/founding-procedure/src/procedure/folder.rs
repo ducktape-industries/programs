@@ -9,9 +9,16 @@ use super::network::{self, HALO};
 use super::team::{self, Member, Team};
 use super::{PROGRAMS, entry};
 use crate::port::{Port, Refused};
+use crate::words::Tongue;
 
 pub const WORKSPACE: &str = halo_extension_workspace_contract::PROGRAM;
-pub const GIVEN: &str = "Commands run only inside an empty folder and can't see your own files.";
+
+pub fn told(tongue: Tongue) -> String {
+    tongue.say(
+        "Commands run only inside an empty folder and can't see your own files.",
+        "명령은 빈 폴더 안에서만 실행하고, 내 파일은 보지 못합니다.",
+    )
+}
 
 pub async fn given(port: &impl Port, node: &[u8]) -> Result<bool, Refused> {
     if entry(port, WORKSPACE).await?.is_none() {
@@ -82,6 +89,12 @@ async fn homes(port: &impl Port, members: &[Member]) -> Result<Vec<String>, Refu
     let asked = files_contract::ask::Homes { accounts };
     let homes = call::asked(port, files_contract::PROGRAM, asked).await?;
     let each = members.iter().zip(homes);
-    each.map(|(member, home)| home.ok_or_else(|| format!("files has no home for {}.", member.name)))
+    let missing = |name: &str| {
+        port.tongue().say(
+            format!("files has no home for {name}."),
+            format!("files에 {name}의 폴더가 없습니다."),
+        )
+    };
+    each.map(|(member, home)| home.ok_or_else(|| missing(member.name)))
         .collect()
 }

@@ -42,7 +42,7 @@ fn put(cx: &TestAppContext) -> String {
     texts.collect()
 }
 
-fn made(cx: &TestAppContext) {
+fn made(cx: &TestAppContext, languages: &[String]) {
     let created: Vec<String> = cx
         .host()
         .requests::<Submit<Identity>>()
@@ -60,7 +60,7 @@ fn made(cx: &TestAppContext) {
     assert_eq!(
         cx.host()
             .requests::<Submit<::conversations::Conversations>>(),
-        [starting_team::first_greeting(CHIEF, EDDY)]
+        [starting_team::first_greeting(CHIEF, EDDY, languages)]
     );
     assert!(cx.find("team-set-up").is_none(), "back at the list");
 }
@@ -73,7 +73,19 @@ fn an_empty_network_sets_up_the_team_as_one_bulk_and_tells_chief() {
         cx.simulate_click(press);
         cx.run_until_parked();
     }
-    made(&cx);
+    made(&cx, &[]);
+}
+
+#[test]
+fn chief_is_told_in_the_language_of_whoever_presses() {
+    let (mut cx, _) = seated(without_agents(), EDDY);
+    takes(&cx);
+    cx.simulate_locale(&["ko-KR", "en-US"]);
+    for press in ["agents-empty-team", "team-set-up"] {
+        cx.simulate_click(press);
+        cx.run_until_parked();
+    }
+    made(&cx, &["ko".to_owned()]);
 }
 
 #[test]
@@ -103,7 +115,7 @@ fn a_phone_sets_up_the_team_from_the_same_buttons() {
     assert!(cx.has_text("Set up the team"), "{:?}", cx.texts());
     cx.simulate_click("team-set-up");
     cx.run_until_parked();
-    made(&cx);
+    made(&cx, &[]);
 }
 
 #[test]
@@ -119,7 +131,7 @@ fn a_phone_that_opens_with_the_work_offers_the_team_first_while_nobody_works() {
         cx.simulate_click(press);
         cx.run_until_parked();
     }
-    made(&cx);
+    made(&cx, &[]);
 }
 
 fn answered_by_two() -> Net {

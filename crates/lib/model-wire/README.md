@@ -223,25 +223,27 @@ rand_core 0.10 and no getrandom; p256 0.13's rand_core 0.6 reaches getrandom 0.2
 
 ## The sign-in catalog (`sign_in`)
 
-Every fact of how an account is had from a provider lives here, so a provider or a way is added or
-changed by a programs change and a Set, never by an app or node build. `sign_in::OFFERINGS` lists
-each provider the model program serves, by its `adapt::Provider`, with its name and its ways; each
-provider's ways are in its adapter module (`anthropic::WAYS`, `codex::WAYS`, `google::WAYS`). A way
-has an id (`claude`, `anthropic-key`, `chatgpt`, `openai-key`, `gemini-key`, `google-ai-ultra`),
-the name a person reads, the base its account calls, and either a key (`Keyed`: the header the key
-rides in and its prefix) or a sign-in plan (`Plan`): the authorize and token URLs, the client id
-and any client secret, the scopes, the redirect, whether the token request is a form, the extra
+Every fact of how an account is had from a provider lives here, so a provider or a way is added
+or changed by a programs change and a Set, never by an app or node build. `sign_in::OFFERINGS`
+lists each provider the model program serves, by its `adapt::Provider`, with its name and its
+ways; each provider's ways are in its adapter module (`anthropic::WAYS`, `codex::WAYS`,
+`google::WAYS`). A way has an id (`claude`, `anthropic-key`, `chatgpt`, `openai-key`,
+`gemini-key`, `google-ai-ultra`), the name a person reads (`Said`: in each language the catalog
+is written in), the base its account calls, and either a key (`Keyed`: the header the key rides
+in and its prefix) or a sign-in plan (`Plan`): the authorize and token URLs, the client id and
+any client secret, the scopes, the redirect, whether the token request is a form, the extra
 authorize parameters, whether the grant is bound to a key (`bound`, DPoP), the issuers and the
-scope the answer must carry, the headers and ID-token claims the account keeps, and any `terms` a
-person is shown first. `adapt::Provider::serving` and `Provider::hosts` read their hosts from the
-same ways, so the model program tells a base's provider from this one list.
+scope the answer must carry, the headers and ID-token claims the account keeps, and any `terms`
+a person is shown first. `adapt::Provider::serving` and `Provider::hosts` read their hosts from
+the same ways, so the model program tells a base's provider from this one list.
 
-Only the model program reads it. Its chain answers `Ways` (each way's id, name and whether it is a
-plan, with its `terms`) and `SignIn` (`Plan::authorize` for the challenge, state and nonce a signer
-drew, and the redirect when `Plan::comes_back_here`); its halo reads the code from what came back,
-trades it at `token_url` with the same plan, and makes the account. A signer (model-view, the
-founding procedure) reads those answers and links none of the catalog, so the page a sign-in
-opens and the exchange that ends it come from one copy, the model program's.
+Only the model program reads it. Its chain answers `Ways` (each way's id, name and whether it
+is a plan, with its `terms`), `WaysIn` (the same, worded in the languages the asker names) and
+`SignIn` (`Plan::authorize` for the challenge, state and nonce a signer drew, and the redirect
+when `Plan::comes_back_here`); its halo reads the code from what came back, trades it at
+`token_url` with the same plan, and makes the account. A signer (model-view, the founding
+procedure) reads those answers and links none of the catalog, so the page a sign-in opens and
+the exchange that ends it come from one copy, the model program's.
 
 ## The lane rule (`fit`)
 

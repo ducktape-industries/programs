@@ -39,11 +39,8 @@ struct Doing {
     unmade: String,
 }
 
-fn doing(now: impl Into<String>, unmade: impl Into<String>) -> Doing {
-    Doing {
-        now: now.into(),
-        unmade: unmade.into(),
-    }
+fn doing(now: String, unmade: String) -> Doing {
+    Doing { now, unmade }
 }
 
 struct Stages<'a, P> {
@@ -52,13 +49,13 @@ struct Stages<'a, P> {
     current: usize,
 }
 
-fn stage(title: &str, about: String, makes: Vec<String>) -> Step {
+fn stage(title: String, about: String, makes: Vec<String>) -> Step {
     let part = |title: String| Part {
         title,
         progress: Progress::Waiting,
     };
     Step {
-        title: title.to_owned(),
+        title,
         caption: String::new(),
         progress: Progress::Waiting,
         about,
@@ -68,18 +65,22 @@ fn stage(title: &str, about: String, makes: Vec<String>) -> Step {
 
 impl<'a, P: Port> Stages<'a, P> {
     fn new(port: &'a P, named: &Named) -> Self {
-        let lead = team::lead();
+        let tongue = port.tongue();
+        let lead = team::lead(tongue);
         let agents = team::names().into_iter().map(str::to_owned);
-        let greeting = format!("{lead}'s first message");
+        let greeting = tongue.say(format!("{lead}'s first message"), format!("{lead}의 인사"));
         let steps = vec![
             stage(
-                "Making your network",
+                tongue.say("Making your network", "네트워크를 만들고 있습니다"),
                 String::new(),
                 vec![named.network.clone(), named.name.clone()],
             ),
             stage(
-                "Making your team",
-                format!("The network opens once {lead} writes the first message."),
+                tongue.say("Making your team", "팀을 만들고 있습니다"),
+                tongue.say(
+                    format!("The network opens once {lead} writes the first message."),
+                    format!("{lead}의 인사가 오면 들어갑니다."),
+                ),
                 agents.chain(team::rooms()).chain([greeting]).collect(),
             ),
         ];
@@ -106,10 +107,11 @@ impl<'a, P: Port> Stages<'a, P> {
     }
 
     fn teamless(&mut self) {
+        let tongue = self.port.tongue();
         self.steps.truncate(self.current);
         self.steps.push(stage(
-            "Opening your network",
-            models::WITHOUT.to_owned(),
+            tongue.say("Opening your network", "네트워크를 열고 있습니다"),
+            models::without(tongue),
             team::rooms(),
         ));
     }
@@ -182,6 +184,7 @@ async fn runs(port: &impl Port) -> Result<Runs, Refused> {
 
 pub(crate) async fn founding(port: &impl Port, opened: Opened) -> Result<(), Stop> {
     let Opened { named, created } = opened;
+    let tongue = port.tongue();
     let mut stages = Stages::new(port, &named);
     let Created {
         key,
@@ -191,28 +194,55 @@ pub(crate) async fn founding(port: &impl Port, opened: Opened) -> Result<(), Sto
         Some(created) => *created,
         None => {
             let creation = setup::create(port, &named);
-            let making = doing("Creating the network", "The network isn't made yet");
+            let making = doing(
+                tongue.say("Creating the network", "네트워크를 만드는 중"),
+                tongue.say(
+                    "The network isn't made yet",
+                    "네트워크가 아직 만들어지지 않았습니다",
+                ),
+            );
             stages.run(NETWORK, making, creation).await?
         }
     };
     let account = network::account(port, &key.founder);
-    let finding = doing("Finding your account", "Your account isn't there yet");
+    let finding = doing(
+        tongue.say("Finding your account", "내 계정을 찾는 중"),
+        tongue.say("Your account isn't there yet", "내 계정이 아직 없습니다"),
+    );
     let number = stages.run(FOUNDER, finding, account).await?;
     let voter = network::voter(port, &key.founder, number, &genesis.node);
     let giving = doing(
-        "Giving your account the validator vote",
-        "Your account can't vote yet",
+        tongue.say(
+            "Giving your account the validator vote",
+            "내 계정에 투표권을 주는 중",
+        ),
+        tongue.say(
+            "Your account can't vote yet",
+            "내 계정에 아직 투표권이 없습니다",
+        ),
     );
     let voter = stages.run(MADE, giving, voter).await?;
     let checking = doing(
-        "Checking what the network runs",
-        "What the network runs isn't known yet",
+        tongue.say(
+            "Checking what the network runs",
+            "네트워크에서 돌 프로그램을 확인하는 중",
+        ),
+        tongue.say(
+            "What the network runs isn't known yet",
+            "네트워크에서 무엇이 도는지 아직 모릅니다",
+        ),
     );
     let runs = stages.run(MADE, checking, runs(port)).await?;
     let started = network::start(port, &genesis.halo, number, voter, &runs);
     let starting = doing(
-        "Starting what the network runs on",
-        "The network isn't running yet",
+        tongue.say(
+            "Starting what the network runs on",
+            "네트워크가 쓸 프로그램을 켜는 중",
+        ),
+        tongue.say(
+            "The network isn't running yet",
+            "네트워크가 아직 돌고 있지 않습니다",
+        ),
     );
     stages.run(MADE, starting, started).await?;
     if !runs.team {
@@ -222,14 +252,23 @@ pub(crate) async fn founding(port: &impl Port, opened: Opened) -> Result<(), Sto
     }
     let given = folder::given(port, &genesis.halo);
     let placing = doing(
-        "Finding your agents a place to work",
-        "Your agents have no place to work yet",
+        tongue.say(
+            "Finding your agents a place to work",
+            "에이전트가 일할 자리를 찾는 중",
+        ),
+        tongue.say(
+            "Your agents have no place to work yet",
+            "에이전트가 일할 자리가 아직 없습니다",
+        ),
     );
     let folder = stages.run(MADE, placing, given).await?;
     let selected = models::team_model(port, &genesis.halo, folder, &action);
     let checking = doing(
-        "Checking the team's model account",
-        "Your team has no AI yet",
+        tongue.say(
+            "Checking the team's model account",
+            "팀이 쓸 AI 계정을 확인하는 중",
+        ),
+        tongue.say("Your team has no AI yet", "팀이 쓸 AI가 아직 없습니다"),
     );
     let model = stages
         .run(MADE, checking, selected)
@@ -241,8 +280,11 @@ pub(crate) async fn founding(port: &impl Port, opened: Opened) -> Result<(), Sto
         stages.teamless();
         let rooms = rooms.join(", ");
         let opening = doing(
-            format!("Opening {rooms}"),
-            format!("{rooms} aren't open yet"),
+            tongue.say(format!("Opening {rooms}"), format!("{rooms} 방을 여는 중")),
+            tongue.say(
+                format!("{rooms} aren't open yet"),
+                format!("{rooms} 방이 아직 열리지 않았습니다"),
+            ),
         );
         let opened = team::open_rooms(port);
         stages.run(0..team::rooms().len(), opening, opened).await?;
@@ -271,16 +313,28 @@ pub(crate) async fn founding(port: &impl Port, opened: Opened) -> Result<(), Sto
     };
     let names = team::names().join(", ");
     let setting_up = doing(
-        format!("Setting up {names}"),
-        format!("{names} aren't set up yet"),
+        tongue.say(
+            format!("Setting up {names}"),
+            format!("{names} 에이전트를 만드는 중"),
+        ),
+        tongue.say(
+            format!("{names} aren't set up yet"),
+            format!("{names} 에이전트가 아직 만들어지지 않았습니다"),
+        ),
     );
     let set_up = team::set_up(port, &setting);
     let team = stages.run(0..greeting, setting_up, set_up).await?;
     if folder {
         let made = folder::give(port, &genesis.halo, &team);
         let making = doing(
-            "Making each agent a folder on this node",
-            "Your agents have no folders on this node yet",
+            tongue.say(
+                "Making each agent a folder on this node",
+                "에이전트마다 이 노드에 폴더를 만드는 중",
+            ),
+            tongue.say(
+                "Your agents have no folders on this node yet",
+                "에이전트의 폴더가 아직 없습니다",
+            ),
         );
         stages
             .run(greeting..greeting, making, made)
@@ -288,14 +342,21 @@ pub(crate) async fn founding(port: &impl Port, opened: Opened) -> Result<(), Sto
             .map_err(Stop::Recover)?;
     }
     let Some(chief) = team.members.first() else {
-        return Err(Stop::Failed(
-            "The pack's onboarding names no team.".to_owned(),
-        ));
+        return Err(Stop::Failed(tongue.say(
+            "The pack's onboarding names no team.",
+            "이 팩에는 만들 팀이 적혀 있지 않습니다.",
+        )));
     };
-    let lead = team::lead();
+    let (lead, room) = (team::lead(tongue), team::room());
     let writing = doing(
-        format!("{lead} is writing in #{}", team::room()),
-        format!("{lead} hasn't greeted you yet"),
+        tongue.say(
+            format!("{lead} is writing in #{room}"),
+            format!("#{room}에서 {lead}의 인사를 기다리는 중"),
+        ),
+        tongue.say(
+            format!("{lead} hasn't greeted you yet"),
+            format!("{lead}의 인사가 아직 오지 않았습니다"),
+        ),
     );
     let welcome = team::greet(port, number, chief, &action);
     stages

@@ -20,8 +20,6 @@ identity-contract = { path = "../../system/identity/contract" }
 approvals-contract = { path = "../../app/approvals/contract" }
 # who owns the node the door is on, and whether halo lists the door's lane
 halo-contract = { path = "../../system/halo/contract" }
-# the language its two pages speak to a person in
-locale = { path = "../../lib/locale" }
 program = { path = "../../sdk/program" }
 # the code each program runs, whose sections network_schema reads
 programs-contract = { path = "../../system/programs/contract" }

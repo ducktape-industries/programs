@@ -29,10 +29,16 @@ pub struct Naming {
     pub dated: bool,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Said {
+    pub english: &'static str,
+    pub korean: &'static str,
+}
+
 #[derive(Debug, PartialEq, Eq)]
 pub struct Way {
     pub id: &'static str,
-    pub name: &'static str,
+    pub name: Said,
     pub base: &'static str,
     pub entry: Entry,
 }
@@ -64,7 +70,7 @@ pub struct Plan {
     pub granted: Option<&'static str>,
     pub headers: &'static [(&'static str, &'static str)],
     pub claims: &'static [(&'static str, &'static str)],
-    pub terms: Option<&'static str>,
+    pub terms: Option<Said>,
 }
 
 pub const OFFERINGS: &[Offering] = &[

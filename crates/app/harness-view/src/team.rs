@@ -1,6 +1,6 @@
 //! Setting up the team a new network starts with, on one whose harness runs no agent: what its
 //! members answer with, picked as any agent's is, then starting-team's plan as one `op.bulk` the
-//! reader confirms once, and chief told once it has landed.
+//! reader confirms once, and chief told once it has landed, in the language the reader reads.
 use std::collections::BTreeSet;
 
 use harness_contract::Thinking;
@@ -150,7 +150,7 @@ impl Agents {
         cx.notify();
     }
 
-    pub(crate) fn set_up_team(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn set_up_team(&mut self, languages: Vec<String>, cx: &mut Context<Self>) {
         if self.team.sending.is_some() {
             return;
         }
@@ -184,7 +184,7 @@ impl Agents {
         };
         self.team.sending = Some(cx.land(work, move |view, answer, cx| {
             view.team.sending = None;
-            view.team_answered(answer, founder, cx);
+            view.team_answered(answer, founder, &languages, cx);
         }));
         cx.notify();
     }
@@ -193,6 +193,7 @@ impl Agents {
         &mut self,
         answer: Result<Result<Bulked, String>, Error>,
         founder: u64,
+        languages: &[String],
         cx: &mut Context<Self>,
     ) {
         const DOUBTED: &str = " Look for chief among the agents before you try again.";
@@ -202,7 +203,7 @@ impl Agents {
             Err(unsent) => landed(Err(unsent), DOUBTED),
         };
         match outputs.and_then(|outputs| starting_team::made(&outputs)) {
-            Ok(made) => self.greet(&made, founder, cx),
+            Ok(made) => self.greet(&made, founder, languages, cx),
             Err(problem) => {
                 self.team.problem = Some(problem);
                 cx.notify();
@@ -210,14 +211,20 @@ impl Agents {
         }
     }
 
-    fn greet(&mut self, made: &[(&'static str, u64)], founder: u64, cx: &mut Context<Self>) {
+    fn greet(
+        &mut self,
+        made: &[(&'static str, u64)],
+        founder: u64,
+        languages: &[String],
+        cx: &mut Context<Self>,
+    ) {
         self.team = State::default();
         self.visits.replaces();
         self.go(Screen::List, cx);
         let Some(&(name, chief)) = made.first() else {
             return;
         };
-        let greeting = starting_team::first_greeting(chief, founder);
+        let greeting = starting_team::first_greeting(chief, founder, languages);
         let told = cx
             .host()
             .ask::<Submit<conversations_contract::Contract>>(greeting);

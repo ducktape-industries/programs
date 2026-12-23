@@ -23,7 +23,7 @@ fn offered(provider: &str, way: &str) -> Result<&'static Way, String> {
 pub(crate) fn keyed(provider: &str, way: &str, name: String, key: &str) -> Result<Account, String> {
     let offered = offered(provider, way)?;
     let Entry::Key(keyed) = &offered.entry else {
-        return Err(format!("{} is a sign-in, not a key", offered.name));
+        return Err(format!("{} is a sign-in, not a key", offered.name.english));
     };
     let key = key.trim();
     if key.is_empty() {
@@ -44,7 +44,7 @@ pub(crate) fn planned(provider: &str, way: &str) -> Result<(&'static Way, &'stat
     let offered = offered(provider, way)?;
     match &offered.entry {
         Entry::Plan(plan) => Ok((offered, plan)),
-        Entry::Key(_) => Err(format!("{} is a key, not a sign-in", offered.name)),
+        Entry::Key(_) => Err(format!("{} is a key, not a sign-in", offered.name.english)),
     }
 }
 

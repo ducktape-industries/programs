@@ -139,9 +139,10 @@ At wire level 87 the host tells a view the reader's languages, `Event::Locale`: 
 most wanted first, ahead of the first tick and on every change, as it tells the UTC offset. The
 host owns the fact (the OS's languages, or the one its reader chose); a view reads it through
 the SDK's `Window::language`, which matches the tags against the languages the view offers in
-one place, `pick` of `crates/lib/locale`, which a host's own words and a page a node serves to a
-browser read too: the same tag first, else the same language, in the reader's order. A view a host never told, a host before this level, or a reader's languages the view
-does not offer: the view reads as it was written. A view before this level is never sent it.
+one place, `locale::pick` (core's `abi::locale`), which a host's own words, a node's, a program's
+and a page a node serves to a browser pick by too: the same tag first, else the same language, in
+the reader's order. A view a host never told, a host before this level, or a reader's languages the
+view does not offer: the view reads as it was written. A view before this level is never sent it.
 
 Wire level 85 carried `store.personal` and `store.scan`, which no published host answered;
 level 86 withdraws them. The host carries no preference of any view: a view that shares

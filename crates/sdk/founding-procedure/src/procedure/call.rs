@@ -9,8 +9,25 @@ use program::{Ask, Interface};
 
 use crate::port::{Port, Refused};
 
-fn unexpected(asked: &str, answer: &Answer) -> Refused {
-    format!("The node answered {asked} with something else: {answer:?}")
+fn unexpected(port: &impl Port, asked: &str, answer: &Answer) -> Refused {
+    port.tongue().say(
+        format!("The node answered {asked} with something else: {answer:?}"),
+        format!("노드가 묻지 않은 것에 답했습니다: {answer:?}"),
+    )
+}
+
+fn failed(port: &impl Port, why: String) -> Refused {
+    port.tongue().fault("노드가 이 일을 하지 못했습니다", why)
+}
+
+pub fn refused(port: &impl Port, program: &str, refusal: Refusal) -> Refused {
+    let korean = format!("{program} 프로그램이 받아들이지 않았습니다");
+    port.tongue().fault(korean, refusal.sentence)
+}
+
+pub fn unread(port: &impl Port, program: &str, refusal: Refusal) -> Refused {
+    let korean = format!("{program} 프로그램의 답을 읽지 못했습니다");
+    port.tongue().fault(korean, refusal.sentence)
 }
 
 pub async fn query<Q: BorshSerialize, R: BorshDeserialize>(
@@ -23,34 +40,38 @@ pub async fn query<Q: BorshSerialize, R: BorshDeserialize>(
         query: abi::encode(query),
     };
     match port.call(request).await {
-        Answer::Queried(Ok(bytes)) => abi::decode(&bytes).map_err(|refusal| refusal.sentence),
-        Answer::Queried(Err(refusal)) => Err(refusal.sentence),
-        other => Err(unexpected("a query", &other)),
+        Answer::Queried(Ok(bytes)) => {
+            abi::decode(&bytes).map_err(|refusal| unread(port, program, refusal))
+        }
+        Answer::Queried(Err(refusal)) => Err(refused(port, program, refusal)),
+        other => Err(unexpected(port, "a query", &other)),
     }
 }
 
 pub async fn asked<A: Ask>(port: &impl Port, program: &str, ask: A) -> Result<A::Reply, Refused> {
     let asked: <A::Program as Interface>::Query = ask.into();
     let reply: <A::Program as Interface>::Reply = query(port, program, &asked).await?;
-    A::answer(reply).ok_or_else(|| format!("{program} answered another question than {asked:?}"))
+    A::answer(reply).ok_or_else(|| {
+        port.tongue().say(
+            format!("{program} answered another question than {asked:?}"),
+            format!("{program} 프로그램이 묻지 않은 것에 답했습니다. 물은 것: {asked:?}"),
+        )
+    })
 }
 
 pub async fn sent<O: BorshSerialize>(
     port: &impl Port,
     program: &str,
     op: &O,
-) -> Result<Vec<u8>, Refusal> {
+) -> Result<Result<Vec<u8>, Refusal>, Refused> {
     let request = Request::Send {
         program: program.to_owned(),
         op: abi::encode(op),
     };
     match port.call(request).await {
-        Answer::Sent(Outcome::Applied { output }) => Ok(output),
-        Answer::Sent(Outcome::Rejected(refusal)) => Err(refusal),
-        other => Err(Refusal::new(
-            abi::reason::UNEXPECTED_REPLY,
-            unexpected("an op", &other),
-        )),
+        Answer::Sent(Outcome::Applied { output }) => Ok(Ok(output)),
+        Answer::Sent(Outcome::Rejected(refusal)) => Ok(Err(refusal)),
+        other => Err(unexpected(port, "an op", &other)),
     }
 }
 
@@ -59,9 +80,8 @@ pub async fn send<O: BorshSerialize>(
     program: &str,
     op: &O,
 ) -> Result<Vec<u8>, Refused> {
-    sent(port, program, op)
-        .await
-        .map_err(|refusal| refusal.sentence)
+    let sent = sent(port, program, op).await?;
+    sent.map_err(|refusal| refused(port, program, refusal))
 }
 
 #[derive(Default)]
@@ -120,7 +140,7 @@ pub async fn made<O: BorshSerialize, R: BorshDeserialize>(
     op: &O,
 ) -> Result<R, Refused> {
     let output = send(port, program, op).await?;
-    abi::decode(&output).map_err(|refusal| refusal.sentence)
+    abi::decode(&output).map_err(|refusal| unread(port, program, refusal))
 }
 
 pub async fn founder_key(port: &impl Port, network: &str) -> Result<Key, Refused> {
@@ -129,7 +149,7 @@ pub async fn founder_key(port: &impl Port, network: &str) -> Result<Key, Refused
     };
     match port.call(request).await {
         Answer::Keyed(key) => Ok(key),
-        other => Err(unexpected("the founder's key", &other)),
+        other => Err(unexpected(port, "the founder's key", &other)),
     }
 }
 
@@ -139,8 +159,8 @@ pub async fn genesis(
     params: Vec<(String, Vec<u8>)>,
 ) -> Result<Genesis, Refused> {
     match port.call(Request::Create { picked, params }).await {
-        Answer::Genesis(made) => made,
-        other => Err(unexpected("the founding", &other)),
+        Answer::Genesis(made) => made.map_err(|why| failed(port, why)),
+        other => Err(unexpected(port, "the founding", &other)),
     }
 }
 
@@ -150,8 +170,8 @@ pub async fn put(port: &impl Port, kind: &str, blobs: Vec<Blob>) -> Result<Vec<B
         blobs,
     };
     match port.call(request).await {
-        Answer::Put(made) => made,
-        other => Err(unexpected("the blobs to put", &other)),
+        Answer::Put(made) => made.map_err(|why| failed(port, why)),
+        other => Err(unexpected(port, "the blobs to put", &other)),
     }
 }
 
@@ -162,8 +182,10 @@ pub async fn packed(port: &impl Port, path: &str) -> Result<bool, Refused> {
         len: 0,
     };
     match port.call(request).await {
-        Answer::Read(read) => read.map(|held| held.is_some()),
-        other => Err(unexpected("whether the pack holds a file", &other)),
+        Answer::Read(read) => read
+            .map(|held| held.is_some())
+            .map_err(|why| failed(port, why)),
+        other => Err(unexpected(port, "whether the pack holds a file", &other)),
     }
 }
 
@@ -179,8 +201,8 @@ pub async fn node_consent(
         expires_at,
     };
     match port.call(request).await {
-        Answer::Consented(consent) => consent,
-        other => Err(unexpected("the node's consent", &other)),
+        Answer::Consented(consent) => consent.map_err(|why| failed(port, why)),
+        other => Err(unexpected(port, "the node's consent", &other)),
     }
 }
 
@@ -191,22 +213,27 @@ pub async fn written(port: &impl Port, program: &str, after: u64) -> Result<u64,
     };
     match port.call(request).await {
         Answer::Written(height) => Ok(height),
-        other => Err(unexpected("a wait on a program's writes", &other)),
+        other => Err(unexpected(port, "a wait on a program's writes", &other)),
     }
 }
 
 pub async fn answered(port: &impl Port, input: Input) -> Result<Reply, Refused> {
     match port.call(Request::Ask(input)).await {
         Answer::Answered(reply) => Ok(reply),
-        other => Err(unexpected("a question", &other)),
+        other => Err(unexpected(port, "a question", &other)),
     }
 }
 
 pub async fn random(port: &impl Port, len: usize) -> Result<Vec<u8>, Refused> {
-    let len = u32::try_from(len).map_err(|_| format!("{len} random bytes are too many"))?;
+    let len = u32::try_from(len).map_err(|_| {
+        port.tongue().say(
+            format!("{len} random bytes are too many"),
+            format!("난수 {len}바이트는 너무 많습니다"),
+        )
+    })?;
     match port.call(Request::Random { len }).await {
         Answer::Random(drawn) => Ok(drawn),
-        other => Err(unexpected("a random draw", &other)),
+        other => Err(unexpected(port, "a random draw", &other)),
     }
 }
 
@@ -222,7 +249,7 @@ pub async fn laned(
         body,
     };
     match port.call(request).await {
-        Answer::Laned(answered) => answered,
-        other => Err(unexpected("a lane call", &other)),
+        Answer::Laned(answered) => answered.map_err(|why| failed(port, why)),
+        other => Err(unexpected(port, "a lane call", &other)),
     }
 }

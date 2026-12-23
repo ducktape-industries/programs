@@ -58,7 +58,6 @@ pub mod notifier;
 pub mod scenario;
 
 mod sanitization;
-pub use locale;
 pub use sanitization::SanitizeReport;
 
 pub mod text;
@@ -103,6 +102,7 @@ pub use canvas::{
 pub use list::{
     ListAlignment, ListCommand, ListKey, ListOffset, ListRequest, ListScroll, ListSizingBehavior,
 };
+pub use program::abi::locale;
 mod widget;
 pub use widget::{WidgetCommand, WidgetTarget};
 pub mod web;

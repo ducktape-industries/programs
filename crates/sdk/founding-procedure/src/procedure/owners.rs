@@ -26,7 +26,9 @@ pub async fn name(
         members: vec![founder],
     };
     let made = batch.add(OWNERSHIP, &create);
-    let about = "name this network's owners".to_owned();
+    let about = port
+        .tongue()
+        .say("name this network's owners", "네트워크 소유자 정하기");
     Ok(Some(network::voted_naming(batch, made, naming, about)))
 }
 

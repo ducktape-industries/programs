@@ -24,9 +24,12 @@ pub async fn account(port: &impl Port, founder: &[u8]) -> Result<u64, Refused> {
     let of_key = identity::ask::OfKey {
         key: founder.to_vec(),
     };
-    call::asked(port, IDENTITY, of_key)
-        .await?
-        .ok_or_else(|| "identity founded no account for this device's key".to_owned())
+    call::asked(port, IDENTITY, of_key).await?.ok_or_else(|| {
+        port.tongue().say(
+            "identity founded no account for this device's key",
+            "이 기기의 키로 만들어진 계정이 없습니다",
+        )
+    })
 }
 
 pub async fn voter(
@@ -141,8 +144,9 @@ pub async fn start(
 async fn writes(port: &impl Port, node: &[u8]) -> Result<(), Refused> {
     let asked = halo::ask::Writes { key: node.to_vec() };
     match call::asked(port, HALO, asked).await?.and_then(|it| it.why) {
-        Some(why) => Err(format!(
-            "This node is yours now, but it cannot write to the network: {why}"
+        Some(why) => Err(port.tongue().say(
+            format!("This node is yours now, but it cannot write to the network: {why}"),
+            format!("이 노드는 이제 내 것이지만, 네트워크에 쓰지 못합니다: {why}"),
         )),
         None => Ok(()),
     }
@@ -158,9 +162,12 @@ pub async fn host(
     let outputs = batch.send(port).await?;
     writes(port, node).await?;
     passed(port, &outputs, votes).await?;
-    placed(port, node, program)
-        .await?
-        .ok_or_else(|| format!("halo lists no placement of {program} on this node."))
+    placed(port, node, program).await?.ok_or_else(|| {
+        port.tongue().say(
+            format!("halo lists no placement of {program} on this node."),
+            format!("halo 프로그램에 이 노드의 {program} 배치가 없습니다."),
+        )
+    })
 }
 
 pub struct Vote {
@@ -186,9 +193,19 @@ pub fn cast(step: usize, about: String, motion: valset::Motion) -> Vote {
     }
 }
 
-fn answered<T: borsh::BorshDeserialize>(outputs: &[Vec<u8>], step: usize) -> Result<T, Refused> {
-    let output = outputs.get(step).ok_or("a step answered nothing")?;
-    abi::decode(output).map_err(|refusal| refusal.sentence)
+fn answered<T: borsh::BorshDeserialize>(
+    port: &impl Port,
+    outputs: &[Vec<u8>],
+    step: usize,
+) -> Result<T, Refused> {
+    let output = outputs.get(step).ok_or_else(|| {
+        port.tongue()
+            .say("a step answered nothing", "보낸 작업 하나에 답이 없습니다")
+    })?;
+    abi::decode(output).map_err(|refusal| {
+        port.tongue()
+            .fault("보낸 작업의 답을 읽지 못했습니다", refusal.sentence)
+    })
 }
 
 pub async fn passed(
@@ -196,20 +213,26 @@ pub async fn passed(
     outputs: &[Vec<u8>],
     votes: impl IntoIterator<Item = Vote>,
 ) -> Result<(), Refused> {
+    let tongue = port.tongue();
     for Vote {
         step,
         about,
         motion,
     } in votes
     {
-        if let valset::Voted::Counted { votes, needed } = answered(outputs, step)? {
-            return Err(format!(
-                "Your vote to {about} is counted, {votes} of the {needed} it needs: it holds once the other validators vote for it."
+        if let valset::Voted::Counted { votes, needed } = answered(port, outputs, step)? {
+            return Err(tongue.say(
+                format!(
+                    "Your vote to {about} is counted, {votes} of the {needed} it needs: it holds once the other validators vote for it."
+                ),
+                format!(
+                    "'{about}' 투표에 내 표를 냈습니다. 필요한 {needed}표 가운데 {votes}표가 모였고, 다른 검증자도 찬성해야 통과됩니다."
+                ),
             ));
         }
         let motion = match motion {
             Moved::Known(motion) => motion,
-            Moved::Naming { made, motion } => motion(answered(outputs, made)?),
+            Moved::Naming { made, motion } => motion(answered(port, outputs, made)?),
         };
         let its_effect_is_valsets_own = !matches!(motion, valset::Motion::Role { .. });
         if its_effect_is_valsets_own {
@@ -219,13 +242,17 @@ pub async fn passed(
         match decision.map(|decision| decision.outcome) {
             Some(valset::Outcome::Applied) => {}
             Some(valset::Outcome::Refused { why, .. }) => {
-                return Err(format!(
-                    "The validators' vote to {about} passed, but it was refused: {why}"
+                return Err(tongue.say(
+                    format!("The validators' vote to {about} passed, but it was refused: {why}"),
+                    format!("'{about}' 투표는 통과됐지만 받아들여지지 않았습니다: {why}"),
                 ));
             }
             Some(valset::Outcome::Sent) | None => {
-                return Err(format!(
-                    "The validators' vote to {about} passed, but it has not been answered yet."
+                return Err(tongue.say(
+                    format!(
+                        "The validators' vote to {about} passed, but it has not been answered yet."
+                    ),
+                    format!("'{about}' 투표는 통과됐지만 아직 답이 오지 않았습니다."),
                 ));
             }
         }
@@ -271,7 +298,10 @@ async fn serve(port: &impl Port, batch: &mut Batch) -> Result<Option<Vote>, Refu
     let packed = vec![Blob::Pack(web::FILE.to_owned())];
     let put = call::put(port, web::KIND, packed).await?;
     let [archive] = put[..] else {
-        return Err("The node put another number of blobs than the pack's one web app.".to_owned());
+        return Err(port.tongue().say(
+            "The node put another number of blobs than the pack's one web app.",
+            "팩의 웹 앱은 하나인데 노드가 다른 개수를 올렸습니다.",
+        ));
     };
     let motion = valset::Motion::Web { archive };
     let step = batch.add(VALSET, &valset::Op::Vote(motion.clone()));
@@ -279,7 +309,9 @@ async fn serve(port: &impl Port, batch: &mut Batch) -> Result<Option<Vote>, Refu
         blobs: vec![archive],
     };
     batch.add(BLOBS, &taken);
-    let about = "serve the pack's web app".to_owned();
+    let about = port
+        .tongue()
+        .say("serve the pack's web app", "팩의 웹 앱 올리기");
     Ok(Some(cast(step, about, motion)))
 }
 
@@ -298,7 +330,10 @@ async fn place(
     }
     let asked = halo::ask::Hosting { key: node.to_vec() };
     let Some(hosting) = call::asked(port, HALO, asked).await? else {
-        return Err("This node is not listed on the network.".to_owned());
+        return Err(port.tongue().say(
+            "This node is not listed on the network.",
+            "이 노드가 네트워크의 노드 목록에 없습니다.",
+        ));
     };
     if hosting.node.owner.is_none() {
         let claim = halo::Op::Claim {
@@ -338,7 +373,10 @@ async fn place(
             program: program.to_owned(),
             folder: None,
         };
-        let about = format!("place {program} on this node");
+        let about = port.tongue().say(
+            format!("place {program} on this node"),
+            format!("이 노드에 {program} 두기"),
+        );
         voted(batch, abi::role::HALO, &place, about)
     });
     Ok(votes.collect())
@@ -348,7 +386,10 @@ async fn link(port: &impl Port, node: &[u8], batch: &mut Batch) -> Result<Option
     let listed: crosspond::Reply =
         call::query(port, crosspond::PROGRAM, &crosspond::Query::Halos).await?;
     let crosspond::Reply::Halos(mut halos) = listed else {
-        return Err("crosspond answered another question than its halos".to_owned());
+        return Err(port.tongue().say(
+            "crosspond answered another question than its halos",
+            "crosspond 프로그램이 묻지 않은 것에 답했습니다",
+        ));
     };
     if halos.iter().any(|relay| relay.key == node) {
         return Ok(None);
@@ -359,12 +400,10 @@ async fn link(port: &impl Port, node: &[u8], batch: &mut Batch) -> Result<Option
     });
     halos.sort_by(|one, other| one.key.cmp(&other.key));
     let named = crosspond::Op::Halos { halos };
-    Ok(Some(configure_link(batch, &named)))
-}
-
-fn configure_link(batch: &mut Batch, op: &crosspond::Op) -> Vote {
-    let about = "configure outgoing links".to_owned();
-    voted(batch, abi::role::CROSSPOND, op, about)
+    let about = port
+        .tongue()
+        .say("configure outgoing links", "바깥 네트워크와 잇기");
+    Ok(Some(voted(batch, abi::role::CROSSPOND, &named, about)))
 }
 
 pub async fn placed(

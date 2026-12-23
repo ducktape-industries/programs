@@ -283,7 +283,8 @@ impl Program for Model {
     Owners(ctx, _) => ownership_contract::network_owners(ctx),
     Calls(ctx, request) => halo_queue::pending_calls(ctx, &request.node, &request.page),
     Queued(ctx, request) => halo_queue::queued(ctx, &request.page),
-    Ways(ctx, request) => ways::ways(ctx, &request.page),
+    Ways(ctx, request) => ways::ways(ctx, &[], &request.page),
+    WaysIn(ctx, request) => ways::ways(ctx, &request.languages, &request.page),
     SignIn(_ctx, request) => Ok(ways::opening(
         &request.provider,
         &request.way,

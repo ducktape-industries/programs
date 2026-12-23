@@ -3,10 +3,11 @@
 
 use std::cell::RefCell;
 
-use abi::founding::{Answer, LEVEL, Next, Request};
+use abi::founding::{Answer, LEVEL, Next, Opened, Request};
 
 use crate::drive::Running;
 use crate::procedure::found;
+use crate::words::Tongue;
 
 thread_local! {
     static RUNNING: RefCell<Option<Running>> = const { RefCell::new(None) };
@@ -14,12 +15,14 @@ thread_local! {
 }
 
 fn next_of(answer: Answer) -> Next {
+    let start = |running: &mut Option<Running>, opened: Opened, languages: &[String]| {
+        let (started, next) = Running::start(Tongue::among(languages), opened, found);
+        *running = Some(started);
+        next
+    };
     RUNNING.with_borrow_mut(|running| match (answer, running.as_mut()) {
-        (Answer::Opened(start), None) => {
-            let (started, next) = Running::start(start, found);
-            *running = Some(started);
-            next
-        }
+        (Answer::Opened(opened), None) => start(running, opened, &[]),
+        (Answer::OpenedFor { opened, languages }, None) => start(running, opened, &languages),
         (answer, Some(founding)) => founding.answer(answer),
         (_, None) => Next {
             progress: Vec::new(),
@@ -34,6 +37,9 @@ fn unread() -> Next {
         request: Request::Failed("The node sent an answer this founding does not read.".to_owned()),
     }
 }
+
+#[cfg(test)]
+mod tests;
 
 #[unsafe(no_mangle)]
 pub extern "C" fn founding_level() -> u32 {

@@ -9,7 +9,7 @@ use abi::founding::{
     Action, Answer, Consent, Created, Genesis, Input, InputKind, Key, LEVEL, Named, Opened,
     Progress, Reply, Request, Step,
 };
-use abi::{BlobId, Outcome, bulk};
+use abi::{BlobId, Outcome, Refusal, bulk};
 use borsh::BorshDeserialize;
 use borsh::schema::BorshSchemaContainer;
 use borsh_json::Interface;
@@ -21,9 +21,11 @@ use valset_contract as valset;
 
 use super::folder::WORKSPACE;
 use crate::port::Port;
+use crate::words::Tongue;
 
 mod folder;
 mod welcome;
+mod words;
 
 const FOUNDER: [u8; 32] = [1; 32];
 const NODE: [u8; 32] = [2; 32];
@@ -64,6 +66,7 @@ struct Chain {
     halos: Vec<crosspond::Relay>,
     introduction: Option<crosspond::Introduction>,
     welcome: welcome::Welcome,
+    notices: Vec<String>,
     terms: Option<halo::Terms>,
     described: bool,
     homes: BTreeMap<String, u64>,
@@ -105,6 +108,7 @@ fn choose(way: &str) -> Reply {
 
 #[derive(Default)]
 struct Fake {
+    tongue: Tongue,
     founder: &'static str,
     interfaces: RefCell<BTreeMap<String, Interface>>,
     chain: RefCell<Chain>,
@@ -125,6 +129,8 @@ struct Fake {
     vote_refused: Option<&'static str>,
     no_account: Option<&'static str>,
     unconfined: bool,
+    alone_votes: bool,
+    declines: Option<&'static str>,
     asked: RefCell<Vec<Input>>,
 }
 
@@ -356,14 +362,17 @@ impl Fake {
                     };
                     abi::encode(&model::Reply::Availability(status))
                 }
-                model::Query::Ways { .. } => {
+                model::Query::WaysIn { languages, .. } => {
+                    let tongue = Tongue::among(&languages);
+                    assert_eq!(tongue, self.tongue);
                     let way = |name: &str, way: &str, plan: bool| model::sign_in::Offered {
                         provider: name.to_lowercase(),
                         provider_name: name.into(),
                         way: way.into(),
-                        name: way.into(),
+                        name: tongue.say(way, format!("{way} 계정")),
                         plan,
-                        terms: plan.then(|| TERMS.into()),
+                        terms: plan
+                            .then(|| tongue.say(TERMS, "제공자가 보낸 말을 검토할 수 있습니다.")),
                     };
                     let items = match self.alone {
                         Some(plan) => vec![way("Acme", "acme-way", plan)],
@@ -379,7 +388,7 @@ impl Fake {
                         items,
                         next: None,
                     };
-                    abi::encode(&model::Reply::Ways(page))
+                    abi::encode(&model::Reply::WaysIn(page))
                 }
                 model::Query::SignIn { way, state, .. } => {
                     let back = match way.as_str() {
@@ -553,6 +562,10 @@ impl Fake {
                 }
                 _ => Vec::new(),
             },
+            "valset" if self.alone_votes => abi::encode(&valset::Voted::Counted {
+                votes: 1,
+                needed: 2,
+            }),
             "valset" => {
                 let (role, op) = match decoded(op) {
                     valset::Op::Vote(valset::Motion::Role { role, op }) => (role, op),
@@ -676,6 +689,9 @@ impl Fake {
                 Vec::new()
             }
             "ducktape-industries/conversations" => {
+                if let conversations::Op::Notify { notice, .. } = decoded(op) {
+                    chain.notices.extend([notice.subject, notice.detail]);
+                }
                 chain.welcome.notified(op);
                 Vec::new()
             }
@@ -782,6 +798,10 @@ impl Port for Fake {
                     read: Vec::new(),
                 }))
             }
+            Request::Query { program, .. } if self.declines == Some(program.as_str()) => {
+                let refusal = Refusal::new(abi::reason::NOT_FOUND, "no such row");
+                Answer::Queried(Err(refusal))
+            }
             Request::Query { program, query } => Answer::Queried(Ok(self.query(&program, &query))),
             Request::Send { program, op } => Answer::Sent(Outcome::Applied {
                 output: self.frame(&program, &op),
@@ -802,6 +822,10 @@ impl Port for Fake {
             other => panic!("the procedure requests {other:?} of the node"),
         };
         async move { answer }
+    }
+
+    fn tongue(&self) -> Tongue {
+        self.tongue
     }
 
     fn show(&self, steps: Vec<Step>) {
@@ -1152,7 +1176,7 @@ fn a_founder_with_no_model_account_picks_later_and_the_network_opens_without_a_t
     assert_eq!(stages, ["Making your network", "Opening your network"]);
     assert_eq!(titles(&shown[1..]), super::team::rooms());
     assert!(shown.iter().all(|step| step.progress == Progress::Done));
-    assert_eq!(shown[1].about, super::models::WITHOUT);
+    assert_eq!(shown[1].about, super::models::without(Tongue::English));
     let rooms: Vec<&str> = starting_team::rooms().collect();
     assert_eq!(fake.chain.borrow().rooms, rooms);
     assert!(ops(&fake, model::PROGRAM).is_empty());
@@ -1184,6 +1208,7 @@ fn the_products_are_asked_first_and_one_pressed_shows_its_ways_and_their_terms()
     run(&fake, new()).unwrap();
     let asked = fake.asked.borrow();
     let both = "Subscription or API key";
+    let without = super::models::without(Tongue::English);
     assert_eq!(
         offered(&asked[0])[1..],
         [("anthropic", "Claude", both), ("openai", "ChatGPT", both)]
@@ -1193,7 +1218,7 @@ fn the_products_are_asked_first_and_one_pressed_shows_its_ways_and_their_terms()
         [
             ("anthropic/claude", "claude", TERMS),
             (KEY, "anthropic-key", ""),
-            ("later", "Choose later", super::models::WITHOUT),
+            ("later", "Choose later", without.as_str()),
         ]
     );
 }
@@ -1256,7 +1281,10 @@ fn another_way_is_chosen_while_one_is_asked_and_so_is_later() {
         ]
     );
     assert!(fake.chain.borrow().added.is_empty());
-    assert_eq!(fake.shown.borrow()[1].about, super::models::WITHOUT);
+    assert_eq!(
+        fake.shown.borrow()[1].about,
+        super::models::without(Tongue::English)
+    );
 }
 
 #[test]

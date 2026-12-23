@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 use serde_json::{Map, Value, json};
 
 use crate::budget::{Window, header};
-use crate::sign_in::{Entry, Keyed, Naming, Plan, Way};
+use crate::sign_in::{Entry, Keyed, Naming, Plan, Said, Way};
 use crate::{
     Block, Class, Event, Failure, Lane, Message, Model, Offered, Pictures, Reply, Request,
     ServerTool, Shown, Stop, Summarized, Thinking, Usage, UserBlock,
@@ -28,13 +28,19 @@ pub const NAMING: Naming = Naming {
 pub const WAYS: &[Way] = &[
     Way {
         id: "claude",
-        name: "Claude subscription",
+        name: Said {
+            english: "Claude subscription",
+            korean: "Claude 구독",
+        },
         base: BASE,
         entry: Entry::Plan(&CLAUDE),
     },
     Way {
         id: "anthropic-key",
-        name: "Claude API key",
+        name: Said {
+            english: "Claude API key",
+            korean: "Claude API 키",
+        },
         base: BASE,
         entry: Entry::Key(Keyed {
             header: "x-api-key",

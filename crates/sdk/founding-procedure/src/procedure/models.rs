@@ -1,6 +1,6 @@
 //! The team's model once the network runs. While no account of the pool answers, the founder is asked
-//! which product to work with, beside going on without one, then for a way of model's Ways to sign in to
-//! it, until an account answers. The team starts on the model naming puts first.
+//! which product to work with, beside going on without one, then for a way model offers to sign in to it,
+//! until an account answers. The team starts on the model naming puts first.
 
 use abi::founding::{Action, Choice, Input, InputKind, Reply};
 use model_contract::sign_in::{Answer, Begun, DRAWN, Given, Offered, SEALING};
@@ -10,10 +10,17 @@ use model_wire::sign_in;
 
 use super::{call, folder};
 use crate::port::{Port, Refused};
+use crate::words::Tongue;
 
 const LATER: &str = "later";
 const AGAIN: &str = "again";
-pub(super) const WITHOUT: &str = "The network opens with its rooms and no agents. Add an AI in Models, then set up your team in Agents, whenever you like.";
+
+pub(super) fn without(tongue: Tongue) -> String {
+    tongue.say(
+        "The network opens with its rooms and no agents. Add an AI in Models, then set up your team in Agents, whenever you like.",
+        "에이전트 없이 방과 문서만 열립니다. AI는 Models에서, 팀은 Agents에서 언제든 더합니다.",
+    )
+}
 
 pub struct Selected {
     pub provider: String,
@@ -55,7 +62,11 @@ async fn ways(port: &impl Port) -> Result<Vec<Offered>, Refused> {
     let mut after = None;
     loop {
         let page = PageRequest { after, limit: None };
-        let listed = call::asked(port, PROGRAM, model_contract::ask::Ways { page }).await?;
+        let ask = model_contract::ask::WaysIn {
+            languages: port.tongue().languages(),
+            page,
+        };
+        let listed = call::asked(port, PROGRAM, ask).await?;
         ways.extend(listed.items);
         match listed.next {
             Some(next) => after = Some(next),
@@ -91,13 +102,13 @@ fn products(ways: Vec<Offered>) -> Vec<Product> {
 }
 
 impl Product {
-    fn takes(&self) -> &'static str {
+    fn takes(&self, tongue: Tongue) -> String {
         let plan = self.ways.iter().any(|way| way.plan);
         let key = self.ways.iter().any(|way| !way.plan);
         match (plan, key) {
-            (true, true) => "Subscription or API key",
-            (true, false) => "Subscription",
-            (false, _) => "API key",
+            (true, true) => tongue.say("Subscription or API key", "구독 또는 API 키"),
+            (true, false) => tongue.say("Subscription", "구독"),
+            (false, _) => tongue.say("API key", "API 키"),
         }
     }
 
@@ -130,38 +141,48 @@ fn id_of(way: &Offered) -> String {
     format!("{}/{}", way.provider, way.way)
 }
 
-fn choice(id: impl Into<String>, title: &str, caption: &str) -> Choice {
+fn choice(id: impl Into<String>, title: String, caption: String) -> Choice {
     Choice {
         id: id.into(),
-        title: title.to_owned(),
-        caption: caption.to_owned(),
+        title,
+        caption,
         chosen: false,
     }
 }
 
-fn later() -> Choice {
-    choice(LATER, "Choose later", WITHOUT)
+fn later(tongue: Tongue) -> Choice {
+    let title = tongue.say("Choose later", "나중에 고르기");
+    choice(LATER, title, without(tongue))
 }
 
-fn which(products: &[Product], held: bool, folder: bool, refused: Option<Refused>) -> Input {
+fn which(
+    tongue: Tongue,
+    products: &[Product],
+    held: bool,
+    folder: bool,
+    refused: Option<Refused>,
+) -> Input {
     let again = held.then(|| {
-        let caption = "With the account this network already has";
-        choice(AGAIN, "Try again", caption)
+        let caption = tongue.say(
+            "With the account this network already has",
+            "이 네트워크가 이미 가진 계정으로",
+        );
+        choice(AGAIN, tongue.say("Try again", "다시 해 보기"), caption)
     });
     let offered = products
         .iter()
-        .map(|product| choice(&product.id, &product.name, product.takes()));
-    let told = [
-        refused.as_deref(),
-        Some("Sign in with an account you already use, and your agents work on it."),
-        folder.then_some(folder::GIVEN),
-    ];
-    let told: Vec<&str> = told.into_iter().flatten().collect();
+        .map(|product| choice(&product.id, product.name.clone(), product.takes(tongue)));
+    let asked = tongue.say(
+        "Sign in with an account you already use, and your agents work on it.",
+        "쓰던 계정으로 로그인하면 에이전트가 그 계정으로 일합니다.",
+    );
+    let told = [refused, Some(asked), folder.then(|| folder::told(tongue))];
+    let told: Vec<String> = told.into_iter().flatten().collect();
     Input {
-        title: "Which AI will you work with?".to_owned(),
+        title: tongue.say("Which AI will you work with?", "어떤 AI와 일할까요?"),
         caption: told.join(" "),
         kind: InputKind::Choose {
-            choices: std::iter::once(later())
+            choices: std::iter::once(later(tongue))
                 .chain(again)
                 .chain(offered)
                 .collect(),
@@ -170,16 +191,20 @@ fn which(products: &[Product], held: bool, folder: bool, refused: Option<Refused
     }
 }
 
-fn ways_of(product: &Product) -> Input {
+fn ways_of(tongue: Tongue, product: &Product) -> Input {
     let ways = product.ways.iter().map(|way| {
-        let terms = way.terms.as_deref().unwrap_or_default();
-        choice(id_of(way), &way.name, terms)
+        let terms = way.terms.clone().unwrap_or_default();
+        choice(id_of(way), way.name.clone(), terms)
     });
+    let name = &product.name;
     Input {
-        title: format!("Sign in to {}", product.name),
+        title: tongue.say(
+            format!("Sign in to {name}"),
+            format!("{name}에 로그인하세요"),
+        ),
         caption: String::new(),
         kind: InputKind::Choose {
-            choices: ways.chain([later()]).collect(),
+            choices: ways.chain([later(tongue)]).collect(),
             many: false,
         },
     }
@@ -201,20 +226,25 @@ async fn asking(
     way: &Offered,
     refused: Option<Refused>,
 ) -> Result<Asked, Refused> {
-    let caption = |said: &str| {
-        let told = [refused.as_deref(), Some(said), way.terms.as_deref()];
-        let told: Vec<&str> = told.into_iter().flatten().collect();
+    let tongue = port.tongue();
+    let caption = |said: String| {
+        let told = [refused, Some(said), way.terms.clone()];
+        let told: Vec<String> = told.into_iter().flatten().collect();
         told.join(" ")
     };
     if !way.plan {
         let input = Input {
             title: way.name.clone(),
-            caption: caption("The network's node keeps the key sealed."),
+            caption: caption(tongue.say(
+                "The network's node keeps the key sealed.",
+                "키는 네트워크의 노드에 암호화해 보관합니다.",
+            )),
             kind: InputKind::Secret,
         };
         return Ok(Asked::plain(input));
     }
-    let begun = Begun::new(&call::random(port, DRAWN).await?)?;
+    let drawn = call::random(port, DRAWN).await?;
+    let begun = Begun::new(&drawn).map_err(|why| unsigned(tongue, why))?;
     let ask = model_contract::ask::SignIn {
         provider: way.provider.clone(),
         way: way.way.clone(),
@@ -223,14 +253,23 @@ async fn asking(
         nonce: begun.nonce.clone(),
     };
     let Some(opening) = call::asked(port, PROGRAM, ask).await? else {
-        return Err(format!("model offers no sign-in called {}", way.way));
+        return Err(tongue.say(
+            format!("model offers no sign-in called {}", way.way),
+            format!("model이 열 수 없는 로그인입니다: {}", way.way),
+        ));
     };
     let said = match opening.back.is_empty() {
-        true => "Sign in on the page, and paste the code it shows.",
-        false => "Sign in on the page.",
+        true => tongue.say(
+            "Sign in on the page, and paste the code it shows.",
+            "열린 페이지에서 로그인하고, 나오는 코드를 붙여 넣으세요.",
+        ),
+        false => tongue.say("Sign in on the page.", "열린 페이지에서 로그인하세요."),
     };
     let input = Input {
-        title: format!("Sign in: {}", way.name),
+        title: tongue.say(
+            format!("Sign in: {}", way.name),
+            format!("로그인: {}", way.name),
+        ),
         caption: caption(said),
         kind: InputKind::Open {
             url: opening.url,
@@ -243,13 +282,25 @@ async fn asking(
     })
 }
 
-fn given(way: &Offered, begun: Option<&Begun>, text: &str) -> Result<Given, Refused> {
+fn given(
+    tongue: Tongue,
+    way: &Offered,
+    begun: Option<&Begun>,
+    text: &str,
+) -> Result<Given, Refused> {
     let (provider, name) = (way.provider.as_str(), way.way.as_str());
-    if let Some(begun) = begun {
-        return begun.given(provider, name, name, text);
-    }
     if text.is_empty() {
-        return Err("Paste the key to go on.".to_owned());
+        return Err(match begun {
+            Some(_) => tongue.say(
+                "Paste the code the sign-in page showed.",
+                "로그인 페이지에 나온 코드를 붙여 넣으세요.",
+            ),
+            None => tongue.say("Paste the key to go on.", "키를 붙여 넣어야 이어집니다."),
+        });
+    }
+    if let Some(begun) = begun {
+        let given = begun.given(provider, name, name, text);
+        return given.map_err(|why| unsigned(tongue, why));
     }
     Ok(Given::Key {
         provider: provider.to_owned(),
@@ -259,6 +310,10 @@ fn given(way: &Offered, begun: Option<&Begun>, text: &str) -> Result<Given, Refu
     })
 }
 
+fn unsigned(tongue: Tongue, why: String) -> Refused {
+    tongue.fault("로그인하지 못했습니다", why)
+}
+
 async fn sign_in(
     port: &impl Port,
     node: &[u8],
@@ -266,14 +321,15 @@ async fn sign_in(
     given: Given,
     action: &Action,
 ) -> Result<Selected, Refused> {
+    let failed = |why: String| unsigned(port.tongue(), why);
     let drawn = call::random(port, SEALING).await?;
-    let body = model_contract::sign_in::request(PROGRAM, node, &given, &drawn)?;
+    let body = model_contract::sign_in::request(PROGRAM, node, &given, &drawn).map_err(failed)?;
     let lane = model_contract::sign_in::lane(PROGRAM);
     let answer = call::laned(port, node, lane, body).await?;
-    let made = abi::decode(&answer).map_err(|refusal| refusal.sentence)?;
+    let made = abi::decode(&answer).map_err(|refusal| failed(refusal.sentence))?;
     let (base, kind, sealed) = match made {
         Answer::Made { base, kind, sealed } => (base, kind, sealed),
-        Answer::Failed(why) => return Err(why),
+        Answer::Failed(why) => return Err(failed(why)),
     };
     let op = model_contract::Op::Add {
         node: node.to_vec(),
@@ -294,15 +350,16 @@ async fn signed_in(
     mut refused: Option<Refused>,
     action: &Action,
 ) -> Result<Option<Selected>, Refused> {
+    let tongue = port.tongue();
     let products = products(ways(port).await?);
     let mut at = At::Products;
     loop {
         let Asked { begun, input } = match at {
             At::Products => {
                 let held = !pooled(port).await?.is_empty();
-                Asked::plain(which(&products, held, folder, refused.take()))
+                Asked::plain(which(tongue, &products, held, folder, refused.take()))
             }
-            At::Ways(product) => Asked::plain(ways_of(product)),
+            At::Ways(product) => Asked::plain(ways_of(tongue, product)),
             At::Way(way) => asking(port, way, refused.take()).await?,
         };
         let (way, text) = match (call::answered(port, input).await?, at) {
@@ -321,14 +378,19 @@ async fn signed_in(
                     }
                     Some(id) => {
                         let chosen = At::chosen(&products, id);
-                        at = chosen.ok_or_else(|| "Choose one of the ways listed.".to_owned())?;
+                        at = chosen.ok_or_else(|| {
+                            tongue.say(
+                                "Choose one of the ways listed.",
+                                "나온 방법 가운데 하나를 고르세요.",
+                            )
+                        })?;
                     }
                 }
                 continue;
             }
             _ => continue,
         };
-        let tried = match given(way, begun.as_ref(), text.trim()) {
+        let tried = match given(tongue, way, begun.as_ref(), text.trim()) {
             Ok(given) => sign_in(port, node, way, given, action).await,
             Err(why) => Err(why),
         };
@@ -350,6 +412,7 @@ async fn usage(port: &impl Port, provider: &str, since: u64) -> Result<Availabil
 }
 
 async fn ready(port: &impl Port, provider: &str, action: &Action) -> Result<(), Refused> {
+    let tongue = port.tongue();
     let known = availability(port, provider, UsageCheck::Known).await?;
     let mut status = match (known, action) {
         (Availability::Unavailable(_) | Availability::Limited { .. }, Action::Retry) => {
@@ -370,22 +433,36 @@ async fn ready(port: &impl Port, provider: &str, action: &Action) -> Result<(), 
                     .ok()
                     .and_then(chrono::DateTime::from_timestamp_millis);
                 let Some(reset) = reset else {
-                    return Err(format!(
-                        "All {provider} accounts are limited. The reset time is unavailable."
+                    return Err(tongue.say(
+                        format!(
+                            "All {provider} accounts are limited. The reset time is unavailable."
+                        ),
+                        format!(
+                            "{provider} 계정이 모두 한도에 걸렸습니다. 언제 풀리는지 읽을 수 없습니다."
+                        ),
                     ));
                 };
-                return Err(format!(
-                    "All {provider} accounts are limited until {reset}."
+                return Err(tongue.say(
+                    format!("All {provider} accounts are limited until {reset}."),
+                    format!("{provider} 계정이 모두 한도에 걸렸습니다. {reset}에 풀립니다."),
                 ));
             }
             Availability::Limited { until: None } => {
-                return Err(format!(
-                    "All {provider} accounts are limited. The provider gave no reset time."
+                return Err(tongue.say(
+                    format!("All {provider} accounts are limited. The provider gave no reset time."),
+                    format!(
+                        "{provider} 계정이 모두 한도에 걸렸습니다. 언제 풀리는지는 알려 주지 않았습니다."
+                    ),
                 ));
             }
-            Availability::Unavailable(why) => return Err(why),
+            Availability::Unavailable(why) => {
+                return Err(tongue.fault(format!("{provider} 계정이 답하지 않습니다"), why));
+            }
             Availability::Missing => {
-                return Err(format!("The model pool holds no {provider} account."));
+                return Err(tongue.say(
+                    format!("The model pool holds no {provider} account."),
+                    format!("이 네트워크에 {provider} 계정이 없습니다."),
+                ));
             }
         };
     }
@@ -431,7 +508,12 @@ async fn newest(port: &impl Port, provider: &str) -> Result<Selected, Refused> {
         })
         .collect();
     let newest = naming::newest(&models);
-    let newest = newest.ok_or_else(|| format!("{provider} lists no model yet."))?;
+    let newest = newest.ok_or_else(|| {
+        port.tongue().say(
+            format!("{provider} lists no model yet."),
+            format!("{provider}에서 쓸 수 있는 모델이 아직 없습니다."),
+        )
+    })?;
     Ok(Selected {
         provider: newest.provider.to_owned(),
         id: newest.id.to_owned(),

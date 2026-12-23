@@ -197,3 +197,35 @@ fn a_file_first_written_on_a_resume_is_chiefs_to_write_too() {
     let linked: Vec<ownership::Op> = ops(&sent, ownership::PROGRAM);
     assert_eq!(linked, [relinked(&unguarded[0], TEAM)]);
 }
+
+#[test]
+fn chief_is_called_in_the_language_its_founder_reads_and_in_english_otherwise() {
+    let notice = |languages: &[&str]| {
+        let languages: Vec<String> = languages.iter().map(|tag| (*tag).to_owned()).collect();
+        let called = first_greeting(CHIEF, 4, &languages);
+        let conversations_contract::Op::Notify {
+            message_id,
+            notice,
+            text,
+            ..
+        } = called
+        else {
+            panic!("a greeting is a notice");
+        };
+        assert_eq!(message_id, "founded-4");
+        assert_eq!(text, Some(format!("<@{CHIEF}>")));
+        (notice.subject, notice.detail)
+    };
+    let english = notice(&[]);
+    assert_eq!(
+        english,
+        (
+            "This network's team was just set up".to_owned(),
+            "Nobody has asked it for anything yet.".to_owned()
+        )
+    );
+    assert_eq!(notice(&["ja", "en"]), english);
+    let (subject, detail) = notice(&["ko-KR", "en"]);
+    assert_eq!(subject, "이 네트워크의 팀이 방금 만들어졌습니다");
+    assert!(detail.ends_with("한국어를 읽습니다."), "{detail}");
+}

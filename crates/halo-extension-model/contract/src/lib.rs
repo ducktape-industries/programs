@@ -416,6 +416,12 @@ pub enum Query {
     #[ask(Reply::Unreached(PageResponse<crate::Unreached>))]
     #[tool_query(description = "The accounts whose node could not send their last call, each with when (unix milliseconds) and why: its access expired, or no connection to its provider opened. Such an account keeps its place and is asked again; it leaves the list once its provider answers it. A page at a time.", example = crate::asks::unreached)]
     Unreached { page: PageRequest },
+    #[ask(Reply::WaysIn(PageResponse<crate::sign_in::Offered>))]
+    #[tool_query(description = "Ways, with each way's name and terms in the first of languages (tags such as ko-KR, most wanted first) that model is written in, and as Ways words them where it is written in none.", example = crate::asks::ways_in)]
+    WaysIn {
+        languages: Vec<String>,
+        page: PageRequest,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -444,6 +450,7 @@ pub enum Reply {
     SignIn(Option<crate::sign_in::Opening>),
     DeliveringCalls(PageResponse<halo_queue::OpenCall>),
     Unreached(PageResponse<Unreached>),
+    WaysIn(PageResponse<crate::sign_in::Offered>),
 }
 
 pub struct Contract;

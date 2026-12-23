@@ -1,6 +1,6 @@
 //! A credential made into the account a node holds, over the lane `<model's name>/sign-in`: what was
 //! given (a key, or what a plan's sign-in page returned with its PKCE verifier) comes sealed to the
-//! node, and the account goes back sealed to it. The ways and their pages: model's Ways and SignIn.
+//! node, and the account goes back sealed to it. The ways and their pages: model's Ways, WaysIn and SignIn.
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use model_wire::sign_in as catalog;
 

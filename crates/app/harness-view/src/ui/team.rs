@@ -143,7 +143,9 @@ pub(super) fn body(view: &Agents, cx: &mut Context<Agents>, theme: &Theme, ladde
     };
     let answers = parts(view, &asked, set, cx, theme, ladder);
     let sending = view.team.sending.is_some();
-    let set_up = cx.listener(|view: &mut Agents, _: &ClickEvent, _, cx| view.set_up_team(cx));
+    let set_up = cx.listener(|view: &mut Agents, _: &ClickEvent, window, cx| {
+        view.set_up_team(window.locale(), cx);
+    });
     let cancel = cx.listener(|view: &mut Agents, _: &ClickEvent, _, cx| view.back(cx));
     div()
         .flex()

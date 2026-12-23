@@ -260,7 +260,7 @@ the network's own: once genesis is done the procedure reads the pool from
 `ducktape-industries/model` `Status` and waits until a provider of it answers. While none does it
 asks the founder which to work with through the founding's generic inputs (`procedure/models.rs`),
 with why the held accounts do not answer first in its caption: a `Choose` with a row for each provider
-model's `Ways` lists, by the product a person knows it by (model-wire's `Offering::product`). The one
+model's `WaysIn` lists, by the product a person knows it by (model-wire's `Offering::product`). The one
 chosen is a second `Choose` of its ways, which a provider with one way and no terms skips. The way
 chosen takes a key as a `Secret` or, for a plan, draws the sign-in's secrets (`Random`) and asks the
 client to `Open` the page and hand back the address it returns to or the pasted code, seals what was
@@ -287,6 +287,15 @@ It shows two stages, each with the things it makes listed before any is made and
 (`procedure.rs`): the network and its founder by name, then each agent, each room and the lead's first
 message. A client shows each as it comes to be. A stage's caption says what is being done, and once the
 stage has stopped, what the founder has yet to get.
+Everything it says is in the language its founder reads. The node hands over the languages the founder's
+device named (`Answer::OpenedFor`), the procedure picks one it is written in as it starts
+(`words.rs`, by `abi::locale::pick`), and a sentence of its own is said by `port.tongue().say`, which
+takes it in both, so the choice is never made where the sentence is. A refusal or an error that came
+from a program, the node, a provider or a crate the procedure links comes as a plain string: it goes
+through `port.tongue().fault`, which keeps its own words, under a sentence of the procedure's for who
+reads Korean. model words its ways in the same language
+(`WaysIn`), and the notice that calls chief to greet is worded in it (`starting_team::greeting`).
+`procedure/tests/words.rs` walks every way a founding goes in each language.
 The node checks the pack's level before it runs the procedure, which compares none itself, and
 the procedure asks for the founder key before `Create`. It never
 supplies an address. The validator publishes its own registration; the separate founder halo

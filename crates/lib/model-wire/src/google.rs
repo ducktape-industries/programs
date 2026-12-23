@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 use serde_json::{Value, json};
 
-use crate::sign_in::{Entry, Keyed, Plan, Way};
+use crate::sign_in::{Entry, Keyed, Plan, Said, Way};
 
 use crate::{
     Block, Class, Event, Failure, Lane, Message, Model, Offered, Reply, Request, ServerTool, Shown,
@@ -20,7 +20,10 @@ const ULTRA_QUOTA: &str = "https://www.googleapis.com/auth/generative-language.p
 pub const WAYS: &[Way] = &[
     Way {
         id: "gemini-key",
-        name: "Gemini API key",
+        name: Said {
+            english: "Gemini API key",
+            korean: "Gemini API 키",
+        },
         base: BASE,
         entry: Entry::Key(Keyed {
             header: KEY_HEADER,
@@ -29,7 +32,10 @@ pub const WAYS: &[Way] = &[
     },
     Way {
         id: "google-ai-ultra",
-        name: "Google AI Ultra plan",
+        name: Said {
+            english: "Google AI Ultra plan",
+            korean: "Google AI Ultra 요금제",
+        },
         base: BASE,
         entry: Entry::Plan(&GOOGLE_AI_ULTRA),
     },
@@ -48,9 +54,10 @@ const GOOGLE_AI_ULTRA: Plan = Plan {
     granted: Some(ULTRA_QUOTA),
     headers: &[],
     claims: &[],
-    terms: Some(
-        "Requests on a Google AI Ultra plan follow Google's Unpaid Services terms: Google may log and review prompts and responses.",
-    ),
+    terms: Some(Said {
+        english: "Requests on a Google AI Ultra plan follow Google's Unpaid Services terms: Google may log and review prompts and responses.",
+        korean: "Google AI Ultra 요금제로 보낸 요청에는 Google의 무료 서비스 약관이 적용됩니다. 보낸 말과 받은 답을 Google이 기록하고 검토할 수 있습니다.",
+    }),
 };
 pub const LISTED: &str = "/models?pageSize=1000";
 pub const DEFAULT_IMAGE_MODEL: &str = "gemini-nano-banana-3";

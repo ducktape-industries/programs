@@ -51,7 +51,7 @@ const KOREAN: Words = Words {
 impl Words {
     pub(crate) fn of(door: &Asked) -> &'static Words {
         let offered = [KOREAN.language];
-        match locale::pick(&door.languages(), ENGLISH.language, &offered) {
+        match abi::locale::pick(&door.languages(), ENGLISH.language, &offered) {
             "ko" => &KOREAN,
             _ => &ENGLISH,
         }

@@ -121,6 +121,13 @@ pub(crate) fn ways() -> Query {
     Query::Ways { page: page() }
 }
 
+pub(crate) fn ways_in() -> Query {
+    Query::WaysIn {
+        languages: vec!["ko-KR".into(), "en-US".into()],
+        page: page(),
+    }
+}
+
 pub(crate) fn sign_in() -> Query {
     Query::SignIn {
         provider: "openai".into(),

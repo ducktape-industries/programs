@@ -95,10 +95,10 @@ its name and choices, starts from what stands.
 
 While harness runs no agent, the list, and on a phone the Work page too, offers "Set up the team":
 chief, tech and reviewer with the founding's own files and rooms, sent as one bulk
-(`crates/sdk/starting-team`), then the notice that calls chief to greet. It is offered where a model
-account is ready; else the page leads to Models. A network that runs no bulk yet (`view::bulk`)
-makes no part of the team, and the page says so. If agents appeared meanwhile, the press goes back to
-the list. "Create an agent…" stays beside it.
+(`crates/sdk/starting-team`), then the notice that calls chief to greet, in the language of whoever
+pressed. It is offered where a model account is ready; else the page leads to Models. A network that
+runs no bulk yet (`view::bulk`) makes no part of the team, and the page says so. If agents appeared
+meanwhile, the press goes back to the list. "Create an agent…" stays beside it.
 
 Each agent's row of the list draws its calls of the last seven days as a small line, one point a
 day, faint until the agent works. The days are counted in whole hours that are over, so a line is

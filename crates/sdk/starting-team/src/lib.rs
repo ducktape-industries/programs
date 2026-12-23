@@ -410,7 +410,21 @@ pub fn made(outputs: &[Vec<u8>]) -> Result<Vec<(&'static str, u64)>, String> {
         .collect()
 }
 
-pub fn greeting(chief: u64, message_id: String) -> conversations_contract::Op {
+pub fn greeting(
+    chief: u64,
+    message_id: String,
+    languages: &[String],
+) -> conversations_contract::Op {
+    let (subject, detail) = match abi::locale::pick(languages, "en", &["ko"]) {
+        "ko" => (
+            "이 네트워크의 팀이 방금 만들어졌습니다",
+            "아직 아무도 일을 맡기지 않았습니다. 네트워크를 만든 사람은 한국어를 읽습니다.",
+        ),
+        _ => (
+            "This network's team was just set up",
+            "Nobody has asked it for anything yet.",
+        ),
+    };
     conversations_contract::Op::Notify {
         at: Address {
             resource: Resource::new(chat_contract::PROGRAM, ROOM, ONBOARDING.room),
@@ -420,10 +434,10 @@ pub fn greeting(chief: u64, message_id: String) -> conversations_contract::Op {
         notice: Notice {
             kind: "network".to_owned(),
             group: "founded".to_owned(),
-            subject: "This network's team was just set up".to_owned(),
+            subject: subject.to_owned(),
             link: None,
             status: Status::Note,
-            detail: "Nobody has asked it for anything yet.".to_owned(),
+            detail: detail.to_owned(),
             concerns: vec![chief],
         },
         by: None,
@@ -431,6 +445,10 @@ pub fn greeting(chief: u64, message_id: String) -> conversations_contract::Op {
     }
 }
 
-pub fn first_greeting(chief: u64, founder: u64) -> conversations_contract::Op {
-    greeting(chief, format!("founded-{founder}"))
+pub fn first_greeting(
+    chief: u64,
+    founder: u64,
+    languages: &[String],
+) -> conversations_contract::Op {
+    greeting(chief, format!("founded-{founder}"), languages)
 }

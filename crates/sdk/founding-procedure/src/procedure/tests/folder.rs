@@ -6,7 +6,9 @@ use super::*;
 use crate::procedure::{folder, team};
 
 fn told(fake: &Fake) -> bool {
-    fake.asked.borrow()[0].caption.contains(folder::GIVEN)
+    fake.asked.borrow()[0]
+        .caption
+        .contains(&folder::told(fake.tongue))
 }
 
 fn placed(fake: &Fake) -> bool {

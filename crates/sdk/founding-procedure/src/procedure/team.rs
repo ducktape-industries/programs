@@ -12,6 +12,7 @@ use starting_team::{ONBOARDING, Reader, Setting};
 use super::call::{self, Batch};
 use super::network;
 use crate::port::{Port, Refused};
+use crate::words::Tongue;
 
 const FILES: &str = files_contract::PROGRAM;
 const CHAT: &str = chat_contract::PROGRAM;
@@ -54,8 +55,15 @@ pub fn rooms() -> Vec<String> {
     rooms.map(|room| format!("#{room}")).collect()
 }
 
-pub fn lead() -> &'static str {
-    names().first().copied().unwrap_or("Your team")
+pub fn lead(tongue: Tongue) -> String {
+    match names().first() {
+        Some(lead) => (*lead).to_owned(),
+        None => tongue.say("Your team", "팀"),
+    }
+}
+
+fn unmade(port: &impl Port, why: String) -> Refused {
+    port.tongue().fault("팀을 만들지 못했습니다", why)
 }
 
 pub async fn open_rooms(port: &impl Port) -> Result<(), Refused> {
@@ -75,28 +83,43 @@ pub async fn set_up(port: &impl Port, setting: &Setting<'_>) -> Result<Team, Ref
         return Ok(team);
     }
     let chunks = put(port, &plan.files).await?;
-    let steps = plan.steps(chunks)?;
+    let steps = plan.steps(chunks).map_err(|why| unmade(port, why))?;
     let outputs: Vec<Vec<u8>> = call::made(port, bulk::PROGRAM, &Bulk { steps }).await?;
-    let introduced = plan.introduction_vote(&outputs)?.map(|(step, motion)| {
-        let about = "introduce this network to the one its pack names".to_owned();
+    let vote = plan
+        .introduction_vote(&outputs)
+        .map_err(|why| unmade(port, why))?;
+    let introduced = vote.map(|(step, motion)| {
+        let about = port.tongue().say(
+            "introduce this network to the one its pack names",
+            "팩이 정한 네트워크에 이 네트워크 소개하기",
+        );
         network::cast(step, about, motion)
     });
     network::passed(port, &outputs, introduced).await?;
     let made = standing(port, setting.founder).await?;
-    made.ok_or_else(|| "The team was made, but the network does not show it.".to_owned())
+    made.ok_or_else(|| {
+        port.tongue().say(
+            "The team was made, but the network does not show it.",
+            "팀을 만들었지만 네트워크에 보이지 않습니다.",
+        )
+    })
 }
 
 async fn standing(port: &impl Port, founder: u64) -> Result<Option<Team>, Refused> {
+    let names = names();
+    let Some(lead) = names.first() else {
+        return Ok(None);
+    };
     for (policy, chief) in listed(&policies_of(port, founder).await?) {
         let managed = network::managed(port, chief).await?;
-        if network::named(&managed, lead()) != Some(chief) {
+        if network::named(&managed, lead) != Some(chief) {
             continue;
         }
         let member = |name| {
             let account = network::named(&managed, name)?;
             Some(Member { name, account })
         };
-        let members = names().into_iter().filter_map(member).collect();
+        let members = names.iter().copied().filter_map(member).collect();
         return Ok(Some(Team { policy, members }));
     }
     Ok(None)
@@ -162,7 +185,8 @@ pub async fn rewriting(
         return Ok(Vec::new());
     }
     let chunks = put(port, &writes).await?;
-    starting_team::rewriting(&writes, chunks, base, &unguarded, policy)
+    let steps = starting_team::rewriting(&writes, chunks, base, &unguarded, policy);
+    steps.map_err(|why| unmade(port, why))
 }
 
 async fn policies_of(port: &impl Port, owner: u64) -> Result<Vec<Policy>, Refused> {
@@ -193,10 +217,12 @@ pub async fn greet(
     action: &Action,
 ) -> Result<(), Refused> {
     let agent = chief.account;
+    let languages = port.tongue().languages();
     let current = greeting(port, agent).await?;
     let previous = match (&current, action) {
         (Greeting::New { .. }, _) => {
-            notify(port, starting_team::first_greeting(agent, founder)).await?;
+            let first = starting_team::first_greeting(agent, founder, &languages);
+            notify(port, first).await?;
             None
         }
         (Greeting::Failed { thread, .. }, Action::Retry | Action::AddModel(_)) => {
@@ -210,7 +236,8 @@ pub async fn greet(
         }
         (Greeting::Silent { thread, turn, .. }, Action::Retry | Action::AddModel(_)) => {
             let message_id = format!("founded-{founder}-{thread}-{turn}");
-            notify(port, starting_team::greeting(agent, message_id)).await?;
+            let again = starting_team::greeting(agent, message_id, &languages);
+            notify(port, again).await?;
             Some((*thread, *turn))
         }
         _ => return finish(port, agent, current, None).await,
@@ -219,8 +246,10 @@ pub async fn greet(
 }
 
 async fn notify(port: &impl Port, greeting: conversations_contract::Op) -> Result<(), Refused> {
-    match call::sent(port, CONVERSATIONS, &greeting).await {
-        Err(refusal) if refusal.reason != abi::reason::ALREADY_EXISTS => Err(refusal.sentence),
+    match call::sent(port, CONVERSATIONS, &greeting).await? {
+        Err(refusal) if refusal.reason != abi::reason::ALREADY_EXISTS => {
+            Err(call::refused(port, CONVERSATIONS, refusal))
+        }
         _ => Ok(()),
     }
 }
@@ -243,14 +272,19 @@ async fn finish(
         let after = match status {
             Greeting::New { after } | Greeting::Working { after } => after,
             Greeting::Posted => return Ok(()),
-            Greeting::Failed { why, .. } => return Err(why),
+            Greeting::Failed { why, .. } => {
+                return Err(port.tongue().fault("AI의 답을 받지 못했습니다", why));
+            }
             Greeting::Silent {
                 thread,
                 turn,
                 after,
             } if previous == Some((thread, turn)) => after,
             Greeting::Silent { .. } => {
-                return Err(format!("The team did not post a welcome in #{}.", room()));
+                return Err(port.tongue().say(
+                    format!("The team did not post a welcome in #{}.", room()),
+                    format!("팀이 #{}에 인사를 올리지 않았습니다.", room()),
+                ));
             }
         };
         call::written(port, HARNESS, after).await?;
@@ -285,7 +319,10 @@ async fn greeting(port: &impl Port, agent: u64) -> Result<Greeting, Refused> {
         return Ok(Greeting::Posted);
     }
     if row.closed {
-        return Err(format!("The team's conversation in #{} closed.", room()));
+        return Err(port.tongue().say(
+            format!("The team's conversation in #{} closed.", room()),
+            format!("#{}에서 팀의 대화가 닫혔습니다.", room()),
+        ));
     }
     if row.last_height > after {
         return Ok(Greeting::Working { after });

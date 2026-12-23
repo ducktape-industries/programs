@@ -2928,6 +2928,11 @@
               23,
               "Unreached",
               "Query__Unreached"
+            ],
+            [
+              24,
+              "WaysIn",
+              "Query__WaysIn"
             ]
           ]
         }
@@ -3306,6 +3311,25 @@
       }
     ],
     [
+      "Query__WaysIn",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "languages",
+                "Vec<String>"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Queued",
       {
         "struct": {
@@ -3571,6 +3595,11 @@
               23,
               "Unreached",
               "Reply__Unreached"
+            ],
+            [
+              24,
+              "WaysIn",
+              "Reply__WaysIn"
             ]
           ]
         }
@@ -3830,6 +3859,18 @@
     ],
     [
       "Reply__Ways",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<Offered>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__WaysIn",
       {
         "struct": {
           "fields": {

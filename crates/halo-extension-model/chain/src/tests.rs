@@ -1817,6 +1817,7 @@ fn query_and_reply_variants_only_append() {
         "SignIn",
         "DeliveringCalls",
         "Unreached",
+        "WaysIn",
     ];
     assert_eq!(describe::variants::<Query>(), tags);
     assert_eq!(describe::variants::<Reply>(), tags);

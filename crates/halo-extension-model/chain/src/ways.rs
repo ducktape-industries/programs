@@ -1,15 +1,20 @@
 //! The ways model offers a person to give its pool an account, read from model-wire's catalog alone:
-//! each provider's key or plan sign-in, a page at a time, and the page a plan's sign-in opens for the
-//! PKCE challenge, state and nonce its signer drew, with the loopback address it returns to.
+//! each provider's key or plan sign-in, in the language its reader reads, a page at a time, and the page a
+//! plan's sign-in opens for what its signer drew, with the loopback address it returns to.
 use ::program::{Error, QueryCtx, invalid};
 use abi::role::halo::MAX_PAGE;
-use model_wire::sign_in::{Entry, OFFERINGS, way};
+use model_wire::sign_in::{Entry, OFFERINGS, Said, way};
 use store::{PageRequest, PageResponse};
 
 use crate::sign_in::{Offered, Opening};
 
-fn listed() -> impl Iterator<Item = Offered> {
-    OFFERINGS.iter().flat_map(|offering| {
+fn listed(languages: &[String]) -> impl Iterator<Item = Offered> + use<> {
+    let korean = abi::locale::pick(languages, "en", &["ko"]) == "ko";
+    let worded = move |said: Said| match korean {
+        true => said.korean.to_owned(),
+        false => said.english.to_owned(),
+    };
+    OFFERINGS.iter().flat_map(move |offering| {
         offering.ways.iter().map(move |way| {
             let plan = match &way.entry {
                 Entry::Plan(plan) => Some(*plan),
@@ -19,23 +24,26 @@ fn listed() -> impl Iterator<Item = Offered> {
                 provider: offering.provider.word().to_owned(),
                 provider_name: offering.name.to_owned(),
                 way: way.id.to_owned(),
-                name: way.name.to_owned(),
+                name: worded(way.name),
                 plan: plan.is_some(),
-                terms: plan.and_then(|plan| plan.terms).map(str::to_owned),
+                terms: plan.and_then(|plan| plan.terms).map(worded),
             }
         })
     })
 }
 
-fn page_of(page: &PageRequest) -> Result<(Vec<Offered>, Option<Vec<u8>>), Error> {
+fn page_of(
+    languages: &[String],
+    page: &PageRequest,
+) -> Result<(Vec<Offered>, Option<Vec<u8>>), Error> {
     let page = page.bounded(u64::from(MAX_PAGE));
     let skip = match &page.after {
         None => 0,
         Some(after) => {
             let (provider, way): (String, String) =
                 abi::decode(after).map_err(|_| invalid("a page cursor does not decode"))?;
-            let at =
-                listed().position(|offered| offered.provider == provider && offered.way == way);
+            let at = listed(languages)
+                .position(|offered| offered.provider == provider && offered.way == way);
             at.ok_or_else(|| {
                 invalid(format!(
                     "model offers no way {provider}/{way} to page after"
@@ -44,8 +52,8 @@ fn page_of(page: &PageRequest) -> Result<(Vec<Offered>, Option<Vec<u8>>), Error>
         }
     };
     let limit = usize::try_from(page.limit()).unwrap_or(usize::MAX);
-    let items: Vec<Offered> = listed().skip(skip).take(limit).collect();
-    let more = listed().count() > skip + items.len();
+    let items: Vec<Offered> = listed(languages).skip(skip).take(limit).collect();
+    let more = listed(languages).count() > skip + items.len();
     let next = match (more, items.last()) {
         (true, Some(last)) => Some(abi::encode(&(last.provider.clone(), last.way.clone()))),
         _ => None,
@@ -53,8 +61,12 @@ fn page_of(page: &PageRequest) -> Result<(Vec<Offered>, Option<Vec<u8>>), Error>
     Ok((items, next))
 }
 
-pub(crate) fn ways(ctx: &QueryCtx, page: &PageRequest) -> Result<PageResponse<Offered>, Error> {
-    let (items, next) = page_of(page)?;
+pub(crate) fn ways(
+    ctx: &QueryCtx,
+    languages: &[String],
+    page: &PageRequest,
+) -> Result<PageResponse<Offered>, Error> {
+    let (items, next) = page_of(languages, page)?;
     Ok(PageResponse {
         height: ctx.env().height,
         items,
@@ -88,7 +100,7 @@ mod tests {
 
     #[test]
     fn every_way_is_listed_once_a_page_at_a_time() {
-        let every: Vec<Offered> = listed().collect();
+        let every: Vec<Offered> = listed(&[]).collect();
         let mut paged = Vec::new();
         let mut after = None;
         loop {
@@ -96,7 +108,7 @@ mod tests {
                 after: after.clone(),
                 limit: Some(2),
             };
-            let (items, next) = page_of(&asked).unwrap();
+            let (items, next) = page_of(&[], &asked).unwrap();
             assert!(items.len() <= 2);
             paged.extend(items);
             match next {
@@ -115,7 +127,35 @@ mod tests {
             after: Some(abi::encode(&("nobody".to_owned(), "none".to_owned()))),
             limit: None,
         };
-        assert!(page_of(&stranger).is_err());
+        assert!(page_of(&[], &stranger).is_err());
+    }
+
+    #[test]
+    fn a_way_is_worded_in_the_language_its_reader_reads_and_is_the_same_way() {
+        let written = |tags: &[&str]| {
+            let tags: Vec<String> = tags.iter().map(|tag| (*tag).to_owned()).collect();
+            listed(&tags).collect::<Vec<Offered>>()
+        };
+        let english = written(&[]);
+        assert_eq!(written(&["ja-JP"]), english);
+        assert_eq!(written(&["en-US", "ko-KR"]), english);
+        let hangul = |text: &str| text.chars().any(|c| ('가'..='힣').contains(&c));
+        for (korean, english) in written(&["ko-KR", "en-US"]).iter().zip(&english) {
+            assert!(hangul(&korean.name), "{}", korean.name);
+            assert!(!hangul(&english.name), "{}", english.name);
+            let terms = (korean.terms.as_deref(), english.terms.as_deref());
+            assert!(match terms {
+                (Some(korean), Some(english)) => hangul(korean) && !hangul(english),
+                (korean, english) => korean == english,
+            });
+            let same = Offered {
+                name: english.name.clone(),
+                terms: english.terms.clone(),
+                ..korean.clone()
+            };
+            assert_eq!(same, *english);
+        }
+        assert_eq!(written(&["ko"])[0].name, "Claude 구독");
     }
 
     #[test]

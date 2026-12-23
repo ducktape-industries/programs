@@ -377,7 +377,7 @@ fn a_network_founded_without_a_team_takes_it_later_as_one_bulk() {
         );
     }
     let chief = made[0].1;
-    let greeting = starting_team::first_greeting(chief, founder);
+    let greeting = starting_team::first_greeting(chief, founder, &[]);
     chain
         .submit(by_founder, conversations::PROGRAM, &greeting)
         .unwrap();
