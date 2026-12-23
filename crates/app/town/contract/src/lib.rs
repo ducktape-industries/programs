@@ -1,7 +1,6 @@
 //! The `town` program's contract: the ops it takes, the questions it answers and the rows
 //! it keeps, for whoever speaks to it without its code.
 pub mod model;
-pub mod replay;
 pub mod wire;
 
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};

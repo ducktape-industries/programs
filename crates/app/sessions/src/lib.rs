@@ -7,7 +7,7 @@ mod tools;
 
 use ::program::{Error, ExecCtx, Need, Program, QueryCtx, carrier_unasked};
 use abi::carrier;
-pub use rules::{BARRED, COMMITS, FAILURES, LOG_KIND, SESSIONS};
+pub use rules::{BARRED, CHECKED, COMMITS, FAILURES, LOG_KIND, SESSIONS, SETTLED};
 pub use sessions_contract::*;
 
 pub struct Sessions;
@@ -55,6 +55,7 @@ impl Program for Sessions {
                 reason,
                 detail,
             } => rules::fail(ctx, session, code, reason, detail),
+            Op::Checked { session, commits } => rules::checked(ctx, session, commits),
         }
     }
 
@@ -97,6 +98,9 @@ impl Program for Sessions {
                 reason,
                 detail,
             },
+            carrier::Act::Sessions(Act::Checked { session, commits }) => {
+                Op::Checked { session, commits }
+            }
             other => return Err(carrier_unasked(&other)),
         };
         Self::execute(ctx, op)
@@ -198,6 +202,10 @@ pub fn describe(op: &Op) -> describe::Description {
                 field("reason", Value::text(reason.clone())),
                 field("detail", Value::text(detail.clone())),
             ],
+        ),
+        Op::Checked { session, commits } => (
+            format!("Dispute none of a session's first {commits} commits"),
+            vec![room(session)],
         ),
     };
     describe::Description { title, fields }

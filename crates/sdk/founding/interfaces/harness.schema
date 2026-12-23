@@ -5333,6 +5333,11 @@
               101,
               "Unran",
               "Op__Unran"
+            ],
+            [
+              102,
+              "EndReadCustody",
+              "Op__EndReadCustody"
             ]
           ]
         }
@@ -5706,6 +5711,25 @@
               ],
               [
                 "limit",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__EndReadCustody",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "from",
+                "u64"
+              ],
+              [
+                "to",
                 "u64"
               ]
             ]

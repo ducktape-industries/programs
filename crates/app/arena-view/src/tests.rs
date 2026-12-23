@@ -100,6 +100,59 @@ fn joining_is_explicit_and_recovery_replaces_the_entire_picture() {
 }
 
 #[test]
+fn a_new_stay_forgets_controls_sent_before_it_and_takes_the_key_again() {
+    let mut cx = TestAppContext::new();
+    let court = cx.host().stand::<Arena>();
+    answers(&mut cx, Court::Ready, None);
+    cx.host().handle::<SessionSendInput>(|_| {
+        Ok(Queued {
+            key: vec![8; 32],
+            seq: 11,
+        })
+    });
+    let pulse = cx.open::<Pulse>();
+    cx.host().stream::<HostSession>().send(Session {
+        connected: true,
+        account: Some(23),
+        ..Session::default()
+    });
+    cx.run_until_parked();
+    assert_eq!(court.standing(), 1);
+    cx.simulate_click("Join public");
+    cx.run_until_parked();
+    let mut game = Game::default();
+    game.join(23);
+    let state = vec![SessionEntry {
+        key: COURT.to_vec(),
+        value: abi::encode(&game),
+    }];
+    cx.host().stream::<SessionWatch>().send(SessionItem::Reset {
+        tick: 10,
+        at_micros: 0,
+        state,
+    });
+    cx.run_until_parked();
+    cx.simulate_key_down("arena", "right");
+    cx.run_until_parked();
+    let stay = |event| SessionInput { account: 23, event };
+    cx.host().stream::<SessionWatch>().send(SessionItem::Tick {
+        tick: 12,
+        inputs: vec![stay(SessionEvent::Left), stay(SessionEvent::Joined)],
+        writes: Vec::new(),
+        at_micros: 0,
+    });
+    cx.run_until_parked();
+    cx.update(&pulse, |v, _, _| {
+        let play = v.ui.stage.play().unwrap();
+        assert!(play.controls.is_empty());
+        assert_eq!(play.picture.game, game);
+    });
+    cx.simulate_key_down("arena", "right");
+    cx.run_until_parked();
+    assert_eq!(cx.host().requests::<SessionSendInput>().len(), 2);
+}
+
+#[test]
 fn practice_runs_in_the_view_with_no_court_and_no_seat() {
     let mut cx = TestAppContext::new();
     let pulse = cx.open::<Pulse>();

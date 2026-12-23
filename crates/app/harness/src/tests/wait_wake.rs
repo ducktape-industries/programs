@@ -58,10 +58,13 @@ fn a_wait_for_a_height_is_a_wake_armed_as_its_agent_and_ends_as_the_wait_where_i
     chain.at(11, 0);
     let words = format!("harness wait-over wait={wait}\nblock 10 has come");
     assert_eq!(wakes(chain, thread), [words]);
-    let ended = only_wake(chain, world.agent)
-        .ended
-        .expect("the wake is over");
-    assert_eq!(ended.height, 10);
+    assert!(
+        wakes_of(chain, world.agent).is_empty(),
+        "a wake whose end was heard leaves its account's list"
+    );
+    let over = wait_row(chain, wait).and_then(|row| row.ended);
+    let over = over.expect("the wait still says how it ended");
+    assert_eq!((over.height, over.text.as_str()), (10, "block 10 has come"));
 }
 
 #[test]

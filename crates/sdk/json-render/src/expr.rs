@@ -155,12 +155,7 @@ pub fn bindings(props: &Map<String, Value>, scope: &Scope) -> Map<String, Value>
 }
 
 pub fn item_path(scope: &Scope, field: &str) -> Option<String> {
-    let base = scope.base.clone()?;
-    let field = field.trim_start_matches('/');
-    match field.is_empty() {
-        true => Some(base),
-        false => Some(format!("{base}/{field}")),
-    }
+    Some(pointer::within(scope.base.as_deref()?, field))
 }
 
 pub fn resolve_param(value: &Value, state: &Value, scope: &Scope) -> Value {

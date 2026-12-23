@@ -8,6 +8,28 @@
       }
     ],
     [
+      "(Option<Limits>, u64)",
+      {
+        "tuple": {
+          "elements": [
+            "Option<Limits>",
+            "u64"
+          ]
+        }
+      }
+    ],
+    [
+      "(Option<u64>, u64)",
+      {
+        "tuple": {
+          "elements": [
+            "Option<u64>",
+            "u64"
+          ]
+        }
+      }
+    ],
+    [
       "Activation",
       {
         "struct": {
@@ -853,6 +875,63 @@
       }
     ],
     [
+      "Moving<Option<Limits>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "now",
+                "Option<Limits>"
+              ],
+              [
+                "next",
+                "Option<(Option<Limits>, u64)>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Moving<Option<u64>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "now",
+                "Option<u64>"
+              ],
+              [
+                "next",
+                "Option<(Option<u64>, u64)>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "NextBlockTime",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "millis",
+                "u64"
+              ],
+              [
+                "from",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "NextLimits",
       {
         "struct": {
@@ -1082,6 +1161,46 @@
       }
     ],
     [
+      "Option<(Option<Limits>, u64)>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "(Option<Limits>, u64)"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<(Option<u64>, u64)>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "(Option<u64>, u64)"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<Activation>",
       {
         "enum": {
@@ -1236,6 +1355,26 @@
               1,
               "Some",
               "Membership"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<NextBlockTime>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "NextBlockTime"
             ]
           ]
         }
@@ -1702,6 +1841,16 @@
               19,
               "Decisions",
               "Query__Decisions"
+            ],
+            [
+              20,
+              "MemberCap",
+              "Query__MemberCap"
+            ],
+            [
+              21,
+              "BlockTime",
+              "Query__BlockTime"
             ]
           ]
         }
@@ -1759,6 +1908,14 @@
       }
     ],
     [
+      "Query__BlockTime",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "Query__Core",
       {
         "struct": {
@@ -1806,6 +1963,14 @@
     ],
     [
       "Query__Limits",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Query__MemberCap",
       {
         "struct": {
           "fields": "empty"
@@ -2087,8 +2252,37 @@
               18,
               "Decisions",
               "Reply__Decisions"
+            ],
+            [
+              19,
+              "MemberCap",
+              "Reply__MemberCap"
+            ],
+            [
+              20,
+              "BlockTime",
+              "Reply__BlockTime"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Reply__BlockTime",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "now",
+                "Option<u64>"
+              ],
+              [
+                "next",
+                "Option<NextBlockTime>"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -2153,6 +2347,21 @@
               [
                 "next",
                 "Option<NextLimits>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__MemberCap",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "members",
+                "u32"
               ]
             ]
           }
@@ -2448,8 +2657,33 @@
               0,
               "Limits",
               "Setting__Limits"
+            ],
+            [
+              1,
+              "MemberCap",
+              "Setting__MemberCap"
+            ],
+            [
+              2,
+              "BlockTime",
+              "Setting__BlockTime"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Setting__BlockTime",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "millis",
+                "u64"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -2466,18 +2700,14 @@
       }
     ],
     [
-      "Spending",
+      "Setting__MemberCap",
       {
         "struct": {
           "fields": {
             "named_fields": [
               [
-                "now",
-                "Option<Limits>"
-              ],
-              [
-                "next",
-                "Option<NextLimits>"
+                "members",
+                "u32"
               ]
             ]
           }
@@ -2663,7 +2893,11 @@
               ],
               [
                 "limits",
-                "Spending"
+                "Moving<Option<Limits>>"
+              ],
+              [
+                "block_time",
+                "Moving<Option<u64>>"
               ]
             ]
           }

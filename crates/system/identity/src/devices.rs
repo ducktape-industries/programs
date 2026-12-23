@@ -6,13 +6,14 @@ use identity_contract::tables::DEVICES;
 use store::{Item, Map, Set};
 
 use crate::groups::{Gone, departed};
-use crate::rules::{OF_KEY, account};
+use crate::rules::{ACCOUNTS, OF_KEY, account};
 use crate::{
-    AccountNumber, DEVICE_ENTRY_PURPOSE, Device, DeviceEntry, DeviceKind, PageRequest,
-    PageResponse, Removed, Reply, device_entry_statement,
+    AccountNumber, Acting, Control, DEVICE_ENTRY_PURPOSE, Device, DeviceEntry, DeviceKind, Life,
+    PageRequest, PageResponse, Removed, Reply, device_entry_statement,
 };
 
 pub(crate) const DEVICES_OF: Set<(AccountNumber, Vec<u8>)> = Set::new("devices/");
+pub(crate) const STOPPED: Map<(AccountNumber, Vec<u8>), u64> = Map::new("stopped/");
 pub(crate) const REMOVALS: Map<u64, Removed> = Map::new("removed/");
 pub(crate) const REMOVAL_HEAD: Item<u64> = Item::new("removed-head");
 
@@ -138,8 +139,36 @@ pub(crate) fn retire(ctx: &ExecCtx, program: ProgramId) -> Result<(), Error> {
     Ok(())
 }
 
+pub(crate) fn stopped(ctx: &ExecCtx, account: AccountNumber, key: &[u8]) {
+    STOPPED.put(ctx, &(account, key.to_vec()), &ctx.env().height);
+}
+
+fn suspended(ctx: &QueryCtx, number: AccountNumber) -> Result<bool, Error> {
+    let control = ACCOUNTS.get(ctx, &number)?.map(|account| account.control);
+    Ok(matches!(
+        control,
+        Some(Control::Program {
+            life: Life::Suspended { .. },
+            ..
+        })
+    ))
+}
+
+pub(crate) fn acting(ctx: &QueryCtx, number: AccountNumber, key: Vec<u8>) -> Result<Acting, Error> {
+    let held = OF_KEY.get(ctx, &key)? == Some(number);
+    let acts = held && !suspended(ctx, number)?;
+    if acts {
+        return Ok(Acting::Now);
+    }
+    let until = STOPPED.get(ctx, &(number, key))?;
+    Ok(until.map_or(Acting::Never, Acting::Until))
+}
+
 pub(crate) fn forget(ctx: &ExecCtx, account: AccountNumber, key: &[u8]) -> Result<(), Error> {
     let key = key.to_vec();
+    if !suspended(ctx, account)? {
+        stopped(ctx, account, &key);
+    }
     crate::recovery::forget(ctx, account, &key)?;
     let Some(device) = DEVICES.get(ctx, &key)? else {
         return departed(ctx, account, &key, &Gone::Key);

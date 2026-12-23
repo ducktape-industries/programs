@@ -10,7 +10,7 @@ use crate::port::{Port, Refused};
 pub async fn create(port: &impl Port, named: &Named) -> Result<Created, Refused> {
     let key = call::founder_key(port, &named.network).await?;
     let founder = Founder {
-        scheme: abi::Scheme::Ed25519,
+        scheme: key.scheme,
         key: key.founder.clone(),
     };
     let identity = Genesis {

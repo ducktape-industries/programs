@@ -118,6 +118,59 @@ fn the_catalog_refuses_what_it_does_not_hold() {
 }
 
 #[test]
+fn a_spec_draws_no_more_than_its_text_and_state_have_room_for() {
+    let level = |n: usize| {
+        let next = n + 1;
+        format!(r#""l{n}":{{"type":"Stack","props":{{}},"children":["l{next}","l{next}"]}}"#)
+    };
+    let levels: Vec<String> = (0..30).map(level).collect();
+    let fanned = format!(
+        r#"{{"root":"l0","elements":{{{},"l30":{{"type":"Text","props":{{"text":"hi"}}}}}}}}"#,
+        levels.join(",")
+    );
+    let refused = "the spec draws more elements than its text and state have room for";
+    assert_eq!(messages(&fanned), vec![refused]);
+
+    let row = vec!["0"; 60].join(",");
+    let repeats = format!(
+        r#"{{"root":"a","state":{{"rows":[{row}]}},"elements":{{
+        "a":{{"type":"Stack","props":{{}},"repeat":{{"statePath":"/rows"}},"children":["b"]}},
+        "b":{{"type":"Stack","props":{{}},"repeat":{{"statePath":"/rows"}},"children":["c"]}},
+        "c":{{"type":"Text","props":{{"text":"hi"}}}}}}}}"#
+    );
+    assert_eq!(messages(&repeats), vec![refused]);
+
+    let once = repeats.replace(
+        r#""repeat":{"statePath":"/rows"},"children":["c"]"#,
+        r#""children":["c"]"#,
+    );
+    assert_eq!(messages(&once), Vec::<String>::new());
+}
+
+#[test]
+fn a_child_two_elements_share_is_drawn_for_each() {
+    let source = r#"{"root":"a","elements":{
+        "a":{"type":"Stack","props":{},"children":["line","t","line"]},
+        "line":{"type":"Separator","props":{}},
+        "t":{"type":"Text","props":{"text":"hi"}}
+    }}"#;
+    assert_eq!(messages(source), Vec::<String>::new());
+}
+
+#[test]
+fn a_streams_patches_build_no_more_than_the_stream_has_room_for() {
+    let mut source = String::from("{\"op\":\"add\",\"path\":\"/state\",\"value\":{\"a\":[1]}}\n");
+    for _ in 0..40 {
+        source.push_str("{\"op\":\"copy\",\"from\":\"/state\",\"path\":\"/state/a/0\"}\n");
+    }
+    let refused = messages(&source);
+    assert!(
+        refused[0].contains("more values than the text has room for"),
+        "{refused:?}"
+    );
+}
+
+#[test]
 fn a_whole_spec_reads_as_the_view_hydrates_it() {
     let source = r#"{"root":"c","elements":{
         "c":{"type":"Card","props":{"title":"This week"},"children":["sales","days"]},

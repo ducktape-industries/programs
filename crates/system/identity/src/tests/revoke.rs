@@ -161,3 +161,42 @@ fn one_vote_revokes_users_and_agents_all_or_none() {
         Reply::Number(None)
     );
 }
+
+pub(super) fn acting(store: &MockHost, account: u64, key: &[u8]) -> Acting {
+    let asked = Query::Acts {
+        account,
+        key: key.to_vec(),
+    };
+    match query(store, asked) {
+        Reply::Acts(acting) => acting,
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn a_key_that_stopped_acting_says_until_which_height_it_did() {
+    let store = memory();
+    let alice = create(&store, ALICE, "Alice");
+    let agent = create_agent(&store, ALICE, "Scout");
+    add_agent_key(&store, ALICE, agent, BOT).unwrap();
+    add_agent_key(&store, ALICE, agent, SPARE).unwrap();
+    assert_eq!(acting(&store, agent, BOT), Acting::Now);
+    assert_eq!(acting(&store, alice, BOT), Acting::Never);
+    let alice_at = |height| Env {
+        height,
+        ..signed(&store, ALICE)
+    };
+    let remove = Op::RemoveKey {
+        account: agent,
+        key: SPARE.to_vec(),
+    };
+    run(&store, &alice_at(7), remove).unwrap();
+    assert_eq!(acting(&store, agent, SPARE), Acting::Until(7));
+    run(&store, &alice_at(8), Op::Suspend { account: agent }).unwrap();
+    assert_eq!(acting(&store, agent, BOT), Acting::Until(8));
+    run(&store, &alice_at(9), Op::Resume { account: agent }).unwrap();
+    assert_eq!(acting(&store, agent, BOT), Acting::Now);
+    run(&store, &alice_at(10), Op::Suspend { account: agent }).unwrap();
+    run(&store, &alice_at(11), Op::Revoke { account: agent }).unwrap();
+    assert_eq!(acting(&store, agent, BOT), Acting::Until(10));
+}

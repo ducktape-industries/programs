@@ -427,6 +427,7 @@ impl Awaiting for Harness {
                 limit,
             } => crate::quiet::close_quiet(&ctx, agent, before, limit).await,
             Op::FillOpenPlaces { limit } => crate::channels::fill_open(&ctx, limit).await,
+            Op::EndReadCustody { from, to } => crate::read_custody::end(&ctx, from, to).await,
             Op::Give {
                 resource,
                 agent,

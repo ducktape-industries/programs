@@ -5672,6 +5672,18 @@
               [
                 "unwritten/",
                 "String"
+              ],
+              [
+                "sent/",
+                "()"
+              ],
+              [
+                "telling/",
+                "u64"
+              ],
+              [
+                "servings/",
+                "()"
               ]
             ]
           }

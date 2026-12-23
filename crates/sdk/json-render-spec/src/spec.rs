@@ -8,14 +8,15 @@ use serde_json::{Map, Value, json};
 
 use crate::{partial, pointer};
 
-/// A spec: the root element's key, its elements by key, its initial state, and whether its text
-/// has been read whole.
+/// A spec: the root element's key, its elements by key, its initial state, whether its text has
+/// been read whole, and how many bytes that text is.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Spec {
     pub root: Option<String>,
     pub elements: BTreeMap<String, Element>,
     pub state: Value,
     pub complete: bool,
+    pub bytes: usize,
 }
 
 /// One element: its catalog type, props, children's keys, and its `visible`, `on`, `repeat` and
@@ -36,6 +37,20 @@ pub struct Element {
 pub struct Repeat {
     pub state_path: Value,
     pub key: Option<String>,
+}
+
+impl Repeat {
+    /// The state path of the repeated array: its own, or a field of the row at `base`.
+    pub fn path(&self, base: Option<&str>) -> Option<String> {
+        match &self.state_path {
+            Value::String(path) => Some(path.clone()),
+            Value::Object(map) => {
+                let field = map.get("$item").and_then(Value::as_str)?;
+                Some(pointer::within(base?, field))
+            }
+            _ => None,
+        }
+    }
 }
 
 const ELEMENT_FIELDS: [&str; 4] = ["visible", "on", "repeat", "watch"];
@@ -153,6 +168,7 @@ impl Spec {
             elements,
             state: value.get("state").cloned().unwrap_or(Value::Null),
             complete: false,
+            bytes: 0,
         }
     }
 }
@@ -187,7 +203,7 @@ fn patched_whole(body: &str) -> Result<Value, String> {
         let Some(patch) = patch_of(line) else {
             return Err(format!("line {line_number} is not a JSON patch"));
         };
-        pointer::apply(&mut document, &patch)
+        pointer::apply(&mut document, &patch, body.len())
             .map_err(|why| format!("line {line_number}: {why}"))?;
     }
     Ok(document)
@@ -201,6 +217,7 @@ pub fn read_whole(source: &str) -> Result<Spec, String> {
     }?;
     let mut spec = Spec::read(&document);
     spec.complete = true;
+    spec.bytes = body.len();
     Ok(spec)
 }
 
@@ -234,7 +251,10 @@ impl Hydrator {
             true => self.patched(),
             false => Self::whole(source),
         };
-        self.spec = Rc::new(spec);
+        self.spec = Rc::new(Spec {
+            bytes: source.trim().len(),
+            ..spec
+        });
         self.spec.clone()
     }
 
@@ -246,7 +266,7 @@ impl Hydrator {
                 break;
             }
             if let Some(patch) = patch_of(line) {
-                let _ = pointer::apply(&mut self.document, &patch);
+                let _ = pointer::apply(&mut self.document, &patch, self.source.len());
             }
             used += line.len();
         }
@@ -255,7 +275,7 @@ impl Hydrator {
         let mut spec = match patch_of(tail) {
             Some(patch) => {
                 let mut document = self.document.clone();
-                let _ = pointer::apply(&mut document, &patch);
+                let _ = pointer::apply(&mut document, &patch, self.source.len());
                 Spec::read(&document)
             }
             None => Spec::read(&self.document),

@@ -23,8 +23,8 @@ use ::program::{MockHost, Program};
 use store::PageRequest;
 
 use crate::{
-    Account, Admission, CONSENT_NAMESPACE, Category, Consent, Control, Identity, Kind, Life, Op,
-    Ownership, Party, Query, Reply, Script, Standing,
+    Account, Acting, Admission, CONSENT_NAMESPACE, Category, Consent, Control, Identity, Kind,
+    Life, Op, Ownership, Party, Query, Reply, Script, Standing,
 };
 
 const ALICE: &[u8] = b"alice-key";

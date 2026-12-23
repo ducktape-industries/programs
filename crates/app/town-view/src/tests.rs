@@ -14,8 +14,8 @@ pub(super) fn session(account: u64) -> Session {
 pub(super) fn player(account: u64) -> town::Player {
     model::transition(account, None, 0, model::Event::Joined)
         .unwrap()
+        .and_then(|write| write.player)
         .unwrap()
-        .player
 }
 pub(super) fn reset(players: Vec<town::Player>, tick: u64, at: u64) -> SessionItem {
     SessionItem::Reset {

@@ -109,7 +109,6 @@ fn opened(member: bool, supported: bool) -> TestAppContext {
         }])
     });
     host.handle::<Submit<Profile>>(|_| Ok(applied()));
-    host.handle::<Submit<blobs::Blobs>>(|_| Ok(applied()));
     let _ = host.stream::<Changes<Profile>>();
     let _ = host.stream::<Changes<ownership::Ownership>>();
     let _ = host.stream::<OpPut>();
@@ -148,9 +147,6 @@ fn the_picker_is_not_the_picture_and_only_a_held_image_is_submitted() {
                 media: "image/png".into()
             }
         }]
-    );
-    assert!(
-        matches!(&host.requests::<Submit<blobs::Blobs>>()[..], [blobs::Op::Taken { blobs }] if blobs == &[id])
     );
 }
 
@@ -237,7 +233,6 @@ fn a_refused_write_never_claims_the_program_took_custody() {
     host.stream::<OpPut>().send(Putting::Held(vec![[8; 32]]));
     cx.run_until_parked();
     assert!(!host.requests::<Submit<Profile>>().is_empty());
-    assert!(host.requests::<Submit<blobs::Blobs>>().is_empty());
     assert!(cx.find("change").is_some());
     host.handle::<Query<ownership::Contract>>(|_| Ok(ownership::Reply::InGroup(false)));
     host.stream::<Changes<ownership::Ownership>>().send(None);

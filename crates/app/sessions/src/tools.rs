@@ -120,6 +120,15 @@ impl Described for Ops {
                 },
                 "",
             ),
+            told(
+                "Checked",
+                "A validator: say it disputes no commit of the session below commits. What more than two thirds of the validators say so of is settled for good, and its log and code are let go.",
+                Op::Checked {
+                    session: town(),
+                    commits: 1,
+                },
+                "",
+            ),
         ]
     }
 }

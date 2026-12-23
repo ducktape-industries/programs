@@ -4,7 +4,7 @@
 use ::program::{Error, ExecCtx, Reply as Wanted, code, wrong_state};
 use abi::Refusal;
 
-use super::{carriage, changed, link, open_link, put_link, steward, tell, unowed};
+use super::{carriage, link, open_link, over, put_link, steward, tell, unowed};
 use crate::state::{
     ASKED, AWAITED, CLOSED, HEARING, JOINED, LinkRow, OFFERS, OPENED, OUTBOX, PORTS, RECORDING,
     REPEATED, STOOD, UNTOLD, WATCHES, WRITTEN, WRITTEN_AT, WROTE, written_now,
@@ -99,7 +99,7 @@ pub(crate) fn end(ctx: &ExecCtx, id: LinkId) -> Result<(), Error> {
             ),
         );
         tell(ctx, &packet, Err(closed))?;
-        changed(ctx, id, packet.seq, Status::Closed);
+        over(ctx, id, &packet, Status::Closed)?;
     }
     carriage::index_asked(ctx)?;
     let asked = ASKED.scan(ctx, ASKED.prefix_of(&id).limit(page))?;
@@ -115,7 +115,7 @@ pub(crate) fn end(ctx: &ExecCtx, id: LinkId) -> Result<(), Error> {
     let offers = OFFERS.scan(ctx, OFFERS.prefix_of(&id).limit(page))?;
     most = most.max(offers.len());
     for (key, _) in offers {
-        OFFERS.remove(ctx, &key);
+        carriage::unoffered(ctx, &key)?;
     }
     let hearing = HEARING.scan(ctx, HEARING.prefix_of(&id).limit(page))?;
     most = most.max(hearing.len());

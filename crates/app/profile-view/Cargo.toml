@@ -10,7 +10,6 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 abi.workspace = true
-blobs-contract = { path = "../../system/blobs/contract" }
 ducklink = { workspace = true }
 ownership-contract = { path = "../../system/ownership/contract" }
 profile-contract = { path = "../profile/contract" }
@@ -22,6 +21,5 @@ ships = true
 rides = "profile"
 
 [dev-dependencies]
-blobs = { path = "../../system/blobs" }
 ownership = { path = "../../system/ownership" }
 profile = { path = "../profile" }

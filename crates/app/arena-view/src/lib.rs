@@ -383,9 +383,16 @@ impl Pulse {
                     return;
                 };
                 for input in inputs.into_iter().filter(|input| input.account == me) {
-                    if let SessionEvent::Sent { key, seq, .. } = input.event {
-                        let latest = play.echoed.entry(key).or_default();
-                        *latest = (*latest).max(seq);
+                    match input.event {
+                        SessionEvent::Joined => {
+                            play.controls.clear();
+                            self.ui.keys = controls::Keys::default();
+                        }
+                        SessionEvent::Sent { key, seq, .. } => {
+                            let latest = play.echoed.entry(key).or_default();
+                            *latest = (*latest).max(seq);
+                        }
+                        SessionEvent::Left => {}
                     }
                 }
                 for change in writes {

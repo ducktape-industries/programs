@@ -27,13 +27,13 @@ use crate::queries::home;
 use crate::state::{
     AWAITED, CARDS, DOOR, GENESIS, HALOS, HOLDER, HOME, JOINED, LATER, LETTERS, LINKED, LINKS,
     LOWS, LinkRow, NAMED, NEXT_LINK, OFFERED, OPENED, OUTBOX, PAIRED, PEOPLE, PERIODS, PORTS,
-    PRUNED, Parked, READS, RECEIPTS, RELAYS, REPLIES, SETTLED, SETTLED_AT, SINCE, STATUSES, STOOD,
-    Step, TAKEN, TO, TOLD, Trusted, UNTOLD, WRITTEN_AT, written_now,
+    PRUNED, Parked, READS, RECEIPTS, RELAYS, REPLIES, SENT, SETTLED, SETTLED_AT, SINCE, STATUSES,
+    STOOD, Step, TAKEN, TO, TOLD, Trusted, UNTOLD, WRITTEN_AT, written_now,
 };
 use crate::{
     AccountNumber, Anchor, BORSH_LENGTH, CertificateKind, Changed, Crossing, Delivery, Door,
-    Founding, Genesis, Header, LinkId, NetworkId, Opened, Packet, People, Picture, READS_CARDS,
-    Relay, Settled, StateProof, Status, Taken, Welcome, cards_room, max_packet,
+    Founding, Genesis, Header, LinkId, MAX_PAGE, NetworkId, Opened, Packet, People, Picture,
+    READS_CARDS, Relay, Settled, StateProof, Status, Taken, Welcome, cards_room, max_packet,
 };
 
 pub(crate) fn init(ctx: &ExecCtx, params: &[u8]) -> Result<(), Error> {
@@ -624,6 +624,20 @@ fn changed(ctx: &ExecCtx, to: LinkId, seq: u64, status: Status) {
     ctx.event(abi::encode(&changed));
 }
 
+fn over(ctx: &ExecCtx, to: LinkId, packet: &Packet, status: Status) -> Result<(), Error> {
+    let seq = packet.seq;
+    changed(ctx, to, seq, status);
+    let sender = (to, packet.from);
+    SENT.insert(ctx, &(to, packet.from, seq));
+    let ended = SENT.scan(ctx, SENT.prefix_of(&sender))?;
+    let past_the_page = ended.len().saturating_sub(MAX_PAGE as usize);
+    for key in ended.into_iter().take(past_the_page) {
+        SENT.remove(ctx, &key);
+        STATUSES.remove(ctx, &(to, key.2));
+    }
+    Ok(())
+}
+
 pub(crate) struct Sending {
     pub(crate) to: LinkId,
     pub(crate) port: String,
@@ -1138,7 +1152,7 @@ fn take(
 pub(crate) fn replied(ctx: &ExecCtx, id: &MessageId, outcome: &Outcome) -> Result<(), Error> {
     let message = (id.program.clone(), id.seq);
     let Some(Parked { key, packet, step }) = REPLIES.get(ctx, &message)? else {
-        return Ok(());
+        return carriage::answered(ctx, &message, outcome);
     };
     let answered_later = LATER.has(ctx, &id.seq);
     if answered_later && matches!(outcome, Outcome::Applied { .. }) {

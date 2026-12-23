@@ -402,7 +402,7 @@ impl Described for Ops {
             ),
             op(
                 "Withdraw",
-                "Withdraw blobs offered to a link for a protocol role. Only the program bound to the role.",
+                "Withdraw blobs offered to a link for a protocol role, with the note of each request they served. Only the program bound to the role.",
                 Op::Withdraw {
                     link: LINK,
                     port: "crosspond/release".into(),
@@ -411,7 +411,7 @@ impl Described for Ops {
             ),
             op(
                 "Request",
-                "Ask a link's network for a blob it offered for a protocol role, by its id and length, and answer the request's number. One halo of this network claims it, fetches the bytes once and ends it Received once blobs holds them, or Failed; told, when given, is the asking program's own op prefix it is sent with a Carried when it ends. Only the program bound to the role.",
+                "Ask a link's network for a blob it offered for a protocol role, by its id and length, and answer the request's number. One halo of this network claims it, fetches the bytes once and ends it Received once blobs holds them, or Failed; told, when given, is the asking program's own op prefix it is sent with a Carried when it ends, and the request's row goes once it applies that; without told, or when it refuses, the row stays until Cancel. Only the program bound to the role.",
                 Op::Request {
                     link: LINK,
                     port: "crosspond/release".into(),
@@ -463,7 +463,7 @@ impl Described for Ops {
             ),
             op(
                 "Cancel",
-                "Cancel an open or claimed request. Only the program that asked.",
+                "Cancel an open or claimed request, or drop one that ended. Only the program that asked.",
                 Op::Cancel { request: 1 },
             ),
             op(
@@ -689,7 +689,7 @@ impl Described for Queries {
             ),
             query(
                 "Status",
-                "A sent packet's status: Pending, Refused with the reason, Done with the other network's result, or Closed when its link closed before its ack came back; null for none.",
+                "A sent packet's status: Pending, Refused with the reason, Done with the other network's result, or Closed when its link closed before its ack came back; null for none, and for one older than the last 64 its sender had ended on that link.",
                 Query::Status { to: LINK, seq: 1 },
             ),
             query(
@@ -830,7 +830,7 @@ impl Described for Queries {
             ),
             query(
                 "Carriage",
-                "A blob request: its link, role, blob and length, the program that asked and its told prefix, and whether Open, Claimed by a halo's key, Received, Failed or Cancelled; null for none.",
+                "A blob request: its link, role, blob and length, the program that asked and its told prefix, and whether Open, Claimed by a halo's key, Received, Failed or Cancelled; null for none, and once its asker took the news of its end.",
                 Query::Carriage { request: 1 },
             ),
             answered_as(

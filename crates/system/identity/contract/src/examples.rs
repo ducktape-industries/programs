@@ -609,3 +609,10 @@ pub(crate) fn groups_without() -> Query {
         limit: 20,
     }
 }
+
+pub(crate) fn acts() -> Query {
+    Query::Acts {
+        account: 21,
+        key: key(),
+    }
+}

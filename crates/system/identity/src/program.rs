@@ -381,6 +381,7 @@ impl Program for Identity {
                 from,
                 limit,
             } => Reply::AskingAnswers(crate::asking::answers(ctx, request, from, limit)?),
+            Query::Acts { account, key } => Reply::Acts(crate::devices::acting(ctx, account, key)?),
         })
     }
 }

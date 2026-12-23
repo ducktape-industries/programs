@@ -30,7 +30,12 @@ const fn met_at_run_time(kind: &str) -> bool {
     let signed_with = matches!(kind.as_bytes(), b"Scheme");
     let sent_by_a_node = matches!(
         kind.as_bytes(),
-        b"carrier::Act" | b"halo::Act" | b"valset::Act" | b"sessions::Act" | b"Capability"
+        b"carrier::Act"
+            | b"halo::Act"
+            | b"valset::Act"
+            | b"sessions::Act"
+            | b"reads::Op"
+            | b"Capability"
     );
     signed_with || sent_by_a_node
 }

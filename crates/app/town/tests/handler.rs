@@ -60,10 +60,7 @@ fn real_program_entry_joins_walks_stops_and_leaves() {
         Position::SPAWN.x + 10 * AXIAL_PER_TICK
     );
     run(&host, call(98, 30, Event::Left)).unwrap();
-    let p = player(&host, 98);
-    assert!(!p.present);
-    assert_eq!(p.vector, Vector::ZERO);
-    assert_eq!(p.anchor.x, Position::SPAWN.x + 10 * AXIAL_PER_TICK);
+    assert!(host.borrow().state.is_empty());
     assert!(host.take_emissions().is_empty());
     assert!(host.take_calls().is_empty());
 }
@@ -96,7 +93,7 @@ fn two_players_keep_disjoint_rows_and_only_input_account_moves() {
         player(&host, 98).anchor.x,
         Position::SPAWN.x + 1000 * DIAGONAL_PER_TICK
     );
-    assert_eq!(host.borrow().state.len(), 3); // two motion rows + one signing-key watermark
+    assert_eq!(host.borrow().state.len(), 4, "a row and a number each");
 }
 
 #[test]
@@ -151,26 +148,26 @@ fn corrupt_or_wrong_account_row_is_not_repaired_by_join() {
 }
 
 #[test]
-fn session_rejoin_and_duplicate_left_retain_the_ordering_contract() {
+fn a_new_stay_starts_at_the_entrance_and_drops_what_an_older_town_kept() {
     let host = MockHost::default();
+    let number = [town::wire::RETIRED_SEQUENCES, b"98"].concat();
+    host.exec(env(98)).set(number.clone(), vec![0]);
     run(&host, call(98, 0, Event::Joined)).unwrap();
+    assert!(host.query(env(98)).get(number).is_none());
     run(
         &host,
         call(98, 1, sent(1, intent(-1, 0, Some(Facing::Left)))),
     )
     .unwrap();
     run(&host, call(98, 11, Event::Left)).unwrap();
-    let left = player(&host, 98);
     run(&host, call(98, 20, Event::Left)).unwrap();
-    assert_eq!(
-        run(&host, call(98, 19, Event::Joined)).unwrap_err().code,
-        code::STALE
-    );
+    assert!(host.borrow().state.is_empty());
     run(&host, call(98, 100, Event::Joined)).unwrap();
+    let of_the_stay_before = sent(5, intent(1, 0, Some(Facing::Right)));
+    run(&host, call(98, 101, of_the_stay_before)).unwrap();
     let p = player(&host, 98);
-    assert_eq!(p.anchor, left.anchor);
+    assert_eq!(p.anchor, Position::SPAWN);
     assert_eq!(p.vector, Vector::ZERO);
-    assert!(p.present);
 }
 
 #[test]

@@ -171,6 +171,59 @@
       }
     ],
     [
+      "Acting",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Now",
+              "Acting__Now"
+            ],
+            [
+              1,
+              "Until",
+              "Acting__Until"
+            ],
+            [
+              2,
+              "Never",
+              "Acting__Never"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Acting__Never",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Acting__Now",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Acting__Until",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "u64"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Asked",
       {
         "struct": {
@@ -3191,6 +3244,11 @@
               46,
               "AskingAnswers",
               "Query__AskingAnswers"
+            ],
+            [
+              47,
+              "Acts",
+              "Query__Acts"
             ]
           ]
         }
@@ -3212,6 +3270,25 @@
               ],
               [
                 "device",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Acts",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "key",
                 "Vec<u8>"
               ]
             ]
@@ -4414,6 +4491,11 @@
               34,
               "AskingAnswers",
               "Reply__AskingAnswers"
+            ],
+            [
+              35,
+              "Acts",
+              "Reply__Acts"
             ]
           ]
         }
@@ -4450,6 +4532,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<Account>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Acts",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Acting"
             ]
           }
         }
@@ -5216,6 +5310,10 @@
               ],
               [
                 "removed-head",
+                "u64"
+              ],
+              [
+                "stopped/",
                 "u64"
               ],
               [

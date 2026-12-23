@@ -19,7 +19,7 @@ use conversations_contract::{Block, Carried, Mark, Notice, Span, Writing, Writte
 pub use conversations_contract::{foreign_of, is_foreign};
 
 use crate::delivery::{self, Sent};
-use crate::state::{CHANNELS, MEMBERS, PEERS, channel};
+use crate::state::{CHANNELS, MEMBERS, OFFERED, OFFERING, PEERS, channel};
 use crate::{
     AccountNumber, BlobId, ChannelRow, LinkId, Op, Peer, PeerMessage, PeerWrite, Principal,
     SentWrite, rules,
@@ -213,17 +213,117 @@ pub(crate) fn link(
         open_link(ctx, &crosspond, peer.link)?;
     }
     crate::ops::touch_channel_for_policy(ctx, &room);
-    let Some(peer) = peer else {
-        PEERS.remove(ctx, &room.id);
+    let unlinked = peer.is_none();
+    match &peer {
+        Some(peer) => PEERS.put(ctx, &room.id, peer),
+        None => PEERS.remove(ctx, &room.id),
+    }
+    withdraw_offers(ctx, &room.id, None)?;
+    if unlinked {
         return Ok(());
-    };
-    PEERS.put(ctx, &room.id, &peer);
+    }
     match sender {
         Principal::Account(account) if !is_foreign(*account) => {
             seats_page(ctx, &room.id, *account, None, true)
         }
         _ => Ok(()),
     }
+}
+
+pub(crate) fn withdraw_offers(
+    ctx: &ExecCtx,
+    channel_id: &str,
+    after: Option<String>,
+) -> Result<(), Error> {
+    let room = channel_id.to_owned();
+    let linked = PEERS.get(ctx, &room)?.map(|peer| peer.link);
+    let page = u64::from(role::MAX_PAGE);
+    let scan = OFFERED.prefix_of(&room).limit(page);
+    let scan = match after {
+        Some(after) => scan.after(OFFERED.key(&(room.clone(), after))),
+        None => scan,
+    };
+    let rows = OFFERED.scan(ctx, scan)?;
+    let whole_page = rows.len() as u64 == page;
+    let last = rows.last().map(|((_, message_id), _)| message_id.clone());
+    let stale: Vec<String> = (rows.iter())
+        .filter(|(_, (link, _))| linked != Some(*link))
+        .map(|((_, message_id), _)| message_id.clone())
+        .collect();
+    for message_id in stale {
+        attach(ctx, &room, &message_id, None)?;
+    }
+    if whole_page {
+        let next = Op::WithdrawOffers {
+            channel_id: room,
+            after: last,
+        };
+        scheduler_contract::again_next_block(ctx, &next)?;
+    }
+    Ok(())
+}
+
+fn attach(
+    ctx: &ExecCtx,
+    channel_id: &str,
+    message_id: &str,
+    now: Option<(LinkId, &[File])>,
+) -> Result<(), Error> {
+    let at = (channel_id.to_owned(), message_id.to_owned());
+    let offering = |link: LinkId, sha256: &Vec<u8>| {
+        let (room, message) = at.clone();
+        (link, sha256.clone(), room, message)
+    };
+    let port = <Messaging as Protocol>::ROLE;
+    let before = OFFERED.get(ctx, &at)?;
+    OFFERED.remove(ctx, &at);
+    if let Some((link, held)) = &before {
+        for sha256 in held {
+            OFFERING.remove(ctx, &offering(*link, sha256));
+        }
+    }
+    if let Some((link, files)) = now {
+        let chunks: Vec<&Chunk> = files.iter().flat_map(|file| &file.chunks).collect();
+        let held: Vec<Vec<u8>> = chunks.iter().map(|chunk| chunk.sha256.to_vec()).collect();
+        if !held.is_empty() {
+            for sha256 in &held {
+                OFFERING.insert(ctx, &offering(link, sha256));
+            }
+            OFFERED.put(ctx, &at, &(link, held));
+            let offer = role::Op::Offer {
+                link,
+                port: port.to_owned(),
+                blobs: (chunks.iter())
+                    .map(|chunk| (BlobId::Sha256(chunk.sha256), chunk.len))
+                    .collect(),
+            };
+            ctx.emit(ctx.env().role(abi::role::CROSSPOND)?, &offer, Answer::None);
+        }
+    }
+    let Some((link, held)) = before else {
+        return Ok(());
+    };
+    let mut let_go = Vec::new();
+    for sha256 in held {
+        let attached = OFFERING.prefix_of(&(link, sha256.clone())).limit(1);
+        let free = OFFERING.scan(ctx, attached)?.is_empty();
+        if let (true, Ok(sha256)) = (free, <[u8; 32]>::try_from(sha256)) {
+            let_go.push(BlobId::Sha256(sha256));
+        }
+    }
+    if !let_go.is_empty() {
+        let withdraw = role::Op::Withdraw {
+            link,
+            port: port.to_owned(),
+            blobs: let_go,
+        };
+        ctx.emit(
+            ctx.env().role(abi::role::CROSSPOND)?,
+            &withdraw,
+            Answer::None,
+        );
+    }
+    Ok(())
 }
 
 fn seats_after(
@@ -491,6 +591,10 @@ impl ToPeer<'_> {
         let told = Some(delivery::told(channel_id, &sent));
         let heard = protocol::heard::<Messaging>(ctx, peer.link)?;
         let speaks_messaging = protocol::chosen::<Messaging>(&heard).is_some();
+        if let Sent::Post(message_id) | Sent::Write(SentWrite::Edit { message_id }) = &sent {
+            let now = speaks_messaging.then_some((peer.link, &files[..]));
+            attach(ctx, channel_id, message_id, now)?;
+        }
         if !speaks_messaging {
             let op = Op::FromPeer {
                 channel_id: peer.channel_id,
@@ -507,18 +611,6 @@ impl ToPeer<'_> {
             };
             ctx.emit(crosspond.clone(), &send, Answer::None);
             return Ok(());
-        }
-        let blobs: Vec<(BlobId, u64)> = (files.iter())
-            .flat_map(|file| &file.chunks)
-            .map(|chunk| (BlobId::Sha256(chunk.sha256), chunk.len))
-            .collect();
-        if !blobs.is_empty() {
-            let offer = role::Op::Offer {
-                link: peer.link,
-                port: <Messaging as Protocol>::ROLE.to_owned(),
-                blobs,
-            };
-            ctx.emit(crosspond.clone(), &offer, Answer::None);
         }
         let op = written(peer.channel_id, write, files);
         let sending = protocol::Sending {
@@ -882,6 +974,9 @@ pub(crate) fn send_on(
     let posted = matches!(writing, Writing::Posted { .. });
     if posted && !foreign_principal(&written.author) {
         fenced(ctx, written)?;
+    }
+    if matches!(writing, Writing::Deleted) {
+        attach(ctx, &room.id, &written.message_id, None)?;
     }
     let Some(sending) = sending(ctx, &written.author, &room.id)? else {
         return Ok(());

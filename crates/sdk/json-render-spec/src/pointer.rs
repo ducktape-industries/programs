@@ -2,6 +2,8 @@
 //! `getByPath`, `addByPath`, `setByPath` and `removeByPath` do, and the RFC 6902 patch ops.
 use serde_json::{Map, Value};
 
+use crate::extent::{NESTING, values};
+
 pub fn segments(path: &str) -> Vec<String> {
     let trimmed = path.strip_prefix('/').unwrap_or(path);
     if trimmed.is_empty() {
@@ -11,6 +13,15 @@ pub fn segments(path: &str) -> Vec<String> {
         .split('/')
         .map(|segment| segment.replace("~1", "/").replace("~0", "~"))
         .collect()
+}
+
+/// The path of a field of what is at `base`, or `base` itself for an empty field.
+pub fn within(base: &str, field: &str) -> String {
+    let field = field.trim_start_matches('/');
+    match field.is_empty() {
+        true => base.to_owned(),
+        false => format!("{base}/{field}"),
+    }
 }
 
 fn is_index(segment: &str) -> bool {
@@ -148,7 +159,24 @@ pub fn is_patch(value: &Value) -> bool {
     has_op & has_path
 }
 
-pub fn apply(target: &mut Value, patch: &Value) -> Result<(), String> {
+/// What is at `from`, where a second one of it at `path` keeps the target within `room` values and
+/// as shallow as a value reads.
+fn second(target: &Value, from: &str, path: &str, room: usize) -> Result<Value, String> {
+    let Some(value) = get(target, from) else {
+        return Ok(Value::Null);
+    };
+    let below = NESTING.saturating_sub(segments(path).len());
+    let added = values(value, below).ok_or("the value would nest deeper than 128")?;
+    let held = values(target, usize::MAX).unwrap_or(0);
+    match held + added > room {
+        true => Err("the copies hold more values than the text has room for".to_owned()),
+        false => Ok(value.clone()),
+    }
+}
+
+/// Applies one patch of a text `room` bytes long: what the patches build holds no more values than
+/// that and nests no deeper than a value reads.
+pub fn apply(target: &mut Value, patch: &Value, room: usize) -> Result<(), String> {
     let op = patch.get("op").and_then(Value::as_str).unwrap_or_default();
     let path = patch
         .get("path")
@@ -156,6 +184,9 @@ pub fn apply(target: &mut Value, patch: &Value) -> Result<(), String> {
         .unwrap_or_default();
     let value = || patch.get("value").cloned().unwrap_or(Value::Null);
     let from = patch.get("from").and_then(Value::as_str);
+    if segments(path).len() > NESTING {
+        return Err("the path nests deeper than 128".to_owned());
+    }
     match op {
         "add" => write(target, path, value(), Write::Add),
         "replace" => write(target, path, value(), Write::Set),
@@ -164,13 +195,13 @@ pub fn apply(target: &mut Value, patch: &Value) -> Result<(), String> {
         }
         "move" => {
             let Some(from) = from else { return Ok(()) };
-            let moved = get(target, from).cloned().unwrap_or(Value::Null);
+            let moved = second(target, from, path, usize::MAX)?;
             remove(target, from);
             write(target, path, moved, Write::Add);
         }
         "copy" => {
             let Some(from) = from else { return Ok(()) };
-            let copied = get(target, from).cloned().unwrap_or(Value::Null);
+            let copied = second(target, from, path, room)?;
             write(target, path, copied, Write::Add);
         }
         "test" => {

@@ -263,33 +263,6 @@
       }
     ],
     [
-      "Row",
-      {
-        "enum": {
-          "tag_width": 1,
-          "variants": [
-            [
-              0,
-              "V1",
-              "Row__V1"
-            ]
-          ]
-        }
-      }
-    ],
-    [
-      "Row__V1",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "Watermark"
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Stateful<Op, Query, Reply, Returns<Op>, Tables<ducktape-industries/town>>",
       {
         "struct": {
@@ -348,24 +321,11 @@
                 "PlayerRow"
               ],
               [
-                "sequence/v1/",
-                "Row"
+                "floor/1/",
+                "u64"
               ]
             ]
           }
-        }
-      }
-    ],
-    [
-      "Vec<u8>",
-      {
-        "sequence": {
-          "elements": "u8",
-          "length_range": {
-            "end": 4294967295,
-            "start": 0
-          },
-          "length_width": 4
         }
       }
     ],
@@ -382,29 +342,6 @@
               [
                 "y",
                 "i8"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Watermark",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "account",
-                "u64"
-              ],
-              [
-                "key",
-                "Vec<u8>"
-              ],
-              [
-                "seq",
-                "u64"
               ]
             ]
           }

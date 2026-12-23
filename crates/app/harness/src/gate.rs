@@ -296,6 +296,7 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         | Op::CloseQuiet { .. }
         | Op::IndexChannels { .. }
         | Op::FillOpenPlaces { .. }
+        | Op::EndReadCustody { .. }
         | Op::AdoptTallies { .. }
         | Op::HoldSealed
         | Op::StoreTranscripts { .. }

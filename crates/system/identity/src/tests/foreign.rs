@@ -1,6 +1,7 @@
 use ::program::{BlobId, HashKind, Roles};
 use abi::open::Open;
 use identity_contract::{Being, Card, Crossing, FOREIGN, HomeCard, Nature};
+use programs_contract::mock::Renamer;
 
 use super::*;
 
@@ -427,4 +428,59 @@ fn a_card_from_a_newer_network_is_answered_in_its_own_bytes_and_shows_its_pictur
     assert_eq!(crossed(&store, &card, true), scout);
     assert_eq!(get(&store, scout).card.avatar, Some(face));
     assert_eq!(picture_on_line(&store, scout), Some(face));
+}
+
+fn shown(store: &MockHost, avatar: Option<BlobId>, bio: &str) -> Result<u64, ::program::Error> {
+    let op = Op::SetProfile {
+        account: 1,
+        avatar,
+        bio: Some(bio.into()),
+    };
+    run(store, &signed(store, ALICE), op)
+}
+
+#[test]
+fn an_account_holds_the_picture_it_shows_and_lets_the_last_one_go() {
+    let store = memory();
+    create(&store, ALICE, "Alice");
+    let first = picture(&store, b"alice at the pond");
+    let second = picture(&store, b"alice at the sea");
+    shown(&store, Some(first), "hi").unwrap();
+    assert_eq!(picture_on_line(&store, 1), Some(first));
+    shown(&store, Some(second), "hi").unwrap();
+    assert_eq!(picture_on_line(&store, 1), Some(second));
+    let nowhere = Some(BlobId::Sha256([9; 32]));
+    let unread = shown(&store, nowhere, "hi").unwrap_err();
+    assert_eq!(unread.code, code::NOT_FOUND);
+    shown(&store, None, "hi").unwrap();
+    assert_eq!(picture_on_line(&store, 1), None);
+}
+
+#[test]
+fn migrate_holds_the_pictures_set_before_identity_held_them() {
+    let store = memory();
+    let renamer = MockHost::default();
+    store.sibling::<Renamer>(MockHost::role(abi::role::PROGRAMS), &renamer);
+    Renamer::execute(&renamer.exec(MockHost::env("programs")), Vec::new()).unwrap();
+    create(&store, ALICE, "Alice");
+    create(&store, BOB, "Bob");
+    let face = picture(&store, b"alice at the pond");
+    let gone = BlobId::Sha256([9; 32]);
+    let kept = store.exec(MockHost::env(crate::PROGRAM));
+    for (number, avatar) in [(1, face), (2, gone)] {
+        let mut account = get(&store, number);
+        account.card.avatar = Some(avatar);
+        crate::rules::ACCOUNTS.put(&kept, &number, &account);
+    }
+    shown(&store, Some(face), "a bio alone").unwrap();
+    assert_eq!(picture_on_line(&store, 1), None);
+    let walk = Op::Migrate {
+        height: 7,
+        first: None,
+        last: None,
+    };
+    run(&store, &signed(&store, ALICE), walk).unwrap();
+    assert_eq!(picture_on_line(&store, 1), Some(face));
+    assert_eq!(picture_on_line(&store, 2), None);
+    assert_eq!(get(&store, 2).card.avatar, Some(gone));
 }

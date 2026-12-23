@@ -111,6 +111,7 @@ pub(super) enum Note {
     Delegate,
     Later(String),
     Settle(u64, Result<Vec<u8>, abi::Refusal>),
+    Carried(crate::Carried),
 }
 
 pub(super) type Posts = Vec<(Option<Principal>, String)>;
@@ -133,6 +134,7 @@ impl Program for Board {
                 format!("delivered {} {}", delivery.seq, delivery.result.is_ok())
             }
             Note::Welcomed(link) => format!("welcomed {link}"),
+            Note::Carried(carried) => format!("carried {}", carried.request),
             Note::Later(text) => {
                 let ::program::Cause::Message(id) = &ctx.env().cause else {
                     panic!("a packet runs as a message of crosspond's");

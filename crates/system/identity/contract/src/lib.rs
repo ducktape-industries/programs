@@ -609,7 +609,7 @@ pub enum Op {
         account: AccountNumber,
         name: String,
     },
-    #[tool_op(description = "Set an account's avatar (a blob) and bio. Whoever may rename it.", example = examples::set_profile)]
+    #[tool_op(description = "Set an account's avatar (a blob) and bio. Whoever may rename it. identity holds the avatar while the account shows it, so whoever put it may end their own upload once this applies; an avatar no one holds is refused.", example = examples::set_profile)]
     SetProfile {
         account: AccountNumber,
         avatar: Option<BlobId>,
@@ -635,7 +635,7 @@ pub enum Op {
         account: AccountNumber,
         script: Option<Script>,
     },
-    #[tool_op(description = "Rewrite the program ids identity stores by the programs role's Renames at height: each script that calls a renamed program, and each renamed program an account answers, over the accounts first..=last (null: from the first, or to the last). Anyone: it reads the renames from the programs role, never from its sender, so running it again changes nothing.", example = examples::migrate)]
+    #[tool_op(description = "Rewrite the program ids identity stores by the programs role's Renames at height: each script that calls a renamed program, and each renamed program an account answers, over the accounts first..=last (null: from the first, or to the last). It also holds each picture those accounts show that can still be read, for pictures set before identity held them. Anyone: it reads the renames from the programs role, never from its sender, so running it again changes nothing.", example = examples::migrate)]
     Migrate {
         height: u64,
         first: Option<AccountNumber>,
@@ -1015,6 +1015,21 @@ pub enum Query {
     #[ask(Reply::AskingAnswers(Vec<Open<AskingAnswer>>))]
     #[tool_query(description = "The answers a request to join took, in the order they came, from the from-th (0 the first), at most limit; none once the request ended.", example = examples::asking_answers)]
     AskingAnswers { request: u64, from: u32, limit: u32 },
+    #[ask(Reply::Acts(Acting))]
+    #[tool_query(description = "Whether key acts for account: Now, Until the height it stopped at (removed, or the account suspended or revoked), or Never. What a program asks that settles later what the key signed before.", example = examples::acts)]
+    Acts {
+        account: AccountNumber,
+        key: Vec<u8>,
+    },
+}
+
+/// Whether a key acts for an account, and if it did, the height it stopped at: `Until` a height
+/// means it still acted at every block before it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum Acting {
+    Now,
+    Until(u64),
+    Never,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -1068,6 +1083,7 @@ pub enum Reply {
     Crossing(Option<Open<Crossing>>),
     Asking(Option<Open<Asking>>),
     AskingAnswers(Vec<Open<AskingAnswer>>),
+    Acts(Acting),
 }
 
 /// What the identity role says about an account a program is asked to name.
@@ -1379,6 +1395,7 @@ fn query_and_reply_variants_only_append() {
             "Crossing",
             "Asking",
             "AskingAnswers",
+            "Acts",
         ]
     );
     assert_eq!(
@@ -1419,6 +1436,7 @@ fn query_and_reply_variants_only_append() {
             "Crossing",
             "Asking",
             "AskingAnswers",
+            "Acts",
         ]
     );
 }

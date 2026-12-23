@@ -1,6 +1,8 @@
 //! The sessions role's rules: a room program declares its rooms' sessions, a member node claims
-//! one and commits its periods or says why it cannot, and anyone shows the kernel a forged tick,
-//! which voids it and what came after.
+//! one and commits its periods or says why it cannot, anyone shows the kernel a forged tick, which
+//! voids it and what came after, and the validators' word settles a commit for good.
+use std::collections::BTreeSet;
+
 use ::program::kernel::error_from;
 use ::program::{
     Error, ExecCtx, HashKind, QueryCtx, invalid, not_found, unauthorized, unexpected_reply,
@@ -25,6 +27,8 @@ use valset_contract as validators;
 
 pub const LOG_KIND: &str = "session-log";
 
+const RELEASED_AT_ONCE: u64 = 64;
+
 type Key = (String, String);
 
 pub const SESSIONS: Map<Key, Row> = Map::new("session/");
@@ -32,6 +36,9 @@ pub const COMMITS: Map<(Key, u64), Committed> = Map::new("commit/");
 pub const BARRED: Set<Vec<u8>> = Set::new("barred/");
 const WROTE: Map<(Key, u64), Vec<u8>> = Map::new("wrote/");
 pub const FAILURES: Map<Key, Failed> = Map::new("failure/");
+const OPENINGS: Map<(Key, u64), u64> = Map::new("opening/");
+pub const CHECKED: Map<(Key, Vec<u8>), u64> = Map::new("checked/");
+pub const SETTLED: Map<Key, u64> = Map::new("settled/");
 const CODE_LINES: &[u8] = b"code/";
 
 pub(crate) const TABLES: &[::program::schema::Table] = &[
@@ -40,6 +47,9 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     BARRED.table(),
     WROTE.table(),
     FAILURES.table(),
+    OPENINGS.table(),
+    CHECKED.table(),
+    SETTLED.table(),
 ];
 
 /// The last failure to lead a session, and the nodes that failed on its code since it was opened.
@@ -77,6 +87,15 @@ fn members(ctx: &QueryCtx) -> Result<Vec<Vec<u8>>, Error> {
             Ok(members.into_iter().map(|member| member.key).collect())
         }
         other => Err(unexpected_reply(&role, "Members", &other)),
+    }
+}
+
+fn validators(ctx: &QueryCtx) -> Result<BTreeSet<Vec<u8>>, Error> {
+    let role = ctx.env().role(abi::role::VALIDATORS)?.clone();
+    let asked = validators::Query::Validators;
+    match ctx.query::<validators::Query, validators::Reply>(&role, &asked)? {
+        validators::Reply::Validators(keys) => Ok(keys.into_iter().collect()),
+        other => Err(unexpected_reply(&role, "Validators", &other)),
     }
 }
 
@@ -217,9 +236,11 @@ pub fn claim(ctx: &ExecCtx, session: Session) -> Result<(), Error> {
             row.since + row.declared.commit_every * 2
         )));
     }
+    let key = key_of(&session);
+    OPENINGS.put(ctx, &(key.clone(), row.commits), &row.since);
     row.leader = Some(node);
     row.since = height;
-    SESSIONS.put(ctx, &key_of(&session), &row);
+    SESSIONS.put(ctx, &key, &row);
     Ok(())
 }
 
@@ -366,6 +387,7 @@ pub fn commit(ctx: &ExecCtx, log: Log) -> Result<u64, Error> {
         ));
     }
     let (inputs_root, roots_root) = roots_of(ctx, &log.ticks);
+    let taken_since = OPENINGS.get(ctx, &(key.clone(), row.commits))?.unwrap_or(0);
     match row.redo.first() {
         Some(&voided) => {
             let original = COMMITS
@@ -381,9 +403,10 @@ pub fn commit(ctx: &ExecCtx, log: Log) -> Result<u64, Error> {
             let wrote = wrote(ctx, &key, voided, &original)?;
             WROTE.put(ctx, &(key.clone(), row.commits), &wrote);
         }
-        None => keys_held(ctx, &log)?,
+        None => keys_acted(ctx, &log, taken_since)?,
     }
     let index = row.commits;
+    OPENINGS.put(ctx, &(key.clone(), index + 1), &row.since);
     let end_root = log.ticks.last().map_or(row.tip.root, |tick| tick.root);
     let present = present_after(&log);
     let to = log.to;
@@ -443,9 +466,7 @@ fn inputs_again(ctx: &QueryCtx, original: &Committed) -> Result<Root, Error> {
     Ok(Root(merkle::root(&leaves, &mut hash)))
 }
 
-/// Whether each key that signed a sent input in `log` is its account's at this block: the
-/// height every later check of these inputs refers to.
-fn keys_held(ctx: &QueryCtx, log: &Log) -> Result<(), Error> {
+fn keys_acted(ctx: &QueryCtx, log: &Log, since: u64) -> Result<(), Error> {
     let mut signers: Vec<(u64, Vec<u8>)> = log
         .ticks
         .iter()
@@ -462,15 +483,17 @@ fn keys_held(ctx: &QueryCtx, log: &Log) -> Result<(), Error> {
     }
     let role = ctx.env().role(abi::role::IDENTITY)?.clone();
     for (account, key) in signers {
-        let asked = identity::Query::OfKey { key };
-        match ctx.query::<identity::Query, identity::Reply>(role.clone(), &asked)? {
-            identity::Reply::Number(Some(holder)) if holder == account => {}
-            identity::Reply::Number(_) => {
-                return Err(invalid(format!(
-                    "a key that signed an input of account {account} is not its key"
-                )));
-            }
-            other => return Err(unexpected_reply(&role, "Account", &other)),
+        let asked = identity::Query::Acts { account, key };
+        let acted = match ctx.query::<identity::Query, identity::Reply>(role.clone(), &asked)? {
+            identity::Reply::Acts(identity::Acting::Now) => true,
+            identity::Reply::Acts(identity::Acting::Until(height)) => height > since,
+            identity::Reply::Acts(identity::Acting::Never) => false,
+            other => return Err(unexpected_reply(&role, "Acts", &other)),
+        };
+        if !acted {
+            return Err(invalid(format!(
+                "a key that signed an input of account {account} was not its key as the input was taken"
+            )));
         }
     }
     Ok(())
@@ -483,6 +506,19 @@ fn log_of(ctx: &QueryCtx, commit: &Commit) -> Result<Log, Error> {
     abi::decode(&blob.body).map_err(error_from)
 }
 
+fn disputed(ctx: &QueryCtx, key: &Key, row: &Row, index: u64) -> Result<Committed, Error> {
+    let settled = SETTLED.get(ctx, key)?.unwrap_or(0);
+    let over = index < settled && !row.redo.contains(&index);
+    if over {
+        return Err(wrong_state(format!(
+            "commit {index} is settled for good: more than two thirds of the validators checked it"
+        )));
+    }
+    COMMITS
+        .get(ctx, &(key.clone(), index))?
+        .ok_or_else(|| not_found(format!("commit {index} is not kept")))
+}
+
 pub fn settle(
     ctx: &ExecCtx,
     session: Session,
@@ -492,9 +528,7 @@ pub fn settle(
 ) -> Result<(), Error> {
     let key = key_of(&session);
     let row = row(ctx, &session)?;
-    let settled = COMMITS
-        .get(ctx, &(key.clone(), index))?
-        .ok_or_else(|| not_found(format!("commit {index} is not kept")))?;
+    let settled = disputed(ctx, &key, &row, index)?;
     if settled.standing != Standing::Standing {
         return Err(wrong_state(format!(
             "commit {index} is already settled or voided"
@@ -537,9 +571,7 @@ pub fn unsigned(
 ) -> Result<(), Error> {
     let key = key_of(&session);
     let mut row = row(ctx, &session)?;
-    let settled = COMMITS
-        .get(ctx, &(key.clone(), index))?
-        .ok_or_else(|| not_found(format!("commit {index} is not kept")))?;
+    let settled = disputed(ctx, &key, &row, index)?;
     let voided = match settled.standing {
         Standing::Standing => false,
         Standing::Forged { .. } | Standing::Voided { .. } if row.redo.contains(&index) => true,
@@ -616,6 +648,10 @@ fn void(
     }
     redo.extend(row.redo.iter().copied());
     row.redo = redo;
+    match OPENINGS.get(ctx, &(key.clone(), index))? {
+        Some(opening) => OPENINGS.put(ctx, &(key.clone(), row.commits), &opening),
+        None => OPENINGS.remove(ctx, &(key.clone(), row.commits)),
+    }
     row.tip = Tip {
         next: settled.commit.from,
         root: settled.commit.prev_root,
@@ -624,6 +660,66 @@ fn void(
     row.leader = None;
     COMMITS.put(ctx, &(key.clone(), index), &settled);
     SESSIONS.put(ctx, key, &row);
+    Ok(())
+}
+
+fn passed_by_enough(mut each: Vec<u64>, validators: usize) -> u64 {
+    each.sort_unstable_by(|one, other| other.cmp(one));
+    let two_thirds = validators * 2 / 3;
+    each.get(two_thirds).copied().unwrap_or(0)
+}
+
+pub fn checked(ctx: &ExecCtx, session: Session, commits: u64) -> Result<(), Error> {
+    let node = ctx.env().signer()?;
+    let key = key_of(&session);
+    let row = row(ctx, &session)?;
+    let validators = validators(ctx)?;
+    if !validators.contains(&node) {
+        return Err(unauthorized(
+            "only a validator says how far it checked a session's commits",
+        ));
+    }
+    if commits > row.commits {
+        return Err(invalid(format!(
+            "this session holds {} commits",
+            row.commits
+        )));
+    }
+    let said = CHECKED.get(ctx, &(key.clone(), node.clone()))?.unwrap_or(0);
+    if commits <= said {
+        return Err(wrong_state(format!(
+            "this validator already said it checked {said} commits"
+        )));
+    }
+    CHECKED.put(ctx, &(key.clone(), node), &commits);
+    let mut each = Vec::new();
+    for ((_, node), commits) in CHECKED.scan(ctx, CHECKED.prefix_of(&key))? {
+        match validators.contains(&node) {
+            true => each.push(commits),
+            false => CHECKED.remove(ctx, &(key.clone(), node)),
+        }
+    }
+    let before = SETTLED.get(ctx, &key)?.unwrap_or(0);
+    let settled = passed_by_enough(each, validators.len()).max(before);
+    SETTLED.put(ctx, &key, &settled);
+    let_go(ctx, &key, &row, settled)
+}
+
+fn let_go(ctx: &ExecCtx, key: &Key, row: &Row, settled: u64) -> Result<(), Error> {
+    let last = row.commits.saturating_sub(1);
+    let committed_again = row.redo.iter().min().copied().unwrap_or(last);
+    let kept_from = settled.min(last).min(committed_again);
+    let lowest = COMMITS.prefix_of(key).limit(RELEASED_AT_ONCE);
+    let kept = COMMITS.scan(ctx, lowest)?.into_iter();
+    for ((_, index), _) in kept.take_while(|((_, index), _)| *index < kept_from) {
+        let row = (key.clone(), index);
+        let line = COMMITS.key(&row);
+        ctx.blob_release_lines([CODE_LINES, line.as_slice()].concat());
+        ctx.blob_release_lines(line);
+        OPENINGS.remove(ctx, &row);
+        WROTE.remove(ctx, &row);
+        COMMITS.remove(ctx, &row);
+    }
     Ok(())
 }
 

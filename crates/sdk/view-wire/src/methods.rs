@@ -1705,8 +1705,8 @@ pub struct SessionWrite {
 }
 
 /// What happened for one player at a tick: its host's input track came up, it sent an
-/// input (the key that signed it and that key's own seq, as `session.send` answered
-/// them), or its track went down.
+/// input (the key that signed it and its seq, as `session.send` answered them), or its
+/// track went down.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
 #[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
 pub enum SessionEvent {
@@ -2316,10 +2316,13 @@ methods! {
     /// `Left`. One per room per view: a second is refused `duplicate_track`. Ends with
     /// [`refusal::NO_SESSION`] where the sessions role holds none for the room.
     SessionWatch, "session.watch", String, SessionItem;
-    /// `session.send`: one input to a room this view watches. The host takes the next seq
-    /// of the seated key, keeps it before it signs, signs the input as this view's
+    /// `session.send`: one input to a room this view watches. The host numbers it past the
+    /// last tick it heard from the leader and past the input before it, signs it as this view's
     /// statement and puts it on the input track, in the order the view asked, and answers
-    /// [`Queued`] once it is queued there. The first send of a watch needs a press or key
+    /// [`Queued`] once it is queued there. An input sent before the view was told that its
+    /// account `Joined` may be of the stay before and is then dropped, so a view says an
+    /// intent it still holds again on its own `Joined` and on each `Reset`. The first send
+    /// of a watch needs a press or key
     /// (`needs_gesture`); the ones after it, while the watch lives, do not. Refused
     /// `live_not_published` where the view watches no such room; a send that does not
     /// reach the track is told as `SessionItem::Rejected`.

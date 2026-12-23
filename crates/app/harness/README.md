@@ -1084,6 +1084,12 @@ An agent's waits not over are kept by agent in `not-over/`, beside each conversa
 written and removed with them: `WaitsNotOver { agent }` answers how many and the newest of them,
 which the Agents list draws, while `Waits` keeps answering every wait, open and ended.
 
+`EndReadCustody { from, to }` (the validators' vote, or an account holding the name harness runs
+under) has blobs let go of the reads harness was answered, in its own bundles numbered `from` up to
+`to`, a page a block. The kernel now ends each answered read's custody itself; the bundles put
+before it did keep theirs until this is run once over them. `to` names a bundle no later than that,
+since a read still being answered needs its bundle.
+
 `LinkPreviews` answers the `link_previews` contract (`store::labels`) for harness's own links: an
 agent's link (`<agent>`, `create/<agent>`, `<agent>/<tab>`) reads as its account's name, and a
 conversation's (`<agent>/<place>`) as its topic, else its title, else its agent's name.

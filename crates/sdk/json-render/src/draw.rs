@@ -13,6 +13,7 @@ use crate::expr::{self, Scope};
 use crate::settled::Settled;
 use crate::spec::{Element, Spec};
 use crate::surface::{Effect, Surface};
+use json_render_spec::overrun;
 
 /// What a hosting view lets a spec do beyond itself.
 #[derive(Clone, Default)]
@@ -74,11 +75,12 @@ pub fn render<V: 'static>(
         hooks: hooks.clone(),
         refresh,
     };
-    let body = spec
-        .root
-        .as_deref()
-        .and_then(|root| draw.element(root, &Scope::default(), &mut Vec::new(), false))
-        .or_else(|| draw.undrawn(source));
+    let body = match (overrun(&spec, &draw.state), spec.root.as_deref()) {
+        (Some(issue), _) if spec.complete => Some(draw.issue(key, &[issue])),
+        (None, Some(root)) => draw.element(root, &Scope::default(), &mut Vec::new(), false),
+        _ => None,
+    }
+    .or_else(|| draw.undrawn(source));
     div()
         .id(format!("{key}-spec"))
         .w_full()
@@ -414,15 +416,7 @@ impl Draw {
             }
             return out;
         };
-        let path = match &repeat.state_path {
-            Value::String(path) => Some(path.clone()),
-            Value::Object(map) => map
-                .get("$item")
-                .and_then(Value::as_str)
-                .and_then(|field| expr::item_path(scope, field)),
-            _ => None,
-        };
-        let Some(path) = path else {
+        let Some(path) = repeat.path(scope.base.as_deref()) else {
             return out;
         };
         let items = expr::read(&self.state, &path);

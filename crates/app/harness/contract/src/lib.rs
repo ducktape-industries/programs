@@ -422,6 +422,10 @@ pub mod op {
             run: OwnRun,
             refused: scheduler_contract::RunRefused,
         },
+        #[tool_op(
+            description = "End the custody blobs still keeps for harness of the reads it was answered, in harness's own bundles numbered from up to to: a page of them a block, booking itself for the next block until the last. The kernel now ends each answered read's custody itself, so this is for the bundles put before it did; name as to a bundle no later than that, since a read still being answered loses the bytes it waits for. The validators' vote, or an account holding the name harness runs under in programs (programs Owner)."
+        )]
+        EndReadCustody { from: u64, to: u64 },
     }
 }
 
@@ -2238,6 +2242,7 @@ fn op_variants_only_append() {
             "Tell",
             "TakeBack",
             "Unran",
+            "EndReadCustody",
         ]
     );
 }

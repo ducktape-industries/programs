@@ -1,8 +1,9 @@
-use abi::session::{self, Call, Declared, INPUT_TRACKS, STATE_TRACK};
+use abi::session::{self, Call, Declared, Event, INPUT_TRACKS, STATE_TRACK};
 use identity_contract as identity;
-use program::{Error, ExecCtx, Principal, code, live};
+use program::{Error, ExecCtx, Principal, Range, code, live};
+use sessions_contract::turns;
 
-use crate::{COMMIT_EVERY, ROOM, model, replay, wire};
+use crate::{COMMIT_EVERY, ROOM, model, wire};
 
 pub(crate) fn prepare(ctx: &ExecCtx) -> Result<(), Error> {
     // Chain authority is needed here, not in the session handler. The op has
@@ -63,39 +64,27 @@ pub(crate) fn session(ctx: &ExecCtx, call: Call) -> Result<(), Error> {
             "Town session sender does not match the input account",
         ));
     }
-    let key = wire::player_key(call.input.account);
-    let previous = ctx.get(&key);
-    let watermark = match &call.input.event {
-        abi::session::Event::Sent(sent) => ctx.get(replay::key(call.input.account, &sent.key)),
-        _ => None,
-    };
-    // Build both writes only after every codec/model/sequence check passes.
-    for (key, written) in
-        replay::reduce(previous.as_deref(), watermark.as_deref(), &call).map_err(replay_error)?
-    {
-        match written {
+    let joined = call.input.event == Event::Joined;
+    let previous = ctx.get(wire::player_key(call.input.account));
+    let write = wire::reduce(previous.as_deref(), &call).map_err(error)?;
+    if !turns::takes(ctx, &call, true)? {
+        return Ok(());
+    }
+    if let Some((key, value)) = write {
+        match value {
             Some(value) => ctx.set(key, value),
             None => ctx.delete(key),
         }
     }
+    if joined {
+        drop_retired_sequences(ctx);
+    }
     Ok(())
 }
 
-fn replay_error(error: replay::Error) -> Error {
-    match error {
-        replay::Error::Wire(e) => self::error(e),
-        replay::Error::InvalidKey => Error::new(code::INVALID_INPUT, "Town signing key is empty"),
-        replay::Error::InvalidWatermark => {
-            Error::new(code::CORRUPT, "Town sequence watermark is malformed")
-        }
-        replay::Error::WrongWatermarkKey => Error::new(
-            code::CORRUPT,
-            "Town sequence watermark belongs to another account or key",
-        ),
-        replay::Error::StaleSequence => Error::new(
-            code::STALE,
-            "Town input sequence was already accepted or superseded",
-        ),
+fn drop_retired_sequences(ctx: &ExecCtx) {
+    for entry in ctx.scan(Range::prefix(wire::RETIRED_SEQUENCES)) {
+        ctx.delete(entry.key);
     }
 }
 

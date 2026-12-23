@@ -125,6 +125,8 @@ fn adapter_and_pure_reducer_write_identical_player_bytes() {
         (11, sent(Intent::STOP), model::Event::Sent(Intent::STOP)),
         (12, Event::Left, model::Event::Left),
         (100, Event::Joined, model::Event::Joined),
+        (101, sent(right()), model::Event::Sent(right())),
+        (111, sent(Intent::STOP), model::Event::Sent(Intent::STOP)),
     ] {
         let call = call(98, tick, event);
         let write = reduce(row.as_deref(), &call).unwrap();
@@ -133,7 +135,7 @@ fn adapter_and_pure_reducer_write_identical_player_bytes() {
         if let Some((key, bytes)) = write {
             assert_eq!(key, player_key(98));
             row = bytes;
-            player = Some(native.unwrap().player);
+            player = native.unwrap().player;
         }
         assert_eq!(
             row.as_deref()
@@ -215,7 +217,7 @@ fn rejected_input_leaves_state_unchanged_and_does_not_poison_the_next_input() {
 
 #[test]
 fn motion_codec_does_not_use_sequence_or_proof_as_movement() {
-    // Host authenticates proof; replay::reduce (tested separately) enforces seq.
+    // The host authenticates proof and the session takes each number once.
     // This motion-only layer never turns sequence or proof into distance/time.
     let input = |seq, proof| {
         Event::Sent(Sent {
@@ -233,27 +235,10 @@ fn motion_codec_does_not_use_sequence_or_proof_as_movement() {
 }
 
 #[test]
-fn redundant_offline_left_keeps_its_ordering_watermark_on_the_wire() {
-    let left = reduce(Some(&joined(98)), &call(98, 10, Event::Left))
-        .unwrap()
-        .unwrap()
-        .1
-        .unwrap();
-    let left = reduce(Some(&left), &call(98, 20, Event::Left))
-        .unwrap()
-        .unwrap()
-        .1
-        .unwrap();
-    assert_eq!(
-        decode_player(&player_key(98), &left)
-            .unwrap()
-            .last_event_tick,
-        20
-    );
-    assert_eq!(
-        reduce(Some(&left), &call(98, 19, Event::Joined)),
-        Err(Error::Model(model::Error::StaleTick))
-    );
+fn leaving_deletes_the_row_and_a_repeat_writes_nothing() {
+    let left = reduce(Some(&joined(98)), &call(98, 10, Event::Left)).unwrap();
+    assert_eq!(left, Some((player_key(98), None)));
+    assert_eq!(reduce(None, &call(98, 20, Event::Left)), Ok(None));
 }
 
 #[test]

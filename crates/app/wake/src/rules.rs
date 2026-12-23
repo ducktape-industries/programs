@@ -15,10 +15,10 @@ use programs_contract::Entry;
 use subscriptions_contract::Announcement;
 
 use crate::state::{
-    BY_ACCOUNT, CHANGE_WAKES, CLEAR_BY, CLEAR_COUNT, CLEAR_WAKES, ENTRIES, FILE_COUNT, FILE_WAKES,
-    FIRED, FORGE_COUNT, FileWatch, HEARD_PLACES, How, Kept, LAST, LEFT_TOLD, LISTENERS, LeftKey,
-    LeftTold, MARKS, PATH_WAKES, PODS, PROGRAM_WAKES, PodWatch, REF_WAKES, SCHEDULED, STATUS_WAKES,
-    SUBSCRIBING, TELLING, WAKE_REFS, WAKES,
+    BY_ACCOUNT, CHANGE_WAKES, CLEAR_BY, CLEAR_COUNT, CLEAR_WAKES, ENTRIES, FANNING, FILE_COUNT,
+    FILE_WAKES, FIRED, FORGE_COUNT, FileWatch, HEARD_PLACES, How, Kept, LAST, LEFT_TOLD, LISTENERS,
+    LeftKey, LeftTold, MARKS, PATH_WAKES, PODS, PROGRAM_WAKES, PodWatch, REF_WAKES, SCHEDULED,
+    STATUS_WAKES, SUBSCRIBING, TELLING, WAKE_REFS, WAKES,
 };
 use crate::{
     AccountNumber, Ended, Fired, Firing, KIND, Key, Marked, Op, Outcome as Got, PROGRAM,
@@ -462,11 +462,10 @@ pub(crate) async fn cancel(ctx: &Ctx, id: u64) -> Result<(), Error> {
             row.account
         )));
     }
-    if let Some(ended) = &row.ended {
-        return Err(wrong_state(format!(
-            "wake {id} ended at block {}: arm a new one instead of cancelling the ended one",
-            ended.height
-        )));
+    if row.ended.is_some() {
+        dropped(ctx, &row);
+        unmark(ctx, id);
+        return Ok(());
     }
     if let Some(entry) = SCHEDULED.get(ctx, &id)?
         && pending(ctx, entry)?
@@ -481,8 +480,7 @@ pub(crate) async fn cancel(ctx: &Ctx, id: u64) -> Result<(), Error> {
         ctx.cancel(entry).await?;
     }
     disarm(ctx, &row)?;
-    WAKES.remove(ctx, &id);
-    BY_ACCOUNT.remove(ctx, &(row.account, id));
+    dropped(ctx, &row);
     let Some(seat) = notifications_contract::seated(ctx.env()) else {
         unmark(ctx, id);
         return Ok(());
@@ -491,6 +489,11 @@ pub(crate) async fn cancel(ctx: &Ctx, id: u64) -> Result<(), Error> {
     let sent = ctx.emit(&seat, &told, Wanted::Wanted);
     TELLING.put(ctx, &sent.seq, &id);
     Ok(())
+}
+
+fn dropped(ctx: &ExecCtx, row: &Kept) {
+    WAKES.remove(ctx, &row.id);
+    BY_ACCOUNT.remove(ctx, &(row.account, row.id));
 }
 
 fn unmark(ctx: &ExecCtx, id: u64) {
@@ -616,6 +619,10 @@ pub(crate) fn replied(ctx: &ExecCtx, message: &MessageId, outcome: &Outcome) -> 
         return Ok(());
     };
     let Outcome::Rejected(refused) = outcome else {
+        BY_ACCOUNT.remove(ctx, &(row.account, id));
+        if !named(ctx, id) {
+            WAKES.remove(ctx, &id);
+        }
         return Ok(());
     };
     if let Some(how) = &mut row.how.0 {
@@ -1172,8 +1179,13 @@ fn fire(ctx: &ExecCtx, key: Key, fired: Fired) -> Result<(), Error> {
     if first_in(ctx, &key, lo, hi)?.is_none() {
         return Ok(());
     }
-    FIRED.put(ctx, &at, &hi);
-    fan(ctx, Firing { key, fired, lo, hi })
+    let booked = fan(ctx, Firing { key, fired, lo, hi })?;
+    let left = FANNING.get(ctx, &at)?.unwrap_or(0) + booked;
+    if left > 0 {
+        FIRED.put(ctx, &at, &hi);
+        FANNING.put(ctx, &at, &left);
+    }
+    Ok(())
 }
 
 fn first_in(ctx: &QueryCtx, key: &Key, lo: u64, hi: u64) -> Result<Option<u64>, Error> {
@@ -1289,9 +1301,9 @@ fn hears(row: &Kept, fired: &Fired) -> bool {
     }
 }
 
-fn fan(ctx: &ExecCtx, firing: Firing) -> Result<(), Error> {
+fn fan(ctx: &ExecCtx, firing: Firing) -> Result<u64, Error> {
     let Some(id) = first_in(ctx, &firing.key, firing.lo, firing.hi)? else {
-        return Ok(());
+        return Ok(0);
     };
     let heard = open(ctx, id)?.filter(|row| hears(row, &firing.fired));
     if let Some(row) = heard {
@@ -1302,6 +1314,7 @@ fn fan(ctx: &ExecCtx, firing: Firing) -> Result<(), Error> {
         end(ctx, id, over)?;
     }
     let mid = id + (firing.hi - id) / 2;
+    let mut booked = 0;
     for (lo, hi) in [(id, mid), (mid, firing.hi)] {
         if hi > lo {
             let half = Firing {
@@ -1310,9 +1323,10 @@ fn fan(ctx: &ExecCtx, firing: Firing) -> Result<(), Error> {
                 ..firing.clone()
             };
             next_block(ctx, &Op::Fan { firing: half })?;
+            booked += 1;
         }
     }
-    Ok(())
+    Ok(booked)
 }
 
 fn next_block(ctx: &ExecCtx, op: &Op) -> Result<(), Error> {
@@ -1332,7 +1346,16 @@ pub(crate) fn fanned(ctx: &ExecCtx, firing: Firing) -> Result<(), Error> {
             "a wake's event is carried on only as {PROGRAM}'s own scheduled entry"
         )));
     }
-    fan(ctx, firing)
+    let at = abi::encode(&firing.key);
+    let others = FANNING.get(ctx, &at)?.unwrap_or(1).saturating_sub(1);
+    let left = others + fan(ctx, firing)?;
+    if left > 0 {
+        FANNING.put(ctx, &at, &left);
+    } else {
+        FANNING.remove(ctx, &at);
+        FIRED.remove(ctx, &at);
+    }
+    Ok(())
 }
 
 fn place_words(channel_id: &str, thread: Option<u64>) -> String {
@@ -1617,11 +1640,14 @@ pub(crate) fn wake(ctx: &QueryCtx, id: u64) -> Result<Option<Kept>, Error> {
 }
 
 pub(crate) fn marked(ctx: &QueryCtx, id: u64) -> Result<Option<Marked>, Error> {
+    let answers = named(ctx, id) || WAKES.has(ctx, &id);
     let armed_for = Marked {
         listener: LISTENERS.get(ctx, &id)?,
         mark: MARKS.get(ctx, &id)?,
     };
-    let names_someone = armed_for.listener.is_some() || armed_for.mark.is_some();
-    let answers = names_someone || WAKES.has(ctx, &id);
     Ok(answers.then_some(armed_for))
+}
+
+fn named(ctx: &QueryCtx, id: u64) -> bool {
+    LISTENERS.has(ctx, &id) || MARKS.has(ctx, &id)
 }

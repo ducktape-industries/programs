@@ -35,6 +35,9 @@ pub struct Unjoin {
     pub after: Option<Vec<u8>>,
     pub done: bool,
 }
+type Sha256 = Vec<u8>;
+pub const OFFERED: Map<(ChannelId, String), (crate::LinkId, Vec<Sha256>)> = Map::new("offered/");
+pub const OFFERING: Set<(crate::LinkId, Sha256, ChannelId, String)> = Set::new("offering/");
 
 pub const PEERS: Map<ChannelId, Peer> = Map::new("linked/");
 pub const DELIVERIES: Map<(ChannelId, String), crate::PeerDelivery> = Map::new("delivery/");
@@ -59,6 +62,8 @@ const OWN: &[Table] = &[
     DELIVERIES.table(),
     DELIVERED_OVER.table(),
     UNTAKEN.table(),
+    OFFERED.table(),
+    OFFERING.table(),
     crate::held::HEADS.table(),
     crate::held::MESSAGES.table(),
     crate::held::MESSAGE_IDS.table(),

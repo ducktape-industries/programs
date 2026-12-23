@@ -340,6 +340,57 @@ fn a_claimed_request_is_received_once_its_blob_is_held_here() {
     assert_eq!(state_of(&chain, first), Some(Carrying::Received));
 }
 
+fn told_as(note: &Note) -> Vec<u8> {
+    abi::encode(note)[..1].to_vec()
+}
+
+fn received(chain: &MockChain, told: Vec<u8>) -> u64 {
+    let body = b"release bytes";
+    let blob = held(chain, body);
+    let asked = Op::Request {
+        link: LINK,
+        port: PROTOCOL.into(),
+        blob,
+        len: body.len() as u64,
+        told: Some(told),
+    };
+    let request: u64 = abi::decode(&by_board(chain, &asked).unwrap()).unwrap();
+    claim(chain, FETCHER, request).unwrap();
+    submit(chain, FETCHER, &Op::Received { request }).unwrap();
+    request
+}
+
+fn telling(chain: &MockChain) -> usize {
+    let state = chain.host(PROGRAM).borrow();
+    let ours = |key: &&Vec<u8>| key.starts_with(b"telling/");
+    state.state.keys().filter(ours).count()
+}
+
+#[test]
+fn a_request_whose_asker_took_the_news_of_its_end_keeps_no_row() {
+    let chain = linked();
+    let takes = Note::Carried(Carried {
+        request: 0,
+        blob: unheld(),
+        state: Carrying::Received,
+    });
+    let request = received(&chain, told_as(&takes));
+    let news = format!("carried {request}");
+    assert!(posts(&chain).iter().any(|(_, text)| *text == news));
+    assert_eq!(state_of(&chain, request), None);
+    assert_eq!(telling(&chain), 0);
+}
+
+#[test]
+fn a_request_whose_asker_refused_the_news_says_how_it_ended_until_the_asker_cancels_it() {
+    let chain = linked();
+    let request = received(&chain, told_as(&Note::Refuse));
+    assert_eq!(state_of(&chain, request), Some(Carrying::Received));
+    assert_eq!(telling(&chain), 0);
+    by_board(&chain, &Op::Cancel { request }).unwrap();
+    assert_eq!(state_of(&chain, request), None);
+}
+
 #[test]
 fn only_the_asker_cancels_and_a_halo_that_leaves_fails_what_it_claimed() {
     let chain = linked();
@@ -349,11 +400,13 @@ fn only_the_asker_cancels_and_a_halo_that_leaves_fails_what_it_claimed() {
     assert_eq!(code_of(by_another), code::UNAUTHORIZED);
     by_board(&chain, &cancel).unwrap();
     assert_eq!(state_of(&chain, cancelled), Some(Carrying::Cancelled));
-    assert_eq!(code_of(by_board(&chain, &cancel)), code::WRONG_STATE);
     assert_eq!(
         code_of(claim(&chain, FETCHER, cancelled)),
         code::WRONG_STATE
     );
+    by_board(&chain, &cancel).unwrap();
+    assert_eq!(state_of(&chain, cancelled), None);
+    assert_eq!(code_of(by_board(&chain, &cancel)), code::NOT_FOUND);
     let left = requested(&chain, unheld(), 4);
     claim(&chain, FETCHER, left).unwrap();
     let halos = Op::Halos {
@@ -430,9 +483,27 @@ fn a_request_from_a_link_is_served_once_to_the_halo_that_claimed_it_of_a_blob_of
     by_board(&chain, &offer).unwrap();
     served(&chain, FETCHER, asking.clone()).unwrap();
     assert_eq!(
-        code_of(served(&chain, FETCHER, asking)),
+        code_of(served(&chain, FETCHER, asking.clone())),
         code::ALREADY_EXISTS
     );
+    assert_eq!(kept(&chain), (1, 1));
+    let withdraw = Op::Withdraw {
+        link: LINK,
+        port: PROTOCOL.into(),
+        blobs: vec![blob],
+    };
+    by_board(&chain, &withdraw).unwrap();
+    assert_eq!(kept(&chain), (0, 0));
+    assert_eq!(code_of(served(&chain, FETCHER, asking)), code::NOT_FOUND);
+}
+
+fn kept(chain: &MockChain) -> (usize, usize) {
+    let state = chain.host(PROGRAM).borrow();
+    let rows = |table: &str| {
+        let ours = |key: &&Vec<u8>| key.starts_with(table.as_bytes());
+        state.state.keys().filter(ours).count()
+    };
+    (rows("served/"), rows("servings/"))
 }
 
 #[test]

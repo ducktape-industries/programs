@@ -1,11 +1,12 @@
 //! Protocol roles across links: the versions each protocol role speaks here with the height they
 //! changed at, those a link proved it speaks, and the blobs a protocol role's program offers or asks for over a
 //! link, each request claimed by one halo here, served once there, and ended Received, Failed or
-//! Cancelled, which the program that asked is told, and what this network's halos keep of the
-//! letters they write and read: the letter written last, the newest format they read and why a way is stuck.
+//! Cancelled: the row goes once the program that asked takes the news, or cancels it. Beside them,
+//! what this network's halos keep of the letters they write and read: the letter written last, the
+//! newest format they read and why a way is stuck.
 use ::program::{
-    Error, ExecCtx, Origin, ProgramId, QueryCtx, Reply as Wanted, already_exists, code, invalid,
-    not_found, stale, unauthorized, wrong_state,
+    Error, ExecCtx, Origin, Outcome, ProgramId, QueryCtx, Reply as Wanted, already_exists, code,
+    invalid, not_found, stale, unauthorized, wrong_state,
 };
 
 use super::{not_yet, open_link, open_or_untold, peer_of, proving_root, put_link};
@@ -14,8 +15,8 @@ use crate::light;
 use crate::queries::speaking;
 use crate::state::{
     ASKED, ASKED_WHOLE, CARRIAGES, CLAIMS, FORMATS, HEARD, HEARING, Heard, NEXT_CARRIAGE, OFFERS,
-    PORTS, REPEATED, SAID, SERVED, SPOKE, SPOKEN, STUCK, UNCLAIMED, UNSPOKEN, UNWRITTEN, WRITTEN,
-    WRITTEN_AT, WROTE, Wrote, written_now,
+    PORTS, REPEATED, SAID, SERVED, SERVINGS, SPOKE, SPOKEN, STUCK, TELLING, UNCLAIMED, UNSPOKEN,
+    UNWRITTEN, WRITTEN, WRITTEN_AT, WROTE, Wrote, written_now,
 };
 use crate::{
     Carriage, Carried, Carrying, LinkId, Place, Relay, Row, Rows, Stood, Version, Way,
@@ -270,8 +271,17 @@ pub(crate) fn withdraw(
 ) -> Result<(), Error> {
     sent_by_port(ctx, &port)?;
     for blob in blobs {
-        OFFERS.remove(ctx, &offer_key(link, &port, &blob));
+        unoffered(ctx, &offer_key(link, &port, &blob))?;
     }
+    Ok(())
+}
+
+pub(super) fn unoffered(ctx: &ExecCtx, offer: &(LinkId, String, Vec<u8>)) -> Result<(), Error> {
+    for serving in SERVINGS.scan(ctx, SERVINGS.prefix_of(offer))? {
+        SERVED.remove(ctx, &(serving.0, serving.3));
+        SERVINGS.remove(ctx, &serving);
+    }
+    OFFERS.remove(ctx, offer);
     Ok(())
 }
 
@@ -396,7 +406,9 @@ fn served(
             "request {request} over link {link} is served already: a request is served once"
         )));
     }
+    let (link, port, blob) = offer_key(link, &asked.port, &asked.blob);
     SERVED.insert(ctx, &(link, request));
+    SERVINGS.insert(ctx, &(link, port, blob, request));
     Ok(())
 }
 
@@ -445,14 +457,12 @@ pub(crate) fn cancel(ctx: &ExecCtx, request: u64) -> Result<(), Error> {
             taken.program, env.origin
         )));
     }
-    let unended = matches!(taken.state, Carrying::Open | Carrying::Claimed { .. });
-    if !unended {
-        return Err(wrong_state(format!(
-            "request {request} ended {:?} already",
-            taken.state
-        )));
+    match taken.state {
+        Carrying::Open | Carrying::Claimed { .. } => {
+            ended(ctx, request, taken, Carrying::Cancelled);
+        }
+        _ => CARRIAGES.remove(ctx, &request),
     }
-    ended(ctx, request, taken, Carrying::Cancelled);
     Ok(())
 }
 
@@ -508,5 +518,22 @@ fn ended(ctx: &ExecCtx, request: u64, mut taken: Carriage, state: Carrying) {
         state,
     };
     let op = [told, abi::encode(&carried)].concat();
-    ctx.emit_raw(taken.program, op, Wanted::Wanted);
+    let news = ctx.emit_raw(taken.program, op, Wanted::Wanted);
+    TELLING.put(ctx, &(news.program, news.seq), &request);
+}
+
+pub(super) fn answered(
+    ctx: &ExecCtx,
+    news: &(ProgramId, u64),
+    outcome: &Outcome,
+) -> Result<(), Error> {
+    let Some(request) = TELLING.get(ctx, news)? else {
+        return Ok(());
+    };
+    TELLING.remove(ctx, news);
+    let took_the_news = matches!(outcome, Outcome::Applied { .. });
+    if took_the_news {
+        CARRIAGES.remove(ctx, &request);
+    }
+    Ok(())
 }

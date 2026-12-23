@@ -1,6 +1,6 @@
 use std::sync::OnceLock;
 
-use borsh::schema::BorshSchemaContainer;
+use borsh::schema::{BorshSchemaContainer, Definition};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use identity_contract::mock::HostIdentity;
 use identity_contract::{Kind, Profile};
@@ -212,4 +212,31 @@ fn a_record_reads_back_as_itself_and_names_its_version() {
 fn the_peer_names_the_role_a_packet_came_through() {
     let plain = delivered_via(&foreign(), None, SECOND, &Op::Ping(0));
     assert_eq!(plain, Ok(Answer::Said("a plain send".to_owned())));
+}
+
+#[test]
+fn a_record_of_lists_of_itself_is_refused_and_a_tree_is_read() {
+    let listed = |of: &str| Definition::Sequence {
+        length_width: 4,
+        length_range: 0..=u64::from(u32::MAX),
+        elements: of.to_owned(),
+    };
+    let own = [("Own".to_owned(), listed("Own"))].into();
+    let refused = from_baseline(leaked(&BorshSchemaContainer::new("Own".into(), own)));
+    assert!(refused.unwrap_err().contains("Own is only lists"));
+
+    let node = Definition::Enum {
+        tag_width: 1,
+        variants: vec![
+            (0, "Leaf".into(), "()".into()),
+            (1, "Nodes".into(), "Vec<Node>".into()),
+        ],
+    };
+    let tree = [
+        ("()".to_owned(), Definition::Primitive(0)),
+        ("Node".to_owned(), node),
+        ("Vec<Node>".to_owned(), listed("Node")),
+    ];
+    let tree = BorshSchemaContainer::new("Node".into(), tree.into());
+    assert_eq!(from_baseline(leaked(&tree)), Ok(tree));
 }

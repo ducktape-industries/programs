@@ -990,6 +990,35 @@ fn board(blob: BlobId) -> What {
 }
 
 #[test]
+fn a_fetch_that_failed_ends_its_arrival_without_cancelling_the_request_that_already_ended() {
+    let host = host();
+    follow(&host, STABLE, true);
+    host.take_emitted();
+    arrive(&host, &peer(THEIRS), released(STABLE, board(NEW))).unwrap();
+    let requests = sent_to(&host.take_emitted(), CROSSPOND);
+    let [(seq, _)] = requests.as_slice() else {
+        panic!("{requests:?}");
+    };
+    let output = abi::encode(&77u64);
+    replied(&host, *seq, Outcome::Applied { output });
+    assert_eq!(arrival(&host, 1).fetches[0].request, Some(77));
+    let why = "the other end holds none of it".to_owned();
+    let carried = Carried {
+        request: 77,
+        blob: NEW,
+        state: Carrying::Failed { why: why.clone() },
+    };
+    let failed = Op::Carried {
+        arrival: 1,
+        carried,
+    };
+    run(&host, from_crosspond(), failed).unwrap();
+    assert_eq!(arrival(&host, 1).state, State::Failed { why });
+    assert_eq!(arrival(&host, 1).fetches[0].request, None);
+    assert!(sent_to(&host.take_emitted(), CROSSPOND).is_empty());
+}
+
+#[test]
 fn a_release_calling_a_program_that_runs_another_interface_here_is_rung_for_review() {
     let host = host();
     follow(&host, STABLE, true);

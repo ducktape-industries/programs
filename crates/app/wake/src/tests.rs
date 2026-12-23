@@ -695,8 +695,7 @@ fn a_height_wake_is_told_once_at_its_block_through_attribution() {
     assert_eq!(change.source.object, object);
     assert_eq!(change.reason, attribution::Reason::Result);
     assert_eq!(change.actor, attribution::Actor::Program(PROGRAM.into()));
-    let ended = world.row(id).unwrap().ended.unwrap();
-    assert_eq!((ended.height, ended.text.as_str()), (5, "block 5 has come"));
+    assert_eq!(world.row(id), None, "once told, nothing keeps it");
     world.to(9);
     assert_eq!(world.told(world.ada).len(), 1, "it is told once");
     assert!(world.told(world.bo).is_empty());
@@ -713,7 +712,7 @@ fn overdue_answers_the_open_height_wakes_more_than_blocks_past_their_block() {
     world.to(5);
     assert!(world.overdue_ids(0).is_empty(), "block 5 is not past at 5");
     world.to(9);
-    assert!(world.row(told).unwrap().ended.is_some());
+    assert_eq!(world.row(told), None);
     assert_eq!(world.overdue_ids(3), [lost]);
     assert!(
         world.overdue_ids(4).is_empty(),
@@ -1273,6 +1272,16 @@ fn a_thousand_wakes_on_one_ref_end_one_frame_each_and_every_one_is_told_once() {
         "a wake armed after the move is not ended by it"
     );
     assert!(world.row(later).unwrap().ended.is_none());
+    let state = world.chain.host(PROGRAM).borrow();
+    let kept = |table: &str| {
+        let ours = |key: &&Vec<u8>| key.starts_with(table.as_bytes());
+        state.state.keys().filter(ours).count()
+    };
+    assert_eq!(
+        ["wake/", "account/", "fired/", "fanning/"].map(kept),
+        [1, 1, 0, 0],
+        "only the wake still open is kept"
+    );
 }
 
 const CY: &[u8] = b"cy-key";
@@ -1336,10 +1345,7 @@ fn a_clear_wake_on_a_free_place_ends_at_once_and_one_on_a_hold_ends_when_it_does
     let held = world.wake_on(ADA, clear_in(None)).unwrap();
     let elsewhere = world.wake_on(BO, clear_in(Some(9))).unwrap();
     assert_eq!(world.told(world.ada).len(), 1, "a hold keeps the foot busy");
-    assert!(
-        world.row(elsewhere).unwrap().ended.is_some(),
-        "a thread is not its foot"
-    );
+    assert_eq!(world.row(elsewhere), None, "a thread is not its foot");
     world.after(1_000);
     world.release_foot(BO);
     let told = world.told(world.ada);
@@ -2226,6 +2232,15 @@ fn a_wake_answers_whom_it_was_armed_for_before_and_after_it_ends_and_a_cancelled
     world.to(4);
     assert!(world.row(ended).unwrap().ended.is_some());
     assert_eq!(marked(&world, ended), Some(armed_for.clone()));
+    let listed = Query::Wakes {
+        account: world.ada,
+        page: PageRequest::every(),
+    };
+    let Reply::Wakes(page) = world.chain.query(PROGRAM, &listed).unwrap() else {
+        panic!("Wakes answers Wakes")
+    };
+    let open: Vec<u64> = page.items.iter().map(|row| row.id).collect();
+    assert_eq!(open, [cancelled], "a wake told of leaves the list");
 
     world.act(ADA, &Op::Cancel { id: cancelled }).unwrap();
     assert_eq!(marked(&world, cancelled), None);

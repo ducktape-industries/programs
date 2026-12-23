@@ -405,6 +405,13 @@ pub(crate) fn link_tail() -> Query {
     }
 }
 
+pub(crate) fn withdraw_offers() -> Op {
+    Op::WithdrawOffers {
+        channel_id: "general".into(),
+        after: None,
+    }
+}
+
 pub(crate) fn fetched() -> Op {
     Op::Fetched {
         link: 1,

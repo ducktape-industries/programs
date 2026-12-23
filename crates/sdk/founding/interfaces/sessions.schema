@@ -383,8 +383,32 @@
               7,
               "Fail",
               "Op__Fail"
+            ],
+            [
+              8,
+              "Checked",
+              "Op__Checked"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Op__Checked",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "session",
+                "Session"
+              ],
+              [
+                "commits",
+                "u64"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -1237,6 +1261,18 @@
               [
                 "failure/",
                 "Failed"
+              ],
+              [
+                "opening/",
+                "u64"
+              ],
+              [
+                "checked/",
+                "u64"
+              ],
+              [
+                "settled/",
+                "u64"
               ]
             ]
           }

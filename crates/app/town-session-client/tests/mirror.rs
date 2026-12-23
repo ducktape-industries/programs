@@ -1,7 +1,7 @@
 use abi::session::{Call, Event, Input, Sent};
 use std::collections::BTreeMap;
-use town::{Facing, Intent, Player, Position, Vector, model, replay, wire};
-use town_session_client::{Error, Executed, Mirror, Outcome, Update, clock};
+use town::{Facing, Intent, Player, Position, Vector, model, wire};
+use town_session_client::{Error, Mirror, Update, clock};
 use view_wire::methods::{
     SessionEntry, SessionEvent as E, SessionInput as I, SessionItem, SessionWrite,
 };
@@ -30,8 +30,8 @@ fn sent(account: u64, key: &[u8], seq: u64, intent: Intent) -> I {
 fn player(account: u64, tick: u64) -> Player {
     model::transition(account, None, tick, model::Event::Joined)
         .unwrap()
+        .and_then(|write| write.player)
         .unwrap()
-        .player
 }
 fn entry(p: Player) -> SessionEntry {
     SessionEntry {
@@ -51,30 +51,12 @@ fn ready() -> Mirror {
     m.apply(&reset(0, vec![entry(player(98, 0))], 0)).unwrap();
     m
 }
-fn mark(account: u64, key: &[u8], seq: u64) -> (Vec<u8>, Vec<u8>) {
-    let key = replay::key(account, key);
-    let mut value = vec![0];
-    value.extend(&key[replay::PREFIX.len()..]);
-    value.extend(seq.to_le_bytes());
-    (key, value)
-}
-fn held(m: &Mirror, inputs: &[I]) -> BTreeMap<Vec<u8>, Vec<u8>> {
-    let players = m.players().map(|p| {
-        (
-            wire::player_key(p.account),
-            wire::encode_player(*p).unwrap(),
-        )
-    });
-    let marks = inputs.iter().filter_map(|input| {
-        let E::Sent { key, .. } = &input.event else {
-            return None;
-        };
-        Some(mark(input.account, key, m.watermark(input.account, key)?))
-    });
-    players.chain(marks).collect()
+fn held(m: &Mirror) -> BTreeMap<Vec<u8>, Vec<u8>> {
+    let players = m.players().map(|p| entry(*p));
+    players.map(|row| (row.key, row.value)).collect()
 }
 fn tick(m: &Mirror, at: u64, inputs: Vec<I>, receipt: u64) -> SessionItem {
-    let mut state = held(m, &inputs);
+    let mut state = held(m);
     let mut writes = BTreeMap::new();
     for i in &inputs {
         let event = match &i.event {
@@ -88,13 +70,8 @@ fn tick(m: &Mirror, at: u64, inputs: Vec<I>, receipt: u64) -> SessionItem {
                 proof: vec![],
             }),
         };
-        let k = match &i.event {
-            E::Sent { key, .. } => Some(replay::key(i.account, key)),
-            _ => None,
-        };
-        let changes = replay::reduce(
+        let changes = wire::reduce(
             state.get(&wire::player_key(i.account)).map(Vec::as_slice),
-            k.as_ref().and_then(|k| state.get(k)).map(Vec::as_slice),
             &Call {
                 tick: at,
                 input: Input {
@@ -103,18 +80,16 @@ fn tick(m: &Mirror, at: u64, inputs: Vec<I>, receipt: u64) -> SessionItem {
                 },
             },
         );
-        if let Ok(changes) = changes {
-            for (key, value) in changes {
-                match &value {
-                    Some(v) => {
-                        state.insert(key.clone(), v.clone());
-                    }
-                    None => {
-                        state.remove(&key);
-                    }
+        if let Ok(Some((key, value))) = changes {
+            match &value {
+                Some(v) => {
+                    state.insert(key.clone(), v.clone());
                 }
-                writes.insert(key, value);
+                None => {
+                    state.remove(&key);
+                }
             }
+            writes.insert(key, value);
         }
     }
     SessionItem::Tick {
@@ -133,12 +108,9 @@ fn writes(item: &mut SessionItem) -> &mut Vec<SessionWrite> {
         _ => panic!("not tick"),
     }
 }
-fn run(m: &mut Mirror, at: u64, inputs: Vec<I>, receipt: u64) -> Vec<Executed> {
+fn run(m: &mut Mirror, at: u64, inputs: Vec<I>, receipt: u64) {
     let item = tick(m, at, inputs, receipt);
-    match m.apply(&item).unwrap() {
-        Update::Tick { executed } => executed,
-        _ => panic!("not tick"),
-    }
+    assert_eq!(m.apply(&item), Ok(Update::Tick));
 }
 fn atomic_error(m: &mut Mirror, item: SessionItem, expected: Error) {
     let before = m.clone();
@@ -161,7 +133,7 @@ fn tick_requires_reset_rejection_does_not_create_authority() {
 }
 
 #[test]
-fn reset_replaces_old_tail_peers_watermarks_and_clock_even_backwards() {
+fn reset_replaces_old_tail_peers_and_clock_even_backwards() {
     let mut m = ready();
     run(
         &mut m,
@@ -175,7 +147,6 @@ fn reset_replaces_old_tail_peers_watermarks_and_clock_even_backwards() {
     assert_eq!(m.tick(), Some(1));
     assert!(m.player(98).is_none());
     assert!(m.player(24).is_none());
-    assert_eq!(m.watermark(98, A), None);
     assert_eq!(m.presentation_tick(5_000_000), Ok(1));
     assert_eq!(m.sample(5_000_000).unwrap().len(), 1);
 }
@@ -197,11 +168,10 @@ fn two_peers_left_and_rejoin_are_authoritative_not_local_camera_state() {
     assert_eq!(m.player(98).unwrap().anchor, Position::SPAWN);
     run(&mut m, 1000, vec![input(24, E::Left)], 1_000_000);
     assert_eq!(m.sample(1_000_000).unwrap().len(), 1);
-    let stopped = *m.player(24).unwrap();
+    assert_eq!(m.player(24), None);
+    assert_eq!(m.players().count(), 1);
     run(&mut m, 2000, vec![input(24, E::Joined)], 2_000_000);
-    assert_eq!(m.player(24).unwrap().anchor, stopped.anchor);
-    assert_eq!(m.player(24).unwrap().vector, Vector::ZERO);
-    assert_eq!(m.watermark(24, B), Some(0));
+    assert_eq!(m.player(24), Some(&player(24, 2000)));
 }
 
 #[test]
@@ -220,7 +190,7 @@ fn short_tap_without_any_draw_settles_old_interval() {
 #[test]
 fn same_tick_order_and_accepted_noop_do_not_invent_movement() {
     let mut m = ready();
-    let out = run(
+    run(
         &mut m,
         0,
         vec![
@@ -230,41 +200,20 @@ fn same_tick_order_and_accepted_noop_do_not_invent_movement() {
         ],
         0,
     );
-    assert_eq!(
-        out.iter().map(|e| e.outcome).collect::<Vec<_>>(),
-        vec![Outcome::Landed; 3]
-    );
     assert_eq!(m.player(98).unwrap().anchor, Position::SPAWN);
-    assert_eq!(m.watermark(98, A), Some(2));
+    assert_eq!(m.player(98).unwrap().vector, Vector::ZERO);
 }
 
 #[test]
-fn included_but_refused_input_is_not_acknowledged_as_executed() {
+fn an_input_town_refused_leaves_the_rows_as_they_were() {
     let mut m = ready();
-    let bad = input(
-        98,
-        E::Sent {
-            seq: 100,
-            key: A.to_vec(),
-            body: vec![255],
-        },
-    );
-    let out = run(
-        &mut m,
-        1,
-        vec![bad, sent(98, A, 0, right()), sent(98, A, 1, Intent::STOP)],
-        1000,
-    );
-    assert_eq!(
-        out[0],
-        Executed {
-            index: 0,
-            outcome: Outcome::Refused
-        }
-    );
-    assert_eq!(out[1].outcome, Outcome::Landed);
-    assert_eq!(out[2].outcome, Outcome::Landed);
-    assert_eq!(m.watermark(98, A), Some(1));
+    let body = vec![255];
+    let key = A.to_vec();
+    let bad = input(98, E::Sent { seq: 1, key, body });
+    run(&mut m, 1, vec![bad], 1000);
+    assert_eq!(m.player(98), Some(&player(98, 0)));
+    run(&mut m, 2, vec![sent(98, A, 2, right())], 2000);
+    assert_eq!(m.player(98).unwrap().vector, right().vector);
 }
 
 #[test]
@@ -324,23 +273,18 @@ fn rejected_is_nonterminal_and_disconnect_needs_new_reset() {
 }
 
 #[test]
-fn rollback_tail_and_second_key_follow_the_explicit_freshness_policy() {
+fn a_reset_takes_back_what_the_leader_lost_and_goes_on_from_there() {
     let mut m = ready();
     run(&mut m, 0, vec![sent(98, A, 0, right())], 0);
-    let saved = held(&m, &[sent(98, A, 0, right())])
+    let saved = held(&m)
         .into_iter()
         .map(|(key, value)| SessionEntry { key, value })
         .collect();
     run(&mut m, 10, vec![sent(98, A, 1, Intent::STOP)], 10_000);
     m.apply(&reset(0, saved, 20_000)).unwrap();
-    run(&mut m, 1, vec![sent(98, B, 0, Intent::STOP)], 21_000);
-    let out = run(&mut m, 2, vec![sent(98, A, 1, right())], 22_000);
-    assert_eq!(out[0].outcome, Outcome::Landed);
     assert_eq!(m.player(98).unwrap().vector, right().vector);
-    assert_eq!(
-        run(&mut m, 3, vec![sent(98, A, 1, Intent::STOP)], 23_000)[0].outcome,
-        Outcome::Superseded
-    );
+    run(&mut m, 1, vec![sent(98, B, 0, Intent::STOP)], 21_000);
+    assert_eq!(m.player(98).unwrap().vector, Vector::ZERO);
 }
 
 #[test]
@@ -388,7 +332,7 @@ fn rows_a_later_town_adds_or_grows_never_stop_an_earlier_view() {
 }
 
 #[test]
-fn a_rule_the_leader_changed_is_followed_and_its_own_words_say_what_landed() {
+fn a_rule_the_leader_changed_is_followed() {
     let mut m = ready();
     let mut item = tick(&m, 1, vec![sent(98, A, 0, right())], 1000);
     let mut elsewhere = player(98, 1);
@@ -399,15 +343,6 @@ fn a_rule_the_leader_changed_is_followed_and_its_own_words_say_what_landed() {
             write.value = Some(row.value.clone());
         }
     }
-    let Update::Tick { executed } = m.apply(&item).unwrap() else {
-        panic!("not tick")
-    };
-    assert_eq!(executed[0].outcome, Outcome::Landed);
+    assert_eq!(m.apply(&item), Ok(Update::Tick));
     assert_eq!(m.player(98), Some(&elsewhere));
-    let mut refused = tick(&m, 2, vec![sent(98, A, 1, Intent::STOP)], 2000);
-    writes(&mut refused).clear();
-    let Update::Tick { executed } = m.apply(&refused).unwrap() else {
-        panic!("not tick")
-    };
-    assert_eq!(executed[0].outcome, Outcome::Refused);
 }

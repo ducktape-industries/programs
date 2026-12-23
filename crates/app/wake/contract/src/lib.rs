@@ -208,7 +208,7 @@ pub struct Ended {
 pub enum Op {
     #[tool_op(description = "Arm a wake for your account on a height, a forge change or ref, a files path, a change settling as until says (a change out of its merge line whose leaving your account was not told of yet ends either change wake at once), a check on a forge commit ending (in one context, or in any when context is null; refused once every check it names has ended), a program's next scheduled code change (refused while none is scheduled), or a chat place (a channel's foot, or a thread by its root's seq) holding no one else's hold or draft, not counting those whose holder waits there too (at once when it already is). A chat message is refused: attribution already tells you each message for you. A pod is refused: wait with the pods service's own wait stream. An agent with several conversations names the one to hear it with WakeListener. Returns the wake's id.", returns = u64, example = crate::examples::wake_on)]
     WakeOn { event: WaitFor },
-    #[tool_op(description = "Cancel an open wake. Its account only: the wake is gone, and the account is handed that it was cancelled, at no strength; while it is handed, Marked still answers whom the wake was for.", example = crate::examples::cancel)]
+    #[tool_op(description = "Cancel an open wake, or drop the row of one that ended. Its account only. An open wake is gone, and the account is handed that it was cancelled, at no strength; while it is handed, Marked still answers whom the wake was for. Dropping an ended one tells nobody.", example = crate::examples::cancel)]
     Cancel { id: u64 },
     #[tool_op(description = "This program's own scheduled entry only: a wake's block has come.")]
     Due,
@@ -270,7 +270,7 @@ pub enum Query {
     #[tool_query(description = "One wake, how it ended in words alone. Alarm says it whole.", example = crate::examples::one)]
     Wake { id: u64 },
     #[ask(Reply::Wakes(PageResponse<WakeRow>))]
-    #[tool_query(description = "An account's wakes, how each ended in words alone. Alarms says them whole.", example = crate::examples::wakes)]
+    #[tool_query(description = "An account's open wakes, and those that ended and could not be told, oldest first, how each ended in words alone. Alarms says them whole.", example = crate::examples::wakes)]
     Wakes {
         account: AccountNumber,
         page: PageRequest,
@@ -279,13 +279,13 @@ pub enum Query {
     #[tool_query(description = "The open height wakes whose block is more than blocks before the height it answers at, by id: their scheduler entry ran, or went elsewhere, without ending them. A page looks at limit of the wakes still booked, so it can hold none and still have next.", example = crate::examples::overdue)]
     Overdue { blocks: u64, page: PageRequest },
     #[ask(Reply::Marked(Option<Marked>))]
-    #[tool_query(description = "Whom a wake was armed for: the listener and the mark it was armed with, each null when it named none. It answers while the wake is open, once it has ended, and for a cancelled one until its account has been told of the cancel. Null for no such wake.", example = crate::examples::marked)]
+    #[tool_query(description = "Whom a wake was armed for: the listener and the mark it was armed with, each null when it named none. It answers for as long as Wake answers the wake, and for a cancelled one until its account has been told of the cancel. Null for no such wake.", example = crate::examples::marked)]
     Marked { id: u64 },
     #[ask(Reply::Alarm(Option<Open<Alarm>>))]
-    #[tool_query(description = "One wake: its account, what it waits for, and how it ended: at which height, in words, whether what it waited for happened, and why its account was not told where it was not. A cancelled wake is gone.", example = crate::examples::alarm)]
+    #[tool_query(description = "One wake: its account, what it waits for, and how it ended: at which height, in words, whether what it waited for happened, and why its account was not told where it was not. Once its account is told of its end, only a wake armed with a listener or a mark is kept; any other is gone, and so is a cancelled one.", example = crate::examples::alarm)]
     Alarm { id: u64 },
     #[ask(Reply::Alarms(PageResponse<Open<Alarm>>))]
-    #[tool_query(description = "An account's wakes as Alarm answers each, open and ended, oldest first.", example = crate::examples::alarms)]
+    #[tool_query(description = "An account's open wakes, and those that ended and could not be told, as Alarm answers each, oldest first.", example = crate::examples::alarms)]
     Alarms {
         account: AccountNumber,
         page: PageRequest,

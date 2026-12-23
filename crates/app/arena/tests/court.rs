@@ -4,8 +4,8 @@ use arena::game::{
     VALUE, Victory, WIDTH,
 };
 use arena::relays::{Power, WALLS};
-use arena::{Arena, COURT, PROGRAM, RELAYS, RUSH};
-use program::{Env, MockHost, Principal, Program};
+use arena::{Arena, COURT, PROGRAM, RELAYS, RETIRED_NUMBERS, RUSH};
+use program::{Env, MockHost, Principal, Program, Range};
 
 fn run(host: &MockHost, account: u64, tick: u64, event: Event) -> Round {
     let env = Env {
@@ -64,20 +64,27 @@ fn no_extra_volley_for_more_packets_and_no_slow_gun_for_fewer() {
 }
 
 #[test]
-fn a_replayed_trigger_after_leaving_cannot_fire_in_a_new_life() {
+fn a_visitor_leaves_nothing_behind_and_starts_a_new_life() {
     let host = MockHost::default();
+    host.exec(MockHost::env(PROGRAM).root())
+        .put([RETIRED_NUMBERS, b"8"].concat(), &4_u64);
     run(&host, 8, 0, Event::Joined);
-    assert!(!run(&host, 8, 1, sent(4, firing())).game.shots.is_empty());
+    assert!(!run(&host, 8, 1, sent(1, firing())).game.shots.is_empty());
     assert!(run(&host, 8, 2, Event::Left).game.shots.is_empty());
-    run(&host, 8, 3, Event::Joined);
-    for seq in [4, 3] {
-        assert!(!run(&host, 8, 4, sent(seq, firing())).game.moving());
-    }
+    let ctx = host.exec(MockHost::env(PROGRAM).root());
+    let kept = ctx
+        .scan(Range::prefix(b""))
+        .into_iter()
+        .map(|entry| entry.key);
+    assert_eq!(kept.collect::<Vec<_>>(), [COURT, RELAYS, RUSH]);
+    assert!(!run(&host, 8, 3, Event::Joined).game.moving());
     let invalid = Control {
         target: Point { x: i32::MIN, y: 0 },
         ..firing()
     };
     assert!(!run(&host, 8, 5, sent(5, invalid)).game.moving());
+    let of_the_stay_before = run(&host, 8, 6, sent(2, firing()));
+    assert!(!of_the_stay_before.game.moving());
     assert!(run(&host, 8, 6, sent(6, firing())).game.moving());
 }
 
@@ -113,7 +120,7 @@ fn final_salvo_charges_a_dash_and_the_release_itself_banks_the_core() {
     let start = run(&host, 7, 0, Event::Joined);
     let target = start.rush.core;
     let aim = Control { target, ..firing() };
-    let mut prospect = run(&host, 7, 0, sent(1, aim));
+    let mut prospect = run(&host, 7, 0, sent(0, aim));
     let charged = STEP * BEAT * u64::from(SALVOS - 1);
     prospect.project(charged);
     assert_eq!(prospect.landing(7), Some(target));
@@ -141,7 +148,7 @@ fn letting_go_early_only_rearms_even_if_the_core_is_open() {
         target: start.rush.core,
         ..firing()
     };
-    run(&host, 7, 0, sent(1, aim));
+    run(&host, 7, 0, sent(0, aim));
     let released = run(&host, 7, STEP * BEAT * 3, sent(2, Control::default()));
     assert_eq!(released.rush.armor, 0);
     assert!(released.rush.trail.is_none());
@@ -203,7 +210,7 @@ fn passing_stations_without_firing_builds_the_same_loadout_across_input_gaps() {
         horizontal,
         ..Control::default()
     };
-    let mut split = run(&host, 8, 0, sent(1, fly(-1)));
+    let mut split = run(&host, 8, 0, sent(0, fly(-1)));
     let left = 240 * STEP;
     let right = left + 480 * STEP;
     for tick in (STEP..=right).step_by(STEP as usize) {

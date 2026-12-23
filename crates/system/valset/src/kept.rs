@@ -1,7 +1,8 @@
 //! Every table the program keeps, named in its interface with the row it holds.
 
 use crate::rules::{
-    CAP, DECIDED, DOOR, HALOLESS, MEMBERS, QUERIES, RUNS, SENT, SPEAKS, SPENDING, SPENT, VOTES,
+    BLOCK_TIME, CAP, DECIDED, DOOR, HALOLESS, MEMBERS, QUERIES, RUNS, SENT, SPEAKS, SPENDING,
+    SPENT, VOTES,
 };
 use crate::schedule::{DECISIONS, UPDATED};
 use ::program::schema::Table;
@@ -27,4 +28,5 @@ pub(crate) const TABLES: &[Table] = &[
     SENT.table(),
     DECIDED.table(),
     SPENDING.table(),
+    BLOCK_TIME.table(),
 ];

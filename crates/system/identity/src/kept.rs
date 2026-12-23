@@ -1,7 +1,7 @@
 //! Every table the program keeps, named in its interface with the row it holds.
 
 use crate::asking::{ASKING, ASKING_ANSWERS, ASKING_AT, NEXT_REQUEST};
-use crate::devices::{DEVICES_OF, REMOVAL_HEAD, REMOVALS};
+use crate::devices::{DEVICES_OF, REMOVAL_HEAD, REMOVALS, STOPPED};
 use crate::groups::SHARES;
 use crate::invites::INVITES_OF;
 use crate::recovery::{KEYS, SEALS};
@@ -33,6 +33,7 @@ const OWN: &[Table] = &[
     DEVICES_OF.table(),
     REMOVALS.table(),
     REMOVAL_HEAD.table(),
+    STOPPED.table(),
     SHARES.table(),
     INVITES_OF.table(),
     ASKING.table(),

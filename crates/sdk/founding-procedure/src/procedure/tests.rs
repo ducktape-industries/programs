@@ -779,6 +779,7 @@ impl Port for Fake {
                 assert_eq!(network, "pond");
                 Answer::Keyed(Key {
                     founded: 7,
+                    scheme: abi::Scheme::MlDsa65,
                     founder: FOUNDER.to_vec(),
                 })
             }
@@ -864,7 +865,10 @@ fn a_new_network_is_named_founded_and_set_up_with_each_op_its_program_reads() {
     let identity::Founding::Named { founder, name } = identity.founder else {
         panic!("the founding names its founder as asked");
     };
-    assert_eq!((founder.key, name.as_str()), (FOUNDER.to_vec(), "Ada"));
+    assert_eq!(
+        (founder.scheme, founder.key, name.as_str()),
+        (abi::Scheme::MlDsa65, FOUNDER.to_vec(), "Ada")
+    );
     let sent = fake.sent.borrow().clone();
     let first = ["identity CreateAgent", "identity AddKey"];
     assert_eq!(&sent[..2], first);
@@ -1013,6 +1017,7 @@ fn resume(action: Action) -> Opened {
     opened.created = Some(Box::new(Created {
         key: Key {
             founder: FOUNDER.to_vec(),
+            scheme: abi::Scheme::MlDsa65,
             founded: 7,
         },
         genesis: Genesis {

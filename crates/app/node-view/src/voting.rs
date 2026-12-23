@@ -363,6 +363,14 @@ pub(crate) fn words(motion: &Motion) -> String {
         Motion::Setting(Setting::Limits(None)) => {
             "From the next epoch on, let runs and blocks spend without a limit".to_owned()
         }
+        Motion::Setting(Setting::MemberCap { members }) => format!(
+            "Admit at most {} members",
+            design::grouped(u64::from(*members))
+        ),
+        Motion::Setting(Setting::BlockTime { millis }) => format!(
+            "Make a block every {} ms from the next epoch on",
+            design::grouped(*millis)
+        ),
         Motion::CoreUpdate(update) => format!(
             "Update the network's own software on every computer that runs it\n{}",
             match update.read() {

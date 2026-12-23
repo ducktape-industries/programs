@@ -1763,9 +1763,7 @@ fn a_file_in_a_direct_room_with_a_user_there_lands_in_that_rooms_files() {
     assert!(copied_under(&here, &dm, &copy_id(LINK, "d1")));
 }
 
-#[test]
-fn a_post_with_a_file_sends_its_chunks_in_the_messaging_wire_once_the_link_speaks_it() {
-    let chain = chain();
+fn attachable(chain: &MockChain) -> (Block, ::program::BlobId) {
     let heard = store::Map::<(LinkId, String), ()>::new("heard/").key(&(LINK, messaging_role()));
     let versions = (1u64, Messaging::VERSIONS.to_vec());
     let crosspond_rows = chain.host(crosspond::PROGRAM);
@@ -1787,6 +1785,64 @@ fn a_post_with_a_file_sends_its_chunks_in_the_messaging_wire_once_the_link_speak
         size: PICTURE.len() as u64,
         content_type: "image/png".into(),
     });
+    (block, chunk)
+}
+
+fn offered(chain: &MockChain) -> Vec<::program::BlobId> {
+    let asked = role::Query::Offers {
+        link: LINK,
+        port: messaging_role(),
+        after: None,
+        limit: None,
+    };
+    let role::Reply::Offers { offers, .. } = chain.query(crosspond::PROGRAM, &asked).unwrap()
+    else {
+        panic!("Offers answers offers");
+    };
+    offers.into_iter().map(|(blob, _)| blob).collect()
+}
+
+#[test]
+fn a_file_is_offered_to_a_link_while_a_message_sent_there_attaches_it() {
+    let chain = chain();
+    let (block, chunk) = attachable(&chain);
+    for id in ["b1", "b2", "b3"] {
+        write(&chain, BO, &posted("general", id, vec![block.clone()])).unwrap();
+        assert_eq!(offered(&chain), [chunk]);
+    }
+    let delete = conversations::Op::Delete {
+        resource: room("general"),
+        seq: by_id(&chain, "b1").seq,
+    };
+    write(&chain, BO, &delete).unwrap();
+    assert_eq!(offered(&chain), [chunk], "two more messages attach it");
+    let edit = conversations::Op::Edit {
+        resource: room("general"),
+        seq: by_id(&chain, "b2").seq,
+        blocks: vec![Block::paragraph("no picture any more")],
+        base_rev: None,
+    };
+    write(&chain, BO, &edit).unwrap();
+    assert_eq!(offered(&chain), [chunk], "one more message attaches it");
+    let unlink = Op::Link {
+        channel_id: "general".into(),
+        peer: None,
+    };
+    chain.submit(signed(ADA), crate::PROGRAM, &unlink).unwrap();
+    assert!(offered(&chain).is_empty());
+    let kept = |table: &str| {
+        let state = chain.host(crate::PROGRAM).borrow();
+        let ours = |key: &&Vec<u8>| key.starts_with(table.as_bytes());
+        state.state.keys().filter(ours).count()
+    };
+    assert_eq!(["offered/", "offering/"].map(kept), [0, 0]);
+}
+
+#[test]
+fn a_post_with_a_file_sends_its_chunks_in_the_messaging_wire_once_the_link_speaks_it() {
+    let chain = chain();
+    let (block, chunk) = attachable(&chain);
+    let path = "/chat/general/b1/photo.png";
     write(&chain, BO, &posted("general", "b1", vec![block])).unwrap();
 
     let asked = role::Query::Outbound {

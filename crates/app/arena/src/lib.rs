@@ -6,10 +6,10 @@ use abi::session::{Call, Event, Failure, INPUT_TRACKS, STATE_TRACK, Session};
 pub use arena_contract::*;
 use game::{Control, Round};
 use program::schema::{Table, table_at};
-use program::{Error, ExecCtx, Principal, Program, QueryCtx, code, live};
+use program::{Error, ExecCtx, Principal, Program, QueryCtx, Range, code, live};
 use sessions_contract as sessions;
 
-const INPUTS: &[u8] = b"input/1/";
+pub const RETIRED_NUMBERS: &[u8] = b"input/1/";
 
 pub struct Arena;
 
@@ -23,7 +23,7 @@ impl Program for Arena {
         table_at::<game::Game>(COURT),
         table_at::<game::Rush>(RUSH),
         table_at::<relays::Relays>(RELAYS),
-        table_at::<u64>(INPUTS),
+        sessions::turns::TABLE,
     ];
 
     fn calls() -> Option<::program::schema::Calls> {
@@ -78,18 +78,18 @@ impl Program for Arena {
             relays: ctx.record(RELAYS)?.unwrap_or_default(),
         };
         round.advance(call.tick);
+        let holds = round.game.pilots.contains_key(&id);
+        let takes = sessions::turns::takes(ctx, &call, holds)?;
         match call.input.event {
-            Event::Joined => round.game.join(id),
+            Event::Joined => {
+                round.game.join(id);
+                drop_retired_numbers(ctx);
+            }
             Event::Left => round.leave(id),
             Event::Sent(sent) => {
-                let mut key = INPUTS.to_vec();
-                key.extend(abi::encode(&(id, sent.key)));
-                let previous = ctx.record::<u64>(&key)?;
-                if previous.is_none_or(|seq| sent.seq > seq) {
-                    ctx.put(key, &sent.seq);
-                    if let Some(control) = Control::read(&sent.body) {
-                        round.steer(id, control);
-                    }
+                let control = Control::read(&sent.body).filter(|_| takes);
+                if let Some(control) = control {
+                    round.steer(id, control);
                 }
             }
         }
@@ -97,6 +97,12 @@ impl Program for Arena {
         ctx.put(RUSH.to_vec(), &round.rush);
         ctx.put(RELAYS.to_vec(), &round.relays);
         Ok(())
+    }
+}
+
+fn drop_retired_numbers(ctx: &ExecCtx) {
+    for entry in ctx.scan(Range::prefix(RETIRED_NUMBERS)) {
+        ctx.delete(entry.key);
     }
 }
 

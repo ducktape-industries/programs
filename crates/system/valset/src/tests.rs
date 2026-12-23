@@ -58,11 +58,16 @@ fn membership(n: u8, role: Role) -> Membership {
     }
 }
 
-fn found(validators: &[u8], member_cap: u32) -> Result<MockHost, Error> {
+fn reads_invites() -> MockHost {
     let store = MockHost::default();
     store.borrow_mut().verifier = Some(Box::new(|_, key, namespace, message, signature| {
         namespace == INVITE_NAMESPACE && signature == [key, message].concat()
     }));
+    store
+}
+
+fn found(validators: &[u8], member_cap: u32) -> Result<MockHost, Error> {
+    let store = reads_invites();
     let genesis = abi::encode(&Genesis {
         validators: validators.iter().rev().map(|n| member(*n)).collect(),
         member_cap,

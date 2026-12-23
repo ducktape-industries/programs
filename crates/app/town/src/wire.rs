@@ -1,14 +1,15 @@
 //! Town's bytes-to-model boundary against the compiled session ABI.
 //!
-//! Motion-only codec/reducer. The real handler wraps this in replay::reduce,
-//! which enforces the accepted sequence watermark per signing key before any
-//! writes. Proof verification, presence authentication and roots are the host's job.
+//! Motion-only codec/reducer. The handler judges input numbers (sessions_contract::turns). Proof
+//! verification, presence authentication and roots are the host's job.
 use abi::session::{Call, Event, Write};
 pub use town_contract::wire::*;
 
 use crate::model;
 use model::{Intent, Player};
 
+/// Where an older Town kept a number per account and key; dropped as players join.
+pub const RETIRED_SEQUENCES: &[u8] = b"sequence/v1/";
 pub const MAX_INPUT_BYTES: usize = 5;
 pub const PLAYER_BYTES: usize = 53;
 
@@ -41,6 +42,6 @@ pub fn reduce(previous: Option<&[u8]>, call: &Call) -> Result<Option<Write>, Err
         .transpose()?;
     let write = model::transition(call.input.account, previous, call.tick, event)?;
     write
-        .map(|write| Ok((key, Some(encode_player(write.player)?))))
+        .map(|write| Ok((key, write.player.map(encode_player).transpose()?)))
         .transpose()
 }

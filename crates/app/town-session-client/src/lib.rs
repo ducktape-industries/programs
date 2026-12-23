@@ -8,8 +8,8 @@ pub mod prediction;
 pub mod receipts;
 
 use std::collections::BTreeMap;
-use town_contract::{Player, Pose, model, replay, wire};
-use view_wire::methods::{SessionEvent, SessionInput, SessionItem};
+use town_contract::{Player, Pose, model, wire};
+use view_wire::methods::SessionItem;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Error {
@@ -23,33 +23,17 @@ impl From<clock::Error> for Error {
     }
 }
 
-/// What the leader did with an input, as the sequence it keeps for the input's key says.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Outcome {
-    Landed,
-    Superseded,
-    Refused,
-}
-
-/// The outcome of the input at this index in a Tick.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Executed {
-    pub index: usize,
-    pub outcome: Outcome,
-}
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Update {
     Reset,
     Reopening,
-    Tick { executed: Vec<Executed> },
+    Tick,
     Rejected(String),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Mirror {
     players: BTreeMap<Vec<u8>, Player>,
-    watermarks: BTreeMap<Vec<u8>, u64>,
     tick: Option<u64>,
     clock: clock::SessionClock,
 }
@@ -64,7 +48,6 @@ impl Mirror {
     pub fn new() -> Self {
         Self {
             players: BTreeMap::new(),
-            watermarks: BTreeMap::new(),
             tick: None,
             clock: clock::SessionClock::new(model::TICK_MICROS).expect("Town tick is nonzero"),
         }
@@ -80,10 +63,6 @@ impl Mirror {
 
     pub fn players(&self) -> impl Iterator<Item = &Player> {
         self.players.values()
-    }
-
-    pub fn watermark(&self, account: u64, key: &[u8]) -> Option<u64> {
-        self.watermarks.get(&replay::key(account, key)).copied()
     }
 
     pub fn sample(&mut self, at_micros: u64) -> Result<Vec<(u64, Pose)>, Error> {
@@ -107,20 +86,13 @@ impl Mirror {
     }
 
     fn write(&mut self, key: &[u8], value: Option<&[u8]>) {
-        if key.starts_with(wire::PLAYER_PREFIX) {
-            let player = value.and_then(|bytes| wire::decode_player(key, bytes).ok());
-            put(&mut self.players, key, player);
-        } else if key.starts_with(replay::PREFIX) {
-            let mark = value.and_then(|bytes| replay::decode(key, bytes).ok());
-            put(&mut self.watermarks, key, mark.map(|mark| mark.seq));
+        if !key.starts_with(wire::PLAYER_PREFIX) {
+            return;
         }
-    }
-
-    fn mark(&self, input: &SessionInput) -> Option<u64> {
-        match &input.event {
-            SessionEvent::Sent { key, .. } => self.watermark(input.account, key),
-            SessionEvent::Joined | SessionEvent::Left => None,
-        }
+        match value.and_then(|bytes| wire::decode_player(key, bytes).ok()) {
+            Some(player) => self.players.insert(key.to_vec(), player),
+            None => self.players.remove(key),
+        };
     }
 
     pub fn apply(&mut self, item: &SessionItem) -> Result<Update, Error> {
@@ -146,47 +118,17 @@ impl Mirror {
             }
             SessionItem::Tick {
                 tick,
-                inputs,
                 writes,
                 at_micros,
+                ..
             } => {
                 self.clock.received(*tick, *at_micros)?;
-                let before: Vec<Option<u64>> =
-                    inputs.iter().map(|input| self.mark(input)).collect();
                 for write in writes {
                     self.write(&write.key, write.value.as_deref());
                 }
                 self.tick = Some(*tick);
-                let executed = inputs.iter().zip(before).enumerate();
-                let executed = executed.map(|(index, (input, before))| Executed {
-                    index,
-                    outcome: outcome(input, before, self.mark(input)),
-                });
-                Ok(Update::Tick {
-                    executed: executed.collect(),
-                })
+                Ok(Update::Tick)
             }
         }
-    }
-}
-
-fn put<T>(rows: &mut BTreeMap<Vec<u8>, T>, key: &[u8], row: Option<T>) {
-    match row {
-        Some(row) => rows.insert(key.to_vec(), row),
-        None => rows.remove(key),
-    };
-}
-
-fn outcome(input: &SessionInput, before: Option<u64>, after: Option<u64>) -> Outcome {
-    let SessionEvent::Sent { seq, .. } = &input.event else {
-        return Outcome::Landed;
-    };
-    let seq = Some(*seq);
-    if before >= seq {
-        return Outcome::Superseded;
-    }
-    match after >= seq {
-        true => Outcome::Landed,
-        false => Outcome::Refused,
     }
 }

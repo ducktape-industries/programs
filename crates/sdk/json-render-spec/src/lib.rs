@@ -2,12 +2,14 @@
 //! of what it may name, and the check of a whole spec against both, so a program judges a spec by
 //! the same reading a view draws it with.
 pub mod catalog;
+mod extent;
 mod partial;
 pub mod pointer;
 pub mod spec;
 
 pub use catalog::{CATALOG, Component, Issue, Prop, PropKind, check, component, validate};
-pub use spec::{Element, Hydrator, Spec, read_whole};
+pub use extent::{NESTING, overrun};
+pub use spec::{Element, Hydrator, Repeat, Spec, read_whole};
 
 pub const VERSION: &str = "0.24.0";
 

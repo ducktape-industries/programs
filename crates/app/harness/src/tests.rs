@@ -66,6 +66,7 @@ mod promises;
 mod prompts;
 mod public_activity;
 mod reactions;
+mod read_custody;
 mod read_tools;
 mod reads;
 mod receipts;

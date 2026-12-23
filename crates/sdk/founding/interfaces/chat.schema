@@ -86,6 +86,17 @@
       }
     ],
     [
+      "(u64, Vec<Vec<u8>>)",
+      {
+        "tuple": {
+          "elements": [
+            "u64",
+            "Vec<Vec<u8>>"
+          ]
+        }
+      }
+    ],
+    [
       "(u64, u64)",
       {
         "tuple": {
@@ -2407,6 +2418,11 @@
               83,
               "Written",
               "Op__Written"
+            ],
+            [
+              84,
+              "WithdrawOffers",
+              "Op__WithdrawOffers"
             ]
           ]
         }
@@ -2960,6 +2976,25 @@
               [
                 "limit",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__WithdrawOffers",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "channel_id",
+                "String"
+              ],
+              [
+                "after",
+                "Option<String>"
               ]
             ]
           }
@@ -5892,6 +5927,14 @@
                 "(u64, Refusal)"
               ],
               [
+                "offered/",
+                "(u64, Vec<Vec<u8>>)"
+              ],
+              [
+                "offering/",
+                "()"
+              ],
+              [
                 "head/",
                 "u64"
               ],
@@ -6419,6 +6462,19 @@
       {
         "sequence": {
           "elements": "Vec<String>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Vec<u8>>",
+      {
+        "sequence": {
+          "elements": "Vec<u8>",
           "length_range": {
             "end": 4294967295,
             "start": 0

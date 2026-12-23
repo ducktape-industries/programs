@@ -53,6 +53,7 @@ mod providers;
 mod public_activity;
 mod queries;
 mod quiet;
+mod read_custody;
 mod readers;
 mod reading;
 mod recode;
@@ -553,6 +554,13 @@ pub fn describe(op: &Op) -> describe::Description {
             vec![
                 field("agent", Value::count(*agent)),
                 field("by", Value::count(*by)),
+            ],
+        ),
+        Op::EndReadCustody { from, to } => (
+            "End the custody of harness's answered reads".to_owned(),
+            vec![
+                field("from", Value::count(*from)),
+                field("to", Value::count(*to)),
             ],
         ),
         Op::SetGateway {

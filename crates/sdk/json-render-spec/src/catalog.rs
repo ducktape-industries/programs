@@ -3,6 +3,7 @@
 //! props, events and children; and the check of a spec against it.
 use serde_json::Value;
 
+use crate::extent::overrun;
 use crate::spec::{Element, Spec, read_whole};
 
 /// What a prop may hold.
@@ -700,6 +701,7 @@ pub fn validate(spec: &Spec) -> Vec<Issue> {
             }
         }
     }
+    out.extend(overrun(spec, &spec.state));
     out
 }
 

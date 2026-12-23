@@ -155,6 +155,7 @@ mod tests {
         assert_eq!(first.progress, vec![step("ask")]);
         let key = abi::founding::Key {
             founded: 1,
+            scheme: abi::Scheme::MlDsa65,
             founder: vec![2],
         };
         let last = running.answer(Answer::Keyed(key));

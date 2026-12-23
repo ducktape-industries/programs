@@ -1,7 +1,6 @@
 // The rules: who enrolls and leaves, who votes for which validator, what a validators' vote
-// enacts, the last validator kept seated, and no more members than the cap the network was
-// founded with.
-
+// enacts, the last validator kept seated, and no more members than the cap: what founding set,
+// until the vote moves it.
 use std::collections::BTreeMap;
 
 use ::program::kernel::error_from;
@@ -9,21 +8,23 @@ use ::program::{
     AccountNumber, Error, ExecCtx, Principal, QueryCtx, Reply, Scheme, capacity, code, corrupt,
     decoded, invalid, not_found, unauthorized, unexpected_reply, wrong_state,
 };
-use abi::kernel::validators::{LIMITS, Limits};
+use abi::kernel::validators::{BLOCK_TIME_MS, LIMITS, Limits, MAX_MEMBERS};
 use abi::open::Open;
 use abi::version::Version;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use identity_contract::{self as identity, Kind, Standing};
 use store::{Item, Map, PageRequest, PageResponse, Set};
 
+use crate::schedule::next_epoch;
 use crate::{
-    Ballot, Decision, Genesis, INVITE_NAMESPACE, Invite, Membership, Motion, NextLimits, Op,
-    Outcome, PROGRAM, Pending, QueryPolicy, Role, Runs, Setting, Voted, Waiting,
+    Ballot, Decision, Genesis, INVITE_NAMESPACE, Invite, Membership, Motion, Op, Outcome, PROGRAM,
+    Pending, QueryPolicy, Role, Runs, Setting, Voted, Waiting,
 };
 
 pub(crate) const MEMBERS: Map<Vec<u8>, Membership> = Map::new("m/");
 pub(crate) const CAP: Item<u32> = Item::new("cap");
-pub(crate) const SPENDING: Item<Spending> = Item::new("limits");
+pub(crate) const SPENDING: Item<Moving<Option<Limits>>> = Item::new("limits");
+pub(crate) const BLOCK_TIME: Item<Moving<Option<u64>>> = Item::new("block_time");
 pub(crate) const DOOR: Item<bool> = Item::new("door");
 pub(crate) const QUERIES: Item<QueryPolicy> = Item::new("queries");
 pub(crate) const SPENT: Set<Vec<u8>> = Set::new("spent/");
@@ -34,16 +35,34 @@ pub(crate) const HALOLESS: Set<Vec<u8>> = Set::new("haloless/");
 pub(crate) const SPEAKS: Map<Vec<u8>, Vec<String>> = Map::new("speaks/");
 pub(crate) const RUNS: Map<Vec<u8>, Open<Runs>> = Map::new("runs/");
 
-/// What a run and a block may spend, `next` over `now` from the block it begins at.
+/// What a vote moves as an epoch opens, `next` over `now` from the block it begins at.
 #[derive(Default, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub(crate) struct Spending {
-    pub(crate) now: Option<Limits>,
-    pub(crate) next: Option<NextLimits>,
+pub(crate) struct Moving<T> {
+    pub(crate) now: T,
+    pub(crate) next: Option<(T, u64)>,
 }
 
-impl Spending {
-    fn stands(&self) -> Option<Limits> {
-        self.next.map_or(self.now, |next| next.limits)
+impl<T: Copy> Moving<T> {
+    fn founded(now: T) -> Moving<T> {
+        Moving { now, next: None }
+    }
+
+    fn at(self, height: u64) -> Moving<T> {
+        match self.next {
+            Some((now, from)) if from <= height => Moving::founded(now),
+            _ => self,
+        }
+    }
+
+    fn then(self, value: T, from: u64) -> Moving<T> {
+        Moving {
+            now: self.now,
+            next: Some((value, from)),
+        }
+    }
+
+    fn stands(&self) -> T {
+        self.next.map_or(self.now, |(next, _)| next)
     }
 }
 
@@ -51,6 +70,7 @@ type Declarations = Vec<(Vec<u8>, Vec<String>)>;
 const KEY_LEN: usize = 32;
 
 pub(crate) fn init(ctx: &ExecCtx, genesis: Genesis) -> Result<(), Error> {
+    capped(genesis.member_cap)?;
     CAP.put(ctx, &genesis.member_cap);
     QUERIES.put(ctx, &genesis.queries);
     for member in genesis.validators {
@@ -70,7 +90,11 @@ pub(crate) fn init(ctx: &ExecCtx, genesis: Genesis) -> Result<(), Error> {
 pub(crate) fn found_on(ctx: &ExecCtx, settings: &BTreeMap<String, Vec<u8>>) -> Result<(), Error> {
     if let Some(limits) = settings.get(LIMITS) {
         let now = decoded::<Option<Limits>>(PROGRAM, "Limits", limits)?;
-        SPENDING.put(ctx, &Spending { now, next: None });
+        SPENDING.put(ctx, &Moving::founded(now));
+    }
+    if let Some(millis) = settings.get(BLOCK_TIME_MS) {
+        let now = decoded::<u64>(PROGRAM, "BlockTime", millis)?;
+        BLOCK_TIME.put(ctx, &Moving::founded(Some(now)));
     }
     Ok(())
 }
@@ -610,11 +634,15 @@ fn enact(ctx: &ExecCtx, motion: Motion) -> Result<(), Error> {
         }
         Motion::Core(core) => crate::schedule::choose(ctx, core),
         Motion::Web { archive } => crate::serving::adopt(ctx, archive),
-        Motion::Setting(Setting::Limits(limits)) => {
-            let from = settings_begin(ctx)?;
-            let now = spending(ctx)?.now;
-            let next = Some(NextLimits { limits, from });
-            SPENDING.put(ctx, &Spending { now, next });
+        Motion::Setting(setting) => {
+            let from = next_epoch(ctx, read_from(&setting))?;
+            match setting {
+                Setting::Limits(limits) => SPENDING.put(ctx, &spending(ctx)?.then(limits, from)),
+                Setting::MemberCap { members } => CAP.put(ctx, &members),
+                Setting::BlockTime { millis } => {
+                    BLOCK_TIME.put(ctx, &block_time(ctx)?.then(Some(millis), from));
+                }
+            }
             Ok(())
         }
         Motion::CoreUpdate(update) => crate::schedule::update(ctx, &update),
@@ -716,9 +744,7 @@ fn remove(ctx: &ExecCtx, key: Vec<u8>) {
 }
 
 fn room(ctx: &QueryCtx) -> Result<(), Error> {
-    let cap = CAP
-        .get(ctx)?
-        .ok_or_else(|| corrupt("cap", b"", "valset records no member cap"))?;
+    let cap = member_cap(ctx)?;
     if MEMBERS.all(ctx)?.len() >= cap as usize {
         return Err(capacity(format!(
             "the network is full: it holds at most {cap} members"
@@ -727,38 +753,68 @@ fn room(ctx: &QueryCtx) -> Result<(), Error> {
     Ok(())
 }
 
-pub(crate) fn spending(ctx: &QueryCtx) -> Result<Spending, Error> {
+pub(crate) fn member_cap(ctx: &QueryCtx) -> Result<u32, Error> {
+    CAP.get(ctx)?
+        .ok_or_else(|| corrupt("cap", b"", "valset records no member cap"))
+}
+
+fn capped(members: u32) -> Result<(), Error> {
+    let namable = (1..=MAX_MEMBERS).contains(&members);
+    if !namable {
+        return Err(invalid(format!(
+            "a network's member cap is 1 to {MAX_MEMBERS}, not {members}"
+        )));
+    }
+    Ok(())
+}
+
+pub(crate) fn spending(ctx: &QueryCtx) -> Result<Moving<Option<Limits>>, Error> {
     let kept = SPENDING.get(ctx)?.unwrap_or_default();
-    let height = ctx.env().height;
-    let begun = kept.next.filter(|next| next.from <= height);
-    Ok(match begun {
-        Some(next) => Spending {
-            now: next.limits,
-            next: None,
-        },
-        None => kept,
-    })
+    Ok(kept.at(ctx.env().height))
+}
+
+pub(crate) fn block_time(ctx: &QueryCtx) -> Result<Moving<Option<u64>>, Error> {
+    let kept = BLOCK_TIME.get(ctx)?.unwrap_or_default();
+    Ok(kept.at(ctx.env().height))
 }
 
 pub(crate) fn settings(ctx: &QueryCtx) -> Result<BTreeMap<String, Vec<u8>>, Error> {
-    let kept = SPENDING.get(ctx)?;
-    let limits = kept.map(|kept| (LIMITS.to_owned(), abi::encode(&kept.stands())));
-    Ok(limits.into_iter().collect())
+    let limits = SPENDING.get(ctx)?;
+    let limits = limits.map(|kept| (LIMITS.to_owned(), abi::encode(&kept.stands())));
+    let millis = block_time(ctx)?.stands();
+    let pace = millis.map(|millis| (BLOCK_TIME_MS.to_owned(), abi::encode(&millis)));
+    Ok(limits.into_iter().chain(pace).collect())
 }
 
-fn settings_begin(ctx: &QueryCtx) -> Result<u64, Error> {
-    crate::schedule::next_epoch(ctx, Version::Limits)
+fn read_from(setting: &Setting) -> Version {
+    match setting {
+        Setting::Limits(_) => Version::Limits,
+        Setting::MemberCap { .. } | Setting::BlockTime { .. } => Version::Growth,
+    }
 }
 
 fn moves(ctx: &QueryCtx, setting: &Setting) -> Result<(), Error> {
-    let Setting::Limits(limits) = setting;
-    if let Some((name, least)) = limits.and_then(|limits| limits.short()) {
-        return Err(invalid(format!(
-            "{name} is under {least}, the least a vote that raises it again runs on"
-        )));
+    match setting {
+        Setting::Limits(limits) => {
+            if let Some((name, least)) = limits.and_then(|limits| limits.short()) {
+                return Err(invalid(format!(
+                    "{name} is under {least}, the least a vote that raises it again runs on"
+                )));
+            }
+        }
+        Setting::MemberCap { members } => capped(*members)?,
+        Setting::BlockTime { millis: 0 } => {
+            return Err(invalid("the time between blocks is above zero"));
+        }
+        Setting::BlockTime { .. } => {}
     }
-    settings_begin(ctx)?;
-    if spending(ctx)?.stands() == *limits {
+    next_epoch(ctx, read_from(setting))?;
+    let stands = match setting {
+        Setting::Limits(limits) => spending(ctx)?.stands() == *limits,
+        Setting::MemberCap { members } => member_cap(ctx)? == *members,
+        Setting::BlockTime { millis } => block_time(ctx)?.stands() == Some(*millis),
+    };
+    if stands {
         return Err(wrong_state(format!("{setting:?} already stands")));
     }
     Ok(())

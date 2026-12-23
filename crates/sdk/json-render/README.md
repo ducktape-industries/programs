@@ -58,6 +58,10 @@ gives each `Issue` the catalog finds in a whole spec, or the one saying why it d
   value, directives included), with `eq`, `neq`, `gt`, `gte`, `lt`, `lte`, `not`, whose operands
   are any dynamic value; an array (all), `$and`, `$or`, `true`/`false`.
 - `repeat` draws the children once per item of a state array.
+- A spec draws at most as many elements, each repeated row counted, as its text has bytes and its
+  state has values, nested at most 128 deep: one that asks for more, through children several
+  elements share or repeats inside repeats, draws as that problem instead (`overrun`), and
+  `check` says so before it is posted. A stream's patches build no more than its text has room for.
 - Actions: `setState`, `pushState` (`$id`, `clearStatePath`), `removeState`, `validateForm`, and
   `op`, which sends a program op (`{"program": "chat", "op": {..}}`). An `op`, and any action
   with `confirm`, waits on an approval card in the drawn spec until the reader approves it; the

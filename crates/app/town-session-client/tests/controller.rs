@@ -1,7 +1,6 @@
 use abi::session::{Call, Event, Input, Sent};
 use std::collections::BTreeMap;
-use town::{Facing, Intent, Player, Position, Vector, model, replay, wire};
-use town_session_client::Mirror;
+use town::{Facing, Intent, Player, Position, Vector, model, wire};
 use town_session_client::controller::{Controller, Error, Send};
 use view_wire::methods::{
     Queued, SessionEntry, SessionEvent as E, SessionInput as I, SessionItem, SessionWrite,
@@ -16,8 +15,8 @@ fn right() -> Intent {
 fn player(account: u64, tick: u64) -> Player {
     model::transition(account, None, tick, model::Event::Joined)
         .unwrap()
+        .and_then(|write| write.player)
         .unwrap()
-        .player
 }
 fn reset(tick: u64, players: Vec<Player>, at: u64) -> SessionItem {
     SessionItem::Reset {
@@ -60,30 +59,15 @@ fn sent(account: u64, seq: u64, body: Vec<u8>) -> I {
         },
     }
 }
-fn mark(account: u64, key: &[u8], seq: u64) -> (Vec<u8>, Vec<u8>) {
-    let key = replay::key(account, key);
-    let mut value = vec![0];
-    value.extend(&key[replay::PREFIX.len()..]);
-    value.extend(seq.to_le_bytes());
-    (key, value)
-}
-fn held(m: &Mirror, inputs: &[I]) -> BTreeMap<Vec<u8>, Vec<u8>> {
-    let players = m.players().map(|p| {
-        (
-            wire::player_key(p.account),
-            wire::encode_player(*p).unwrap(),
-        )
+fn held(c: &Controller) -> BTreeMap<Vec<u8>, Vec<u8>> {
+    let players = c.mirror().players().map(|p| {
+        let row = wire::encode_player(*p).unwrap();
+        (wire::player_key(p.account), row)
     });
-    let marks = inputs.iter().filter_map(|input| {
-        let E::Sent { key, .. } = &input.event else {
-            return None;
-        };
-        Some(mark(input.account, key, m.watermark(input.account, key)?))
-    });
-    players.chain(marks).collect()
+    players.collect()
 }
 fn tick(c: &Controller, at: u64, inputs: Vec<I>, receipt: u64) -> SessionItem {
-    let mut state = held(c.mirror(), &inputs);
+    let mut state = held(c);
     let mut writes = BTreeMap::new();
     for i in &inputs {
         let event = match &i.event {
@@ -97,13 +81,8 @@ fn tick(c: &Controller, at: u64, inputs: Vec<I>, receipt: u64) -> SessionItem {
                 proof: vec![],
             }),
         };
-        let key = match &i.event {
-            E::Sent { key, .. } => Some(replay::key(i.account, key)),
-            _ => None,
-        };
-        if let Ok(changes) = replay::reduce(
+        if let Ok(Some((k, v))) = wire::reduce(
             state.get(&wire::player_key(i.account)).map(Vec::as_slice),
-            key.as_ref().and_then(|k| state.get(k)).map(Vec::as_slice),
             &Call {
                 tick: at,
                 input: Input {
@@ -112,14 +91,12 @@ fn tick(c: &Controller, at: u64, inputs: Vec<I>, receipt: u64) -> SessionItem {
                 },
             },
         ) {
-            for (k, v) in changes {
-                if let Some(bytes) = &v {
-                    state.insert(k.clone(), bytes.clone());
-                } else {
-                    state.remove(&k);
-                }
-                writes.insert(k, v);
+            if let Some(bytes) = &v {
+                state.insert(k.clone(), bytes.clone());
+            } else {
+                state.remove(&k);
             }
+            writes.insert(k, v);
         }
     }
     SessionItem::Tick {
@@ -185,8 +162,8 @@ fn reset_reasserts_physical_stop_after_discarded_release() {
     c.release("right", 10_000).unwrap();
     let moving = model::transition(98, Some(player(98, 0)), 0, model::Event::Sent(right()))
         .unwrap()
-        .unwrap()
-        .player;
+        .and_then(|write| write.player)
+        .unwrap();
     let stop = c.apply(&reset(5, vec![moving], 20_000)).unwrap().unwrap();
     assert_eq!(wire::decode_intent(&stop.body), Ok(Intent::STOP));
     assert_eq!(c.pending(), 1);
@@ -348,7 +325,23 @@ fn accepted_higher_seq_supersedes_lower_pending_without_claiming_execution() {
     receipt(&mut c, &stop, 0);
     assert_eq!(c.pending(), 0); // impossible seq, not executed STOP
     assert_eq!(c.mirror().player(98).unwrap().vector, right().vector);
-    assert_eq!(run(&mut c, 1, vec![sent(98, 0, stop.body)], 1000), Ok(None));
+}
+#[test]
+fn a_new_stay_forgets_what_was_sent_before_it_and_says_the_held_intent_again() {
+    let mut c = ready();
+    let before = c.press("right", false, 0).unwrap().unwrap();
+    receipt(&mut c, &before, 1);
+    let own = |event| I { account: 98, event };
+    let again = run(&mut c, 3, vec![own(E::Left), own(E::Joined)], 3000)
+        .unwrap()
+        .unwrap();
+    assert_ne!(again.token, before.token);
+    assert_eq!(c.pending(), 1);
+    assert_eq!(wire::decode_intent(&again.body), Ok(right()));
+    receipt(&mut c, &again, 4);
+    run(&mut c, 5, vec![sent(98, 4, again.body)], 5000).unwrap();
+    assert_eq!(c.pending(), 0);
+    assert_eq!(c.mirror().player(98).unwrap().vector, right().vector);
 }
 #[test]
 fn visibility_zero_has_no_fabricated_motion_timestamp() {
@@ -378,48 +371,31 @@ fn no_ui_timeout_or_idle_frame_needed_to_keep_pending_stop() {
     assert_eq!(c.pending(), 0);
 }
 #[test]
-fn higher_refused_input_does_not_supersede_valid_pending() {
+fn a_higher_number_that_ran_supersedes_lower_ones_whatever_became_of_it() {
     let mut c = ready();
     let down = c.press("right", false, 0).unwrap().unwrap();
     receipt(&mut c, &down, 1);
     run(&mut c, 1, vec![sent(98, 100, vec![255])], 1000).unwrap();
-    assert_eq!(c.pending(), 1);
-    run(
-        &mut c,
-        2,
-        vec![sent(98, 2, wire::encode_intent(Intent::STOP).unwrap())],
-        2000,
-    )
-    .unwrap();
     assert_eq!(c.pending(), 0);
-    assert_eq!(c.mirror().player(98).unwrap().vector, Vector::ZERO);
+    let up = c.release("right", 2000).unwrap().unwrap();
+    assert_eq!(c.pending(), 1);
+    receipt(&mut c, &up, 101);
+    assert_eq!(c.pending(), 1);
+    run(&mut c, 2, vec![sent(98, 101, up.body)], 2000).unwrap();
+    assert_eq!(c.pending(), 0);
 }
 #[test]
-fn higher_other_key_does_not_supersede_and_late_queued_uses_current_watermark() {
+fn a_new_state_forgets_the_numbers_that_ran_before_it() {
     let mut c = ready();
     let down = c.press("right", false, 0).unwrap().unwrap();
-    let other = I {
-        account: 98,
-        event: E::Sent {
-            seq: 100,
-            key: vec![8; 32],
-            body: wire::encode_intent(Intent::STOP).unwrap(),
-        },
-    };
-    run(&mut c, 1, vec![other], 1000).unwrap();
-    receipt(&mut c, &down, 1);
+    receipt(&mut c, &down, 50);
+    run(&mut c, 50, vec![sent(98, 50, down.body)], 50_000).unwrap();
+    let again = c
+        .apply(&reset(10, vec![player(98, 10)], 60_000))
+        .unwrap()
+        .unwrap();
+    receipt(&mut c, &again, 11);
     assert_eq!(c.pending(), 1);
-    let up = c.release("right", 2000).unwrap().unwrap();
-    run(
-        &mut c,
-        2,
-        vec![sent(98, 3, wire::encode_intent(Intent::STOP).unwrap())],
-        2000,
-    )
-    .unwrap();
-    assert_eq!(c.pending(), 1); // only unknown receipt remains
-    receipt(&mut c, &up, 2);
-    assert_eq!(c.pending(), 0);
 }
 #[test]
 fn own_input_is_predicted_at_the_learned_leader_tick_so_its_confirmation_does_not_move_it() {

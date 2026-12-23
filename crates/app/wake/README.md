@@ -16,7 +16,7 @@ Wakes an account once on one event, wherever it runs: a harness agent or a perso
 | `Status { repo, commit, context }` | forge's announcements (`Announced` of a `Status`): a status reported on that commit that is not `Pending` (`Passed`, `Failed`, `Errored` or `Superseded`), in that context (such as `stable#mirror`), or in any when `context` is none. A repository forge doesn't hold is refused, and so is a check that has ended already: forge's `Statuses` for the commit name the context (or, with none, name any) and none of those is `Pending`. A commit nothing has reported on yet is armed | `<context> on commit <oid> in <repo> passed, reported by …` (`failed`, `errored`, `was superseded by the run on <oid>`), with the status's url in brackets when it names one |
 | `Message { … }` | refused: attribution already tells an account each message for it | |
 
-An event ends its ref's, change's or path's wakes one scheduled frame each, never all in one op: the op that hears it ends the first open wake armed before it, then books `Fan` for the two halves of the ids left for the next block, and each `Fan` frame does the same with its half. One frame's work is one wake on any network, metered or not, and N wakes end within about log2 of the id span in blocks. Only wakes armed before the event are in its range (`fired/` keeps, per key, the last id an event reached), so a wake armed while the fan runs waits for the next event. A review fans over the change's wakes under a key of its own (`Key::Review`), ending only the `Change` ones, so a review never moves where a settled wake's close or merge starts. A status fans over two keys, its context's and the any-context one (`Key::Status`), so the end of one context never moves where another context's wakes start.
+An event ends its ref's, change's or path's wakes one scheduled frame each, never all in one op: the op that hears it ends the first open wake armed before it, then books `Fan` for the two halves of the ids left for the next block, and each `Fan` frame does the same with its half. One frame's work is one wake on any network, metered or not, and N wakes end within about log2 of the id span in blocks. Only wakes armed before the event are in its range (`fired/` keeps, per key and while a fan runs, the last id an event reached), so a wake armed while the fan runs waits for the next event. A review fans over the change's wakes under a key of its own (`Key::Review`), ending only the `Change` ones, so a review never moves where a settled wake's close or merge starts. A status fans over two keys, its context's and the any-context one (`Key::Status`), so the end of one context never moves where another context's wakes start.
 
 A program wake is booked at the earliest change scheduled when it is armed (or when the one it booked did not land): a change scheduled later for an earlier height is heard at the booked block, since the programs role tells no one of a new schedule.
 
@@ -33,7 +33,7 @@ A network that ran wake before the subscriptions role sends `Subscribe { limit }
 | `WakeListener { listener, event }` | the same, for one of the listeners behind the account, by a number of the account's own: harness names the conversation that waits, so what one conversation was told of never leaves another asleep |
 | `WakeSince { listener, event, seen }` | the same, with a listener or none, naming what the account last read: a `Ref`'s commit (forge's `RefNames` answers the one it is at now), a `Change`'s source commit and the number of the newest review read on it, 0 for none (forge numbers a change's reviews from 1: a later one by another account counts, and a number it has not reached is refused), or the files snapshot a `File`'s path was read at (files' `ChangedSince`, so here a put of the same bytes counts: what the path held then is no longer kept to compare). It ends at once as `<what moved> before it was armed`. Any other pair of event and `seen` is refused: every other event is refused or told at arming when it is already over, and a new one that is not needs a `Seen` of its own |
 | `WakeMarked { listener, mark, event, seen }` | the same as either, `seen` or none, with a mark of the account's own: harness puts the wait the wake backs there |
-| `Cancel { id }` | the wake's account; anyone else is refused `unauthorized`. A cancelled wake is gone, its scheduler entry is cancelled, and its account is told at no strength (`Wake <id> was cancelled.`). Its listener and mark go once that is told, so what hears it asks `Marked` as for any end and drops what waited on the wake |
+| `Cancel { id }` | the wake's account; anyone else is refused `unauthorized`. A cancelled wake is gone, its scheduler entry is cancelled, and its account is told at no strength (`Wake <id> was cancelled.`). Its listener and mark go once that is told, so what hears it asks `Marked` as for any end and drops what waited on the wake. Cancelling a wake that has ended drops its row, and tells nobody. |
 | `Due` | wake's own scheduled entry alone (`Cause::Scheduled`, sent by wake) |
 | `PodWait { id }` | anyone: ends wake id if it is a pod wake still open |
 | `Fan { firing }` | wake's own scheduled entry alone |
@@ -44,22 +44,22 @@ A network that ran wake before the subscriptions role sends `Subscribe { limit }
 
 The deliver prefixes are borsh's tags of these ops: `PodEvent` is `[4] ++ id u64 LE`, `Announced` `[12]` (`announced_as`).
 
-A told end is a message wake wants answered: if the program at the `notifications` role (attribution, where a founding seats it) refuses it, or no program fills the role, the wake keeps why (`untold`), and `Wake` and `Wakes` add `; not told: <why>` to its words.
+A told end is a message wake wants answered: if the program at the `notifications` role (attribution, where a founding seats it) refuses it, or no program fills the role, the wake's row stays and keeps why (`untold`), and `Wake` and `Wakes` add `; not told: <why>` to its words, until its account cancels it. Once the program takes it, the account has been told, so the wake leaves the account's list, and its row goes unless it was armed with a listener or a mark. Those name something of the account's own that may read back by the wake's id how it ended, as harness does for a past wait, so that row stays until the account cancels it. Any other ended wake is read back from `ChangesTo`.
 
 ## Queries
-Answered for anyone. `Alarm { id }` is one wake (`null` for a cancelled or unknown one) and `Alarms { account, page }` an account's, open and ended, oldest first: `{ id, account, made, event, ended: { height, text, outcome, untold } }`. `outcome` says whether what it waited for happened (`Met`) or the wake is over without it (`Unmet`: a change closed that was to be merged, one that left its merge line, a program change that did not land, a pod wake), so no reader takes it from the words; it is `null` for a wake that ended before wake kept it. `untold` is why the account was not told, `null` where it was. Each stands in an `Open`, so a field or a kind of event added later leaves an earlier reader reading.
+Answered for anyone. `Alarm { id }` is one wake (`null` for one that is gone or unknown) and `Alarms { account, page }` an account's open wakes and those that could not be told, oldest first: `{ id, account, made, event, ended: { height, text, outcome, untold } }`. `outcome` says whether what it waited for happened (`Met`) or the wake is over without it (`Unmet`: a change closed that was to be merged, one that left its merge line, a program change that did not land, a pod wake), so no reader takes it from the words; it is `null` for a wake that ended before wake kept it. `untold` is why the account was not told, `null` where it was. Each stands in an `Open`, so a field or a kind of event added later leaves an earlier reader reading.
 
 `Overdue { blocks, page }` is the open height wakes whose block is more than `blocks` before the height it answers at, by id: their `Due` ran, or went elsewhere, without ending them. It reads `scheduled/`, the wakes still booked, so a page looks at `limit` of them and can hold none and still have `next`.
 
 `Wake { id }` and `Wakes { account, page }` answer the same wakes in the fixed row readers had before `Alarm`: `{ id, account, made, event, ended: { height, text } }`. The day a kind of event is added, that row's `event` takes a type of its own with today's kinds (the programs guide, section 2).
 
-`Marked { id }` answers whom a wake was armed for, `{ listener, mark }`: open, ended, or cancelled and still being told.
+`Marked { id }` answers whom a wake was armed for, `{ listener, mark }`: open, ended with its row still kept, or cancelled and still being told.
 
 ## Rows
 | table | key | what |
 |---|---|---|
-| `wake/` | id | the wake (`state::Kept`); how it ended stands last in the row, so rows kept before it read as they are |
-| `account/` | (account, id) | index: an account's wakes |
+| `wake/` | id | the wake (`state::Kept`): open, ended and not told, or ended and armed with a listener or a mark; how it ended stands last in the row, so rows kept before it read as they are |
+| `account/` | (account, id) | index: an account's wakes that are open or could not be told |
 | `last` | | the last id |
 | `entry/`, `scheduled/` | scheduler entry ↔ id | a height or program wake's booked `Due` |
 | `pod/` | id | a pod wake still open from when wake followed pods: removed as it ends, never written |
@@ -71,7 +71,8 @@ Answered for anyone. `Alarm { id }` is one wake (`null` for a cancelled or unkno
 | `file/` | id | a file wake's path and node when armed |
 | `path/` | (path, id) | file wakes by path |
 | `status/` | (repo, commit, context, id) | status wakes by commit and context (none for any) |
-| `fired/` | borsh of a ref, change, review, path, place or status key | the last wake id an event of that key reached |
+| `fired/` | borsh of a ref, change, review, path, place or status key | the last wake id an event of that key reached, kept while its fan runs |
+| `fanning/` | the same key | how many `Fan` frames of that key are still booked: the last one takes both rows away |
 | `program/` | id | a program wake's entry when armed |
 | `clear/`, `clear-by/` | (place, id), (place, account, id) | clear wakes by place, and by place and account |
 | `heard-place/` | place | the duck:// path wake subscribed to for it, while a clear wake waits there |

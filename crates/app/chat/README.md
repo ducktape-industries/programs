@@ -298,8 +298,11 @@ chat fills the protocol role `crosspond/messaging` beside `chat` and speaks the 
 naming the room on the receiving network. A post or an edit also names each file it attaches by
 its files path and snapshot here, its size and its chunks (sha256 and length), read from the file
 object conversations holds for the message. Before sending, chat offers those chunks to the link
-with crosspond's `Offer` for that role; an offer stands, and serving a chunk no longer held here is
-refused. chat writes in `crosspond/messaging` (`protocol::send`, with `about`) once crosspond has
+with crosspond's `Offer` for that role, and notes per message what it offered (`offered/`,
+`offering/`). An offer stands while a message sent over that link attaches the chunk: chat sends
+`Withdraw` once the last such message is deleted or edited to attach it no more, and, a page of
+messages a block (`Op::WithdrawOffers`), once the room is unlinked or linked elsewhere. Serving a
+chunk no longer held here is refused. chat writes in `crosspond/messaging` (`protocol::send`, with `about`) once crosspond has
 heard a version of it from the link's other end, and otherwise as `Op::FromPeer` on port `chat`,
 whose writes carry no file's bytes.
 

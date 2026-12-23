@@ -7,7 +7,7 @@ use identity_contract as identity;
 use sessions_contract::{Op, Query, Reply};
 use valset_contract as validators;
 
-use crate::{BARRED, COMMITS, PROGRAM, SESSIONS};
+use crate::{BARRED, CHECKED, COMMITS, PROGRAM, SESSIONS};
 
 const NODE: [u8; 32] = [7; 32];
 const OTHER: [u8; 32] = [8; 32];
@@ -19,10 +19,10 @@ fn declaration() -> Declared {
     }
 }
 
-fn held_by(host: &MockHost, account: Option<u64>) {
+fn acts(host: &MockHost, acting: identity::Acting) {
     host.borrow_mut().siblings.insert(
         MockHost::role(abi::role::IDENTITY),
-        Box::new(move |_, _| Ok(abi::encode(&identity::Reply::Number(account)))),
+        Box::new(move |_, _| Ok(abi::encode(&identity::Reply::Acts(acting)))),
     );
 }
 
@@ -39,22 +39,9 @@ fn session() -> Session {
 
 fn host() -> MockHost {
     let host = MockHost::default();
-    let members = validators::Reply::Members(
-        [NODE, OTHER]
-            .into_iter()
-            .map(|key| validators::Member {
-                key: key.to_vec(),
-                address: None,
-                halo: String::new(),
-            })
-            .collect(),
-    );
-    host.borrow_mut().siblings.insert(
-        MockHost::role(abi::role::VALIDATORS),
-        Box::new(move |_, _| Ok(abi::encode(&members))),
-    );
+    members_are(&host, &[NODE, OTHER]);
     town_runs(&host, true);
-    held_by(&host, Some(5));
+    acts(&host, identity::Acting::Now);
     let code = abi::Blob {
         kind: "program".into(),
         body: b"town".to_vec(),
@@ -170,13 +157,13 @@ fn first_log(host: &MockHost) -> Log {
                     account: 5,
                     event: Event::Joined,
                 },
-                moved(5, 0),
+                moved(5, 2),
             ],
             root: root(host, 1),
         },
         Tick {
             tick: 6,
-            inputs: vec![moved(5, 1)],
+            inputs: vec![moved(5, 6)],
             root: root(host, 2),
         },
     ];
@@ -271,7 +258,7 @@ fn two_commits(host: &MockHost) {
         2,
         vec![Tick {
             tick: 12,
-            inputs: vec![moved(5, 2)],
+            inputs: vec![moved(5, 11)],
             root: root(host, 3),
         }],
     );
@@ -327,32 +314,205 @@ fn a_voided_commit_is_committed_again_with_its_same_inputs_first() {
     assert_eq!(row.tip.root, Root([9; 32]));
 }
 
+fn commits(host: &MockHost, height: u64, log: Log) -> Result<(), ::program::Error> {
+    run(host, at(height).signed(NODE, None), Op::Commit(log))
+}
+
+fn played(host: &MockHost, to: u64, ticks: Vec<(u64, Input)>) -> Log {
+    let ticks = ticks
+        .into_iter()
+        .map(|(tick, input)| Tick {
+            tick,
+            inputs: vec![input],
+            root: root(host, 2),
+        })
+        .collect();
+    log(&row(host), to, 2, ticks)
+}
+
+fn joined(account: u64) -> Input {
+    Input {
+        account,
+        event: Event::Joined,
+    }
+}
+
+fn gone(account: u64) -> Input {
+    Input {
+        account,
+        event: Event::Left,
+    }
+}
+
 #[test]
-fn a_commit_whose_input_key_is_not_its_accounts_is_refused() {
+fn a_key_that_left_its_account_undoes_nothing_it_signed_before() {
+    use identity::Acting;
     let host = host();
     declared(&host);
     claimed(&host, NODE, 5).expect("a member claims");
-    held_by(&host, Some(6));
-    run(
-        &host,
-        at(8).signed(NODE, None),
-        Op::Commit(first_log(&host)),
-    )
-    .expect_err("account 5's inputs carry account 6's key");
-    held_by(&host, None);
-    run(
-        &host,
-        at(8).signed(NODE, None),
-        Op::Commit(first_log(&host)),
-    )
-    .expect_err("no account holds the key");
-    held_by(&host, Some(5));
-    run(
-        &host,
-        at(8).signed(NODE, None),
-        Op::Commit(first_log(&host)),
-    )
-    .expect("the key is account 5's");
+    acts(&host, Acting::Never);
+    commits(&host, 8, first_log(&host)).expect_err("it never was the account's key");
+    acts(&host, Acting::Until(1));
+    commits(&host, 8, first_log(&host)).expect_err("it left before anyone led the session");
+    acts(&host, Acting::Until(6));
+    commits(&host, 8, first_log(&host)).expect("it left after the input was taken");
+    let second = |tick| played(&host, 19, vec![(tick, moved(5, tick))]);
+    acts(&host, Acting::Until(5));
+    commits(&host, 18, second(12)).expect_err("it left by the claim, before the first commit");
+    acts(&host, Acting::Until(7));
+    commits(&host, 18, second(12)).expect("it left as the first commit was on its way");
+    let third = played(&host, 29, vec![(22, moved(5, 22))]);
+    commits(&host, 28, third.clone()).expect_err("it left before the first commit landed");
+    acts(&host, Acting::Until(9));
+    commits(&host, 28, third).expect("it left after the first commit landed");
+}
+
+#[test]
+fn a_commit_takes_whatever_numbers_its_room_was_sent() {
+    let host = host();
+    declared(&host);
+    claimed(&host, NODE, 5).expect("a member claims");
+    commits(&host, 8, first_log(&host)).expect("the first commit");
+    let counted_from_zero = vec![(12, moved(5, 0)), (13, moved(5, 1))];
+    commits(&host, 18, played(&host, 19, counted_from_zero)).expect("an older app's inputs");
+    let numbered_by_the_tick = vec![(22, moved(5, 21)), (23, moved(5, 23))];
+    commits(&host, 28, played(&host, 29, numbered_by_the_tick)).expect("a newer app's inputs");
+}
+
+#[test]
+fn a_commit_keeps_nothing_of_a_player_who_left() {
+    let host = host();
+    declared(&host);
+    claimed(&host, NODE, 5).expect("a member claims");
+    commits(&host, 8, first_log(&host)).expect("the first commit");
+    let visits = (0..200)
+        .flat_map(|visitor| {
+            let tick = 20 + visitor * 3;
+            let account = 100 + visitor;
+            [
+                (tick, joined(account)),
+                (tick + 1, moved(account, tick + 1)),
+                (tick + 2, gone(account)),
+            ]
+        })
+        .collect();
+    commits(&host, 18, played(&host, 1000, visits)).expect("two hundred visits");
+    assert_eq!(row(&host).tip.present, [5]);
+}
+
+fn check(host: &MockHost, key: [u8; 32], commits: u64) -> Result<(), ::program::Error> {
+    let op = Op::Checked {
+        session: session(),
+        commits,
+    };
+    run(host, at(40).signed(key, None), op)
+}
+
+fn kept(host: &MockHost) -> Vec<u64> {
+    let ctx = host.query(at(1));
+    let rows = COMMITS.all(&ctx).expect("the commits decode");
+    rows.into_iter().map(|((_, index), _)| index).collect()
+}
+
+fn blobs(host: &MockHost, kind: &str) -> usize {
+    let host = host.borrow();
+    host.blobs.values().filter(|blob| blob.kind == kind).count()
+}
+
+fn five_commits(host: &MockHost) {
+    two_commits(host);
+    for (height, to, snapshot) in [(28, 29, 3), (38, 39, 2), (48, 49, 2)] {
+        let log = Log {
+            snapshot: state(snapshot),
+            ..played(host, to, vec![(to - 5, moved(5, to - 5))])
+        };
+        commits(host, height, log).expect("the leader commits");
+    }
+}
+
+#[test]
+fn a_commit_more_than_two_thirds_of_the_validators_passed_is_settled_and_let_go() {
+    let host = host();
+    five_commits(&host);
+    let third = [9; 32];
+    members_are(&host, &[NODE, OTHER, third]);
+    assert_eq!((kept(&host).len(), blobs(&host, crate::LOG_KIND)), (5, 5));
+    check(&host, [1; 32], 5).expect_err("only a validator says so");
+    check(&host, NODE, 6).expect_err("the session holds five");
+    check(&host, NODE, 5).expect("a validator passed them all");
+    check(&host, NODE, 5).expect_err("it said so already");
+    check(&host, OTHER, 5).expect("another did too");
+    assert_eq!(
+        kept(&host).len(),
+        5,
+        "two of three is not more than two thirds"
+    );
+    settle(&host, root(&host, 2)).expect_err("the tick is honest, and may still be disputed");
+    check(&host, third, 2).expect("the third passed two");
+    assert_eq!(kept(&host), [2, 3, 4]);
+    assert_eq!(blobs(&host, crate::LOG_KIND), 3);
+    let refusal = settle(&host, Root([9; 32])).expect_err("it is settled for good");
+    assert!(refusal.message.contains("settled for good"), "{refusal:?}");
+    check(&host, third, 5).expect("the third passed them all");
+    assert_eq!(kept(&host), [4], "the next leader starts from the last");
+    assert!(host.borrow().blobs.contains_key(&CODE), "the code it ran");
+}
+
+#[test]
+fn a_validator_who_is_none_any_more_counts_for_nothing() {
+    let host = host();
+    five_commits(&host);
+    check(&host, NODE, 5).expect("a validator passed them all");
+    let third = [9; 32];
+    members_are(&host, &[OTHER, third]);
+    check(&host, OTHER, 5).expect("another did too");
+    assert_eq!(kept(&host).len(), 5);
+    let ctx = host.query(at(1));
+    assert_eq!(CHECKED.all(&ctx).expect("they decode").len(), 1);
+    check(&host, third, 5).expect("both of today's did");
+    assert_eq!(kept(&host), [4]);
+}
+
+#[test]
+fn a_commit_to_be_committed_again_is_kept_whoever_passed_it() {
+    let host = host();
+    five_commits(&host);
+    let forged = Op::Settle {
+        session: session(),
+        commit: 2,
+        position: 0,
+        state: Vec::new(),
+    };
+    host.borrow_mut().replayed = Some(Root([9; 32]));
+    run(&host, at(50).signed([9; 32], Some(4)), forged).expect("commit 2 is forged");
+    assert_eq!(row(&host).redo, [2, 3, 4]);
+    for key in [NODE, OTHER] {
+        check(&host, key, 5).expect("every commit is dealt with");
+    }
+    assert_eq!(kept(&host), [2, 3, 4]);
+    proofs_hold(&host, false);
+    unsigned(&host, 3, 0).expect("the leader that makes it again finds a made-up input");
+    claimed(&host, OTHER, 51).expect("another member takes over");
+    let again = Log {
+        snapshot: state(3),
+        ..played(&host, 29, vec![(24, moved(5, 24))])
+    };
+    let commits = |height, log| run(&host, at(height).signed(OTHER, None), Op::Commit(log));
+    commits(52, again).expect("it is committed again");
+    commits(53, played(&host, 39, Vec::new())).expect("less what its node sent");
+    let last = played(&host, 49, vec![(44, moved(5, 44))]);
+    commits(54, last).expect("the last of them");
+    assert_eq!(wrote(&host), 3, "who first wrote each of them");
+    for key in [NODE, OTHER] {
+        check(&host, key, 8).expect("nothing is left to commit again");
+    }
+    assert_eq!((kept(&host), wrote(&host)), (vec![7], 1));
+}
+
+fn wrote(host: &MockHost) -> usize {
+    let host = host.borrow();
+    let rows = |key: &&Vec<u8>| key.starts_with(b"wrote/");
+    host.state.keys().filter(rows).count()
 }
 
 fn unsigned(host: &MockHost, commit: u64, position: u64) -> Result<(), ::program::Error> {
@@ -379,7 +539,7 @@ fn an_unsigned_input_voids_its_commit_which_is_committed_again_with_only_who_cam
     let host = host();
     two_commits(&host);
     proofs_hold(&host, false);
-    held_by(&host, Some(6));
+    acts(&host, identity::Acting::Never);
     unsigned(&host, 0, 1).expect("the proof is not its key's");
     assert_eq!(
         committed(&host, 0).standing,
@@ -402,12 +562,16 @@ fn an_unsigned_input_voids_its_commit_which_is_committed_again_with_only_who_cam
     less_that_one.ticks.truncate(1);
     run(&host, at(33).signed(OTHER, None), Op::Commit(less_that_one))
         .expect_err("a node that made up one input is believed for none");
-    run(&host, at(34).signed(OTHER, None), Op::Commit(joined(&host)))
-        .expect("the range again, its keys not asked again");
+    run(
+        &host,
+        at(34).signed(OTHER, None),
+        Op::Commit(less_what_was_sent(&host)),
+    )
+    .expect("the range again, its keys not asked again");
     assert_eq!(row(&host).redo, vec![1]);
 }
 
-fn joined(host: &MockHost) -> Log {
+fn less_what_was_sent(host: &MockHost) -> Log {
     let mut log = first_log(host);
     log.ticks.truncate(1);
     log.ticks[0].inputs.truncate(1);
@@ -422,7 +586,12 @@ fn inputs_one_node_made_up_bar_nobody_who_commits_its_ranges_again() {
     unsigned(&host, 0, 1).expect("a made-up input");
     unsigned(&host, 0, 0).expect_err("the commit is found unsigned once");
     claimed(&host, OTHER, 31).expect("another member takes over");
-    run(&host, at(32).signed(OTHER, None), Op::Commit(joined(&host))).expect("the first range");
+    run(
+        &host,
+        at(32).signed(OTHER, None),
+        Op::Commit(less_what_was_sent(&host)),
+    )
+    .expect("the first range");
     unsigned(&host, 1, 0).expect("a voided commit holds a made-up input too");
     let left = row(&host);
     let empty = log(&left, 19, 1, Vec::new());
@@ -458,7 +627,7 @@ fn a_voided_commits_made_up_input_bars_who_wrote_it_and_not_who_repeated_it() {
     let second = Log {
         ticks: vec![Tick {
             tick: 12,
-            inputs: vec![moved(5, 2)],
+            inputs: vec![moved(5, 11)],
             root: root(&host, 3),
         }],
         ..log(&row(&host), 19, 2, Vec::new())
@@ -495,7 +664,12 @@ fn a_commit_voided_for_a_forged_tick_can_still_be_found_unsigned() {
         Op::Commit(first_log(&host)),
     )
     .expect_err("the made-up input is committed again");
-    run(&host, at(33).signed(OTHER, None), Op::Commit(joined(&host))).expect("only who joined");
+    run(
+        &host,
+        at(33).signed(OTHER, None),
+        Op::Commit(less_what_was_sent(&host)),
+    )
+    .expect("only who joined");
 }
 
 #[test]
@@ -574,18 +748,22 @@ fn only_the_validators_vote_lets_a_barred_node_lead_again() {
 }
 
 fn members_are(host: &MockHost, keys: &[[u8; 32]]) {
-    let members = validators::Reply::Members(
-        keys.iter()
-            .map(|key| validators::Member {
-                key: key.to_vec(),
-                address: None,
-                halo: String::new(),
-            })
-            .collect(),
-    );
+    let keys: Vec<Vec<u8>> = keys.iter().map(|key| key.to_vec()).collect();
+    let answer = move |request: &[u8]| match abi::decode(request) {
+        Ok(validators::Query::Validators) => validators::Reply::Validators(keys.clone()),
+        _ => validators::Reply::Members(
+            keys.iter()
+                .map(|key| validators::Member {
+                    key: key.clone(),
+                    address: None,
+                    halo: String::new(),
+                })
+                .collect(),
+        ),
+    };
     host.borrow_mut().siblings.insert(
         MockHost::role(abi::role::VALIDATORS),
-        Box::new(move |_, _| Ok(abi::encode(&members))),
+        Box::new(move |_, request| Ok(abi::encode(&answer(request)))),
     );
 }
 

@@ -171,6 +171,11 @@ pub enum Op {
     } = 82,
     #[tool_op(description = "From conversations: a write landed in a room, so chat seats its author and whom it mentions, and sends it on over the room's link. A write holding a block chat was not built for lands all the same, and only its sending on is refused.", example = examples::written)]
     Written(conversations_contract::Written) = 83,
+    #[tool_op(description = "Withdraw the files a room's messages offered over a link the room is no longer linked by, a page of its messages after the one named, the next page a block later until none is left. Chat sends it itself when a room is unlinked or linked elsewhere; sent by anyone it withdraws only what no link of the room asks for.", example = examples::withdraw_offers)]
+    WithdrawOffers {
+        channel_id: String,
+        after: Option<String>,
+    } = 84,
 }
 
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]
@@ -677,6 +682,7 @@ fn op_variants_only_append() {
             "NoteOpened",
             "WriteDelivered",
             "Written",
+            "WithdrawOffers",
         ]
     );
 }

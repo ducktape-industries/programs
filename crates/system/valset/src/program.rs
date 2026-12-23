@@ -5,10 +5,11 @@ use ::program::{Error, ExecCtx, MessageId, Need, Outcome, Program, QueryCtx};
 use abi::{carrier, kernel};
 
 use crate::rules::{
-    MEMBERS, RUNS, Spending, account_of, answered, decision, execute, halo_cleared, memberships,
-    query_policy, runs, settings, speaking, speaks, spending, validators, voices, waiting,
+    MEMBERS, Moving, RUNS, account_of, answered, block_time, decision, execute, halo_cleared,
+    member_cap, memberships, query_policy, runs, settings, speaking, speaks, spending, validators,
+    voices, waiting,
 };
-use crate::{Membership, Op, PROGRAM, Query, Reply, Running};
+use crate::{Membership, NextBlockTime, NextLimits, Op, PROGRAM, Query, Reply, Running};
 
 pub struct Valset;
 
@@ -146,7 +147,8 @@ impl Program for Valset {
             }
             Query::Decision { motion } => Reply::Decision(decision(ctx, &motion)?),
             Query::Limits => {
-                let Spending { now, next } = spending(ctx)?;
+                let Moving { now, next } = spending(ctx)?;
+                let next = next.map(|(limits, from)| NextLimits { limits, from });
                 Reply::Limits { now, next }
             }
             Query::Running { page } => Reply::Running(
@@ -154,6 +156,16 @@ impl Program for Valset {
                     .map(|(key, runs)| Running { key, runs }),
             ),
             Query::Decisions => Reply::Decisions(crate::schedule::decisions(ctx)?),
+            Query::MemberCap => {
+                let members = member_cap(ctx)?;
+                Reply::MemberCap { members }
+            }
+            Query::BlockTime => {
+                let Moving { now, next } = block_time(ctx)?;
+                let next = next
+                    .and_then(|(millis, from)| millis.map(|millis| NextBlockTime { millis, from }));
+                Reply::BlockTime { now, next }
+            }
             Query::Core { version } => Reply::Core(crate::protocol::CORES.get(ctx, &version)?),
             Query::Web => Reply::Web(crate::web::WEB.get(ctx)?),
         })

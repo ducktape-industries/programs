@@ -231,6 +231,11 @@ pub fn describe(op: &Op) -> Description {
                 fields: vec![field("request", Value::text(request.to_string()))],
             };
         }
+        Op::WithdrawOffers { channel_id, .. } => (
+            "Withdraw the files offered to a room's former link",
+            channel_id,
+            Vec::new(),
+        ),
         Op::Told(told) => (
             "Hear a write in a room",
             &told.id,

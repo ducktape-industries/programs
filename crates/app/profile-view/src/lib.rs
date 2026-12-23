@@ -219,30 +219,12 @@ async fn write(host: Host, picture: Option<(Digest, &'static str)>) -> Edit {
         None => profile_contract::Op::Clear { name },
     };
     match host.ask::<Submit<Profile>>(op).await {
-        Ok(Submitted::Applied { .. }) => {}
+        Ok(Submitted::Applied { .. }) => Edit::Idle,
         Ok(Submitted::Refused { refusal, .. }) | Err(refusal) => {
-            return Edit::Failed(design::sentence(&refusal));
+            Edit::Failed(design::sentence(&refusal))
         }
         Ok(Submitted::InDoubt { .. }) => {
-            return Edit::Failed("The network has not confirmed the change.".into());
+            Edit::Failed("The network has not confirmed the change.".into())
         }
     }
-    if let Some((digest, _)) = picture {
-        let taken = blobs_contract::Op::Taken {
-            blobs: vec![BlobId::Sha256(digest)],
-        };
-        match host.ask::<Submit<blobs_contract::Contract>>(taken).await {
-            Ok(Submitted::Applied { .. }) => {}
-            Ok(Submitted::Refused { refusal, .. }) | Err(refusal) => {
-                return Edit::Failed(format!(
-                    "Logo saved. Could not release the upload: {}",
-                    design::sentence(&refusal)
-                ));
-            }
-            Ok(Submitted::InDoubt { .. }) => {
-                return Edit::Failed("Logo saved. Release of the upload is not confirmed.".into());
-            }
-        }
-    }
-    Edit::Idle
 }

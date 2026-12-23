@@ -91,6 +91,29 @@ fn halo_stops_the_node_account_and_lets_it_act_again_whatever_state_it_finds() {
 }
 
 #[test]
+fn a_node_key_whose_account_halo_stopped_says_until_which_height_it_acted() {
+    use super::revoke::acting;
+    let store = memory();
+    let halo = as_halo(&store);
+    let halo_at = |height| Env {
+        height,
+        ..halo.clone()
+    };
+    let machine = told(&store, &halo_at(3), &NODE, true).unwrap();
+    assert_eq!(acting(&store, machine, &NODE), Acting::Now);
+    told(&store, &halo_at(7), &NODE, false).unwrap();
+    assert_eq!(acting(&store, machine, &NODE), Acting::Until(7));
+    told(&store, &halo_at(8), &NODE, false).unwrap();
+    assert_eq!(
+        acting(&store, machine, &NODE),
+        Acting::Until(7),
+        "stopped once, however often halo says so"
+    );
+    told(&store, &halo_at(9), &NODE, true).unwrap();
+    assert_eq!(acting(&store, machine, &NODE), Acting::Now);
+}
+
+#[test]
 fn a_key_that_holds_an_account_keeps_it_and_one_that_held_one_or_only_reads_is_refused() {
     let store = memory();
     let halo = as_halo(&store);

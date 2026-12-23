@@ -522,6 +522,14 @@ fn every_motion_reads_in_words() {
             "From the next epoch on, let runs and blocks spend without a limit",
         ),
         (
+            Motion::Setting(valset::Setting::MemberCap { members: 1_000 }),
+            "Admit at most 1,000 members",
+        ),
+        (
+            Motion::Setting(valset::Setting::BlockTime { millis: 250 }),
+            "Make a block every 250 ms from the next epoch on",
+        ),
+        (
             Motion::Upgrade(valset::protocol::Upgrade {
                 previous: valset::protocol::Activation {
                     version: 2,

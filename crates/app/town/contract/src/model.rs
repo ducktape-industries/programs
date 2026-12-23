@@ -139,7 +139,8 @@ pub struct Player {
     pub facing: Facing,
     /// Rational distance modulo a four-frame gait cycle, at anchor_tick.
     pub phase: u64,
-    /// Offline rows retain a stopped position, but are not drawn.
+    /// False only in a row an older Town kept of a player who left: such a row
+    /// is not drawn, and a new Joined starts at the entrance over it.
     pub present: bool,
     /// Separate from anchor_tick: duplicate/facing-only input must not change
     /// the movement anchor, but an older event must still be refused.
@@ -191,7 +192,8 @@ pub struct Pose {
 pub struct Write {
     /// The adapter writes exactly this player's key, never a key from the body.
     pub account: Account,
-    pub player: Player,
+    /// None once the player left: nothing of a past player is kept.
+    pub player: Option<Player>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSchema, BorshDeserialize, BorshSerialize)]
@@ -230,54 +232,33 @@ pub fn transition(
         }
     }
 
-    let mut player = match (previous, event) {
-        (None, Event::Joined) => Player::joined(account, tick),
-        (None, Event::Left) => return Ok(None),
-        (None, Event::Sent(_)) => return Err(Error::NotJoined),
-        (Some(player), _) => player,
+    let here = previous.filter(|player| player.present);
+    let player = match (event, here) {
+        (Event::Left, _) => None,
+        (Event::Joined, None) => Some(Player::joined(account, tick)),
+        (Event::Joined, Some(player)) => Some(Player {
+            last_event_tick: tick,
+            ..player
+        }),
+        (Event::Sent(_), None) => return Err(Error::NotJoined),
+        (Event::Sent(intent), Some(player)) => Some(steered(player, intent, tick)?),
     };
+    let changed = previous != player;
+    Ok(changed.then_some(Write { account, player }))
+}
 
-    match event {
-        Event::Joined => {
-            if !player.present {
-                player.anchor_tick = tick;
-                player.vector = Vector::ZERO;
-                player.present = true;
-            }
-        }
-        Event::Sent(intent) => {
-            if !player.present {
-                return Err(Error::NotJoined);
-            }
-            if player.vector != intent.vector {
-                let pose = sample(&player, tick)?;
-                player.anchor = pose.position;
-                player.phase = pose.phase;
-                player.anchor_tick = tick;
-                player.vector = intent.vector;
-            }
-            if let Some(facing) = intent.facing {
-                player.facing = facing;
-            }
-        }
-        Event::Left => {
-            if player.present {
-                let pose = sample(&player, tick)?;
-                player.anchor = pose.position;
-                player.phase = pose.phase;
-                player.anchor_tick = tick;
-                player.vector = Vector::ZERO;
-                player.present = false;
-            }
-        }
+fn steered(mut player: Player, intent: Intent, tick: Tick) -> Result<Player, Error> {
+    if player.vector != intent.vector {
+        let pose = sample(&player, tick)?;
+        player.anchor = pose.position;
+        player.phase = pose.phase;
+        player.anchor_tick = tick;
+        player.vector = intent.vector;
     }
+    player.facing = intent.facing.unwrap_or(player.facing);
     player.last_event_tick = tick;
     debug_assert!(player.validate().is_ok());
-    if previous == Some(player) {
-        Ok(None)
-    } else {
-        Ok(Some(Write { account, player }))
-    }
+    Ok(player)
 }
 
 /// Read-only projection used by both the authoritative reducer and the view.

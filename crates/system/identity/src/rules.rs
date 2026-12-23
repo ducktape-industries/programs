@@ -1,8 +1,8 @@
 // The rules: who acts as an account, then the ops and queries.
 
 use ::program::{
-    Error, ExecCtx, Need, Origin, Ownership, Party, ProgramId, QueryCtx, Resource, Scheme,
-    already_exists, decoded, invalid, not_found, unauthorized, wrong_state,
+    Error, ExecCtx, Need, Origin, Ownership, Party, ProgramId, QueryCtx, Range, Resource, Scheme,
+    already_exists, code, decoded, invalid, not_found, unauthorized, wrong_state,
 };
 use programs_contract::renames::ReadRenames as _;
 
@@ -342,7 +342,27 @@ pub(crate) fn migrate(
     first: Option<AccountNumber>,
     last: Option<AccountNumber>,
 ) -> Result<(), Error> {
-    follow(ctx, &ctx.renames(height)?, first, last)
+    follow(ctx, &ctx.renames(height)?, first, last)?;
+    for (number, account) in ACCOUNTS.scan(ctx, between(first, last))? {
+        if let Some(picture) = account.card.avatar {
+            match ctx.blob_hold_on(picture, picture_line(number)) {
+                Err(refusal) if refusal.code != code::NOT_FOUND => return Err(refusal),
+                _ => {}
+            }
+        }
+    }
+    Ok(())
+}
+
+fn between(first: Option<AccountNumber>, last: Option<AccountNumber>) -> Range {
+    let mut range = ACCOUNTS.prefix_of(&());
+    if let Some(first) = first {
+        range.start = ACCOUNTS.key(&first);
+    }
+    if let Some(last) = last {
+        range.end = Some([ACCOUNTS.key(&last), vec![0]].concat());
+    }
+    range
 }
 
 pub(crate) fn renamed(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> {
@@ -360,14 +380,7 @@ fn follow(
     first: Option<AccountNumber>,
     last: Option<AccountNumber>,
 ) -> Result<(), Error> {
-    let mut range = ACCOUNTS.prefix_of(&());
-    if let Some(first) = first {
-        range.start = ACCOUNTS.key(&first);
-    }
-    if let Some(last) = last {
-        range.end = Some([ACCOUNTS.key(&last), vec![0]].concat());
-    }
-    for (number, mut account) in ACCOUNTS.scan(ctx, range)? {
+    for (number, mut account) in ACCOUNTS.scan(ctx, between(first, last))? {
         let script = match &mut account.control {
             Control::Program {
                 script: Some(script),
@@ -694,28 +707,38 @@ fn node_account_standing(
     number: AccountNumber,
     active: bool,
 ) -> Result<Option<AccountNumber>, Error> {
-    let mut account = account(ctx, number)?;
-    let Control::Program { manager, life, .. } = &mut account.control else {
+    let account = account(ctx, number)?;
+    let Control::Program { manager, life, .. } = &account.control else {
         return Ok(None);
     };
     let managed_by_halo = *manager == halo;
     if !managed_by_halo {
         return Ok(None);
     }
-    let was = life.standing();
-    let keys = match std::mem::replace(life, Life::Revoked) {
-        Life::Active { keys } | Life::Suspended { keys } => keys,
-        Life::Revoked => return Err(revoked(number)),
-    };
-    *life = match active {
-        true => Life::Active { keys },
-        false => Life::Suspended { keys },
-    };
-    let moved = life.standing() != was;
-    if moved {
-        save(ctx, account);
+    match (life.clone(), active) {
+        (Life::Revoked, _) => return Err(revoked(number)),
+        (Life::Active { keys }, false) => live(ctx, account, Life::Suspended { keys }),
+        (Life::Suspended { keys }, true) => live(ctx, account, Life::Active { keys }),
+        (Life::Active { .. }, true) | (Life::Suspended { .. }, false) => {}
     }
     Ok(Some(number))
+}
+
+// Moves a program account's life. One that leaves Active says until when its keys acted; a revoked
+// account's keys say it as each is taken off (`devices::forget`).
+fn live(ctx: &ExecCtx, mut account: Account, now: Life) {
+    let Control::Program { life, .. } = &mut account.control else {
+        return;
+    };
+    let still_acts = matches!(now, Life::Active { .. });
+    let stopping = match std::mem::replace(life, now) {
+        Life::Active { keys } if !still_acts => keys,
+        _ => Vec::new(),
+    };
+    for held in stopping {
+        crate::devices::stopped(ctx, account.number, &held.key);
+    }
+    save(ctx, account);
 }
 
 fn picture_line(number: AccountNumber) -> Vec<u8> {
@@ -1307,6 +1330,12 @@ pub(crate) fn set_profile(
     bio: Option<String>,
 ) -> Result<(), Error> {
     let mut account = card_editable(ctx, number)?;
+    if account.card.avatar != avatar {
+        match avatar {
+            Some(picture) => ctx.blob_hold_on(picture, picture_line(number))?,
+            None => ctx.blob_release_lines(picture_line(number)),
+        }
+    }
     account.card.avatar = avatar;
     account.card.bio = bio
         .map(|bio| bio.trim().to_owned())
@@ -1320,15 +1349,14 @@ fn relive(
     number: AccountNumber,
     change: impl FnOnce(Life) -> Result<Life, Error>,
 ) -> Result<(), Error> {
-    let mut account = account(ctx, number)?;
+    let account = account(ctx, number)?;
     governed(ctx, &account)?;
     stewarded(ctx, &account)?;
-    let Control::Program { life, .. } = &mut account.control else {
+    let Control::Program { life, .. } = &account.control else {
         return Err(not_managed(number));
     };
-    let was = std::mem::replace(life, Life::Revoked);
-    *life = change(was)?;
-    save(ctx, account);
+    let now = change(life.clone())?;
+    live(ctx, account, now);
     Ok(())
 }
 

@@ -40,14 +40,13 @@ pub fn rebase(authority: &Player, pending: &[TimedIntent]) -> Result<Player, Err
     }
     for event in pending {
         let tick = event.tick.max(player.last_event_tick);
-        if let Some(write) = model::transition(
+        let steered = model::transition(
             player.account,
             Some(player),
             tick,
             model::Event::Sent(event.intent),
-        )? {
-            player = write.player;
-        }
+        )?;
+        player = steered.and_then(|write| write.player).unwrap_or(player);
     }
     Ok(player)
 }
@@ -71,8 +70,8 @@ mod tests {
     fn player() -> Player {
         model::transition(98, None, 0, model::Event::Joined)
             .unwrap()
+            .and_then(|write| write.player)
             .unwrap()
-            .player
     }
     fn right() -> Intent {
         Intent {
@@ -100,8 +99,8 @@ mod tests {
         let p = player();
         let authority = model::transition(98, Some(p), 10, model::Event::Sent(right()))
             .unwrap()
-            .unwrap()
-            .player;
+            .and_then(|write| write.player)
+            .unwrap();
         let pending = [event(17, Intent::STOP)];
         assert_eq!(
             sample(&authority, &pending, 100).unwrap(),
@@ -113,8 +112,8 @@ mod tests {
         let p = player();
         let authority = model::transition(98, Some(p), 100, model::Event::Sent(Intent::STOP))
             .unwrap()
-            .unwrap()
-            .player;
+            .and_then(|write| write.player)
+            .unwrap();
         let predicted = rebase(&authority, &[event(10, right()), event(17, Intent::STOP)]).unwrap();
         assert_eq!(predicted.anchor, Position::SPAWN);
         assert_eq!(predicted.last_event_tick, 100);
@@ -143,8 +142,8 @@ mod tests {
     fn reset_reasserted_stop_can_stop_moving_checkpoint_immediately() {
         let p = model::transition(98, Some(player()), 0, model::Event::Sent(right()))
             .unwrap()
-            .unwrap()
-            .player;
+            .and_then(|write| write.player)
+            .unwrap();
         let pose = sample(&p, &[event(50, Intent::STOP)], 100).unwrap();
         assert_eq!(
             pose.position.x,
@@ -154,10 +153,10 @@ mod tests {
     }
     #[test]
     fn left_never_resurrects_even_with_pending_motion() {
-        let p = model::transition(98, Some(player()), 10, model::Event::Left)
-            .unwrap()
-            .unwrap()
-            .player;
+        let p = Player {
+            present: false,
+            ..player()
+        };
         let predicted = rebase(&p, &[event(20, right())]).unwrap();
         assert_eq!(predicted, p);
         assert!(!sample(&p, &[event(20, right())], 100).unwrap().present);

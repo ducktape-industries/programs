@@ -78,6 +78,10 @@ pub enum Motion {
 pub enum Setting {
     /// What a frame, a run and a block may spend, `None` to run without limits.
     Limits(Option<Limits>),
+    /// The most members the network admits.
+    MemberCap { members: u32 },
+    /// The milliseconds between blocks, above zero.
+    BlockTime { millis: u64 },
 }
 
 /// The limits a vote has coming, `None` for none at all, and the block they begin at.
@@ -93,6 +97,13 @@ pub struct NextLimits {
 pub struct CoreUpdate {
     pub previous: u64,
     pub platforms: Vec<Platform>,
+}
+
+/// The milliseconds between blocks a vote has coming, and the block they begin at.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct NextBlockTime {
+    pub millis: u64,
+    pub from: u64,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -249,6 +260,12 @@ pub enum Query {
     #[ask(Reply::Decisions(u64))]
     #[tool_query(description = "How many times the network has decided what its nodes run or which protocol version they follow: each Upgrade, Core and CoreUpdate that passed. A CoreUpdate names this number as its previous, so one voted before a later decision never passes after it.", example = crate::tools::decisions)]
     Decisions,
+    #[ask(Reply::MemberCap { members: u32 })]
+    #[tool_query(description = "The most members, validators and residents together, the network admits. A vote moves it at once; one below today's membership removes no one and only refuses the next to join.", example = crate::tools::member_cap)]
+    MemberCap,
+    #[ask(Reply::BlockTime { now: Option<u64>, next: Option<NextBlockTime> })]
+    #[tool_query(description = "The time between blocks: now, its milliseconds, or null while the network keeps the block time it was founded with and this program was never told it (a node's status answers that one); next, what a vote has coming (its millis) and from, the block it begins at, or null while nothing is coming.", example = crate::tools::block_time)]
+    BlockTime,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -281,6 +298,13 @@ pub enum Reply {
     },
     Running(PageResponse<Running>),
     Decisions(u64),
+    MemberCap {
+        members: u32,
+    },
+    BlockTime {
+        now: Option<u64>,
+        next: Option<NextBlockTime>,
+    },
 }
 
 /// A motion waiting for votes, in its own bytes, and the validators still seated that cast one.

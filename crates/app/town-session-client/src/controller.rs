@@ -3,14 +3,14 @@
 //! requires dropping that watch so the host can log Left. Generation-scoped
 //! callbacks and animation requests remain the view's lifetime responsibility.
 use crate::{
-    Mirror, Outcome, Update,
+    Mirror, Update,
     keys::Keys,
     prediction::{self, TimedIntent},
     receipts::{self, Receipts, Token},
 };
 use std::collections::BTreeMap;
 use town_contract::{Intent, Pose, wire};
-use view_wire::methods::{Queued, SessionItem};
+use view_wire::methods::{Queued, SessionEvent, SessionItem};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Error {
@@ -57,6 +57,9 @@ pub struct Controller {
     leader_ticks_ahead_of_presentation: u64,
     activated: bool,
     reassert_when_joined: bool,
+    /// The highest number of an own input run since the last Reset. No lower
+    /// one does anything after it (sessions_contract::turns).
+    ran: Option<u64>,
 }
 impl Controller {
     pub fn new(account: u64) -> Result<Self, Error> {
@@ -69,6 +72,7 @@ impl Controller {
             leader_ticks_ahead_of_presentation: 0,
             activated: false,
             reassert_when_joined: false,
+            ran: None,
         })
     }
     pub fn mirror(&self) -> &Mirror {
@@ -98,7 +102,7 @@ impl Controller {
     }
     fn landed(&mut self, resolved: &receipts::Resolved) {
         let stamp = self.stamps.remove(&resolved.request.token);
-        if let Some(stamp) = stamp.filter(|_| resolved.outcome == Outcome::Landed) {
+        if let Some(stamp) = stamp {
             self.leader_ticks_ahead_of_presentation = resolved
                 .tick
                 .saturating_sub(stamp.pressed_at_presentation_tick);
@@ -238,18 +242,29 @@ impl Controller {
             Update::Rejected(reason) => return Err(Error::Rejected(reason)),
             Update::Reset => {
                 self.clear_pending();
+                self.ran = None;
                 self.reassert_when_joined = self.activated;
             }
-            Update::Tick { executed } => {
+            Update::Tick => {
                 let SessionItem::Tick { tick, inputs, .. } = item else {
                     unreachable!()
                 };
-                let resolved = self.receipts.observed(*tick, inputs, &executed)?;
+                let resolved = self.receipts.observed(*tick, inputs)?;
                 for resolved in resolved {
                     self.landed(&resolved);
                 }
+                let own = inputs.iter().filter(|input| input.account == self.account);
+                let mut new_stay = !self.joined();
+                for input in own {
+                    match &input.event {
+                        SessionEvent::Joined => new_stay = true,
+                        SessionEvent::Sent { seq, .. } => self.ran = self.ran.max(Some(*seq)),
+                        SessionEvent::Left => {}
+                    }
+                }
                 self.supersede();
-                if !self.joined() {
+                // What was sent before this stay began never runs in it.
+                if new_stay {
                     self.clear_pending();
                     self.reassert_when_joined = self.activated;
                 }
@@ -282,13 +297,8 @@ impl Controller {
         let obsolete: Vec<_> = self
             .receipts
             .pending()
-            .filter_map(|p| {
-                let r = p.receipt.as_ref()?;
-                self.mirror
-                    .watermark(self.account, &r.key)
-                    .filter(|&seq| seq >= r.seq)
-                    .map(|_| p.token)
-            })
+            .filter(|p| p.receipt.as_ref().is_some_and(|r| Some(r.seq) <= self.ran))
+            .map(|p| p.token)
             .collect();
         for token in obsolete {
             self.receipts.cancel(token);

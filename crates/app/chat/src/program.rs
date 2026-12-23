@@ -167,6 +167,9 @@ impl Program for Chat {
                 blob,
                 state,
             } => crate::arriving::fetched(ctx, link, blob, state),
+            Op::WithdrawOffers { channel_id, after } => {
+                crate::linked::withdraw_offers(ctx, &channel_id, after)
+            }
         }
     }
 

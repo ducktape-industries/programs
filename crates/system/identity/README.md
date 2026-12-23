@@ -26,6 +26,14 @@ it is in the `Invite` op and its reads). `WithdrawInvite` is its maker's alone; 
 invites a maker made that still stand, so a maker always finds one to withdraw. Nothing expires an
 invite.
 
+## Pictures
+
+identity holds the avatar each account shows, on that account's own picture line, and lets it go
+when `SetProfile` names another or none. So the upload that brought it ends there: whoever put the
+blob sends the blobs program `Taken` and nothing else keeps it. An avatar no one holds is refused;
+one the account already shows never stops a change of its bio. `Migrate` holds the pictures set
+before identity did this.
+
 ## A device that asks to join
 
 A new device and a device of the account need nothing but this network to find each other. The new
@@ -112,6 +120,12 @@ The removal log numbers, from 1, each record that went with its key (`RemoveKey`
 `RevokeMany`; `program` null) and each entry that was replaced or retired (`program` names it).
 `Removals { after, limit }` reads it with its head. Programs whose MLS groups hold leaves
 (chat, files) do not read it: they compare `Departed` counts (Device groups, below).
+
+`Acts { account, key }` answers whether a key acts for an account now, until which height it did, or
+that it never did. A program that settles later what a key signed before (a session's inputs, which
+reach the chain a period after they were played) asks this rather than `OfKey`, so a key that leaves
+its account, or an account suspended, undoes nothing it signed while it acted. The height kept is
+that of the last stop.
 
 ## Device groups
 

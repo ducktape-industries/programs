@@ -7,7 +7,7 @@ use borsh::BorshDeserialize;
 
 use super::carriage::heard;
 use super::{
-    advertise, changed, closing, link, lowered, not_yet, open_link, open_or_untold, peer_of,
+    advertise, closing, link, lowered, not_yet, open_link, open_or_untold, over, peer_of,
     proving_root, prune, stand_as, standing, take, tell, unowed,
 };
 use crate::light;
@@ -172,8 +172,7 @@ fn ack(ctx: &ExecCtx, id: LinkId, place: &Place, seq: u64, settled: Settled) -> 
     }
     unowed(ctx, &key);
     tell(ctx, &owed, settled.result.clone())?;
-    changed(ctx, id, seq, Status::Done(settled.result));
-    Ok(())
+    over(ctx, id, &owed, Status::Done(settled.result))
 }
 
 fn report(ctx: &ExecCtx, id: LinkId, height: u64, taken: Taken) -> Result<Option<u64>, Error> {

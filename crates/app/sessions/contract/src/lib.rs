@@ -1,5 +1,6 @@
 //! The sessions program's interface: its ops and queries over the sessions abi::session describes.
 mod rules;
+pub mod turns;
 
 use abi::BlobId;
 pub use abi::session::*;
@@ -46,6 +47,8 @@ pub enum Op {
         reason: String,
         detail: String,
     },
+    /// A validator disputes no commit of the session below `commits`.
+    Checked { session: Session, commits: u64 },
 }
 
 /// The sessions role's queries.
@@ -142,7 +145,8 @@ fn op_variants_only_append() {
     assert_eq!(
         describe::variants::<Op>(),
         [
-            "Declare", "Claim", "Commit", "Release", "Settle", "Unsigned", "Lift", "Fail"
+            "Declare", "Claim", "Commit", "Release", "Settle", "Unsigned", "Lift", "Fail",
+            "Checked"
         ]
     );
 }

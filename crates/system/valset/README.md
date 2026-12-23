@@ -121,18 +121,25 @@ omits it, as it omits protocol votes; `Ballots` lists it.
 ## Settings
 
 A number the network runs on is this program's to hold and the validators' to move:
-`Motion::Setting` votes one, in force from the first block of the next epoch, and each has a query
-of its own that answers what is in force, what a vote has coming and from which block. A network
-founded on `abi::version::Version::Limits` or later ends this program's params with the settings it
-founds with, by name, so the answer holds before any vote too.
+`Motion::Setting` votes one, and each has a query of its own that answers what is in force. A
+network founded on `abi::version::Version::Limits` or later ends this program's params with the
+settings it founds with, by name, so the answer holds before any vote too. A vote is refused where
+the epoch it would end runs below the version whose nodes read the setting, so a network never
+holds one nothing enforces.
 
-- `Limits`: the fuel a frame may spend, the memory a run may hold and the fuel a block may spend,
-  voted together so no block runs on half a vote, or none at all: a network runs with limits or
-  without. `Limits { now, next }` answers them. A vote is refused where the epoch it would end runs
-  below `Version::Limits`, so a network never holds limits nothing enforces, and under
-  `Limits::LEAST`: the vote that raises them again has to run on them.
+- `Limits`, from `Version::Limits`: the fuel a frame may spend, the memory a run may hold and the
+  fuel a block may spend, voted together so no block runs on half a vote, or none at all: a network
+  runs with limits or without. `Limits { now, next }` answers them. A vote under `Limits::LEAST` is
+  refused: the vote that raises them again has to run on them.
+- `BlockTime`, from `Version::Growth`: the milliseconds between blocks. `BlockTime { now, next }`
+  answers it. A network founded before that version has no row, so `now` is null and its nodes keep
+  the founding block time until a vote moves it.
+- `MemberCap`, from `Version::Growth`: the most members `Enroll` admits, 1 to `MAX_MEMBERS`. This
+  program alone enforces it, at once; the kernel seats whoever `Members` answers. A cap below the
+  membership removes no one and refuses the next to join. `MAX_MEMBERS` is no network's choice: it
+  is how many signatures fit the message a finalized block travels in.
 
-As an epoch closes the kernel asks `Settings` and is told what the next one runs on, as a table of
-names and bytes: a new setting is a new name an older kernel skips. A network upgraded to that
-version has no row, answers an empty table and runs on without limits. `Waiting` alone lists these
-motions.
+`Limits` and `BlockTime` are in force from the first block of the next epoch. As an epoch closes the
+kernel asks `Settings` and is told what the next one runs on, as a table of names and bytes: a new
+setting is a new name an older kernel skips, and a name the table leaves out changes nothing.
+`Waiting` alone lists these motions.

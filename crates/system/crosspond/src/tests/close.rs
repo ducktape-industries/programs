@@ -82,6 +82,15 @@ fn a_close_ends_a_page_of_packets_a_block_until_none_is_owed() {
     chain.at(height + 2, 0);
     assert!(owed(&chain).is_empty());
     assert_eq!(status_of(&chain, LINK, page + 2), Some(Status::Closed));
+    let kept = {
+        let state = chain.host(PROGRAM).borrow();
+        let statuses = |key: &&Vec<u8>| key.starts_with(b"statuses/");
+        state.state.keys().filter(statuses).count()
+    };
+    assert_eq!(
+        kept, page_len,
+        "an account keeps its last page of ended packets"
+    );
     assert_eq!(told(&chain).len(), page_len + 2);
 }
 

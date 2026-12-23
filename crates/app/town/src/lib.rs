@@ -1,7 +1,6 @@
 //! Town's empty field: session-local authoritative movement and its shared
 //! program/view types. Chain state only declares the room and player grants.
 mod handler;
-pub mod replay;
 pub mod wire;
 
 use ::program::requires::Requires;
@@ -22,7 +21,7 @@ impl Program for Town {
     const ANSWERS: Option<::program::answers::Answers<Query, Reply>> = Some(Query::ANSWERS);
     const TABLES: &'static [Table] = &[
         table_at::<wire::PlayerRow>(wire::PLAYER_PREFIX),
-        table_at::<replay::Row>(replay::PREFIX),
+        sessions_contract::turns::TABLE,
     ];
 
     fn calls() -> Option<::program::schema::Calls> {

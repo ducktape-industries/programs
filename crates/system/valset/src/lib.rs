@@ -130,6 +130,14 @@ fn voted(act: &str, motion: &Motion) -> (String, Vec<describe::Field>) {
             "let runs and blocks spend without a limit".to_owned(),
             Vec::new(),
         ),
+        Motion::Setting(Setting::MemberCap { members }) => (
+            format!("admit at most {members} members"),
+            vec![field("members", Value::count(u64::from(*members)))],
+        ),
+        Motion::Setting(Setting::BlockTime { millis }) => (
+            format!("make a block every {millis} ms"),
+            vec![field("milliseconds", Value::count(*millis))],
+        ),
         Motion::CoreUpdate(update) => (
             "move every node and halo to a new core".into(),
             match update.read() {

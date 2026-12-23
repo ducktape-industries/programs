@@ -25,14 +25,27 @@ fn intent(x: i8, y: i8) -> Intent {
 fn join(account: Account, tick: Tick) -> Player {
     transition(account, None, tick, Event::Joined)
         .unwrap()
+        .and_then(|write| write.player)
         .unwrap()
-        .player
 }
 
 fn apply(player: Player, tick: Tick, event: Event) -> Player {
     transition(player.account, Some(player), tick, event)
         .unwrap()
-        .map_or(player, |w| w.player)
+        .map_or(player, |write| write.player.expect("still here"))
+}
+
+fn left(player: Player, tick: Tick) -> Option<Write> {
+    transition(player.account, Some(player), tick, Event::Left).unwrap()
+}
+
+/// A row an older Town kept of a player who left.
+fn kept_offline(player: Player, tick: Tick) -> Player {
+    Player {
+        vector: Vector::ZERO,
+        present: false,
+        ..reanchor(player, tick)
+    }
 }
 
 fn moving(x: i8, y: i8) -> Player {
@@ -242,40 +255,32 @@ fn stale_events_are_errors_not_clock_rewinds() {
 }
 
 #[test]
-fn left_integrates_then_stops_and_hides_the_player() {
-    let p = apply(moving(1, -1), 100, Event::Left);
-    assert!(!p.present);
-    assert_eq!(p.vector, Vector::ZERO);
-    assert_eq!(p.anchor.x, Position::SPAWN.x + 100 * DIAGONAL_PER_TICK);
-    assert_eq!(p.anchor.y, Position::SPAWN.y - 100 * DIAGONAL_PER_TICK);
-    assert_eq!(sample(&p, 100).unwrap(), sample(&p, u64::MAX).unwrap());
-    let repeated_left = apply(p, 101, Event::Left);
-    assert_eq!(repeated_left.last_event_tick, 101);
-    assert_eq!(repeated_left.anchor, p.anchor);
+fn a_player_who_left_is_not_kept() {
+    let gone = Some(Write {
+        account: 98,
+        player: None,
+    });
+    assert_eq!(left(moving(1, -1), 100), gone);
+    assert_eq!(transition(98, None, 101, Event::Left), Ok(None));
+    let offline = kept_offline(moving(1, -1), 100);
+    assert_eq!(left(offline, 101), gone);
     assert_eq!(
-        transition(98, Some(repeated_left), 101, Event::Left),
-        Ok(None)
-    );
-    assert_eq!(
-        transition(98, Some(p), 101, Event::Sent(intent(-1, 0))),
+        transition(98, Some(offline), 101, Event::Sent(intent(-1, 0))),
         Err(Error::NotJoined)
     );
 }
 
 #[test]
-fn rejoin_keeps_position_but_never_resumes_a_held_key() {
-    let left = apply(moving(-1, 1), 123, Event::Left);
-    let joined = apply(left, 99_000, Event::Joined);
-    assert_eq!(joined.anchor, left.anchor);
-    assert_eq!(joined.phase, left.phase);
-    assert_eq!(joined.facing, left.facing);
-    assert!(joined.present);
-    assert_eq!(joined.vector, Vector::ZERO);
+fn a_new_stay_starts_at_the_entrance_and_never_resumes_a_held_key() {
+    let offline = kept_offline(moving(-1, 1), 123);
+    assert_ne!(offline.anchor, Position::SPAWN);
+    let joined = apply(offline, 99_000, Event::Joined);
+    assert_eq!(joined, join(98, 99_000));
     assert!(!sample(&joined, u64::MAX).unwrap().moving);
     let resumed = apply(joined, 99_001, Event::Sent(intent(1, 0)));
     assert_eq!(
         sample(&resumed, 99_002).unwrap().position.x,
-        left.anchor.x + AXIAL_PER_TICK
+        Position::SPAWN.x + AXIAL_PER_TICK
     );
 }
 
@@ -544,14 +549,17 @@ fn authenticated_account_is_the_only_write_target() {
         .unwrap()
         .unwrap();
     assert_eq!(write.account, 21);
-    assert_eq!(write.player.account, 21);
+    assert_eq!(write.player.unwrap().account, 21);
 }
 
 fn replay(state: &mut BTreeMap<Account, Player>, log: &[(Tick, Account, Event)]) {
     for &(tick, account, event) in log {
         if let Some(write) = transition(account, state.get(&account).copied(), tick, event).unwrap()
         {
-            state.insert(write.account, write.player);
+            match write.player {
+                Some(player) => state.insert(write.account, player),
+                None => state.remove(&write.account),
+            };
         }
     }
 }
@@ -643,33 +651,20 @@ fn fixed_golden_path_has_an_exact_integer_end_state() {
 }
 
 #[test]
-fn duplicate_offline_left_keeps_stale_join_out() {
-    let p = apply(moving(1, 0), 10, Event::Left);
-    let p = apply(p, 20, Event::Left);
-    assert_eq!(p.last_event_tick, 20);
-    assert_eq!(
-        transition(98, Some(p), 19, Event::Joined),
-        Err(Error::StaleTick)
-    );
-    assert_eq!(sample(&p, 19), Err(Error::StaleTick));
-    let joined = apply(p, 20, Event::Joined);
-    assert!(joined.present);
-    assert_eq!(joined.anchor, p.anchor);
-    assert_eq!(joined.vector, Vector::ZERO);
-}
-
-#[test]
-fn takeover_left_clears_a_moving_checkpoint_before_sampling_future_time() {
-    let committed = moving(1, 0); // Last commit to=100; row anchor may be older.
-    // The old leader saw Left after tick 100, but that tail was never committed.
-    // Successor restores this row, finds no live input track, logs Left at 101.
-    let restored = apply(committed, 101, Event::Left);
-    assert_eq!(restored.anchor.x, Position::SPAWN.x + 101 * AXIAL_PER_TICK);
-    assert!(!restored.present);
-    assert_eq!(
-        sample(&restored, 101).unwrap(),
-        sample(&restored, u64::MAX).unwrap()
-    );
+fn a_hundred_visitors_leave_the_field_as_empty_as_they_found_it() {
+    let mut state = BTreeMap::new();
+    for visit in 0..100 {
+        let tick = visit * 10;
+        replay(
+            &mut state,
+            &[
+                (tick, visit + 1, Event::Joined),
+                (tick + 1, visit + 1, Event::Sent(intent(1, 0))),
+                (tick + 9, visit + 1, Event::Left),
+            ],
+        );
+    }
+    assert_eq!(state, BTreeMap::new());
 }
 
 #[test]

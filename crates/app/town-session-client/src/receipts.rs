@@ -2,7 +2,6 @@
 //! Queued != executed. A Tick may arrive before its send callback; record only
 //! observations that could belong to an outstanding unknown receipt. No body
 //! matching heuristic, account-wide FIFO, sequence allocation or transport here.
-use crate::{Executed, Outcome};
 use std::collections::BTreeMap;
 use town_contract::{Intent, wire};
 use view_wire::methods::{Queued, SessionEvent, SessionInput};
@@ -37,13 +36,11 @@ pub struct Pending {
 pub struct Resolved {
     pub request: Pending,
     pub tick: u64,
-    pub outcome: Outcome,
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Observation {
     body: Vec<u8>,
     tick: u64,
-    outcome: Outcome,
     through: u64,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -57,7 +54,6 @@ pub enum Error {
     ReceiptChanged,
     DuplicateReceipt,
     BodyMismatch,
-    BadOutcomes,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -136,7 +132,6 @@ impl Receipts {
         Ok(Resolved {
             request,
             tick: observation.tick,
-            outcome: observation.outcome,
         })
     }
     /// Atomic on Err. None means queued but still awaiting Tick, or an old
@@ -172,26 +167,15 @@ impl Receipts {
         *self = next;
         Ok(resolved)
     }
-    /// Consume only the outcomes returned by a successfully applied Mirror
-    /// Tick. Checks mapping before use. Errors are atomic; caller pauses and
-    /// discards prediction, rather than dropping acknowledgements silently.
-    pub fn observed(
-        &mut self,
-        tick: u64,
-        inputs: &[SessionInput],
-        outcomes: &[Executed],
-    ) -> Result<Vec<Resolved>, Error> {
-        if inputs.len() != outcomes.len() || outcomes.iter().enumerate().any(|(i, o)| i != o.index)
-        {
-            return Err(Error::BadOutcomes);
-        }
+    /// The inputs of a Tick the Mirror applied. Each ended at that tick, whether
+    /// Town took it or did nothing with it, as with a number out of turn. Errors
+    /// are atomic; caller pauses and discards prediction, rather than dropping
+    /// acknowledgements silently.
+    pub fn observed(&mut self, tick: u64, inputs: &[SessionInput]) -> Result<Vec<Resolved>, Error> {
         let mut next = self.clone();
         let mut resolved = Vec::new();
         let mut observed: BTreeMap<Receipt, Observation> = BTreeMap::new();
-        for (input, outcome) in inputs.iter().zip(outcomes) {
-            if input.account != next.account {
-                continue;
-            }
+        for input in inputs.iter().filter(|input| input.account == next.account) {
             let SessionEvent::Sent { seq, key, body } = &input.event else {
                 continue;
             };
@@ -202,18 +186,9 @@ impl Receipts {
             let observation = Observation {
                 body: body.clone(),
                 tick,
-                outcome: outcome.outcome,
                 through: next.last_token,
             };
-            // First SUCCESS wins. A refused pre-join call can be retried after
-            // Joined in the same tick; a duplicate after success is only STALE.
-            match observed.get(&receipt) {
-                Some(old) if old.outcome == Outcome::Landed => {}
-                Some(_) if observation.outcome != Outcome::Landed => {}
-                _ => {
-                    observed.insert(receipt, observation);
-                }
-            }
+            observed.insert(receipt, observation);
         }
         for (receipt, observation) in observed {
             let known = next
@@ -225,16 +200,10 @@ impl Receipts {
                 resolved.push(next.resolve(token, receipt.clone(), observation)?);
                 next.early.remove(&receipt);
             } else if next.pending.values().any(|p| p.receipt.is_none()) {
-                if let Some(old) = next.early.get(&receipt) {
-                    if old.outcome != Outcome::Landed {
-                        next.early.insert(receipt, observation);
-                    }
-                } else {
-                    if next.early.len() >= MAX_EARLY {
-                        return Err(Error::TooManyEarly);
-                    }
-                    next.early.insert(receipt, observation);
+                if next.early.len() >= MAX_EARLY {
+                    return Err(Error::TooManyEarly);
                 }
+                next.early.insert(receipt, observation);
             }
         }
         next.prune();
