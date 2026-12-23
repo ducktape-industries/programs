@@ -1750,7 +1750,7 @@ fn a_tell_harness_refuses_leaves_the_wait_unwoken_with_a_step_saying_why() {
 }
 
 #[test]
-fn a_wait_on_a_persons_reply_is_listed_for_them_and_ends_on_their_own_post_there() {
+fn a_wait_on_a_persons_reply_is_listed_for_them_and_their_own_post_there_tells_the_owner() {
     let host = host_numbered_from(1104);
     let id = open_linking(&host, MESSAGE);
     await_on(&host, id, MESSAGE, Some(ORTHORY)).unwrap();
@@ -1759,12 +1759,19 @@ fn a_wait_on_a_persons_reply_is_listed_for_them_and_ends_on_their_own_post_there
         page: page(),
     };
     assert_eq!(ids(ask(&host, awaiting())), [id]);
+    host.take_emitted();
     announce(&host, posted(general(), Some(3), 18)).unwrap();
     assert_eq!(task(&host, id).status, Status::Waiting);
+    assert!(quiet(&host), "someone else's post ends no wait");
     announce(&host, posted(general(), Some(3), ORTHORY)).unwrap();
+    assert_eq!(woke(&host).0, [TECH]);
+    assert_eq!(wait_state(&host, id), Some(WaitState::Telling));
+    answer_tell(&host, Outcome::Applied { output: vec![] });
     assert_eq!(wait_state(&host, id), None);
     assert_eq!(task(&host, id).status, Status::Active);
-    assert!(telling(&host).is_empty(), "harness gives a post its turn");
+    host.take_emitted();
+    announce(&host, posted(general(), Some(3), ORTHORY)).unwrap();
+    assert!(quiet(&host), "a post nothing waits on tells no one");
     assert!(ids(ask(&host, awaiting())).is_empty());
 }
 

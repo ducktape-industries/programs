@@ -1,6 +1,6 @@
 //! A waiting task's one wait: the link it waits on and the account whose own act there ends it.
-//! An activity settling that link, or that account's act there, ends it; an agent owner is told
-//! through harness Tell, and the task is active again once harness takes it (`replied`).
+//! An activity settling that link, or that account's act there, ends it; either way an agent owner
+//! is told through harness Tell, and the task is active again once harness takes it (`replied`).
 use ::program::{AccountNumber, Error, ExecCtx, MessageId, Outcome, QueryCtx, Reply as Wanted};
 use subscriptions_contract::Announcement;
 
@@ -37,27 +37,21 @@ pub(crate) fn woken(
         .as_ref()
         .is_some_and(|wait| wait.state == WaitState::Waiting);
     let awaited = wait.and_then(|wait| wait.awaited);
-    let ends = on_the_wait && waiting;
-    let settled = ends && activity.settles;
-    let answered = ends && awaited.is_some() && awaited == activity.by;
+    let answered = awaited.is_some() && awaited == activity.by;
+    let ended = on_the_wait && waiting && (activity.settles || answered);
     let owner_acted = task.owner.is_some() && task.owner == activity.by;
     let asked = activity.asks && !owner_acted;
-    let needs_the_owner = settled || asked;
-    let agent = match (needs_the_owner, task.owner) {
+    let agent = match (ended || asked, task.owner) {
         (true, Some(owner)) => is_agent(ctx, owner)?.then_some(owner),
         _ => None,
     };
-    Ok(match (settled, answered, agent) {
-        (true, _, Some(agent)) => Woken::Tells {
+    Ok(match (ended, agent) {
+        (_, Some(agent)) => Woken::Tells {
             agent,
-            waited: true,
+            waited: ended,
         },
-        (true, _, None) | (false, true, _) => Woken::Ends,
-        (false, false, Some(agent)) if asked => Woken::Tells {
-            agent,
-            waited: false,
-        },
-        _ => Woken::Nothing,
+        (true, None) => Woken::Ends,
+        (false, None) => Woken::Nothing,
     })
 }
 
@@ -73,8 +67,9 @@ pub(crate) fn wake(
         Woken::Nothing => Ok(()),
         Woken::Ends => end(ctx, task.id, at),
         Woken::Tells { agent, waited } => {
+            let and = if waited { ", which ended its wait" } else { "" };
             let text = format!(
-                "task {} ({}): {} at {address}",
+                "task {} ({}): {} at {address}{and}",
                 task.id, task.title, activity.text
             );
             let tell = harness_contract::Op::Tell {

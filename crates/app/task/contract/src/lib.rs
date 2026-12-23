@@ -272,7 +272,7 @@ pub enum Op {
         awaited: Option<AccountNumber>,
     },
     #[tool_op(
-        description = "From the subscriptions role only: an activity announced at an address an open task links (at it, below it, or naming it as related) or in a task's own conversation, written as a step on each such task; one no account caused that neither settles nor asks is no step. It tells an agent owner through harness Tell when it settles the link the task waits on, whoever caused it, or when it asks and the owner did not cause it; a post tells no one through task, since harness decides whom a post gives its turn. A link whose own address it names closed cannot be waited on until an activity there is not closed or the link is made anew."
+        description = "From the subscriptions role only: an activity announced at an address an open task links (at it, below it, or naming it as related) or in a task's own conversation, written as a step on each such task; one no account caused that neither settles nor asks is no step. It tells an agent owner through harness Tell when it ends the task's wait (it settles the waited link, whoever caused it, or the awaited account did it there, a post included), or when it asks and the owner did not cause it; any other post tells no one through task, since harness decides whom a post gives its turn. A link whose own address it names closed cannot be waited on until an activity there is not closed or the link is made anew."
     )]
     Announced(subscriptions_contract::Announcement),
 }
