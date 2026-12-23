@@ -375,7 +375,8 @@ pub const SEALED_UNPUBLISHED_CAPTION: &str =
     "Set it up once: your key signs this device's sealed-folder key.";
 pub const SEALED_SET_UP_VERB: &str = "Set up this device";
 pub const PERSONAL_WAITING: &str = "Waiting for the folder key";
-pub const PERSONAL_WAITING_CAPTION: &str = "Open Ducktape on a device that has your personal files. If you no longer have one, remove those devices in Account.";
+pub const PERSONAL_WAITING_CAPTION: &str = "Open Ducktape on a device that has these files.";
+pub const PERSONAL_WAITING_OR_START: &str = "Open Ducktape on a device that has your personal files. If you no longer have one, remove those devices in Account, and you can start a new folder here.";
 pub const PERSONAL_LOST: &str = "None of your devices can open these files any more";
 pub const PERSONAL_LOST_CAPTION: &str = "The devices that held their key are gone. Start a new folder and these files stay here, locked, in case one of those devices comes back.";
 pub const PERSONAL_LOST_DELETE: &str = "Delete them and start again";
@@ -389,6 +390,7 @@ pub const BESIDE_UNSEEN: &str = "The new folder is not there yet";
 pub const SEALED_WAITING: &str = "Waiting for a reader to add this device";
 pub const SEALED_WAITING_CAPTION: &str =
     "Once another reader's device opens this folder, it adds yours.";
+pub const SEALED_WAITING_OR_START: &str = "Once another reader's device opens this folder, it adds yours. If all those devices are lost, their owners remove them in Account, and a new folder can be started here.";
 pub const SEALED_ADDING_CAPTION: &str =
     "Nothing new is written here until they are. Any reader's device can add them.";
 pub const SEALED_ADD_VERB: &str = "Add them";

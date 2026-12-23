@@ -677,12 +677,12 @@ fn card(view: &Files, path: &str, seal: &Seal) -> Option<Card> {
             words::SEALED_UNPUBLISHED_CAPTION,
         )
         .acts(Act::SetUp, words::SEALED_SET_UP_VERB),
-        Stands::Waiting => Card::new(
-            "hourglass",
+        Stands::Waiting => waiting_card(
             words::SEALED_WAITING,
             words::SEALED_WAITING_CAPTION,
-        )
-        .opens(newer),
+            words::SEALED_WAITING_OR_START,
+            newer,
+        ),
         Stands::Adding(readers) => Card::new(
             "user-plus",
             words::sealed_adding(*readers),
@@ -702,15 +702,23 @@ fn card(view: &Files, path: &str, seal: &Seal) -> Option<Card> {
         )
         .acts(Act::Start(Start::Beside), words::KEEP_AND_START)
         .deletes(Act::Start(Start::Over), words::PERSONAL_LOST_DELETE),
-        Stands::FolderKey => Card::new(
-            "hourglass",
+        Stands::FolderKey => waiting_card(
             words::PERSONAL_WAITING,
             words::PERSONAL_WAITING_CAPTION,
-        )
-        .opens(newer),
+            words::PERSONAL_WAITING_OR_START,
+            newer,
+        ),
         Stands::Lost { key, reads } => lost(view, path, seal, key, *reads),
     };
     Some(card)
+}
+
+fn waiting_card(title: &str, ends: &str, or_start: &str, newer: Option<&String>) -> Card {
+    let caption = match newer {
+        Some(_) => ends,
+        None => or_start,
+    };
+    Card::new("hourglass", title, caption).opens(newer)
 }
 
 fn lost(view: &Files, path: &str, seal: &Seal, key: &[u8], reads: bool) -> Card {

@@ -22,6 +22,16 @@ const FOLDER: &str = "/shared/finance";
 
 fn phone(net: &Network, account: u64) -> Member {
     let member = Member::new(NET.as_bytes(), account, files::group_id).unwrap();
+    enters(net, account, &member);
+    let packages = Op::PublishKeyPackages {
+        key_packages: vec![member.key_package(false).unwrap()],
+        last_resort: Some(member.key_package(true).unwrap()),
+    };
+    net.submit(account, files::PROGRAM, &packages).unwrap();
+    member
+}
+
+fn enters(net: &Network, account: u64, member: &Member) {
     let agreement_key = [account as u8; 32];
     let mls_signature_key = member.signature_key();
     let key = net.key_of(account);
@@ -44,12 +54,6 @@ fn phone(net: &Network, account: u64) -> Member {
         signature: net.view_sign(account, files::PROGRAM, &signing),
     };
     net.submit(account, identity::PROGRAM, &entry).unwrap();
-    let packages = Op::PublishKeyPackages {
-        key_packages: vec![member.key_package(false).unwrap()],
-        last_resort: Some(member.key_package(true).unwrap()),
-    };
-    net.submit(account, files::PROGRAM, &packages).unwrap();
-    member
 }
 
 fn policy(net: &Network, who: u64, name: &str, write: ownership::Writers) -> u64 {
@@ -248,10 +252,10 @@ fn a_readers_device_set_up_after_the_last_commit_is_offered_to_add_and_added() {
 }
 
 #[test]
-fn a_reader_whose_device_is_not_set_up_sets_it_up_and_then_waits_to_be_added() {
+fn a_reader_who_waits_to_be_added_is_told_what_ends_the_wait_and_what_can_be_started() {
     let net = seeded();
     let (dev, ada) = (net.me(), net.person("ada"));
-    let _theirs = phone(&net, ada);
+    let theirs = phone(&net, ada);
     let ops = "/shared/ops";
     guarded(&net, ada, ops);
     let listed_dev = ownership::Writers::Listed(vec![ownership::Party::Account(dev)]);
@@ -273,6 +277,37 @@ fn a_reader_whose_device_is_not_set_up_sets_it_up_and_then_waits_to_be_added() {
     assert!(
         cx.find("files/begin/new-file").is_none(),
         "no write until a commit adds it"
+    );
+    assert!(
+        cx.has_text(words::SEALED_WAITING_OR_START),
+        "{:?}",
+        cx.texts()
+    );
+
+    let _instead = phone(&net, ada);
+    press(&mut cx, "files/crumb:/shared");
+    press(&mut cx, "files/entry/ops");
+    assert!(cx.has_text(words::SEALED_LOST), "{:?}", cx.texts());
+
+    let start = Op::SealFolderBeside {
+        path: ops.into(),
+        key: sealed_state(&net, ops).group.group_id,
+        to: "/shared/ops-2".into(),
+    };
+    net.submit(ada, files::PROGRAM, &start).unwrap();
+    enters(&net, ada, &theirs);
+    press(&mut cx, "files/crumb:/shared");
+    press(&mut cx, "files/entry/ops");
+    assert!(cx.has_text(words::SEALED_WAITING), "{:?}", cx.texts());
+    assert!(
+        cx.has_text(words::SEALED_WAITING_CAPTION),
+        "no other is started beside ops-2: {:?}",
+        cx.texts()
+    );
+    assert!(
+        cx.has_text(&words::open_folder("ops-2")),
+        "{:?}",
+        cx.texts()
     );
 }
 
