@@ -106,3 +106,44 @@ fn a_hot_stream_delivers_every_queued_item_in_order_in_one_tick() {
     cx.tick(vec![]);
     assert!(cx.app_mut().inner.tasks.borrow().is_empty());
 }
+
+#[derive(Default, Serialize, Deserialize)]
+struct Dressed {
+    kept: u64,
+    #[serde(skip)]
+    look: &'static str,
+    #[serde(skip)]
+    attached_in: &'static str,
+}
+
+impl View for Dressed {
+    const NAME: &'static str = "Dressed";
+    const CAPABILITIES: &'static [crate::methods::Capability] = &[];
+    fn attach(&mut self, _: &mut Window, _: &mut Context<Self>) {
+        self.attached_in = self.look;
+    }
+}
+
+impl Render for Dressed {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl crate::IntoElement {
+        crate::div().id("look").child(self.attached_in)
+    }
+}
+
+#[test]
+fn an_export_dresses_the_view_it_opens_and_the_one_it_restores_before_either_attaches() {
+    let mut cx = TestAppContext::new();
+    let plain = cx.open_dressed::<Dressed>(|view| view.look = "plain");
+    assert!(cx.has_text("plain"), "{:?}", cx.texts());
+    cx.update(&plain, |view, _, cx| {
+        view.kept = 7;
+        cx.notify();
+    });
+    let kept = cx.snapshot().unwrap();
+    let bold = cx
+        .restore_dressed::<Dressed>(&kept, |view| view.look = "bold")
+        .unwrap();
+    cx.run_until_parked();
+    assert!(cx.has_text("bold"), "{:?}", cx.texts());
+    cx.update(&bold, |view, _, _| assert_eq!(view.kept, 7));
+}

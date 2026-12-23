@@ -54,7 +54,10 @@ impl<V: View> Driver<V> {
     pub fn new() -> Self {
         Self::initialize_in(App::for_driver(), None)
     }
-    pub(crate) fn initialize_in(mut app: App, restored: Option<V>) -> Self {
+    pub(crate) fn initialize_in(app: App, restored: Option<V>) -> Self {
+        Self::dressed_in(app, restored, |_| {})
+    }
+    pub(crate) fn dressed_in(mut app: App, restored: Option<V>, dress: fn(&mut V)) -> Self {
         let entity = Entity::reserve(&app);
         #[cfg(all(debug_assertions, not(target_arch = "wasm32")))]
         app.inner
@@ -70,6 +73,7 @@ impl<V: View> Driver<V> {
                 Some(value) => value,
                 None => V::new(&mut window, &mut cx),
             };
+            dress(&mut value);
             value.attach(&mut window, &mut cx);
             *entity.value.borrow_mut() = Some(value);
         });

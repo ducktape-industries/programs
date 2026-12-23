@@ -463,6 +463,12 @@ const fn put_number(out: &mut [u8], at: usize, mut number: u32) -> usize {
 #[macro_export]
 macro_rules! export_view {
     ($app:ty) => {
+        $crate::export_view!($app, |_| {});
+    };
+    ($app:ty, $dress:expr) => {
+        #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+        const DRESS: fn(&mut $app) = $dress;
+
         const MANIFEST_LEN: usize = $crate::manifest_len::<$app>();
 
         #[cfg_attr(
@@ -484,7 +490,7 @@ macro_rules! export_view {
 
             #[unsafe(export_name = "init")]
             extern "C" fn init() {
-                $crate::exports::init::<$app>()
+                $crate::exports::init::<$app>(DRESS)
             }
 
             #[unsafe(export_name = "tick")]
@@ -499,7 +505,7 @@ macro_rules! export_view {
 
             #[unsafe(export_name = "restore")]
             extern "C" fn restore(ptr: u32, len: u32) -> u64 {
-                $crate::exports::restore::<$app>(ptr, len)
+                $crate::exports::restore::<$app>(ptr, len, DRESS)
             }
         }
     };
@@ -553,9 +559,9 @@ pub mod exports {
         })
     }
 
-    pub fn init<A: View>() {
+    pub fn init<A: View>(dress: fn(&mut A)) {
         install_panic_hook();
-        let driver = Driver::<A>::new();
+        let driver = Driver::<A>::dressed_in(crate::App::for_driver(), None, dress);
         DRIVER.set(Some(Box::new(driver)));
     }
 
@@ -574,9 +580,10 @@ pub mod exports {
     }
 
     /// A refused state leaves the driver that was there in place.
-    pub fn restore<A: View>(ptr: u32, len: u32) -> u64 {
+    pub fn restore<A: View>(ptr: u32, len: u32, dress: fn(&mut A)) -> u64 {
         install_panic_hook();
-        let restored = Driver::<A>::from_snapshot_in(crate::App::for_driver(), &take(ptr, len))
+        let state = take(ptr, len);
+        let restored = Driver::<A>::from_snapshot_dressed(crate::App::for_driver(), &state, dress)
             .map(|driver| {
                 DRIVER.set(Some(Box::new(driver)));
                 Vec::new()

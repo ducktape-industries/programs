@@ -212,7 +212,7 @@ pub fn bundle(
         .filter(|program| !founded.contains(program));
     let packed: Vec<&str> = founded.iter().copied().chain(unfounded).collect();
     for program in packed {
-        let code = pack(release, program, source)?;
+        let code = pack(release, program, None, source)?;
         fs::write(out.join(format!("{program}.wasm")), code)?;
     }
     if let Some(dir) = outside {
@@ -221,7 +221,7 @@ pub fn bundle(
         }
     }
     for view in VIEWS {
-        let code = pack(release, view, source)?;
+        let code = pack(release, view, None, source)?;
         fs::write(out.join(format!("{view}.wasm")), code)?;
     }
     let procedure = read(release, PROCEDURE, "wasm")?;
@@ -264,17 +264,27 @@ pub fn packed_outside(dir: &Path, offer: &catalog::Offer) -> Result<Vec<u8>> {
     Ok(code)
 }
 
-pub fn modules(program: &str) -> Option<Option<&'static str>> {
-    if let Some(view) = view_listed_alone(program) {
-        return Some(Some(view));
+pub fn modules(program: &str, named: Option<&str>) -> Result<Option<&'static str>> {
+    if let (Some(view), None) = (view_listed_alone(program), named) {
+        return Ok(Some(view));
     }
-    let view = RIDES
-        .iter()
-        .find(|(name, _)| *name == program)
-        .map(|(_, view)| *view);
     let founded = PROGRAMS.iter().any(|(name, _)| *name == program);
     let packed = founded || UNVIEWED.contains(&program) || UNFOUNDED.contains(&program);
-    packed.then_some(view)
+    if !packed {
+        return Err(format!("{program} is not a program or view a founding packs").into());
+    }
+    let Some(named) = named else {
+        let rides = RIDES.iter().find(|(name, _)| *name == program);
+        return Ok(rides.map(|(_, view)| *view));
+    };
+    let module = named.replace('-', "_");
+    let rider = RIDERS
+        .iter()
+        .find(|(name, view)| *name == program && *view == module);
+    let Some((_, view)) = rider else {
+        return Err(format!("{named} is not a view that rides {program}").into());
+    };
+    Ok(Some(view))
 }
 
 fn view_listed_alone(name: &str) -> Option<&'static str> {
@@ -282,12 +292,16 @@ fn view_listed_alone(name: &str) -> Option<&'static str> {
     VIEWS.iter().copied().find(|view| *view == module)
 }
 
-pub fn pack(release: &Path, program: &str, source: &Source) -> Result<Vec<u8>> {
-    if let Some(view) = view_listed_alone(program) {
+pub fn pack(
+    release: &Path,
+    program: &str,
+    named: Option<&str>,
+    source: &Source,
+) -> Result<Vec<u8>> {
+    if let (Some(view), None) = (view_listed_alone(program), named) {
         return embed_source(&read(release, view, "wasm")?, source);
     }
-    let view = modules(program)
-        .ok_or_else(|| format!("{program} is not a program or view a founding packs"))?;
+    let view = modules(program, named)?;
     let stem = program.replace('-', "_");
     let view = view.map(|view| read(release, view, "wasm")).transpose()?;
     let warning = WARNED

@@ -7,7 +7,7 @@ use super::parts::{badged, glyph, opening_row, scroller, section};
 use crate::read::{Card, Roster};
 use crate::ui::{Groups, REVOKED, agent_face, fold, groups, opened, state_badge, waiting};
 use crate::words::{agent_sentence_topic, last_moved, network};
-use crate::{Agents, Picture, Screen, agent_state};
+use crate::{Agents, Look, Picture, Screen, agent_state};
 
 const PAGE: &str = "agents-page";
 
@@ -54,10 +54,51 @@ pub(super) fn stats(
         .into_any_element()
 }
 
-const TABS: [(Screen, &str, &str); 2] = [
-    (Screen::List, "Agents", "agents"),
-    (Screen::Stats, "Stats", "stats"),
-];
+pub(super) fn work(
+    view: &Agents,
+    cx: &mut Context<Agents>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> AnyElement {
+    let caption = network(&view.chain).to_owned();
+    super::page("agents-work-page", "Agents", view, cx, theme, ladder)
+        .caption(caption)
+        .child(
+            scroller("agents-work-list")
+                .child(tabs(view, cx, theme, ladder))
+                .child(crate::ui::work::page(view, cx, theme, ladder)),
+        )
+        .into_any_element()
+}
+
+pub(super) fn subject(
+    view: &Agents,
+    cx: &mut Context<Agents>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> AnyElement {
+    let title = view.subject_title();
+    super::page("agents-subject-page", title, view, cx, theme, ladder)
+        .child(
+            scroller("agents-subject")
+                .pt(design::space::MD)
+                .child(crate::ui::work::subject(view, cx, theme, ladder)),
+        )
+        .into_any_element()
+}
+
+type HomeTab = (Screen, &'static str, &'static str);
+
+const WORK: HomeTab = (Screen::Work, "Work", "work");
+const AGENTS: HomeTab = (Screen::List, "Agents", "agents");
+const STATS: HomeTab = (Screen::Stats, "Stats", "stats");
+
+fn home_tabs(look: Look) -> &'static [HomeTab] {
+    match look {
+        Look::Work => &[WORK, AGENTS, STATS],
+        Look::Log | Look::Activity => &[AGENTS, STATS],
+    }
+}
 
 fn tabs(
     view: &Agents,
@@ -65,19 +106,21 @@ fn tabs(
     theme: &Theme,
     ladder: &Ladder,
 ) -> impl IntoElement + use<> {
-    let at = TABS
+    let shown = home_tabs(view.look);
+    let at = shown
         .iter()
         .position(|(screen, ..)| *screen == view.screen)
         .unwrap_or(0);
     let bar = design::composite("agents-tabs", Role::TabList, "Agents")
         .orientation(Orientation::Horizontal)
-        .active(at, TABS.len())
-        .on_move(cx.processor(|view: &mut Agents, index: usize, _, cx| {
-            view.go(TABS[index].0, cx);
+        .active(at, shown.len())
+        .on_move(cx.processor(move |view: &mut Agents, index: usize, _, cx| {
+            view.go(shown[index].0, cx);
         }));
     let items = bar.items();
-    let tabs: Vec<_> = TABS
-        .into_iter()
+    let tabs: Vec<_> = shown
+        .iter()
+        .copied()
         .enumerate()
         .map(|(index, (screen, label, key))| {
             let click = items.click(index);

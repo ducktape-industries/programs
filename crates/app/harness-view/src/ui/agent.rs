@@ -179,6 +179,7 @@ fn detail(
             Tab::Conversations => {
                 threads(view, detail, roster, window, cx, theme, ladder).into_any_element()
             }
+            Tab::Record => super::work::of_agent(view, agent, cx, theme, ladder),
             Tab::Calls => crate::usage::calls(view, agent, cx, theme, ladder),
             Tab::Setup => div()
                 .flex()

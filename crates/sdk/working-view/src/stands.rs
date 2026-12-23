@@ -74,7 +74,7 @@ impl Hold {
         Hold::Words(words)
     }
 
-    fn by(on: &On) -> Hold {
+    pub fn by(on: &On) -> Hold {
         match on {
             On::Account(account) => Hold::Account(*account),
             On::Words(words) => Hold::Words(words.clone()),

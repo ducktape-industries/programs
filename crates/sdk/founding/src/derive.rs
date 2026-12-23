@@ -1,7 +1,7 @@
 //! Founding's program lists, from the crates' own folders: a crate under crates/system, crates/app
 //! or an extension's chain (crates/halo-extension-<name>/chain, named <name>) whose folder holds its
 //! program/ and describe/ crates is a program, and one with a warning/ crate marks what its ops
-//! take away; a view that ships says so (`ships`, `rides`).
+//! take away; a view that ships says so (`ships`, `rides`), and a program several ride names its `view`.
 //! Whatever speaks to a program links its contract crate, never the program (`coupled`).
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -18,6 +18,7 @@ pub struct Crates {
     pub programs: BTreeSet<String>,
     pub warned: BTreeSet<String>,
     pub rides: BTreeMap<String, String>,
+    pub packs: BTreeMap<String, String>,
     pub alone: BTreeSet<String>,
     pub manifests: Vec<PathBuf>,
     pub guides: BTreeMap<String, PathBuf>,
@@ -31,6 +32,7 @@ pub struct Lists {
     pub unfounded: Vec<String>,
     pub warned: Vec<String>,
     pub rides: Vec<(String, String)>,
+    pub riders: Vec<(String, String)>,
     pub alone: Vec<String>,
 }
 
@@ -99,6 +101,12 @@ impl Crates {
         let rides = ducktape
             .and_then(|ducktape| ducktape.get("rides"))
             .and_then(Value::as_str);
+        let packs = ducktape
+            .and_then(|ducktape| ducktape.get("view"))
+            .and_then(Value::as_str);
+        if let Some(view) = packs {
+            self.packs.insert(name.clone(), view.to_owned());
+        }
         self.manifests.push(manifest.to_path_buf());
         let shapes = shapes(manifest, &name).map_err(at)?;
         if let Some(shapes) = shapes {
@@ -403,18 +411,39 @@ pub fn founded(founding: &str) -> Result<Vec<String>, String> {
 }
 
 pub fn lists(crates: &Crates, founded: &[String]) -> Result<Lists, String> {
-    let mut view_of: BTreeMap<&str, &str> = BTreeMap::new();
+    let mut riders: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
     for (view, program) in &crates.rides {
         if !crates.programs.contains(program) {
             return Err(format!(
                 "{view} rides {program}, which is no program: no crate of that name under crates/system, crates/app or an extension's chain holds program/ and describe/ crates"
             ));
         }
-        if let Some(other) = view_of.insert(program, view) {
+        riders.entry(program).or_default().push(view);
+    }
+    for (program, view) in &crates.packs {
+        let rides = riders
+            .get(program.as_str())
+            .is_some_and(|riders| riders.contains(&view.as_str()));
+        if !rides {
             return Err(format!(
-                "{other} and {view} both ride {program}: a program packs one view"
+                "{program} packs {view}, which does not ride it: no shipping view of that name says rides = \"{program}\""
             ));
         }
+    }
+    let mut view_of: BTreeMap<&str, &str> = BTreeMap::new();
+    for (program, riders) in &riders {
+        let named = crates.packs.get(*program).map(String::as_str);
+        let view = match (named, riders.as_slice()) {
+            (Some(view), _) => view,
+            (None, [view]) => view,
+            (None, many) => {
+                return Err(format!(
+                    "{} ride {program}, and a program packs one view: {program}'s Cargo.toml names it (view)",
+                    many.join(" and ")
+                ));
+            }
+        };
+        view_of.insert(program, view);
     }
     if let Some(id) = founded.iter().find(|id| !crates.programs.contains(*id)) {
         return Err(format!(
@@ -437,6 +466,11 @@ pub fn lists(crates: &Crates, founded: &[String]) -> Result<Lists, String> {
     lists.rides = view_of
         .iter()
         .map(|(program, view)| ((*program).to_owned(), module(view)))
+        .collect();
+    lists.riders = crates
+        .rides
+        .iter()
+        .map(|(view, program)| (program.clone(), module(view)))
         .collect();
     lists.alone = crates.alone.iter().map(|view| module(view)).collect();
     Ok(lists)
@@ -483,6 +517,10 @@ pub fn rust(lists: &Lists) -> String {
         format!(
             "pub const RIDES: &[(&str, &str)] = &[{}];\n",
             pairs(&lists.rides)
+        ),
+        format!(
+            "pub const RIDERS: &[(&str, &str)] = &[{}];\n",
+            pairs(&lists.riders)
         ),
         format!(
             "pub const VIEWS: [&str; {}] = [{}];\n",
@@ -707,7 +745,7 @@ mod tests {
         let refused = derived(root.path()).unwrap_err();
         assert_eq!(
             refused,
-            "chat-pad and chat-view both ride chat: a program packs one view"
+            "chat-pad and chat-view ride chat, and a program packs one view: chat's Cargo.toml names it (view)"
         );
         fs::remove_dir_all(root.path().join("app/chat-pad")).unwrap();
         let gone = RIDES_CHAT.replace("chat", "gone");
@@ -715,6 +753,27 @@ mod tests {
         let refused = derived(root.path()).unwrap_err();
         assert!(
             refused.starts_with("gone-view rides gone, which is no program"),
+            "{refused}"
+        );
+    }
+
+    #[test]
+    fn a_program_several_views_ride_packs_the_one_its_manifest_names() {
+        let root = tree();
+        write(root.path(), "app/chat-pad", "chat-pad", RIDES_CHAT);
+        let packs = |view: &str| format!("[package.metadata.ducktape]\nview = \"{view}\"\n");
+        write(root.path(), "app/chat", "chat", &packs("chat-pad"));
+        let lists = derived(root.path()).unwrap();
+        assert_eq!(lists.rides, [pair("chat", "chat_pad")]);
+        assert_eq!(lists.viewed, [pair("chat", "chat_pad")]);
+        assert_eq!(
+            lists.riders,
+            [pair("chat", "chat_pad"), pair("chat", "chat_view")]
+        );
+        write(root.path(), "app/chat", "chat", &packs("explorer-view"));
+        let refused = derived(root.path()).unwrap_err();
+        assert!(
+            refused.starts_with("chat packs explorer-view, which does not ride it"),
             "{refused}"
         );
     }

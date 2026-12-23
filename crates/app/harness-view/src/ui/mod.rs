@@ -13,6 +13,7 @@ pub(crate) mod stats;
 mod thread;
 mod timeline;
 pub(crate) mod tokens;
+pub(crate) mod work;
 
 use harness_contract::Thinking;
 use view::design::Ladder;
@@ -22,7 +23,7 @@ use view::{Div, FontWeight, Stateful};
 
 use crate::read::{Card, Roster};
 use crate::words::{thinking_short, thinking_words};
-use crate::{Agents, Picture, Screen, State};
+use crate::{Agents, Look, Picture, Screen, State};
 
 const LIST: f32 = 400.;
 
@@ -35,7 +36,10 @@ struct Panes {
 impl Panes {
     fn of(view: &Agents) -> Self {
         Self {
-            beside_the_list: matches!(view.active_screen(), Screen::Stats | Screen::Agent(_)),
+            beside_the_list: matches!(
+                view.active_screen(),
+                Screen::Stats | Screen::Work | Screen::Subject | Screen::Agent(_)
+            ),
             inset: space::BLOCK.to_pixels(px(view.rem)),
         }
     }
@@ -99,14 +103,28 @@ pub(crate) fn render(view: &Agents, cx: &mut Context<Agents>) -> AnyElement {
     let ladder = &design::POINTER;
     let docked = docked(view, cx);
     let active = view.active_screen();
-    let panes = docked || active == Screen::Stats;
+    let home = matches!(active, Screen::Stats | Screen::Work);
+    let panes = docked || home;
     let screen = match active {
         Screen::List | Screen::Stats => stats::body(view, cx, &theme, ladder),
+        Screen::Work => work::page(view, cx, &theme, ladder),
+        Screen::Subject => work::subject(view, cx, &theme, ladder),
         Screen::Create => create::render(view, cx, &theme, ladder),
         Screen::Agent(agent) | Screen::Part(agent, _) => {
             agent::render(view, agent, cx, &theme, ladder)
         }
         Screen::Thread(id) | Screen::Usage(id) => thread::render(view, id, cx, &theme, ladder),
+    };
+    let tabbed = home && view.look == Look::Work;
+    let screen = match tabbed {
+        true => div()
+            .flex()
+            .flex_col()
+            .gap(space::BLOCK)
+            .child(work::tabs(view, cx, &theme, ladder))
+            .child(screen)
+            .into_any_element(),
+        false => screen,
     };
     let screen = match panes {
         true => {

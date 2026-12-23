@@ -211,6 +211,15 @@ pub(crate) fn mentions(text: &str, roster: Option<&Roster>) -> String {
     read
 }
 
+pub(crate) fn in_a_line(text: &str, roster: Option<&Roster>) -> String {
+    let words = mentions(text, roster).replace("**", "").replace('`', "");
+    let words = words.split_whitespace().filter(|word| {
+        let shapes_only = word.chars().all(|c| matches!(c, '#' | '-' | '>' | '|'));
+        !shapes_only
+    });
+    words.collect::<Vec<_>>().join(" ")
+}
+
 pub(crate) fn context_words(context: harness_contract::Context, window: Option<u64>) -> String {
     match (context, window) {
         (harness_contract::Context::Measured(tokens), Some(window)) if window > 0 => format!(

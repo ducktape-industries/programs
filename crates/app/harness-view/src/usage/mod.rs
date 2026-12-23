@@ -56,10 +56,17 @@ pub(crate) enum Tab {
     Conversations,
     Calls,
     Setup,
+    Record,
 }
 
 impl Tab {
-    pub const ALL: [Tab; 4] = [Tab::Metrics, Tab::Conversations, Tab::Calls, Tab::Setup];
+    pub const ALL: [Tab; 5] = [
+        Tab::Metrics,
+        Tab::Conversations,
+        Tab::Calls,
+        Tab::Setup,
+        Tab::Record,
+    ];
 
     pub fn label(self) -> &'static str {
         match self {
@@ -67,6 +74,7 @@ impl Tab {
             Tab::Conversations => "Conversations",
             Tab::Calls => "Calls",
             Tab::Setup => "Setup",
+            Tab::Record => "Work",
         }
     }
 
@@ -76,6 +84,7 @@ impl Tab {
             Tab::Conversations => "conversations",
             Tab::Calls => "calls",
             Tab::Setup => "setup",
+            Tab::Record => "work",
         }
     }
 }
@@ -607,7 +616,7 @@ impl Agents {
     }
 
     pub(crate) fn usage_tab(&mut self, tab: Tab, cx: &mut Context<Self>) {
-        self.usage.tab = tab;
+        self.usage.tab = self.look.tab(tab);
         if tab == Tab::Calls {
             self.read_calls(cx);
         }

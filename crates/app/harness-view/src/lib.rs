@@ -1,11 +1,14 @@
-//! Agents: harness's agents and how each worked: the list, an agent (its conversations, its setup,
-//! its front matter edited by `setup`), a transcript (`timeline`),
-//! the create and edit form (`create`), who may act (`policies`); `read` reads, `ui` draws both.
+//! Agents: harness's agents and how each worked: what they work on (`work`), what each was asked
+//! and answered (`record`), a transcript (`timeline`), an agent's setup, who may act (`policies`);
+//! `read` reads, `ui` draws, and `look` is what sets the views built on this apart.
 mod context;
 mod create;
+mod entries;
 mod links;
+mod look;
 mod policies;
 mod read;
+mod record;
 mod results;
 mod setup;
 mod stats;
@@ -15,6 +18,7 @@ mod turns;
 mod ui;
 mod usage;
 mod words;
+mod work;
 
 use std::cell::{Cell, RefCell};
 use std::cmp::Ordering;
@@ -27,12 +31,21 @@ use view::prelude::*;
 use create::Draft;
 use harness_contract::{Asking, ThreadRow};
 use identity_contract::Contract as Identity;
+pub use look::Look;
 use read::{Detail, Drafted, Parts, Roster, Shown, Transcript};
 use setup::SetupDraft;
 
 #[derive(Default, Serialize, Deserialize)]
 pub struct Agents {
     screen: Screen,
+    #[serde(skip)]
+    look: Look,
+    #[serde(default)]
+    subject: Option<String>,
+    #[serde(skip)]
+    work: work::State,
+    #[serde(skip)]
+    record: record::State,
     #[serde(skip)]
     desktop: bool,
     draft: Draft,
@@ -151,6 +164,8 @@ pub(crate) enum Screen {
     Part(u64, Part),
     Usage(u64),
     Stats,
+    Work,
+    Subject,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -300,6 +315,8 @@ impl View for Agents {
                     if reader {
                         // another reader's roster: the one being read is the last one's
                         *view.roster = Loadable::Idle;
+                        view.work = work::State::default();
+                        view.record = record::State::default();
                         view.read_roster(cx);
                         if let Some(agent) = view.screen.agent() {
                             view.read_detail(agent, cx);
@@ -350,6 +367,8 @@ impl Render for Agents {
         self.settle_title(cx);
         self.settle_showing(cx);
         self.settle_policies(cx);
+        self.settle_work(cx);
+        self.settle_record(cx);
         match self.desktop {
             true => ui::render(self, cx),
             false => ui::phone::render(self, cx),
@@ -360,7 +379,7 @@ impl Render for Agents {
 impl Agents {
     fn active_screen(&self) -> Screen {
         match self.screen {
-            Screen::List if self.desktop => Screen::Stats,
+            Screen::List if self.desktop => self.look.home(),
             screen => screen,
         }
     }
@@ -378,6 +397,7 @@ impl Agents {
         }
         self.tokens_ticked(cx);
         self.stats_ticked(cx);
+        self.work_due(cx);
         self.age(cx);
     }
 
@@ -420,8 +440,13 @@ impl Agents {
                 read::roster(reading.host(), view.rooms.clone(), drawn)
             },
             Self::read_roster,
-            Self::age,
+            Self::roster_landed,
         );
+    }
+
+    fn roster_landed(&mut self, cx: &mut Context<Self>) {
+        self.work_due(cx);
+        self.age(cx);
     }
 
     fn read_detail(&mut self, agent: u64, cx: &mut Context<Self>) {
@@ -492,8 +517,9 @@ impl Agents {
 
     fn read_screen(&mut self, cx: &mut Context<Self>) {
         self.rest_unseen();
+        self.read_work(cx);
         match self.active_screen() {
-            Screen::List => {}
+            Screen::List | Screen::Work | Screen::Subject => {}
             Screen::Stats => {
                 self.read_stats(cx);
                 self.read_tokens(cx);
@@ -523,6 +549,9 @@ impl Agents {
         if screen.agent().is_none() {
             self.usage.data.rest();
             self.usage.calls.rest();
+        }
+        if self.work_of().is_none() {
+            self.work.rest();
         }
         if screen != Screen::Create {
             self.models.rest();
@@ -755,7 +784,13 @@ impl Agents {
             .agent()
             .is_some_and(|agent| self.usage.agent != Some(agent));
         if another_agent {
-            self.usage = usage::State::default();
+            self.usage = usage::State {
+                tab: self.look.first_tab(),
+                ..usage::State::default()
+            };
+        }
+        if screen != self.screen {
+            self.record.more = 0;
         }
         if screen.thread() != self.screen.thread() {
             self.copied = None;
@@ -781,8 +816,8 @@ impl Agents {
 
     pub(crate) fn parent(&self) -> Screen {
         match self.screen {
-            Screen::List => Screen::List,
-            Screen::Agent(_) | Screen::Stats => Screen::List,
+            Screen::List | Screen::Agent(_) | Screen::Stats | Screen::Work => Screen::List,
+            Screen::Subject => Screen::Work,
             Screen::Create => match (self.draft.again, self.draft.created) {
                 (true, Some(agent)) => Screen::Agent(agent),
                 _ => Screen::List,
@@ -820,8 +855,8 @@ impl Agents {
 
     pub(crate) fn depth(&self) -> usize {
         match self.screen {
-            Screen::List | Screen::Stats => 0,
-            Screen::Agent(_) => 1,
+            Screen::List | Screen::Stats | Screen::Work => 0,
+            Screen::Agent(_) | Screen::Subject => 1,
             Screen::Create => match self.draft.again {
                 true => 2,
                 false => 1,
@@ -886,6 +921,11 @@ impl Agents {
             }
             Screen::Part(agent, _) => agent.to_string(),
             Screen::Stats => stats::ROUTE.to_owned(),
+            Screen::Work => work::ROUTE.to_owned(),
+            Screen::Subject => match &self.subject {
+                Some(subject) => format!("{}/{subject}", work::ROUTE),
+                None => work::ROUTE.to_owned(),
+            },
             _ => String::new(),
         }
     }
@@ -917,6 +957,10 @@ impl Agents {
         if route == stats::ROUTE {
             self.routing = None;
             return self.go(Screen::Stats, cx);
+        }
+        if let Some(subject) = links::work_target(route) {
+            self.routing = None;
+            return self.open_work(subject.map(str::to_owned), cx);
         }
         let path: Vec<&str> = route.split('/').collect();
         if let Some((_, conversation)) = harness_contract::conversation_of(&path) {
@@ -1243,6 +1287,8 @@ impl Agents {
             Screen::Create if self.draft.again => format!("Edit {}", self.draft.name.text()),
             Screen::Create => "Create an agent".to_owned(),
             Screen::Stats => "Stats".to_owned(),
+            Screen::Work => "Work".to_owned(),
+            Screen::Subject => self.subject_title(),
             Screen::Agent(agent) | Screen::Part(agent, _) => self.agent_name(agent),
             Screen::Thread(id) | Screen::Usage(id) => match self.transcript.ready() {
                 Some(Some(shown)) => format!(
@@ -1259,8 +1305,6 @@ impl Agents {
         }
     }
 }
-
-export_view!(Agents);
 
 #[cfg(test)]
 mod tests;

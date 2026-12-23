@@ -154,8 +154,11 @@ impl TestAppContext {
         self.host.clone()
     }
     pub fn open<V: View>(&mut self) -> Entity<V> {
+        self.open_dressed(|_| {})
+    }
+    pub fn open_dressed<V: View>(&mut self, dress: fn(&mut V)) -> Entity<V> {
         self.declare::<V>();
-        let driver = Driver::<V>::initialize_in(self.fresh_app(), None);
+        let driver = Driver::<V>::dressed_in(self.fresh_app(), None, dress);
         let entity = driver.entity();
         self.mount(Box::new(driver));
         entity
@@ -166,8 +169,15 @@ impl TestAppContext {
     /// A redeploy: the view restored from `bytes` in a fresh instance, as
     /// the app swaps it in. The host keeps its focus where it was.
     pub fn restore<V: View>(&mut self, bytes: &[u8]) -> Result<Entity<V>, String> {
+        self.restore_dressed(bytes, |_| {})
+    }
+    pub fn restore_dressed<V: View>(
+        &mut self,
+        bytes: &[u8],
+        dress: fn(&mut V),
+    ) -> Result<Entity<V>, String> {
         self.declare::<V>();
-        let driver = Driver::<V>::from_snapshot_in(self.fresh_app(), bytes)?;
+        let driver = Driver::<V>::from_snapshot_dressed(self.fresh_app(), bytes, dress)?;
         let entity = driver.entity();
         self.mount(Box::new(driver));
         Ok(entity)

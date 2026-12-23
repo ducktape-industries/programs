@@ -5,17 +5,15 @@ version.workspace = true
 license.workspace = true
 publish = false
 
-# A Rust-authored view, exported as a dynamically loaded wasm module by
-# `export_view!`; `unsafe_code` is not forbidden only because the module
-# exports need `#[unsafe(export_name)]`.
-[lib]
-crate-type = ["cdylib", "rlib"]
-
 [dependencies]
 access-contract = { path = "../../system/access/contract" }
 chrono.workspace = true
 futures.workspace = true
 view = { path = "../../sdk/view" }
+# what an agent at work is doing in words, and what a wait holds a thing until
+working-view = { path = "../../sdk/working-view" }
+# how a program says its own things stand
+store = { path = "../../sdk/store" }
 harness-contract = { path = "../harness/contract" }
 model-contract = { package = "halo-extension-model-contract", path = "../../halo-extension-model/contract" }
 abi.workspace = true
@@ -26,15 +24,12 @@ ownership-contract = { path = "../../system/ownership/contract" }
 policy-view = { path = "../../sdk/policy-view" }
 program = { path = "../../sdk/program" }
 chat-contract = { path = "../chat/contract" }
+conversations-contract = { path = "../conversations/contract" }
 # mints the `duck://<chain>/<program>/<place>` link "Open in chat" opens
 ducklink = { path = "../../sdk/ducklink" }
 serde.workspace = true
 # a tool call's input is JSON: the file a files_write names
 serde_json.workspace = true
-
-[package.metadata.ducktape]
-ships = true
-rides = "harness"
 
 [dev-dependencies]
 harness = { path = "../harness" }

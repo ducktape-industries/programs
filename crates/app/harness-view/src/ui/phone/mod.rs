@@ -18,6 +18,8 @@ pub(crate) fn render(view: &Agents, cx: &mut Context<Agents>) -> AnyElement {
     let (page, sheet) = match view.screen {
         Screen::List => (agents::page(view, cx, &theme, ladder), None),
         Screen::Stats => (agents::stats(view, cx, &theme, ladder), None),
+        Screen::Work => (agents::work(view, cx, &theme, ladder), None),
+        Screen::Subject => (agents::subject(view, cx, &theme, ladder), None),
         Screen::Agent(agent) => (
             agent::page(view, agent, cx, &theme, ladder),
             agent::sheet(view, agent, cx, &theme, ladder),

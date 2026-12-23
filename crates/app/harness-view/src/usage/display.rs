@@ -107,21 +107,24 @@ pub(crate) fn tabs(
 ) -> impl IntoElement + use<> {
     let picked = view.usage.tab;
     let calls = view.usage.data.ready().map(|data| data.whole.calls());
-    let at = Tab::ALL.iter().position(|tab| *tab == picked).unwrap_or(0);
+    let shown = view.look.tabs();
+    let at = shown.iter().position(|tab| *tab == picked);
     let bar = design::composite("agent-tabs", Role::TabList, "Agent")
         .orientation(Orientation::Horizontal)
         .wrap()
-        .active(at, Tab::ALL.len())
+        .active(at.unwrap_or(0), shown.len())
         .on_move(cx.processor(|view: &mut Agents, index: usize, _, cx| {
-            view.usage_tab(Tab::ALL[index], cx);
+            view.usage_tab(view.look.tabs()[index], cx);
         }));
     let items = bar.items();
-    let tabs: Vec<_> = Tab::ALL
-        .into_iter()
+    let tabs: Vec<_> = shown
+        .iter()
+        .copied()
         .enumerate()
         .map(|(index, tab)| {
             let label = match (tab, calls) {
                 (Tab::Conversations, _) => format!("Conversations · {conversations}"),
+                (Tab::Record, _) => view.look.record().to_owned(),
                 (Tab::Calls, Some(calls)) => format!("Calls · {}", design::grouped(calls)),
                 _ => tab.label().to_owned(),
             };

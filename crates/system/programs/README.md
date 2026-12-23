@@ -1184,7 +1184,9 @@ them for the crates a view may link).
 (`Query<poll_contract::Contract>`); replace its `count()` with what your `Query` answers before its
 first `make dev`. Its Cargo.toml says it ships and rides poll
 (`[package.metadata.ducktape]`: `ships = true`, `rides = "poll"`): that is how
-`make wasm-views` finds it and a founding packs it into poll. Where a view's bytes go: `make wasm-why V=poll-view`
+`make wasm-views` finds it and a founding packs it into poll. Several views may ride one program, each
+whole; a program packs one, which its own Cargo.toml then names (`view = "poll-view"`), and
+`make wasm-program P=poll V=<view>` packs another of them from the same commit. Where a view's bytes go: `make wasm-why V=poll-view`
 (`twiggy top` over a build that keeps its names; `cargo install twiggy`).
 
 `make wasm-modules` builds every program, its describe and warning modules, its schema and every

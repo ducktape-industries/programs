@@ -286,6 +286,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "agents-activity-view"
+version = "0.1.0"
+dependencies = [
+ "harness-view",
+ "view",
+]
+
+[[package]]
+name = "agents-log-view"
+version = "0.1.0"
+dependencies = [
+ "harness-view",
+ "view",
+]
+
+[[package]]
+name = "agents-work-view"
+version = "0.1.0"
+dependencies = [
+ "harness-view",
+ "view",
+]
+
+[[package]]
 name = "ahash"
 version = "0.8.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4784,6 +4808,7 @@ dependencies = [
  "chat-contract",
  "chrono",
  "conversations",
+ "conversations-contract",
  "ducklink",
  "file-reads",
  "files",
@@ -4802,7 +4827,9 @@ dependencies = [
  "programs",
  "serde",
  "serde_json",
+ "store",
  "view",
+ "working-view",
 ]
 
 [[package]]

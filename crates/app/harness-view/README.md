@@ -1,14 +1,47 @@
 # Agents view
 
-`harness-view` ships in the harness program. The app renders its view tree.
+`harness-view` is the library the Agents views are drawn by: what is read of harness, what is kept,
+and each screen. It exports no view. Three crates do, each one line over it with a look of its own:
+
+| crate | look | what opens first | an agent's first tab |
+| --- | --- | --- | --- |
+| `agents-work-view` | `Look::Work` | everyone's work: what stopped on an error, what waits on a person, what is being worked on, what finished in the last day, and, folded, what waits on something else | that agent's work, then what it was asked outside of any |
+| `agents-activity-view` | `Look::Activity` | the list of agents beside Stats | each ask it was given with the answer that came of it |
+| `agents-log-view` | `Look::Log` | the list of agents beside Stats | its conversations, each opening to its log |
+
+harness ships one of them. `crates/app/harness/Cargo.toml` names it, `[package.metadata.ducktape]
+view`, and that line is the only place that does. Another is packed from the same commit with
+`make wasm-program P=harness V=agents-log-view`, and Setting harness with that code gives it to
+everyone, with no app update. All three keep the same state, so a swap restores what a person had
+open; a screen the new look lacks opens the nearest one it has (`Agents::wear`).
+
+A look decides only what is drawn. The reads, their bounds and the folds are shared, so a fix to one
+of them reaches every look: a look that needs a read of its own belongs in this library, not in its
+crate.
+
+## Work
+
+`src/work.rs` reads which conversations moved in the last day (`UsageThreadHours`), where each is
+bound (`ThreadPlaces`) and how each stands (`StandingOf`). Conversations
+bound to one resource are one piece of work, whoever holds them; one bound to a room, or to nothing,
+is its own, called by the topic its agent set. Work with no title is drawn all the same, by its
+room, its resource's kind and id, or its conversation's number. How a resource stands is its
+program's to say, through its link's standing. A piece of work waits on a person when harness's own
+record, or its program's standing, names an account identity says is a user. A question an agent
+only asked in words is recorded nowhere, so the page says it lists recorded waits alone, and a shelf
+with nothing in it is not drawn.
+
+`src/record.rs` reads the last frames of the newest conversations of a screen, and `src/entries.rs`
+folds them into asks and answers. Nothing here is summed up by a model: a line is what was said, what
+was done, or the topic the agent wrote. Of the tools an agent calls it knows harness's own by name;
+any other is the network's, so it is counted as a tool called and shown by its name.
 
 ## Home
 
-On desktop the default and restored list open with Stats. Wide windows put the
-list on the left. Narrow windows stack the two scrolling panes with Stats first.
-Choosing an agent opens its details. Back or pressing the selected row in the
-docked list returns to Stats. On phones the list opens first, with a separate
-Stats tab. Explicit links and restored details keep their destination.
+In the looks that open with Stats, wide windows put the list on the left and narrow ones stack the
+two panes with Stats first. Choosing an agent opens its details. Back or pressing the selected row in
+the docked list returns home. On phones each is a tab. Explicit links and restored details keep their
+destination.
 
 ## What it follows
 
@@ -28,6 +61,14 @@ the numbers in it and one question for each row drawn:
 - Usage of the hours that are over and of the hour being spent are two questions. A table is the
   first rows of the hours that are over and, for each name `UsageNames` says is used now, one
   `UsageSums` (`usage::ranked`): a name in neither cannot rank above those rows.
+- The day's work asks, of each agent that moved in it, `UsageThreadHours` for the hours that are
+  over and for the hour being spent. The conversations those name are asked in blocks of neighbouring
+  numbers, `ThreadPlaces` and `StandingOf` for each block: hundreds move in a day, so one question
+  for each would be hundreds that stand, and one for them all would cross whole at every move. The
+  list says which agents, so the day is read again when it or the hour names others. A name asks
+  `Topic` and its place's label, and a refused one is asked again while the others stand.
+- Each conversation shown by what it was asked stands its `Thread` in a slot of its own while a
+  screen draws it, and reads only the frames it gained, since one written never changes (`src/record.rs`).
 - The newest calls are read once; what stands is the calls since the newest one shown and each call
   that has yet to end (`usage::follow`), so no answer grows with the list.
 

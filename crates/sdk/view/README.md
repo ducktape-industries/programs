@@ -1072,6 +1072,13 @@ only what a link names, such as one conversation of any place, which the app the
 its lists of doors, the sidebar's Resources included, while a link still opens it); the line list is
 `manifest::LINES`, part of `schema.txt`).
 
+`export_view!(View, dress)` exports a view that several crates draw differently: `dress` is a
+`fn(&mut View)` run on the view as it is made and as it is restored, before anything reads or draws,
+so a crate of one line names its own look of a view a library keeps (`agents-work-view`,
+`agents-activity-view` and `agents-log-view` over `harness-view`). A look is never part of the kept
+state, so what one look kept another restores. `TestAppContext::open_dressed` and `restore_dressed`
+drive a view so dressed.
+
 **Deploy order.** A view built from this SDK that declares `op` or
 `program` writes line 7 empty, and an app host whose `view-wire` still
 wants a target there refuses such a manifest. So such a view needs an app host

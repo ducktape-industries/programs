@@ -236,20 +236,21 @@ wasm-founding: wasm-modules
 ## with `make wasm-program P="chat forge"`. It builds every program's wasm as
 ## wasm-modules does, in the one invocation, so its bytes are founding/<P>.wasm's,
 ## and only what those programs carry beside it (each one's schema, and the view
-## `founding`'s `modules` names for it). A deploy of programs builds this,
-## not the whole founding. A view a founding lists alone is packed here too,
-## `make wasm-program P=explorer-view`, and alone builds no program's wasm.
+## `founding`'s `modules` names for it, or with V the one named, of the views that
+## ride it: `make wasm-program P=harness V=agents-log-view`). A deploy of programs
+## builds this, not the whole founding. A view a founding lists alone is packed
+## here too, `make wasm-program P=explorer-view`, and alone builds no program's wasm.
 wasm-program:
-	@test -n "$(P)" || { echo "usage: make wasm-program P='<program or view listed alone>...'"; exit 1; }
+	@test -n "$(P)" || { echo "usage: make wasm-program P='<program or view listed alone>...' [V=<view that rides it>]"; exit 1; }
 	+@$(if $(filter-out $(SHIPPING_VIEWS),$(P)),$(MAKE) --no-print-directory wasm-programs,true)
 	+@views=""; \
 	  for p in $(P); do \
-	    modules=$$($(CARGO) run --locked -q -p founding --bin modules -- $$p) || exit 1; \
+	    modules=$$($(CARGO) run --locked -q -p founding --bin modules -- $$p $V) || exit 1; \
 	    views="$$views $${modules#VIEWS=}"; \
 	  done; \
 	  $(MAKE) --no-print-directory wasm-schemas wasm-views \
 	    PROGRAMS="$(filter-out $(SHIPPING_VIEWS),$(P))" VIEWS="$$views"
-	@$(call pack,$(WASM_OUT) $(WASM_OUT)/program $(P))
+	@$(call pack,$(if $V,--view $V) $(WASM_OUT) $(WASM_OUT)/program $(P))
 	@cd $(WASM_OUT)/program && sha256sum $(addsuffix .wasm,$(P))
 
 ## builds every program and view twice, the second time from a fresh target

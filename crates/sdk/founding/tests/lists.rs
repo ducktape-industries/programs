@@ -67,8 +67,8 @@ fn make_finds_the_programs_that_mark_what_their_ops_take_away() {
 }
 
 #[test]
-fn make_finds_the_views_founding_packs() {
-    let views = founding::RIDES
+fn make_builds_every_view_founding_can_pack_packed_or_not() {
+    let views = founding::RIDERS
         .iter()
         .map(|(_, view)| *view)
         .chain(founding::VIEWS);

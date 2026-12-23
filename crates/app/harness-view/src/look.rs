@@ -1,0 +1,65 @@
+//! What sets the views built on this crate apart: the page each opens on and the first tab of an
+//! agent. What they read and every other page is one.
+use crate::usage::Tab;
+use crate::{Agents, Screen};
+
+/// Which of the views this is.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Look {
+    /// The agents by their conversations and the frames each one holds.
+    #[default]
+    Log,
+    /// The agents by what each was asked and answered.
+    Activity,
+    /// The agents by what they work on, everyone's work on the front page.
+    Work,
+}
+
+impl Look {
+    pub(crate) fn home(self) -> Screen {
+        match self {
+            Look::Log | Look::Activity => Screen::Stats,
+            Look::Work => Screen::Work,
+        }
+    }
+
+    pub(crate) fn tabs(self) -> &'static [Tab] {
+        match self {
+            Look::Log => &[Tab::Metrics, Tab::Conversations, Tab::Calls, Tab::Setup],
+            Look::Activity | Look::Work => &[Tab::Record, Tab::Metrics, Tab::Calls, Tab::Setup],
+        }
+    }
+
+    pub(crate) fn first_tab(self) -> Tab {
+        self.tabs()[0]
+    }
+
+    pub(crate) fn tab(self, tab: Tab) -> Tab {
+        match (self, tab) {
+            (Look::Log, Tab::Record) => Tab::Conversations,
+            (_, tab) => tab,
+        }
+    }
+
+    pub(crate) fn record(self) -> &'static str {
+        match self {
+            Look::Log | Look::Work => "Work",
+            Look::Activity => "Activity",
+        }
+    }
+}
+
+impl Agents {
+    pub fn wear(&mut self, look: Look) {
+        self.look = look;
+        self.usage.tab = match self.usage.agent {
+            Some(_) => look.tab(self.usage.tab),
+            None => look.first_tab(),
+        };
+        self.screen = match (look, self.screen) {
+            (Look::Work, Screen::List) => Screen::Work,
+            (Look::Log | Look::Activity, Screen::Work | Screen::Subject) => Screen::List,
+            (_, screen) => screen,
+        };
+    }
+}

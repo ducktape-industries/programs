@@ -29,6 +29,14 @@ pub(crate) fn usage_target(route: &str) -> Option<(u64, Tab, Option<Span>)> {
     parts.next().is_none().then_some((agent, tab, span))
 }
 
+pub(crate) fn work_target(route: &str) -> Option<Option<&str>> {
+    let rest = route.strip_prefix(crate::work::ROUTE)?;
+    match rest.is_empty() {
+        true => Some(None),
+        false => rest.strip_prefix('/').map(Some),
+    }
+}
+
 pub fn create_target(route: &str) -> Option<u64> {
     route.strip_prefix("create/")?.parse().ok()
 }

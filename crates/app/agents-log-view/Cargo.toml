@@ -1,0 +1,20 @@
+[package]
+name = "agents-log-view"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+publish = false
+
+# One of the views that ride harness, which packs the one its Cargo.toml names. harness-view
+# reads and draws for all of them. `unsafe_code` is not forbidden only because `export_view!`
+# needs `#[unsafe(export_name)]`.
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+view = { path = "../../sdk/view" }
+harness-view = { path = "../harness-view" }
+
+[package.metadata.ducktape]
+ships = true
+rides = "harness"

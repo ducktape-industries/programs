@@ -169,6 +169,7 @@ fn detail(
                 .children(crate::policies::conversations_row(view, cx, ladder, theme))
                 .child(threads(detail, roster, cx, theme, ladder))
                 .into_any_element(),
+            Tab::Record => crate::ui::work::of_agent(view, agent, cx, theme, ladder),
             Tab::Calls => div()
                 .p(space::BLOCK)
                 .child(crate::usage::calls(view, agent, cx, theme, ladder))

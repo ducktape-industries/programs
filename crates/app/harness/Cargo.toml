@@ -89,3 +89,8 @@ conformance = { path = "../../sdk/conformance" }
 [[bench]]
 name = "decode"
 harness = false
+
+# the view it packs, of those that ride it: agents-work-view, agents-activity-view and
+# agents-log-view
+[package.metadata.ducktape]
+view = "agents-work-view"

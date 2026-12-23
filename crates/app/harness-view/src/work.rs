@@ -1,0 +1,686 @@
+//! What the agents worked on over the last day: each conversation that moved, by the resource it is
+//! about, where harness and that resource's program say it stands, and the names it is shown by,
+//! read for the ones about to be drawn. `shelves` says which part of the page each stands in.
+use std::collections::{BTreeMap, BTreeSet, HashSet};
+
+use harness_contract::{Asking, BoundConversation, PageRequest, Place};
+use store::standings::{On, Stage, Standing, Tone};
+use view::labels::Standings;
+use view::prelude::*;
+use working_view::{Hold, Turns};
+
+use crate::read::{Card, Rooms, Roster, name_rooms, page};
+use crate::record::Run;
+use crate::tokens::{HOUR, Range, window};
+use crate::usage::DAY;
+use crate::{Agents, Look, Screen};
+
+pub(crate) const ROUTE: &str = "work";
+
+const DRAWN: usize = 5;
+const MORE: usize = 10;
+
+/// What a conversation is about: the resource it is bound to, else, in a room or nowhere, itself.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum About {
+    Resource(String),
+    Conversation(u64),
+}
+
+impl About {
+    fn of(place: Option<&Place>, conversation: u64) -> About {
+        match place {
+            Some(place @ (Place::Resource { .. } | Place::Part { .. })) => {
+                About::Resource(place.resource().key())
+            }
+            Some(Place::Channel { .. } | Place::Thread { .. }) | None => {
+                About::Conversation(conversation)
+            }
+        }
+    }
+
+    pub(crate) fn key(&self) -> String {
+        match self {
+            About::Resource(key) => key.clone(),
+            About::Conversation(conversation) => format!("~{conversation}"),
+        }
+    }
+}
+
+/// One conversation that moved in the last day.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Seat {
+    pub conversation: u64,
+    pub agent: u64,
+    pub place: Option<Place>,
+    moved: u64,
+    pub open: Option<BoundConversation>,
+}
+
+impl Seat {
+    pub(crate) fn about(&self) -> About {
+        About::of(self.place.as_ref(), self.conversation)
+    }
+
+    pub(crate) fn last_moved(&self) -> u64 {
+        self.open.as_ref().map_or(self.moved, |row| row.last_time)
+    }
+}
+
+/// The day's work. `asked` is what its read took from the roster and the clock, which no answer says.
+#[derive(Default)]
+pub(crate) struct State {
+    pub seats: Reread<BTreeMap<u64, Seat>>,
+    asked: Option<Day>,
+    pub names: Reread<BTreeMap<About, Named>>,
+    wanted: BTreeMap<About, ToName>,
+    standings: Standings,
+    pub turns: Turns,
+    shown: BTreeMap<Shelf, usize>,
+    pub leads_of_finished_rows: Vec<u64>,
+}
+
+/// The agents that moved in the hours `[from, to)`, and the conversations asking now.
+#[derive(Clone, Debug, PartialEq)]
+struct Day {
+    agents: Vec<u64>,
+    working: Vec<u64>,
+    from: u64,
+    to: u64,
+}
+
+/// What a piece of work is called and what its newest conversation says it is about.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct Named {
+    pub title: Option<String>,
+    pub link: Option<String>,
+    pub topic: Option<String>,
+    closed_at: Option<u64>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum Shelf {
+    Failing,
+    Held,
+    Working,
+    Finished,
+    Waiting,
+}
+
+/// How a piece of work stands.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum Stands {
+    /// This conversation of it is asking its model now.
+    Working,
+    /// Its model asks go unanswered, for this reason.
+    Failing(String),
+    /// Until this moves.
+    Held(Hold),
+    /// Its program says it is under way, and no agent is at it or waits for anything.
+    Stopped,
+    /// Its program's own word of it.
+    Said(String, Tone),
+    /// Answered, with nothing left to wait for.
+    Answered,
+}
+
+/// What is drawn of the day: whose asks, and each shelf's rows with how many it holds.
+#[derive(PartialEq)]
+struct Shows {
+    landed: bool,
+    refused: Option<Error>,
+    recorded: Vec<u64>,
+    shelves: Vec<(Shelf, Vec<Row>, usize)>,
+}
+
+/// A row: its work, each conversation of it and whether that is over, how it stands, how long ago.
+type Row = (About, Vec<(u64, bool)>, Stands, String);
+
+/// One piece of work: its conversations, newest first, and how it stands.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Work {
+    pub about: About,
+    pub seats: Vec<Seat>,
+    pub stands: Stands,
+    pub moved: u64,
+}
+
+impl Work {
+    pub(crate) fn lead(&self) -> &Seat {
+        &self.seats[0]
+    }
+}
+
+async fn hours(
+    host: &Host,
+    agent: u64,
+    from: u64,
+    to: u64,
+) -> Result<Vec<harness_contract::ThreadHour>, Error> {
+    host.query_all(|after| harness_contract::ask::UsageThreadHours {
+        agent,
+        from,
+        to,
+        page: page(after),
+    })
+    .await
+}
+
+async fn moved_hours(host: &Host, agent: u64, day: &Day) -> Result<Vec<(u64, u64)>, Error> {
+    let current = day.to - HOUR;
+    let over = hours(host, agent, day.from, current);
+    let now = hours(host, agent, current, day.to);
+    let (over, now) = futures::try_join!(over, now)?;
+    let moved = over.into_iter().chain(now);
+    Ok(moved.map(|row| (row.conversation, row.hour)).collect())
+}
+
+type Block = (Vec<harness_contract::ThreadPlace>, Vec<BoundConversation>);
+
+async fn block(host: &Host, conversations: Vec<u64>) -> Result<Block, Error> {
+    let places = host.query_all(|after| harness_contract::ask::ThreadPlaces {
+        conversations: conversations.clone(),
+        page: page(after),
+    });
+    let open = host.query_all(|after| harness_contract::ask::StandingOf {
+        conversations: conversations.clone(),
+        page: page(after),
+    });
+    futures::try_join!(places, open)
+}
+
+async fn seats(host: Host, day: Day) -> Result<BTreeMap<u64, Seat>, Error> {
+    let each = day.agents.iter();
+    let each = each.map(|agent| moved_hours(&host, *agent, &day));
+    let each = futures::future::try_join_all(each).await?;
+    let mut moved: BTreeMap<u64, u64> = BTreeMap::new();
+    for (conversation, hour) in each.into_iter().flatten() {
+        let latest = moved.entry(conversation).or_default();
+        *latest = hour.max(*latest);
+    }
+    moved.extend(day.working.iter().map(|id| (*id, day.to - HOUR)));
+    let of_a_block = PageRequest::default().limit();
+    let mut blocks: BTreeMap<u64, Vec<u64>> = BTreeMap::new();
+    for conversation in moved.keys() {
+        let its = blocks.entry(conversation / of_a_block).or_default();
+        its.push(*conversation);
+    }
+    let blocks = blocks.into_values().map(|ids| block(&host, ids));
+    let blocks = futures::future::try_join_all(blocks).await?;
+    let (places, open): (Vec<_>, Vec<_>) = blocks.into_iter().unzip();
+    let open = open.into_iter().flatten();
+    let mut open: BTreeMap<u64, BoundConversation> =
+        open.map(|row| (row.conversation, row)).collect();
+    let seats = places.into_iter().flatten().map(|at| {
+        let place = at.channel.and_then(|room| Place::at(&room, None).ok());
+        let seat = Seat {
+            conversation: at.conversation,
+            agent: at.agent,
+            place,
+            moved: moved.get(&at.conversation).copied().unwrap_or_default(),
+            open: open.remove(&at.conversation),
+        };
+        (at.conversation, seat)
+    });
+    Ok(seats.collect())
+}
+
+/// What a piece of work is named from: its newest conversation, over or not, and where that is.
+#[derive(Clone, Debug, PartialEq)]
+struct ToName {
+    conversation: u64,
+    closed: bool,
+    place: Option<Place>,
+}
+
+impl ToName {
+    fn of(work: &Work) -> ToName {
+        let lead = work.lead();
+        ToName {
+            conversation: lead.conversation,
+            closed: lead.open.is_none(),
+            place: lead.place.clone(),
+        }
+    }
+}
+
+async fn named(host: &Host, chain: &str, about: &About, work: &ToName) -> Result<Named, Error> {
+    let thread = work.conversation;
+    let topic = host.query(harness_contract::ask::Topic { thread }).await?;
+    let topic = topic.filter(|topic| !topic.trim().is_empty());
+    let closed_at = match work.closed {
+        true => host.query(harness_contract::ask::Thread { thread }).await?,
+        false => None,
+    };
+    let label = match (about, &work.place) {
+        (About::Resource(_), Some(place)) => {
+            let at = conversations_contract::Address::of(place.resource());
+            let program = at.resource.program.clone();
+            let label = host
+                .query(conversations_contract::ask::PlaceLabel { at })
+                .await?;
+            label.map(|label| (program, label))
+        }
+        _ => None,
+    };
+    let link = label.as_ref().and_then(|(program, label)| {
+        let path: Vec<&str> = label.path.iter().map(String::as_str).collect();
+        ducklink::mint(chain, program, &path)
+    });
+    let title = match about {
+        About::Resource(_) => label.map(|(_, label)| label.title),
+        About::Conversation(_) => topic.clone(),
+    };
+    Ok(Named {
+        title: title.filter(|title| !title.trim().is_empty()),
+        link,
+        topic,
+        closed_at: closed_at.map(|row| row.last_time),
+    })
+}
+async fn names(
+    host: Host,
+    chain: String,
+    rooms: Rooms,
+    works: BTreeMap<About, ToName>,
+    mut held: BTreeMap<About, Named>,
+) -> Result<BTreeMap<About, Named>, Error> {
+    let channels: Vec<String> = works
+        .values()
+        .filter_map(|work| match work.place.as_ref()? {
+            place @ (Place::Channel { .. } | Place::Thread { .. }) => Some(place.room()),
+            Place::Resource { .. } | Place::Part { .. } => None,
+        })
+        .collect();
+    let rooms = name_rooms(&host, &rooms, channels.iter().map(String::as_str).collect());
+    let each = works.iter();
+    let each = each.map(|(about, work)| named(&host, &chain, about, work));
+    let (_, each) = futures::join!(rooms, futures::future::join_all(each));
+    let read = works.keys().zip(each).filter_map(|(about, read)| {
+        let named = read.ok().or_else(|| held.remove(about))?;
+        Some((about.clone(), named))
+    });
+    Ok(read.collect())
+}
+
+fn holds_a_person(hold: &Hold, roster: &Roster) -> bool {
+    roster.people.iter().any(|person| hold.is_on(*person))
+}
+
+pub(crate) fn shelf(stands: &Stands, roster: &Roster) -> Shelf {
+    match stands {
+        Stands::Failing(_) => Shelf::Failing,
+        Stands::Held(hold) if holds_a_person(hold, roster) => Shelf::Held,
+        Stands::Working => Shelf::Working,
+        Stands::Held(_) | Stands::Stopped | Stands::Said(_, Tone::Quiet) => Shelf::Waiting,
+        Stands::Said(..) | Stands::Answered => Shelf::Finished,
+    }
+}
+
+pub(crate) fn stood(
+    seats: &[Seat],
+    asking: &HashSet<u64>,
+    failing: &BTreeMap<u64, String>,
+    owner: Option<&Standing>,
+) -> Stands {
+    let reason = seats
+        .iter()
+        .find_map(|seat| failing.get(&seat.conversation));
+    if let Some(reason) = reason {
+        return Stands::Failing(reason.clone());
+    }
+    if seats.iter().any(|seat| asking.contains(&seat.conversation)) {
+        return Stands::Working;
+    }
+    let stage = owner.map(|owner| &owner.stage);
+    if let Some(Stage::Over { word, tone }) = stage {
+        let tone = match tone {
+            Tone::Quiet => Tone::Good,
+            tone => *tone,
+        };
+        return Stands::Said(word.clone(), tone);
+    }
+    let wait = seats
+        .iter()
+        .find_map(|seat| seat.open.as_ref()?.waiting.as_ref());
+    match (stage, wait) {
+        (
+            Some(Stage::Waiting {
+                on: on @ (On::Account(_) | On::Accounts(_)),
+            }),
+            _,
+        ) => Stands::Held(Hold::by(on)),
+        (_, Some(wait)) => Stands::Held(Hold::of(wait)),
+        (Some(Stage::Waiting { on }), None) => Stands::Held(Hold::by(on)),
+        (Some(Stage::UnderWay), None) => Stands::Stopped,
+        (Some(Stage::Unstarted { word }), None) => Stands::Said(word.clone(), Tone::Quiet),
+        (Some(Stage::Over { .. }) | None, None) => Stands::Answered,
+    }
+}
+
+fn asking_of(cards: &[&Card]) -> HashSet<u64> {
+    cards
+        .iter()
+        .flat_map(|card| &card.asking)
+        .filter(|said| said.thread.asking != Asking::Idle && !said.thread.closed)
+        .map(|said| said.thread.id)
+        .collect()
+}
+
+impl State {
+    pub(crate) fn named(&self, about: &About) -> Option<&Named> {
+        self.names.ready()?.get(about)
+    }
+
+    fn owner(&self, about: &About) -> Option<&Standing> {
+        let link = self.named(about)?.link.as_deref()?;
+        self.standings.answer(link)
+    }
+
+    pub(crate) fn shelves(
+        &self,
+        roster: &Roster,
+        agent: Option<u64>,
+        now: u64,
+    ) -> BTreeMap<Shelf, Vec<Work>> {
+        let Some(seats) = self.seats.ready() else {
+            return BTreeMap::new();
+        };
+        let cards: Vec<&Card> = roster
+            .agents
+            .iter()
+            .filter(|card| identity_contract::view::standing_listed(card.setup.standing))
+            .collect();
+        let asking = asking_of(&cards);
+        let failing: BTreeMap<u64, String> = cards
+            .iter()
+            .flat_map(|card| &card.failing)
+            .map(|failing| (failing.error.thread, failing.error.text.clone()))
+            .collect();
+        let since = now.saturating_sub(DAY + HOUR);
+        let mut by_subject: BTreeMap<About, Vec<Seat>> = BTreeMap::new();
+        for seat in seats.values() {
+            let recent = seat.last_moved() >= since || asking.contains(&seat.conversation);
+            let its = agent.is_none_or(|agent| agent == seat.agent);
+            let listed = cards.iter().any(|card| card.setup.agent == seat.agent);
+            let on_the_page = recent && its && listed;
+            if on_the_page {
+                by_subject
+                    .entry(seat.about())
+                    .or_default()
+                    .push(seat.clone());
+            }
+        }
+        let mut shelves: BTreeMap<Shelf, Vec<Work>> = BTreeMap::new();
+        for (about, mut seats) in by_subject {
+            seats.sort_by_key(|seat| {
+                let at_work = asking.contains(&seat.conversation);
+                (!at_work, u64::MAX - seat.conversation)
+            });
+            let stands = stood(&seats, &asking, &failing, self.owner(&about));
+            let last = seats.iter().map(Seat::last_moved).max().unwrap_or_default();
+            let closed_at = self.named(&about).and_then(|named| named.closed_at);
+            let all_closed = seats.iter().all(|seat| seat.open.is_none());
+            let moved = closed_at.filter(|_| all_closed).unwrap_or(last);
+            let work = Work {
+                about,
+                seats,
+                stands,
+                moved,
+            };
+            shelves
+                .entry(shelf(&work.stands, roster))
+                .or_default()
+                .push(work);
+        }
+        for (shelf, works) in &mut shelves {
+            match shelf {
+                Shelf::Working => {
+                    works.sort_by_key(|work| u64::MAX - work.lead().conversation);
+                }
+                Shelf::Failing | Shelf::Held | Shelf::Waiting => {
+                    works.sort_by_key(|work| u64::MAX - work.moved);
+                }
+                Shelf::Finished => *works = in_turns(std::mem::take(works)),
+            }
+        }
+        shelves
+    }
+
+    fn rows(&self, shelf: Shelf) -> usize {
+        self.shown.get(&shelf).copied().unwrap_or(match shelf {
+            Shelf::Waiting => 0,
+            Shelf::Failing | Shelf::Held | Shelf::Working | Shelf::Finished => DRAWN,
+        })
+    }
+
+    pub(crate) fn drawn<'a>(&self, shelf: Shelf, works: &'a [Work]) -> (&'a [Work], bool) {
+        let rows = self.rows(shelf).min(works.len());
+        (&works[..rows], works.len() > rows)
+    }
+    fn to_name(
+        &self,
+        shelves: &BTreeMap<Shelf, Vec<Work>>,
+        opened: Option<&str>,
+    ) -> BTreeMap<About, ToName> {
+        let seats = self.seats.ready().into_iter().flat_map(BTreeMap::values);
+        let of_the_day: BTreeSet<About> = seats.map(Seat::about).collect();
+        let mut wanted = self.wanted.clone();
+        wanted.retain(|about, _| of_the_day.contains(about));
+        for (shelf, works) in shelves {
+            let (drawn, _) = self.drawn(*shelf, works);
+            for (at, work) in works.iter().enumerate() {
+                let is_opened = Some(work.about.key().as_str()) == opened;
+                let shown = at < drawn.len() || is_opened;
+                if shown || wanted.contains_key(&work.about) {
+                    wanted.insert(work.about.clone(), ToName::of(work));
+                }
+            }
+        }
+        wanted
+    }
+
+    pub(crate) fn rest(&mut self) {
+        self.asked = None;
+        self.seats.rest();
+        self.wanted.clear();
+        self.names.rest();
+        self.turns = Turns::default();
+    }
+}
+
+fn in_turns(mut works: Vec<Work>) -> Vec<Work> {
+    works.sort_by_key(|work| u64::MAX - work.moved);
+    let mut turn: BTreeMap<(u64, Option<String>), usize> = BTreeMap::new();
+    let mut placed: Vec<(usize, Work)> = works
+        .into_iter()
+        .map(|work| {
+            let lead = work.lead();
+            let room = match work.about {
+                About::Conversation(_) => lead.place.as_ref().map(|place| place.room()),
+                About::Resource(_) => None,
+            };
+            let of_its_place = turn.entry((lead.agent, room)).or_default();
+            *of_its_place += 1;
+            (*of_its_place, work)
+        })
+        .collect();
+    placed.sort_by_key(|(turn, _)| *turn);
+    placed.into_iter().map(|(_, work)| work).collect()
+}
+
+impl Agents {
+    pub(crate) fn work_of(&self) -> Option<Option<u64>> {
+        match self.active_screen() {
+            Screen::Work | Screen::Subject => Some(None),
+            Screen::Agent(agent) if self.look != Look::Log => Some(Some(agent)),
+            _ => None,
+        }
+    }
+
+    fn work_day(&self) -> Option<Day> {
+        let roster = self.roster.ready()?;
+        let nothing_to_draw_it_on = self.now == 0 || self.work_of().is_none();
+        if nothing_to_draw_it_on {
+            return None;
+        }
+        let (from, to) = window(self.now, Range::Day);
+        let mut agents: Vec<u64> = roster
+            .agents
+            .iter()
+            .filter(|card| card.last_time.is_some_and(|last| last >= from))
+            .map(|card| card.setup.agent)
+            .collect();
+        agents.sort_unstable();
+        let cards: Vec<&Card> = roster.agents.iter().collect();
+        let mut working: Vec<u64> = asking_of(&cards).into_iter().collect();
+        working.sort_unstable();
+        Some(Day {
+            agents,
+            working,
+            from,
+            to,
+        })
+    }
+
+    pub(crate) fn read_work(&mut self, cx: &mut Context<Self>) {
+        let Some(day) = self.work_day() else {
+            return;
+        };
+        self.work.asked = Some(day.clone());
+        cx.reread_showing(
+            self,
+            |view| &mut view.work.seats,
+            Self::work_shows,
+            move |_, reading| seats(reading.host(), day),
+            Self::read_work,
+        );
+    }
+    pub(crate) fn work_due(&mut self, cx: &mut Context<Self>) {
+        let day = self.work_day();
+        let due = day.is_some() && day != self.work.asked;
+        if due {
+            self.read_work(cx);
+        }
+    }
+
+    fn work_shows(&self) -> Shows {
+        let seats = &self.work.seats;
+        let shelves = match (self.work_of(), self.look, self.roster.ready()) {
+            (Some(agent), Look::Work, Some(roster)) => self.work.shelves(roster, agent, self.now),
+            _ => BTreeMap::new(),
+        };
+        let shelves = shelves.into_iter().map(|(shelf, works)| {
+            let (drawn, _) = self.work.drawn(shelf, &works);
+            let rows = drawn.iter().map(|work| {
+                let ago = design::ago(self.now, work.moved);
+                let its = work.seats.iter();
+                let its = its.map(|seat| (seat.conversation, seat.open.is_none()));
+                (work.about.clone(), its.collect(), work.stands.clone(), ago)
+            });
+            (shelf, rows.collect(), works.len())
+        });
+        Shows {
+            landed: seats.ready().is_some(),
+            refused: seats.failed().cloned(),
+            recorded: self.recorded(),
+            shelves: shelves.collect(),
+        }
+    }
+
+    fn read_names(&mut self, cx: &mut Context<Self>) {
+        cx.reread(
+            self,
+            |view| &mut view.work.names,
+            |view, reading| {
+                let held = view.work.names.ready().cloned().unwrap_or_default();
+                let works = view.work.wanted.clone();
+                names(
+                    reading.host(),
+                    view.chain.clone(),
+                    view.rooms.clone(),
+                    works,
+                    held,
+                )
+            },
+            Self::read_names,
+        );
+    }
+
+    pub(crate) fn settle_work(&mut self, cx: &mut Context<Self>) {
+        let Some(agent) = self.work_of() else {
+            return;
+        };
+        let Some(roster) = self.roster.ready() else {
+            return;
+        };
+        let shelves = match self.look {
+            Look::Work => self.work.shelves(roster, agent, self.now),
+            Look::Activity | Look::Log => BTreeMap::new(),
+        };
+        let finished = shelves
+            .get(&Shelf::Finished)
+            .map(|works| self.work.drawn(Shelf::Finished, works).0)
+            .unwrap_or_default();
+        let finished = finished
+            .iter()
+            .map(|work| work.lead().conversation)
+            .collect();
+        let working = self.working();
+        self.work.leads_of_finished_rows = finished;
+        working_view::follow(
+            self,
+            |view| &mut view.work.turns,
+            Self::work_doings,
+            working,
+            cx,
+        );
+        let names = self.work.names.ready().into_iter();
+        let links: Vec<String> = names
+            .flat_map(BTreeMap::values)
+            .filter_map(|named| named.link.clone())
+            .collect();
+        let (chain, limit) = (self.chain.clone(), links.len() as u64);
+        self.work
+            .standings
+            .show(&chain, links, limit, cx, |view| &mut view.work.standings);
+        let wanted = self.work.to_name(&shelves, self.subject.as_deref());
+        if wanted != self.work.wanted {
+            self.work.wanted = wanted;
+            self.read_names(cx);
+        }
+    }
+
+    pub(crate) fn work_shelf_more(&mut self, shelf: Shelf, cx: &mut Context<Self>) {
+        let rows = self.work.rows(shelf);
+        self.work.shown.insert(shelf, rows + MORE);
+        cx.notify();
+    }
+
+    fn working(&self) -> Vec<u64> {
+        let recorded = self.recorded().into_iter();
+        recorded
+            .filter(|conversation| {
+                let run = self.record.run(*conversation);
+                run.is_some_and(Run::asking)
+            })
+            .collect()
+    }
+
+    pub(crate) fn work_doings(&self) -> Vec<String> {
+        let working = self.working().into_iter();
+        working.map(|asked| self.work_doing(asked)).collect()
+    }
+
+    pub(crate) fn work_doing(&self, conversation: u64) -> String {
+        let turn = self.work.turns.of(conversation);
+        let state = match turn {
+            Some(_) => harness_contract::ActivityState::Tools,
+            None => harness_contract::ActivityState::Preparing,
+        };
+        match working_view::Doing::of(&state, turn) {
+            working_view::Doing::Tool { words, .. } => words,
+            other => other.words(),
+        }
+    }
+}

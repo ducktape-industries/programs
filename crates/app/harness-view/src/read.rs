@@ -31,6 +31,7 @@ pub(crate) fn page(after: Option<Vec<u8>>) -> PageRequest {
 pub(crate) struct Roster {
     pub agents: Vec<Card>,
     pub names: HashMap<u64, String>,
+    pub people: HashSet<u64>,
     // each account's picture by its number, as its card holds it
     pub avatars: HashMap<u64, BlobId>,
     // the rooms the session has named, by channel id, which a thread's place holds
@@ -152,6 +153,11 @@ pub(crate) async fn roster(host: Host, rooms: Rooms, now: u64) -> Result<Roster,
         avatars: accounts
             .iter()
             .filter_map(|account| Some((account.number, account.card.avatar?)))
+            .collect(),
+        people: accounts
+            .iter()
+            .filter(|account| account.kind() == identity_contract::Kind::User)
+            .map(|account| account.number)
             .collect(),
         names: accounts
             .into_iter()

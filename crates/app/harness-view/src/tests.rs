@@ -25,6 +25,7 @@ mod thinking;
 mod tokens;
 mod waits;
 mod wide;
+mod work;
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -337,6 +338,7 @@ struct Net {
     files: Vec<(String, String)>,
     failing: Vec<harness::FinalError>,
     kept: Vec<harness::ConversationModel>,
+    refuses: Option<fn(&harness::Query) -> bool>,
     // the models harness keeps as each provider's list, by id
     listed: Vec<&'static str>,
     // who starts any agent's conversations beside its manager
@@ -496,6 +498,7 @@ impl Default for Net {
             files: Vec::new(),
             failing: Vec::new(),
             kept: Vec::new(),
+            refuses: None,
             listed: vec!["claude-listed"],
             starters: Vec::new(),
             runs_no_model: false,
@@ -581,7 +584,11 @@ type Shared = Rc<RefCell<Net>>;
 
 /// The view open over `net`, seated as `me`, at the newest head.
 fn seated(net: Net, me: u64) -> (TestAppContext, Shared) {
-    let (mut cx, net) = seated_before_a_head(net, me);
+    seated_wearing(net, me, |_| {})
+}
+
+fn seated_wearing(net: Net, me: u64, dress: fn(&mut Agents)) -> (TestAppContext, Shared) {
+    let (mut cx, net) = seated_before_any_head(net, me, dress);
     // the newest head, which says how long ago a conversation moved
     cx.host().stream::<ChainHeads>().send(Head {
         height: 9010,
@@ -594,6 +601,10 @@ fn seated(net: Net, me: u64) -> (TestAppContext, Shared) {
 
 /// The view open over `net`, seated as `me`, before any head.
 fn seated_before_a_head(net: Net, me: u64) -> (TestAppContext, Shared) {
+    seated_before_any_head(net, me, |_| {})
+}
+
+fn seated_before_any_head(net: Net, me: u64, dress: fn(&mut Agents)) -> (TestAppContext, Shared) {
     let net = Rc::new(RefCell::new(net));
     let mut cx = TestAppContext::new();
     // every config goes up as one chunk, held as its bytes' stand-in id
@@ -616,6 +627,9 @@ fn seated_before_a_head(net: Net, me: u64) -> (TestAppContext, Shared) {
     let shared = net.clone();
     cx.host().handle::<Query<harness::Harness>>(move |query| {
         let net = shared.borrow();
+        if net.refuses.is_some_and(|refuses| refuses(&query)) {
+            return Err(Error::new("unavailable", "the node is catching up"));
+        }
         Ok(match query {
             harness::Query::Agent { agent } => harness::Reply::Agent(
                 net.setups
@@ -961,10 +975,35 @@ fn seated_before_a_head(net: Net, me: u64) -> (TestAppContext, Shared) {
                     .map(|row| harness::ThreadPlace {
                         conversation: row.id,
                         agent: row.agent,
-                        channel: row.place.strip_prefix("chat/").map(str::to_owned),
+                        channel: match row.place.strip_prefix("chat/") {
+                            Some(room) => Some(room.to_owned()),
+                            None if row.place.is_empty() => None,
+                            None => Some(format!("/{}", row.place)),
+                        },
                     });
                 harness::Reply::ThreadPlaces(page(places.collect()))
             }
+            harness::Query::StandingOf { conversations, .. } => {
+                let open = net
+                    .threads
+                    .iter()
+                    .filter(|row| conversations.contains(&row.id) && !row.closed);
+                let standing = open.map(|row| harness::BoundConversation {
+                    conversation: row.id,
+                    agent: row.agent,
+                    asking: row.asking,
+                    opened: row.opened,
+                    last_time: row.last_time,
+                    kept: None,
+                    waiting: net
+                        .armed
+                        .iter()
+                        .find(|wait| wait.thread == row.id)
+                        .map(|wait| wait.event.clone()),
+                });
+                harness::Reply::BoundHere(page(standing.collect()))
+            }
+            harness::Query::WorkingTurns { .. } => harness::Reply::WorkingTurns(Vec::new()),
             harness::Query::UsageByAgent { from, to, .. } => {
                 let agents: std::collections::BTreeSet<u64> =
                     net.usage.iter().map(|record| record.agent).collect();
@@ -1227,7 +1266,8 @@ fn seated_before_a_head(net: Net, me: u64) -> (TestAppContext, Shared) {
         });
         Ok(held.or_else(|| Some(b"\x89PNG\r\n\x1a\nface".to_vec())))
     });
-    cx.open::<Agents>();
+    work::answers_places(&cx);
+    cx.open_dressed::<Agents>(dress);
     cx.host().stream::<HostSession>().send(Session {
         account: Some(me),
         chain_id: "garage#0a1b2c3d".into(),
