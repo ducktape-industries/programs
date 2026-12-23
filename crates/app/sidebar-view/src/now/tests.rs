@@ -1,5 +1,5 @@
-//! Now against the fake host: which activities make a line and in what words, and what comes in,
-//! slides and beats when a newer one is heard.
+//! Now against the fake host: which activities make a line and in what words, what comes in, slides
+//! and beats when a newer one is heard, and the one row it is under a finger until it is pressed.
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -12,8 +12,7 @@ use program::preview::{Preview, PreviewBody};
 use programs::Programs;
 use subscriptions::Subscriptions;
 use view::methods::{
-    BlobSection, Call, ChainStatus, HostSession, LinkOpen, NamedQuery, SectionAsk, Sectioned,
-    Session,
+    BlobSection, Call, HostSession, LinkOpen, NamedQuery, SectionAsk, Sectioned, Session,
 };
 use view::prelude::Query as Asked;
 use view::testing::TestAppContext;
@@ -226,7 +225,6 @@ fn serve(cx: &TestAppContext, kept: &Kept) {
         other => panic!("Now asked identity {other:?}"),
     });
     cx.host().never::<Asked<attribution::Attribution>>();
-    cx.host().never::<ChainStatus>();
     let kept = kept.clone();
     cx.host().handle::<Asked<Subscriptions>>(move |query| {
         let subscriptions::Query::Newest { page } = query else {
@@ -257,6 +255,31 @@ fn opened(kept: &Kept, account: Option<u64>) -> TestAppContext {
     });
     cx.run_until_parked();
     cx
+}
+
+fn under_a_finger(kept: &Kept) -> TestAppContext {
+    let mut cx = opened(kept, Some(READER));
+    cx.simulate_touch(true);
+    cx.simulate_resize(390., 844.);
+    cx.run_until_parked();
+    cx
+}
+
+fn press(cx: &mut TestAppContext, key: &str) {
+    cx.simulate_click(key);
+    cx.run_until_parked();
+}
+
+fn turned_to(cx: &mut TestAppContext, place: &str) {
+    let dock = cx.host().stream::<view::methods::HostRoute>();
+    dock.send(place.to_owned());
+    cx.run_until_parked();
+}
+
+fn stands_in_now(cx: &TestAppContext) -> Vec<String> {
+    let now = cx.find("sidebar-now").expect("Now");
+    let named = now.children().iter().filter_map(|node| node.key());
+    named.map(str::to_owned).collect()
 }
 
 fn says(cx: &TestAppContext, n: u64) -> Option<Vec<String>> {
@@ -304,6 +327,10 @@ fn now_shows_the_newest_three_the_reader_may_read_and_none_of_their_own() {
     assert_eq!(says(&cx, 3).unwrap(), ["said 121", "tf-alive"]);
     assert_eq!(says(&cx, 4), None, "its program names it to no one");
     assert_eq!(says(&cx, 5), None, "the reader's own");
+    assert!(
+        cx.find("now-head").is_none(),
+        "beside a pointer nothing folds"
+    );
     for n in [1, 2, 3] {
         let motion = cx.interactivity(&format!("now-{n}")).motion.clone();
         let motion = motion.expect("a line slides");
@@ -328,20 +355,14 @@ fn what_a_program_did_by_itself_is_no_line_and_takes_no_place_of_the_three() {
 
 #[test]
 fn now_stands_above_desks_rows_on_a_phone_and_in_no_other_place() {
-    let mut cx = opened(&a_busy_network(), Some(READER));
-    cx.simulate_touch(true);
-    cx.simulate_resize(390., 844.);
-    cx.run_until_parked();
+    let mut cx = under_a_finger(&a_busy_network());
     assert_eq!(says(&cx, 3).unwrap(), ["said 121", "tf-alive"]);
     let desk = cx
         .find("phone-desk")
         .expect("Desk is the phone's first place");
     let stands_at = |id: &str| (desk.children().iter()).position(|node| node.key() == Some(id));
     assert!(stands_at("sidebar-now").expect("Now") < stands_at("desk-tabs").expect("the tabs"));
-    cx.host()
-        .stream::<view::methods::HostRoute>()
-        .send("workspace".to_owned());
-    cx.run_until_parked();
+    turned_to(&mut cx, "workspace");
     assert!(cx.find("sidebar-now").is_none());
 }
 
@@ -426,4 +447,101 @@ fn a_network_that_keeps_no_newest_shows_no_now() {
     });
     cx.run_until_parked();
     assert!(cx.find("sidebar-now").is_none());
+}
+
+#[test]
+fn under_a_finger_now_is_one_row_until_a_press_unfolds_it_and_one_on_its_head_folds_it() {
+    let mut cx = under_a_finger(&a_busy_network());
+    let one_row = ["sidebar-now-drawn", "now-head"];
+    assert_eq!(stands_in_now(&cx), one_row);
+    assert_eq!([1, 2].map(|n| says(&cx, n)), [None, None]);
+    let hit = view::design::TOUCH.hit;
+    assert_eq!(cx.style("now-head").size.height, Some(hit.into()));
+    let head = cx.interactivity("now-head").aria.clone();
+    assert_eq!(head.expanded, Some(false));
+    assert_eq!(head.label.as_deref(), Some("Now. account 21: said 121"));
+
+    press(&mut cx, "now-head");
+    assert_eq!(
+        stands_in_now(&cx),
+        ["sidebar-now-drawn", "now-head", "now-1", "now-2", "now-3"]
+    );
+    assert_eq!(cx.interactivity("now-head").aria.expanded, Some(true));
+    for n in [1, 2, 3] {
+        let row = format!("now-{n}");
+        assert_eq!(cx.style(&row).size.height, Some(hit.into()));
+        let motion = cx.interactivity(&row).motion.clone();
+        let came = motion.is_some_and(|motion| motion.enter.is_some());
+        assert!(!came, "line {n} was there and only unfolds");
+    }
+    assert!(cx.host().requests::<LinkOpen>().is_empty());
+
+    press(&mut cx, "now-1");
+    let opened = cx.host().requests::<LinkOpen>();
+    let task = "duck://testnet-0a1b2c3d/@ducktape-industries/task/12";
+    assert_eq!(
+        opened.iter().map(|open| open.as_str()).collect::<Vec<_>>(),
+        [task]
+    );
+    press(&mut cx, "now-head");
+    assert_eq!(stands_in_now(&cx), one_row);
+}
+
+#[test]
+fn a_newer_activity_rolls_the_one_row_over_and_coming_back_to_desk_rolls_nothing() {
+    let kept = a_busy_network();
+    let mut cx = under_a_finger(&kept);
+    let enters = |cx: &TestAppContext, id: &str| {
+        let motion = cx.interactivity(id).motion.clone();
+        motion.is_some_and(|motion| motion.enter.is_some())
+    };
+    assert!(!enters(&cx, "now-3"), "a line first shown stands still");
+    let merged = "@ducktape-industries/forge/programs/change/9";
+    kept.borrow_mut().retain(|newest| newest.by != BEN);
+    kept.borrow_mut().push(did(6, BEN, merged, "merged"));
+    cx.host().stand::<Subscriptions>().moved();
+    cx.run_until_parked();
+    assert_eq!(
+        says(&cx, 6).unwrap(),
+        ["Merged programs #9 · A calmer sidebar", "forge"]
+    );
+    assert_eq!(says(&cx, 3), None);
+    assert!(cx.find("now-was-3").is_some(), "the line before it leaves");
+    for id in ["now-6", "now-was-3", "now-beat-6"] {
+        assert!(enters(&cx, id), "{id}");
+    }
+    press(&mut cx, "now-head");
+    for id in ["now-1", "now-3", "now-6"] {
+        assert!(!enters(&cx, id), "{id} came before Now unfolded");
+    }
+    press(&mut cx, "now-head");
+    assert!(!enters(&cx, "now-6"), "nor does folding roll it in again");
+
+    kept.borrow_mut().retain(|newest| newest.by != ADA);
+    kept.borrow_mut().push(posted(7, ADA, 122));
+    cx.host().stand::<Subscriptions>().moved();
+    cx.run_until_parked();
+    assert!(enters(&cx, "now-7") & enters(&cx, "now-was-6"));
+    assert!(cx.find("now-was-3").is_none());
+    turned_to(&mut cx, "workspace");
+    turned_to(&mut cx, "desk");
+    assert!(cx.find("now-was-6").is_none());
+    for id in ["now-7", "now-beat-7"] {
+        assert!(!enters(&cx, id), "{id}");
+    }
+}
+
+#[test]
+fn now_starts_folded_again_for_another_account() {
+    let mut cx = under_a_finger(&a_busy_network());
+    press(&mut cx, "now-head");
+    assert!(says(&cx, 1).is_some());
+    cx.host().stream::<HostSession>().send(Session {
+        chain_id: "testnet#0a1b2c3d".into(),
+        account: Some(READER + 1),
+        ..Session::default()
+    });
+    cx.run_until_parked();
+    assert_eq!(stands_in_now(&cx), ["sidebar-now-drawn", "now-head"]);
+    assert_eq!(cx.interactivity("now-head").aria.expanded, Some(false));
 }

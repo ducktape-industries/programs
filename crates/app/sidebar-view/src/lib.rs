@@ -1,8 +1,7 @@
-//! The sidebar: Now, what others just did; Desk, the user's starred items over what they opened and
-//! were told of; the line that closes the day; then Workspace, the network's one hierarchy and the
-//! reader's direct rooms, or Resources, every program on the rail with its Ungrouped and list.
+//! The sidebar: Now on top, what others just did; Desk, the user's one list of starred items pinned
+//! over what they opened and what they were told of; then Workspace, the network's one hierarchy and
+//! the reader's direct rooms, or Resources, every program on the rail with its Ungrouped and list.
 mod acts;
-mod day;
 mod desk;
 mod involved;
 mod model;
@@ -161,8 +160,6 @@ pub struct Sidebar {
     now: now::Now,
     #[serde(skip)]
     tidy: tidy::Tidy,
-    #[serde(skip)]
-    day: day::Day,
     #[serde(skip)]
     portraits: Option<Entity<Portraits>>,
     #[serde(skip)]
@@ -493,7 +490,6 @@ impl View for Sidebar {
         Capability::Blob,
         Capability::Slot,
         Capability::Op,
-        Capability::Chain,
     ];
     const MIN_WINDOW_WIDTH: view::Rems = design::rem(200.);
     const PLACES: &'static [view::Place] = phone::PLACES;
@@ -541,7 +537,6 @@ impl View for Sidebar {
         self.read_renames(cx);
         self.follow_quickchat(cx);
         self.portraits = Some(cx.new(|_| Portraits::default()));
-        self.follow_day(cx);
         let hosted = cx.host().hosted();
         cx.land(
             async move { Ok::<_, Error>(hosted.await) },
@@ -642,7 +637,6 @@ impl Sidebar {
             self.levels.remove(&Holder::Direct);
             self.follow_workspace(cx);
             self.follow_notices(cx);
-            self.day_seated(cx);
         }
         if moved {
             self.loaded = false;
@@ -1611,13 +1605,6 @@ impl Sidebar {
         if self.menu.take().is_some() {
             self.focus_list(window);
             cx.notify();
-        }
-    }
-
-    fn dismiss(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        match self.day.is_open() {
-            true => self.close_day(window, cx),
-            false => self.close_menu(window, cx),
         }
     }
 

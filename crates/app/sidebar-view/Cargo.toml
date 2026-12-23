@@ -34,9 +34,6 @@ serde_json.workspace = true
 quickchat-contract = { path = "../quickchat/contract" }
 quickchat-ask = { path = "../../lib/quickchat-ask" }
 harness-contract = { path = "../harness/contract" }
-# The day's close: what finished, what waits on the reader and what agents carry on with
-task-contract = { path = "../task/contract" }
-approvals-contract = { path = "../approvals/contract" }
 
 [dev-dependencies]
 error = { path = "../../sdk/error" }
@@ -50,12 +47,10 @@ program = { path = "../../sdk/program" }
 identity = { path = "../../system/identity" }
 quickchat = { path = "../quickchat" }
 harness = { path = "../harness" }
-task = { path = "../task" }
-approvals = { path = "../approvals" }
 view = { path = "../../sdk/view", features = ["scenario"] }
 
 [package.metadata.ducktape]
 ships = true
 rides = "sidebar"
-asks_first = ["quickchat", "task", "approvals"]
+asks_first = ["quickchat"]
 host_random = true

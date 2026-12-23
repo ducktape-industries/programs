@@ -1,6 +1,6 @@
 //! Now: the newest thing each of the network's other people and agents did, as the subscriptions
-//! role keeps it, the newest three at the top of the sidebar. Each line is worded by the program
-//! whose thing it is, so what the reader may not read is no line; nor is what a program did.
+//! role keeps it, three lines at the top of the sidebar or, under a finger, one that unfolds to
+//! them. Each is worded by the program whose thing it is, so what the reader may not read is none.
 use abi::open::Open;
 use conversations_contract::{POSTED_KIND, Posted};
 use futures::StreamExt as _;
@@ -51,6 +51,8 @@ pub(crate) struct Now {
     reader: Option<(String, Option<u64>)>,
     did: Reread<Vec<Did>>,
     came: design::Arrivals<u64>,
+    newest: design::Moves<(), Did>,
+    unfolded: bool,
 }
 
 impl Now {
@@ -66,8 +68,10 @@ impl Sidebar {
         if the_same {
             return;
         }
-        self.now.reader = reader;
-        self.now.did = Reread::default();
+        self.now = Now {
+            reader,
+            ..Now::default()
+        };
         self.read_now(cx);
     }
 
@@ -86,29 +90,13 @@ impl Sidebar {
         theme: &Theme,
         cx: &mut Context<Self>,
     ) -> Option<Stateful<Div>> {
-        let did = self.now.did.ready().filter(|did| !did.is_empty())?;
-        let came = (self.now.came).turns(did.iter().map(|did| did.n), cx);
-        let newest = did.last()?.n;
-        let head = div()
-            .flex()
-            .items_center()
-            .gap(design::space::SM)
-            .h(ladder.row)
-            .px(design::space::SM)
-            .child(
-                design::sidebar_caption("Now", theme)
-                    .font_weight(FontWeight::MEDIUM)
-                    .flex_none(),
-            )
-            .child(beat(newest, came.contains_key(&newest), theme));
+        let did = self.now.did.ready()?;
+        let newest = did.last()?;
         let drawn = self.desk_sensor(
             "sidebar-now-drawn",
             |view, bounds| view.desk_drawn.now = bounds,
             cx,
         );
-        let rows = (did.iter())
-            .map(|did| self.did_row(did, came.contains_key(&did.n), ladder, theme, cx))
-            .collect::<Vec<_>>();
         let now = div()
             .id("sidebar-now")
             .role(view::Role::Group)
@@ -117,15 +105,118 @@ impl Sidebar {
             .flex_none()
             .flex()
             .flex_col()
-            .child(drawn)
-            .child(head)
-            .children(rows)
+            .child(drawn);
+        let is_one_row = ladder.touch & !self.now.unfolded;
+        Some(match is_one_row {
+            true => now.child(self.newest_alone(newest, ladder, theme, cx)),
+            false => now.children(self.every_line(did, newest.n, ladder, theme, cx)),
+        })
+    }
+
+    fn every_line(
+        &self,
+        did: &[Did],
+        newest: u64,
+        ladder: &Ladder,
+        theme: &Theme,
+        cx: &mut Context<Self>,
+    ) -> Vec<AnyElement> {
+        let came = (self.now.came).turns(did.iter().map(|did| did.n), cx);
+        let head = div()
             .child(
-                div()
-                    .p(design::space::SM)
-                    .child(div().border_t_1().border_color(theme.sidebar_border)),
-            );
-        Some(now)
+                design::sidebar_caption("Now", theme)
+                    .font_weight(FontWeight::MEDIUM)
+                    .flex_none(),
+            )
+            .child(beat(newest, came.contains_key(&newest), theme));
+        let head = match ladder.touch {
+            true => {
+                let head = head.child(div().flex_1());
+                (self.now_head(head, "Now", ladder, theme, cx)).into_any_element()
+            }
+            false => in_a_row(head)
+                .h(ladder.row)
+                .px(design::space::SM)
+                .into_any_element(),
+        };
+        let rule = div()
+            .p(design::space::SM)
+            .child(div().border_t_1().border_color(theme.sidebar_border));
+        let mut lines = vec![head];
+        for did in did {
+            let row = self.did_row(did, came.contains_key(&did.n), ladder, theme, cx);
+            lines.push(row.into_any_element());
+        }
+        lines.push(rule.into_any_element());
+        lines
+    }
+
+    fn now_head(
+        &self,
+        head: Div,
+        said: impl Into<SharedString>,
+        ladder: &Ladder,
+        theme: &Theme,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let unfolded = self.now.unfolded;
+        let turns = cx.listener(|view, _: &ClickEvent, _, cx| {
+            view.now.unfolded = !view.now.unfolded;
+            cx.notify();
+        });
+        let head = in_a_row(head)
+            .id("now-head")
+            .h(ladder.hit)
+            .pl(design::space::SM)
+            .cursor_pointer()
+            .aria_expanded(unfolded)
+            .on_click(turns)
+            .child(design::sidebar_fold("now-fold", unfolded, ladder, theme));
+        design::pressed(pressable(head, said), ladder)
+    }
+
+    fn newest_alone(
+        &self,
+        newest: &Did,
+        ladder: &Ladder,
+        theme: &Theme,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let height = ladder.hit;
+        let moved = self.now.newest.row((), newest.clone(), cx);
+        let before = moved
+            .map(|moved| moved.from)
+            .filter(|before| before.n != newest.n);
+        let came = before.is_some();
+        let line = |did: &Did, id: String, cx: &mut Context<Self>| {
+            in_a_row(div())
+                .id(ElementId::Name(id.into()))
+                .w_full()
+                .h(height)
+                .children(self.said_of(did, ladder, theme, cx))
+        };
+        let before = before.map(|before| {
+            line(&before, format!("now-was-{}", before.n), cx)
+                .absolute()
+                .left_0()
+                .top(Rems(-height.0))
+                .opacity(0.)
+                .motion(design::comes_from(from(1., height).pose, ROLLS))
+        });
+        let line = line(newest, format!("now-{}", newest.n), cx).when(came, |line| {
+            line.motion(design::comes_from(from(0., height).pose, ROLLS))
+        });
+        let rolls = div()
+            .relative()
+            .flex_1()
+            .min_w_0()
+            .h(height)
+            .overflow_hidden()
+            .children(before)
+            .child(line);
+        let head = div().child(beat(newest.n, came, theme)).child(rolls);
+        let said = format!("Now. {}: {}", newest.who.card.name, newest.words);
+        self.now_head(head, said, ladder, theme, cx)
     }
 
     fn did_row(
@@ -136,12 +227,6 @@ impl Sidebar {
         theme: &Theme,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
-        let wearer = Wearer::of(&did.who, self.portraits.as_ref(), cx);
-        let face = design::face(wearer, FACE, theme);
-        let place = match &did.place {
-            Place::Named(name) => name.clone(),
-            Place::Program(program) => self.rail_label(program),
-        };
         let link = did.link.clone();
         let opens = cx.listener(move |view, _: &ClickEvent, _, cx| {
             view.open(Some(link.clone()), cx);
@@ -151,21 +236,32 @@ impl Sidebar {
             .cursor_pointer()
             .on_click(opens)
             .motion(rolls(came, each(ladder)))
-            .child(face)
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .truncate()
-                    .text_type(ladder.secondary)
-                    .child(did.words.clone()),
-            )
-            .child(
-                design::sidebar_caption(place, theme)
-                    .flex_none()
-                    .max_w(relative(1. / 3.)),
-            );
+            .children(self.said_of(did, ladder, theme, cx));
         pressable(row, format!("{}: {}", did.who.card.name, did.words))
+    }
+
+    fn said_of(
+        &self,
+        did: &Did,
+        ladder: &Ladder,
+        theme: &Theme,
+        cx: &mut Context<Self>,
+    ) -> [Div; 3] {
+        let wearer = Wearer::of(&did.who, self.portraits.as_ref(), cx);
+        let place = match &did.place {
+            Place::Named(name) => name.clone(),
+            Place::Program(program) => self.rail_label(program),
+        };
+        let words = div()
+            .flex_1()
+            .min_w_0()
+            .truncate()
+            .text_type(ladder.secondary)
+            .child(did.words.clone());
+        let place = design::sidebar_caption(place, theme)
+            .flex_none()
+            .max_w(relative(1. / 3.));
+        [design::face(wearer, FACE, theme), words, place]
     }
 
     fn rail_label(&self, program: &str) -> String {
@@ -182,10 +278,14 @@ fn each(ladder: &Ladder) -> Rems {
     }
 }
 
-fn unseen(below: Rems) -> Leg {
+fn in_a_row(line: Div) -> Div {
+    line.flex().items_center().gap(design::space::SM)
+}
+
+fn from(opacity: f32, below: Rems) -> Leg {
     Leg {
         pose: Pose {
-            style: Some(StyleRefinement::default().opacity(0.)),
+            style: Some(StyleRefinement::default().opacity(opacity)),
             translate: Some([0., below.0 * design::ROOT as f32]),
             ..Default::default()
         },
@@ -196,8 +296,8 @@ fn unseen(below: Rems) -> Leg {
 
 fn rolls(came: bool, each: Rems) -> Motion {
     Motion {
-        enter: came.then(|| unseen(each)),
-        exit: Some(unseen(Rems(-each.0))),
+        enter: came.then(|| from(0., each)),
+        exit: Some(from(0., Rems(-each.0))),
         layout: Some(ROLLS),
         ..Default::default()
     }

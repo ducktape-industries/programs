@@ -54,7 +54,6 @@ mod motion;
 #[cfg(test)]
 mod motion_tests;
 mod moves;
-mod nod;
 mod once;
 mod opening;
 mod pages;
@@ -108,7 +107,6 @@ pub use motion::{
     slides_after, stands, turns,
 };
 pub use moves::{LIT, Moved, Moves, a_step_a_shade, clears_from, lit};
-pub use nod::Nods;
 pub use once::Once;
 pub use opening::Opening;
 pub(crate) use pages::FLOATED_CONTROLS;

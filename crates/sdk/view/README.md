@@ -1207,7 +1207,6 @@ band over a check that goes on in forge-view's bar).
 | A number belongs to a part that grows | `design::counted(id, said, role, timing)` counts up to the words said, keeping what stands around the figure (`$`, `h`, `%`). |
 | A chart's data has not come | `design::chart_to_come(id, title, reads, &ladder, &theme)` stands where the chart will, as tall, and breathes; the `design::chart` of the same `id` fades in there. |
 | A picture goes up | `design::covered(sent, was, &theme)` over the picture, with `was` from a `design::Moves` of how much of it was up: a ring fills as its bytes go, and once it is kept the cover leaves and a check pops. A picture that was up when it was first shown has nothing over it. |
-| The reader is told good night, or yes, by the duck | `design::Nods`: `nods.give()` where it happens and `nods.duck(side, cx)` where it stands. It nods once for each and rests awake; one not on screen just before stands still. |
 | A part has to know whether it stood on screen | `design::Stood`: `stood.until(cx)` says whether the last render drew it too. |
 
 A ground that only clears is painted once for each shade it passes through (`design::a_step_a_shade`): an

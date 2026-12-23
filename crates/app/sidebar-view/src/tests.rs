@@ -22,7 +22,6 @@ use attribution::Filed;
 use hierarchy::{Hierarchy, Parent, Placed};
 use std::rc::Rc;
 
-mod day;
 mod phone;
 mod screens;
 
@@ -972,12 +971,12 @@ fn a_refused_roster_is_not_asked_again_on_a_later_rail() {
     cx.run_until_parked();
     assert_eq!(
         cx.host().requests::<Asked<Programs>>().len(),
-        10,
-        "the rail's icons, the renames and whether quickchat, task and approvals run, each once more as the blocks are followed"
+        6,
+        "the rail's icons, the renames and whether quickchat runs, each once more as the blocks are followed"
     );
     rail.send(chat(3));
     cx.run_until_parked();
-    assert_eq!(cx.host().requests::<Asked<Programs>>().len(), 10);
+    assert_eq!(cx.host().requests::<Asked<Programs>>().len(), 6);
     assert!(cx.host().requests::<BlobManifest>().is_empty());
 }
 
@@ -4949,6 +4948,22 @@ fn desk_offers_tidy_only_while_quickchat_runs() {
     assert!(cx.find("desk-tidier").is_some());
     now_running(&mut cx, &[]);
     assert!(cx.find("desk-tidy").is_none(), "{:?}", cx.texts());
+}
+
+#[test]
+fn desk_asks_nothing_of_tasks_or_approvals_where_both_run() {
+    let mut cx = TestAppContext::new();
+    tidy_host(&cx, &Quickchat::default());
+    let both = &["ducktape-industries/task", "ducktape-industries/approvals"];
+    network_running(&cx, both);
+    let openings = seated(&mut cx);
+    openings.send(opened(0, "programs", "a", "Roster"));
+    cx.run_until_parked();
+    for query in cx.host().requests::<Asked<Programs>>() {
+        if let programs::Query::Program(program) = query {
+            assert_eq!(program, quickchat::PROGRAM, "whose code Desk asks for");
+        }
+    }
 }
 
 #[test]

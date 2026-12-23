@@ -9447,8 +9447,6 @@ name = "sidebar-view"
 version = "0.1.0"
 dependencies = [
  "abi",
- "approvals",
- "approvals-contract",
  "attribution",
  "borsh",
  "conversations",
@@ -9477,8 +9475,6 @@ dependencies = [
  "store",
  "subscriptions",
  "subscriptions-contract",
- "task",
- "task-contract",
  "view",
 ]
 

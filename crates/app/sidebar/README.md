@@ -142,7 +142,10 @@ trace. The reader's own acts are left out, and so is what a program did by itsel
 (`Control::System`): compute keeping a run's log is no line. The view reads one page of them, newest first, and
 stops at the third line it may show; fewer than three are the whole answer. A new line comes in from below, the
 dot beside the head beats once, and all rests until the next. A network whose subscriptions has no `Newest`
-shows no Now. On a phone it stands in Desk, between the title and the tabs.
+shows no Now. On a phone it stands in Desk, between the title and the tabs, as one row a finger high: the dot,
+the newest line, and a chevron. A newer line rolls the one before it up and out within that row. A press unfolds
+Now to its head and the three lines, and a press on the head folds it. The view keeps which it is and tells no
+one, so it starts folded, and does again for another account or network.
 
 From these the view keeps the user's rows on the device, in the view's store, which is their one
 owner: a row is added only by an opening the host tells (`slot.showing_from`, or `slot.showing`
@@ -271,37 +274,6 @@ they are and its `order` is not read.
 Undo, on any device, writes back the rows it changed and clears `desk/tidied`; it is offered only
 while every row stands as the tidy left it, so a row moved, regrouped, added or removed since takes
 it away. Pressing Tidy while it is tidying clears the record.
-
-Under Desk a line, Before you go, closes the day (`crates/app/sidebar-view/src/day.rs`). It
-says how many tasks finished today and how many things wait for the reader, and a press of it opens
-a card with three parts: Finished today, Waiting for you and In progress, which names the agents
-that carry on. Only that press opens the card. The time opens nothing and no part of it counts
-posts.
-
-- Finished today is task's `Finished { account, since }`, the done ones alone. `since` is the
-  reader's midnight: the network's time (`chain.status`) read in the reader's zone. It is read again
-  as an account is seated, as the window shows again (`host.visible`), at the press and whenever the
-  answer moves, so a window left open past midnight says the day before until one of those.
-- Waiting for you is what only the reader's own act ends: approvals' `Waiting { signer }` and task's
-  `AwaitedBy { account }`. A task whose wait (`Waits`) is at a request already listed is not listed
-  again, and a task's row opens the address it waits at, where the answer is given. A request is
-  answered in approvals' own view, framed whole under a link card. This view draws no Approve of its
-  own: approvals fills a role, so the app asks nothing more before it signs what that view sends, and
-  only that view lists all that is signed. The first request opens by itself and the next once it is
-  answered; one folded or unfolded by hand stays so while the card is open.
-- In progress is task's `Involved { account }`, its active tasks owned by agents: a line per agent
-  with the task that moved last and how many more it holds. It is read only while the card is open.
-
-A refused read says so in its own part with Try again, whether it is the first or a later one. Its
-rows stay but for Finished today's, which may be of the day before, and the line counts none of them
-until a read lands, so it never says that nothing waits on a guess. A network that does not run task
-or approvals (`view::Running`) lacks what that program answers, and one that runs neither has no
-line. The line is under Desk and no part of it: it stands with Desk folded or empty, and it takes
-nothing from the height Desk was dragged to. The card stands beside the column as the row previews
-do and has the overlay the sidebar's menus have, so Escape and a press outside close it. Call it a
-day closes it too, and the duck on the line nods once (`design::Nods`). Under a finger the line stands
-at the foot of the Desk place and the card comes up on a sheet, which Back, its scrim and another
-place close too.
 
 The device store keeps three kinds of key:
 
@@ -448,7 +420,7 @@ app's dock.
 - Desk is the same rows as on a computer, All or only the unread. A tap opens a row, its cross
   takes it off and closes it, and a starred row's star unstars it. Its rows come in and slide as a
   computer's do, and it says so when Desk started again, until the note is put away.
-  Now stands above them, each line as tall as a finger.
+  Now stands above them, one row until it is pressed, then three, each as tall as a finger.
 - Workspace is the same tree. A tap opens a line for a look, which puts nothing on Desk.
 - Resources is every program with a door, by name, each on its tile (`theme.tile` of its manifest's
   tint), All or only those with something new, and found by name, with a cross that
