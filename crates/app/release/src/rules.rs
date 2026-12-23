@@ -546,8 +546,9 @@ pub(crate) fn follow(ctx: &ExecCtx, following: Subscribing) -> Result<(), Error>
 
 fn keep_follow(ctx: &ExecCtx, follow: &Follow) -> Result<(), Error> {
     let key = (follow.link, follow.channel.clone());
+    keep_automatic(ctx, &key, follow.auto)?;
     FOLLOWS.put(ctx, &key, follow);
-    keep_automatic(ctx, &key, follow.auto)
+    Ok(())
 }
 
 fn keep_automatic(ctx: &ExecCtx, key: &(LinkId, String), auto: bool) -> Result<(), Error> {

@@ -917,6 +917,11 @@ fn let_updates(store: &MockHost, account: AccountNumber) {
 fn an_account_let_update_what_runs_puts_new_code_under_every_name_and_does_nothing_else() {
     let (store, code) = seated();
     let_updates(&store, DAN);
+    let held = Op::OwnNamespace {
+        namespace: "o".into(),
+        holder: Holder::Account(CAROL),
+    };
+    run(&store, vote(), held).unwrap();
     run(&store, by(CAROL), at(EARLIEST, set("o/later", code))).unwrap();
     let updated = EARLIEST + 1;
     for name in ["chat", "files", "o/later"] {
