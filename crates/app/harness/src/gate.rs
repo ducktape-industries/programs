@@ -72,22 +72,27 @@ fn unclaimed(
     opened_under: Option<AccountNumber>,
     act: Act,
 ) -> Result<(), Error> {
-    let its_own = account == agent || manager(ctx, agent, opened_under)? == Some(account);
-    let admitted = its_own || (act == Act::Run && of_the_owners(ctx, account, agent)?);
-    if admitted {
+    if account == agent || manager(ctx, agent, opened_under)? == Some(account) {
         return Ok(());
     }
-    let refused = format!(
-        "account {account} may not act on agent {agent}'s conversations: the agent, its manager or whom the manager's policy lists once it claims them (ClaimConversations) may"
-    );
-    Err(unauthorized(
-        match ownership_contract::network_owners(ctx)? {
-            Some(_) => refused,
-            None => format!(
-                "{refused}; this network names no owners group either, which the validators' vote does with ownership's NameOwners"
-            ),
-        },
-    ))
+    let owners = match act {
+        Act::Run => Owners::of(ctx, agent)?,
+        Act::SpeakAsTheAgent => Owners::MayNot,
+    };
+    if owners.hold(ctx, account)? {
+        return Ok(());
+    }
+    let (named, unnamed) = match owners {
+        Owners::Group(_) => (", a member of the network's owners group", ""),
+        Owners::Unnamed => (
+            "",
+            "; a member of the network's owners group may too, but this network names none yet, which the validators' vote does with ownership's NameOwners",
+        ),
+        Owners::MayNot => ("", ""),
+    };
+    Err(unauthorized(format!(
+        "account {account} may not act on agent {agent}'s conversations: the agent, its manager{named} or whom the manager's policy lists once it claims them (ClaimConversations) may{unnamed}"
+    )))
 }
 
 pub(crate) fn admits(ctx: &QueryCtx, account: AccountNumber, row: &ThreadRow) -> Result<(), Error> {
@@ -141,7 +146,7 @@ fn admits_to(
         return Ok(());
     }
     let access = ctx.env().roles.get(abi::role::ACCESS).cloned();
-    let owners = of_the_owners(ctx, account, agent)?;
+    let owners = Owners::of(ctx, agent)?.hold(ctx, account)?;
     if let Some(access) = access.as_ref().filter(|_| !owners) {
         judged(ctx, access, account, key)?;
     }
@@ -336,24 +341,34 @@ fn conversation_needs(ctx: &QueryCtx, agent: AccountNumber) -> Result<Vec<Need>,
 
 fn sent_by_the_owners(ctx: &QueryCtx, agent: AccountNumber) -> Result<bool, Error> {
     match ctx.env().sender {
-        Some(Principal::Account(sender)) => of_the_owners(ctx, sender, agent),
+        Some(Principal::Account(sender)) => Owners::of(ctx, agent)?.hold(ctx, sender),
         _ => Ok(false),
     }
 }
 
-fn of_the_owners(
-    ctx: &QueryCtx,
-    account: AccountNumber,
-    agent: AccountNumber,
-) -> Result<bool, Error> {
-    let Some(group) = ownership_contract::network_owners(ctx)? else {
-        return Ok(false);
-    };
-    match kind(ctx, agent)? {
-        Some(Kind::Program { .. }) => {
-            ownership_contract::acts_for(ctx, &ownership_contract::Party::Group(group), account)
+enum Owners {
+    Group(ownership_contract::GroupId),
+    Unnamed,
+    MayNot,
+}
+
+impl Owners {
+    fn of(ctx: &QueryCtx, agent: AccountNumber) -> Result<Self, Error> {
+        match kind(ctx, agent)? {
+            Some(Kind::Program { .. }) => {}
+            _ => return Ok(Self::MayNot),
         }
-        _ => Ok(false),
+        Ok(ownership_contract::network_owners(ctx)?.map_or(Self::Unnamed, Self::Group))
+    }
+
+    fn hold(&self, ctx: &QueryCtx, account: AccountNumber) -> Result<bool, Error> {
+        match self {
+            Self::Group(group) => {
+                let owners = ownership_contract::Party::Group(*group);
+                ownership_contract::acts_for(ctx, &owners, account)
+            }
+            Self::Unnamed | Self::MayNot => Ok(false),
+        }
     }
 }
 

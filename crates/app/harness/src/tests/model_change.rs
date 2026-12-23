@@ -93,21 +93,7 @@ fn is_refused_to_a_stranger_and_taken_from_who_runs_the_agent(found: fn() -> Wor
     taken_from(&world, &key_of(world.agent), world.agent);
     let mut world = found();
     world.chain.seat::<ownership::Ownership>(ownership::PROGRAM);
-    let owners = ownership::Op::CreateGroup {
-        name: "owners".into(),
-        manager: ownership::Party::Account(world.ada),
-        members: vec![world.bo],
-    };
-    let made = world
-        .chain
-        .submit(signed(ADA), ownership::PROGRAM, &owners)
-        .unwrap();
-    let group: ownership::GroupId = abi::decode(&made).unwrap();
-    let named = ownership::Op::NameOwners { group };
-    world
-        .chain
-        .submit(super::conversations::vote(), ownership::PROGRAM, &named)
-        .unwrap();
+    super::conversations::names_owners(&world, vec![world.bo]);
     taken_from(&world, BO, world.bo);
 }
 
@@ -119,6 +105,13 @@ fn the_agent_its_manager_and_the_networks_owners_change_a_model_and_a_stranger_d
 #[test]
 fn who_changes_a_model_is_the_same_where_no_program_fills_the_access_role() {
     is_refused_to_a_stranger_and_taken_from_who_runs_the_agent(world_without_access);
+    let mut world = world_without_access();
+    world.chain.seat::<ownership::Ownership>(ownership::PROGRAM);
+    super::conversations::names_owners(&world, vec![world.ada]);
+    let thread = world.opened("m1", "pending", Some(WINDOW));
+    let refused = asked(&world, BO, thread, false).unwrap_err().message;
+    let owners = "its manager, a member of the network's owners group or whom";
+    assert!(refused.contains(owners), "{refused}");
 }
 
 #[test]

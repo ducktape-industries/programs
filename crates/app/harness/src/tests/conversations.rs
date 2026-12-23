@@ -316,7 +316,22 @@ fn only_its_manager_closes_renews_or_binds_an_agents_conversation_until_its_list
     assert!(thread_row(chain, a).closed);
 }
 
-pub(super) fn vote() -> Origin {
+pub(super) fn names_owners(world: &World, members: Vec<AccountNumber>) {
+    let owners = ownership::Op::CreateGroup {
+        name: "owners".into(),
+        manager: ownership::Party::Account(world.ada),
+        members,
+    };
+    let chain = &world.chain;
+    let made = chain
+        .submit(signed(ADA), ownership::PROGRAM, &owners)
+        .unwrap();
+    let group: ownership::GroupId = abi::decode(&made).unwrap();
+    let network = ownership::Op::NameOwners { group };
+    chain.submit(vote(), ownership::PROGRAM, &network).unwrap();
+}
+
+fn vote() -> Origin {
     Origin::Program(::program::MockHost::role(abi::role::VALIDATORS))
 }
 
@@ -1245,17 +1260,7 @@ fn where_no_program_fills_the_access_role_a_stranger_acts_on_no_agents_conversat
     assert!(may_start(&world, world.ada));
     assert!(!may_start(&world, world.bo));
 
-    let owners = ownership::Op::CreateGroup {
-        name: "owners".into(),
-        manager: ownership::Party::Account(world.ada),
-        members: vec![world.bo],
-    };
-    let made = chain
-        .submit(signed(ADA), ownership::PROGRAM, &owners)
-        .unwrap();
-    let group: ownership::GroupId = abi::decode(&made).unwrap();
-    let network = ownership::Op::NameOwners { group };
-    chain.submit(vote(), ownership::PROGRAM, &network).unwrap();
+    names_owners(&world, vec![world.bo]);
     chain
         .submit(signed(BO), PROGRAM, &Op::Close { thread: a })
         .unwrap();

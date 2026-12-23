@@ -289,23 +289,21 @@ fn where_no_program_fills_the_access_role_only_the_agent_its_manager_and_its_pol
 fn the_owners_group_speaks_for_no_agent() {
     let mut world = world_without_access();
     world.chain.seat::<ownership::Ownership>(ownership::PROGRAM);
-    let chain = &world.chain;
     let thread = opened_outside(&world, ADA, keeper(&world));
-    let owners = ownership::Op::CreateGroup {
-        name: "owners".into(),
-        manager: ownership::Party::Account(world.ada),
-        members: vec![world.bo],
-    };
-    let made = chain
-        .submit(signed(ADA), ownership::PROGRAM, &owners)
-        .unwrap();
-    let named = ownership::Op::NameOwners {
-        group: abi::decode(&made).unwrap(),
-    };
-    let vote = Origin::Program(::program::MockHost::role(abi::role::VALIDATORS));
-    chain.submit(vote, ownership::PROGRAM, &named).unwrap();
+    super::conversations::names_owners(&world, vec![world.bo]);
     let forged = record(&world, BO, thread, 0, vec![notice("forged")], None).unwrap_err();
     assert_eq!(forged.code, code::UNAUTHORIZED, "{}", forged.message);
+    let named = forged.message.contains("owners group");
+    assert!(!named, "{}", forged.message);
+}
+
+#[test]
+fn the_owners_group_opens_none_a_user_keeps_and_is_not_told_it_may() {
+    let mut world = world_without_access();
+    a_stranger_is_refused_one_a_user_keeps(&world);
+    world.chain.seat::<ownership::Ownership>(ownership::PROGRAM);
+    super::conversations::names_owners(&world, vec![world.bo]);
+    a_stranger_is_refused_one_a_user_keeps(&world);
 }
 
 #[test]
@@ -323,6 +321,8 @@ fn a_stranger_is_refused_one_a_user_keeps(world: &World) {
     };
     let refused = world.chain.submit(signed(BO), PROGRAM, &open).unwrap_err();
     assert_eq!(refused.code, code::UNAUTHORIZED, "{}", refused.message);
+    let named = refused.message.contains("owners group");
+    assert!(!named, "{}", refused.message);
     let thread = opened_outside(world, ADA, world.ada);
     assert_eq!(row(world, thread).agent, world.ada);
 }
