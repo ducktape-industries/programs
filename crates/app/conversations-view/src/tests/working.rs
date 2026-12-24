@@ -113,7 +113,7 @@ fn a_mark_running_a_tool_says_which_in_words_and_how_many_the_turn_used() {
         tools: 2,
         latest: "naming the thread".into(),
         kind: None,
-        icon: None,
+        icon: Default::default(),
     }];
     let (cx, _view, _) = opened_with(answering_with(vec![running.clone()], turns));
     assert!(cx.find(&at_end(&running)).is_some());
@@ -234,7 +234,7 @@ fn a_turn_moving_lowers_only_its_mark_and_the_new_line_pushes_the_last_one_out()
         tools: 1,
         latest: "reading code".into(),
         kind: None,
-        icon: None,
+        icon: Default::default(),
     }]));
     let answered = turns.clone();
     let works = vec![thinking.clone()];
@@ -306,7 +306,7 @@ fn a_tool_the_mark_does_not_say_draws_nothing_and_stands_once_it_does() {
             tools,
             latest: "reading code".into(),
             kind: None,
-            icon: None,
+            icon: Default::default(),
         }];
         block(&mut cx);
         assert!(cx.has_text("thinking"));

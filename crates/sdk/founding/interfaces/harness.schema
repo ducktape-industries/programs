@@ -4836,6 +4836,16 @@
       }
     ],
     [
+      "Later<Option<String>>",
+      {
+        "tuple": {
+          "elements": [
+            "Option<String>"
+          ]
+        }
+      }
+    ],
+    [
       "LinkPreviews",
       {
         "struct": {
@@ -18747,7 +18757,7 @@
               ],
               [
                 "icon",
-                "Option<String>"
+                "Later<Option<String>>"
               ]
             ]
           }

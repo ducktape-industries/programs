@@ -31,7 +31,7 @@ fn turn(tools: u64, latest: &str, kind: Option<ToolKind>) -> TurnNow {
         tools,
         latest: latest.into(),
         kind,
-        icon: None,
+        icon: Default::default(),
     }
 }
 

@@ -53,7 +53,7 @@ impl Doing {
                 words: turn.map_or_else(|| "running a tool".into(), |turn| turn.latest.clone()),
                 nth: turn.map_or(0, |turn| turn.tools),
                 kind: turn.and_then(|turn| turn.kind),
-                icon: turn.and_then(|turn| turn.icon.clone()),
+                icon: turn.and_then(|turn| turn.icon.0.clone()),
             },
             ActivityState::Answering => Doing::Writing,
             ActivityState::Waiting => Doing::Waiting,

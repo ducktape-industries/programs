@@ -71,7 +71,7 @@ impl AtWork {
                 words: turn.latest.clone(),
                 nth: turn.tools,
                 kind: turn.kind,
-                icon: turn.icon.clone(),
+                icon: turn.icon.0.clone(),
             },
             None => Doing::Thinking,
         }

@@ -554,8 +554,8 @@ fn a_tool_file_says_what_an_agent_does_and_its_picture_and_reads_as_its_name_wit
     let worded = MERGE.replace(named, &format!("{named}{says}"));
     let said = turn_while_calling("forge_merge", &worded);
     assert_eq!(said.latest, "merging a change");
-    assert_eq!(said.icon.as_deref(), Some("git-merge"));
+    assert_eq!(said.icon.0.as_deref(), Some("git-merge"));
     let silent = turn_while_calling("forge_merge", MERGE);
     assert_eq!(silent.latest, "forge merge");
-    assert_eq!(silent.icon, None);
+    assert_eq!(silent.icon.0, None);
 }

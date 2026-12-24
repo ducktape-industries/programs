@@ -55,7 +55,7 @@ impl Net {
             tools: 1,
             latest: latest.into(),
             kind: Some(kind),
-            icon: icon.map(str::to_owned),
+            icon: abi::open::Later(icon.map(str::to_owned)),
         });
     }
 

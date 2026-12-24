@@ -347,7 +347,7 @@ fn sessions_of_1111(cx: &TestAppContext) {
                         tools: 3,
                         latest: "committing code".into(),
                         kind: None,
-                        icon: None,
+                        icon: Default::default(),
                     })
                     .map(Into::into)
                     .into_iter()

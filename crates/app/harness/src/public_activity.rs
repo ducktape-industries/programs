@@ -14,7 +14,7 @@ use crate::{
     Asking, CallState, Forming, PageRequest, PageResponse, Partial, Place, Said, ThreadRow,
 };
 
-use abi::open::Open;
+use abi::open::{Later, Open};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
 use program::{Error, ExecCtx, QueryCtx, corrupt};
@@ -226,14 +226,14 @@ pub(crate) fn turns_now(
                 tools: turn.tools,
                 latest: turn.latest,
                 kind: ACTIVITY_KINDS.get(ctx, &conversation)?,
-                icon: ACTIVITY_ICONS.get(ctx, &conversation)?,
+                icon: Later(ACTIVITY_ICONS.get(ctx, &conversation)?),
             }),
             None => streaming(ctx, conversation)?.map(|does| TurnNow {
                 conversation,
                 tools: 0,
                 latest: does.words,
                 kind: does.kind,
-                icon: does.icon,
+                icon: Later(does.icon),
             }),
         };
         turns.extend(turn.as_ref().map(Open::of));

@@ -1,4 +1,5 @@
 use crate::{AskedIn, CallState, PageResponse, Place};
+use abi::open::Later;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -98,7 +99,7 @@ pub struct TurnNow {
     pub tools: u64,
     pub latest: String,
     pub kind: Option<ToolKind>,
-    pub icon: Option<String>,
+    pub icon: Later<Option<String>>,
 }
 
 /// One conversation at work now, as `AtWork` answers it: whose it is, the place it is bound to, the

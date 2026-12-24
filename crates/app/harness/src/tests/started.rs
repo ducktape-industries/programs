@@ -1,7 +1,7 @@
 //! A call that answers only that it started (a stream, a wait) asks the model nothing: its turn
 //! rests until a note, an end, a wait's event or a message arrives, unless the call was detached
 //! or another call of the turn brings a result back.
-use abi::open::Open;
+use abi::open::{Later, Open};
 
 use super::service_tools::{asked, event, local, told, turn};
 use super::sessions::works;
@@ -261,6 +261,15 @@ fn turns_now(chain: &MockChain, conversation: u64) -> Vec<TurnNow> {
         panic!("TurnsNow answers TurnsNow")
     };
     turns.iter().filter_map(Open::read).collect()
+}
+
+#[test]
+fn a_turn_said_by_a_harness_from_before_tools_had_icons_is_read_with_none() {
+    let kind = Some(crate::ToolKind::Looks);
+    let before = abi::encode(&(7u64, 2u64, "reading a file".to_owned(), kind));
+    let read = Open::<TurnNow>::carried(before).read().expect("a turn");
+    let said = (read.conversation, read.tools, read.kind, read.icon);
+    assert_eq!(said, (7, 2, kind, Later(None)));
 }
 
 #[test]
