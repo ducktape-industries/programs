@@ -422,7 +422,7 @@ fn rows(
                 .then(|| super::below::thread(chat, seq, false, cx, &theme, &ladder))
                 .flatten();
             let row = match thread {
-                Some(thread) => super::below::wrap(chat, seq, &id, row, thread, &theme),
+                Some(thread) => super::below::wrap(&id, row, thread),
                 None => row,
             };
             let drawn = marked(&id, row, (day, shown.starts_again, unread), &theme);

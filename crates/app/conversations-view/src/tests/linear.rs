@@ -121,14 +121,14 @@ fn a_framed_block_threads_replies_draw_as_rows_in_its_flow_and_read() {
     );
     view.read(|chat| {
         assert!(
-            !chat.on_thread_shade(Pane::Thread(2), 4),
+            !chat.on_thread_shade(Pane::Thread(2)),
             "a reply in the flow rests on the page, with no box to shade"
         );
-        assert!(
-            !chat.on_thread_shade(Pane::Timeline, 2),
-            "and so does its root"
-        );
     });
+    assert!(
+        cx.find("chat-message-m2-line").is_none(),
+        "and no line hangs it from its root"
+    );
 }
 
 #[test]

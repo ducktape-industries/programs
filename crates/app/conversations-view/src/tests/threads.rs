@@ -4,7 +4,7 @@
 use super::*;
 use conversations::Switch;
 
-fn a_whole_page(talk: Talk) -> (TestAppContext, Entity<Conversation>) {
+pub(super) fn a_whole_page(talk: Talk) -> (TestAppContext, Entity<Conversation>) {
     let (mut cx, view, _) = open_on(talk, |_| {});
     let route = conversations::link::path(&Address::of(a_page()), None).join("/");
     cx.host().stream::<HostRoute>().send(route);

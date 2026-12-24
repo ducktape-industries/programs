@@ -92,7 +92,7 @@ pub(super) fn row(
         })
         .pb(design::space::HAIR)
         .when(pointed == crate::state::Pointed::Tapped, |row| {
-            row.bg(crate::threads_open::shade(chat.on_thread_shade(pane, seq), theme).hover)
+            row.bg(crate::threads_open::shade(chat.on_thread_shade(pane), theme).hover)
         })
         .when(
             pointed == crate::state::Pointed::Clicked || chat.message_focused(pane, seq),
@@ -129,7 +129,14 @@ pub(super) fn row(
                         ));
                     profile(avatar, message, pane, cx, theme, ladder)
                 }))
-                .children(gutter),
+                .children(gutter)
+                .when(chat.holds_a_thread_below(pane, seq), |column| {
+                    column
+                        .flex()
+                        .flex_col()
+                        .items_center()
+                        .child(crate::ui::below::down_the_row(&message.id, theme))
+                }),
         )
         .children(chat.appearance(pane, message, cx))
         .child(kept_content(

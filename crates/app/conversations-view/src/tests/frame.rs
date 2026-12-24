@@ -142,27 +142,14 @@ fn a_thread_framed_alone_fills_its_frame_with_its_reply_field_at_the_foot() {
     assert!(cx.find("chat-thread-below-2-edge").is_none());
     view.read(|chat| {
         assert!(
-            !chat.on_thread_shade(Pane::Thread(2), 4),
+            !chat.on_thread_shade(Pane::Thread(2)),
             "its rows rest on the pane, not on the shade of a thread below its message"
         )
     });
-}
-
-#[test]
-fn a_thread_below_its_message_keeps_its_rows_on_its_shade() {
-    let (mut cx, view, _) = open_on(one_reply_under_2(), |_| {});
-    let whole_page = conversations::link::path(&Address::of(a_page()), None).join("/");
-    cx.host().stream::<HostRoute>().send(whole_page);
-    cx.run_until_parked();
-    cx.update(&view, |chat, _, cx| {
-        chat.toggle_thread(InThread::under(2), cx)
-    });
-    cx.run_until_parked();
-    view.read(|chat| {
-        assert!(!chat.flat(), "a whole page's conversation has threads");
-        assert!(chat.on_thread_shade(Pane::Thread(2), 4));
-        assert!(chat.on_thread_shade(Pane::Timeline, 2));
-    });
+    assert!(
+        cx.find("chat-message-m2-line").is_none(),
+        "and no line hangs them from a message above"
+    );
 }
 
 #[test]

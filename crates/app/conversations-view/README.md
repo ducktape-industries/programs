@@ -166,8 +166,8 @@ What the two say to each other is `conversations_contract::frame`, each in borsh
 - A frame whose address names a thread draws that thread alone: its root, kept from conversations'
   `Thread` answer with the replies, then its replies and reply field. Its list fills the frame and
   scrolls inside it, the reply field at the frame's foot, and its rows rest on the frame's own
-  background (the cap, the dragged edge and the shade are a thread's boxed below its message in a
-  place with threads; a place without them draws a thread's replies as rows in its flow).
+  background (the cap, the dragged edge, the line and the shade are a thread's below its message in
+  a place with threads; a place without them draws a thread's replies as rows in its flow).
   The thread it was routed to is kept with the room it holds, so a view whose state new code takes
   over (the host hands a route out once) still draws that thread alone. Framed, it reads that thread
   and not the room's timeline, and a thread the frame is moved off closes. A route that names one of
@@ -555,6 +555,15 @@ Replied in a thread, Open thread and Reply in thread open the whole thread on th
 pointer screen and a phone. Where the thread opens below its root, the timeline goes to the root
 first, reading the rows around it when they are not held, as a link to a reply does. Pressed
 again they land on the reply again; only the root's own count, then Hide thread, closes it.
+
+A thread open below its message hangs from it (`ui/below.rs`). The root stays on the room's ground
+as any message does. A line runs from under its face, or down its row where it has none of its own,
+to the thread's end. The replies and the reply field stand on a ground of their own
+(`threads_open::shade`), set in so that a reply's face is where the root's words begin. The replies
+scroll in a box that opens at their end once they are read, so a hairline stands over the box and
+over the reply field, and a reply the scroll cuts is never taken for the root's own words. The line
+is drawn in two parts: the one in the root's row goes with a row a finger pulls aside, the other
+stands beside the replies. A folded burst folds the thread open under its first message with it.
 
 ## One read for every device
 

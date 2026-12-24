@@ -85,19 +85,12 @@ pub(crate) struct Shade {
 }
 
 pub(crate) fn shade(threaded: bool, theme: &Theme) -> Shade {
-    match (threaded, theme.dark) {
-        (false, _) => Shade {
-            rest: theme.background,
-            hover: theme.surface_raised,
+    Shade {
+        rest: match threaded {
+            true => theme.surface,
+            false => theme.background,
         },
-        (true, false) => Shade {
-            rest: theme.surface_raised,
-            hover: theme.surface,
-        },
-        (true, true) => Shade {
-            rest: theme.surface,
-            hover: theme.surface_raised,
-        },
+        hover: theme.surface_raised,
     }
 }
 
@@ -134,12 +127,13 @@ impl Conversation {
         }
     }
 
-    pub(crate) fn on_thread_shade(&self, pane: Pane, seq: u64) -> bool {
-        let root = match pane {
-            Pane::Thread(root) => root,
-            Pane::Timeline => seq,
-        };
-        self.threaded(pane, seq) && self.boxed_below_its_message(root)
+    pub(crate) fn on_thread_shade(&self, pane: Pane) -> bool {
+        (pane.root()).is_some_and(|root| self.boxed_below_its_message(root))
+    }
+
+    pub(crate) fn holds_a_thread_below(&self, pane: Pane, seq: u64) -> bool {
+        let opened = pane == Pane::Timeline && self.threaded(pane, seq);
+        opened && self.boxed_below_its_message(seq)
     }
 
     pub(crate) fn strip_shows(&self, pane: Pane, seq: u64) -> StripShows {

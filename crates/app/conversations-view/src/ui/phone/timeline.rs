@@ -237,14 +237,22 @@ fn rows(
                 (pane.root() == Some(message.seq)).then(|| replies(message, &theme, &ladder));
             let set = (at + 1, messages.len());
             let look = (&theme, &ladder);
+            let mut original = || {
+                let row = message::row(chat, message, pane, set, &shared, cx, look);
+                let thread = (pane == Pane::Timeline)
+                    .then(|| crate::ui::below::thread(chat, message.seq, true, cx, &theme, &ladder))
+                    .flatten();
+                match thread {
+                    Some(thread) => crate::ui::below::wrap(&message.id, row, thread),
+                    None => row,
+                }
+            };
             let row = match groups.get(&message.id).cloned() {
                 Some(burst) => {
-                    let original = burst
-                        .expanded
-                        .then(|| message::row(chat, message, pane, set, &shared, cx, look));
+                    let original = burst.expanded.then(original);
                     crate::ui::bursts::row(pane, burst, original, cx, &theme, &ladder)
                 }
-                None => message::row(chat, message, pane, set, &shared, cx, look),
+                None => original(),
             };
             let row = match marks.is_empty() && count.is_none() {
                 true => row,
@@ -258,17 +266,6 @@ fn rows(
                     .children(count)
                     .into_any_element(),
             };
-            let unfolded_below = pane == Pane::Timeline;
-            let thread = unfolded_below
-                .then(|| crate::ui::below::thread(chat, message.seq, true, cx, &theme, &ladder))
-                .flatten();
-            let row = match thread {
-                Some(thread) => {
-                    crate::ui::below::wrap(chat, message.seq, &message.id, row, thread, &theme)
-                }
-                None => row,
-            };
-            let look = (&theme, &ladder);
             let row = crate::ui::hosted::around(chat, pane, &messages, at, row, cx, look);
             crate::listing::edged(chat, pane, original_indices[at], &message.id, row, cx, look)
         }),

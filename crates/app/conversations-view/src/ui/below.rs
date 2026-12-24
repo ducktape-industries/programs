@@ -1,10 +1,13 @@
 //! A thread open below its message, or alone where a frame's address names it: in a place with
-//! threads an indented box under its root holding its replies and reply field (alone, that body
-//! bare); in a place without them its replies, drawn as rows in the conversation's own flow.
+//! threads its replies and reply field, set in to its root's words beside a line from the root's
+//! face (alone, that body bare); in a place without them its replies as rows in the flow.
 use view::design::{Ladder, space};
 use view::prelude::*;
+use view::{Div, Stateful};
 
 use crate::{Conversation, words};
+
+const LINE: Pixels = px(2.);
 
 pub(crate) fn thread(
     chat: &Conversation,
@@ -41,24 +44,74 @@ pub(crate) fn thread(
     let boxed = div()
         .id(format!("chat-thread-below-{root}"))
         .w_full()
-        .pl(space::XL)
         .flex()
         .flex_col()
+        .border_t_1()
+        .border_color(theme.border)
         .bg(crate::threads_open::shade(true, theme).rest)
         .occlude()
         .role(Role::Group)
         .aria_label(words::THREAD)
         .child(replies)
         .children(body);
-    let below = div()
-        .pb(space::SM)
+    let (inset, face) = match phone {
+        true => (space::BLOCK, ladder.avatar.side),
+        false => (super::message::EDGE, super::message::FACE),
+    };
+    let under_the_face = div()
+        .id(format!("chat-thread-below-{root}-line"))
+        .absolute()
+        .top_0()
+        .bottom_0()
+        .left(inset)
+        .w(face)
+        .flex()
+        .justify_center()
+        .child(line(theme));
+    let hung = div()
+        .id(format!("chat-thread-below-{root}-hung"))
+        .relative()
+        .w_full()
+        .pl(face + space::MD)
         .flex()
         .flex_col()
+        .child(under_the_face)
         .child(boxed)
-        .when(chat.list_fit(pane).cap().is_some(), |below| {
-            below.child(edge(room.id.clone(), root, theme, cx))
+        .when(chat.list_fit(pane).cap().is_some(), |hung| {
+            hung.child(edge(room.id.clone(), root, theme, cx))
         });
+    let below = div().w_full().pb(space::SM).child(hung);
     Some(below.into_any_element())
+}
+
+pub(super) fn under_the_replies(field: AnyElement, theme: &Theme) -> AnyElement {
+    div()
+        .border_t_1()
+        .border_color(theme.border)
+        .child(field)
+        .into_any_element()
+}
+
+fn line(theme: &Theme) -> Div {
+    div().w(LINE).bg(theme.border_strong)
+}
+
+pub(super) fn from_the_face(message: &str, face: AnyElement, theme: &Theme) -> Div {
+    div()
+        .w(super::message::FACE)
+        .flex_none()
+        .flex()
+        .flex_col()
+        .items_center()
+        .child(face)
+        .child(down_the_row(message, theme).mt(space::XXS))
+}
+
+pub(super) fn down_the_row(message: &str, theme: &Theme) -> Stateful<Div> {
+    line(theme)
+        .id(format!("chat-message-{message}-line"))
+        .flex_1()
+        .mb(-space::HAIR)
 }
 
 pub(crate) fn alone(
@@ -79,24 +132,12 @@ pub(crate) fn alone(
     }
 }
 
-pub(crate) fn wrap(
-    chat: &Conversation,
-    seq: u64,
-    id: &str,
-    root: AnyElement,
-    thread: AnyElement,
-    theme: &Theme,
-) -> AnyElement {
-    let shaded = chat.boxed_below_its_message(seq);
+pub(crate) fn wrap(id: &str, root: AnyElement, thread: AnyElement) -> AnyElement {
     div()
         .id(format!("chat-message-{id}-unfolded"))
         .w_full()
         .flex()
         .flex_col()
-        .when(shaded, |wrap| {
-            wrap.rounded_md()
-                .bg(crate::threads_open::shade(true, theme).rest)
-        })
         .child(root)
         .child(thread)
         .into_any_element()
@@ -173,6 +214,10 @@ fn body(
                 ))
                 .into_any_element()
         }
+    };
+    let field = match chat.boxed_below_its_message(thread_state.root) {
+        true => under_the_replies(field, theme),
+        false => field,
     };
     body.extend(super::foot::foot(
         chat,

@@ -292,7 +292,7 @@ pub fn card(
     let is_current_find = seq > 0 && chat.find_current() == Some(seq);
     let raised = ranged || is_current_find;
     let rests = !accented && !raised;
-    let shade = crate::threads_open::shade(chat.on_thread_shade(pane, seq), theme);
+    let shade = crate::threads_open::shade(chat.on_thread_shade(pane), theme);
     let lit = shade.hover;
     let row_group = format!("chat-message-{id}-row");
     let gutter = match message.show_author {
@@ -309,12 +309,17 @@ pub fn card(
     };
     let drawn = in_gutter(chat, &message, theme, ladder);
     let gutter = drawn.or(gutter);
+    let face = avatar(&message, worn, gutter, pane, &mut cells, cx, theme);
+    let face = match chat.holds_a_thread_below(pane, seq) {
+        true => super::below::from_the_face(&id, face, theme).into_any_element(),
+        false => face,
+    };
     let card = div()
         .id(format!("chat-message-{id}-card"))
         .relative()
         .flex()
         .gap(design::space::MD)
-        .px_4()
+        .px(EDGE)
         .pt(if message.show_author {
             design::space::XXS
         } else {
@@ -332,7 +337,7 @@ pub fn card(
             card.group_hover(row_group, move |style| style.bg(lit))
         })
         .child(message_cell)
-        .child(avatar(&message, worn, gutter, pane, &mut cells, cx, theme))
+        .child(face)
         .child(content(
             chat,
             message.clone(),
@@ -571,6 +576,7 @@ fn avatar(
 }
 
 pub(crate) const FACE: view::Rems = view::Rems(1.75);
+pub(super) const EDGE: view::Rems = view::Rems(1.);
 
 fn corners() -> design::Face {
     design::Face::from(FACE).boxed(design::space::XS)
