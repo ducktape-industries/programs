@@ -10,7 +10,8 @@ use view::testing::TestAppContext;
 use view::wire::Node;
 
 use super::{
-    Book, CHIEF, ProgramOp, archive, asked, hosting, one, press, ran, rename, shows, sign_in, step,
+    Book, CHIEF, EDDY, ProgramOp, archive, asked, hosting, one, press, ran, rename, shows, sign_in,
+    step,
 };
 use crate::Requests;
 
@@ -318,6 +319,50 @@ fn alike_answers_are_one_row_of_history_that_opens_each() {
     press(&mut cx, "approval-open-4");
     assert!(shows(&cx, "approval-badge"), "{:?}", cx.texts());
     assert!(cx.has_text("beta 방을 보관합니다"), "{:?}", cx.texts());
+}
+
+#[test]
+fn an_open_group_of_answers_drawn_alone_is_read_again_by_the_view_that_replaces_this_one() {
+    let book = three();
+    for n in [3, 4, 6] {
+        book.close(n, Answered::Ran);
+    }
+    let mut cx = wide(&book);
+    cx.simulate_resize(480., 700.);
+    cx.run_until_parked();
+    press(&mut cx, "approval-tab-history");
+    press(&mut cx, "approval-answered-6-at-46");
+    assert!(shows(&cx, "approval-open-4"), "{:?}", cx.texts());
+    let snapshot = cx.snapshot().unwrap();
+    let mut again = hosting(&book);
+    let restored = again.restore::<Requests>(&snapshot);
+    assert!(restored.is_ok());
+    again.simulate_resize(480., 700.);
+    sign_in(&again, ORTHORY);
+    again.run_until_parked();
+    assert!(shows(&again, "approval-open-4"), "{:?}", again.texts());
+}
+
+#[test]
+fn ticked_requests_drawn_alone_give_way_to_the_lists_once_nothing_is_ticked() {
+    let book = three();
+    let mut cx = wide(&book);
+    cx.simulate_resize(480., 700.);
+    cx.run_until_parked();
+    press(&mut cx, "approval-tick-5");
+    press(&mut cx, "approval-review");
+    assert!(!shows(&cx, "approval-tabs"), "{:?}", cx.texts());
+    let snapshot = cx.snapshot().unwrap();
+    sign_in(&cx, EDDY);
+    cx.run_until_parked();
+    assert!(shows(&cx, "approval-tabs"), "{:?}", cx.texts());
+    let mut again = hosting(&book);
+    let restored = again.restore::<Requests>(&snapshot);
+    assert!(restored.is_ok());
+    again.simulate_resize(480., 700.);
+    sign_in(&again, ORTHORY);
+    again.run_until_parked();
+    assert!(shows(&again, "approval-tabs"), "{:?}", again.texts());
 }
 
 #[test]

@@ -170,13 +170,9 @@ pub(crate) fn page(
     theme: &Theme,
     cx: &mut Context<Requests>,
 ) -> Page {
-    if !view.lists_drawn {
-        view.lists_wanted
-            .note(|drawn| !std::mem::replace(drawn, true));
-    }
     let title = Requests::NAME;
     let page = design::page("approvals-page", title, Nav::Child, ladder, theme);
-    let Some(lists) = view.lists.as_ref().map(Entity::get) else {
+    let Some(lists) = view.listed() else {
         return page.child(unsigned(view, ladder, theme));
     };
     let list = match view.tab {

@@ -16,7 +16,7 @@ mod tests;
 mod ui;
 mod words;
 
-use std::cell::RefCell;
+use std::cell::{Ref, RefCell};
 use std::rc::Rc;
 
 use serde::{Deserialize, Serialize};
@@ -132,8 +132,6 @@ pub struct Requests {
     #[serde(skip)]
     hearing_card: Option<Subscription>,
     #[serde(skip)]
-    lists_drawn: bool,
-    #[serde(skip)]
     lists_wanted: Wanted<bool>,
     #[serde(skip)]
     lists: Option<Entity<Lists>>,
@@ -205,12 +203,7 @@ impl View for Requests {
         })
         .detach();
         let wanted = self.lists_wanted.clone();
-        cx.heed(&wanted, |view, drawn, cx| {
-            view.lists_drawn = drawn;
-            view.list(cx);
-            cx.notify();
-        })
-        .detach();
+        cx.heed(&wanted, |view, _, cx| view.list(cx)).detach();
         cx.follow::<HostSession>((), |view, session, cx| match session {
             Ok(session) => {
                 if view.whose.changes(&session) {
@@ -243,7 +236,8 @@ impl Requests {
         if let Some(card) = &self.card {
             card.update(cx, |card, cx| card.read_as(reader, cx));
         }
-        self.list(cx);
+        self.lists = None;
+        self.hearing = None;
     }
 
     fn open_card(&mut self, cx: &mut Context<Self>) {
@@ -287,13 +281,18 @@ impl Requests {
         cx.notify();
     }
 
-    fn list(&mut self, cx: &mut Context<Self>) {
-        let reader = self.reader.filter(|_| self.lists_drawn);
-        let listed = self.lists.as_ref().map(|lists| lists.get().reader);
-        if listed == reader {
-            return;
+    pub(crate) fn listed(&self) -> Option<Ref<'_, Lists>> {
+        let lists = self.lists.as_ref().map(Entity::get);
+        let lacks_them = lists.is_none() && self.reader.is_some();
+        if lacks_them {
+            self.lists_wanted
+                .note(|wanted| !std::mem::replace(wanted, true));
         }
-        let lists = reader.map(|reader| {
+        lists
+    }
+
+    fn list(&mut self, cx: &mut Context<Self>) {
+        let lists = self.reader.map(|reader| {
             let (names, held) = (self.names().clone(), self.held.clone());
             cx.new(|cx| Lists::read(reader, names, held, cx))
         });
@@ -301,6 +300,7 @@ impl Requests {
             .as_ref()
             .map(|lists| cx.subscribe(lists, Self::waited));
         self.lists = lists;
+        cx.notify();
     }
 
     fn settle(&mut self, _: &mut Window, cx: &mut Context<Self>) {
@@ -322,7 +322,6 @@ impl Requests {
             self.arrives = false;
             self.open_card(cx);
         }
-        self.list(cx);
         self.name_place(cx);
         cx.notify();
     }

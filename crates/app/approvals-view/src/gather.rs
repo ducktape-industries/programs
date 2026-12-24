@@ -33,7 +33,7 @@ pub(crate) fn chosen(
         .kind(design::Kind::Quiet);
     let page =
         design::page("approval-page", words::selected(count), nav, ladder, theme).trailing(clear);
-    let lists = view.lists.as_ref().map(Entity::get);
+    let lists = view.listed();
     let Some(waiting) = lists.as_deref().and_then(Lists::waits) else {
         return page;
     };
@@ -153,7 +153,7 @@ pub(crate) fn answered(
     cx: &mut Context<Requests>,
 ) -> Page {
     let names = view.names();
-    let lists = view.lists.as_ref().map(Entity::get);
+    let lists = view.listed();
     let found = lists.as_ref().and_then(|lists| {
         let given = lists.given();
         let holds = |group: &&Group| {

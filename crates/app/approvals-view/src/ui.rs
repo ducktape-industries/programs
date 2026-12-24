@@ -117,8 +117,8 @@ fn back(view: &Requests, docked: bool, cx: &Context<Requests>) -> Nav {
 
 fn nothing_picked(view: &Requests, nav: Nav, ladder: &Ladder, theme: &Theme) -> Page {
     let page = design::page("approval-page", words::REQUEST, nav, ladder, theme);
-    let lists = view.lists.as_ref();
-    let waits = lists.is_some_and(|lists| !lists.get().numbers().is_empty());
+    let lists = view.listed();
+    let waits = lists.is_some_and(|lists| !lists.numbers().is_empty());
     page.when(waits, |page| {
         page.child(design::empty_state(
             "approval-none-picked",

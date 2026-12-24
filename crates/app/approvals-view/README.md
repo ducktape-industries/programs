@@ -66,8 +66,10 @@ request. It tells the app that no request is an item of its lists (`AnswerItem` 
 that was opened is no row on the Desk.
 
 Whether another view draws it, the host says as the view opens (`host.framing`). Until then the card
-stands alone, so an embed never draws the lists. They are read once a draw shows them, never for a
-card alone.
+stands alone, so an embed never draws the lists. They are read when a draw that stands on them finds
+none (`Requests::listed`), never for a card alone. A view opens before it is told which request it
+shows, so that its lists were drawn once says nothing: what counts is a draw that lacks them once the
+reader is known.
 
 ### Alike requests are one row
 
