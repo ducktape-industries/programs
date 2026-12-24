@@ -407,7 +407,8 @@ fn op_variants_only_append() {
             "Discuss",
             "JoinThrough",
             "TakeOut",
-            "Announced"
+            "Announced",
+            "LeaveHere"
         ]
     );
 }

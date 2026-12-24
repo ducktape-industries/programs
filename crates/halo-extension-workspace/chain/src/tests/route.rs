@@ -541,6 +541,7 @@ fn the_reads_a_call_is_routed_with_are_kept_for_its_node_until_the_call_ends() {
         READS.get(&ctx, &1).unwrap()
     };
     assert_eq!(kept(), Some(vec![7]));
+    chain.at(2, 0);
     let answer: CarriedAnswer = abi::decode(&acted(&chain, &NODE_B, 1).unwrap()).unwrap();
     let said = format!("1 {scout} files {:?}", head());
     assert_eq!(answer, CarriedAnswer::Answered(said), "its carry stands");
