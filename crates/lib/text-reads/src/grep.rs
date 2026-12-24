@@ -164,7 +164,7 @@ mod tests {
 
     #[test]
     fn a_line_names_each_pattern_it_holds_inside_another_or_asked_twice() {
-        let patterns = ["wire::Leg", "Leg", "leg", "r::L", "Leg", "legs"];
+        let patterns = ["wire::Leg", "Leg", "leg", "e::L", "Leg", "legs"];
         let line = "a wire::Leg, a wire::Leg";
         assert_eq!(
             found(&patterns, Fold::Exact, &[line]),
