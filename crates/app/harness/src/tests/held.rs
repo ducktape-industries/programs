@@ -1,10 +1,11 @@
 //! Parts held on lines beyond a thread's own request parts: the close and summarize parts on lines
-//! named by wire and target, and `HoldSealed` putting parts sealed before lines back on their lines.
+//! named by wire and target, `HoldSealed` putting parts sealed before lines back on their lines, and
+//! how the parts from before a summary are let go.
 use ::program::{HashKind, MockHost};
 
 use super::*;
 use crate::Asking;
-use crate::state::{SEALED, THREADS};
+use crate::state::{SEALED, SEALED_PARTS, THREADS};
 
 fn held_under(chain: &MockChain, under: &[u8]) -> Vec<(Vec<u8>, BlobId)> {
     let host = chain.host(PROGRAM).borrow();
@@ -127,4 +128,81 @@ fn hold_sealed_lets_a_closed_idle_thread_go_of_its_sealed_rows_and_holds_nothing
         left.is_empty(),
         "a closed idle thread lets go of its sealed rows"
     );
+}
+
+#[test]
+fn each_part_sealed_after_a_summary_lets_go_of_one_from_before_it_and_a_close_of_all() {
+    let world = world();
+    let chain = &world.chain;
+    let thread = world.opened("m1", "remember the plan", Some(2_000));
+    for (height, next) in [(3, "m2"), (4, "m3"), (5, "m4")] {
+        chain.at(height, 0);
+        let said = json!([{ "type": "text", "text": format!("Noted before {next}.") }]);
+        model_says(chain, said, "end_turn");
+        world.mention(next, "and then?");
+    }
+    chain.at(6, 0);
+    let said = json!([{ "type": "text", "text": "Noted." }]);
+    model_says_after(chain, said, "end_turn", 1000);
+    world.mention("m5", "and now?");
+    let mine = [thread.to_be_bytes().as_slice(), b"/sealed/"].concat();
+    let before = held_under(chain, &mine);
+    assert_eq!(before.len(), 8, "four messages and four answers are sealed");
+
+    chain.at(7, 0);
+    summarized(chain, "Ada set out the plan.");
+    let after = held_under(chain, &mine);
+    assert_eq!(thread_row(chain, thread).sealed, 1);
+    assert_ne!(after[0], before[0]);
+    assert_eq!(
+        after[1..],
+        before[1..],
+        "the summary's block leaves the rest"
+    );
+    let (request, _) = open_request(chain);
+    let sent = provider_body(chain, &request);
+    assert_eq!(
+        sent["messages"].as_array().unwrap().len(),
+        3,
+        "the summary, the answer after it and the new message: {sent}"
+    );
+
+    chain.at(8, 0);
+    let said = json!([{ "type": "text", "text": "Now this." }]);
+    model_says(chain, said, "end_turn");
+    world.mention("m6", "go on");
+    let later = held_under(chain, &mine);
+    assert_eq!(thread_row(chain, thread).sealed, 3);
+    assert_ne!(later[1], before[1]);
+    assert_ne!(later[2], before[2]);
+    assert_eq!(later[3..], before[3..]);
+
+    let close = Op::Close { thread };
+    chain.submit(signed(ADA), PROGRAM, &close).unwrap();
+    assert!(held_under(chain, &mine).is_empty());
+    let exec = chain.host(PROGRAM).exec(MockHost::env(PROGRAM));
+    let rows = SEALED.scan(&exec, SEALED.prefix_of(&thread)).unwrap();
+    assert!(rows.is_empty(), "a close leaves no row of a sealed part");
+}
+
+#[test]
+fn a_part_sealed_over_one_kept_in_pieces_leaves_none_of_them() {
+    let world = world();
+    let thread = summarizing(&world);
+    let chain = &world.chain;
+    let mine = [thread.to_be_bytes().as_slice(), b"/sealed/"].concat();
+    let before = held_under(chain, &mine);
+    let (line, part) = &before[0];
+    let host = chain.host(PROGRAM);
+    let exec = host.exec(MockHost::env(PROGRAM));
+    let piece = [line.as_slice(), b"/", &0u64.to_be_bytes()].concat();
+    exec.blob_hold_on(*part, piece.clone()).unwrap();
+    SEALED_PARTS.put(&exec, &(thread, 0), &vec![*part, *part]);
+    assert_eq!(held_under(chain, &piece).len(), 1);
+
+    chain.at(4, 0);
+    summarized(chain, "Ada set out the plan.");
+    assert!(held_under(chain, &piece).is_empty());
+    let exec = host.exec(MockHost::env(PROGRAM));
+    assert!(!SEALED_PARTS.has(&exec, &(thread, 0)));
 }

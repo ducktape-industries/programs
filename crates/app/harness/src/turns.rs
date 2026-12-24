@@ -282,7 +282,7 @@ fn unpause(ctx: &ExecCtx, thread: &mut ThreadRow) -> Result<(), Error> {
         frame.body = Body::Notice { text };
     }
     if !spoken || frame.seq < thread.tail_from {
-        unseal(ctx, thread)?;
+        unseal(thread);
     }
     FRAMES.put(ctx, &(thread.id, frame.seq), &frame)?;
     Ok(())
@@ -658,14 +658,14 @@ fn foreign(ctx: &ExecCtx, thread: u64, frames: &[Frame], asked: &Asked) -> Resul
 fn seal(ctx: &ExecCtx, thread: &mut ThreadRow, asked: &Asked) -> Result<Option<Vec<Group>>, Error> {
     let wire = asked.wire;
     sealed_paired(ctx, thread)?;
-    sealed_checked(ctx, thread)?;
+    sealed_checked(ctx, thread);
     let newest_sealed = last_sealed_spoken(ctx, thread)?;
     let sealed_before_its_server_result = newest_sealed
         .as_ref()
         .is_some_and(crate::pairing::awaits_server_result);
     let owed = match sealed_before_its_server_result {
         true => {
-            unseal(ctx, thread)?;
+            unseal(thread);
             crate::pairing::Owed::default()
         }
         false => newest_sealed
@@ -704,7 +704,12 @@ fn seal(ctx: &ExecCtx, thread: &mut ThreadRow, asked: &Asked) -> Result<Option<V
         let lanes = lanes(ctx, thread.id, wire, &frames)?;
         let shown = (&looks, &foreign);
         let message = wire::message(wire, role, &frames, shown, &lanes, opens(thread), false);
+        let at = (thread.id, thread.sealed);
         let line = [b"sealed/".as_slice(), &thread.sealed.to_be_bytes()].concat();
+        if SEALED.has(ctx, &at) {
+            SEALED_PARTS.remove(ctx, &at);
+            ctx.blob_release_lines(held_on(thread.id, &line));
+        }
         let mut marks = reads.clone();
         marks.extend(pictures::marks(&looks));
         let parts = spliced(ctx, thread.id, &line, message, &marks)?;
@@ -715,9 +720,9 @@ fn seal(ctx: &ExecCtx, thread: &mut ThreadRow, asked: &Asked) -> Result<Option<V
             part: parts[0],
         };
         if parts.len() > 1 {
-            SEALED_PARTS.put(ctx, &(thread.id, thread.sealed), &parts);
+            SEALED_PARTS.put(ctx, &at, &parts);
         }
-        SEALED.put(ctx, &(thread.id, thread.sealed), &sealed);
+        SEALED.put(ctx, &at, &sealed);
         thread.sealed += 1;
     }
     let held_frames = held.iter().flat_map(|(_, frames)| frames);
@@ -742,17 +747,16 @@ fn sealed_paired(ctx: &ExecCtx, thread: &mut ThreadRow) -> Result<(), Error> {
         .collect();
     let repaired = crate::pairing::paired(crate::pairing::Owed::default(), sealed.clone());
     if repaired != sealed {
-        unseal(ctx, thread)?;
+        unseal(thread);
     }
     Ok(())
 }
 
-fn sealed_checked(ctx: &ExecCtx, thread: &mut ThreadRow) -> Result<(), Error> {
-    if SPLICES_CHECKED.has(ctx, &thread.id) {
-        return Ok(());
+fn sealed_checked(ctx: &ExecCtx, thread: &mut ThreadRow) {
+    if !SPLICES_CHECKED.has(ctx, &thread.id) {
+        SPLICES_CHECKED.insert(ctx, &thread.id);
+        unseal(thread);
     }
-    SPLICES_CHECKED.insert(ctx, &thread.id);
-    unseal(ctx, thread)
 }
 
 fn last_sealed_spoken(ctx: &ExecCtx, thread: &ThreadRow) -> Result<Option<Frame>, Error> {
@@ -819,11 +823,13 @@ pub(crate) fn spliced(
 
 fn sealed_blobs(
     ctx: &ExecCtx,
-    thread: u64,
+    thread: &ThreadRow,
     sealed: &[(u64, Sealed)],
 ) -> Result<Vec<BlobId>, Error> {
+    let from = SEALED_PARTS.key(&(thread.id, 0u64));
+    let range = Range::new(from, Some(SEALED_PARTS.key(&(thread.id, thread.sealed))));
     let spliced: std::collections::BTreeMap<u64, Vec<BlobId>> = SEALED_PARTS
-        .scan(ctx, SEALED_PARTS.prefix_of(&thread))?
+        .scan(ctx, range)?
         .into_iter()
         .map(|((_, n), parts)| (n, parts))
         .collect();
@@ -839,25 +845,19 @@ fn opening(ctx: &ExecCtx, thread: &ThreadRow, turn: &Turn) -> Result<Vec<BlobId>
     Ok(parts)
 }
 
-fn sealed_parts(ctx: &ExecCtx, thread: u64) -> Result<Vec<(u64, Sealed)>, Error> {
-    let sealed = SEALED.scan(ctx, SEALED.prefix_of(&thread))?;
+pub(crate) fn sealed_parts(ctx: &ExecCtx, thread: &ThreadRow) -> Result<Vec<(u64, Sealed)>, Error> {
+    let from = SEALED.key(&(thread.id, 0u64));
+    let range = Range::new(from, Some(SEALED.key(&(thread.id, thread.sealed))));
+    let sealed = SEALED.scan(ctx, range)?;
     Ok(sealed
         .into_iter()
         .map(|((_, n), sealed)| (n, sealed))
         .collect())
 }
 
-pub(crate) fn unseal(ctx: &ExecCtx, thread: &mut ThreadRow) -> Result<(), Error> {
-    for (key, _) in SEALED.scan(ctx, SEALED.prefix_of(&thread.id))? {
-        SEALED.remove(ctx, &key);
-    }
-    for (key, _) in SEALED_PARTS.scan(ctx, SEALED_PARTS.prefix_of(&thread.id))? {
-        SEALED_PARTS.remove(ctx, &key);
-    }
+pub(crate) fn unseal(thread: &mut ThreadRow) {
     thread.sealed = 0;
     thread.tail_from = thread.base;
-    ctx.blob_release_lines(held_on(thread.id, b"sealed/"));
-    Ok(())
 }
 
 pub(crate) fn let_go(ctx: &ExecCtx, thread: &mut ThreadRow) -> Result<(), Error> {
@@ -868,7 +868,13 @@ pub(crate) fn let_go(ctx: &ExecCtx, thread: &mut ThreadRow) -> Result<(), Error>
     crate::idle_compaction::ended(ctx, thread.id);
     crate::kept_system::let_go(ctx, thread.id);
     crate::conversations::carry_to_heir(ctx, thread.id)?;
-    unseal(ctx, thread)?;
+    unseal(thread);
+    for (key, _) in SEALED.scan(ctx, SEALED.prefix_of(&thread.id))? {
+        SEALED.remove(ctx, &key);
+    }
+    for (key, _) in SEALED_PARTS.scan(ctx, SEALED_PARTS.prefix_of(&thread.id))? {
+        SEALED_PARTS.remove(ctx, &key);
+    }
     ctx.blob_release_lines(held_on(thread.id, b""));
     THREADS.put(ctx, &thread.id, thread);
     crate::owed::returned(ctx, thread)
@@ -878,7 +884,7 @@ pub(crate) fn let_go(ctx: &ExecCtx, thread: &mut ThreadRow) -> Result<(), Error>
 // what a server tool's blocks say depends on the account that reads them. Parts sealed before
 // harness kept their account were written for the thread's route
 fn reseal(ctx: &ExecCtx, thread: &mut ThreadRow, asked: &Asked) -> Result<(), Error> {
-    let other_wire = sealed_parts(ctx, thread.id)?
+    let other_wire = sealed_parts(ctx, thread)?
         .iter()
         .any(|(_, sealed)| sealed.wire != asked.wire);
     let sealed_for = match SEALED_FOR.get(ctx, &thread.id)? {
@@ -887,7 +893,7 @@ fn reseal(ctx: &ExecCtx, thread: &mut ThreadRow, asked: &Asked) -> Result<(), Er
     };
     let moved = sealed_for.is_some_and(|(service, account)| !same(&service, &account, asked));
     if other_wire || moved {
-        unseal(ctx, thread)?;
+        unseal(thread);
     }
     let target = (asked.service.clone(), asked.account.clone());
     SEALED_FOR.put(ctx, &thread.id, &target);
@@ -902,8 +908,8 @@ fn turn_parts(ctx: &ExecCtx, thread: &mut ThreadRow, turn: &Turn) -> Result<Vec<
         ));
     };
     let mut parts = opening(ctx, thread, turn)?;
-    let sealed = sealed_parts(ctx, thread.id)?;
-    parts.extend(sealed_blobs(ctx, thread.id, &sealed)?);
+    let sealed = sealed_parts(ctx, thread)?;
+    parts.extend(sealed_blobs(ctx, thread, &sealed)?);
     let mut last = String::new();
     let mut marks = Vec::new();
     for (index, (role, frames)) in held.iter().enumerate() {
@@ -941,7 +947,7 @@ fn summarize_parts(
             .is_none_or(|before| sealed.end < before);
         seen && allowed
     };
-    let mut covered: Vec<(u64, Sealed)> = sealed_parts(ctx, thread.id)?
+    let mut covered: Vec<(u64, Sealed)> = sealed_parts(ctx, thread)?
         .into_iter()
         .take_while(|(_, sealed)| answered(sealed))
         .collect();
@@ -957,7 +963,7 @@ fn summarize_parts(
         return Ok(None);
     };
     let mut parts = opening(ctx, thread, turn)?;
-    parts.extend(sealed_blobs(ctx, thread.id, &covered)?);
+    parts.extend(sealed_blobs(ctx, thread, &covered)?);
     let target = turn.asked.target();
     let instruction = crate::prompts::compaction_instruction(ctx, thread.agent)?;
     let tail = match instruction.as_deref() {
@@ -1729,7 +1735,8 @@ fn summarize(
     crate::idle_compaction::ended(ctx, thread.id);
     crate::model_change::prepared(ctx, thread.id)?;
     pictures::let_go_through(ctx, thread.id, through)?;
-    unseal(ctx, thread)
+    unseal(thread);
+    Ok(())
 }
 
 async fn ask(
@@ -1961,7 +1968,7 @@ fn unpictured(ctx: &ExecCtx, thread: &mut ThreadRow, text: &str) -> Result<bool,
     if !pictures::hide(ctx, thread.id, text)? {
         return Ok(false);
     }
-    unseal(ctx, thread)?;
+    unseal(thread);
     let text = format!(
         "{text}: every image so far reaches the model as words from now on, and it is asked again"
     );
@@ -1978,7 +1985,7 @@ fn lightened(ctx: &ExecCtx, thread: &mut ThreadRow, text: &str) -> Result<bool, 
     };
     WITHHELD.insert(ctx, &(thread.id, frame.seq));
     if frame.seq < thread.tail_from {
-        unseal(ctx, thread)?;
+        unseal(thread);
     }
     let text = format!(
         "{} makes the request larger than the model's service takes ({text}), so the model reads it in parts: use thread_search and thread_read to inspect the omitted content",

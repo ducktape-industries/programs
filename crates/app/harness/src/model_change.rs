@@ -142,7 +142,7 @@ pub(crate) fn configured(
     if change.state == ModelChangeState::Pending {
         change.state = ModelChangeState::Prepared;
         CHANGES.put(ctx, &row.id, &change);
-        crate::turns::unseal(ctx, row)?;
+        crate::turns::unseal(row);
     }
     Ok((destination, pin, continuation, false))
 }
@@ -198,7 +198,7 @@ pub(crate) fn answered(
     change.state = ModelChangeState::Applied { frame: row.frames };
     CHANGES.put(ctx, &row.id, &change);
     crate::state::RETRIES.remove(ctx, &row.id);
-    crate::turns::unseal(ctx, row)?;
+    crate::turns::unseal(row);
     crate::turns::append(
         ctx,
         row,

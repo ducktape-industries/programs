@@ -5,8 +5,8 @@ use ::program::{Cause, Ctx, Error, ExecCtx, Range, wrong_state};
 use scheduler_contract::Schedule as _;
 
 use crate::state::{RELINED, SEALED, THREADS};
-use crate::turns::{held_on, let_go};
-use crate::{Asking, Op};
+use crate::turns::{held_on, let_go, sealed_parts};
+use crate::{Asking, Op, ThreadRow};
 
 pub(crate) async fn hold_sealed(ctx: &Ctx) -> Result<(), Error> {
     let env = ctx.env();
@@ -47,18 +47,19 @@ pub(crate) fn hold_page(ctx: &ExecCtx, from: u64) -> Result<Option<u64>, Error> 
                 THREADS.put(ctx, &thread, &row);
             }
         }
-        _ => hold(ctx, thread)?,
+        Some(row) => hold(ctx, &row)?,
+        None => {}
     }
     Ok(thread.checked_add(1))
 }
 
-fn hold(ctx: &ExecCtx, thread: u64) -> Result<(), Error> {
-    for ((_, n), sealed) in SEALED.scan(ctx, SEALED.prefix_of(&thread))? {
+fn hold(ctx: &ExecCtx, thread: &ThreadRow) -> Result<(), Error> {
+    for (n, sealed) in sealed_parts(ctx, thread)? {
         if ctx.blob_stat(sealed.part).is_none() {
             continue;
         }
         let line = [b"sealed/".as_slice(), &n.to_be_bytes()].concat();
-        ctx.blob_hold_on(sealed.part, held_on(thread, &line))?;
+        ctx.blob_hold_on(sealed.part, held_on(thread.id, &line))?;
     }
     Ok(())
 }

@@ -714,7 +714,10 @@ on a line: a thread's own under `<thread>/` (`header`, `summary`, `last`, `seale
 and a tool call's request body on `tool/<call>/` until its answer comes back or its
 stream ends), let go together when the thread closes idle, and the close and summarize
 parts on `const/close/` and `const/summarize/` lines named by their wire and target;
-`HoldSealed` puts parts an open thread sealed before lines on that thread's line, and
+a summary, or a turn asked of another account or in another wire, only starts the count of
+sealed parts at 0 again, and each part sealed then lets go of the one it is sealed over, so a
+block lets go of as many old parts as it seals new ones and what is left goes when the thread
+closes; `HoldSealed` puts parts an open thread sealed before lines on that thread's line, and
 lets a closed idle thread go of its sealed parts, one thread a block from harness's own
 scheduled run) and calls the program bound to the egress role (`env.roles.egress`) with
 an HTTP request to the model's service. A turn's request asks for a streamed reply
