@@ -110,7 +110,8 @@ pub(super) fn passes(id: impl Into<ElementId>, said: SharedString, shown: Motion
         .motion(joins(shown))
         .role(Role::Status)
         .aria_live(gpui::accesskit::Live::Polite)
-        .aria_label(said)
+        .aria_label(said.clone())
+        .aria_value(said)
 }
 
 pub fn done_mark(
@@ -245,6 +246,7 @@ mod tests {
         copy: impl FnOnce(Option<u64>) -> AnyElement,
     ) -> [Vec<String>; 2] {
         let (node, styles, _) = crate::testing::lower(|_: &mut Context<()>| copy(answer));
+        crate::testing::assert_accessible(&node);
         [true, false].map(|plays| seen(&node, &styles, plays))
     }
 
