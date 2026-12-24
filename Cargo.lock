@@ -10124,8 +10124,10 @@ name = "task"
 version = "0.1.0"
 dependencies = [
  "abi",
+ "access",
  "attribution",
  "borsh",
+ "chat",
  "conversations",
  "conversations-contract",
  "crosspond-contract",
@@ -10144,6 +10146,7 @@ dependencies = [
  "program",
  "programs",
  "programs-contract",
+ "scheduler",
  "store",
  "subscriptions-contract",
  "task-contract",

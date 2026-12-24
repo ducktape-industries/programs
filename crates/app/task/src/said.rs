@@ -1,11 +1,12 @@
 //! The messages a task's links name, kept by the conversation and the thread each was said in, so it
-//! shows the tasks that link its messages though none there writes theirs (conversations `Linking`).
-use ::program::{Error, ExecCtx, QueryCtx, unexpected_reply};
+//! shows the tasks that link its messages though none there writes theirs. conversations asks for them
+//! as it answers `Linking`, so what answers it asks conversations nothing back.
+use ::program::{Error, ExecCtx, QueryCtx};
 use abi::open::Open;
-use conversations_contract::{Address, Between, Linking, PROGRAM, Query, Reply};
+use conversations_contract::{Address, Between, Linking};
 
 use crate::heard::{named_at, own_address};
-use crate::state::{KEEPERS, LINKING, LINKS, MESSAGES_LINKED};
+use crate::state::{KEEPERS, LINKING, LINKS, MESSAGES_LINKED, NAMES};
 use crate::{PageRequest, PageResponse, PageRows, TaskId};
 
 pub(crate) type Place = (String, u64);
@@ -28,16 +29,9 @@ impl Message {
 }
 
 fn root_key(ctx: &QueryCtx, at: &Address) -> Result<String, Error> {
-    let asked = Query::KeptAs {
-        program: at.resource.program.clone(),
-    };
-    let kept = match ctx.query(PROGRAM, &asked)? {
-        Reply::KeptAs(kept) => kept,
-        other => return Err(unexpected_reply(PROGRAM, "KeptAs", &other)),
-    };
-    let mut named_as_kept = at.clone();
-    named_as_kept.resource.program = kept;
-    Ok(named_as_kept.root_key())
+    let mut named_as_stored = at.clone();
+    named_as_stored.resource.program = NAMES.stored(ctx, &at.resource.program)?;
+    Ok(named_as_stored.root_key())
 }
 
 pub(crate) fn keep(

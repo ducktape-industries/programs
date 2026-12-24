@@ -59,6 +59,10 @@ impl Program for Task {
         })
     }
 
+    fn renamed(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> {
+        crate::state::NAMES.follow(ctx, from, to)
+    }
+
     fn upgraded(ctx: &ExecCtx, _from: BlobId) -> Result<(), Error> {
         crate::upgrade::upgraded(ctx)
     }

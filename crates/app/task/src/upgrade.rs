@@ -54,7 +54,7 @@ pub(crate) const MOVES: &[Move] = &[
         page: |ctx, after| withdraw_a_page(ctx, &page(after)),
     },
     Move {
-        name: "messages linked",
+        name: "messages linked under names task keeps",
         page: |ctx, after| crate::said::keep_a_page(ctx, &page(after)),
     },
 ];

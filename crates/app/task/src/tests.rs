@@ -18,6 +18,7 @@ const REPLY: &str = "duck://net-725bcad1/@ducktape-industries/chat/general/6";
 const NEXT_MESSAGE: &str = "duck://net-725bcad1/@ducktape-industries/chat/general/5";
 const DIRECT_MESSAGE: &str = "duck://net-725bcad1/@ducktape-industries/chat/dm-15-21/4";
 const CHAT_RENAMED: &str = "o/chat";
+const RENAMED_MESSAGE: &str = "duck://net-725bcad1/@o/chat/general/3";
 const OTHER_TASK: &str = "duck://net-725bcad1/@ducktape-industries/task/1105";
 
 const WORKSPACE: &str = "workspace-tree";
@@ -57,6 +58,10 @@ fn general() -> conversations::Resource {
     conversations::Resource::new("ducktape-industries/chat", "room", "general")
 }
 
+fn general_renamed() -> conversations::Resource {
+    conversations::Resource::new(CHAT_RENAMED, "room", "general")
+}
+
 fn direct() -> conversations::Resource {
     conversations::Resource::new("ducktape-industries/chat", "room", "dm-15-21")
 }
@@ -72,6 +77,10 @@ fn named(link: &str) -> Option<(conversations::Address, Option<u64>)> {
         BLOCK_TALK | BLOCK => Some((at_block("5"), None)),
         MESSAGE => Some((
             conversations::Address::in_thread(general(), Some(3)),
+            Some(3),
+        )),
+        RENAMED_MESSAGE => Some((
+            conversations::Address::in_thread(general_renamed(), Some(3)),
             Some(3),
         )),
         REPLY => Some((
@@ -117,13 +126,6 @@ fn notice_once_sent(message_id: &str) -> Option<conversations::MsgRow> {
 
 pub(crate) fn conversations_answers(_: Env, asked: &[u8]) -> Result<Vec<u8>, Error> {
     match abi::decode(asked) {
-        Ok(conversations::Query::KeptAs { program }) => {
-            let kept = match program.as_str() {
-                "ducktape-industries/chat" | CHAT_RENAMED => "chat".to_owned(),
-                _ => program,
-            };
-            Ok(abi::encode(&conversations::Reply::KeptAs(kept)))
-        }
         Ok(conversations::Query::PlaceLabel { at }) => {
             let label = (at.resource == general()).then(|| conversations::Label {
                 title: "General".into(),
@@ -139,7 +141,7 @@ pub(crate) fn conversations_answers(_: Env, asked: &[u8]) -> Result<Vec<u8>, Err
             Ok(abi::encode(&conversations::Reply::Message(row)))
         }
         _ => Err(::program::invalid(
-            "this conversations answers LinkedAt, KeptAs, PlaceLabel and MessageById alone",
+            "this conversations answers LinkedAt, PlaceLabel and MessageById alone",
         )),
     }
 }
@@ -2957,12 +2959,6 @@ fn a_linked_message_answers_with_its_tasks_finished_ones_too_until_they_unlink_i
     let second = open_linking(&host, MESSAGE);
     open_linking(&host, PAGE_TALK);
     assert_eq!(linking(&host), [shown(first), shown(second)]);
-    let by_its_new_name = conversations::Resource::new(CHAT_RENAMED, "room", "general");
-    assert_eq!(
-        told_between(&host, by_its_new_name, &[EVERY]),
-        [shown(first), shown(second)],
-        "a rename of the room's program loses none"
-    );
     let done = Op::SetStatus {
         task: first,
         status: Status::Done,
@@ -2975,6 +2971,18 @@ fn a_linked_message_answers_with_its_tasks_finished_ones_too_until_they_unlink_i
     };
     send(&host, TECH, unlink).unwrap();
     assert_eq!(linking(&host), [shown(second)]);
+}
+
+#[test]
+fn a_rename_of_the_rooms_program_loses_no_task_of_its_messages() {
+    let host = host_numbered_from(1104);
+    let before = open_linking(&host, MESSAGE);
+    let ctx = host.exec(env());
+    <Task as Program>::renamed(&ctx, general().program.as_str(), CHAT_RENAMED).unwrap();
+    let after = open_linking(&host, RENAMED_MESSAGE);
+    let both = [shown(before), shown(after)];
+    assert_eq!(told_between(&host, general_renamed(), &[EVERY]), both);
+    assert_eq!(linking(&host), both, "the name it had reaches them too");
 }
 
 #[test]
@@ -3032,6 +3040,27 @@ fn an_upgrade_notes_the_messages_linked_before_they_were_noted() {
     assert!(linking(&host).is_empty());
     moves::walked(|| host.exec(env()), crate::upgrade::MOVES);
     assert_eq!(linking(&host), [shown(id)]);
+}
+
+#[test]
+fn an_upgrade_finds_the_messages_kept_under_the_name_conversations_keeps_their_program_under() {
+    let host = host_numbered_from(1104);
+    let answers = Box::new(attribution_answers);
+    let seat = attribution::PROGRAM.into();
+    host.borrow_mut().siblings.insert(seat, answers);
+    let id = open_linking(&host, MESSAGE);
+    let ctx = host.exec(env());
+    crate::said::forget(&ctx, id, MESSAGE).unwrap();
+    let room = conversations::Resource::new("chat", "room", "general");
+    let place = (conversations::Address::of(room).root_key(), 3);
+    let link = MESSAGE.to_owned();
+    let row = (place.clone(), 3, id, link.clone());
+    crate::state::LINKING.insert(&ctx, &row);
+    crate::state::MESSAGES_LINKED.put(&ctx, &(id, link), &(place, 3));
+    assert!(linking(&host).is_empty());
+    moves::walked(|| host.exec(env()), crate::upgrade::MOVES);
+    assert_eq!(linking(&host), [shown(id)]);
+    assert!(!crate::state::LINKING.has(&host.query(env()), &row));
 }
 
 #[test]

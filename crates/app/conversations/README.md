@@ -325,7 +325,9 @@ asked about, so a reader asks for the messages it holds; a stretch covers the th
 conversations keeps none of these links: each is a fact of the program whose thing it is, which registers with
 `RegisterLinking { linking }`, sent as itself, the tags of its query asked with the same three fields and
 answering the same `PageRows`. A program answers for its own things alone, a link of any other program or network in
-its answer is dropped, and one that does not answer is left out, so none hides another's. The answers are read
+its answer is dropped, and one that does not answer is left out, so none hides another's. The program answers from
+what it keeps, without asking conversations: the kernel refuses a question to a program that is answering one, so
+one that asks back answers nothing and is left out. The answers are read
 in the frame of the reader's own question, so a view that lets it stand is asked again when a program's links move.
 
 ## Who spoke last, and what started since
@@ -552,7 +554,9 @@ conversations-view's (its README).
 A reader that keeps one of these answers is told when a row it was read from moves, and reads it
 again whole: no helper here names what a block wrote. A client that keeps keys of its
 own across a rename (harness's bindings and owed answers) keys each place by the one name
-`Query::KeptAs { program }` answers: the name the program's conversations are kept under.
+`Query::KeptAs { program }` answers: the name the program's conversations are kept under. A program that
+conversations asks (its hooks, `RegisterLinking`) cannot ask it while it answers, so the rows such an
+answer reads are keyed by names the program follows itself, with store's `Renamed`, as task's are.
 
 ## What is meant for a reader
 

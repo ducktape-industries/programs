@@ -1,8 +1,9 @@
 //! Every table task keeps: tasks by number, each one's links, steps, brief, stages and participants,
 //! the indexes its listings page over, how many each status holds, the messages linked, the open ones
-//! listening at each subscribed address, waits, and each account's tasks as its panels read them.
+//! listening at each subscribed address, waits, each account's tasks as its panels read them, and what
+//! the programs its rows name became.
 use hierarchy_contract::keeping::Keepers;
-use store::{Item, Map, Set};
+use store::{Item, Map, Renamed, Set};
 
 use crate::said::Place;
 use crate::{AccountNumber, BriefRow, Stages, Stamp, Step, TaskId, TaskRow, Wait};
@@ -40,6 +41,8 @@ pub const STAGES: Map<TaskId, Stages> = Map::new("sg/");
 pub const FINISHED: Set<(AccountNumber, u64, TaskId)> = Set::new("f/");
 pub const LINKING: Set<(Place, u64, TaskId, String)> = Set::new("lg/");
 pub const MESSAGES_LINKED: Map<(TaskId, String), (Place, u64)> = Map::new("lm/");
+
+pub const NAMES: Renamed = Renamed::new("program-name/");
 
 pub(crate) const KEEPERS: Keepers = Keepers {
     kept: Map::new("keeper/"),
@@ -80,6 +83,7 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     FINISHED.table(),
     LINKING.table(),
     MESSAGES_LINKED.table(),
+    NAMES.table(),
     KEEPERS.kept.table(),
     KEEPERS.learned.table(),
     moves::TABLES[0],

@@ -30,7 +30,11 @@ moves = { path = "../../sdk/moves" }
 store = { path = "../../sdk/store" }
 
 [dev-dependencies]
+# the programs a room's messages and their links go through, seated beside task on one chain
+access = { path = "../../system/access" }
+chat = { path = "../chat" }
 conversations = { path = "../conversations" }
+scheduler = { path = "../../system/scheduler" }
 harness = { path = "../harness" }
 programs = { path = "../../system/programs" }
 forge = { path = "../forge" }

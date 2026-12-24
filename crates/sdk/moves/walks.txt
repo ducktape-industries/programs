@@ -113,6 +113,6 @@ task: places no link names left
 task: in the workspace
 task: open tasks reported
 task: notices of posts withdrawn
-task: messages linked
+task: messages linked under names task keeps
 wake: wakes subscribed
 workspace: reaches by who set them
