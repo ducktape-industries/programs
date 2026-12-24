@@ -103,9 +103,12 @@ fn drawn(
             )
         })
         .when(selecting, |el| {
-            el.child(selection_bar(chat, cx, theme, ladder))
+            let bar = selection_bar(chat, cx, theme, ladder).into_any_element();
+            el.child(super::full::in_column(chat, bar))
         })
-        .when_some(editing, |el, editing| el.child(editing))
+        .when_some(editing, |el, editing| {
+            el.child(super::full::in_column(chat, editing))
+        })
 }
 
 fn nothing_yet(

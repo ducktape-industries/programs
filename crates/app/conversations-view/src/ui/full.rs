@@ -13,7 +13,7 @@ use crate::{Conversation, Pane};
 
 pub(super) const ASIDE: Rems = design::rem(40.);
 pub(super) const FACE: Face = Face::of(design::height::AVATAR_SM as f32);
-const COLUMN: Rems = design::rem(768.);
+pub(crate) const COLUMN: Rems = design::rem(768.);
 
 pub(crate) fn is_own(chat: &Conversation, message: &ChatMessage) -> bool {
     let is_mine = chat.me().is_some_and(|me| me == message.from);

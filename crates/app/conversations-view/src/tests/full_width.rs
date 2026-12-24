@@ -483,3 +483,47 @@ fn on_a_desktop_the_line_stands_over_a_field_that_takes_no_words_and_in_a_room_o
         assert_eq!(opened.len(), 1, "{opened:?}");
     }
 }
+
+fn in_the_column(cx: &TestAppContext, node: &Node, key: &str) -> bool {
+    let narrowest = node.style().and_then(|id| cx.styles()[id].max_size.width);
+    let is_column = narrowest == Some(crate::ui::full::COLUMN.into());
+    let within = |part: &Node| in_the_column(cx, part, key);
+    holds(node, key) && (is_column || node.children().iter().any(within))
+}
+
+#[test]
+fn on_a_desktop_what_stands_between_the_list_and_the_field_stands_in_their_column() {
+    for full_width in [true, false] {
+        let works = Works::default();
+        let (mut cx, view) = at_a_desk(full_width, Talk::new(), |cx| works.serve(cx));
+        cx.update(&view, |chat, _, cx| {
+            chat.copy = Some(crate::state::CopyRange {
+                pane: Pane::Timeline,
+                anchor: 1,
+                head: 1,
+            });
+            cx.notify();
+        });
+        cx.run_until_parked();
+        let stands = |cx: &TestAppContext, key: &str| {
+            assert!(cx.find(key).is_some(), "{key}");
+            in_the_column(cx, cx.root(), key)
+        };
+        assert_eq!(stands(&cx, "chat-room-compose"), full_width);
+        assert_eq!(stands(&cx, "chat-selection-bar"), full_width);
+        cx.update(&view, |chat, window, cx| {
+            chat.copy = None;
+            chat.open_menu(
+                Pane::Timeline,
+                1,
+                0,
+                crate::Mode::Editing,
+                crate::Spot::Keys,
+                window,
+                cx,
+            );
+        });
+        cx.run_until_parked();
+        assert_eq!(stands(&cx, "chat-message-editing"), full_width);
+    }
+}

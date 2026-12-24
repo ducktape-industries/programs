@@ -430,9 +430,9 @@ resource's title, the conversation's topic and its number, a line each. The plac
 
 `Given::full_width` turns this on for one frame, and off each message stands beside its face. The
 type stays the size it is and what stood around the words goes (`ui/full.rs`, and `ui/phone/full.rs`
-for what a phone alone draws). On a desktop the messages, the line over the field and the field stand
-in one column of at most 768 px in the middle of the pane, since a wider line is hard to read along;
-the hover's actions, the arrows' cells and an author's status stay as they were:
+for what a phone alone draws). On a desktop the messages, the field and what stands between them (the
+line over it, a message being edited, the count of those chosen) stand in one column of at most 768 px in
+the middle of the pane, since a wider line is hard to read along; the hover's actions, the arrows' cells and an author's status stay as they were:
 
 - The reader's own words stand in a soft box at the right with their time at its left, under no face
   and no name. Anyone else's run from edge to edge under one line: a small face, the name and the time.
