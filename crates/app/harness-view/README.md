@@ -84,7 +84,8 @@ text when the same words are then drawn whole.
 
 An agent's Work begins with its last 24 hours as one track, the hours it moved in filled in one tone
 (`src/day.rs`, `src/ui/day.rs`), and a hand that stands at now, where the track ends, with two arrows on
-its knob and words beside it that say it can be dragged back. Dragged back, or stepped with the arrow
+its knob and words beside it that say it can be dragged back. The track ends half a knob short of its
+pane at each side, which would cut the hand there. Dragged back, or stepped with the arrow
 keys from one whole hour to the next, the hand puts the page at that time: in place of the shelves and
 the record stand the pieces of work that had moved by then, newest first. A press on the track puts it
 there, and a finger that goes sideways anywhere on the day takes it along. The hand holds a time and not

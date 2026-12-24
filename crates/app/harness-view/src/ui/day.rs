@@ -179,7 +179,11 @@ pub(super) fn track(
         .py(space::SM)
         .child(ends)
         .child(track);
-    let track = inset(track, ladder)
+    let track = match ladder.touch {
+        true => inset(track, ladder),
+        false => track.px(knob / 2.),
+    };
+    let track = track
         .id("day-pan")
         .when(ladder.touch, |day| day.on_scroll_wheel(panned));
     div()

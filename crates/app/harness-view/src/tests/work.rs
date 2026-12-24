@@ -763,6 +763,16 @@ fn a_day_says_it_can_be_dragged_back_until_it_is_and_a_press_on_it_puts_the_hand
     }
 }
 
+#[test]
+fn a_days_track_ends_short_of_its_pane_which_would_cut_the_hand_at_either_end() {
+    for touch in [false, true] {
+        let cx = day_on(touch);
+        let kept = &cx.style("day-pan").padding;
+        assert!(kept.left.is_some(), "touch {touch}");
+        assert!(kept.right.is_some(), "touch {touch}");
+    }
+}
+
 fn pan(cx: &mut TestAppContext, touch_phase: TouchPhase, (x, y): (f32, f32)) {
     let event = ScrollEvent {
         position: point(196., 310.),
