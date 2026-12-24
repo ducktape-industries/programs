@@ -81,7 +81,7 @@ pub(crate) fn boundaries(
         };
         let commit = gitcore::Commit::parse(&object.body, hash).map_err(refusal_of)?;
         let shallow_boundary =
-            gitcore::walk::held_without_parents(&store, &commit).map_err(refusal_of)?;
+            gitcore::walk::held_without_parents(&store, &commit.parents).map_err(refusal_of)?;
         if shallow_boundary {
             held_without_a_parent.push(text.clone());
         }
