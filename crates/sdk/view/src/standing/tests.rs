@@ -3,7 +3,7 @@
 use crate::host::Error;
 use crate::methods::{Capability, Change, Changes, HostSession, Query, Session, Watch, refusal};
 use crate::testing::TestAppContext;
-use crate::{Context, IntoElement, ParentElement, Render, Reread, Standing, View, Window};
+use crate::{Context, IntoElement, ParentElement, Render, Reread, Standing, View, Whence, Window};
 use borsh::{BorshDeserialize, BorshSerialize};
 use serde::{Deserialize, Serialize};
 use std::cell::{Cell, RefCell};
@@ -278,6 +278,67 @@ fn a_refusal_no_node_gave_takes_nothing_last_heard_away() {
         cx.run_until_parked();
         view.read(|view| assert_eq!(view.heard, heard, "{code}"));
     }
+}
+
+#[derive(Default, Serialize, Deserialize)]
+struct Told {
+    #[serde(skip)]
+    heard: Vec<(u64, Whence)>,
+    #[serde(skip)]
+    keeps: Option<crate::Task<()>>,
+}
+
+impl View for Told {
+    const NAME: &'static str = "Told";
+    const CAPABILITIES: &'static [Capability] = &[Capability::Program];
+    fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+        self.keeps = Some(cx.keep_with_whence(
+            |_, reading| {
+                reading.host().query(ask::Count {
+                    of: "tea".to_owned(),
+                })
+            },
+            |view, count: Result<u64, Error>, whence, _| {
+                view.heard.push((count.expect("a count"), whence));
+            },
+        ));
+    }
+}
+
+impl Render for Told {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        crate::div()
+    }
+}
+
+#[test]
+fn a_read_told_whose_word_it_is_hears_a_node_give_what_was_remembered() {
+    let counts = counts(&[("tea", 5)]);
+    let mut cx = counted(&counts);
+    let view = cx.open::<Told>();
+    cx.run_until_parked();
+    view.read(|view| assert_eq!(view.heard, [(5, Whence::Node)]));
+    let (mut away, view) = unreached::<Told>(&cx.snapshot().unwrap());
+    view.read(|view| assert_eq!(view.heard, [(5, Whence::Memory)]));
+    reached(&mut away, &counts);
+    view.read(|view| assert_eq!(view.heard, [(5, Whence::Memory), (5, Whence::Node)]));
+    counts.set("tea", 7);
+    away.host().landed();
+    away.run_until_parked();
+    view.read(|view| assert_eq!(view.heard.last(), Some(&(7, Whence::Node))));
+}
+
+#[test]
+fn a_read_that_does_not_ask_whose_word_it_is_hears_the_same_answer_once() {
+    let counts = counts(&[("tea", 5)]);
+    let mut cx = counted(&counts);
+    cx.open::<Counted>();
+    cx.run_until_parked();
+    let (mut away, view) = unreached::<Counted>(&cx.snapshot().unwrap());
+    away.update(&view, |view, _, cx| view.watch(cx));
+    away.run_until_parked();
+    reached(&mut away, &counts);
+    view.read(|view| assert_eq!(view.heard, [Ok(5)]));
 }
 
 fn unconnected<V: View>(state: &[u8]) -> (TestAppContext, crate::Entity<V>) {

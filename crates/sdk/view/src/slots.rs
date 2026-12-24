@@ -80,6 +80,8 @@ pub(crate) enum Kind {
     RichTooltip,
     FrameAsk,
     FrameStopped,
+    /// no event: what a drawn element holds
+    Drawn,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
@@ -402,6 +404,10 @@ pub(crate) fn begin_frame(context: &Context) {
 
 pub(crate) fn end_frame(context: &Context) {
     context.0.borrow_mut().routes.end_frame();
+}
+
+pub(crate) fn hold(context: &Context, held: Rc<dyn Any>) {
+    context.0.borrow_mut().routes.take(Kind::Drawn, held);
 }
 
 pub(crate) fn tooltip(context: &Context, build: TooltipBuilder) -> u32 {

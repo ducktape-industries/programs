@@ -11,6 +11,7 @@ publish = false
 [dependencies]
 json-render-spec = { path = "../json-render-spec" }
 view = { path = "../view" }
+error = { path = "../error" }
 borsh.workspace = true
 gpui.workspace = true
 serde_json.workspace = true
@@ -19,5 +20,7 @@ regex = "1"
 sha2.workspace = true
 
 [dev-dependencies]
+abi.workspace = true
 identity-contract = { path = "../../system/identity/contract" }
+programs-contract = { path = "../../system/programs/contract" }
 serde.workspace = true

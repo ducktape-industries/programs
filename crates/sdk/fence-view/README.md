@@ -12,8 +12,9 @@ does not read whole or names no element at its root, stands as its code with the
 ## Drawing a view's fences
 
 A view keeps one `Fences` (a handle: a clone holds the same blocks; `#[serde(skip)]` in its
-snapshot), makes it with `Fences::new(cx)` first in its `attach`, and lists `Capability::Text`, by which a diagram's labels are measured with the faces the
-app host draws (`text.measure`).
+snapshot), makes it with `Fences::new(cx)` first in its `attach`, and lists `Capability::Text`, by
+which a diagram's labels are measured with the faces the app host draws (`text.measure`), and
+`Program`, `Host`, `Store` and `Blob`, by which a screen asks what its `queries` name.
 
 - A document `markdown` draws: `fences.in_document(document, drawn_as, ladder, theme, cx)` is the
   `DrawFence` its drawing takes. `document` names what is read (a file's path, a blob, a part of a
@@ -24,8 +25,9 @@ app host draws (`text.measure`).
   `Read` where it is only read, `Editable` where the reader may switch to its source and write it,
   and `Edited` while they do, when it stays code and nothing is laid out. Its `stance` is
   json-render's: `Boxed`, or `Bare` where a picture stands on the ground of what holds it, a screen's
-  cards and a diagram without a box. `fences.read(key, ..)` draws one only read, `Boxed`, with
-  `markdown`'s code.
+  cards and a diagram without a box. `written` is when the block was written, where the view knows it
+  of the block and not of its page: a screen that asks says it beside a value nothing answered.
+  `fences.read(key, ..)` draws one only read, `Boxed`, with `markdown`'s code.
 
 ## A block and its places
 

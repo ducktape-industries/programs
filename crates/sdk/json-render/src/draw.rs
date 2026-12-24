@@ -11,10 +11,11 @@ use view::{Div, FontWeight, Stateful, Textarea, wire};
 
 use crate::catalog;
 use crate::expr::{self, Scope};
+use crate::live::Absent;
 use crate::settled::Settled;
 use crate::spec::{Element, Spec};
 use crate::surface::{Effect, Surface};
-use json_render_spec::overrun;
+use json_render_spec::{PropKind, overrun, paths_meet, value_reads};
 
 mod charts;
 
@@ -28,6 +29,14 @@ pub enum Stance {
     Bare,
 }
 
+/// What the place a screen is drawn in says of it: how it stands there, and when its text was
+/// written, in milliseconds, where that place knows.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Setting {
+    pub stance: Stance,
+    pub written: Option<u64>,
+}
+
 /// What a hosting view lends a spec beyond itself, and how the spec stands in it.
 #[derive(Clone, Default)]
 pub struct Hooks {
@@ -36,6 +45,8 @@ pub struct Hooks {
     pub submit: Option<Submit>,
     /// whose face stands for an account the spec names; with none, each is one nobody knows
     pub faces: Option<Faces>,
+    /// when the place the spec stands in was written, in milliseconds, where that place knows
+    pub written: Option<u64>,
 }
 
 /// Sends an approved op as the reader.
@@ -56,6 +67,8 @@ struct Draw<'a> {
     key: String,
     spec: Rc<Spec>,
     state: Rc<Value>,
+    absent: Vec<(String, Absent)>,
+    answers_overrun: Option<catalog::Issue>,
     ladder: Ladder,
     theme: Theme,
     hooks: Hooks,
@@ -68,20 +81,26 @@ pub fn render(
     ladder: &Ladder,
     theme: &Theme,
     hooks: &Hooks,
-    cx: &App,
+    cx: &mut App,
 ) -> AnyElement {
-    let spec = surface.get().hydrate(source);
+    let spec = surface.update(cx, |surface, _| surface.hydrate(source));
+    let state = surface.get().state();
+    let asks = !spec.queries.is_empty();
+    let open = asks.then(|| spec.withheld.open(&state));
     let draw = Draw {
         app: cx,
         surface: surface.clone(),
         key: key.to_owned(),
         spec: spec.clone(),
-        state: surface.get().state(),
+        state: state.clone(),
+        absent: surface.get().absent(),
+        answers_overrun: asks.then(|| overrun(&spec, &state)).flatten(),
         ladder: *ladder,
         theme: *theme,
         hooks: hooks.clone(),
     };
-    let body = match (overrun(&spec, &draw.state), spec.root.as_deref()) {
+    let its_own = overrun(&spec, open.as_ref().unwrap_or(&state));
+    let body = match (its_own, spec.root.as_deref()) {
         (Some(issue), _) if spec.complete => Some(draw.issue(key, &[issue])),
         (None, Some(root)) => draw.element(root, &Scope::default(), &mut Vec::new(), false),
         _ => None,
@@ -94,8 +113,14 @@ pub fn render(
         .flex_col()
         .gap(space::SM)
         .children(body)
-        .children(draw.approval())
+        .children(
+            [false, true]
+                .map(|withheld| draw.approval(withheld))
+                .into_iter()
+                .flatten(),
+        )
         .children(draw.notice())
+        .children(draw.standing())
         .into_any_element()
 }
 
@@ -386,6 +411,17 @@ impl Draw<'_> {
             return None;
         }
         let element = self.spec.elements.get(key)?;
+        let withheld = self.spec.withheld.contains(key);
+        let own = (withheld != scope.withheld).then(|| Scope {
+            withheld,
+            ..scope.clone()
+        });
+        let scope = own.as_ref().unwrap_or(scope);
+        if let Some(issue) = self.answers_overrun.as_ref().filter(|_| withheld) {
+            let said = std::slice::from_ref(issue);
+            let id = self.id(key, scope);
+            return self.spec.complete.then(|| self.issue(&id, said));
+        }
         let filters_items =
             element.repeat.is_some() & element.visible.as_ref().is_some_and(expr::uses_item);
         let visible = element
@@ -404,15 +440,72 @@ impl Draw<'_> {
             (false, _, false) => return None,
             (true, _, _) | (false, _, true) => {}
         }
+        let Some(props) = self.props(element, scope) else {
+            return Some(self.not_visible(&id, element, scope));
+        };
         trail.push(key.to_owned());
         let children = self.children(element, scope, trail, filters_items);
         trail.pop();
-        let props = match expr::resolve(&Value::Object(element.props.clone()), &self.state, scope) {
-            Value::Object(props) => props,
-            _ => Map::new(),
-        };
         let drawn = self.component(&id, element, &props, scope, children);
         Some(Self::placed(&id, element, &props, drawn, in_row))
+    }
+
+    fn absent_at(&self, reads: impl Fn(&str) -> bool) -> Option<Absent> {
+        let mut read = self.absent.iter().filter(|(path, _)| reads(path));
+        read.next().map(|(_, absent)| *absent)
+    }
+
+    /// What an element draws, with words in the place of what its reader has no answer for; none
+    /// where such a place shows no words and its reader may not read it.
+    fn props(&self, element: &Element, scope: &Scope) -> Option<Map<String, Value>> {
+        let kinds = catalog::component(&element.kind).map_or(&[][..], |known| known.props);
+        let mut props = Map::new();
+        for (name, value) in &element.props {
+            let kind = kinds.iter().find(|prop| prop.name == name.as_str());
+            let kind = kind.map(|prop| prop.kind);
+            let absent = match (kind, value) {
+                (Some(PropKind::Path), Value::String(read)) => {
+                    self.absent_at(|path| paths_meet(read, path))
+                }
+                _ => self.absent_at(|path| value_reads(value, path)),
+            };
+            let is_bound = value.get("$bindState").is_some();
+            let words = absent.map(|absent| Value::from(absent.words()));
+            let drawn = match (words, kind) {
+                (Some(words), Some(PropKind::Path)) if element.kind == "Metric" => {
+                    props.insert("value".to_owned(), words);
+                    continue;
+                }
+                (None, _) | (_, Some(PropKind::Path)) => expr::resolve(value, &self.state, scope),
+                (Some(words), Some(PropKind::Text | PropKind::Scalar)) if !is_bound => words,
+                (Some(words), Some(PropKind::Rows)) => json!([[words]]),
+                (Some(_), _) if absent == Some(Absent::Hidden) => return None,
+                (Some(_), _) => Value::Null,
+            };
+            props.insert(name.clone(), drawn);
+        }
+        Some(props)
+    }
+
+    fn not_visible(&self, id: &str, element: &Element, scope: &Scope) -> AnyElement {
+        let named = ["title", "label"].iter();
+        let named = named.filter_map(|name| element.props.get(*name));
+        let mut named = named.filter(|named| {
+            let absent = self.absent_at(|path| value_reads(named, path));
+            absent.is_none()
+        });
+        let title = named.next().map(|named| {
+            let title = expr::resolve(named, &self.state, scope);
+            self.title(expr::to_text(&title))
+        });
+        div()
+            .id(id.to_owned())
+            .flex()
+            .flex_col()
+            .gap(space::XXS)
+            .children(title)
+            .child(self.muted(Absent::Hidden.words().to_owned()))
+            .into_any_element()
     }
 
     fn children(
@@ -433,12 +526,16 @@ impl Draw<'_> {
         let Some(path) = repeat.path(scope.base.as_deref()) else {
             return out;
         };
+        if let Some(absent) = self.absent_at(|asked| paths_meet(&path, asked)) {
+            return vec![self.muted(absent.words().to_owned()).into_any_element()];
+        }
         let items = expr::read(&self.state, &path);
         for (index, item) in items.as_array().into_iter().flatten().enumerate() {
             let inner = Scope {
                 item: Some(item.clone()),
                 index: Some(index),
                 base: Some(format!("{path}/{index}")),
+                withheld: scope.withheld,
             };
             let shown = match (filters_items, &element.visible) {
                 (true, Some(condition)) => expr::holds(condition, &self.state, &inner),
@@ -1710,7 +1807,11 @@ impl Draw<'_> {
         if let Some(settled) = settled {
             return self.settled(id, settled);
         }
-        let enabled = !flag(props, "disabled").unwrap_or(false);
+        let is_op = |binding: &Value| {
+            binding.get("action").and_then(Value::as_str) == Some(catalog::OP_ACTION)
+        };
+        let is_kept_in = scope.withheld & press.iter().any(is_op);
+        let enabled = !(is_kept_in | flag(props, "disabled").unwrap_or(false));
         let asks_op = self.surface.get().asks_op(&press, scope);
         let reject = asks_op.then(|| self.reject(id, press.clone(), scope, enabled));
         let click = self.click(Vec::new(), press, scope);
@@ -1777,7 +1878,8 @@ impl Draw<'_> {
         scope: &Scope,
     ) -> AnyElement {
         let label = text(props, "label").unwrap_or_default();
-        let link = match text(props, "href").as_deref().and_then(crate::url::safe) {
+        let href = text(props, "href").filter(|_| !scope.withheld);
+        let link = match href.as_deref().and_then(crate::url::safe) {
             Some(href) => design::link(id.to_owned(), label, href, &self.ladder, &self.theme),
             None => div()
                 .id(id.to_owned())
@@ -2210,20 +2312,25 @@ impl Draw<'_> {
             .into_any_element()
     }
 
-    fn approval(&self) -> Option<AnyElement> {
-        let pending = self.surface.get().pending()?;
-        let id = format!("{}-approval", self.key);
+    fn approval(&self, withheld: bool) -> Option<AnyElement> {
+        let pending = self.surface.get().pending(withheld)?;
+        let id = match withheld {
+            true => format!("{}-withheld-approval", self.key),
+            false => format!("{}-approval", self.key),
+        };
         let approve = {
             let surface = self.surface.clone();
             let hooks = self.hooks.clone();
             move |_: &ClickEvent, window: &mut Window, app: &mut App| {
-                run(&surface, &hooks, window, app, Surface::approve);
+                run(&surface, &hooks, window, app, |surface| {
+                    surface.approve(withheld)
+                });
             }
         };
         let cancel = {
             let surface = self.surface.clone();
             move |_: &ClickEvent, _: &mut Window, app: &mut App| {
-                change(&surface, app, Surface::cancel);
+                change(&surface, app, |surface| surface.cancel(withheld));
             }
         };
         let verbs = design::form_verbs(
@@ -2281,6 +2388,12 @@ impl Draw<'_> {
                 .child(verbs)
                 .into_any_element(),
         )
+    }
+
+    fn standing(&self) -> Option<AnyElement> {
+        let words = self.surface.get().standing(self.hooks.written)?;
+        let line = self.caption(words).id(format!("{}-standing", self.key));
+        Some(line.into_any_element())
     }
 
     fn notice(&self) -> Option<AnyElement> {

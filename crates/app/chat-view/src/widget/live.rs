@@ -8,9 +8,8 @@ use std::rc::Rc;
 use abi::BlobId;
 use borsh_json::Interface;
 use serde_json::Value;
-use view::methods::{Call, NamedQuery};
 use view::prelude::*;
-use view::schema::Unread;
+use view::schema::{self, Unanswered};
 use view::{Host, Task};
 
 use super::{
@@ -258,9 +257,9 @@ async fn read(host: &Host, path: &str, reader: &Reader) -> Shown {
     };
     let title = Some(widget.title.clone());
     let program = &widget.source.program;
-    let interface = match interface(host, program).await {
+    let interface = match schema::read(host, program).await {
         Ok(interface) => interface,
-        Err(why) => return failed(title, why),
+        Err(unread) => return failed(title, design::unread(program, &unread)),
     };
     if let Err(why) = check(&widget, &interface) {
         return failed(title, words::widget_misfit(program, &why));
@@ -405,40 +404,22 @@ fn rows_of(reply: &Value, path: &str) -> Result<Vec<Value>, String> {
     }
 }
 
-// One question to `program`, written from JSON and answered as JSON by its
-// schema.
 async fn ask(
     host: &Host,
     interface: &Interface,
     program: &str,
     query: Value,
 ) -> Result<Value, view::host::Error> {
-    let fault = |fault: borsh_json::Fault| view::host::malformed(fault.to_string());
-    let body = interface.encode_query(&query).map_err(fault)?;
-    let call = Call {
-        target: program.to_owned(),
-        body,
-    };
-    let asked = |refusal| view::host::malformed(words::widget_asked(program, &said(&refusal)));
-    let bytes = host.ask::<NamedQuery>(call).await.map_err(asked)?;
-    interface.decode_reply(&bytes).map_err(fault)
+    let asked = schema::ask(host, program, interface, &query).await;
+    asked.map_err(|unanswered| match unanswered {
+        Unanswered::Refused(refusal) => {
+            view::host::malformed(words::widget_asked(program, &said(&refusal)))
+        }
+        fault => fault.into(),
+    })
 }
 
 // A refusal as the card says it.
 fn said(refusal: &view::host::Error) -> String {
     design::sentence(refusal)
-}
-
-async fn interface(host: &Host, program: &str) -> Result<Rc<Interface>, String> {
-    view::schema::read(host, program)
-        .await
-        .map_err(|unread| match unread {
-            Unread::Refused(refusal) => {
-                words::widget_code_unread(program, &design::sentence(&refusal))
-            }
-            Unread::NoProgram => words::widget_no_program(program),
-            Unread::NoCode => words::widget_no_code(program),
-            Unread::NoSchema => words::widget_no_schema(program),
-            Unread::BadSchema => words::widget_bad_schema(program),
-        })
 }

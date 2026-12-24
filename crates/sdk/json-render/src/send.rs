@@ -5,7 +5,6 @@ use std::rc::Rc;
 use view::design;
 use view::methods::{Call, NamedSubmit};
 use view::prelude::*;
-use view::schema::Unread;
 use view::{Ended, Host};
 
 use crate::draw::{OpRequest, Submit};
@@ -46,7 +45,7 @@ async fn send_op(host: &Host, request: &OpRequest) -> Result<Ended, String> {
     let program = &request.program;
     let interface = view::schema::read(host, program)
         .await
-        .map_err(|unread| unread_words(program, unread))?;
+        .map_err(|unread| design::unread(program, &unread))?;
     let body = interface
         .encode_op(&request.op)
         .map_err(|fault| fault.to_string())?;
@@ -56,18 +55,4 @@ async fn send_op(host: &Host, request: &OpRequest) -> Result<Ended, String> {
     };
     let answer = host.ask::<NamedSubmit>(call).await;
     Ok(host.ended(program, answer).await)
-}
-
-fn unread_words(program: &str, unread: Unread) -> String {
-    match unread {
-        Unread::Refused(refusal) => {
-            format!("Reading {program}’s code: {}", design::sentence(&refusal))
-        }
-        Unread::NoProgram => format!("This network runs no program called {program}."),
-        Unread::NoCode => format!("This node doesn’t hold {program}’s code."),
-        Unread::NoSchema => {
-            format!("{program}’s code carries no schema, so this op can’t be written for it.")
-        }
-        Unread::BadSchema => format!("{program}’s schema doesn’t read."),
-    }
 }

@@ -465,28 +465,6 @@ pub(crate) fn size(bytes: u64) -> String {
     }
 }
 
-pub(crate) fn widget_code_unread(program: &str, why: &str) -> String {
-    format!("Reading {program}’s code: {why}")
-}
-
-pub(crate) fn widget_no_program(program: &str) -> String {
-    format!("This network runs no program called {program}.")
-}
-
-pub(crate) fn widget_no_code(program: &str) -> String {
-    format!("This node doesn’t hold {program}’s code.")
-}
-
-pub(crate) fn widget_no_schema(program: &str) -> String {
-    format!(
-        "{program}’s code carries no schema, so a widget can’t read it: rebuild the program with its schema before using it in a widget"
-    )
-}
-
-pub(crate) fn widget_bad_schema(program: &str) -> String {
-    format!("{program}’s schema doesn’t read.")
-}
-
 pub(crate) fn program_burst(
     program: &str,
     count: usize,

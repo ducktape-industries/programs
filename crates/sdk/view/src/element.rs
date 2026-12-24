@@ -14,6 +14,7 @@ use gpui::{
     ElementId, ListHorizontalSizingBehavior, ListSizingBehavior, Overflow, ScrollStrategy,
     SharedString, StyleRefinement, Styled,
 };
+use std::any::Any;
 use std::borrow::Cow;
 use std::cell::RefCell;
 use std::ops::Range;
@@ -483,6 +484,10 @@ impl<'a> Lowering<'a> {
         listener: impl Fn(&A, &mut Window, &mut App) + 'static,
     ) -> u32 {
         slots::route(&self.app.inner.slots, kind, listener)
+    }
+
+    pub(crate) fn hold(&self, held: Rc<dyn Any>) {
+        slots::hold(&self.app.inner.slots, held);
     }
 
     pub(crate) fn picture(&self, bytes: impl AsRef<[u8]>) -> (u64, Option<Vec<u8>>) {

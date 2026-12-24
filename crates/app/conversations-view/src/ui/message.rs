@@ -869,6 +869,7 @@ pub(crate) struct Whose<'a> {
     pub(crate) arrives: bool,
     in_thread: bool,
     pub(crate) rising: Option<usize>,
+    pub(crate) written: Option<u64>,
 }
 
 impl<'a> Whose<'a> {
@@ -887,6 +888,7 @@ impl<'a> Whose<'a> {
             arrives: chat.arrives(pane, &message.id),
             in_thread: matches!(pane, Pane::Thread(_)),
             rising: message.rising(),
+            written: message.edited_at.or(message.time),
         }
     }
 
@@ -912,6 +914,7 @@ impl<'a> Whose<'a> {
             arrives: false,
             in_thread: self.in_thread,
             rising: None,
+            written: row.edited_at.or(Some(row.time)),
         }
     }
 
@@ -1027,6 +1030,7 @@ fn piece_view(
                 text,
                 source: Source::Read,
                 stance: Stance::Boxed,
+                written: whose.written,
                 code: code_panel(chat, place, lang, text, cx, theme),
             };
             chat.fences.draw(fence, &design::POINTER, theme, cx)

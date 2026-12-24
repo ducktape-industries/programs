@@ -8,4 +8,10 @@ publish = false
 # json-render 0.24.0's spec without drawing it: read from its text as it streams, the catalog of
 # what it may name, and the check of a whole spec against both, for a view and a program alike.
 [dependencies]
+# a program's own schema, by which what a spec asks it is judged
+borsh-json.workspace = true
 serde_json.workspace = true
+
+[dev-dependencies]
+abi.workspace = true
+borsh.workspace = true

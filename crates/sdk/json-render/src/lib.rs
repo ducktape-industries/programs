@@ -5,6 +5,7 @@ mod checks;
 mod directives;
 mod draw;
 mod expr;
+mod live;
 mod send;
 mod settled;
 mod surface;
@@ -12,11 +13,11 @@ mod url;
 
 use json_render_spec::{catalog, pointer, spec};
 
-pub use draw::{Hooks, OpRequest, Stance, Submit, render};
+pub use draw::{Hooks, OpRequest, Setting, Stance, Submit, render};
 pub use expr::Scope;
 pub use json_render_spec::{
-    CATALOG, Component, Element, FENCE, Hydrator, Issue, Prop, PropKind, Spec, VERSION, check,
-    component, is_fence, validate,
+    CATALOG, Component, Element, FENCE, Hydrator, Issue, Prop, PropKind, Question, Spec, VERSION,
+    check, component, is_fence, validate,
 };
 pub use settled::Settled;
 pub use surface::{Effect, Pending, Surface, Surfaces};

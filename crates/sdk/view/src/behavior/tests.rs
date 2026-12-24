@@ -1,6 +1,7 @@
 use crate::prelude::*;
 use crate::testing::TestAppContext;
-use crate::{View, modal_overlay, resize_handle, sensor, wire};
+use crate::{View, modal_overlay, resize_handle, sensor, while_drawn, wire};
+use std::rc::Rc;
 
 #[derive(Default, serde::Deserialize, serde::Serialize)]
 struct BehaviorView {
@@ -239,4 +240,66 @@ fn an_open_modal_overlay_needs_a_label() {
 #[test]
 fn a_closed_modal_overlay_needs_no_label() {
     let _ = modal_overlay("dialog", "", div(), None::<crate::Div>);
+}
+
+#[derive(Default, serde::Deserialize, serde::Serialize)]
+struct Holding {
+    #[serde(skip)]
+    held: Option<Rc<()>>,
+    stands: bool,
+    moved: u32,
+}
+
+impl View for Holding {
+    const NAME: &'static str = "Holding";
+}
+
+impl Render for Holding {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let held = self.held.take();
+        let id = ElementId::Name("holding-row".into());
+        let drawn = self.stands.then(|| {
+            cx.memo(id.clone(), (), move |_: &mut Holding, _, _| {
+                let held = held.unwrap_or_default();
+                div().id(id).child(while_drawn(held, div().child("base")))
+            })
+        });
+        div().children(drawn).child(self.moved.to_string())
+    }
+}
+
+#[test]
+fn what_a_drawn_element_holds_goes_as_no_frame_draws_it() {
+    let mut cx = TestAppContext::new();
+    let view = cx.open::<Holding>();
+    cx.memo_checks(false);
+    let held = Rc::new(());
+    let is_held = Rc::downgrade(&held);
+    cx.update(&view, |view, _, cx| {
+        view.held = Some(held);
+        view.stands = true;
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert_eq!(
+        is_held.strong_count(),
+        1,
+        "the drawn element alone holds it"
+    );
+    cx.update(&view, |view, _, cx| {
+        view.moved += 1;
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert_eq!(
+        is_held.strong_count(),
+        1,
+        "a row kept as it was drawn holds it on"
+    );
+    cx.update(&view, |view, _, cx| {
+        view.stands = false;
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert_eq!(is_held.strong_count(), 0);
 }

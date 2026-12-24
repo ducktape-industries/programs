@@ -30,7 +30,8 @@ mod primitives;
 mod rich_text;
 mod view_element;
 pub use behavior::{
-    ModalOverlay, ResizeHandle, Sensor, Sheet, modal_overlay, resize_handle, sensor, sheet,
+    ModalOverlay, ResizeHandle, Sensor, Sheet, WhileDrawn, modal_overlay, resize_handle, sensor,
+    sheet, while_drawn,
 };
 mod embed;
 mod media;
@@ -140,7 +141,7 @@ pub use asks::Reading;
 mod feed;
 pub use feed::AskAgain;
 mod standing;
-pub use standing::Standing;
+pub use standing::{Standing, Whence};
 mod cards;
 pub mod unsent;
 pub use cards::{Cards, ProgressAsk};

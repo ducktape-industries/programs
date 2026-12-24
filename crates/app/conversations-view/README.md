@@ -387,7 +387,9 @@ peek alike; any other block, and one whose source does not read, stands as its c
 button. A block is named by its message and its place in it, `chat-message-<id>-block-<n>`, wherever
 the message is drawn (`fences.rs`), a quote of it too: an op a reader settled on its screen in one
 place is settled in all of them, and stays on this device as a mark, never its words, under
-`reader/<signer>/settled/marks`. A
+`reader/<signer>/settled/marks`. A screen that asks (`queries`) is asked as the reader while it stands
+in some place, and is told when its message was written, or last edited (`Whose::written`), which it
+says beside a value nothing answered. A
 diagram's zoom and source switch belong to each drawing (`Whose::fence_at`), since a room, its
 thread, a quote and a peek are each as wide as their own column.
 

@@ -252,10 +252,6 @@ pub(crate) fn widget_asked(program: &str, why: &str) -> String {
     format!("Asking {program}: {why}")
 }
 
-pub(crate) fn widget_code_unread(program: &str, why: &str) -> String {
-    format!("Reading {program}’s code: {why}")
-}
-
 pub(crate) fn widget_no_next(path: &str) -> String {
     format!(
         "there is no `{path}` to read the next page from: point the widget at the reply field containing the next cursor"
@@ -285,24 +281,6 @@ pub(crate) fn widget_not_a_list(path: &str) -> String {
 
 pub(crate) fn widget_nothing_at(path: &str) -> String {
     format!("there is nothing at `{path}`")
-}
-
-pub(crate) fn widget_no_program(program: &str) -> String {
-    format!("This network runs no program called {program}.")
-}
-
-pub(crate) fn widget_no_code(program: &str) -> String {
-    format!("This node doesn’t hold {program}’s code.")
-}
-
-pub(crate) fn widget_no_schema(program: &str) -> String {
-    format!(
-        "{program}’s code carries no schema, so a widget can’t read it: rebuild the program with its schema before using it in a widget"
-    )
-}
-
-pub(crate) fn widget_bad_schema(program: &str) -> String {
-    format!("{program}’s schema doesn’t read.")
 }
 
 pub(crate) fn close_widget(title: &str) -> String {

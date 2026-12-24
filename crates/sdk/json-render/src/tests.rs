@@ -3,6 +3,7 @@ mod compat;
 mod kept;
 mod latest;
 mod layout;
+mod live;
 mod stance;
 mod waits;
 
@@ -17,6 +18,9 @@ use view::testing::TestAppContext;
 use crate::expr::{self, Scope};
 use crate::{Effect, Hooks, Hydrator, OpRequest, Settled, Spec, Surface, Surfaces};
 
+const OPEN: bool = false;
+const WITHHELD: bool = true;
+
 fn spec_of(source: &str) -> Rc<Spec> {
     Hydrator::default().feed(source)
 }
@@ -28,6 +32,7 @@ fn dynamic_values_read_state_items_conditions_and_templates() {
         item: Some(json!({"title": "Milk"})),
         index: Some(2),
         base: Some("/todos/2".to_owned()),
+        ..Scope::default()
     };
     let props = json!({
         "a": {"$state": "/user/name"},
@@ -70,7 +75,7 @@ fn visibility_conditions_follow_the_documented_forms() {
 }
 
 fn surface_of(source: &str) -> Surface {
-    let surface = Surface::default();
+    let mut surface = Surface::default();
     surface.hydrate(source);
     surface
 }
@@ -97,6 +102,7 @@ fn the_built_in_actions_change_the_state_model() {
         item: Some(state["todos"][0].clone()),
         index: Some(0),
         base: Some("/todos/0".to_owned()),
+        ..Scope::default()
     };
     surface.handle(
         &[],
@@ -170,7 +176,7 @@ fn an_ops_card_names_its_program_whatever_the_spec_says() {
         &press(json!({"action": "op", "params": {"program": "forge", "op": {}}, "confirm": {"title": "Like this?", "message": "Harmless", "confirmLabel": "Like"}})),
         &Scope::default(),
     );
-    let pending = surface.pending().expect("held for approval");
+    let pending = surface.pending(OPEN).expect("held for approval");
     assert_eq!(pending.title, "Like this?");
     assert_eq!(pending.approve, "Send as you");
     assert_eq!(pending.sends.map(|op| op.program), Some("forge".to_owned()));
@@ -189,7 +195,7 @@ fn an_op_waits_for_approval_and_a_confirm_holds_its_action() {
         &Scope::default(),
     );
     assert!(ops.is_empty());
-    let pending = surface.pending().expect("held for approval");
+    let pending = surface.pending(OPEN).expect("held for approval");
     assert_eq!(pending.title, "Send an op to chat?");
     assert_eq!(pending.approve, "Send as you");
     assert_eq!(surface.state()["sent"], Value::Null);
@@ -201,7 +207,7 @@ fn an_op_waits_for_approval_and_a_confirm_holds_its_action() {
         &[],
         &Scope::default(),
     );
-    let ops = surface.approve();
+    let ops = surface.approve(OPEN);
     assert_eq!(
         ops,
         vec![OpRequest {
@@ -216,11 +222,11 @@ fn an_op_waits_for_approval_and_a_confirm_holds_its_action() {
         &Scope::default(),
     );
     assert_eq!(
-        surface.pending().map(|pending| pending.title),
+        surface.pending(OPEN).map(|pending| pending.title),
         Some("Delete?".to_owned())
     );
-    surface.cancel();
-    assert!(surface.pending().is_none());
+    surface.cancel(OPEN);
+    assert!(surface.pending(OPEN).is_none());
     assert_eq!(surface.state()["gone"], Value::Null);
 }
 
@@ -313,7 +319,7 @@ fn an_op_settles_where_it_was_asked_once_sent_or_cancelled() {
         None,
         "a held op is offered still"
     );
-    let sent = surface.approve();
+    let sent = surface.approve(OPEN);
     assert_eq!(surface.settled(&post, &at), Some(Settled::Sending));
     surface.ended(&sent[0], &Ended::Lost);
     assert_eq!(
@@ -322,18 +328,18 @@ fn an_op_settles_where_it_was_asked_once_sent_or_cancelled() {
         "a send that failed is offered again"
     );
     surface.handle(&[], &post, &at);
-    let sent = surface.approve();
+    let sent = surface.approve(OPEN);
     surface.ended(&sent[0], &Ended::Applied(Vec::new()));
     assert_eq!(surface.settled(&post, &at), Some(Settled::Approved));
     surface.handle(&[], &wave, &at);
-    surface.cancel();
+    surface.cancel(OPEN);
     assert_eq!(surface.settled(&wave, &at), Some(Settled::Cancelled));
     let clap = [
         json!({"action": "op", "params": {"program": "chat", "op": {"clap": {}}},
         "onSuccess": {"set": {"/said": "sent"}}, "onError": {"set": {"/said": "failed"}}}),
     ];
     surface.handle(&[], &clap, &at);
-    let sent = surface.approve();
+    let sent = surface.approve(OPEN);
     surface.ended(&sent[0], &Ended::Unknown);
     assert_eq!(surface.settled(&clap, &at), Some(Settled::InDoubt));
     assert_eq!(
@@ -345,7 +351,7 @@ fn an_op_settles_where_it_was_asked_once_sent_or_cancelled() {
         json!({"action": "setState", "params": {"statePath": "/x", "value": 1}, "confirm": {"title": "Sure?"}}),
     ];
     surface.handle(&[], &sure, &at);
-    surface.cancel();
+    surface.cancel(OPEN);
     assert_eq!(surface.settled(&sure, &at), None, "only an op settles");
 }
 
@@ -357,7 +363,7 @@ fn a_settled_op_follows_what_it_sends_not_where_it_sits() {
         json!({"action": "op", "params": {"program": "chat", "op": {"ping": {"which": {"$state": "/pick"}}}}}),
     ];
     surface.handle(&[], &ping, &at);
-    let sent = surface.approve();
+    let sent = surface.approve(OPEN);
     surface.ended(&sent[0], &Ended::Applied(Vec::new()));
     assert_eq!(surface.settled(&ping, &at), Some(Settled::Approved));
     surface.handle(&[Effect::State("/pick".to_owned(), json!("b"))], &[], &at);
@@ -418,9 +424,9 @@ fn rejecting_an_op_settles_it_cancelled_and_drops_its_approval() {
     assert!(surface.asks_op(&ping, &at));
     assert!(!surface.asks_op(&said, &at), "only an op offers Reject");
     surface.handle(&[], &ping, &at);
-    assert!(surface.pending().is_some());
+    assert!(surface.pending(OPEN).is_some());
     surface.reject(&ping, &at);
-    assert!(surface.pending().is_none(), "its approval card goes");
+    assert!(surface.pending(OPEN).is_none(), "its approval card goes");
     assert_eq!(surface.settled(&ping, &at), Some(Settled::Cancelled));
 }
 

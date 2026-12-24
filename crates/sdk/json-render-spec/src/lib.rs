@@ -3,14 +3,18 @@
 //! the same reading a view draws it with.
 pub mod catalog;
 mod extent;
+mod flow;
 mod partial;
 pub mod pointer;
+pub mod queries;
 pub mod spec;
 
 pub use catalog::{
     CATALOG, Component, EXTENDED, Issue, Prop, PropKind, check, component, validate,
 };
 pub use extent::{NESTING, overrun};
+pub use flow::{Withheld, paths_meet, reads, value_reads};
+pub use queries::{Question, Questions, misfit};
 pub use spec::{Element, Hydrator, Repeat, Spec, read_whole};
 
 pub const VERSION: &str = "0.24.0";

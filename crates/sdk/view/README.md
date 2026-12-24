@@ -565,6 +565,17 @@ either of one link inside a view's own read, for a reader that must know before 
 It needs `Program`, `Store` and `Blob`. chat-view, pages-view, forge-view and files-view draw
 through it; a markdown document's bare links are `markdown::labels`.
 
+A program a view links no contract of is asked by name: `schema::read(host, program)` reads its
+interface and `schema::ask(host, program, &interface, &query)` writes a query of it from JSON, asks it
+as the reader and reads the answer back, or says why there is none (`Unanswered`: the program takes no
+such query, it was refused, the answer does not read). `design::unread` words an interface that did
+not read. The labels, chat-view's widgets, conversations-view's program posts and json-render's
+`queries` all ask through it.
+
+`while_drawn(held, child)` holds a value for as long as `child` is drawn: one a frame no longer draws
+is dropped once that frame is taken, and a kept row (`cx.memo`) goes on holding its own. What a view
+does only while a thing is on its screen hangs on such a value's `Drop`.
+
 When a block comes, in the reader's own time, is `block_clock::BlockClock`'s to say (`at`): an estimate
 from the tip a node applied last at its network's block time. `read` asks `chain.status`, so it needs
 `Chain`. `corrects_by_a_minute_or_a_day` says whether a later tip moves a time already said by a minute
@@ -1034,6 +1045,9 @@ bytes differ. A program declares nothing for this, and moving a table changes no
 - `cx.keep(|view, reading| work, |view, read, cx| ..)` runs `work` the same way and hands each
   result that differs from the last to the closure, which draws nothing by itself: for what lands in
   more than a slot, or shares one with other reads. It lives as long as the `Task` it returns.
+  `cx.keep_with_whence(..)` hands `Whence` over with each result: `Memory` while some of it is as the
+  view last heard it, and once more, as `Node`, when a node has given all of it, moved or not. A view
+  that says a value is the present one asks for it.
 - `cx.watch(ask, |view, answer, cx| ..)` is one question for as long as the `Standing` it returns is
   kept, each new answer handed over, drawing nothing by itself. `standing.asks(ask)` says whether it
   is that question.

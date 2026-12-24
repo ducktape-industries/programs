@@ -20,6 +20,15 @@ impl Standing {
     }
 }
 
+/// Whose word a kept read is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Whence {
+    /// a node gave every answer it was made of
+    Node,
+    /// some of it is as the view last heard it, and no node has given that since
+    Memory,
+}
+
 pub(crate) fn asked<A: program::Ask>(ask: A) -> Vec<u8> {
     let query: <A::Program as program::Interface>::Query = ask.into();
     Query::<A::Program>::encode_request(&query)
@@ -56,8 +65,27 @@ impl<V: 'static> Context<'_, V> {
 
     pub fn keep<T, F>(
         &mut self,
-        mut work: impl FnMut(&mut V, &Reading) -> F + 'static,
+        work: impl FnMut(&mut V, &Reading) -> F + 'static,
         mut each: impl FnMut(&mut V, Result<T, Error>, &mut Context<V>) + 'static,
+    ) -> Task<()>
+    where
+        T: PartialEq + Clone + 'static,
+        F: Future<Output = Result<T, Error>> + 'static,
+    {
+        let mut told = None;
+        self.keep_with_whence(work, move |view, read, _, cx| {
+            if told.as_ref() == Some(&read) {
+                return;
+            }
+            told = Some(read.clone());
+            each(view, read, cx);
+        })
+    }
+
+    pub fn keep_with_whence<T, F>(
+        &mut self,
+        mut work: impl FnMut(&mut V, &Reading) -> F + 'static,
+        mut each: impl FnMut(&mut V, Result<T, Error>, Whence, &mut Context<V>) + 'static,
     ) -> Task<()>
     where
         T: PartialEq + Clone + 'static,
@@ -65,26 +93,35 @@ impl<V: 'static> Context<'_, V> {
     {
         let asks = Asks::new(self);
         self.spawn_hearing(async move |this, cx| {
-            let mut told = None;
+            let mut told: Option<(Result<T, Error>, Whence)> = None;
             loop {
                 asks.begin();
                 let reading = asks.reading();
                 let Ok(read) = this.update(cx, |view, _| work(view, &reading)) else {
                     return;
                 };
-                let read = read.await;
+                let mut read = read.await;
                 if read.is_err() && asks.waits_for_a_node() {
                     continue;
                 }
                 asks.landed();
-                let moved = told.as_ref() != Some(&read);
-                if moved {
-                    told = Some(read.clone());
-                    if this.update(cx, |view, cx| each(view, read, cx)).is_err() {
-                        return;
+                loop {
+                    let whence = asks.whence();
+                    let before = told.as_ref().map(|(before, whence)| (before, *whence));
+                    if before != Some((&read, whence)) {
+                        told = Some((read.clone(), whence));
+                        let is_told = this.update(cx, |view, cx| each(view, read, whence, cx));
+                        if is_told.is_err() {
+                            return;
+                        }
                     }
+                    asks.moved_or_given(whence).await;
+                    let given = told.as_ref().filter(|_| !asks.has_moved());
+                    let Some((given, _)) = given else {
+                        break;
+                    };
+                    read = given.clone();
                 }
-                asks.moved().await;
             }
         })
     }

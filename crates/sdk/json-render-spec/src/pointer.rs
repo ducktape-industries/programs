@@ -15,6 +15,12 @@ pub fn segments(path: &str) -> Vec<String> {
         .collect()
 }
 
+/// The field of its row a path is written as, `{"$item": "field"}`: what a repeat and an action's
+/// parameter may name in place of a state path.
+pub fn row_field(path: &Value) -> Option<&str> {
+    path.get("$item").and_then(Value::as_str)
+}
+
 /// The path of a field of what is at `base`, or `base` itself for an empty field.
 pub fn within(base: &str, field: &str) -> String {
     let field = field.trim_start_matches('/');

@@ -1,25 +1,14 @@
-//! Destination interfaces shared by program-backed chat features (`view::schema`), worded as
-//! chat says why one did not read.
-use crate::words;
-use borsh_json::Interface;
+//! Another program's interface and answers for the chat features that read them, by `view::schema`.
 use std::rc::Rc;
+
+use borsh_json::Interface;
 use view::Host;
 use view::design;
-use view::methods::{Call, NamedQuery};
-use view::schema::Unread;
+use view::schema::{self, Unanswered};
 
 pub(crate) async fn read(host: &Host, program: &str) -> Result<Rc<Interface>, String> {
-    view::schema::read(host, program)
-        .await
-        .map_err(|unread| match unread {
-            Unread::Refused(refusal) => {
-                words::widget_code_unread(program, &design::sentence(&refusal))
-            }
-            Unread::NoProgram => words::widget_no_program(program),
-            Unread::NoCode => words::widget_no_code(program),
-            Unread::NoSchema => words::widget_no_schema(program),
-            Unread::BadSchema => words::widget_bad_schema(program),
-        })
+    let interface = schema::read(host, program).await;
+    interface.map_err(|unread| design::unread(program, &unread))
 }
 
 /// The host or the program refused the read, or its answer did not read.
@@ -32,15 +21,10 @@ pub(crate) async fn ask(
     program: &str,
     query: &serde_json::Value,
 ) -> Result<Option<serde_json::Value>, Failed> {
-    let interface = read(host, program).await.map_err(|_| Failed)?;
-    let Ok(body) = interface.encode_query(query) else {
-        return Ok(None);
-    };
-    let asked = Call {
-        target: program.to_owned(),
-        body,
-    };
-    let bytes = host.ask::<NamedQuery>(asked).await.map_err(|_| Failed)?;
-    let reply = interface.decode_reply(&bytes).map_err(|_| Failed)?;
-    Ok(Some(reply))
+    let interface = schema::read(host, program).await.map_err(|_| Failed)?;
+    match schema::ask(host, program, &interface, query).await {
+        Ok(reply) => Ok(Some(reply)),
+        Err(Unanswered::Unfit(_)) => Ok(None),
+        Err(Unanswered::Refused(_) | Unanswered::Illegible(_)) => Err(Failed),
+    }
 }

@@ -1,16 +1,18 @@
 //! Many readers of one program's interface on an empty store, as op cards settling together are:
 //! one read of its schema section serves them all, and a refused read is asked again by the next
-//! reader.
+//! reader. And a program asked by its interface alone.
 use std::cell::Cell;
 use std::rc::Rc;
 
 use serde::{Deserialize, Serialize};
 
-use super::read;
+use serde_json::{Value, json};
+
+use super::{Unanswered, ask, read};
 use crate::labels::tests::{Plain, schema_of};
-use crate::methods::{BlobSection, Capability, Query as Ask, Sectioned};
+use crate::methods::{BlobSection, Capability, NamedQuery, Query as Ask, Sectioned};
 use crate::testing::TestAppContext;
-use crate::{Context, IntoElement, Render, View, Window};
+use crate::{Context, Entity, IntoElement, Render, View, Window};
 
 const READERS: usize = 13;
 
@@ -131,4 +133,64 @@ fn a_refused_fetch_fails_its_readers_and_the_next_reader_asks_again() {
     cx.run_until_parked();
     view.read(|cards| assert_eq!(cards.read[READERS..], [true; READERS]));
     assert_eq!(cx.host().requests::<BlobSection>().len(), 2);
+}
+
+#[derive(Default, Serialize, Deserialize)]
+struct Asking {
+    #[serde(skip)]
+    said: Vec<String>,
+}
+
+impl View for Asking {
+    const NAME: &'static str = "Asking";
+    const CAPABILITIES: &'static [Capability] =
+        &[Capability::Program, Capability::Store, Capability::Blob];
+}
+
+impl Render for Asking {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        crate::div()
+    }
+}
+
+fn said_to(cx: &mut TestAppContext, view: &Entity<Asking>, query: Value) -> String {
+    cx.update(view, |_, _, cx| {
+        let host = cx.host();
+        let asked = async move {
+            let interface = read(&host, "plain").await.expect("plain's interface");
+            Ok(match ask(&host, "plain", &interface, &query).await {
+                Ok(answer) => format!("answered {answer}"),
+                Err(Unanswered::Unfit(_)) => "unfit".to_owned(),
+                Err(Unanswered::Refused(refusal)) => format!("refused: {}", refusal.message),
+                Err(Unanswered::Illegible(_)) => "illegible".to_owned(),
+            })
+        };
+        cx.land(asked, |asking: &mut Asking, said, _| {
+            asking.said.extend(said)
+        })
+        .detach();
+    });
+    cx.run_until_parked();
+    let said = view.read(|asking| asking.said.last().cloned());
+    said.expect("an answer")
+}
+
+#[test]
+fn a_program_asked_by_its_interface_answers_or_says_why_not() {
+    let mut cx = TestAppContext::new();
+    host_with_plain(&mut cx);
+    cx.host().handle::<BlobSection>(|_| Ok(plain_section()));
+    cx.host().handle::<NamedQuery>(|call| Ok(call.body));
+    let view = cx.open::<Asking>();
+    assert_eq!(said_to(&mut cx, &view, json!(7)), "answered 7");
+    assert_eq!(said_to(&mut cx, &view, json!("seven")), "unfit");
+    assert_eq!(
+        cx.host().requests::<NamedQuery>().len(),
+        1,
+        "an unfit query is not asked"
+    );
+    cx.host().handle::<NamedQuery>(|_| Ok(Vec::new()));
+    assert_eq!(said_to(&mut cx, &view, json!(7)), "illegible");
+    cx.host().refuse::<NamedQuery>("unauthorized", "not yours");
+    assert_eq!(said_to(&mut cx, &view, json!(7)), "refused: not yours");
 }

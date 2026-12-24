@@ -1,7 +1,7 @@
 //! One fenced block drawn: a diagram at the scale it picks for the room layout gives it, zoomed by two
 //! buttons or a pinch and scrolled sideways past that room, or a json-render screen; the switch to its
 //! source, its source while edited, and why a source draws nothing.
-use json_render::Stance;
+use json_render::{Setting, Stance};
 use rusty_mermaid_core::TextAnchor;
 use view::design::{self, Ladder, space};
 use view::prelude::*;
@@ -54,13 +54,15 @@ impl<'a> Key<'a> {
 }
 
 /// One fenced block: its key, its language, its text, what its reader may do with that text here,
-/// how its picture stands, and the code that stands where its picture does not.
+/// how its picture stands, when it was written, in milliseconds, where the place it stands in knows,
+/// and the code that stands where its picture does not.
 pub struct Fence<'a> {
     pub key: Key<'a>,
     pub lang: &'a str,
     pub text: &'a str,
     pub source: Source,
     pub stance: Stance,
+    pub written: Option<u64>,
     pub code: AnyElement,
 }
 
@@ -192,7 +194,11 @@ impl Fences {
         cx: &mut App,
     ) -> AnyElement {
         let Fence {
-            key, lang, text, ..
+            key,
+            lang,
+            text,
+            written,
+            ..
         } = fence;
         let unread = match look.source {
             Source::Edited => None,
@@ -224,7 +230,8 @@ impl Fences {
             theme,
             ..
         } = look;
-        let screen = (self.screens).draw_as(stance, key.block, text, ladder, theme, cx);
+        let place = Setting { stance, written };
+        let screen = (self.screens).draw_as(place, key.block, text, ladder, theme, cx);
         match look.source {
             Source::Read => screen,
             Source::Editable | Source::Edited => div()

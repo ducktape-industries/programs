@@ -4,12 +4,14 @@ use serde_json::{Map, Value};
 
 use crate::pointer;
 
-/// Where a value is read: inside a repeat, its item, its index and the item's state path.
+/// Where a value is read: inside a repeat, its item, its index and the item's state path; and
+/// whether what is drawn there opens no link and sends no op (`Spec::withheld`).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Scope {
     pub item: Option<Value>,
     pub index: Option<usize>,
     pub base: Option<String>,
+    pub withheld: bool,
 }
 
 pub fn read(state: &Value, path: &str) -> Value {
@@ -159,8 +161,7 @@ pub fn item_path(scope: &Scope, field: &str) -> Option<String> {
 }
 
 pub fn resolve_param(value: &Value, state: &Value, scope: &Scope) -> Value {
-    let field = value.get("$item").and_then(Value::as_str);
-    match field {
+    match pointer::row_field(value) {
         Some(field) => item_path(scope, field)
             .map(Value::String)
             .unwrap_or(Value::Null),

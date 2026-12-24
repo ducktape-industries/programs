@@ -5,6 +5,7 @@
 use crate::bulk;
 use crate::host::{Ended, Error, may_have_left};
 use crate::methods::{Submitted, refusal};
+use crate::schema::Unread;
 
 /// A refusal as a person reads it: the program's or the node's own
 /// sentence, but a program off the roster comes back as its bare id, so it
@@ -21,6 +22,21 @@ pub fn sentence(error: &Error) -> String {
             bulk::BEGAN_AT_PROTOCOL
         ),
         _ => error.message.clone(),
+    }
+}
+
+/// Why the interface of `program` did not read.
+pub fn unread(program: &str, unread: &Unread) -> String {
+    match unread {
+        Unread::Refused(refusal) => format!("Reading {program}’s code: {}", sentence(refusal)),
+        Unread::NoProgram => format!("This network runs no program called {program}."),
+        Unread::NoCode => format!("This node doesn’t hold {program}’s code."),
+        Unread::NoSchema => {
+            format!(
+                "{program}’s code carries no schema, so nothing can ask or write to it by name: rebuild the program with its schema."
+            )
+        }
+        Unread::BadSchema => format!("{program}’s schema doesn’t read."),
     }
 }
 

@@ -7,8 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::de::DeserializeOwned;
 
 use crate::asks::{Asks, Blocks, is_stale};
-use crate::methods::{Call, NamedQuery};
-use crate::schema::{self, Unread};
+use crate::schema::{self, Unanswered, Unread};
 use crate::{Context, Host, Task};
 
 type Path = Vec<String>;
@@ -269,23 +268,13 @@ async fn read<Q: Question>(
     let mut cursors = BTreeSet::new();
     loop {
         let query = ::store::labels::query(Q::QUERY, paths, &after, limit);
-        let Ok(body) = interface.encode_query(&query) else {
-            return Read::Unasked;
-        };
-        let asked = host.ask::<NamedQuery>(Call {
-            target: target.to_owned(),
-            body,
-        });
-        let bytes = match asked.await {
-            Ok(bytes) => bytes,
-            Err(refusal) if is_stale(&refusal) => return Read::Unstood,
+        let reply = match schema::ask(host, target, &interface, &query).await {
+            Ok(reply) => reply,
+            Err(Unanswered::Unfit(_)) => return Read::Unasked,
+            Err(Unanswered::Refused(refusal)) if is_stale(&refusal) => return Read::Unstood,
             Err(_) => return Read::Refused,
         };
-        let Some((items, next)) = interface
-            .decode_reply(&bytes)
-            .ok()
-            .and_then(|reply| ::store::labels::page::<Q::Answer>(Q::QUERY, &reply))
-        else {
+        let Some((items, next)) = ::store::labels::page::<Q::Answer>(Q::QUERY, &reply) else {
             return Read::Refused;
         };
         answers.extend(

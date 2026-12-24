@@ -1,10 +1,12 @@
-//! What a drawn spec keeps between renders: its hydrator, its state model, each field's text,
-//! what is open or touched, and an action waiting for approval; and the actions that change it.
+//! What a drawn spec keeps between renders: its hydrator, its state model, each field's text, what
+//! is open or touched, what it asks, and an action waiting for approval; and the actions that
+//! change it.
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::rc::Rc;
 
 use serde_json::{Map, Value, json};
+use view::design::wanted::Wanted;
 use view::design::{Ladder, Moves, Once};
 use view::faces::Faces;
 use view::prelude::*;
@@ -12,12 +14,16 @@ use view::{AppContext, Ended, Host, TextField};
 
 use crate::catalog::{OP_ACTION, follow_ups};
 use crate::checks;
-use crate::draw::{Hooks, OpRequest, Stance, render};
+use crate::draw::{Hooks, OpRequest, Setting, render};
 use crate::expr::{self, Scope};
+use crate::live::{Asker, Asks};
 use crate::pointer::{self, Write};
 use crate::send::sending;
 use crate::settled::{self, Mark, Record, Settled, mark};
 use crate::spec::{Hydrator, Spec};
+use json_render_spec::overrun;
+
+const NOT_SENT: &str = "Not sent: it could tell this screen’s author what only you can read.";
 
 /// The screens a view draws, one [`Surface`] by the key it gives each, whose faces they show and
 /// where this device keeps what their reader settled on them; a clone holds the same ones.
@@ -25,14 +31,30 @@ use crate::spec::{Hydrator, Spec};
 pub struct Surfaces(Rc<RefCell<Drawn>>);
 
 #[derive(Default)]
-struct Drawn {
-    surfaces: BTreeMap<String, Entity<Surface>>,
+pub(crate) struct Drawn {
+    pub(crate) surfaces: BTreeMap<String, Entity<Surface>>,
     record: Rc<Record>,
     reading: Option<Task<()>>,
     faces: Option<Entity<Faces>>,
+    wanted: Wanted<BTreeSet<String>>,
+    _asker: Option<Entity<Asker>>,
 }
 
 impl Surfaces {
+    /// What a view keeps from its `attach` on: only there can its screens ask what their `queries`
+    /// ask. The `Default` one asks nothing, and its screens stand as written.
+    pub fn new(cx: &mut App) -> Self {
+        let screens = Self::default();
+        let (drawn, wanted) = (Rc::downgrade(&screens.0), screens.wanted());
+        let asker = cx.new(|cx| Asker::new(drawn, &wanted, cx));
+        screens.0.borrow_mut()._asker = Some(asker);
+        screens
+    }
+
+    pub(crate) fn wanted(&self) -> Wanted<BTreeSet<String>> {
+        self.0.borrow().wanted.clone()
+    }
+
     pub fn get(&self, key: &str, cx: &mut App) -> Entity<Surface> {
         let drawn = &mut *self.0.borrow_mut();
         let record = &drawn.record;
@@ -48,7 +70,10 @@ impl Surfaces {
     }
 
     pub fn unread(&self, key: &str, source: &str, cx: &mut App) -> Option<String> {
-        self.get(key, cx).get().unread(source)
+        self.get(key, cx).update(cx, |surface, _| {
+            surface.hydrate(source);
+            surface.unread(source)
+        })
     }
 
     pub fn draw(
@@ -59,12 +84,12 @@ impl Surfaces {
         theme: &Theme,
         cx: &mut App,
     ) -> AnyElement {
-        self.draw_as(Stance::Boxed, key, source, ladder, theme, cx)
+        self.draw_as(Setting::default(), key, source, ladder, theme, cx)
     }
 
     pub fn draw_as(
         &self,
-        stance: Stance,
+        setting: Setting,
         key: &str,
         source: &str,
         ladder: &Ladder,
@@ -73,12 +98,15 @@ impl Surfaces {
     ) -> AnyElement {
         let surface = self.get(key, cx);
         let faces = self.0.borrow().faces.clone();
+        let Setting { stance, written } = setting;
         let hooks = Hooks {
             stance,
             submit: Some(sending(&surface)),
             faces: faces.map(|faces| faces.get().clone()),
+            written,
         };
-        render(&surface, key, source, ladder, theme, &hooks, cx)
+        let drawn = render(&surface, key, source, ladder, theme, &hooks, cx);
+        self.asking(key, &surface, drawn)
     }
 
     /// Whose face stands for each account a spec names, from the view's own accounts.
@@ -139,7 +167,7 @@ impl Surfaces {
     }
 }
 
-fn notify_all<C: AppContext>(surfaces: Vec<Entity<Surface>>, cx: &mut C) {
+pub(crate) fn notify_all<C: AppContext>(surfaces: Vec<Entity<Surface>>, cx: &mut C) {
     for surface in surfaces {
         surface.update(cx, |_, cx| cx.notify());
     }
@@ -182,21 +210,23 @@ struct Hydrated {
     state: Rc<Value>,
 }
 
-/// One drawn spec: its source as read, its state model, what is open, touched or typed, the action
-/// waiting for approval, and what became of the ops approved on it.
+/// One drawn spec: its source as read, its state model, what is open, touched or typed, the actions
+/// waiting for approval (by whether an answer may have set them off, so one never takes the place of
+/// the other), and what became of the ops approved on it.
 #[derive(Default)]
 pub struct Surface {
     screen: String,
-    hydrated: RefCell<Hydrated>,
+    hydrated: Hydrated,
     fields: RefCell<HashMap<String, TextField>>,
     local: HashMap<String, Value>,
     open: BTreeSet<String>,
     touched: BTreeSet<String>,
-    pending: Option<Pending>,
+    pending: BTreeMap<bool, Pending>,
     record: Rc<Record>,
     following: BTreeMap<Mark, (Value, Scope)>,
     notice: Option<String>,
-    minted: u64,
+    minted: BTreeMap<Vec<String>, u64>,
+    asks: Asks,
     once: Once<String>,
     came: Moves<String, bool>,
 }
@@ -224,26 +254,54 @@ impl Surface {
     }
 
     fn state_mut(&mut self) -> &mut Value {
-        Rc::make_mut(&mut self.hydrated.get_mut().state)
+        Rc::make_mut(&mut self.hydrated.state)
     }
 
-    fn mint(&mut self, value: &Value) -> Value {
+    fn mint(&mut self, list: &str, value: &Value) -> Value {
         match value {
             Value::String(text) if text == "$id" => {
-                self.minted += 1;
-                Value::String(format!("id-{}", self.minted))
+                let minted = self.minted.entry(pointer::segments(list)).or_default();
+                *minted += 1;
+                Value::String(format!("id-{minted}"))
             }
             Value::Object(map) => Value::Object(
                 map.iter()
-                    .map(|(key, value)| (key.clone(), self.mint(value)))
+                    .map(|(key, value)| (key.clone(), self.mint(list, value)))
                     .collect(),
             ),
-            Value::Array(items) => Value::Array(items.iter().map(|item| self.mint(item)).collect()),
+            Value::Array(items) => {
+                Value::Array(items.iter().map(|item| self.mint(list, item)).collect())
+            }
             other => other.clone(),
         }
     }
 
-    fn set(&mut self, path: &str, value: Value) {
+    pub(crate) fn spec(&self) -> Rc<Spec> {
+        self.hydrated.spec.clone()
+    }
+
+    pub(crate) fn asks(&self) -> &Asks {
+        &self.asks
+    }
+
+    pub(crate) fn asks_mut(&mut self) -> &mut Asks {
+        &mut self.asks
+    }
+
+    /// Puts `value` at `path` unless the screen would then draw more than there is room for.
+    pub(crate) fn lay(&mut self, path: &str, value: Value) -> Result<(), String> {
+        let before = self.state();
+        self.set(path, value);
+        match overrun(&self.spec(), &self.state()) {
+            None => Ok(()),
+            Some(issue) => {
+                self.hydrated.state = before;
+                Err(issue.message)
+            }
+        }
+    }
+
+    pub(crate) fn set(&mut self, path: &str, value: Value) {
         pointer::write(self.state_mut(), path, value, Write::Set);
     }
 
@@ -290,6 +348,18 @@ impl Surface {
             .unwrap_or_default()
     }
 
+    fn request(&self, binding: &Value, scope: &Scope) -> Option<OpRequest> {
+        let is_op = binding.get("action").and_then(Value::as_str) == Some(OP_ACTION);
+        if scope.withheld | !is_op {
+            return None;
+        }
+        let params = self.params(binding, scope);
+        Some(OpRequest {
+            program: params.get("program").map(expr::to_text).unwrap_or_default(),
+            op: params.get("op").cloned().unwrap_or(Value::Null),
+        })
+    }
+
     fn perform(&mut self, binding: &Value, scope: &Scope) -> Option<OpRequest> {
         let action = binding
             .get("action")
@@ -306,7 +376,7 @@ impl Surface {
             }
             "pushState" => {
                 if let Some(path) = text("statePath") {
-                    let value = self.mint(params.get("value").unwrap_or(&Value::Null));
+                    let value = self.mint(&path, params.get("value").unwrap_or(&Value::Null));
                     pointer::write(self.state_mut(), &format!("{path}/-"), value, Write::Add);
                 }
                 if let Some(clear) = text("clearStatePath") {
@@ -324,11 +394,7 @@ impl Surface {
                 let outcome = self.validate_form();
                 self.set(&path, outcome);
             }
-            OP_ACTION => {
-                let program = text("program").unwrap_or_default();
-                let body = params.get("op").cloned().unwrap_or(Value::Null);
-                op = Some(OpRequest { program, op: body });
-            }
+            OP_ACTION => op = self.request(binding, scope),
             other => self.notice = Some(format!("{other} is not an action this view knows")),
         }
         if op.is_none() {
@@ -337,23 +403,15 @@ impl Surface {
         op
     }
 
-    fn asks(&self, binding: &Value, scope: &Scope) -> Option<Mark> {
-        let action = binding.get("action").and_then(Value::as_str)?;
-        if action != OP_ACTION {
-            return None;
-        }
-        let params = self.params(binding, scope);
-        let op = OpRequest {
-            program: params.get("program").map(expr::to_text).unwrap_or_default(),
-            op: params.get("op").cloned().unwrap_or(Value::Null),
-        };
+    fn marks(&self, binding: &Value, scope: &Scope) -> Option<Mark> {
+        let op = self.request(binding, scope)?;
         Some(self.mark(&op))
     }
 
     fn asked(&self, bindings: &[Value], scope: &Scope) -> Option<Mark> {
         bindings
             .iter()
-            .find_map(|binding| self.asks(binding, scope))
+            .find_map(|binding| self.marks(binding, scope))
     }
 
     fn follow_up(&mut self, binding: &Value, outcome: &str, scope: &Scope) {
@@ -405,7 +463,7 @@ impl Surface {
     }
 
     fn validate_form(&mut self) -> Value {
-        let spec = self.hydrated.borrow().spec.clone();
+        let spec = self.spec();
         let mut errors = Map::new();
         for (key, element) in &spec.elements {
             if !element.props.contains_key("checks") {
@@ -426,14 +484,19 @@ impl Surface {
         json!({ "valid": errors.is_empty(), "errors": errors })
     }
 
-    fn watchers(&self, before: &Value) -> Vec<Value> {
-        let spec = self.hydrated.borrow().spec.clone();
+    fn watchers(&self, before: &Value) -> Vec<(Vec<Value>, Scope)> {
+        let spec = self.spec();
         let mut fired = Vec::new();
-        for element in spec.elements.values() {
+        for (key, element) in &spec.elements {
+            let is_withheld = spec.withheld.contains(key);
             for (path, bindings) in &element.watch {
                 let moved = pointer::get(before, path) != pointer::get(&self.state(), path);
                 if moved {
-                    fired.extend(bindings.iter().cloned());
+                    let scope = Scope {
+                        withheld: is_withheld | spec.withheld.reaches(path),
+                        ..Scope::default()
+                    };
+                    fired.push((bindings.clone(), scope));
                 }
             }
         }
@@ -449,8 +512,13 @@ impl Surface {
                 .unwrap_or_default();
             let confirm = binding.get("confirm");
             let is_op = action == OP_ACTION;
+            if is_op & scope.withheld {
+                self.tell(NOT_SENT);
+                return ops;
+            }
             if is_op | confirm.is_some() {
-                self.pending = Some(self.hold(binding, confirm, &bindings[at..], scope));
+                let held = self.hold(binding, confirm, &bindings[at..], scope);
+                self.pending.insert(scope.withheld, held);
                 return ops;
             }
             ops.extend(self.perform(binding, scope));
@@ -471,15 +539,11 @@ impl Surface {
                 .and_then(Value::as_str)
                 .map(str::to_owned)
         };
-        let params = self.params(binding, scope);
         let action = binding
             .get("action")
             .and_then(Value::as_str)
             .unwrap_or_default();
-        let sends = (action == OP_ACTION).then(|| OpRequest {
-            program: params.get("program").map(expr::to_text).unwrap_or_default(),
-            op: params.get("op").cloned().unwrap_or(Value::Null),
-        });
+        let sends = self.request(binding, scope);
         let default_title = match &sends {
             Some(op) => format!("Send an op to {}?", op.program),
             None => format!("Run {action}?"),
@@ -500,9 +564,14 @@ impl Surface {
 }
 
 impl Surface {
-    pub fn hydrate(&self, source: &str) -> Rc<Spec> {
-        let hydrated = &mut *self.hydrated.borrow_mut();
-        let spec = hydrated.hydrator.feed(source);
+    /// Reads `source` as far as it goes. What stood under an earlier text stands on only where this
+    /// one keeps in all that one did: an answer the one kept in would leave by the other.
+    pub fn hydrate(&mut self, source: &str) -> Rc<Spec> {
+        let spec = self.hydrated.hydrator.feed(source);
+        if !spec.withheld.covers(&self.hydrated.spec.withheld) {
+            self.start_over();
+        }
+        let hydrated = &mut self.hydrated;
         if spec.state != hydrated.seeded {
             fill_missing(Rc::make_mut(&mut hydrated.state), &spec.state);
             hydrated.seeded = spec.state.clone();
@@ -511,8 +580,23 @@ impl Surface {
         spec
     }
 
+    fn start_over(&mut self) {
+        let hydrated = Hydrated {
+            hydrator: std::mem::take(&mut self.hydrated.hydrator),
+            ..Hydrated::default()
+        };
+        *self = Self {
+            screen: std::mem::take(&mut self.screen),
+            record: self.record.clone(),
+            asks: self.asks.anew(),
+            hydrated,
+            ..Self::default()
+        };
+    }
+
+    /// Why the source it last read does not draw.
     pub fn unread(&self, source: &str) -> Option<String> {
-        let spec = self.hydrate(source);
+        let spec = self.spec();
         let root = spec.root.as_ref();
         let stands = root.is_some_and(|root| spec.elements.contains_key(root));
         if spec.complete & stands {
@@ -533,7 +617,7 @@ impl Surface {
     }
 
     pub fn state(&self) -> Rc<Value> {
-        self.hydrated.borrow().state.clone()
+        self.hydrated.state.clone()
     }
 
     pub fn is_open(&self, id: &str) -> bool {
@@ -552,8 +636,9 @@ impl Surface {
         self.notice = Some(notice.into());
     }
 
-    pub fn pending(&self) -> Option<Pending> {
-        self.pending.clone()
+    /// What waits for approval of what an answer may have set off (`withheld`), or of the rest.
+    pub fn pending(&self, withheld: bool) -> Option<Pending> {
+        self.pending.get(&withheld).cloned()
     }
 
     /// The field that shows `text` of the model: it holds the caret, never a text of its own.
@@ -595,12 +680,15 @@ impl Surface {
     }
 
     fn run_watchers(&mut self, before: &Value) -> Vec<OpRequest> {
-        let fired = self.watchers(before);
-        self.run(&fired, &Scope::default())
+        let mut ops = Vec::new();
+        for (bindings, scope) in self.watchers(before) {
+            ops.extend(self.run(&bindings, &scope));
+        }
+        ops
     }
 
-    pub fn approve(&mut self) -> Vec<OpRequest> {
-        let Some(pending) = self.pending.take() else {
+    pub fn approve(&mut self, withheld: bool) -> Vec<OpRequest> {
+        let Some(pending) = self.pending.remove(&withheld) else {
             return Vec::new();
         };
         let before = self.state();
@@ -622,8 +710,9 @@ impl Surface {
         ops
     }
 
-    pub fn cancel(&mut self) {
-        if let Some(op) = self.pending.take().and_then(|pending| pending.sends) {
+    pub fn cancel(&mut self, withheld: bool) {
+        let held = self.pending.remove(&withheld);
+        if let Some(op) = held.and_then(|pending| pending.sends) {
             self.record.settle(self.mark(&op), Settled::Cancelled);
         }
     }
@@ -632,10 +721,10 @@ impl Surface {
         let Some(asks) = self.asked(bindings, scope) else {
             return;
         };
-        let held = self.pending.as_ref();
+        let held = self.pending.get(&scope.withheld);
         let held = held.and_then(|pending| pending.sends.as_ref());
         if held.map(|op| self.mark(op)) == Some(asks) {
-            self.pending = None;
+            self.pending.remove(&scope.withheld);
         }
         self.record.settle(asks, Settled::Cancelled);
     }
@@ -682,7 +771,7 @@ impl Surface {
     /// What became of the op these actions would send now.
     pub fn settled(&self, bindings: &[Value], scope: &Scope) -> Option<Settled> {
         bindings.iter().find_map(|binding| {
-            let asks = self.asks(binding, scope)?;
+            let asks = self.marks(binding, scope)?;
             self.record.of(&asks)
         })
     }

@@ -4,6 +4,7 @@
 use serde_json::Value;
 
 use crate::extent::overrun;
+use crate::queries;
 use crate::spec::{Element, Spec, read_whole};
 
 /// What a prop may hold.
@@ -31,6 +32,8 @@ pub enum PropKind {
     Checks,
     /// a string or a number
     Scalar,
+    /// a state path, whose value the component reads itself
+    Path,
 }
 
 /// A prop: its name, what it holds, and whether a spec must give it.
@@ -79,7 +82,7 @@ const fn may(name: &'static str, kind: PropKind) -> Prop {
 }
 
 use PropKind::{
-    Checks, Choice, Figures, Flag, Number, Numbers, Records, Rows, Scalar, Text, Texts,
+    Checks, Choice, Figures, Flag, Number, Numbers, Path, Records, Rows, Scalar, Text, Texts,
 };
 
 const VALIDATE_ON: PropKind = Choice(&["change", "blur", "submit"]);
@@ -166,7 +169,7 @@ pub static CATALOG: &[Component] = &[
         props: &[
             needs("title", Text),
             may("description", Text),
-            needs("openPath", Text),
+            needs("openPath", Path),
         ],
         events: &[],
         children: true,
@@ -177,7 +180,7 @@ pub static CATALOG: &[Component] = &[
         props: &[
             needs("title", Text),
             may("description", Text),
-            needs("openPath", Text),
+            needs("openPath", Path),
         ],
         events: &[],
         children: true,
@@ -489,7 +492,7 @@ pub static CATALOG: &[Component] = &[
         props: &[
             needs("label", Text),
             may("value", Scalar),
-            may("statePath", Text),
+            may("statePath", Path),
             may("format", Choice(&["number", "currency", "percent"])),
             may("detail", Text),
             may("change", Text),
@@ -626,7 +629,7 @@ fn fits(kind: PropKind, value: &Value) -> bool {
     let numbers = |items: &Vec<Value>| items.iter().all(|item| item.is_number() | item.is_null());
     match (kind, value) {
         (_, Value::Null) => true,
-        (Text, Value::String(_)) => true,
+        (Text | Path, Value::String(_)) => true,
         (Number, Value::Number(_)) => true,
         (Flag, Value::Bool(_)) => true,
         (Scalar, Value::String(_) | Value::Number(_)) => true,
@@ -655,6 +658,7 @@ fn fits(kind: PropKind, value: &Value) -> bool {
 fn describe(kind: PropKind) -> String {
     match kind {
         Text => "a string".to_owned(),
+        Path => "a state path".to_owned(),
         Number => "a number".to_owned(),
         Flag => "true or false".to_owned(),
         Scalar => "a string or a number".to_owned(),
@@ -756,6 +760,7 @@ pub fn validate(spec: &Spec) -> Vec<Issue> {
             }
         }
     }
+    out.extend(queries::issues(spec));
     out.extend(overrun(spec, &spec.state));
     out
 }

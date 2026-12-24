@@ -1,20 +1,25 @@
-//! A spec as json-render 0.24.0 writes it (`root`, flat `elements`, `state`), hydrated from a
-//! whole or cut-off JSON text, from SpecStream JSONL patches as they stream, or from the nested
-//! tree a model may write instead.
+//! A spec as json-render 0.24.0 writes it (`root`, flat `elements`, `state`), with `queries` of our
+//! own, hydrated from a whole or cut-off JSON text, from SpecStream JSONL patches as they stream, or
+//! from the nested tree a model may write instead.
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use serde_json::{Map, Value, json};
 
-use crate::{partial, pointer};
+use crate::flow::Withheld;
+use crate::queries::Questions;
+use crate::{flow, partial, pointer, queries};
 
-/// A spec: the root element's key, its elements by key, its initial state, whether its text has
-/// been read whole, and how many bytes that text is.
+/// A spec: the root element's key, its elements by key, its initial state, what it asks as its
+/// reader and what of the screen that keeps in, whether its text has been read whole, and how many
+/// bytes that text is.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Spec {
     pub root: Option<String>,
     pub elements: BTreeMap<String, Element>,
     pub state: Value,
+    pub queries: Questions,
+    pub withheld: Withheld,
     pub complete: bool,
     pub bytes: usize,
 }
@@ -44,11 +49,7 @@ impl Repeat {
     pub fn path(&self, base: Option<&str>) -> Option<String> {
         match &self.state_path {
             Value::String(path) => Some(path.clone()),
-            Value::Object(map) => {
-                let field = map.get("$item").and_then(Value::as_str)?;
-                Some(pointer::within(base?, field))
-            }
-            _ => None,
+            path => Some(pointer::within(base?, pointer::row_field(path)?)),
         }
     }
 }
@@ -154,7 +155,7 @@ impl Spec {
                 value.get("elements").cloned().unwrap_or(Value::Null),
             ),
         };
-        let elements = elements
+        let elements: BTreeMap<String, Element> = elements
             .as_object()
             .map(|elements| {
                 elements
@@ -163,10 +164,16 @@ impl Spec {
                     .collect()
             })
             .unwrap_or_default();
+        let state = value.get("state").cloned().unwrap_or(Value::Null);
+        let queries = queries::read(value.get("queries"), &state);
+        let asked = queries.iter().filter(|(_, question)| question.is_ok());
+        let withheld = flow::withheld(&elements, asked.map(|(path, _)| path));
         Self {
             root,
             elements,
-            state: value.get("state").cloned().unwrap_or(Value::Null),
+            state,
+            queries,
+            withheld,
             complete: false,
             bytes: 0,
         }

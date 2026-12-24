@@ -54,6 +54,7 @@ pub struct ChatMessage {
     pub logo: Option<String>,
     pub height: u64,
     pub time: Option<u64>,
+    pub edited_at: Option<u64>,
     pub reactions: Vec<Reaction>,
     // a program's own post ([`conversations_contract::program_post`]): shown as that program's event, not as a
     // code block
@@ -239,6 +240,7 @@ pub fn chat_message(
         from: row.author,
         height: row.height,
         time,
+        edited_at: row.edited_at,
         reactions: row.reactions,
         system,
         origin: None,

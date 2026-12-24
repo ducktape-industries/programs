@@ -74,7 +74,7 @@ fn an_op_still_on_its_way_as_its_view_closes_is_not_offered_again() {
         let ping = [json!({"action": "op", "params": {"program": "chat", "op": {"ping": {}}}})];
         surface.update(cx, |surface, cx| {
             surface.handle(&[], &ping, &Scope::default());
-            assert_eq!(surface.approve().len(), 1);
+            assert_eq!(surface.approve(OPEN).len(), 1);
             surface.keep(&cx.host());
             cx.notify();
         });

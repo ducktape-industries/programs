@@ -1,12 +1,14 @@
 //! Tools over `chat`: channels, messages, threads and search read as the agent reads them, and
 //! posts and reactions the agent makes as itself. A post lands whole once its call runs (its draft
 //! shows the text as it arrives), a reaction once its input is whole.
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use ::program::{BlobId, Error, ExecCtx, Principal, QueryCtx, invalid};
+use borsh_json::Interface;
 use chat_contract::{ChannelInfo, Query, Reply};
 use conversations_contract::MsgRow;
 use identity_contract::AccountNumber;
+use json_render_spec::misfit;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use store::PageRequest;
@@ -17,6 +19,7 @@ use super::{
     principal, unexpected,
 };
 use crate::heard_text::heard_text;
+use crate::schema::schema_of;
 
 fn ask(ctx: &QueryCtx, seat: &Seat, query: Query) -> Result<Reply, Error> {
     crate::reading::chat_for(ctx, seat.agent, &query)
@@ -523,8 +526,16 @@ fn screen_source(block: &conversations_contract::Block) -> Option<&str> {
     }
 }
 
-fn screens_read(blocks: &[conversations_contract::Block]) -> Result<(), Error> {
+/// Refuses a post whose screen does not read whole, or asks what the program it names, as
+/// `interface_of` reads it, would not take from `author`. Nothing is asked: what its author may not
+/// read, a reader may.
+fn screens_read(
+    blocks: &[conversations_contract::Block],
+    author: AccountNumber,
+    interface_of: impl Fn(&str) -> Result<Interface, Error>,
+) -> Result<(), Error> {
     let mut said = Vec::new();
+    let mut interfaces: BTreeMap<String, Result<Interface, Error>> = BTreeMap::new();
     for (index, source) in blocks.iter().filter_map(screen_source).enumerate() {
         let block = format!("{} block {}", json_render_spec::FENCE, index + 1);
         for issue in json_render_spec::check(source) {
@@ -533,6 +544,22 @@ fn screens_read(blocks: &[conversations_contract::Block]) -> Result<(), Error> {
                 false => format!("{block}, element {}", issue.element),
             };
             said.push(format!("{place}: {}", issue.message));
+        }
+        let Ok(screen) = json_render_spec::read_whole(source) else {
+            continue;
+        };
+        for (path, question) in &screen.queries {
+            let Ok(question) = question else {
+                continue;
+            };
+            let interface = interfaces.entry(question.program.clone());
+            let interface = interface.or_insert_with(|| interface_of(&question.program));
+            let why = match interface {
+                Ok(interface) => misfit(&screen, path, question, interface, Some(author)),
+                Err(refusal) => Some(refusal.message.clone()),
+            };
+            let why = why.map(|why| json_render_spec::queries::named(path, &why));
+            said.extend(why.map(|why| format!("{block}: {why}")));
         }
     }
     match said.is_empty() {
@@ -560,8 +587,20 @@ fn text_schema() -> Value {
          JSON, which readers see drawn as a screen in its place: {{\"root\": \"<key>\", \
          \"elements\": {{\"<key>\": {{\"type\": \"<component>\", \"props\": {{..}}, \
          \"children\": [\"<key>\", ..]}}}}, \"state\": {{..}}}}. Its components: {}. These \
-         take props of ours beside json-render's: {} A post whose screen does not read whole, or \
-         names what the catalog lacks, is refused saying why.",
+         take props of ours beside json-render's: {} To show present values, put beside `state` \
+         \"queries\": {{\"/rows\": {{\"program\": \"<program id>\", \"query\": <as \
+         network_query takes it>, \"at\": \"/tasks/items\", \"each\": [{{\"$item\": \
+         \"title\"}}, {{\"$item\": \"now\"}}]}}}}: whoever reads the post asks it as \
+         themselves, sees what they may read, and sees it change. The key is the path of `state` \
+         the answer stands at, read like any other, as {{\"$state\": \"/rows\"}}; `at` is the \
+         part of the reply to take, as network_query answers it; `each`, for a list, is what each \
+         item becomes, from {{\"$item\": \"<field>\"}}, {{\"$index\": true}} and \
+         {{\"$template\": \"${{<field>}}\"}}; and \"$me\" in a query is the reader's own \
+         account number. What `state` holds at that path is drawn until the answer comes and is as \
+         public as the rest of the post, so leave it out where the value is not yours to publish or \
+         the query says \"$me\". An element that reads an answer, and all under it, opens no link \
+         and sends no op. A post whose screen does not read whole, names what the catalog lacks, or \
+         asks what its program would not take, is refused saying why.",
         json_render_spec::FENCE,
         json_render_spec::VERSION,
         components.join(", "),
@@ -834,7 +873,7 @@ impl Tool for Post {
 
     fn run(ctx: &ExecCtx, seat: &Seat, args: PostArgs) -> Result<Run, Error> {
         let mut blocks = shaped(&args);
-        screens_read(&blocks)?;
+        screens_read(&blocks, seat.agent, |program| schema_of(ctx, program))?;
         blocks.extend(attached(ctx, seat, &args.attachments)?);
         let placed = Placed {
             at: args.at,
@@ -940,6 +979,8 @@ impl Tool for React {
 
 #[cfg(test)]
 mod tests {
+    use ::program::schema::interface;
+
     use super::*;
     use crate::agents::{ANY_NETWORK, CODE_TAIL, chat_at, link_to};
 
@@ -978,7 +1019,42 @@ mod tests {
 
     fn refusal(text: &str) -> Option<String> {
         let blocks = conversations::parse_message(text);
-        screens_read(&blocks).err().map(|error| error.message)
+        let section = borsh::to_vec(&interface::<chat::Chat>()).unwrap();
+        let read = screens_read(&blocks, 7, |program| match program == chat::PROGRAM {
+            true => Ok(Interface::read(&section).unwrap()),
+            false => Err(invalid(format!("no program {program} runs"))),
+        });
+        read.err().map(|error| error.message)
+    }
+
+    #[test]
+    fn a_post_that_asks_is_refused_where_its_program_would_not_take_it() {
+        let asking = |question: Value| {
+            let screen = json!({
+                "root": "t",
+                "elements": {"t": {"type": "Text", "props": {"text": {"$state": "/name"}}}},
+                "queries": {"/name": question},
+            });
+            refusal(&format!("```json-render\n{screen}\n```\n"))
+        };
+        let channel = json!({"channel": {"channel_id": "general"}});
+        let name = "/channel/channel/name";
+        let good = json!({"program": chat::PROGRAM, "query": channel, "at": name});
+        assert_eq!(asking(good), None);
+        let begins = |question: Value, why: &str| {
+            let said = asking(question);
+            let named = format!("json-render block 1: queries /name: {why}");
+            assert!(
+                said.as_ref().is_some_and(|said| said.contains(&named)),
+                "{said:?}"
+            );
+        };
+        let nowhere = json!({"program": "nowhere", "query": channel});
+        begins(nowhere, "no program nowhere runs");
+        let no_query = json!({"program": chat::PROGRAM, "query": {"chanel": {}}});
+        begins(no_query, "at query: there is no variant named chanel");
+        let no_field = json!({"program": chat::PROGRAM, "query": channel, "at": "/channel/nome"});
+        begins(no_field, "at reply.channel");
     }
 
     #[test]

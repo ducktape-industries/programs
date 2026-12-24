@@ -134,7 +134,7 @@ pub use stirring::{Stirs, nods_off_in_turn, snores, stirring};
 pub use swaps::{closing_lock, struck_icon, swapped_icon, tick};
 pub use timeline::{UNDER_NAME, reply_box, timeline_body, timeline_event, timeline_head};
 pub use wipes::{STRIKE, wipes_in, wipes_off};
-pub use words::{away, ended, failure, sentence};
+pub use words::{away, ended, failure, sentence, unread};
 
 use crate::element::Capitals;
 use crate::prelude::*;

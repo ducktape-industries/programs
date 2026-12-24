@@ -9,6 +9,8 @@ use crate::{
     ParentElement, StatefulInteractiveElement, Window, div, wire,
 };
 use gpui::{Bounds, CursorStyle, Hsla, Pixels, Size, StyleRefinement, Styled};
+use std::any::Any;
+use std::rc::Rc;
 
 /// Tells a view where layout put `child`: gpui hands an element its bounds
 /// in its prepaint and paint closures, which cannot cross to a view, so
@@ -72,6 +74,35 @@ impl Element for Sensor {
 impl Styled for Sensor {
     fn style(&mut self) -> &mut StyleRefinement {
         &mut self.style
+    }
+}
+
+/// `child`, and `held` for as long as a frame the view stands by draws it: a redraw takes the new
+/// one before it lets the old one go, a memo the view keeps goes on holding its own, and the last is
+/// let go as the child leaves.
+pub struct WhileDrawn {
+    child: AnyElement,
+    held: Rc<dyn Any>,
+}
+
+pub fn while_drawn(held: Rc<dyn Any>, child: impl IntoElement) -> WhileDrawn {
+    WhileDrawn {
+        child: child.into_any_element(),
+        held,
+    }
+}
+
+impl IntoElement for WhileDrawn {
+    type Element = Self;
+    fn into_element(self) -> Self {
+        self
+    }
+}
+
+impl Element for WhileDrawn {
+    fn lower(self: Box<Self>, lowering: &mut Lowering<'_>) -> wire::Node {
+        lowering.hold(self.held);
+        lowering.lower(self.child)
     }
 }
 

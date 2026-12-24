@@ -5812,9 +5812,12 @@ dependencies = [
 name = "json-render"
 version = "0.1.0"
 dependencies = [
+ "abi",
  "borsh",
+ "error",
  "identity-contract",
  "json-render-spec",
+ "programs-contract",
  "regex",
  "serde",
  "serde_json",
@@ -5827,6 +5830,9 @@ dependencies = [
 name = "json-render-spec"
 version = "0.1.0"
 dependencies = [
+ "abi",
+ "borsh",
+ "borsh-json",
  "serde_json",
 ]
 

@@ -13,6 +13,7 @@ use crate::context::AppState;
 use crate::feed::Feed;
 use crate::host::{Error, Host, malformed, unheard};
 use crate::methods::{self, Call, NamedChanges, Pushed};
+use crate::standing::Whence;
 use crate::{App, Task};
 
 type Answer = Result<Vec<u8>, Error>;
@@ -129,6 +130,22 @@ struct Held {
     waiting: Option<Waker>,
 }
 
+impl Held {
+    fn whence(&self) -> Whence {
+        let mut latest = self.asked.values().map(|question| &question.latest);
+        match latest.any(|latest| matches!(latest, Latest::Remembered(_))) {
+            true => Whence::Memory,
+            false => Whence::Node,
+        }
+    }
+
+    fn wake_its_reader(&mut self) {
+        if let (Some(reader), Some(app)) = (self.waiting.take(), self.app.upgrade()) {
+            app.readers_of_moved_answers.borrow_mut().push(reader);
+        }
+    }
+}
+
 impl Drop for Held {
     fn drop(&mut self) {
         if let Some(app) = self.app.upgrade() {
@@ -224,14 +241,32 @@ impl Asks {
         held.moves != held.seen
     }
 
+    pub(crate) fn whence(&self) -> Whence {
+        self.0.borrow().whence()
+    }
+
     pub(crate) fn moved(&self) -> impl Future<Output = ()> + 'static + use<> {
+        self.once(|held| held.moves != held.seen)
+    }
+
+    pub(crate) fn moved_or_given(
+        &self,
+        whence: Whence,
+    ) -> impl Future<Output = ()> + 'static + use<> {
+        self.once(move |held| (held.moves != held.seen) | (held.whence() != whence))
+    }
+
+    fn once<F: Fn(&Held) -> bool + 'static>(
+        &self,
+        is_so: F,
+    ) -> impl Future<Output = ()> + 'static + use<F> {
         let asks = Rc::downgrade(&self.0);
         poll_fn(move |cx| {
             let Some(asks) = asks.upgrade() else {
                 return Poll::Pending;
             };
             let mut held = asks.borrow_mut();
-            if held.moves != held.seen {
+            if is_so(&held) {
                 return Poll::Ready(());
             }
             held.waiting = Some(cx.waker().clone());
@@ -359,7 +394,10 @@ fn hear(asks: &Weak<RefCell<Held>>, asked: &Asked, latest: Latest) {
         _ => false,
     };
     if same {
-        question.latest = latest;
+        let given = std::mem::replace(&mut question.latest, latest);
+        if let Latest::Remembered(_) = given {
+            held.wake_its_reader();
+        }
         return;
     }
     match std::mem::replace(&mut question.latest, latest) {
@@ -371,9 +409,7 @@ fn hear(asks: &Weak<RefCell<Held>>, asked: &Asked, latest: Latest) {
         }
         Latest::Answered(_) | Latest::Remembered(_) | Latest::Unread => {
             held.moves += 1;
-            if let (Some(reader), Some(app)) = (held.waiting.take(), held.app.upgrade()) {
-                app.readers_of_moved_answers.borrow_mut().push(reader);
-            }
+            held.wake_its_reader();
         }
     }
 }

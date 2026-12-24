@@ -31,6 +31,69 @@ re-exports them. `read_whole` reads a spec text that is done arriving: a whole J
 SpecStream patches every line of which applies, and otherwise says why it does not read. `check`
 gives each `Issue` the catalog finds in a whole spec, or the one saying why it does not read.
 
+## What it asks
+
+`queries`, a member of ours beside `state`, makes a spec show present values. Each names, by the
+state path its answer stands at, a program and one of its queries:
+
+```json
+{"queries": {"/rows": {
+  "program": "ducktape-industries/task",
+  "query": {"newest_in_status": {"status": "active", "page": {"limit": 20}}},
+  "at": "/tasks/items",
+  "each": [{"$item": "title"}, {"$item": "now"}]
+}}}
+```
+
+- `query` is written as harness's `network_query` takes it, and `"$me"` in it is the reader's own
+  account number. The question is asked as the reader, by the program's own schema
+  (`view::schema::ask`), so each reader sees what they may read. Drawing a spec only reads.
+- `at` is a JSON Pointer to the part of the reply taken, the whole reply unless given; `each`, for a
+  list, is what each item becomes, from `$item`, `$index` and any directive over them. It reads no
+  state.
+- Elements read the answer as they read any state: `{"$state": "/rows"}`, a `repeat`, a template.
+
+`misfit` judges a question by its program's schema: its query, its `at`, the fields its `each` takes
+and every part of the answer an element or a repeated row reads. The post tool refuses a misfit where
+it is written, and a view that draws one says it under the screen.
+
+What `state` holds at a question's path is what its author wrote there, drawn until the answer comes
+and by a view older than `queries`. It is as public as the text around it, so it is optional: a place
+with nothing written waits (`…`), or stands as `–` once it is known not to be answered. It is a list
+of what `each` makes, and a question that says `$me` has none, since it would be one account's own.
+
+A question stands on the reader's node (`Context::keep`) for as long as some place draws the screen
+(`view::while_drawn`), so a value moves as the program's rows do, with no button and no clock. A
+screen drawn nowhere asks nothing. Another reader's session starts every screen over.
+
+One line under the screen says how it stands: `Live` once a node has given every answer, `As last
+read` where an answer is only remembered (the view has started again, or the node was away) and no
+node has given it since, `As written` with the date where the place it stands in knows it
+(`Setting::written`), `Not visible to you`, `Not read yet` or `Not read`; where its questions stand
+differently, `Live in part` and what is not live, by title, with the reason. A reader who may not
+read a question sees `Not visible to you` in its place, never the number its author wrote.
+
+### What leaves a screen that asks
+
+Nothing an answer says may leave by the screen, or its author could read what only its reader may:
+an address, an op, even whether a link is there. So it is settled by the spec alone
+(`json-render-spec`'s `flow`), never by an answer. The paths `queries` names are sealed. An element
+that reads a sealed path, in what it draws or in an op it would send, and all under it, opens no link
+and sends no op (`Spec::withheld`). What an action writes is sealed where the action reads a sealed
+path, is set off by a `watch` on one, stands in such an element or validates a form with such a
+field, and so on until nothing more is sealed. An action may name a field of its row as the place it
+writes (`{"$item": "field"}`, `pointer::row_field`); any other place that is worked out may be
+anywhere, so writing it seals the whole state. `check` refuses a link or an op that would never go
+out, so it is said where it is written. A link beside what reads an answer opens as ever.
+
+- What a reader wrote and heard on a screen stands on through an edit of its text only where the new
+  text keeps in all that the old one did (`Withheld::covers`). Otherwise the screen starts over.
+- Whether the screen has room to draw is judged over what no answer may have reached
+  (`Withheld::open`). Where the answers are what goes past it, only the elements that read them give
+  way to the reason.
+- What an answer may have set off waits for approval on a card of its own (`Surface::pending`), so
+  it never takes the place of an op that no answer can reach.
+
 ## What it does
 
 - Props resolve `$state`, `$bindState`, `$bindItem`, `$item`, `$index`, `$cond`/`$then`/`$else`,
@@ -68,10 +131,11 @@ gives each `Issue` the catalog finds in a whole spec, or the one saying why it d
 - Actions: `setState`, `pushState` (`$id`, `clearStatePath`), `removeState`, `validateForm`, and
   `op`, which sends a program op (`{"program": "chat", "op": {..}}`). An `op`, and any action
   with `confirm`, waits on an approval card in the drawn spec until the reader approves it; the
-  host view sends an approved op through `Hooks::submit`. `onSuccess` and `onError` take a step
-  or an ordered list of steps, each a `set` (state writes) or an action: a built-in action's
-  `onSuccess` runs right after it, and an `op`'s `onSuccess` or `onError` once it is known how it
-  ended (`Surface::ended`).
+  host view sends an approved op through `Hooks::submit`. The actions listed after one that waits
+  run once it is approved. Each `watch` that fires runs its own list, so one that waits holds back
+  no other. `onSuccess` and `onError` take a step or an ordered list of steps, each a `set` (state
+  writes) or an action: a built-in action's `onSuccess` runs right after it, and an `op`'s
+  `onSuccess` or `onError` once it is known how it ended (`Surface::ended`).
   An `op` settles by what it sends (its program and resolved op), not by where its button sits:
   a button whose press would send it shows Sending… from its approval until it is known how it
   ended, the loading circle turning, then Approved if it ran, and Cancelled once cancelled or
@@ -84,7 +148,8 @@ gives each `Issue` the catalog finds in a whole spec, or the one saying why it d
 - Form checks: json-render's built-in check functions, shown under a field once it is touched
   (on change, or for `blur` fields on Enter or `validateForm`); `email` and `url` ignore the
   whitespace around a value.
-- `validate` checks a spec against the catalog: unknown components, missing or mistyped props,
+- `validate` checks a spec against the catalog: questions that do not read, unknown components,
+  missing or mistyped props,
   unknown actions (those an `onSuccess` or `onError` step runs too), a missing root, and
   children that are not elements. A complete spec draws an element with problems as its
   problems.
@@ -109,7 +174,8 @@ says so.
 A `Stance` says how a screen stands in what draws it. `Boxed`, the one `Surfaces::draw` takes, puts
 each card in a box of its own. `Bare` stands the screen on the ground of what holds it, for a message
 that takes the whole width of a phone: a card has no box, its title and description share a line where
-both fit, and the bars of a lying `BarGraph` are thin. `Surfaces::draw_as` takes the stance.
+both fit, and the bars of a lying `BarGraph` are thin. `Surfaces::draw_as` takes a `Setting`: the
+stance, and when the spec's text was written, in milliseconds, where the place it stands in knows.
 
 ## The catalog
 
@@ -195,13 +261,14 @@ A view keeps a `Surfaces` (a handle; `#[serde(skip)]` in its snapshot) and draws
 self.surfaces.draw(&key, &source, &ladder, &theme, cx)
 ```
 
-where `source` is the spec text so far. A `Surface` is an entity, one per key: it keeps the state
-model, what is open and typed and the action waiting for approval, and notifies when one of them
-moves, so whatever drew it draws again, a row a view keeps too. A screen left behind keeps what its
-reader filled in. Drawing one only reads: the source is read, and laid under what the reader wrote,
-once for as far as it goes. `Surfaces::unread`
-says why a source draws no screen (it names no root, say, or does not read whole), and a view that
-draws such a source without asking shows the same words in the screen's place. A view that draws
-fenced blocks takes both through [`fence-view`](../fence-view/README.md), which stands a spec that
+where `source` is the spec text so far. A view makes them with `Surfaces::new(cx)` first in its
+`attach`, and lists `Capability::Program`, `Host`, `Store` and `Blob`, by which its screens ask; the
+`Default` ones ask nothing. A `Surface` is an entity, one per key: it keeps the state model, what is open and typed and
+the actions waiting for approval, and notifies when one of them moves, so whatever drew it draws
+again, a row a view keeps too. A screen left behind keeps what its reader filled in. Drawing one only
+reads: the source is read, and laid under what the reader wrote, once for as far as it goes.
+`Surfaces::unread` says why a source draws no screen (it names no root, say, or does not read
+whole), and a view that draws such a source without asking shows the same words in the screen's
+place. A view that draws fenced blocks takes both through [`fence-view`](../fence-view/README.md), which stands a spec that
 does not read as its code. Only the host knows whether more of the text is coming, so it is the host
 that marks that wait: a drawn spec never says it is still drawing.

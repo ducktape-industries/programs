@@ -1,6 +1,6 @@
 //! One screen drawn at each stance: what it says stays, and a bare one stands on its holder's ground.
 use super::*;
-use crate::Stance;
+use crate::{Setting, Stance};
 
 const CLOSED: &str = r#"{"root":"closed","elements":{
     "closed":{"type":"Card","props":{"title":"Closed","description":"this week"},"children":["people"]},
@@ -22,8 +22,13 @@ impl Render for Stands {
         let theme = *cx.global::<view::Theme>();
         let ladder = design::POINTER;
         let stances = [("boxed", Stance::Boxed), ("bare", Stance::Bare)];
-        let screens = stances
-            .map(|(key, stance)| (self.surfaces).draw_as(stance, key, CLOSED, &ladder, &theme, cx));
+        let screens = stances.map(|(key, stance)| {
+            let setting = Setting {
+                stance,
+                ..Setting::default()
+            };
+            (self.surfaces).draw_as(setting, key, CLOSED, &ladder, &theme, cx)
+        });
         div().children(screens)
     }
 }

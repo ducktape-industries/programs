@@ -54,12 +54,13 @@ pub struct Fences {
 }
 
 impl Fences {
-    /// What a view keeps from its `attach` on: only there can it ask for its labels' sizes. The
-    /// `Default` one draws nothing, and panics if it is asked to.
+    /// What a view keeps from its `attach` on: only there can it ask for its labels' sizes and what
+    /// its screens ask. The `Default` one draws nothing, and panics if it is asked to.
     pub fn new(cx: &mut App) -> Self {
         Self {
+            screens: Surfaces::new(cx),
+            blocks: Rc::default(),
             labels: Some(cx.new(Labels::new)),
-            ..Self::default()
         }
     }
 
@@ -118,6 +119,7 @@ impl Fences {
             text,
             source: Source::Read,
             stance: Stance::Boxed,
+            written: None,
             code,
         };
         Some(self.draw(fence, ladder, theme, cx))

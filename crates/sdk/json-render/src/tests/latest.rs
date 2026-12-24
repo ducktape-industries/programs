@@ -66,7 +66,7 @@ fn an_ops_follow_ups_run_once_its_send_settles() {
         "onError": {"set": {"/said": "failed"}}
     }));
     surface.handle(&[], &ping, &at);
-    let asked = surface.approve();
+    let asked = surface.approve(OPEN);
     assert_eq!(
         surface.state()["said"],
         Value::Null,
@@ -75,7 +75,7 @@ fn an_ops_follow_ups_run_once_its_send_settles() {
     surface.ended(&asked[0], &Ended::Lost);
     assert_eq!(surface.state()["said"], json!("failed"));
     surface.handle(&[], &ping, &at);
-    let asked = surface.approve();
+    let asked = surface.approve(OPEN);
     surface.ended(&asked[0], &Ended::Applied(Vec::new()));
     assert_eq!(surface.state()["said"], json!("sent"));
     assert_eq!(surface.state()["count"], json!(1));

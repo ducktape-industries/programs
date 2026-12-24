@@ -1,16 +1,17 @@
 //! A program's interface as its live code's schema section packs it, read once per code and kept
-//! in the view's store, so a view encodes a query to any program by its names.
+//! in the view's store, so a view asks any program a query by its names.
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use abi::BlobId;
-use borsh_json::Interface;
+use borsh_json::{Fault, Interface};
 use futures::FutureExt as _;
 use futures::future::{LocalBoxFuture, Shared};
+use serde_json::Value;
 
-use crate::host::{Error, Host};
-use crate::methods::{BlobSection, SectionAsk};
+use crate::host::{Error, Host, malformed};
+use crate::methods::{BlobSection, Call, NamedQuery, SectionAsk};
 use crate::store;
 
 /// Why a program's interface did not read.
@@ -29,6 +30,45 @@ pub enum Unread {
 }
 
 pub type Schema = Result<Rc<Interface>, Unread>;
+
+/// Why a question written by a program's interface has no answer.
+#[derive(Clone, Debug)]
+pub enum Unanswered {
+    /// The program has no such query.
+    Unfit(Fault),
+    /// The host or the program refused it.
+    Refused(Error),
+    /// The answer does not read by the interface.
+    Illegible(Fault),
+}
+
+impl From<Unanswered> for Error {
+    fn from(unanswered: Unanswered) -> Self {
+        match unanswered {
+            Unanswered::Refused(refusal) => refusal,
+            Unanswered::Unfit(fault) | Unanswered::Illegible(fault) => malformed(fault.to_string()),
+        }
+    }
+}
+
+/// What `program` answers `query`, both as its interface names them.
+pub async fn ask(
+    host: &Host,
+    program: &str,
+    interface: &Interface,
+    query: &Value,
+) -> Result<Value, Unanswered> {
+    let body = interface.encode_query(query).map_err(Unanswered::Unfit)?;
+    let call = Call {
+        target: program.to_owned(),
+        body,
+    };
+    let answer = host.ask::<NamedQuery>(call).await;
+    let answer = answer.map_err(Unanswered::Refused)?;
+    interface
+        .decode_reply(&answer)
+        .map_err(Unanswered::Illegible)
+}
 
 type Reading = Shared<LocalBoxFuture<'static, Schema>>;
 
