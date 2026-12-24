@@ -1,6 +1,6 @@
 //! The view against a fake host that keeps a book of requests: one request's card, what each verb
-//! sends and what a refusal says. The lists are in `tests/lists.rs`, many answered at once in
-//! `tests/many.rs`.
+//! sends and what a refusal says. The lists are in `tests/lists.rs`, a request beside them in
+//! `tests/linked.rs`, many answered at once in `tests/many.rs`.
 use std::cell::RefCell;
 use std::cmp::Reverse;
 use std::collections::BTreeMap;
@@ -22,6 +22,7 @@ use view::testing::TestAppContext;
 
 use super::*;
 
+mod linked;
 mod lists;
 mod many;
 mod reader;

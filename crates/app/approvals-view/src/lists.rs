@@ -170,6 +170,10 @@ pub(crate) fn page(
     theme: &Theme,
     cx: &mut Context<Requests>,
 ) -> Page {
+    if !view.lists_drawn {
+        view.lists_wanted
+            .note(|drawn| !std::mem::replace(drawn, true));
+    }
     let title = Requests::NAME;
     let page = design::page("approvals-page", title, Nav::Child, ladder, theme);
     let Some(lists) = view.lists.as_ref().map(Entity::get) else {
@@ -229,7 +233,8 @@ fn gathered_bar(
 }
 
 fn unsigned(view: &Requests, ladder: &Ladder, theme: &Theme) -> AnyElement {
-    if view.chain.is_none() {
+    let lists_are_to_come = view.chain.is_none() || view.reader.is_some();
+    if lists_are_to_come {
         return reading(theme);
     }
     design::empty_state(
@@ -412,6 +417,8 @@ fn waiting_row(
         ),
     };
     let n = first.n;
+    let open = view.screen.request();
+    let opened = open.is_some_and(|open| numbers.contains(&open));
     let press = cx.listener(
         move |view: &mut Requests, _: &ClickEvent, _, cx| match alone {
             true => view.go(Screen::Picked(n), cx),
@@ -436,7 +443,6 @@ fn waiting_row(
         .aria_label(spoken)
         .focusable()
         .on_click(press);
-    let opened = view.screen == Screen::Picked(n);
     div()
         .id(format!("approval-row-{n}"))
         .when(ladder.touch, Stateful::detent)
@@ -608,6 +614,9 @@ fn answered_row(
         Answered::Failed { why } => format!("{does} · {why}"),
         _ => does,
     };
+    let open = view.screen.request();
+    let mut members = group.members.iter().map(|at| given[*at].asked.n);
+    let opened = view.screen == to || members.any(|n| open == Some(n));
     let press = cx.listener(move |view: &mut Requests, _: &ClickEvent, _, cx| view.go(to, cx));
     let wearer = view.accounts.faces().of(first.asked.asker);
     let title = div()
@@ -625,7 +634,7 @@ fn answered_row(
         .py(space::MD)
         .border_b_1()
         .border_color(theme.border)
-        .when(view.screen == to, |row| row.bg(theme.accent_soft))
+        .when(opened, |row| row.bg(theme.accent_soft))
         .child(title)
         .child(
             div()

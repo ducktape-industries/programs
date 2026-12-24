@@ -97,6 +97,22 @@ impl Forge {
         }
     }
 
+    pub(crate) fn show_page_under(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.visits.steps_under();
+        self.back(window, cx);
+    }
+
+    pub(crate) fn page_under(&self) -> String {
+        let pages = self.nav.pages();
+        let change = self.nav.change.map(|n| format!("#{n}"));
+        match (pages.iter().rev().nth(1), change) {
+            (Some(Page::Change), Some(change)) => change,
+            (Some(Page::Folder), _) => words::FOLDER.to_owned(),
+            (Some(Page::Repo), _) => self.repo_name(),
+            _ => words::REPOSITORIES.to_owned(),
+        }
+    }
+
     pub(crate) fn step_back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         match self.visits.pops(self.nav.depth()) {
             true => self.back(window, cx),

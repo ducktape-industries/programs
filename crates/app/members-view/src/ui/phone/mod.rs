@@ -10,15 +10,25 @@
 //! Reads the model the desk reads ([`Members`]); writes only where the
 //! reader is: the page stack, the filter, the chip, the cursor, and what they
 //! ask about an account (`trust`).
-use view::design::TOUCH;
+use view::design::{Nav, TOUCH};
 use view::prelude::*;
 
-use crate::Members;
 use crate::owned::{Owned, group_page, policy_page_of};
+use crate::{Members, words};
 
 mod member;
 mod members;
 mod parts;
+
+pub(crate) fn over_the_roster(view: &Members, cx: &Context<Members>) -> Nav {
+    let depth = view.pages.depth();
+    let back = cx.listener(|view: &mut Members, _: &ClickEvent, _, cx| view.step_back(cx));
+    if !view.visits.landed_on(depth) {
+        return Nav::back(depth, back);
+    }
+    let show = cx.listener(|view: &mut Members, _: &ClickEvent, _, cx| view.show_roster(cx));
+    Nav::landed(depth, back, words::MEMBERS, show)
+}
 
 pub(crate) fn render(view: &Members, cx: &mut Context<Members>) -> AnyElement {
     let theme = *cx.global::<Theme>();

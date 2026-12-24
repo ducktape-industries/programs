@@ -1,6 +1,6 @@
-//! Approval requests as their reader meets them. Opened alone: what waits for the reader, alike
-//! requests as one row, to read one or answer many at once, and the answers the reader gave.
-//! Opened from a request's link: that request's card, whose ops the reader's own app sends.
+//! Approval requests as their reader meets them: what waits for the reader, alike requests as one
+//! row, to read one or answer many at once, the answers the reader gave, and one request's card,
+//! whose ops the reader's own app sends. Drawn in another view it is that card alone.
 mod alike;
 mod answering;
 mod batch;
@@ -22,11 +22,14 @@ use std::rc::Rc;
 use serde::{Deserialize, Serialize};
 use view::Given;
 use view::accounts::{Accounts, Names};
-use view::methods::{ClipboardWrite, Framing, HostRoute};
+use view::design::wanted::Wanted;
+use view::methods::{
+    AnswerItem, ClipboardWrite, Framing, HostRoute, ItemIs, WatchItemAsks, refusal,
+};
 use view::prelude::*;
 
 use answering::Answering;
-use card::Card;
+use card::{Card, CardRead};
 use lists::Lists;
 use read::Held;
 
@@ -119,13 +122,21 @@ pub struct Requests {
     #[serde(skip)]
     titled: bool,
     #[serde(skip)]
-    framed: bool,
+    framed: Option<bool>,
+    #[serde(skip)]
+    arrives: bool,
     #[serde(skip)]
     accounts: Accounts,
     #[serde(skip)]
     held: Rc<RefCell<Held>>,
     #[serde(skip)]
     card: Option<Entity<Card>>,
+    #[serde(skip)]
+    hearing_card: Option<Subscription>,
+    #[serde(skip)]
+    lists_drawn: bool,
+    #[serde(skip)]
+    lists_wanted: Wanted<bool>,
     #[serde(skip)]
     lists: Option<Entity<Lists>>,
     #[serde(skip)]
@@ -135,7 +146,7 @@ pub struct Requests {
 }
 
 impl View for Requests {
-    const NAME: &'static str = "Approval";
+    const NAME: &'static str = "Approvals";
     const DESCRIPTION: &'static str = "The requests that wait for you, to approve or decline one by one or many at once, and the answers you gave.";
     const ICON: &'static str = "icons/circle-check.svg";
     const CAPABILITIES: &'static [Capability] = &[
@@ -156,7 +167,9 @@ impl View for Requests {
             Ok(route) => {
                 view.visits.routed();
                 let screen = words::route_of(&route).map_or(Screen::Lists, Screen::Linked);
-                view.go(screen, cx)
+                view.go(screen, cx);
+                view.arrives = screen != Screen::Lists;
+                view.arrive_in_its_tab(cx)
             }
             Err(refused) => cx.log_refused("the route", &refused),
         })
@@ -173,10 +186,31 @@ impl View for Requests {
         cx.follow_framing(|view, framing, cx| match framing {
             Ok(framing) => {
                 view.titled = Given::of(&framing.given).titled;
-                view.framed = framing != Framing::default();
+                view.framed = Some(framing != Framing::default());
                 cx.notify();
             }
-            Err(refused) => cx.log_refused("what the embedder hands", &refused),
+            Err(refused) => {
+                view.framed = Some(false);
+                cx.log_refused("what the embedder hands", &refused);
+                cx.notify();
+            }
+        })
+        .detach();
+        cx.follow::<WatchItemAsks>((), |_, asked, cx| match asked {
+            Ok(asked) => {
+                let no_item = String::new();
+                let (ask, item) = (asked.ask, no_item);
+                cx.host().notify::<AnswerItem>(ItemIs { ask, item });
+            }
+            Err(refused) if refused.code == refusal::UNKNOWN_REQUEST => {}
+            Err(refused) => cx.log_refused("the host's item asks", &refused),
+        })
+        .detach();
+        let wanted = self.lists_wanted.clone();
+        cx.heed(&wanted, |view, drawn, cx| {
+            view.lists_drawn = drawn;
+            view.list(cx);
+            cx.notify();
         })
         .detach();
         cx.follow::<HostSession>((), |view, session, cx| match session {
@@ -218,6 +252,31 @@ impl Requests {
         let (reader, held) = (self.reader, self.held.clone());
         let request = self.screen.request();
         self.card = request.map(|n| cx.new(|cx| Card::open(n, reader, held, cx)));
+        let card = self.card.as_ref();
+        self.hearing_card = card.map(|card| cx.subscribe(card, Self::card_was_read));
+    }
+
+    fn card_was_read(&mut self, _: Entity<Card>, _: &CardRead, cx: &mut Context<Self>) {
+        self.arrive_in_its_tab(cx);
+    }
+
+    fn tab_it_is_in(&self) -> Option<Tab> {
+        let reader = self.reader?;
+        let card = self.card.as_ref()?.get();
+        let shown = card.shown()?;
+        let answered = shown.answers.iter().any(|reply| reply.by == reader);
+        Some(match (answered, shown.waits()) {
+            (true, _) => Tab::History,
+            (false, true) => Tab::Waiting,
+            (false, false) => self.tab,
+        })
+    }
+
+    fn arrive_in_its_tab(&mut self, cx: &mut Context<Self>) {
+        let tab = self.tab_it_is_in().filter(|_| self.arrives);
+        if let Some(tab) = tab {
+            self.pick_tab(tab, cx);
+        }
     }
 
     pub(crate) fn read_again(&mut self, cx: &mut Context<Self>) {
@@ -231,10 +290,7 @@ impl Requests {
     }
 
     fn list(&mut self, cx: &mut Context<Self>) {
-        let reader = match (self.screen, &self.lists) {
-            (Screen::Linked(_), None) => None,
-            _ => self.reader,
-        };
+        let reader = self.reader.filter(|_| self.lists_drawn);
         let listed = self.lists.as_ref().map(|lists| lists.get().reader);
         if listed == reader {
             return;
@@ -265,6 +321,7 @@ impl Requests {
         let other_request = self.screen.request() != screen.request();
         self.screen = screen;
         if other_request {
+            self.arrives = false;
             self.open_card(cx);
         }
         self.list(cx);
@@ -276,6 +333,8 @@ impl Requests {
         let depth = usize::from(self.screen != Screen::Lists);
         let place = self.screen.place().into_bytes();
         self.visits.settle(depth, place, cx);
+        let request = self.screen.request();
+        cx.set_showing(request.map(|n| n.to_string()).unwrap_or_default());
     }
 
     fn back(&mut self, cx: &mut Context<Self>) {
@@ -290,7 +349,13 @@ impl Requests {
         }
     }
 
+    pub(crate) fn show_lists(&mut self, cx: &mut Context<Self>) {
+        self.visits.steps_under();
+        self.go(Screen::Lists, cx);
+    }
+
     pub(crate) fn pick_tab(&mut self, tab: Tab, cx: &mut Context<Self>) {
+        self.arrives = false;
         self.tab = tab;
         cx.notify();
     }
@@ -321,14 +386,12 @@ impl Render for Requests {
         let theme = *cx.global::<Theme>();
         let ladder = &design::ladder(window.touch());
         let linked = matches!(self.screen, Screen::Linked(_));
-        let pops = !linked && self.visits.pops(1) && self.screen != Screen::Lists;
+        let card_alone = linked && self.framed != Some(false);
+        let pops = !card_alone && self.visits.pops(1) && self.screen != Screen::Lists;
         let back = cx.listener(|view: &mut Requests, _: &BackEvent, _, cx| view.back(cx));
-        let fills_a_phone = ladder.touch && !self.framed;
-        let card_alone = linked && !fills_a_phone;
-        let body = match (linked, fills_a_phone) {
-            (true, false) => ui::showing(self, ladder, &theme, cx),
-            (true, true) => ui::linked(self, ladder, &theme, cx),
-            (false, _) => ui::screen(self, ladder, &theme, cx),
+        let body = match card_alone {
+            true => ui::showing(self, ladder, &theme, cx),
+            false => ui::screen(self, ladder, &theme, cx),
         };
         div()
             .id("approvals")

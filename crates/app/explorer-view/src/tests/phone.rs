@@ -1029,6 +1029,10 @@ fn a_linked_page_is_the_windows_to_leave_and_a_page_over_it_the_views() {
     back(&mut cx);
     assert_eq!(last(&cx), Some(Navigation::Replace(b"block/12".to_vec())));
     assert!(cx.find("explorer-block-title").is_some() && cx.back_handler().is_none());
+    click(&mut cx, "explorer-block-list");
+    let blocks = Route::Blocks.path().into_bytes();
+    assert_eq!(last(&cx), Some(Navigation::Visit(blocks)));
+    assert!(cx.find("explorer-root").is_some(), "{:?}", cx.texts());
     cx.host().stream::<HostReturn>().send(b"account/3".to_vec());
     cx.run_until_parked();
     assert_eq!(last(&cx), Some(Navigation::Replace(b"account/3".to_vec())));

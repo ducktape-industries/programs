@@ -502,3 +502,22 @@ fn the_metrics_tab_reads_the_figures_and_a_row_opens_its_calls() {
         cx.texts()
     );
 }
+
+#[test]
+fn an_agent_a_link_landed_on_names_the_agents_and_shows_them_in_a_visit_of_its_own() {
+    use view::methods::{HostNavigate, Navigation};
+    let (mut cx, _) = phone(Net::default(), EDDY);
+    cx.host().stream::<HostRoute>().send(SCOUT.to_string());
+    cx.run_until_parked();
+    let way = format!("{:?}", cx.node("agent-page-list"));
+    assert!(way.contains("Agents"), "{way}");
+    tap(&mut cx, &["agent-page-list"]);
+    assert!(cx.find("agent-12").is_some(), "{:?}", cx.texts());
+    let steps = cx.host().requests::<HostNavigate>();
+    assert_eq!(steps.last(), Some(&Navigation::Visit(Vec::new())));
+    tap(&mut cx, &["agent-12"]);
+    assert!(
+        cx.find("agent-page-list").is_none(),
+        "Back leads there from an agent opened there"
+    );
+}

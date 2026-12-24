@@ -299,6 +299,13 @@ impl Sketches {
             self.visits.back(cx);
         }
     }
+    fn show_my_boards(&mut self, cx: &mut Context<Self>) {
+        match self.visits.pops(1) {
+            true => self.visits.replaces(),
+            false => self.visits.steps_under(),
+        }
+        self.open(Route::default(), cx);
+    }
     fn return_to(&mut self, place: Vec<u8>, cx: &mut Context<Self>) {
         self.visits.returned();
         let place = String::from_utf8(place).unwrap_or_default();

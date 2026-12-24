@@ -200,7 +200,7 @@ fn on_a_phone_every_page_has_a_title_row_and_a_secrets_back_shows_the_list() {
 }
 
 #[test]
-fn on_a_phone_back_from_a_notices_ask_is_the_phones() {
+fn on_a_phone_back_from_a_notices_ask_is_the_phones_and_the_list_is_named_beside_it() {
     let mut cx = routed("ask/7");
     cx.simulate_touch(true);
     cx.run_until_parked();
@@ -210,6 +210,21 @@ fn on_a_phone_back_from_a_notices_ask_is_the_phones() {
         cx.host().requests::<HostNavigate>().last(),
         Some(&Navigation::Back)
     );
+    assert!(cx.find("secrets-list").is_none(), "{:?}", cx.texts());
+    cx.simulate_click("secrets-page-list");
+    cx.run_until_parked();
+    assert_eq!(
+        cx.host().requests::<HostNavigate>().last(),
+        Some(&Navigation::Visit(Vec::new()))
+    );
+    assert!(cx.find("secrets-list").is_some(), "{:?}", cx.texts());
+}
+
+#[test]
+fn on_a_desktop_a_notices_ask_stands_beside_the_list() {
+    let cx = routed("ask/7");
+    assert!(cx.find("secret-github").is_some(), "{:?}", cx.texts());
+    assert!(cx.has_text(words::ANSWER_IN_APPROVALS), "{:?}", cx.texts());
 }
 
 #[test]

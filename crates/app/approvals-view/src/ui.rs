@@ -1,6 +1,5 @@
-//! The screen: the
-//! lists with what is picked beside them, or one at a time where both do not fit, and the card of
-//! one request.
+//! The screen: the lists with the request a row or a link opened beside them, or one at a time
+//! where both do not fit, and the card of one request.
 use view::accounts::{Names, Principal};
 use view::design::{Ladder, Nav, Page, space};
 use view::faces::Wearer;
@@ -65,24 +64,24 @@ fn pane(
     cx: &mut Context<Requests>,
 ) -> Page {
     match view.screen {
-        Screen::Picked(_) => {
+        Screen::Picked(_) | Screen::Linked(_) => {
             let nav = match (docked, view.answering.gathers()) {
                 (true, false) => Nav::Child,
-                _ => back(cx),
+                _ => back(view, docked, cx),
             };
-            request_page("approval-picked", view, nav, ladder, theme, cx)
+            request_page(view, nav, ladder, theme, cx)
         }
         Screen::Answered(n) => {
             let nav = match docked {
                 true => Nav::Child,
-                false => back(cx),
+                false => back(view, docked, cx),
             };
             gather::answered(view, n, nav, ladder, theme, cx)
         }
-        Screen::Lists | Screen::Gathered | Screen::Linked(_) => {
+        Screen::Lists | Screen::Gathered => {
             let nav = match docked {
                 true => Nav::Child,
-                false => back(cx),
+                false => back(view, docked, cx),
             };
             match view.answering.batch() {
                 Some(batch) => gather::batch(view, batch, nav, ladder, theme, cx),
@@ -93,32 +92,27 @@ fn pane(
     }
 }
 
-pub(crate) fn linked(
-    view: &Requests,
-    ladder: &Ladder,
-    theme: &Theme,
-    cx: &mut Context<Requests>,
-) -> AnyElement {
-    request_page("approval-linked", view, back(cx), ladder, theme, cx).into_any_element()
-}
-
 fn request_page(
-    id: &'static str,
     view: &Requests,
     nav: Nav,
     ladder: &Ladder,
     theme: &Theme,
     cx: &mut Context<Requests>,
 ) -> Page {
-    let request = body(id)
+    let request = body("approval-picked")
         .p(space::BLOCK)
         .child(showing(view, ladder, theme, cx));
     design::page("approval-page", words::REQUEST, nav, ladder, theme).child(request)
 }
 
-fn back(cx: &Context<Requests>) -> Nav {
+fn back(view: &Requests, docked: bool, cx: &Context<Requests>) -> Nav {
     let step = cx.listener(|view: &mut Requests, _: &ClickEvent, _, cx| view.step_back(cx));
-    Nav::back(1, step)
+    let hides_the_lists = !docked && view.visits.landed_on(1);
+    if !hides_the_lists {
+        return Nav::back(1, step);
+    }
+    let show = cx.listener(|view: &mut Requests, _: &ClickEvent, _, cx| view.show_lists(cx));
+    Nav::landed(1, step, Requests::NAME, show)
 }
 
 fn nothing_picked(view: &Requests, nav: Nav, ladder: &Ladder, theme: &Theme) -> Page {
@@ -373,8 +367,7 @@ fn copy_link(
 fn standing(names: &Names, shown: &Shown, reader: Option<u64>) -> String {
     let signed = shown.signed(reader);
     let answers = answered_beside(names, shown, |reply| Some(reply) != signed);
-    let waits = shown.open && !shown.actions.is_empty();
-    let waits = waits.then(|| words::WAITS_FOR_YOU.to_owned());
+    let waits = shown.waits().then(|| words::WAITS_FOR_YOU.to_owned());
     let waits = waits.map(|said| format!(" · {said}")).unwrap_or_default();
     format!("{answers}{waits}")
 }

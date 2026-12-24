@@ -278,10 +278,28 @@ fn a_board_filling_a_phone_has_its_name_and_back_in_a_title_row_and_a_framed_one
         Some(&Navigation::Back),
         "the board a link landed on is the phone's to leave"
     );
+    cx.simulate_click("sketch-page-list");
+    cx.run_until_parked();
+    assert_eq!(
+        cx.host().requests::<HostNavigate>().last(),
+        Some(&Navigation::Visit(Vec::new())),
+        "and My boards is one press away, with Back to the board"
+    );
+    assert!(cx.has_text("My boards"), "{:?}", cx.texts());
     let (mut framed, _) = open(true, true);
     framed.simulate_touch(true);
     framed.run_until_parked();
     assert!(framed.find("sketch-page").is_none());
+}
+#[test]
+fn my_boards_over_a_board_a_link_landed_on_shows_my_boards() {
+    let (mut cx, _) = open(false, true);
+    cx.simulate_click("control-chevron-left");
+    cx.run_until_parked();
+    assert_eq!(
+        cx.host().requests::<HostNavigate>().last(),
+        Some(&Navigation::Visit(Vec::new()))
+    );
 }
 #[test]
 fn a_frame_is_passive_until_chosen_and_an_older_phone_can_tap() {

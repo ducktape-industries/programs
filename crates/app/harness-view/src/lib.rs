@@ -673,6 +673,19 @@ impl Agents {
         self.go(self.parent(), cx);
     }
 
+    pub(crate) fn show_parent(&mut self, cx: &mut Context<Self>) {
+        self.visits.steps_under();
+        self.go(self.parent(), cx);
+    }
+
+    pub(crate) fn parent_name(&self) -> String {
+        match self.parent() {
+            Screen::Agent(agent) => self.agent_name(agent),
+            Screen::Work => "Work".to_owned(),
+            _ => Self::NAME.to_owned(),
+        }
+    }
+
     pub(crate) fn step_back(&mut self, cx: &mut Context<Self>) {
         match self.visits.pops(self.depth()) {
             true => self.back(cx),

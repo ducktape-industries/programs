@@ -58,6 +58,10 @@ pub(crate) struct Reply {
 }
 
 impl Shown {
+    pub(crate) fn waits(&self) -> bool {
+        self.open && !self.actions.is_empty()
+    }
+
     pub(crate) fn signed(&self, reader: Option<u64>) -> Option<&Reply> {
         if !self.actions.is_empty() {
             return None;

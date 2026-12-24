@@ -1,5 +1,5 @@
-//! What the view draws: the list beside the open secret on a desktop, one of them at a time on a
-//! phone, and the ask a notice opened. It only reads.
+//! What the view draws: the list beside the secret or the ask that is open on a desktop, one of
+//! them at a time on a phone. It only reads.
 use view::design::{self, Ladder};
 use view::prelude::*;
 use view::{AnyElement, Div, FontWeight, Stateful};
@@ -32,7 +32,7 @@ pub(crate) fn render(
             .text_color(theme.danger)
             .child(said)
     });
-    let is_over = page_of.is_some();
+    let is_over = page_of.is_some() || matches!(view.route, Route::Ask(_));
     let body = match ladder.touch {
         true => phone_page(view, page_of, ladder, &theme, cx)
             .children(said.take())
@@ -70,9 +70,16 @@ fn phone_page(
     cx: &mut Context<Secrets>,
 ) -> design::Page {
     let back = cx.listener(|view: &mut Secrets, _: &ClickEvent, _, cx| view.step_back(cx));
+    let over_the_list = match view.visits.landed_on(view.route.depth()) {
+        true => {
+            let show = cx.listener(|view: &mut Secrets, _: &ClickEvent, _, cx| view.show_list(cx));
+            design::Nav::landed(1, back, words::NAME, show)
+        }
+        false => design::Nav::back(1, back),
+    };
     let (title, nav) = match (page_of, &view.route) {
-        (Some(name), _) => (name, design::Nav::back(1, back)),
-        (None, Route::Ask(_)) => (words::NAME.to_owned(), design::Nav::back(1, back)),
+        (Some(name), _) => (name, over_the_list),
+        (None, Route::Ask(_)) => (words::NAME.to_owned(), over_the_list),
         (None, Route::List | Route::Secret { .. }) => (words::NAME.to_owned(), design::Nav::Child),
     };
     design::page("secrets-page", title, nav, ladder, theme)
@@ -98,21 +105,24 @@ fn body(view: &Secrets, ladder: &Ladder, theme: &Theme, cx: &mut Context<Secrets
         };
     };
     let mine = mine.get();
+    let listed = mine.listed.failed().is_none() && !mine.listed.is_loading();
+    let list_stands_beside = listed && !ladder.touch;
     if let Open::Ask(open) = &view.open {
         let open = open.get();
-        let waiting = match (mine.waiting.ready(), mine.waiting.failed()) {
-            (Some(waiting), _) => waiting.iter().find(|waiting| waiting.id == open.id),
-            (None, Some(refusal)) => {
-                return empty("ask-unread", words::WAITING_UNREAD, &refusal.message);
-            }
-            (None, None) => return reading(theme),
+        let ask = match (mine.waiting.ready(), mine.waiting.failed()) {
+            (Some(waiting), _) => match waiting.iter().find(|waiting| waiting.id == open.id) {
+                Some(waiting) => div()
+                    .p(design::space::BLOCK)
+                    .child(ask_card(view, waiting, Some(&open.put), ladder, theme, cx))
+                    .into_any_element(),
+                None => empty("ask-gone", words::NO_ASK, words::NO_ASK_HINT),
+            },
+            (None, Some(refusal)) => empty("ask-unread", words::WAITING_UNREAD, &refusal.message),
+            (None, None) => reading(theme),
         };
-        return match waiting {
-            Some(waiting) => div()
-                .p(design::space::BLOCK)
-                .child(ask_card(view, waiting, Some(&open.put), ladder, theme, cx))
-                .into_any_element(),
-            None => empty("ask-gone", words::NO_ASK, words::NO_ASK_HINT),
+        return match list_stands_beside {
+            true => beside_the_list(view, &mine, ask, ladder, theme, cx),
+            false => ask,
         };
     }
     if let Some(refusal) = mine.listed.failed() {
@@ -149,13 +159,24 @@ fn body(view: &Secrets, ladder: &Ladder, theme: &Theme, cx: &mut Context<Secrets
         (true, Open::Ask(_) | Open::Nothing) => {
             list_pane(view, &mine, ladder, theme, cx).into_any_element()
         }
-        (false, _) => div()
-            .size_full()
-            .flex()
-            .child(list_pane(view, &mine, ladder, theme, cx))
-            .child(div().flex_1().min_w_0().child(detail))
-            .into_any_element(),
+        (false, _) => beside_the_list(view, &mine, detail, ladder, theme, cx),
     }
+}
+
+fn beside_the_list(
+    view: &Secrets,
+    mine: &Mine,
+    opened: AnyElement,
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &mut Context<Secrets>,
+) -> AnyElement {
+    div()
+        .size_full()
+        .flex()
+        .child(list_pane(view, mine, ladder, theme, cx))
+        .child(div().flex_1().min_w_0().child(opened))
+        .into_any_element()
 }
 
 fn field(id: &'static str, text: &TextField, hint: &str, theme: &Theme) -> Input {

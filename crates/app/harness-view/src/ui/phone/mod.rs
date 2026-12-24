@@ -54,13 +54,15 @@ pub(crate) fn render(view: &Agents, cx: &mut Context<Agents>) -> AnyElement {
 }
 
 fn nav(view: &Agents, cx: &mut Context<Agents>) -> Nav {
+    let back = cx.listener(|view: &mut Agents, _: &ClickEvent, _, cx| view.step_back(cx));
     match (view.depth(), view.me) {
         (0, Some(me)) => Nav::root(view.faces().of(me)),
         (0, None) => Nav::Child,
-        (depth, _) => Nav::back(
-            depth,
-            cx.listener(|view: &mut Agents, _: &ClickEvent, _, cx| view.step_back(cx)),
-        ),
+        (depth, _) if view.visits.landed_on(depth) => {
+            let show = cx.listener(|view: &mut Agents, _: &ClickEvent, _, cx| view.show_parent(cx));
+            Nav::landed(depth, back, view.parent_name(), show)
+        }
+        (depth, _) => Nav::back(depth, back),
     }
 }
 

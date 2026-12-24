@@ -1,10 +1,11 @@
 # approvals-view
 
-The view of `ducktape-industries/approvals`. Opened by itself it lists the reader's requests and
-answers many of them at once. Opened from a request's link
-(`duck://<network>/@ducktape-industries/approvals/<n>`) in a pane, unfolded in a page's embed, or
-drawn in place of the link in a chat message or chat's link preview, which all embed it, it shows
-that one request's card and nothing else.
+The view of `ducktape-industries/approvals`. It lists the reader's requests, answers many of them at
+once, and shows one request's card. Opened from a request's link
+(`duck://<network>/@ducktape-industries/approvals/<n>`) in a pane or on a phone, it shows that
+request with the lists beside it, or one press away where both do not fit. Drawn in another view, a
+page's embed or a chat message and chat's link preview in place of the link, it is that request's
+card and nothing else.
 
 ## What the reader signs is on the screen
 
@@ -27,7 +28,7 @@ An app that starts asking for itself about the ops of a view in a role reopens t
 
 ## The lists
 
-Opened with no request named, the view draws two tabs for the account the host's session names:
+The view draws two tabs for the account the host's session names:
 
 - **Waiting**, shown first: approvals' `WaitingFor { signer }`, the open requests the reader has not
   answered, oldest first. A row is the request's why, its op in short, who asked, and a tick.
@@ -46,6 +47,27 @@ there is nothing to tick.
 
 History holds only what the reader answered. A request another signer closed, or its asker
 withdrew, before the reader answered is in neither list.
+
+### A request beside its lists
+
+A pane wide enough for both keeps the lists on the left and the request a row or a link opened on
+the right. The row that holds it is marked, an alike group for any of its requests, and a request in
+neither list opens the same with no row marked. A link that arrives shows the tab its request is in,
+once the card is read and unless the reader has picked a tab by then. Answering the request there
+moves no tab.
+
+Where both do not fit, on a narrow pane and a phone, the request stands alone under a title row.
+Back leaves for where the link was, and Approvals beside the title opens the lists in a visit of
+their own (`Nav::landed`, "The window's history" in the view crate's README).
+
+The view names the request it shows to the app and names nothing on its lists
+(`cx.set_showing`), so its row in the sidebar opens the lists though another pane stands on a
+request. It tells the app that no request is an item of its lists (`AnswerItem` with nothing), so one
+that was opened is no row on the Desk.
+
+Whether another view draws it, the host says as the view opens (`host.framing`). Until then the card
+stands alone, so an embed never draws the lists. They are read once a draw shows them, never for a
+card alone.
 
 ### Alike requests are one row
 
@@ -155,11 +177,13 @@ names, never by a sentence.
   with it: the rest of what one account began is never signed by another. While no account is told it
   waits for the one it is of.
 
-A draw reads these and starts nothing.
+A draw reads these and sends nothing. The first to show the lists notes that it lacks them
+(`Wanted`), and they are opened once that draw is done.
 
 ## Tests
 
 `src/tests.rs` drives the card against a fake host that keeps a book of requests, `src/tests/lists.rs`
-the lists and the window's history, `src/tests/many.rs` the gathering and what each press sends,
+the lists and the window's history, `src/tests/linked.rs` a request opened by its link beside its
+lists and alone, `src/tests/many.rs` the gathering and what each press sends,
 `src/tests/reader.rs` a card whose reader changes, and `src/tests/signed.rs` the signature.
 The rule for alike has its own tests in `src/alike.rs`.

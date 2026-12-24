@@ -160,7 +160,7 @@ impl Forge {
 
     fn title(&self) -> String {
         match (&self.nav.repo, self.nav.change) {
-            (None, _) => "Repositories".to_owned(),
+            (None, _) => words::REPOSITORIES.to_owned(),
             (Some(repo), None) => repo.clone(),
             (Some(repo), Some(n)) => match self.change() {
                 Some((change, ..)) => format!("{repo} · #{n} {}", change.title),

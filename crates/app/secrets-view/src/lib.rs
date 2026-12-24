@@ -42,7 +42,7 @@ impl Route {
     }
 
     fn depth(&self) -> usize {
-        usize::from(matches!(self, Route::Secret { .. }))
+        usize::from(*self != Route::List)
     }
 }
 
@@ -232,6 +232,11 @@ impl Secrets {
             true => self.go(Route::List, cx),
             false => self.visits.back(cx),
         }
+    }
+
+    fn show_list(&mut self, cx: &mut Context<Self>) {
+        self.visits.steps_under();
+        self.go(Route::List, cx);
     }
 
     fn select(&mut self, name: String, cx: &mut Context<Self>) {

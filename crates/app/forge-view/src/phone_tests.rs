@@ -1429,3 +1429,23 @@ fn a_check_that_ends_while_shown_closes_its_ring_and_one_ended_before_stands_clo
         assert!(!closing(&cx, "Ada-build.sh#lane"));
     }
 }
+
+#[test]
+fn a_change_a_link_landed_on_names_its_repository_and_opens_it_in_a_visit_of_its_own() {
+    use view::methods::{HostNavigate, HostRoute, Navigation};
+    let (mut cx, view) = phone_view("default");
+    let link = "project/change/1".to_owned();
+    cx.host().stream::<HostRoute>().send(link);
+    cx.run_until_parked();
+    let way = format!("{:?}", cx.node("forge-page-change-list"));
+    assert!(way.contains("project"), "{way}");
+    press(&mut cx, "forge-page-change-list");
+    let place = view.read(|forge| {
+        assert_eq!(forge.nav().change, None);
+        assert_eq!(forge.repo_name(), "project");
+        forge.shown_route().into_bytes()
+    });
+    assert!(cx.find("forge-page-repo").is_some(), "{:?}", cx.texts());
+    let steps = cx.host().requests::<HostNavigate>();
+    assert_eq!(steps.last(), Some(&Navigation::Visit(place)));
+}

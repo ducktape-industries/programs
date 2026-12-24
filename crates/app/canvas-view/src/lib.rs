@@ -23,6 +23,7 @@ use crate::viewer::{Asked, Told, VIEWS};
 pub use canvas_files::{EXTENSION, room_at};
 
 pub const ROOMS: &str = "wss://live.grida.co/room/";
+const CANVASES: &str = "Canvases";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum Piece {
@@ -294,6 +295,11 @@ impl Canvas {
         }
     }
 
+    fn show_canvases(&mut self, cx: &mut Context<Self>) {
+        self.visits.steps_under();
+        self.shelve(cx);
+    }
+
     fn shelve(&mut self, cx: &mut Context<Self>) {
         self.forget_pieces(cx);
         self.room.clear();
@@ -405,7 +411,7 @@ impl Canvas {
             .child(body);
         if ladder.touch {
             let nav = design::Nav::Child;
-            return design::page("canvas/page", "Canvases", nav, &ladder, &theme)
+            return design::page("canvas/page", CANVASES, nav, &ladder, &theme)
                 .child(rows)
                 .into_any_element();
         }
@@ -415,7 +421,7 @@ impl Canvas {
             .py(design::space::MD)
             .border_b_1()
             .border_color(theme.border)
-            .child(design::heading("canvas/heading", "Canvases", 1, &theme));
+            .child(design::heading("canvas/heading", CANVASES, 1, &theme));
         div()
             .id("canvas/canvases")
             .size_full()
@@ -499,7 +505,7 @@ impl Canvas {
             design::icon_button(
                 "canvas/list",
                 design::icon("layout-list", ladder.icon),
-                "Canvases",
+                CANVASES,
                 &ladder,
                 &theme,
                 shelve,
@@ -554,7 +560,15 @@ impl Canvas {
         let viewer = div().flex_1().min_h_0().child(viewer);
         if ladder.touch {
             let back = cx.listener(|view: &mut Canvas, _: &ClickEvent, _, cx| view.leave(cx));
-            let nav = design::Nav::back(1, back);
+            let nav = match self.visits.landed_on(1) {
+                true => {
+                    let show = cx.listener(|view: &mut Canvas, _: &ClickEvent, _, cx| {
+                        view.show_canvases(cx)
+                    });
+                    design::Nav::landed(1, back, CANVASES, show)
+                }
+                false => design::Nav::back(1, back),
+            };
             let file = file_of(&self.room);
             return design::page("canvas/page", file, nav, &ladder, &theme)
                 .child(viewer)

@@ -7,11 +7,12 @@
 //! over this page (`Members::open`). Open DM and Explorer leave through the
 //! host's links.
 use identity_contract::Face;
-use view::design::{self, Ladder, Nav, space};
+use view::design::{self, Ladder, space};
 use view::faces::Wearer;
 use view::prelude::*;
 use view::{Div, FontWeight, Rems, Stateful};
 
+use super::over_the_roster;
 use super::parts::{face_key, name_key, name_line, quiet, waiting};
 use crate::activity::{Recent, Signed};
 use crate::member::Member;
@@ -27,10 +28,9 @@ pub(super) fn page(
     ladder: &Ladder,
     theme: &Theme,
 ) -> AnyElement {
-    let back = cx.listener(|view, _: &ClickEvent, _, cx| view.step_back(cx));
     let read = member.get();
     let Some(row) = read.row() else {
-        return missing(view, &read, back, cx, ladder, theme);
+        return missing(view, &read, cx, ladder, theme);
     };
     let number = read.number;
     let explorer = explorer_account(number);
@@ -70,7 +70,7 @@ pub(super) fn page(
     design::page(
         "members-member",
         row.name.clone(),
-        Nav::back(view.pages.depth(), back),
+        over_the_roster(view, cx),
         ladder,
         theme,
     )
@@ -90,7 +90,6 @@ pub(super) fn page(
 fn missing(
     view: &Members,
     read: &Member,
-    back: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
     cx: &mut Context<Members>,
     ladder: &Ladder,
     theme: &Theme,
@@ -114,7 +113,7 @@ fn missing(
     design::page(
         "members-member",
         words::account_title(number),
-        Nav::back(view.pages.depth(), back),
+        over_the_roster(view, cx),
         ladder,
         theme,
     )

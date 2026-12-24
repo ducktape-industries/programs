@@ -49,7 +49,13 @@ pub(super) fn over(
     cx: Cx,
     k: &Look,
 ) -> design::Page {
-    let nav = design::Nav::back(k.depth, back(cx));
+    let nav = match view.visits.landed_on(k.depth) {
+        true => {
+            let show = cx.listener(|view: &mut Explorer, _: &ClickEvent, _, cx| view.show_list(cx));
+            design::Nav::landed(k.depth, back(cx), Explorer::NAME, show)
+        }
+        false => design::Nav::back(k.depth, back(cx)),
+    };
     let page = design::page(id, title, nav, &k.ladder, &k.theme);
     match note(view, cx, k) {
         Some(note) => page.child(note),

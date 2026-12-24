@@ -176,7 +176,15 @@ impl Render for Sketches {
             let glyph = design::icon("pencil", ladder.icon);
             design::icon_button("title", glyph, "Rename board", &ladder, &theme, start)
         });
-        design::page("sketch-page", name, Nav::back(1, back), &ladder, &theme)
+        let nav = match self.visits.landed_on(1) {
+            true => {
+                let show =
+                    cx.listener(|v: &mut Sketches, _: &ClickEvent, _, cx| v.show_my_boards(cx));
+                Nav::landed(1, back, MY_BOARDS, show)
+            }
+            false => Nav::back(1, back),
+        };
+        design::page("sketch-page", name, nav, &ladder, &theme)
             .when_some(rename, |page, rename| page.trailing(rename))
             .child(pane)
             .into_any_element()
@@ -225,8 +233,8 @@ impl Sketches {
                 empty = empty.child(k.retry(Unread::Board, cx));
             }
             if !opening {
-                empty =
-                    empty.child(k.button("list", "My boards", true, cx, |v, cx| v.leave_board(cx)));
+                empty = empty
+                    .child(k.button("list", MY_BOARDS, true, cx, |v, cx| v.show_my_boards(cx)));
             }
             return root.child(empty);
         }
@@ -444,7 +452,7 @@ impl Sketches {
             }));
         } else if !k.l.touch {
             bar = bar.child(k.icon("chevron-left", MY_BOARDS, true, cx, |v, cx| {
-                v.leave_board(cx)
+                v.show_my_boards(cx)
             }));
         }
         let typing = e.panel.typing();

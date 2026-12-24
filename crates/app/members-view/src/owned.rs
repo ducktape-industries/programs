@@ -4,10 +4,11 @@
 use ownership_contract::{Group, PageRequest, Party, Policy, PolicyId, ask};
 use policy_view::page::{self, PolicyPage};
 use view::accounts::Names;
-use view::design::{self, Kind, Ladder, Nav, space};
+use view::design::{self, Kind, Ladder, space};
 use view::prelude::*;
 use view::{Div, Paged, Reading, Stateful};
 
+use crate::ui::phone::over_the_roster;
 use crate::{Members, Page, name_or_number, spoken, words};
 
 pub(crate) struct Policies {
@@ -297,7 +298,6 @@ pub(crate) fn group_page(
     ladder: &Ladder,
     theme: &Theme,
 ) -> AnyElement {
-    let back = cx.listener(|view, _: &ClickEvent, _, cx| view.step_back(cx));
     let read = open.get();
     let found = read.group.ready().and_then(Option::as_ref);
     let title = found.map_or_else(|| words::group_title(read.id), |found| found.name.clone());
@@ -338,7 +338,7 @@ pub(crate) fn group_page(
     design::page(
         "members-group-page",
         title,
-        Nav::back(view.pages.depth(), back),
+        over_the_roster(view, cx),
         ladder,
         theme,
     )
@@ -448,7 +448,6 @@ pub(crate) fn policy_page_of(
     ladder: &Ladder,
     theme: &Theme,
 ) -> AnyElement {
-    let back = cx.listener(|view, _: &ClickEvent, _, cx| view.step_back(cx));
     let title = policy.get().title();
     let title = title.unwrap_or_else(|| words::policy_title(id));
     let shown = page::render(policy, "members-policy", &view.chain, ladder, theme);
@@ -456,7 +455,7 @@ pub(crate) fn policy_page_of(
     design::page(
         "members-policy-page",
         title,
-        Nav::back(view.pages.depth(), back),
+        over_the_roster(view, cx),
         ladder,
         theme,
     )

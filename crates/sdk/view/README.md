@@ -108,7 +108,7 @@ pointer. Pick the ladder once per render, then hand it to every piece.
 | A phone page writes | What it is |
 |---|---|
 | `let ladder = design::ladder(window.touch());` | The sizes for this device: the Expo app's under a finger, the desktop's under a pointer. Every `design` piece takes `&ladder`. |
-| `design::page(id, title, nav, &ladder, &theme)` | A screen that fills a phone: its title row over its body. Every such screen draws one (the paragraph below). `nav` is `Nav::back(taps, step)` for a page with a Back, `Nav::Child` for a view's first page and `Nav::root(reader)` for one the reader's face leads; `.caption(..)` and `.trailing(..)` add a line under the title and a button beside it, and `.mark(..)` draws what stands on the title's own line, such as the dot on a page that is live or the room a thread is in. |
+| `design::page(id, title, nav, &ladder, &theme)` | A screen that fills a phone: its title row over its body. Every such screen draws one (the paragraph below). `nav` is `Nav::back(taps, step)` for a page with a Back, `Nav::landed(taps, step, list, show_list)` for one a link landed on, which names its list too ("The window's history"), `Nav::Child` for a view's first page and `Nav::root(reader)` for one the reader's face leads; `.caption(..)` and `.trailing(..)` add a line under the title and a button beside it, and `.mark(..)` draws what stands on the title's own line, such as the dot on a page that is live or the room a thread is in. |
 | `design::title_row(id, TitleRow { back, rises }, &ladder, &theme)` | The title row alone, for a screen whose row holds something else, such as a search field: fill it and set it over the body. `back` says whether what you put in it leads with a Back, and `rises` that the row goes up into the bar over a phone's main view (below). |
 | `design::row(id, &ladder, &theme)` with `design::row_words(design::row_title(..)).child(design::row_caption(..))`, `design::lead(..)`, `design::chevron(..)` | A list row and its words; a row with a caption is `.min_h(ladder.row_tall)`. |
 | `design::field(Input::new(..), &ladder, &theme).label(..).caption(..)` | A text field in its box; `.problem(..)` marks it invalid and says why, `.lead(glyph)` puts a glyph before the text. |
@@ -1526,6 +1526,13 @@ part is `view::Visits`, one field of its state:
   true and the view leaves it for the page under it, down to its root. No page is an exception to
   either: whether a landed page is part of the one under it (a thread of its room) changes
   nothing, since Back leads to where the link was pressed.
+- **The way to a landed page's list.** Where Back is the window's, nothing else on the page leads
+  to the list the thing is in. `visits.landed_on(depth)` says that it is so, and the page is then
+  drawn with `Nav::landed`, which puts that list's name in the title row: its press marks
+  `visits.steps_under()` and shows the page under this one. The step is a visit of its own, so Back
+  from the list returns to the thing, and a page opened from the list is the view's to pop. A page
+  with its list beside it needs none, and neither does a view whose things the app lists itself, in
+  its sidebar and in a phone's Workspace (its notifier answers `notify.lists`).
 
 A step up names the place it lands on with the bytes the view named it by when the reader was
 there. The host finds that visit in the view's unbroken run of visits and drops every visit made

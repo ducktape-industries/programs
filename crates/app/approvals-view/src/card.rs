@@ -7,6 +7,10 @@ use view::prelude::*;
 
 use crate::read::{Held, Shown, Source};
 
+pub(crate) struct CardRead;
+
+impl EventEmitter<CardRead> for Card {}
+
 pub(crate) struct Card {
     pub(crate) n: u64,
     reader: Option<u64>,
@@ -46,11 +50,12 @@ impl Card {
     }
 
     pub(crate) fn reread(&mut self, cx: &mut Context<Self>) {
-        cx.reread(
+        cx.reread_then(
             self,
             |card| &mut card.read,
             |card, reading| Source::new(reading, card.held.clone()).shown(card.n, card.reader),
             Self::reread,
+            |_, cx| cx.emit(CardRead),
         );
     }
 

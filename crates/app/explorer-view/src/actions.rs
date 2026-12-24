@@ -51,6 +51,13 @@ impl Explorer {
         self.arrive(cx);
     }
 
+    pub(crate) fn show_list(&mut self, cx: &mut Context<Self>) {
+        self.form = None;
+        self.visits.steps_under();
+        self.pages = Pages::root(self.pages.top().list());
+        self.arrive(cx);
+    }
+
     pub(crate) fn step_back(&mut self, cx: &mut Context<Self>) {
         match self.visits.pops(self.pages.depth()) {
             true => self.leave_page(cx),

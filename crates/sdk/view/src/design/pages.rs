@@ -154,6 +154,13 @@ pub enum Nav {
     /// its stack (a form, a link's empty page) one more than the stack's
     /// top.
     Back(usize, Option<SharedString>, EventListener<ClickEvent>),
+    /// A page a link landed on: Back leaves for where the link was, so its list is named too.
+    Landed(
+        usize,
+        EventListener<ClickEvent>,
+        SharedString,
+        EventListener<ClickEvent>,
+    ),
     /// A page under another with no Back of its own (the Expo `Header`
     /// with neither `back` nor `root`, `Header.tsx:16`, `:23`): the 17
     /// title over the hairline. It is on no stack the view moves, so it
@@ -177,6 +184,14 @@ impl Nav {
     ) -> Self {
         Self::Back(depth, Some(to.into()), Box::new(back))
     }
+    pub fn landed(
+        depth: usize,
+        back: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+        list: impl Into<SharedString>,
+        show_list: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        Self::Landed(depth, Box::new(back), list.into(), Box::new(show_list))
+    }
 }
 
 /// One page's frame: a title row (`{id}-title`, [`Ladder::header`] tall)
@@ -197,7 +212,9 @@ pub fn page(
     theme: &Theme,
 ) -> Page {
     let id = id.into();
-    let own_back = matches!(nav, Nav::Back(..));
+    let own_back = matches!(nav, Nav::Back(..) | Nav::Landed(..));
+    let mut trailing = Vec::new();
+    let over_the_root = |depth: usize| Some(u32::try_from(depth).unwrap_or(u32::MAX));
     let (root, depth, nav, nav_named) = match nav {
         Nav::Root(reader) => (
             true,
@@ -207,10 +224,15 @@ pub fn page(
         ),
         Nav::Back(depth, to, back) => (
             false,
-            Some(u32::try_from(depth).unwrap_or(u32::MAX)),
+            over_the_root(depth),
             Some(back_control(&id, to.as_ref(), back, ladder, theme)),
             to.is_some(),
         ),
+        Nav::Landed(depth, back, list, show_list) => {
+            trailing.push(list_control(&id, list, show_list, ladder, theme));
+            let back = back_control(&id, None, back, ladder, theme);
+            (false, over_the_root(depth), Some(back), false)
+        }
         Nav::Child => (false, None, None, false),
     };
     Page {
@@ -226,7 +248,7 @@ pub fn page(
         goes_on: None,
         shrinks: None,
         leading: Vec::new(),
-        trailing: Vec::new(),
+        trailing,
         ladder: *ladder,
         theme: *theme,
         body: Vec::new(),
@@ -330,6 +352,39 @@ fn back_control(
             .child(super::icon("chevron-left", ladder.icon))
             .into_any_element(),
     }
+}
+
+fn list_control(
+    id: &ElementId,
+    list: SharedString,
+    show: EventListener<ClickEvent>,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> AnyElement {
+    let theme = *theme;
+    let id = page_part_key(id, "list");
+    let glyph = super::icon("layout-list", ladder.icon);
+    if ladder.touch {
+        return super::icon_button(id, glyph, list, ladder, &theme, show).into_any_element();
+    }
+    div()
+        .id(id)
+        .min_h(ladder.hit)
+        .flex()
+        .items_center()
+        .gap(super::space::SM)
+        .whitespace_nowrap()
+        .text_type(ladder.body)
+        .text_color(theme.muted)
+        .cursor_pointer()
+        .hover(move |style| style.text_color(theme.foreground))
+        .role(Role::Button)
+        .aria_label(list.clone())
+        .focusable()
+        .on_click(show)
+        .child(glyph)
+        .child(list)
+        .into_any_element()
 }
 
 pub fn back_button(
@@ -815,6 +870,37 @@ mod tests {
         assert_eq!(look(actions).margin.left, Some(gpui::Length::Auto));
         assert_eq!(look(state).text.color, Some(theme.muted));
         assert_eq!(look(header).border_widths.bottom, Some(px(1.).into()));
+    }
+
+    #[test]
+    fn a_landed_page_names_its_list_before_its_own_controls_in_words_under_a_pointer() {
+        fn keyed<'a>(node: &'a crate::wire::Node, key: &str) -> Option<&'a crate::wire::Node> {
+            if node.key() == Some(key) {
+                return Some(node);
+            }
+            node.children().iter().find_map(|child| keyed(child, key))
+        }
+        let theme = Theme::light();
+        let looks = [(super::super::POINTER, 2), (super::super::TOUCH, 1)];
+        for (ladder, glyph_and_words) in looks {
+            let (node, _, _) = crate::testing::lower(|_: &mut Context<()>| {
+                let nav = Nav::landed(1, |_, _, _| {}, "Requests", |_, _, _| {});
+                page("request", "Raise the limit", nav, &ladder, &theme)
+                    .trailing(div().id("copy").child("Copy"))
+            });
+            let drawn = format!("{node:?}");
+            let at = |part: &str| {
+                drawn
+                    .find(part)
+                    .unwrap_or_else(|| panic!("{part}: {drawn}"))
+            };
+            assert!(at("request-back") < at("Raise the limit"));
+            assert!(at("Raise the limit") < at("request-list"));
+            assert!(at("request-list") < at("Copy"));
+            let list = keyed(&node, "request-list").expect("the way to the list");
+            assert!(format!("{list:?}").contains("Requests"), "{list:?}");
+            assert_eq!(list.children().len(), glyph_and_words, "{list:?}");
+        }
     }
 
     #[test]

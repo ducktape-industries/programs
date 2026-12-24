@@ -539,6 +539,12 @@ impl Members {
         }
     }
 
+    fn show_roster(&mut self, cx: &mut Context<Self>) {
+        self.visits.steps_under();
+        self.pages = Pages::root(Page::Roster);
+        self.moved(cx);
+    }
+
     fn step_back(&mut self, cx: &mut Context<Self>) {
         match self.visits.pops(self.pages.depth()) {
             true => self.back(cx),

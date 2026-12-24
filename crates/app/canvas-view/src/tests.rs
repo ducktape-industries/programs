@@ -662,7 +662,10 @@ fn under_a_finger_the_viewer_page_draws_the_frames_itself() {
         viewer::page(PLAN_ROOM, "plan.grida", true, &Theme::light())
     );
     assert!(cx.find("canvas/edit").is_none(), "a finger only views");
-    assert!(cx.find("canvas/list").is_none(), "Back shows the canvases");
+    assert!(
+        cx.find("canvas/list").is_none(),
+        "the title row leads to them"
+    );
     assert!(cx.has_text("plan.grida"), "{:?}", cx.texts());
     assert!(cx.find("canvas/page-title").is_some());
     cx.simulate_click("canvas/page-back");
@@ -672,6 +675,14 @@ fn under_a_finger_the_viewer_page_draws_the_frames_itself() {
         Some(&Navigation::Back),
         "the canvas a link landed on is the phone's to leave"
     );
+    cx.simulate_click("canvas/page-list");
+    cx.run_until_parked();
+    assert_eq!(
+        cx.host().requests::<HostNavigate>().last(),
+        Some(&Navigation::Visit(Vec::new())),
+        "and the canvases are one press away"
+    );
+    assert!(cx.has_text("Canvases"), "{:?}", cx.texts());
 }
 
 #[test]

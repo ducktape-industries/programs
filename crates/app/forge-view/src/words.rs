@@ -142,6 +142,8 @@ pub(crate) const FORMAT_RULE: &str =
     "Pick SHA-1 to push an existing Git project. The format is fixed once created.";
 
 pub(crate) const PICK_A_REF: &str = "Pick a ref";
+pub(crate) const REPOSITORIES: &str = "Repositories";
+pub(crate) const FOLDER: &str = "Folder";
 pub(crate) const NO_REFS_YET: &str = "no refs";
 pub(crate) const BRANCHES_OR_TAGS: &str = "Branches or tags";
 pub(crate) const DEFAULT_HEAD: &str = "Default head";

@@ -68,10 +68,18 @@ fn page(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &Theme) 
             let me = forge.me_principal();
             Nav::root(me.map_or_else(Wearer::unknown, |me| forge.faces().by(&me)))
         }
-        depth => Nav::back(
-            depth,
-            cx.listener(|forge, _: &ClickEvent, window, cx| forge.step_back(window, cx)),
-        ),
+        depth => {
+            let back = cx.listener(|forge, _: &ClickEvent, window, cx| forge.step_back(window, cx));
+            match forge.visits.landed_on(depth) {
+                true => {
+                    let show = cx.listener(|forge, _: &ClickEvent, window, cx| {
+                        forge.show_page_under(window, cx)
+                    });
+                    Nav::landed(depth, back, forge.page_under(), show)
+                }
+                false => Nav::back(depth, back),
+            }
+        }
     };
     match forge.nav().pages().last().copied().unwrap_or(Page::Repos) {
         Page::Repos => repos::render(forge, nav, cx, ladder, theme),

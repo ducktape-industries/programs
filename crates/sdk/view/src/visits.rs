@@ -22,6 +22,7 @@ enum Arriving {
     Routed,
     Returned,
     Replacing,
+    SteppingUnder,
 }
 
 impl Visits {
@@ -81,6 +82,10 @@ impl Visits {
         self.arriving.get_or_insert(Arriving::Replacing);
     }
 
+    pub fn steps_under(&mut self) {
+        self.arriving = Some(Arriving::SteppingUnder);
+    }
+
     pub fn settle<V: 'static>(&mut self, depth: usize, place: Vec<u8>, cx: &mut Context<V>) {
         let stood = self.named.replace(place.clone());
         let moved = stood.as_deref().unwrap_or_default() != place.as_slice();
@@ -102,7 +107,10 @@ impl Visits {
                 moved.then_some(Navigation::Replace(place))
             }
             (None, None) => moved.then_some(Navigation::Replace(place)),
-            (None, Some(_)) => moved.then_some(Navigation::Visit(place)),
+            (Some(Arriving::SteppingUnder), _) | (None, Some(_)) => moved.then(|| {
+                self.landed = self.landed.min(depth);
+                Navigation::Visit(place)
+            }),
         };
         match (step, self.served) {
             (Some(step), Some(true)) => cx.host().notify::<HostNavigate>(step),
@@ -117,6 +125,10 @@ impl Visits {
             (Some(true), Some(false)) | (Some(false) | None, _) => 0,
         };
         depth > floor
+    }
+
+    pub fn landed_on(&self, depth: usize) -> bool {
+        depth > 0 && !self.pops(depth)
     }
 
     pub fn back<V: 'static>(&self, cx: &mut Context<V>) {
@@ -214,6 +226,11 @@ mod tests {
             self.open.pop();
             self.visits.replaces();
             self.settle(cx);
+        }
+
+        fn step_under(&mut self, cx: &mut Context<Self>) {
+            self.visits.steps_under();
+            self.pop(cx);
         }
 
         fn landing_led_to(&mut self, page: &str, cx: &mut Context<Self>) {
@@ -334,6 +351,46 @@ mod tests {
         view.read(|shelf| assert_eq!(shelf.open, ["a"]));
         assert_eq!(steps(&cx).last(), Some(&Navigation::Replace(place("a"))));
         assert_eq!(cx.back_handler(), None, "the landed page again");
+    }
+
+    #[test]
+    fn the_step_from_a_landed_page_to_the_one_under_it_is_a_visit_and_pages_opened_there_the_view_s()
+     {
+        let (mut cx, view) = opened();
+        let is_landed =
+            |view: &Entity<Shelf>| view.read(|shelf| shelf.visits.landed_on(shelf.open.len()));
+        route(&mut cx, "a/b");
+        assert!(is_landed(&view), "the page under it is to be named");
+        cx.update(&view, |shelf, _, cx| shelf.step_under(cx));
+        cx.run_until_parked();
+        let stepped = [
+            Navigation::Visit(place("a/b")),
+            Navigation::Visit(place("a")),
+        ];
+        assert_eq!(steps(&cx), stepped, "Back returns to the landed page");
+        assert!(
+            is_landed(&view),
+            "and the root under it is still to be named"
+        );
+        enter(&mut cx, &view, "c");
+        assert!(!is_landed(&view), "a page opened over another has its Back");
+        cx.simulate_back();
+        cx.run_until_parked();
+        assert_eq!(steps(&cx).last(), Some(&Navigation::Replace(place("a"))));
+        cx.update(&view, |shelf, _, cx| shelf.step_under(cx));
+        cx.run_until_parked();
+        assert_eq!(steps(&cx).last(), Some(&Navigation::Visit(Vec::new())));
+        assert!(!is_landed(&view), "nothing is under the root");
+    }
+
+    #[test]
+    fn a_landed_page_with_no_visit_before_it_has_its_back_to_the_page_under_it() {
+        let (mut cx, view) = opened();
+        a_visit_is_before(&mut cx, false);
+        route(&mut cx, "a");
+        view.read(|shelf| assert!(!shelf.visits.landed_on(1)));
+        a_visit_is_before(&mut cx, true);
+        view.read(|shelf| assert!(shelf.visits.landed_on(1)));
     }
 
     #[test]
