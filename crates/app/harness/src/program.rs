@@ -90,6 +90,9 @@ impl Program for Harness {
                 index,
                 wire,
             } => crate::pictures::looked(ctx, thread, seq, index, wire),
+            Query::CommandReads { read } => {
+                Ok(abi::encode(&crate::carried::command_reads(ctx, read)?))
+            }
             query => Ok(abi::encode(&Self::query(ctx, query)?)),
         }
     }
@@ -415,9 +418,12 @@ impl Program for Harness {
                 after.as_ref(),
                 limit,
             )?)),
-            Query::Tool { .. } | Query::Replied { .. } | Query::Look { .. } => Err(Error::new(
+            Query::Tool { .. }
+            | Query::Replied { .. }
+            | Query::Look { .. }
+            | Query::CommandReads { .. } => Err(Error::new(
                 ::program::code::UNSUPPORTED,
-                "harness answers Tool, Replied and Look with bytes of their own, not with a Reply",
+                "harness answers Tool, Replied, Look and CommandReads with bytes of their own, not with a Reply",
             )),
         }
     }

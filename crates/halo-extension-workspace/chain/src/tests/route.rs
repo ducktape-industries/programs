@@ -519,6 +519,41 @@ fn a_call_routed_without_a_carry_takes_no_act() {
     );
 }
 
+#[test]
+fn the_reads_a_call_is_routed_with_are_kept_for_its_node_until_the_call_ends() {
+    let World { chain, .. } = world();
+    let scout = agent(&chain, "scout");
+    let asking = Op::RouteAsking {
+        node: Some(NODE_B.to_vec()),
+        want: Want::default(),
+        call: ToolCall {
+            tool: bash(false),
+            every: None,
+        },
+        delivery: Delivery::Whole,
+        wait: None,
+        carry: Some(vec![super::CARRIED]),
+        reads: Some(vec![7]),
+    };
+    through_harness(&chain, scout, asking);
+    let kept = || {
+        let ctx = chain.host(PROGRAM).query(chain.env(PROGRAM));
+        READS.get(&ctx, &1).unwrap()
+    };
+    assert_eq!(kept(), Some(vec![7]));
+    let answer: CarriedAnswer = abi::decode(&acted(&chain, &NODE_B, 1).unwrap()).unwrap();
+    let said = format!("1 {scout} files {:?}", head());
+    assert_eq!(answer, CarriedAnswer::Answered(said), "its carry stands");
+    let done = Op::Answer {
+        id: 1,
+        answer: Answer::Output(Vec::new()),
+    };
+    chain
+        .submit(Origin::Signed(NODE_B.to_vec()), PROGRAM, &done)
+        .unwrap();
+    assert_eq!(kept(), None);
+}
+
 pub(super) fn streamed(tool: Tool, seq: u8) -> Op {
     Op::Route {
         want: Want { labels: Vec::new() },

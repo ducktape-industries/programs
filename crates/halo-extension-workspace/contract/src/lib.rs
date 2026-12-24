@@ -187,6 +187,13 @@ pub enum CarriedAnswer {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct CarriedQuery {
+    pub call: u64,
+    pub program: String,
+    pub query: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Opened {
     pub path: String,
     pub writable: bool,
@@ -283,7 +290,7 @@ pub enum Op {
         wait: Option<u64>,
         carry: Vec<u8>,
     } = 12,
-    #[tool_op(description = "The node a call routed with a carry is on, while the call is open: an op the call's command sends as the call's agent, or a query it asks as the agent, written as network_call and network_query write them (a program and its op or query in JSON), handed to the program that made the call under the call's carry with ask, the command's own token for it, so the same ask heard again is the same request; it answers what that program answers. Each one starts the wait the call named, if it named one, again.", returns = CarriedAnswer, example = crate::examples::act)]
+    #[tool_op(description = "The node a call routed with a carry is on, while the call is open: an op the call's command sends as the call's agent, or, for a call routed with no reads, a query it asks as the agent, written as network_call and network_query write them (a program and its op or query in JSON), handed to the program that made the call under the call's carry with ask, the command's own token for it, so the same ask heard again is the same request; it answers what that program answers. Each one starts the wait the call named, if it named one, again.", returns = CarriedAnswer, example = crate::examples::act)]
     Act {
         id: u64,
         program: String,
@@ -315,6 +322,16 @@ pub enum Op {
         description = "The next page of what workspace's rows from earlier builds need. An upgrade starts it and workspace books each next page itself, so nobody has to send it; sent while a page is booked, it moves one more. Writes nothing once every move is done. Anyone."
     )]
     CarryOn = 21,
+    #[tool_op(description = "From the program the agent's script calls only (harness): RouteTo, for a call whose command's queries take no block. reads is the query prefix the requester answers each such query under, the query's CarriedQuery appended: the node the call is on asks it the requester by its own query door, signed by the node's key, and the requester answers the bytes of a CarriedAnswer. A node signs so for every program placed on it, so the requester learns which node asks and not which of its programs. With no reads, a command's query goes as RouteTo sends it, by Act.", returns = Answered, example = crate::examples::route_asking)]
+    RouteAsking {
+        node: Option<Vec<u8>>,
+        want: Want,
+        call: ToolCall,
+        delivery: Delivery,
+        wait: Option<u64>,
+        carry: Option<Vec<u8>>,
+        reads: Option<Vec<u8>>,
+    } = 22,
 }
 
 #[derive(

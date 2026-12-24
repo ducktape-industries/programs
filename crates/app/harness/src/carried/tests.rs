@@ -1,6 +1,7 @@
-use ::program::{ExecCtx, MockHost, code};
+use ::program::{Env, Error, ExecCtx, MockHost, Origin, Program, QueryCtx, code};
 use workspace::{
-    Carried, CarriedAnswer, CarriedRequest, Delivery, Op as Routed, Tool, ToolCall, Want,
+    Calling, Carried, CarriedAnswer, CarriedQuery, CarriedRequest, Delivery, Op as Routed, Row,
+    Tool, ToolCall, Want,
 };
 
 use crate::state::{CALLS, CARRIED, THREADS};
@@ -9,6 +10,53 @@ use crate::{Asking, CallRow, CallState, Context, Op, ThreadRow};
 const AGENT: u64 = 21;
 const THREAD: u64 = 4;
 const CALL: &str = "toolu_1";
+const NODE: [u8; 32] = [7; 32];
+
+struct Open;
+
+impl Program for Open {
+    const NAME: &'static str = "workspace";
+    type Op = ();
+    type Query = workspace::Query;
+    type Reply = workspace::Reply;
+
+    fn execute(_: &ExecCtx, (): ()) -> Result<(), Error> {
+        Ok(())
+    }
+
+    fn query(_: &QueryCtx, query: workspace::Query) -> Result<workspace::Reply, Error> {
+        let workspace::Query::Request { id } = query else {
+            panic!("harness asks workspace only Request, not {query:?}");
+        };
+        let bash = Tool::Bash {
+            command: "ducktape query files '\"head\"'".into(),
+            background: false,
+        };
+        let row = match id {
+            1 => Some(open("harness", bash)),
+            2 => Some(open("harness", Tool::Stop { id: 1 })),
+            3 => Some(open("another", bash)),
+            _ => None,
+        };
+        Ok(workspace::Reply::Request(row))
+    }
+}
+
+fn open(requester: &str, tool: Tool) -> Row {
+    let calling = Calling {
+        agent: AGENT,
+        call: ToolCall { tool, every: None },
+    };
+    Row {
+        id: 1,
+        requester: requester.into(),
+        ask: abi::encode(&calling),
+        node: NODE.to_vec(),
+        delivery: Delivery::Whole,
+        assigned: 1,
+        expiry: u64::MAX,
+    }
+}
 
 fn routed(tool: Tool) -> Routed {
     let call = ToolCall { tool, every: None };
@@ -26,6 +74,14 @@ fn carried(request: CarriedRequest, ask: &str) -> Carried {
         program: "files".into(),
         request,
         ask: ask.into(),
+    }
+}
+
+fn query_of(call: u64) -> CarriedQuery {
+    CarriedQuery {
+        call,
+        program: "files".into(),
+        query: "\"head\"".into(),
     }
 }
 
@@ -70,17 +126,24 @@ fn tool_call(ctx: &ExecCtx, state: CallState) {
 }
 
 #[test]
-fn a_bash_call_is_routed_with_a_carry_that_reads_back_as_its_conversations_carried_op() {
+fn a_bash_call_is_routed_with_the_prefixes_its_ops_and_queries_read_back_under() {
     let bash = Tool::Bash {
         command: "ducktape query files '\"head\"'".into(),
         background: false,
     };
-    let Routed::RouteTo {
-        carry: Some(carry), ..
+    let Routed::RouteAsking {
+        carry: Some(carry),
+        reads: Some(reads),
+        ..
     } = routed(bash)
     else {
-        panic!("a bash call is routed with a carry");
+        panic!("a bash call is routed with a carry and reads");
     };
+    let asked = [reads, abi::encode(&query_of(1))].concat();
+    let crate::Query::CommandReads { read } = abi::decode(&asked).unwrap() else {
+        panic!("reads read back as CommandReads");
+    };
+    assert_eq!(read, query_of(1));
     let carried = carried(CarriedRequest::Query("\"head\"".into()), "00");
     let mut sent = carry;
     sent.extend(abi::encode(&carried));
@@ -96,14 +159,17 @@ fn a_bash_call_is_routed_with_a_carry_that_reads_back_as_its_conversations_carri
 }
 
 #[test]
-fn any_other_tool_is_routed_with_no_carry() {
+fn any_other_tool_is_routed_with_neither_prefix() {
     let read = Tool::Read {
         path: "notes.md".into(),
         offset: None,
         limit: None,
         pages: None,
     };
-    assert!(matches!(routed(read), Routed::RouteTo { carry: None, .. }));
+    let Routed::RouteAsking { carry, reads, .. } = routed(read) else {
+        panic!("harness routes every tool with RouteAsking");
+    };
+    assert_eq!((carry, reads), (None, None));
 }
 
 #[test]
@@ -161,4 +227,53 @@ fn an_ask_heard_again_is_answered_what_it_answered_and_never_sent_twice() {
     let other = carried(CarriedRequest::Op(op.into()), "bb");
     let (next, _) = super::sending(&ctx, THREAD, CALL, &other, op).unwrap();
     assert_eq!(next, seq + 1, "another ask is another op");
+}
+
+#[test]
+fn a_commands_query_is_read_as_its_agent_only_for_the_node_its_open_call_is_on() {
+    let host = MockHost::default();
+    host.sibling::<Open>(workspace::PROGRAM, &MockHost::default());
+    let from = |origin| {
+        host.query(Env {
+            origin,
+            sender: None,
+            ..MockHost::env("harness")
+        })
+    };
+    let node = from(Origin::Signed(NODE.to_vec()));
+    assert_eq!(super::commanding(&node, 1).unwrap(), AGENT);
+    let refused = |ctx: &QueryCtx, call| super::commanding(ctx, call).unwrap_err().code;
+    assert_eq!(
+        refused(&node, 2),
+        code::UNAUTHORIZED,
+        "a call that runs no command"
+    );
+    assert_eq!(
+        refused(&node, 3),
+        code::UNAUTHORIZED,
+        "another program's call"
+    );
+    assert_eq!(refused(&node, 4), code::NOT_FOUND, "a call that ended");
+    let others = [
+        Origin::Signed(vec![8; 32]),
+        Origin::Signed(Vec::new()),
+        Origin::Program("files".into()),
+    ];
+    for origin in others {
+        let said = format!("{origin:?}");
+        assert_eq!(refused(&from(origin), 1), code::UNAUTHORIZED, "{said}");
+    }
+}
+
+#[test]
+fn a_commands_query_is_never_read_from_inside_another_read() {
+    let host = MockHost::default();
+    let ctx = host.query(Env {
+        origin: Origin::Signed(NODE.to_vec()),
+        sender: None,
+        ..MockHost::env("harness")
+    });
+    let asked = abi::encode(&crate::Query::CommandReads { read: query_of(1) });
+    let inside = crate::reading::raw_for(&ctx, AGENT, "harness".into(), asked).unwrap_err();
+    assert_eq!(inside.code, code::INVALID_INPUT);
 }

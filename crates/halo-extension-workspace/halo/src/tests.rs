@@ -3,7 +3,7 @@
 use abi::BlobId;
 use abi::role::halo::{
     self, Capability, Ended, Event, FOLLOW, FollowAsk, Found, Heads, PLACEMENT, Placement,
-    ProcessAsk, Rows, SUBMIT, Started, Waited,
+    ProcessAsk, QueryAsk, Rows, SUBMIT, Started, Waited,
 };
 use contract::{Answer, Calling, Delivery, Op, Told, Tool, Want, stream};
 use halo_queue::Call;
@@ -261,6 +261,7 @@ fn an_ended_command_says_its_output_and_hex_for_bytes_that_are_not_text() {
     };
     let command = runs::Command {
         call: 3,
+        requester: "caller".into(),
         node: vec![7; 2],
         started: Started {
             id: 9,
@@ -572,31 +573,48 @@ fn call(id: u64, assigned: u64, tool: Tool, delivery: Delivery) -> Call {
     }
 }
 
+#[derive(Default)]
 struct Computer {
     calls: Vec<Call>,
+    kept: Vec<(Vec<u8>, Vec<u8>)>,
+    asks: Vec<(String, serde_json::Value)>,
     asked: Vec<ProcessAsk>,
+    read: Vec<QueryAsk>,
     said: Vec<Op>,
 }
 
 impl Computer {
+    fn waited(&mut self) -> Waited {
+        match self.asks.pop() {
+            Some((ask, body)) => Waited::Asked {
+                ask,
+                body: body.to_string().into_bytes(),
+            },
+            None => Waited::Ended(Ended {
+                exit_code: Some(0),
+                signal: None,
+                stdout: Vec::new(),
+                stderr: Vec::new(),
+            }),
+        }
+    }
+
     fn processed(&mut self, ask: ProcessAsk) -> Vec<u8> {
         let answer = match &ask {
-            ProcessAsk::StartKept { .. } => abi::encode(&Started {
-                id: 9,
-                pid: 77,
-                log: Some("/w/9.log".into()),
-            }),
+            ProcessAsk::StartKept { .. } | ProcessAsk::StartAsking { .. } => {
+                abi::encode(&Started {
+                    id: 9,
+                    pid: 77,
+                    log: Some("/w/9.log".into()),
+                })
+            }
             ProcessAsk::Held { .. } => abi::encode(&Some(Started {
                 id: 9,
                 pid: 77,
                 log: None,
             })),
-            ProcessAsk::NextWithin { .. } => abi::encode(&Waited::Ended(Ended {
-                exit_code: Some(0),
-                signal: None,
-                stdout: Vec::new(),
-                stderr: Vec::new(),
-            })),
+            ProcessAsk::NextWithin { .. } => abi::encode(&self.waited()),
+            ProcessAsk::Answer { .. } => Vec::new(),
             ProcessAsk::StopWithin { .. } => abi::encode(&Some(halo::Stopped {
                 stopped: true,
                 exit_code: None,
@@ -617,26 +635,49 @@ impl Computer {
                 self.said.push(abi::decode(&op).unwrap());
                 Vec::new()
             }
+            halo::QUERY => {
+                self.read.push(abi::decode(&asked.payload).unwrap());
+                abi::encode(&contract::CarriedAnswer::Answered("7".into()))
+            }
+            halo::LAND => {
+                let (_, op): (String, Vec<u8>) = abi::decode(&asked.payload).unwrap();
+                self.said.push(abi::decode(&op).unwrap());
+                abi::encode(&contract::CarriedAnswer::Answered("7".into()))
+            }
             other => panic!("workspace asked {other}"),
         }
     }
 
     fn is_handed(&mut self, id: u64) {
-        let event = Event::Changed {
+        self.hears(&Event::Changed {
             id: halo_queue::FOLLOWED,
             since: 10,
             height: 12,
             writes: vec![(ASSIGNED.key(&(NODE.to_vec(), id)), Some(Vec::new()))],
-        };
+        });
+    }
+
+    fn loads_holding(&mut self, id: u64) {
+        self.hears(&Event::Seeded {
+            id: halo_queue::FOLLOWED,
+            since: 11,
+            height: 12,
+            entries: vec![(ASSIGNED.key(&(NODE.to_vec(), id)), Vec::new())],
+            after: halo::Seeding::Load,
+        });
+    }
+
+    fn hears(&mut self, event: &Event) {
         let host = MockHost::default();
-        let calls = self.calls.clone();
+        let open =
+            (self.calls.iter()).map(|call| (CALLS.key(&call.id), abi::encode(&(call, 1u64))));
+        let held: Vec<_> = open.chain(self.kept.clone()).collect();
         let rows = Box::new(move |_, asked: &[u8]| {
             let asked: abi::Scan = abi::decode(asked).unwrap();
-            let held = calls.iter().find(|call| CALLS.key(&call.id) == asked.lo);
-            let rows = (held.into_iter())
-                .map(|call| halo::Row {
-                    key: asked.lo.clone(),
-                    value: abi::encode(&(call, 1u64)),
+            let rows = (held.iter().filter(|(key, _)| *key == asked.lo))
+                .map(|(key, value)| halo::Row {
+                    key: key.clone(),
+                    value: value.clone(),
                 })
                 .collect();
             Ok(abi::encode(&halo::Rows { rows, next: None }))
@@ -645,7 +686,7 @@ impl Computer {
             .siblings
             .insert(contract::PROGRAM.into(), rows);
         let env = || MockHost::env(contract::PROGRAM);
-        let mut step = start::<WorkspaceHalo>(host.exec(env()), &abi::encode(&event));
+        let mut step = start::<WorkspaceHalo>(host.exec(env()), &abi::encode(event));
         loop {
             let parked = match step {
                 Step::Done(done) => return done.unwrap(),
@@ -672,8 +713,7 @@ fn a_background_commands_stream_says_where_it_runs_first_and_its_end_once_it_end
     };
     let mut computer = Computer {
         calls: vec![call(4, 11, build, streamed)],
-        asked: Vec::new(),
-        said: Vec::new(),
+        ..Computer::default()
     };
     computer.is_handed(4);
     let node = abi::hex(&NODE);
@@ -703,6 +743,66 @@ fn told(event: &contract::Event) -> (String, serde_json::Value) {
     (word, serde_json::from_str(&data).unwrap())
 }
 
+fn querying(reads: Option<&[u8]>, begins: fn(&mut Computer, u64)) -> Computer {
+    let bash = Tool::Bash {
+        command: "ducktape query files '\"head\"'".into(),
+        background: false,
+    };
+    let asked = json!({ "query": { "program": "files", "query": "head" } });
+    let row = |key: Vec<u8>, prefix: &[u8]| (key, abi::encode(&prefix.to_vec()));
+    let mut kept = vec![row(workspace::CARRIES.key(&4u64), b"carry")];
+    kept.extend(reads.map(|reads| row(workspace::READS.key(&4u64), reads)));
+    let mut computer = Computer {
+        calls: vec![call(4, 11, bash, Delivery::Whole)],
+        kept,
+        asks: vec![("ab".into(), asked)],
+        ..Computer::default()
+    };
+    begins(&mut computer, 4);
+    let answered = computer.asked.iter().find_map(|asked| match asked {
+        ProcessAsk::Answer { ask, answer, .. } => Some((ask.as_str(), answer.as_slice())),
+        _ => None,
+    });
+    assert_eq!(answered, Some(("ab", br#"{"answered":7}"#.as_slice())));
+    computer
+}
+
+#[test]
+fn a_commands_query_is_asked_of_its_calls_maker_under_the_reads_it_gave_and_sends_nothing() {
+    let started = querying(Some(b"reads"), Computer::is_handed);
+    let resumed = querying(Some(b"reads"), Computer::loads_holding);
+    let read = contract::CarriedQuery {
+        call: 4,
+        program: "files".into(),
+        query: "\"head\"".into(),
+    };
+    let to_maker = QueryAsk {
+        program: "caller".into(),
+        query: [b"reads".as_slice(), &abi::encode(&read)].concat(),
+    };
+    for computer in [started, resumed] {
+        assert_eq!(computer.read, std::slice::from_ref(&to_maker));
+        let sent = &computer.said[..];
+        assert!(matches!(sent, [Op::Answer { id: 4, .. }]), "{sent:?}");
+    }
+}
+
+#[test]
+fn a_commands_query_goes_by_act_where_its_calls_maker_gave_no_reads() {
+    let computer = querying(None, Computer::is_handed);
+    assert_eq!(computer.read, []);
+    let act = Op::Act {
+        id: 4,
+        program: "files".into(),
+        request: contract::CarriedRequest::Query("\"head\"".into()),
+        ask: "ab".into(),
+    };
+    let [first, Op::Answer { id: 4, .. }] = &computer.said[..] else {
+        panic!("{:?}", computer.said);
+    };
+    assert_eq!(*first, act);
+}
+
 #[test]
 fn stop_ends_the_command_of_the_call_it_names() {
     let running = Tool::Bash {
@@ -714,8 +814,7 @@ fn stop_ends_the_command_of_the_call_it_names() {
             call(4, 9, running, Delivery::Whole),
             call(5, 11, Tool::Stop { id: 4 }, Delivery::Whole),
         ],
-        asked: Vec::new(),
-        said: Vec::new(),
+        ..Computer::default()
     };
     computer.is_handed(5);
     let [

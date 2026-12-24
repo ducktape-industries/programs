@@ -1,8 +1,8 @@
-//! An ask a workspace command made through `ducktape`: an op sent or a query asked as the call's
-//! agent through the call's carry, or a file the command copied in put as a blob the agent puts,
-//! each answered to the command that waits on it.
-use abi::role::halo::{AskedPut, LAND};
-use contract::{CarriedAnswer, CarriedRequest, Op};
+//! An ask a workspace command made through `ducktape`, answered to the command that waits on it: an
+//! op sent as the call's agent through the call's carry, a query asked under the call's reads of the
+//! program that made it, off the block path, or a copied file put as a blob the agent puts.
+use abi::role::halo::{AskedPut, LAND, QUERY, QueryAsk};
+use contract::{CarriedAnswer, CarriedQuery, CarriedRequest, Op};
 use program::Ctx;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -22,6 +22,8 @@ pub(crate) enum Asked {
 pub(crate) struct Asking<'a> {
     pub(crate) shell: &'a Shell,
     pub(crate) call: u64,
+    pub(crate) requester: &'a str,
+    pub(crate) reads: Option<&'a [u8]>,
     pub(crate) command: u64,
 }
 
@@ -70,10 +72,45 @@ async fn said(ctx: &Ctx, asking: &Asking<'_>, ask: &str, asked: Asked) -> Result
             acted(ctx, asking.call, ask, program, request).await
         }
         Asked::Query { program, query } => {
-            let request = CarriedRequest::Query(query.to_string());
-            acted(ctx, asking.call, ask, program, request).await
+            let query = query.to_string();
+            match asking.reads {
+                Some(reads) => read_by_caller(ctx, asking, reads, program, query).await,
+                None => {
+                    let request = CarriedRequest::Query(query);
+                    acted(ctx, asking.call, ask, program, request).await
+                }
+            }
         }
         Asked::BlobPut { kind } => put(ctx, asking, ask, kind).await,
+    }
+}
+
+async fn read_by_caller(
+    ctx: &Ctx,
+    asking: &Asking<'_>,
+    reads: &[u8],
+    program: String,
+    query: String,
+) -> Result<Value, String> {
+    let read = CarriedQuery {
+        call: asking.call,
+        program,
+        query,
+    };
+    let asked = QueryAsk {
+        program: asking.requester.to_owned(),
+        query: [reads, &abi::encode(&read)].concat(),
+    };
+    told(ctx.call_raw(QUERY, abi::encode(&asked)).await)
+}
+
+fn told(answer: Result<Vec<u8>, program::Error>) -> Result<Value, String> {
+    let carried = abi::decode(&answer.map_err(unsaid)?).map_err(|fault| fault.sentence)?;
+    match carried {
+        CarriedAnswer::Answered(text) => {
+            serde_json::from_str(&text).map_err(|fault| fault.to_string())
+        }
+        CarriedAnswer::Refused(why) => Err(why),
     }
 }
 
@@ -91,15 +128,7 @@ async fn acted(
         ask: ask.to_owned(),
     };
     let asked = (ctx.env().program.clone(), abi::encode(&act));
-    let output = ctx.call_raw(LAND, abi::encode(&asked)).await;
-    let carried: CarriedAnswer =
-        abi::decode(&output.map_err(unsaid)?).map_err(|fault| fault.sentence)?;
-    match carried {
-        CarriedAnswer::Answered(text) => {
-            serde_json::from_str(&text).map_err(|fault| fault.to_string())
-        }
-        CarriedAnswer::Refused(why) => Err(why),
-    }
+    told(ctx.call_raw(LAND, abi::encode(&asked)).await)
 }
 
 async fn put(ctx: &Ctx, asking: &Asking<'_>, ask: &str, kind: String) -> Result<Value, String> {

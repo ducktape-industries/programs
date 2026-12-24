@@ -209,6 +209,9 @@ fn answered_here(ctx: &QueryCtx, payload: &[u8]) -> Result<Vec<u8>, Error> {
         crate::Query::Look { .. } => Err(invalid(
             "a picture is read for the request that shows it, not from inside a tool call",
         )),
+        crate::Query::CommandReads { .. } => Err(invalid(
+            "a command's query is read for the node it runs on, not from inside another read",
+        )),
         query => <crate::Harness as ::program::Program>::answer(ctx, query),
     }
 }

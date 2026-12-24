@@ -2035,6 +2035,9 @@ pub enum Query {
         from: u64,
         page: PageRequest,
     },
+    #[ask(bytes)]
+    #[tool_query(description = "What a program answers a query the command of a bash call asks while it runs, read as the agent whose call it is: call is workspace's open call, and query is written as network_query writes one. harness gives workspace the prefix of this query as the call's reads, and answers it with the bytes of workspace's CarriedAnswer, not with a Reply. Only the node that call runs on may ask, by its own key, and only until the call ends; that key signs for every program placed on the node, so each of them may.", example = examples::command_reads)]
+    CommandReads { read: workspace::CarriedQuery },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -2396,6 +2399,7 @@ fn query_variants_only_append() {
             "WokenBy",
             "FinalError",
             "Gists",
+            "CommandReads",
         ]
     );
 }

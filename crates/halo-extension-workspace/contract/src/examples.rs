@@ -139,6 +139,24 @@ pub(crate) fn route_to() -> Op {
     }
 }
 
+pub(crate) fn route_asking() -> Op {
+    Op::RouteAsking {
+        node: Some(NODE.to_vec()),
+        want: Want::default(),
+        call: ToolCall {
+            tool: Tool::Bash {
+                command: "ducktape query ducktape-industries/files '\"head\"'".into(),
+                background: false,
+            },
+            every: None,
+        },
+        delivery: Delivery::Whole,
+        wait: None,
+        carry: Some(vec![60]),
+        reads: Some(vec![61]),
+    }
+}
+
 pub(crate) fn migrate() -> Op {
     Op::Migrate { limit: 100 }
 }

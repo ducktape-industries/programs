@@ -646,6 +646,11 @@
               21,
               "CarryOn",
               "Op__CarryOn"
+            ],
+            [
+              22,
+              "RouteAsking",
+              "Op__RouteAsking"
             ]
           ]
         }
@@ -871,6 +876,45 @@
               [
                 "wait",
                 "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__RouteAsking",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "node",
+                "Option<Vec<u8>>"
+              ],
+              [
+                "want",
+                "Want"
+              ],
+              [
+                "call",
+                "ToolCall"
+              ],
+              [
+                "delivery",
+                "Delivery"
+              ],
+              [
+                "wait",
+                "Option<u64>"
+              ],
+              [
+                "carry",
+                "Option<Vec<u8>>"
+              ],
+              [
+                "reads",
+                "Option<Vec<u8>>"
               ]
             ]
           }
@@ -1614,6 +1658,10 @@
               [
                 "Migrate",
                 "bool"
+              ],
+              [
+                "RouteAsking",
+                "Answered"
               ]
             ]
           }
@@ -1765,6 +1813,10 @@
               ],
               [
                 "carries/",
+                "Vec<u8>"
+              ],
+              [
+                "reads/",
                 "Vec<u8>"
               ],
               [

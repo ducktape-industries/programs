@@ -23,6 +23,7 @@ use store::Map;
 
 pub const ROUTED: Map<u64, Want> = Map::new("routed/");
 pub const CARRIES: Map<u64, Vec<u8>> = Map::new("carries/");
+pub const READS: Map<u64, Vec<u8>> = Map::new("reads/");
 pub type Command = (Vec<u8>, u64, u64);
 pub const STOPPING: Map<Command, AccountNumber> = Map::new("stopping/");
 
@@ -31,6 +32,7 @@ pub struct Workspace;
 const OWN: &[Table] = &[
     ROUTED.table(),
     CARRIES.table(),
+    READS.table(),
     STOPPING.table(),
     REACHES.table(),
     RUNS_AS.table(),
@@ -108,6 +110,7 @@ impl Awaiting for Workspace {
                     delivery,
                     wait,
                     carry: None,
+                    reads: None,
                 };
                 routed(&ctx, routing, expiring).await
             }
@@ -125,6 +128,7 @@ impl Awaiting for Workspace {
                     delivery,
                     wait,
                     carry: Some(carry),
+                    reads: None,
                 };
                 routed(&ctx, routing, expiring).await
             }
@@ -143,6 +147,27 @@ impl Awaiting for Workspace {
                     delivery,
                     wait,
                     carry,
+                    reads: None,
+                };
+                routed(&ctx, routing, expiring).await
+            }
+            Op::RouteAsking {
+                node,
+                want,
+                call,
+                delivery,
+                wait,
+                carry,
+                reads,
+            } => {
+                let routing = Routing {
+                    node,
+                    want,
+                    call,
+                    delivery,
+                    wait,
+                    carry,
+                    reads,
                 };
                 routed(&ctx, routing, expiring).await
             }
@@ -240,6 +265,7 @@ struct Routing {
     delivery: Delivery,
     wait: Option<u64>,
     carry: Option<Vec<u8>>,
+    reads: Option<Vec<u8>>,
 }
 
 fn running_on(ctx: &QueryCtx, command: u64, agent: AccountNumber) -> Result<Vec<u8>, Error> {
@@ -268,6 +294,7 @@ async fn routed(ctx: &Ctx, routing: Routing, expire: impl Fn(u64) -> Op) -> Resu
         delivery,
         wait,
         carry,
+        reads,
     } = routing;
     let node = match call.tool {
         Tool::Stop { id } => Some(running_on(ctx, id, agent)?),
@@ -296,6 +323,9 @@ async fn routed(ctx: &Ctx, routing: Routing, expire: impl Fn(u64) -> Op) -> Resu
     }
     if let Some(carry) = &carry {
         CARRIES.put(ctx, &id, carry);
+    }
+    if let Some(reads) = &reads {
+        READS.put(ctx, &id, reads);
     }
     Ok(())
 }
@@ -362,6 +392,7 @@ async fn act(
 fn forget(ctx: &ExecCtx, id: u64) {
     ROUTED.remove(ctx, &id);
     CARRIES.remove(ctx, &id);
+    READS.remove(ctx, &id);
 }
 
 fn from_its_runner(ctx: &QueryCtx, agent: AccountNumber) -> Result<(), Error> {
@@ -550,7 +581,7 @@ pub fn describe(op: &Op) -> describe::Description {
                 .to_owned(),
             vec![field("labels", Value::text(want.labels.join(", ")))],
         ),
-        Op::RouteTo { node, want, .. } => (
+        Op::RouteTo { node, want, .. } | Op::RouteAsking { node, want, .. } => (
             match node {
                 None => "Make a tool call on a machine that takes it".to_owned(),
                 Some(node) => format!("Make a tool call on node {}", abi::hex(node)),

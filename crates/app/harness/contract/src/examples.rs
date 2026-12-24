@@ -619,6 +619,15 @@ pub(crate) fn gists() -> Query {
     }
 }
 
+pub(crate) fn command_reads() -> Query {
+    let read = workspace::CarriedQuery {
+        call: 9,
+        program: "ducktape-industries/files".into(),
+        query: r#""head""#.into(),
+    };
+    Query::CommandReads { read }
+}
+
 pub(crate) fn askable() -> Query {
     Query::Askable {
         account: 15,

@@ -20,6 +20,7 @@ fn text(bytes: Vec<u8>) -> (Option<String>, Option<String>) {
 
 pub(crate) struct Command {
     pub(crate) call: u64,
+    pub(crate) requester: String,
     pub(crate) node: Vec<u8>,
     pub(crate) started: Started,
 }
@@ -85,6 +86,7 @@ pub(crate) enum Start {
 pub(crate) struct Kept {
     pub(crate) name: String,
     pub(crate) call: u64,
+    pub(crate) requester: String,
     pub(crate) node: Vec<u8>,
     pub(crate) start: Start,
 }
@@ -98,6 +100,7 @@ pub(crate) fn kept(ctx: &Ctx, row: &Call) -> Result<Kept, Refused> {
     Ok(Kept {
         name: named(row),
         call: row.id,
+        requester: row.requester.clone(),
         node: row.node.clone(),
         start,
     })
@@ -126,6 +129,7 @@ pub(crate) async fn bash(
     }
     Ok(Command {
         call: kept.call,
+        requester: kept.requester,
         node: kept.node,
         started,
     })
@@ -138,9 +142,13 @@ pub(crate) async fn answered(
 ) -> Result<Whole, Refused> {
     let id = command.started.id;
     let next = shell.next(id);
+    let reads = workspace::READS.row_of(ctx, &ctx.env().program, &command.call);
+    let reads = reads.map_err(Refused::of)?;
     let asking = Asking {
         shell,
         call: command.call,
+        requester: &command.requester,
+        reads: reads.as_deref(),
         command: id,
     };
     loop {

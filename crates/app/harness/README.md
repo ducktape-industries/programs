@@ -536,15 +536,24 @@ that is asking holds it until its turn settles. It is refused for another agent'
 `from` itself, for empty text, for a closed one with no heir, and for one kept outside harness
 (`OpenExternal`). A place still admits only the conversation bound there: `Hand` addresses a
 conversation by its number, not through a place.
-A workspace `bash` call is routed (`RouteTo`) with a carry, `carried_as(thread, call)`:
+A workspace `bash` call is routed (`RouteAsking`) with two prefixes of harness's own, a carry,
+`carried_as(thread, call)`, for its ops and reads, `reads_as()`, for its queries:
 while workspace holds the call open (its command still running on the node it went to, whole
-or streamed), an op its command sends or a query it asks (`ducktape call`, `ducktape query`,
-`ducktape blob put` on the node) reaches harness from workspace as `Carried { thread, call,
-carried }`, never from anyone else, and only into a conversation that is the call's agent's.
+or streamed), an op its command sends (`ducktape call`, `ducktape blob put` on the node)
+reaches harness from workspace as `Carried { thread, call, carried }`, never from anyone else,
+and only into a conversation that is the call's agent's.
 Whether the command still runs is workspace's fact alone: a streamed call answers its turn at once
-while its command runs on, so harness never reads it from the tool call's state. A query is read
-as the call's agent the way
-`network_query` reads one. An op to harness or identity, which keep who an agent is, is refused;
+while its command runs on, so harness never reads it from the tool call's state. A query the
+command asks (`ducktape query`) takes no block: workspace's placement on the node it
+runs on appends the query to reads, which reads as `CommandReads { read }`, and asks harness that
+through the node's query door, signed by the node's key, so workspace names no query of harness's.
+harness reads it as the call's agent the way `network_query` does, with the same readers check.
+harness answers only the node that workspace's open `Request` row of that call names, and only for
+a `bash` call harness itself routed, so the right to read ends with the call and no computer
+holds an agent's key. The key says which node asks, not which program placed there, so the node is
+trusted whole: any program placed on it may read as the agent while the command runs. The node reads at its newest head, so a query sees every op the command was
+answered for before it. Nothing keeps such a query: it is in no block. `Carried` with a query is
+still read, for a call routed with no reads. An op to harness or identity, which keep who an agent is, is refused;
 any other is sent as the call's agent the way `network_call` sends one, once per ask: the command's
 ask heard again is answered what it answered the first time (or refused while that is still
 coming), never sent twice. Each op is kept, with what it answered or why it was refused, under that

@@ -80,10 +80,11 @@ node stops it.
 | `Route { want, call, delivery, wait }` | the program the sending agent's script calls. Makes one call; answered as the call ends |
 | `RouteCarrying { want, call, delivery, wait, carry }` | the same, for a call whose command may send ops and ask queries as the agent while it runs; `carry` is the prefix the caller hears each under |
 | `RouteTo { node, want, call, delivery, wait, carry }` | the same, either way, and for one node where it names one |
+| `RouteAsking { node, want, call, delivery, wait, carry, reads }` | the same, for a call whose command's queries take no block: `reads` is the query prefix the caller answers each under |
 | `Rejoin { delivery }` | the program that made the open call `delivery` names. It waits on the call from this run on; the run that waited before is answered that it was rejoined |
 | `Withdraw { delivery }` | the program that made the open call `delivery` names. The call ends for it at once, and its node stops the command |
 | `Claim { id }` | a node whose placement takes the queued call |
-| `Act { id, program, request, ask }` | the node a call routed with a `carry` is on, while it is open |
+| `Act { id, program, request, ask }` | the node a call routed with a `carry` is on, while it is open. The placement sends an op of the command's this way, and a query it asks where the call was routed with no `reads` |
 | `Answer { id, answer }`, `Events`, `End { id, events, end }` | the node the call is made on: whole, or as a stream and its end |
 | `Expire { id }` | workspace's own scheduled run, for a call that named a wait |
 | `Stopped { call, assigned }` | the node a withdrawn or expired call was on, once its command is stopped or was never started |
@@ -95,6 +96,19 @@ node stops it.
 | `CarryOn` | anyone: the next page of what an upgrade began (`crates/sdk/moves`); nobody has to send it |
 
 `Pending`, `Request`, `Reach` and `Reaches` are answered for anyone.
+
+## What a command asks
+
+A command (`bash`) run for a call with a `carry` may send ops and ask queries as the call's agent. An op
+goes by `Act`, in a block: workspace appends its `Carried` to the caller's `carry` and calls the caller.
+A query of a call with `reads` takes no block: the placement appends a `CarriedQuery` to the caller's
+`reads`, asks the caller that through its node's query door, signed by the node's key, and reads the
+answer as a `CarriedAnswer`. Both prefixes are the caller's own bytes, so workspace knows nothing of what
+they mean, and both go as the call ends. With no `reads`, a query goes by `Act` as an op does.
+
+The caller of a query learns which node asks, never which placement of it: a node's key signs for every
+program placed there. So a caller that answers a node lets everything placed on it read as the agent while
+the call is open.
 
 ## When a call ends
 

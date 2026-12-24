@@ -100,7 +100,9 @@ pub(crate) fn named(holder: Holder, payload: &[u8], name: Vec<u8>) -> Option<Vec
     }
     if holder == Holder::Workspace {
         let mut op = abi::decode::<workspace::Op>(payload).ok()?;
-        let workspace::Op::RouteTo { delivery, .. } = &mut op else {
+        let (workspace::Op::RouteTo { delivery, .. } | workspace::Op::RouteAsking { delivery, .. }) =
+            &mut op
+        else {
             return None;
         };
         *delivery = delivery

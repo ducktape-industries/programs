@@ -240,6 +240,7 @@ async fn resumed(ctx: &Ctx, row: halo_queue::Call, refused: Option<String>) -> R
     let answering = Answering::resumed(row.id, streamed, at.next);
     let command = runs::Command {
         call: row.id,
+        requester: row.requester,
         node: row.node,
         started,
     };

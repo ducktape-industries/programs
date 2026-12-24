@@ -1981,6 +1981,29 @@
       }
     ],
     [
+      "CarriedQuery",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "call",
+                "u64"
+              ],
+              [
+                "program",
+                "String"
+              ],
+              [
+                "query",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "CarriedRequest",
       {
         "enum": {
@@ -11220,6 +11243,11 @@
               111,
               "Gists",
               "Query__Gists"
+            ],
+            [
+              112,
+              "CommandReads",
+              "Query__CommandReads"
             ]
           ]
         }
@@ -11594,6 +11622,21 @@
               [
                 "page",
                 "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__CommandReads",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "read",
+                "CarriedQuery"
               ]
             ]
           }

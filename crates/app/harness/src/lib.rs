@@ -140,6 +140,18 @@ pub fn carried_as(thread: u64, call: &str) -> Vec<u8> {
     carry
 }
 
+pub fn reads_as() -> Vec<u8> {
+    let read = workspace::CarriedQuery {
+        call: 0,
+        program: String::new(),
+        query: String::new(),
+    };
+    let tail = abi::encode(&read).len();
+    let mut reads = abi::encode(&Query::CommandReads { read });
+    reads.truncate(reads.len() - tail);
+    reads
+}
+
 // the prefix each event of a watched tool call's stream comes back under: `Op::Heard`
 pub fn heard_as(watch: u64) -> Vec<u8> {
     let mut deliver = vec![15];
