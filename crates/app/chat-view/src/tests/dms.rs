@@ -9,7 +9,7 @@ fn dm(peer: u64, head_seq: u64, created_at: u64) -> ChannelInfo {
     info
 }
 
-fn dm_id(peer: u64) -> String {
+pub(super) fn dm_id(peer: u64) -> String {
     chat::dm_channel_id(7, peer)
 }
 
@@ -31,7 +31,10 @@ fn answer(cx: &TestAppContext, rooms: Vec<ChannelInfo>, newest: Vec<(u64, u64)>)
     });
 }
 
-fn desk(rooms: Vec<ChannelInfo>, newest: Vec<(u64, u64)>) -> (TestAppContext, Entity<Chat>) {
+pub(super) fn desk(
+    rooms: Vec<ChannelInfo>,
+    newest: Vec<(u64, u64)>,
+) -> (TestAppContext, Entity<Chat>) {
     let mut cx = TestAppContext::new();
     configure(&mut cx);
     answer(&cx, rooms, newest);
@@ -45,7 +48,7 @@ fn listed(view: &Entity<Chat>) -> Vec<String> {
     view.read(|chat| chat.room_list().ids())
 }
 
-fn three_dms() -> Vec<ChannelInfo> {
+pub(super) fn three_dms() -> Vec<ChannelInfo> {
     vec![
         channel("general", "General", 3),
         dm(8, 2, 100),
@@ -214,7 +217,10 @@ fn enter_before_people_are_found_opens_only_whom_it_was_pressed_for() {
     view.read(|chat| assert_eq!(chat.room.as_ref().unwrap().id, dm_id(8)));
 }
 
-fn hand(rooms: Vec<ChannelInfo>, newest: Vec<(u64, u64)>) -> (TestAppContext, Entity<Chat>) {
+pub(super) fn hand(
+    rooms: Vec<ChannelInfo>,
+    newest: Vec<(u64, u64)>,
+) -> (TestAppContext, Entity<Chat>) {
     let mut cx = TestAppContext::new();
     configure(&mut cx);
     answer(&cx, rooms, newest);

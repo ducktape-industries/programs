@@ -1,10 +1,11 @@
-//! What a sealed room's header says: that this device has not joined it, why this device could not
-//! enter its account, and nothing once it reads the room; what chat says once its settings started
-//! again; and who reads a room.
+//! What a room's header says of its seal: that this device has not joined it, why this device could
+//! not enter its account, that an agent's room is never sealed, and nothing over a person's room read
+//! or unsealed; what chat says once its settings started again; and who reads a room.
 use conversations_sealed::Client as _;
 
+use super::dms::{desk, dm_id, hand, three_dms};
 use super::*;
-use crate::sealing::{Entering, RoomSeal};
+use crate::sealing::{Entering, Read, RoomSeal};
 use crate::words;
 
 fn stands(cx: &mut TestAppContext, view: &Entity<Chat>, device: Entering, joined: bool) {
@@ -68,6 +69,55 @@ fn a_device_refused_its_account_says_why_over_the_room_with_nothing_pressed() {
     let said = words::not_in_the_account(why);
     stands(&mut cx, &view, device, false);
     assert!(cx.has_text(&said), "{:?}", cx.texts());
+}
+
+fn in_the_direct_room_of(peer: u64, device: Entering) -> [(TestAppContext, Entity<Chat>); 2] {
+    let on_a_desktop = (desk(three_dms(), Vec::new()), "chat-sidebar");
+    let on_a_phone = (hand(three_dms(), Vec::new()), "chat-rooms");
+    [on_a_desktop, on_a_phone].map(|((mut cx, view), list)| {
+        cx.host().never::<view::methods::KeyMls>();
+        cx.update(&view, |chat, _, _| chat.seals.device = device.clone());
+        cx.simulate_click(&format!("{list}-dm-{peer}"));
+        cx.run_until_parked();
+        view.read(|chat| assert_eq!(chat.room_id(), dm_id(peer)));
+        (cx, view)
+    })
+}
+
+#[test]
+fn a_persons_direct_room_has_no_line_of_its_seal_while_it_is_read_nor_once_it_reads_unsealed() {
+    for device in [Entering::Unread, Entering::Within] {
+        for (mut cx, view) in in_the_direct_room_of(10, device.clone()) {
+            assert!(cx.find("chat-room-seal").is_none(), "{:?}", cx.texts());
+            cx.update(&view, |chat, _, cx| {
+                let unsealed = Read::Open {
+                    sealable: false,
+                    peer_live: false,
+                    offered: Vec::new(),
+                };
+                chat.seal_read(dm_id(10), Ok(unsealed), cx);
+            });
+            cx.run_until_parked();
+            assert!(cx.find("chat-room-seal").is_none(), "{:?}", cx.texts());
+        }
+    }
+}
+
+#[test]
+fn a_persons_direct_room_says_why_this_device_is_refused_its_account() {
+    let why = "the key store is locked".to_owned();
+    let said = words::not_in_the_account(&why);
+    for (cx, _view) in in_the_direct_room_of(10, Entering::Refused(why)) {
+        assert!(cx.has_text(&said), "{:?}", cx.texts());
+    }
+}
+
+#[test]
+fn an_agents_direct_room_says_it_is_not_encrypted_before_its_seal_is_read() {
+    let said = words::not_sealed("reviewer");
+    for (cx, _view) in in_the_direct_room_of(8, Entering::Within) {
+        assert!(cx.has_text(&said), "{:?}", cx.texts());
+    }
 }
 
 #[test]

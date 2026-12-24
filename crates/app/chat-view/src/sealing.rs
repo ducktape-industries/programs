@@ -418,10 +418,10 @@ pub(crate) fn header_line(chat: &Chat) -> Option<String> {
     let names = chat.names();
     let peer = Principal::Account(peer);
     let program = matches!(names.kind(&peer), Some(chat_contract::Kind::Program { .. }));
-    Some(match program {
-        true => words::not_sealed(&names.member(&peer)),
-        false => refused.unwrap_or_else(|| words::SEAL_PENDING.to_owned()),
-    })
+    match program {
+        true => Some(words::not_sealed(&names.member(&peer))),
+        false => refused,
+    }
 }
 
 impl Chat {

@@ -387,7 +387,8 @@ last commit) or owes its first commit, and only then posts. While a device has n
 the room's header says that a message joins it, or why this device could not enter its account. Each
 post of a sealed room is one conversations-view hands chat over its frame (`POST`), and chat opens
 the sealed rows that view asks for (`SEALED_OPEN`). A direct room with a peer who has no chat entry
-yet stays open and says so.
+yet stays open: its header says nothing of it, and once a post is held there the room's notice
+says why.
 
 The account's device group is identity's (`conversations_sealed::keep_account`, one pass at a time).
 Every open chat view runs these passes over the one member its app holds, so a pass first only reads
