@@ -331,7 +331,7 @@ pub(crate) const SHOW_MORE: &str = "Show more";
 pub(crate) const BLOCKED_ACCOUNTS: &str = "Blocked accounts";
 pub(crate) const DELETE_ACCOUNT: &str = "Delete account";
 pub(crate) const WHAT_A_DELETE_LEAVES: &str =
-    "What you posted stays: every node of the network keeps a copy, and it can’t be called back.";
+    "Your name and what you posted stay: every node of the network keeps a copy for good.";
 
 pub(crate) fn running(network: &str) -> String {
     format!("Running {network}")

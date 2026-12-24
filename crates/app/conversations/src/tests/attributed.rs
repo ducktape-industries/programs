@@ -545,6 +545,37 @@ fn only_a_tag_alerts_and_a_thread_reply_is_listed_quietly() {
 }
 
 #[test]
+fn a_direct_message_that_names_its_counterpart_alerts_them_once_however_it_is_edited() {
+    let chain = chain();
+    let dm = dm_on(&chain, 1, 2);
+    let alerts = || -> Vec<String> {
+        (told_at(&chain, 2).into_iter())
+            .filter(|(_, strength)| *strength == Strength::Alert)
+            .map(|(message, _)| message)
+            .collect()
+    };
+    let edit = |text: &str, rev| {
+        let op = Op::Edit {
+            resource: room(&dm),
+            seq: 1,
+            blocks: crate::parse_message(text),
+            base_rev: Some(rev),
+        };
+        chain.submit(signed(ADA), crate::PROGRAM, &op).unwrap();
+    };
+    let named = || held(&chain, chat_source("d1")).contains(&(2, Reason::Mention));
+    post(&chain, ADA, &dm, "d1", "a word for <@2>");
+    assert!(named());
+    assert_eq!(alerts(), ["d1"]);
+    edit("a word", 0);
+    assert!(!named());
+    assert_eq!(alerts(), ["d1"]);
+    edit("a word, <@2>", 1);
+    assert!(named());
+    assert_eq!(alerts(), ["d1"]);
+}
+
+#[test]
 fn a_mention_relates_no_one_who_may_not_read_the_place() {
     let chain = chain();
     let room = dm_on(&chain, 1, 2);

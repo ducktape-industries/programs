@@ -862,7 +862,7 @@ fn the_calls_a_load_left_and_the_ones_a_refused_run_left_stay_apart_until_asked_
 }
 
 fn node_of(chain: &MockChain) -> MockHost {
-    let node = MockHost::default();
+    let node = MockHost::placed();
     let worker = chain.host(WORKER).clone();
     let scanned: ::program::Sibling = Box::new(move |_, request| {
         let scan: abi::Scan = abi::decode(request).expect("a node asks a scan of rows");
@@ -888,7 +888,7 @@ fn handed_again(chain: &MockChain, call: u64) -> Vec<(u64, String)> {
         why: "refused".to_owned(),
         writes: vec![(key, Some(Vec::new()))],
     };
-    let ctx = node_of(chain).query(MockHost::env(WORKER));
+    let ctx = node_of(chain).exec(MockHost::env(WORKER));
     let assigned = placed_assigned(&ctx, unanswered)
         .unwrap()
         .expect("the follow of assigned calls was handed");

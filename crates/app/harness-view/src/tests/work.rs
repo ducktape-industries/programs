@@ -799,6 +799,8 @@ fn a_finger_that_scrolls_the_page_over_a_day_leaves_the_hand() {
     cx.run_until_parked();
     assert!(stands_at(&cx, 0.5), "{:?}", cx.texts());
     cx.simulate_drag("day-hand", 200., 0.);
+    cx.simulate_click("agent-back");
+    cx.run_until_parked();
     cx.simulate_click("agent-12");
     cx.run_until_parked();
     cx.simulate_drag("day-hand", -60., 0.);

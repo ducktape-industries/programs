@@ -131,7 +131,7 @@ pub(crate) fn report(
         Principal::Account(number) => Actor::Account(*number),
         Principal::Root => Actor::System,
     };
-    let relations = after.into_iter().map(|told| noted(told, &actor)).collect();
+    let relations = told_once(after, &actor);
     let report = Report {
         object: Object::new(MESSAGE, row.message_id.clone())?,
         revision: revision(row),
@@ -152,9 +152,25 @@ pub(crate) fn worded_here(report: Report) -> Result<notifications_contract::Op, 
     Ok(notifications_contract::Op::ReportDrawn { report, ask })
 }
 
-fn noted(told: Relation, actor: &Actor) -> Noted {
+fn told_once(after: Vec<Relation>, actor: &Actor) -> Vec<Noted> {
+    let direct = Reason::Defined(DIRECT.into());
+    let counterparts: BTreeSet<AccountNumber> = (after.iter())
+        .filter(|told| told.reason == direct)
+        .map(|told| told.recipient)
+        .collect();
+    (after.into_iter())
+        .map(|told| {
+            let named_too =
+                told.reason == Reason::Mention && counterparts.contains(&told.recipient);
+            let alerts = addressed(&told.reason) && !named_too;
+            noted(told, actor, alerts)
+        })
+        .collect()
+}
+
+fn noted(told: Relation, actor: &Actor, alerts: bool) -> Noted {
     let here = told.reason == Reason::Defined(HERE.into());
-    let strength = match (Strength::of_act_by(actor, addressed(&told.reason)), here) {
+    let strength = match (Strength::of_act_by(actor, alerts), here) {
         (Strength::Alert, true) => Strength::Present,
         (made, _) => made,
     };

@@ -623,7 +623,9 @@ founding seats it; `notifications_contract::seated`) whom each message and react
 how strongly: alert where an account's message addresses them (a mention, a direct message, a call
 to the room), present-only for a `here` call, quiet for every other relation (a thread, a listen, a
 watch, `@agents`, a notice's concerns), for whatever the chain posted and for a reaction, so only
-an explicit tag raises a banner or a push. It relates only an account that may
+an explicit tag raises a banner or a push. One message alerts an account once: a direct message that
+also names its counterpart alerts as `direct`, which stands however the message is edited, and holds
+the mention quietly beside it. It relates only an account that may
 read the place (`Readers::admit`): a mention of someone outside a direct or kept room relates no
 one. A network that seats no program there is told nothing.
 

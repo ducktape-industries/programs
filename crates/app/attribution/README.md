@@ -48,7 +48,9 @@ relation is added: reporting the same relation at another strength records no ch
 names `alert` only where an account's act addresses the recipient (a mention, a direct message, a
 call to the room, a review or a delivery asked of them) and `quiet` for every other relation
 (`Strength::of_act_by(actor, addressed)`; a program's or the chain's act is always quiet), so only
-an explicit tag raises a banner or a push.
+an explicit tag raises a banner or a push. Where one act addresses a recipient by two relations, the
+source names `alert` for one of them and `quiet` for the other: a reader tells each notice by itself,
+so two would wake a phone twice.
 
 A reader starts from what stands now (`LiveNotices`, newest first, one withdrawn since gone)
 and goes on from the last change it read (`Notices { recipient, after }`, oldest first,
