@@ -117,12 +117,7 @@ fn check_of(check: u64) -> CheckOffer {
 fn with_checker() -> MockChain {
     let World { mut chain, .. } = world();
     chain.seat_awaiting::<Checker>(CHECKER);
-    let register = abi::kernel::identity::Ask::RegisterProgram {
-        program: CHECKER.into(),
-    };
-    chain
-        .kernel(identity::PROGRAM, abi::kernel::Ask::Identity(register))
-        .unwrap();
+    registered(&chain, CHECKER);
     offered(&chain, OWNER_KEY, NODE, Some(offer(&[], false))).unwrap();
     chain
 }

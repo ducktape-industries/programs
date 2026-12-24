@@ -7,6 +7,7 @@ const BUILDS: &str = "/shared/builds";
 fn with_files() -> World {
     let mut world = world();
     world.chain.seat::<files::Files>(files::PROGRAM);
+    registered(&world.chain, PROGRAM);
     offered(&world.chain, OWNER_KEY, NODE, Some(offer(&[], false))).unwrap();
     world
 }
@@ -84,6 +85,7 @@ fn an_output_is_held_while_its_runs_folder_stands_and_let_go_once_one_above_it_i
     let chain = &world.chain;
     let wasm = code(chain, "wasm");
     built(&world, 1, "/shared/builds/r1", &[("out.wasm", wasm)]);
+    assert!(head(chain).is_some(), "files took the run's log");
     assert_eq!(held(chain), [wasm]);
 
     built(&world, 2, "/shared/elsewhere", &[]);

@@ -112,6 +112,15 @@ fn agent(chain: &MockChain, manager: &[u8], name: &str) -> AccountNumber {
     agent
 }
 
+fn registered(chain: &MockChain, program: &str) {
+    let register = abi::kernel::identity::Ask::RegisterProgram {
+        program: program.into(),
+    };
+    chain
+        .kernel(identity::PROGRAM, abi::kernel::Ask::Identity(register))
+        .unwrap();
+}
+
 fn world() -> World {
     let mut chain = MockChain::founded(MockHost::roles());
     chain.seat::<identity::Identity>(identity::PROGRAM);
@@ -126,12 +135,7 @@ fn world() -> World {
     let owner = user(&chain, OWNER_KEY, "Owner");
     let other = user(&chain, OTHER_KEY, "Other");
     listed(&chain);
-    let register = abi::kernel::identity::Ask::RegisterProgram {
-        program: CALLER.into(),
-    };
-    chain
-        .kernel(identity::PROGRAM, abi::kernel::Ask::Identity(register))
-        .unwrap();
+    registered(&chain, CALLER);
     for (node, owned, key) in [(NODE, owner, OWNER_KEY), (RESERVED, other, OTHER_KEY)] {
         let register = halo::Op::Register { owner: owned };
         chain
@@ -1686,12 +1690,7 @@ fn an_end_that_comes_before_its_events_says_ended_after_them() {
 
 fn placed_by_the_vote(chain: &MockChain, node: &[u8]) {
     let by_the_vote = Origin::Program("valset".into());
-    let register = abi::kernel::identity::Ask::RegisterProgram {
-        program: "valset".into(),
-    };
-    chain
-        .kernel(identity::PROGRAM, abi::kernel::Ask::Identity(register))
-        .unwrap();
+    registered(chain, "valset");
     let granted = halo::Op::Grants {
         program: PROGRAM.into(),
         grants: Some(halo::Grants {
