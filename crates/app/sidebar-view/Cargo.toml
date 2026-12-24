@@ -20,9 +20,9 @@ sidebar-contract = { path = "../sidebar/contract" }
 hierarchy-contract = { path = "../hierarchy/contract" }
 notifications-contract = { path = "../attribution/contract" }
 conversations-contract = { path = "../conversations/contract" }
-# Now: the newest activity of each account, and how what it names stands
+# Now: the newest activity of each account in words, and the program whose screen shows them all
+newest-view = { path = "../../sdk/newest-view" }
 subscriptions-contract = { path = "../subscriptions/contract" }
-store = { path = "../../sdk/store" }
 identity-contract = { path = "../../system/identity/contract" }
 # Desk's rows, sealed in the account's personal Files folder for the sidebar
 files-sealed = { path = "../../sdk/files-sealed", features = ["view", "personal"] }
@@ -37,6 +37,7 @@ harness-contract = { path = "../harness/contract" }
 
 [dev-dependencies]
 error = { path = "../../sdk/error" }
+newest-view = { path = "../../sdk/newest-view", features = ["testing"] }
 programs = { path = "../../system/programs" }
 sidebar = { path = "../sidebar" }
 hierarchy = { path = "../hierarchy" }

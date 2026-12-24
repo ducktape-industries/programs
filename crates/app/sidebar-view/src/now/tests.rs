@@ -1,245 +1,22 @@
-//! Now against the fake host: which activities make a line and in what words, what comes in, slides
-//! and beats when a newer one is heard, and the one row it is under a finger until it is pressed.
+//! Now against the fake network `newest_view::testing` keeps: which activities make a line and in
+//! what words, what comes in, slides and beats when a newer one is heard, the one row it is under a
+//! finger until it is pressed, and what its head opens where Now has a screen of its own.
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use ::store::labels::{Labels, LinkPreviews};
-use ::store::standings::{LinkStandings, Standing, Standings, Tone};
-use abi::BlobId;
-use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use identity::{Account, Card, Control, Identity};
-use program::preview::{Preview, PreviewBody};
-use programs::Programs;
-use subscriptions::Subscriptions;
-use view::methods::{
-    BlobSection, Call, HostSession, LinkOpen, NamedQuery, SectionAsk, Sectioned, Session,
-};
+use newest_view::testing::{self, ADA, BEN, COMPUTE, Kept, READER, a_busy_network, did, posted};
+use subscriptions::{Newest, Subscriptions};
+use view::methods::{HostSession, LinkOpen, Session, SlotRail, SlotRow, WatchSlotRail};
 use view::prelude::Query as Asked;
 use view::testing::TestAppContext;
 
 use super::*;
 
-const READER: u64 = 7;
-const ADA: u64 = 21;
-const BEN: u64 = 56;
-const CLO: u64 = 18;
-const DOV: u64 = 92;
-const COMPUTE: u64 = 151;
-const FORGE: &str = "ducktape-industries/forge";
-const TASK: &str = "ducktape-industries/task";
-const FILES: &str = "ducktape-industries/files";
-const THE_THINGS_CODE: BlobId = BlobId::Sha256([1; 32]);
-const CONVERSATIONS_CODE: BlobId = BlobId::Sha256([2; 32]);
-
-#[derive(Debug, BorshSerialize, BorshDeserialize, BorshSchema)]
-enum Nothing {
-    Nothing,
-}
-
-#[derive(Debug, BorshSerialize, BorshDeserialize, BorshSchema)]
-enum Question {
-    LinkPreviews(LinkPreviews),
-    LinkStandings(LinkStandings),
-}
-
-#[derive(Debug, BorshSerialize, BorshDeserialize, BorshSchema)]
-enum Answer {
-    LinkPreviews(Labels),
-    LinkStandings(Standings),
-}
-
-/// A program that names its things and says how each stands, as forge and task do.
-struct Things;
-
-impl program::Program for Things {
-    const NAME: &'static str = "things";
-    type Op = Nothing;
-    type Query = Question;
-    type Reply = Answer;
-    const TABLES: &'static [program::schema::Table] = &[];
-
-    fn query(_: &program::QueryCtx, asked: Question) -> Result<Answer, program::Error> {
-        Ok(answered(asked))
-    }
-}
-
-fn title(path: &[String]) -> Option<&'static str> {
-    match path.join("/").as_str() {
-        "programs/change/9" => Some("programs #9 · A calmer sidebar · merged"),
-        "programs/change/7" => Some("programs #7 · Faster lists · open"),
-        "12" => Some("Ship the film"),
-        _ => None,
-    }
-}
-
-fn answered(asked: Question) -> Answer {
-    match asked {
-        Question::LinkPreviews(ask) => Answer::LinkPreviews(Labels {
-            height: 1,
-            items: (ask.paths.into_iter())
-                .map(|path| {
-                    let named = title(&path).map(str::to_owned);
-                    (path, named)
-                })
-                .collect(),
-            next: None,
-        }),
-        Question::LinkStandings(ask) => {
-            let done = Standing {
-                stage: Stage::Over {
-                    word: "Done".into(),
-                    tone: Tone::Good,
-                },
-                since: 1,
-            };
-            Answer::LinkStandings(Standings {
-                height: 1,
-                items: (ask.paths.into_iter())
-                    .map(|path| (path, Some(done.clone())))
-                    .collect(),
-                next: None,
-            })
-        }
-    }
-}
-
-fn did(n: u64, by: u64, address: &str, kind: &str) -> Newest {
-    Newest {
-        by,
-        n,
-        height: n,
-        address: address.into(),
-        kind: kind.into(),
-        text: "words for a program".into(),
-        event: Vec::new(),
-    }
-}
-
-fn a_room() -> conversations_contract::Address {
-    let room = conversations_contract::Resource::new("chat", "room", "alive");
-    conversations_contract::Address::of(room)
-}
-
-fn posted(n: u64, by: u64, seq: u64) -> Newest {
-    let tail = conversations_contract::link::path(&a_room(), None);
-    let tail: Vec<&str> = tail.iter().map(String::as_str).collect();
-    let address = ducklink::path(conversations_contract::PROGRAM, &tail).unwrap();
-    let event = conversations_contract::frame::encode(&Posted {
-        resource: a_room().resource,
-        seq,
-        message_id: format!("m{seq}"),
-        author: conversations_contract::Principal::Account(by),
-        thread: None,
-        mentions: Vec::new(),
-        notice: false,
-    });
-    Newest {
-        event,
-        ..did(n, by, &address, POSTED_KIND)
-    }
-}
-
-type Kept = Rc<RefCell<Vec<Newest>>>;
-
 fn serve(cx: &TestAppContext, kept: &Kept) {
     let tree = Rc::new(crate::tests::Tree::default());
     crate::tests::shared(cx, &tree);
-    cx.host().handle::<Asked<Programs>>(|query| {
-        Ok(match query {
-            programs::Query::Roster => programs::Reply::Roster {
-                height: 10,
-                programs: Vec::new(),
-                views: Vec::new(),
-            },
-            programs::Query::Renames(10) => programs::Reply::Renames(Vec::new()),
-            programs::Query::Program(program) => {
-                let code = match program.as_str() {
-                    conversations_contract::PROGRAM => Some(CONVERSATIONS_CODE),
-                    FORGE | TASK | FILES => Some(THE_THINGS_CODE),
-                    _ => None,
-                };
-                programs::Reply::Program {
-                    height: 10,
-                    entry: code.map(|code| programs::Entry {
-                        program,
-                        code,
-                        params: Vec::new(),
-                    }),
-                }
-            }
-            other => panic!("Now asked programs {other:?}"),
-        })
-    });
-    cx.host().handle::<BlobSection>(|asked: SectionAsk| {
-        let conversations_code = format!("sha256:{}", abi::hex(CONVERSATIONS_CODE.digest()));
-        let interface = match asked.id == conversations_code {
-            true => program::schema::interface::<conversations::Conversations>(),
-            false => program::schema::interface::<Things>(),
-        };
-        Ok(Some(Sectioned {
-            section: Some(borsh::to_vec(&interface).expect("a schema's bytes")),
-        }))
-    });
-    cx.host()
-        .handle::<NamedQuery>(|call: Call| match abi::decode(&call.body) {
-            Ok(asked) => Ok(abi::encode(&answered(asked))),
-            Err(_) => Err(view::host::Error::new("unknown_query", "no such query")),
-        });
-    cx.host()
-        .handle::<Asked<conversations::Conversations>>(|query| {
-            Ok(match query {
-                conversations::Query::Label { resource } => {
-                    assert_eq!(resource, a_room().resource);
-                    conversations::Reply::Label(Some(conversations::Label {
-                        title: "tf-alive".into(),
-                        path: vec!["alive".into()],
-                    }))
-                }
-                conversations::Query::LinkPreview { path, lines: 1 } => {
-                    let seq = path.last().expect("a message's link").clone();
-                    conversations::Reply::LinkPreview(Some(Preview {
-                        title: "tf-alive · ada".into(),
-                        caption: format!("Message {seq}"),
-                        body: PreviewBody::Words(format!("said {seq}")),
-                    }))
-                }
-                other => panic!("Now asked conversations {other:?}"),
-            })
-        });
-    cx.host().handle::<Asked<Identity>>(|query| match query {
-        identity::Query::Get { number } => Ok(identity::Reply::Account(Some(Account {
-            number,
-            card: Card {
-                name: format!("account {number}"),
-                avatar: None,
-                bio: None,
-                updated_at: 0,
-            },
-            control: match number {
-                COMPUTE => Control::System {
-                    program: "ducktape-industries/compute".into(),
-                },
-                _ => Control::User { keys: Vec::new() },
-            },
-        }))),
-        other => panic!("Now asked identity {other:?}"),
-    });
     cx.host().never::<Asked<attribution::Attribution>>();
-    let kept = kept.clone();
-    cx.host().handle::<Asked<Subscriptions>>(move |query| {
-        let subscriptions::Query::Newest { page } = query else {
-            panic!("Now asked subscriptions {query:?}");
-        };
-        let mut items = kept.borrow().clone();
-        items.sort_by_key(|newest| std::cmp::Reverse(newest.n));
-        let more = items.len() as u64 > page.limit();
-        items.truncate(page.limit() as usize);
-        Ok(subscriptions::Reply::Newest(subscriptions::PageResponse {
-            height: 1,
-            items: items.iter().map(Open::of).collect(),
-            next: more.then(|| vec![1]),
-        }))
-    });
+    testing::serve(cx, kept);
 }
 
 fn opened(kept: &Kept, account: Option<u64>) -> TestAppContext {
@@ -290,26 +67,6 @@ fn says(cx: &TestAppContext, n: u64) -> Option<Vec<String>> {
         nodes.extend(node.children().iter().rev());
     }
     Some(said)
-}
-
-fn a_busy_network() -> Kept {
-    Rc::new(RefCell::new(vec![
-        did(1, CLO, "@ducktape-industries/task/12", "status"),
-        did(
-            2,
-            BEN,
-            "@ducktape-industries/forge/programs/change/7",
-            "reviewed",
-        ),
-        posted(3, ADA, 121),
-        did(
-            4,
-            DOV,
-            "@ducktape-industries/files/home/dov/kept",
-            "changed",
-        ),
-        did(5, READER, "@ducktape-industries/task/12", "status"),
-    ]))
 }
 
 #[test]
@@ -544,4 +301,51 @@ fn now_starts_folded_again_for_another_account() {
     cx.run_until_parked();
     assert_eq!(stands_in_now(&cx), ["sidebar-now-drawn", "now-head"]);
     assert_eq!(cx.interactivity("now-head").aria.expanded, Some(false));
+}
+
+const ALONE: &str = "duck://testnet-0a1b2c3d/@ducktape-industries/subscriptions/now";
+
+fn with_a_screen(cx: &mut TestAppContext) {
+    cx.host().stream::<WatchSlotRail>().send(SlotRail {
+        rows: vec![SlotRow {
+            program: subscriptions::PROGRAM.into(),
+            label: "Now".into(),
+            ..SlotRow::default()
+        }],
+    });
+    cx.run_until_parked();
+}
+
+fn links_opened(cx: &TestAppContext) -> Vec<String> {
+    cx.host().requests::<LinkOpen>()
+}
+
+#[test]
+fn a_press_on_nows_head_opens_the_screen_of_now_alone() {
+    let mut cx = opened(&a_busy_network(), Some(READER));
+    assert!(
+        cx.find("now-all").is_none(),
+        "a network whose subscriptions has no screen offers none"
+    );
+    with_a_screen(&mut cx);
+    let head = cx.interactivity("now-all").aria.clone();
+    assert_eq!(head.label.as_deref(), Some("Now: See all"));
+    press(&mut cx, "now-all");
+    assert_eq!(links_opened(&cx), [ALONE]);
+}
+
+#[test]
+fn under_a_finger_the_head_opens_the_screen_and_its_chevron_alone_folds_now() {
+    let mut cx = under_a_finger(&a_busy_network());
+    with_a_screen(&mut cx);
+    assert!(cx.find("now-all").is_none(), "one row, whose press unfolds");
+    press(&mut cx, "now-head");
+    assert!(links_opened(&cx).is_empty());
+    assert_eq!(cx.interactivity("now-fold").aria.expanded, Some(true));
+    press(&mut cx, "now-all");
+    assert_eq!(links_opened(&cx), [ALONE]);
+    assert!(says(&cx, 1).is_some(), "Now stays unfolded");
+    press(&mut cx, "now-fold");
+    assert_eq!(stands_in_now(&cx), ["sidebar-now-drawn", "now-head"]);
+    assert_eq!(links_opened(&cx), [ALONE]);
 }

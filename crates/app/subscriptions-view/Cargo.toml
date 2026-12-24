@@ -1,0 +1,31 @@
+[package]
+name = "subscriptions-view"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish = false
+
+# A Rust-authored view, exported as a dynamically loaded wasm module by
+# `export_view!`; `unsafe_code` is not forbidden only because the module
+# exports need `#[unsafe(export_name)]`.
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+view = { path = "../../sdk/view" }
+# what each account did, in the words the sidebar's Now says it in
+newest-view = { path = "../../sdk/newest-view" }
+# the picture of a network where nobody did anything yet
+scene-view = { path = "../../sdk/scene-view" }
+# the code whose view names a program
+programs-contract = { path = "../../system/programs/contract" }
+futures.workspace = true
+serde.workspace = true
+
+[dev-dependencies]
+newest-view = { path = "../../sdk/newest-view", features = ["testing"] }
+subscriptions = { path = "../subscriptions" }
+
+[package.metadata.ducktape]
+ships = true
+rides = "subscriptions"

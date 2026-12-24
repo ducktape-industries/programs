@@ -4,7 +4,7 @@
 mod examples;
 
 pub use abi::AccountNumber;
-use abi::open::Open;
+use abi::open::{Later, Open};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use program::{Env, ProgramId};
 use program::{Error, QueryCtx};
@@ -78,6 +78,7 @@ pub struct Newest {
     pub kind: String,
     pub text: String,
     pub event: Vec<u8>,
+    pub time: Later<Option<u64>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -145,7 +146,7 @@ pub fn canonical(ctx: &QueryCtx, address: &str) -> Result<Option<String>, Error>
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "How one program hears what happens to another program's resources. A program subscribes to a duck:// address, and every activity the program that owns that address announces there, below it, or naming it as related is handed to the subscriber. Use it to see what each account did last, who listens to an address and which activities a subscriber refused. The subscriptions role: an address is a duck:// path without the network (@ducktape-industries/forge/programs/change/12); a program subscribes to one and is handed, through the head it named, each activity announced at it or below it, or naming it as related, in a frame of its own per subscribing program in the announcer's block, whose refusal undoes only that frame, so a subscriber's refusal never fails the program that announced; a refusal is kept as undelivered and is not tried again. All of it spends the fuel of the announcer's op, so a program whose op must stand whatever its subscribers spend announces from a run of its own (scheduler_contract::run_apart). Only an address's own program announces at it. Of each account it keeps the newest activity that account caused, heard by a subscriber or not: Newest lists them, so a reader sees what the network's people and agents are doing."
+    "How one program hears what happens to another program's resources. A program subscribes to a duck:// address, and every activity the program that owns that address announces there, below it, or naming it as related is handed to the subscriber. Use it to see what each account did last, who listens to an address and which activities a subscriber refused. The subscriptions role: an address is a duck:// path without the network (@ducktape-industries/forge/programs/change/12); a program subscribes to one and is handed, through the head it named, each activity announced at it or below it, or naming it as related, in a frame of its own per subscribing program in the announcer's block, whose refusal undoes only that frame, so a subscriber's refusal never fails the program that announced; a refusal is kept as undelivered and is not tried again. All of it spends the fuel of the announcer's op, so a program whose op must stand whatever its subscribers spend announces from a run of its own (scheduler_contract::run_apart). Only an address's own program announces at it. Of each account it keeps the newest activity that account caused, heard by a subscriber or not: Newest lists them, so a reader sees what the network's people and agents are doing, and the Now screen, which shows a person each one's last act, comes with it."
 )]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
@@ -183,7 +184,7 @@ pub enum Query {
         page: PageRequest,
     } = 1,
     #[ask(Reply::Newest(PageResponse<Open<Newest>>))]
-    #[tool_query(description = "The newest activity each account caused, one an account, newest first: who (by), the activity's number (n), its block, the first of its addresses, the announcer's word for it (kind), its text and its own event, for a reader that knows the program. An activity no account caused is in none. A program announces what it announces to anyone, so a reader shows only what the address's program lets them read (its LinkPreviews).", example = examples::newest)]
+    #[tool_query(description = "The newest activity each account caused, one an account, newest first: who (by), the activity's number (n), its block, the first of its addresses, the announcer's word for it (kind), its text, its own event, for a reader that knows the program, and its block's time in milliseconds (null for one kept before subscriptions recorded it). An activity no account caused is in none. A program announces what it announces to anyone, so a reader shows only what the address's program lets them read (its LinkPreviews).", example = examples::newest)]
     Newest { page: PageRequest } = 2,
 }
 

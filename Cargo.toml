@@ -218,6 +218,10 @@ opt-level = 3
 opt-level = 3
 [profile.release.package.crosspond-view]
 opt-level = 3
+[profile.release.package.subscriptions-view]
+opt-level = 3
+[profile.release.package.newest-view]
+opt-level = 3
 [profile.release.package.view]
 opt-level = 3
 [profile.release.package.view-wire]

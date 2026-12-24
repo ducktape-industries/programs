@@ -182,8 +182,8 @@ impl Nav {
 /// One page's frame: a title row (`{id}-title`, [`Ladder::header`] tall)
 /// with the heading (`{id}-heading`, truncating), its Back or the reader's
 /// avatar by `nav`, what the page adds beside it ([`Page::leading`],
-/// [`Page::caption`], [`Page::trailing`]), over the children, which fill
-/// the rest: `design::page("rooms", top, match pages.depth() { 0 =>
+/// [`Page::mark`], [`Page::caption`], [`Page::trailing`]), over the
+/// children, which fill the rest: `design::page("rooms", top, match pages.depth() { 0 =>
 /// Nav::root(reader), depth => Nav::back(depth, pop) }, &ladder, &theme)`.
 ///
 /// Under a finger the row is the Expo kit's `Header` (`Header.tsx:28-73`):
@@ -219,6 +219,7 @@ pub fn page(
         depth,
         title: title.into(),
         caption: None,
+        mark: None,
         nav,
         nav_named,
         own_back,
@@ -356,6 +357,7 @@ pub struct Page {
     depth: Option<u32>,
     title: SharedString,
     caption: Option<SharedString>,
+    mark: Option<AnyElement>,
     nav: Option<AnyElement>,
     nav_named: bool,
     own_back: bool,
@@ -371,6 +373,12 @@ impl Page {
     /// truncating): a count, a state, who the page is with.
     pub fn caption(mut self, caption: impl Into<SharedString>) -> Self {
         self.caption = Some(caption.into());
+        self
+    }
+    /// A state drawn right after the title rather than said: a dot on a page
+    /// that is live.
+    pub fn mark(mut self, mark: impl IntoElement) -> Self {
+        self.mark = Some(mark.into_any_element());
         self
     }
     /// An element before the heading, after Back: another person's avatar
@@ -419,12 +427,13 @@ impl IntoElement for Page {
                     .min_w_0()
                     .flex()
                     .flex_col()
-                    .child(
+                    .child(marked(
                         heading(page_part_key(&id, "heading"), self.title, 1, &theme)
                             .truncate()
                             .text_type(title)
                             .font_weight(FontWeight::MEDIUM),
-                    )
+                        self.mark,
+                    ))
                     .children(self.caption.map(|caption| {
                         div()
                             .id(page_part_key(&id, "caption"))
@@ -456,7 +465,15 @@ impl IntoElement for Page {
             false => PageHeader {
                 id: id.clone(),
                 title: self.title,
-                state: self.caption.map(IntoElement::into_any_element),
+                state: match (self.mark, self.caption) {
+                    (Some(mark), caption) => Some(
+                        (div().flex().items_center().gap(space::SM))
+                            .child(mark)
+                            .children(caption)
+                            .into_any_element(),
+                    ),
+                    (None, caption) => caption.map(IntoElement::into_any_element),
+                },
                 lead: self.nav.into_iter().chain(self.leading).collect(),
                 actions: self.trailing,
                 ladder,
@@ -477,6 +494,16 @@ impl IntoElement for Page {
                 .flex_col()
                 .children(self.body),
         )
+    }
+}
+
+fn marked(words: impl Styled + IntoElement, mark: Option<AnyElement>) -> AnyElement {
+    match mark {
+        None => words.into_any_element(),
+        Some(mark) => (div().flex().items_center().gap(space::SM))
+            .child(words.min_w_0())
+            .child(mark)
+            .into_any_element(),
     }
 }
 

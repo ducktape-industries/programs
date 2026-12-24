@@ -1,50 +1,26 @@
 //! Now: the newest thing each of the network's other people and agents did, as the subscriptions
 //! role keeps it, three lines at the top of the sidebar or, under a finger, one that unfolds to
 //! them. Each is worded by the program whose thing it is, so what the reader may not read is none.
-use abi::open::Open;
-use conversations_contract::{POSTED_KIND, Posted};
 use futures::StreamExt as _;
-use futures::future::{join, ready};
-use futures::stream;
-use identity_contract::{Account, Control};
-use store::standings::Stage;
-use subscriptions_contract::Newest;
+use newest_view::{Did, Place, beat};
 use view::design::{self, Ladder};
 use view::faces::Wearer;
-use view::labels::{Named, Stands, of_link};
 use view::motion::{Leg, Motion, Pose, Timing};
 use view::prelude::*;
-use view::preview::PreviewBody;
 use view::{Div, FontWeight, Rems, Stateful, StyleRefinement, relative};
 
 use crate::Sidebar;
 use crate::render::pressable;
 
 const SHOWN: usize = 3;
+const SEE_ALL: &str = "See all";
 const EACH: Rems = design::rem(34.);
 const FACE: design::Face = design::Face::of(20.);
-const DOT: f32 = 6.;
 
 const ROLLS: Timing = Timing {
     duration_ms: 360,
     ..design::CHANGE
 };
-
-/// Where a thing was done: a place of its own name, or the program it is a thing of.
-#[derive(Clone, Debug, PartialEq)]
-enum Place {
-    Named(String),
-    Program(String),
-}
-
-#[derive(Clone, Debug, PartialEq)]
-struct Did {
-    n: u64,
-    who: Account,
-    words: String,
-    place: Place,
-    link: String,
-}
 
 #[derive(Default)]
 pub(crate) struct Now {
@@ -129,12 +105,18 @@ impl Sidebar {
                     .flex_none(),
             )
             .child(beat(newest, came.contains_key(&newest), theme));
-        let head = match ladder.touch {
-            true => {
+        let head = match (self.now_alone(), ladder.touch) {
+            (Some(alone), true) => {
+                (self.head_that_opens_and_folds(head, alone, ladder, theme, cx)).into_any_element()
+            }
+            (Some(alone), false) => {
+                (self.see_all(head, alone, ladder, theme, cx)).into_any_element()
+            }
+            (None, true) => {
                 let head = head.child(div().flex_1());
                 (self.now_head(head, "Now", ladder, theme, cx)).into_any_element()
             }
-            false => in_a_row(head)
+            (None, false) => in_a_row(head)
                 .h(ladder.row)
                 .px(design::space::SM)
                 .into_any_element(),
@@ -151,6 +133,60 @@ impl Sidebar {
         lines
     }
 
+    fn now_alone(&self) -> Option<String> {
+        let program = subscriptions_contract::PROGRAM;
+        let has_a_screen = (self.rail.rows.iter()).any(|row| row.program == program);
+        let alone = ducklink::mint(&self.chain, program, &["now"])?;
+        has_a_screen.then_some(alone)
+    }
+
+    fn see_all(
+        &self,
+        head: Div,
+        alone: String,
+        ladder: &Ladder,
+        theme: &Theme,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let opens = cx.listener(move |view, _: &ClickEvent, _, cx| {
+            view.open(Some(alone.clone()), cx);
+        });
+        let row = design::sidebar_row("now-all", false, ladder, theme)
+            .cursor_pointer()
+            .on_click(opens)
+            .child(in_a_row(head).flex_1())
+            .child(design::sidebar_caption(SEE_ALL, theme).flex_none());
+        design::pressed(pressable(row, format!("Now: {SEE_ALL}")), ladder)
+    }
+
+    fn head_that_opens_and_folds(
+        &self,
+        head: Div,
+        alone: String,
+        ladder: &Ladder,
+        theme: &Theme,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let folds = cx.listener(|view, _: &ClickEvent, _, cx| view.turn_now(cx));
+        let opens = self.see_all(head, alone, ladder, theme, cx);
+        let fold = design::sidebar_fold("now-fold", true, ladder, theme)
+            .flex_none()
+            .cursor_pointer()
+            .aria_expanded(true)
+            .on_click(folds);
+        let fold = design::pressed(pressable(fold, "Fold Now"), ladder);
+        (div().flex().items_center())
+            .id("now-head")
+            .h(ladder.hit)
+            .child(opens.flex_1().min_w_0().min_h(ladder.hit))
+            .child(fold)
+    }
+
+    fn turn_now(&mut self, cx: &mut Context<Self>) {
+        self.now.unfolded = !self.now.unfolded;
+        cx.notify();
+    }
+
     fn now_head(
         &self,
         head: Div,
@@ -160,10 +196,7 @@ impl Sidebar {
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let unfolded = self.now.unfolded;
-        let turns = cx.listener(|view, _: &ClickEvent, _, cx| {
-            view.now.unfolded = !view.now.unfolded;
-            cx.notify();
-        });
+        let turns = cx.listener(|view, _: &ClickEvent, _, cx| view.turn_now(cx));
         let head = in_a_row(head)
             .id("now-head")
             .h(ladder.hit)
@@ -303,124 +336,13 @@ fn rolls(came: bool, each: Rems) -> Motion {
     }
 }
 
-fn beat(newest: u64, came: bool, theme: &Theme) -> Stateful<Div> {
-    let big = Leg {
-        pose: Pose {
-            scale: Some(1.6),
-            ..Default::default()
-        },
-        timing: design::TAP,
-        alternate: false,
-    };
-    div()
-        .id(ElementId::Name(format!("now-beat-{newest}").into()))
-        .flex_none()
-        .size(px(DOT))
-        .rounded_full()
-        .bg(theme.success)
-        .motion(Motion {
-            enter: came.then_some(big),
-            ..Default::default()
-        })
-}
-
 async fn newest(host: Host, chain: String, reader: Option<u64>) -> Result<Vec<Did>, Error> {
-    let page = subscriptions_contract::PageRequest::default();
-    let heard = host
-        .query(subscriptions_contract::ask::Newest { page })
-        .await?;
-    let kept = heard.items.iter().filter_map(Open::read);
-    let others = kept.filter(|newest: &Newest| Some(newest.by) != reader);
-    let lines = stream::iter(others)
-        .map(|newest| did(&host, &chain, newest))
-        .buffered(SHOWN)
-        .filter_map(ready);
+    let (kept, _) = newest_view::page(&host, None).await?;
+    let others = (kept.into_iter()).filter(|newest| Some(newest.by) != reader);
+    let lines = newest_view::worded(&host, &chain, others, SHOWN);
     let mut shown: Vec<Did> = lines.take(SHOWN).collect().await;
     shown.reverse();
     Ok(shown)
-}
-
-async fn did(host: &Host, chain: &str, newest: Newest) -> Option<Did> {
-    let number = newest.by;
-    let asked = host.query(identity_contract::ask::Get { number }).await;
-    let who = asked.ok().flatten()?;
-    let is_a_program = matches!(who.control, Control::System { .. });
-    if is_a_program {
-        return None;
-    }
-    let link = ducklink::on_chain(chain, &newest.address)?;
-    let at = ducklink::Link::parse(&link).ok()?;
-    let is_a_post = (at.program == conversations_contract::PROGRAM) & (newest.kind == POSTED_KIND);
-    let (link, words, place) = match is_a_post {
-        true => said(host, at, &newest).await?,
-        false => {
-            let words = done(host, &at, &newest.kind).await?;
-            (link, words, Place::Program(at.program))
-        }
-    };
-    Some(Did {
-        n: newest.n,
-        who,
-        words,
-        place,
-        link,
-    })
-}
-
-async fn said(
-    host: &Host,
-    mut link: ducklink::Link,
-    newest: &Newest,
-) -> Option<(String, String, Place)> {
-    let posted = conversations_contract::frame::decode::<Posted>(&newest.event)?;
-    let tail: Vec<&str> = link.tail.iter().map(String::as_str).collect();
-    let (at, _) = conversations_contract::link::of(&tail)?;
-    link.tail = conversations_contract::link::path(&at, Some(posted.seq));
-    let place = host.query(conversations_contract::ask::Label {
-        resource: at.resource,
-    });
-    let (place, preview) = join(place, view::preview::read(host, &link, 1)).await;
-    let PreviewBody::Words(words) = preview?.body else {
-        return None;
-    };
-    let first = words.lines().find(|line| !line.trim().is_empty());
-    let words = first.map_or_else(|| verb(&newest.kind).unwrap_or_default(), str::to_owned);
-    let place = Place::Named(place.ok().flatten()?.title);
-    Some((link.to_string(), words, place))
-}
-
-async fn done(host: &Host, at: &ducklink::Link, kind: &str) -> Option<String> {
-    let title = of_link::<Named>(host, at).await?;
-    if let Some(verb) = verb(kind) {
-        return Some(format!("{verb} {}", short_of_its_state(&title, kind)));
-    }
-    let stands = of_link::<Stands>(host, at).await;
-    Some(match stands {
-        Some(standing) => format!("{}: {title}", word(standing.stage)),
-        None => title,
-    })
-}
-
-fn verb(kind: &str) -> Option<String> {
-    let mut letters = kind.chars();
-    let first = letters.next()?;
-    let says_what_was_done = kind.ends_with("ed");
-    says_what_was_done.then(|| first.to_uppercase().chain(letters).collect())
-}
-
-fn short_of_its_state<'a>(title: &'a str, kind: &str) -> &'a str {
-    match title.rsplit_once(" · ") {
-        Some((name, state)) if kind.starts_with(state) => name,
-        _ => title,
-    }
-}
-
-fn word(stage: Stage) -> String {
-    match stage {
-        Stage::Unstarted { word } | Stage::Over { word, .. } => word,
-        Stage::UnderWay => "Under way".to_owned(),
-        Stage::Waiting { .. } => "Waiting".to_owned(),
-    }
 }
 
 #[cfg(test)]

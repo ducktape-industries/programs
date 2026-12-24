@@ -308,6 +308,44 @@ fn the_newest_activity_of_each_account_stands_in_place_of_its_last_heard_or_not(
 }
 
 #[test]
+fn the_newest_activity_carries_its_blocks_time_and_one_kept_before_that_reads_without() {
+    #[derive(BorshSerialize)]
+    struct KeptBefore {
+        by: AccountNumber,
+        n: u64,
+        height: u64,
+        address: String,
+        kind: String,
+        text: String,
+        event: Vec<u8>,
+    }
+    let world = world();
+    world.announce(CHANGE, &[]).unwrap();
+    world.chain.at(3, 3_500);
+    world.announce(CHANGE, &[]).unwrap();
+    let page = PageRequest::default();
+    let asked = world.chain.query(PROGRAM, &Query::Newest { page });
+    let Reply::Newest(page) = asked.unwrap() else {
+        panic!("Newest answers Newest");
+    };
+    let newest = page.items[0].read().unwrap();
+    assert_eq!((newest.height, newest.time.0), (3, Some(3_500)));
+
+    let before = KeptBefore {
+        by: newest.by,
+        n: newest.n,
+        height: newest.height,
+        address: newest.address.clone(),
+        kind: newest.kind.clone(),
+        text: newest.text.clone(),
+        event: newest.event.clone(),
+    };
+    let read: Newest = abi::decode(&abi::encode(&before)).unwrap();
+    assert_eq!(read.time.0, None);
+    assert_eq!((read.n, read.event), (newest.n, newest.event));
+}
+
+#[test]
 fn the_ops_and_queries_are_the_roles_own() {
     let announce = announced(CHANGE, &[]);
     let pairs = [

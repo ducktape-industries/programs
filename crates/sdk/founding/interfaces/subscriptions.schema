@@ -121,6 +121,16 @@
       }
     ],
     [
+      "Later<Option<u64>>",
+      {
+        "tuple": {
+          "elements": [
+            "Option<u64>"
+          ]
+        }
+      }
+    ],
+    [
       "Newest",
       {
         "struct": {
@@ -153,6 +163,10 @@
               [
                 "event",
                 "Vec<u8>"
+              ],
+              [
+                "time",
+                "Later<Option<u64>>"
               ]
             ]
           }

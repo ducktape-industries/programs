@@ -6655,6 +6655,23 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "743fb55ba31b18fb1ecef6bdc9aa2743314978ac084044301a7eee33fb99a20d"
 
 [[package]]
+name = "newest-view"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "borsh",
+ "conversations-contract",
+ "ducklink",
+ "futures",
+ "identity-contract",
+ "program",
+ "programs-contract",
+ "store",
+ "subscriptions-contract",
+ "view",
+]
+
+[[package]]
 name = "node"
 version = "0.1.0"
 source = "git+duck://duckpond-725bcad1/forge/core?rev=3dde8b88d1709fedd85cc882f7f23979f32d5b16#3dde8b88d1709fedd85cc882f7f23979f32d5b16"
@@ -9469,6 +9486,7 @@ dependencies = [
  "hierarchy-contract",
  "identity",
  "identity-contract",
+ "newest-view",
  "notifications-contract",
  "ownership",
  "program",
@@ -9482,7 +9500,6 @@ dependencies = [
  "serde_json",
  "sidebar",
  "sidebar-contract",
- "store",
  "subscriptions",
  "subscriptions-contract",
  "view",
@@ -9964,6 +9981,19 @@ version = "0.1.0"
 dependencies = [
  "program",
  "subscriptions",
+]
+
+[[package]]
+name = "subscriptions-view"
+version = "0.1.0"
+dependencies = [
+ "futures",
+ "newest-view",
+ "programs-contract",
+ "scene-view",
+ "serde",
+ "subscriptions",
+ "view",
 ]
 
 [[package]]

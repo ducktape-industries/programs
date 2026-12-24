@@ -136,7 +136,8 @@ The app seats the view of the program in the `sidebar` role in its sidebar slot.
 
 Above Desk the view draws Now: the last three things other people and agents did, newest at the bottom
 (`now.rs`). They are the subscriptions role's `Newest`, the newest activity each account caused, as a standing
-question. A line is shown only where the program that announced it names the thing to this reader
+question, read and worded by `newest-view`, which the screen of Now alone (`crates/app/subscriptions-view`)
+words its lines with too. A line is shown only where the program that announced it names the thing to this reader
 (`link_previews`, a posted message's own row through conversations), so what the reader may not see leaves no
 trace. The reader's own acts are left out, and so is what a program did by itself, by its own account
 (`Control::System`): compute keeping a run's log is no line. The view reads one page of them, newest first, and
@@ -146,6 +147,11 @@ shows no Now. On a phone it stands in Desk, between the title and the tabs, as o
 the newest line, and a chevron. A newer line rolls the one before it up and out within that row. A press unfolds
 Now to its head and the three lines, and a press on the head folds it. The view keeps which it is and tells no
 one, so it starts folded, and does again for another account or network.
+
+Now's head says `See all`, and a press on it opens every account's line on a screen of its own, by its link
+(`@ducktape-industries/subscriptions/now`), as any line opens. The head offers it only while the subscriptions
+program stands on the rail, which is while its code carries that view, so a network without it is offered nothing
+that leads nowhere. On a phone the unfolded head then opens the screen, and its chevron alone folds Now.
 
 From these the view keeps the user's rows on the device, in the view's store, which is their one
 owner: a row is added only by an opening the host tells (`slot.showing_from`, or `slot.showing`
@@ -455,7 +461,8 @@ app's dock.
   folds or unfolds it, a tap opens a row, its cross
   takes it off and closes it, and a starred row's star unstars it. Its rows come in and slide as a
   computer's do, and it says so when Desk started again, until the note is put away.
-  Now stands above them, one row until it is pressed, then three, each as tall as a finger.
+  Now stands above them, one row until it is pressed, then three, each as tall as a finger, under a head
+  that opens Now's own screen.
 - Workspace is the same tree. A tap opens a line for a look, which puts nothing on Desk.
 - Resources is every program with a door, by name, each on its tile (`theme.tile` of its manifest's
   tint), All or only those with something new, and found by name, with a cross that

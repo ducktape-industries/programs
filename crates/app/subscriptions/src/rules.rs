@@ -3,7 +3,7 @@
 //! and the newest activity each account caused.
 use std::collections::{BTreeMap, BTreeSet};
 
-use ::program::abi::open::Open;
+use ::program::abi::open::{Later, Open};
 use ::program::{
     Error, ExecCtx, MessageId, Outcome, ProgramId, QueryCtx, Reply as Wanted, invalid, unauthorized,
 };
@@ -118,6 +118,7 @@ fn keep_newest(ctx: &ExecCtx, activity: &Announcement) -> Result<(), Error> {
         kind: activity.kind.clone(),
         text: activity.text.clone(),
         event: activity.event.clone(),
+        time: Later(Some(ctx.env().time)),
     };
     NEWEST.put(ctx, &newest_first(activity.n), &newest);
     LAST.put(ctx, &activity.n);
