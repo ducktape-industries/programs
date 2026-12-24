@@ -420,25 +420,38 @@ impl Sidebar {
         cx: &mut Context<Self>,
     ) -> Option<Stateful<Div>> {
         let says = self.tidy_says(tongue)?;
+        let act = |id: &'static str, label: &'static str| {
+            let label = design::sidebar_caption(label, theme).text_color(theme.sidebar_foreground);
+            div().id(id).flex_none().cursor_pointer().child(label)
+        };
+        let chat = says.quickchat.map(|quickchat| {
+            let chat = act("desk-tidy-chat", "See chat")
+                .on_click(cx.listener(move |view, _, _, cx| view.see_chat(quickchat, cx)));
+            pressable(chat, "See chat")
+        });
         let undo = says.undoes.then(|| {
-            let undo = div()
-                .id("desk-tidy-undo")
-                .cursor_pointer()
-                .child(design::sidebar_caption("Undo", theme))
+            let undo = act("desk-tidy-undo", "Undo")
                 .on_click(cx.listener(|view, _, _, cx| view.undo_tidy(cx)));
             pressable(undo, "Undo the tidy")
         });
+        let acts = div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(design::space::SM);
         let words = says.drawn(|words| design::sidebar_caption(words, theme));
         let line = div()
             .id("desk-tidy-status")
             .flex()
             .flex_none()
+            .flex_wrap()
             .items_center()
-            .gap(design::space::SM)
+            .justify_end()
+            .gap_x(design::space::SM)
             .px(design::space::SM)
             .py(design::space::XS)
-            .child(words.flex_1().min_w_0())
-            .children(undo);
+            .child(words.flex_auto().max_w_full())
+            .child(acts.children(chat).children(undo));
         Some(line)
     }
 

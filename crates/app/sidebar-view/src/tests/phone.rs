@@ -223,6 +223,13 @@ fn tidy_on_a_phone_is_stopped_by_a_second_tap_and_its_undo_stands_over_the_list(
     tap(&mut cx, "desk-tidy-go");
     assert!(cx.find(&chief).is_none(), "who tidies is kept");
     assert!(cx.has_text(says), "{:?}", cx.texts());
+    assert!(cx.has_text("See chat"), "{:?}", cx.texts());
+    tap(&mut cx, "desk-tidy-chat");
+    let opened: Vec<String> = (cx.host().requests::<LinkOpenFrom>().into_iter())
+        .map(|from| from.link)
+        .collect();
+    let link = "duck://testnet-0a1b2c3d/@ducktape-industries/quickchat/7";
+    assert_eq!(opened, [link]);
     let answer = conversations::Block::Code {
         lang: Some("desk-tidy".into()),
         text: r#"{"remove": [1, 2]}"#.into(),

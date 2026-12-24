@@ -1,11 +1,12 @@
 //! What Tidy asks under a pointer before it asks an agent: the line, what was said before and who
 //! tidies, and what becomes of the words.
 use super::*;
-use view::methods::Submit;
+use view::methods::{LinkOpen, LinkOpenFrom, Submit, Submitted};
 use view::wire;
 
 const LINE: &str = "desk-tidy-line";
 const WORDS: &str = "Releases only";
+const CHAT: &str = "desk-tidy-chat";
 
 fn desk_of_two(quickchat: &Quickchat) -> TestAppContext {
     let mut cx = TestAppContext::new();
@@ -149,4 +150,70 @@ fn a_desk_with_nothing_left_to_tidy_closes_the_ask() {
     assert!(cx.find(LINE).is_some());
     press(&mut cx, "desk-clear");
     assert!(cx.find(LINE).is_none(), "{:?}", cx.texts());
+}
+
+#[test]
+fn the_quickchat_a_tidy_is_asked_in_opens_from_its_line_and_joins_no_desk() {
+    let quickchat = Quickchat::default();
+    (quickchat.borrow_mut()).push(posted(1, READER, "Tidy my Desk.", Vec::new()));
+    let mut cx = desk_of_two(&quickchat);
+    let talk = cx.host().stand::<conversations::Conversations>();
+    tidy_with_chief(&mut cx);
+    assert!(cx.has_text("chief is tidying"), "{:?}", cx.texts());
+    assert!(cx.has_text("See chat"), "{:?}", cx.texts());
+    press(&mut cx, CHAT);
+
+    let words = "Which of these are finished?";
+    (quickchat.borrow_mut()).push(posted(2, TIDIER, words, Vec::new()));
+    talk.moved();
+    cx.run_until_parked();
+    let says = format!("chief did not tidy: {words}");
+    assert!(cx.has_text(&says), "{:?}", cx.texts());
+    press(&mut cx, CHAT);
+
+    let opened: Vec<String> = (cx.host().requests::<LinkOpenFrom>().into_iter())
+        .map(|from| from.link)
+        .collect();
+    let link = "duck://testnet-0a1b2c3d/@ducktape-industries/quickchat/7";
+    assert_eq!(opened, [link, link]);
+    assert!(
+        cx.host().requests::<LinkOpen>().is_empty(),
+        "it is a look, which puts no row on Desk"
+    );
+}
+
+#[test]
+fn a_tidied_desk_offers_its_quickchat_beside_undo_only_while_quickchat_runs() {
+    let quickchat = Quickchat::default();
+    (quickchat.borrow_mut()).push(posted(1, READER, "Tidy my Desk.", Vec::new()));
+    let mut cx = desk_of_two(&quickchat);
+    let talk = cx.host().stand::<conversations::Conversations>();
+    tidy_with_chief(&mut cx);
+    let answer = conversations::Block::Code {
+        lang: Some("desk-tidy".into()),
+        text: r#"{"remove": [1]}"#.into(),
+    };
+    (quickchat.borrow_mut()).push(posted(2, TIDIER, "Roster is finished.", vec![answer]));
+    talk.moved();
+    cx.run_until_parked();
+    assert!(is_tidied(&cx, 1), "{:?}", cx.texts());
+    assert!(cx.find(CHAT).is_some() & cx.find("desk-tidy-undo").is_some());
+    now_running(&mut cx, &[]);
+    assert!(cx.find(CHAT).is_none(), "no program is there to open it");
+    assert!(cx.find("desk-tidy-undo").is_some());
+}
+
+#[test]
+fn an_ask_in_doubt_has_no_quickchat_to_open() {
+    let mut cx = desk_of_two(&Quickchat::default());
+    cx.host().handle::<Submit<quickchat::Quickchat>>(|_| {
+        Ok(Submitted::InDoubt {
+            frame: [7; 32],
+            until: 5,
+        })
+    });
+    tidy_with_chief(&mut cx);
+    let says = "chief: not yet known whether the ask went through";
+    assert!(cx.has_text(says), "{:?}", cx.texts());
+    assert!(cx.find(CHAT).is_none(), "{:?}", cx.texts());
 }

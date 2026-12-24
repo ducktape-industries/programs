@@ -393,12 +393,13 @@ async fn read_answer(
 }
 
 /// What Tidy says under Desk's head: how it stands, the words it was asked in, how many rows it
-/// took off, and whether Undo puts them back.
+/// took off, the quickchat it was asked in and whether Undo puts the rows back.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Says {
     stands: String,
     said: Option<String>,
     removed: Option<String>,
+    pub(crate) quickchat: Option<u64>,
     pub(crate) undoes: bool,
 }
 
@@ -408,6 +409,7 @@ impl Says {
             stands,
             said: None,
             removed: None,
+            quickchat: None,
             undoes: false,
         }
     }
@@ -518,25 +520,27 @@ impl Sidebar {
 
     pub(crate) fn tidy_says(&self, tongue: Tongue) -> Option<Says> {
         let undoable = self.undoable().is_some();
-        let stands = self.tidy.quickchat.runs() | undoable;
+        let chats = self.tidy.quickchat.runs();
+        let stands = chats | undoable;
         if !stands {
             return None;
         }
-        let says = match (self.tidying(), self.tidied(), &self.tidy.refused) {
+        let (says, quickchat) = match (self.tidying(), self.tidied(), &self.tidy.refused) {
             (Some(tidying), _, _) => {
                 let agent = self.agent_name(tidying.agent);
-                let stands = match self.tidy.in_doubt {
-                    true => return Some(Says::only(tongue.in_doubt(&agent))),
-                    false => tongue.tidying(&agent),
+                let in_doubt = self.tidy.in_doubt & tidying.quickchat.is_none();
+                let says = match in_doubt {
+                    true => Says::only(tongue.in_doubt(&agent)),
+                    false => Says {
+                        said: tidying.said,
+                        ..Says::only(tongue.tidying(&agent))
+                    },
                 };
-                Says {
-                    said: tidying.said,
-                    ..Says::only(stands)
-                }
+                (says, tidying.quickchat)
             }
             (None, Some(tidied), _) => {
                 let agent = self.agent_name(tidied.agent);
-                match tidied.end {
+                let says = match tidied.end {
                     End::Applied(_) if !undoable => return None,
                     End::Applied(undo) => Says {
                         said: tidied.said,
@@ -546,14 +550,22 @@ impl Sidebar {
                     },
                     End::Unread(why) => Says::only(tongue.did_not_read(&agent, &why)),
                     End::Said(words) => Says::only(tongue.did_not_tidy(&agent, &words)),
-                }
+                };
+                (says, tidied.quickchat)
             }
             (None, None, Some((agent, why))) => {
-                Says::only(tongue.was_not_asked(&self.agent_name(*agent), why))
+                let agent = self.agent_name(*agent);
+                (Says::only(tongue.was_not_asked(&agent, why)), None)
             }
             (None, None, None) => return None,
         };
-        Some(says)
+        let quickchat = quickchat.filter(|_| chats);
+        Some(Says { quickchat, ..says })
+    }
+
+    pub(crate) fn see_chat(&mut self, quickchat: u64, cx: &mut Context<Self>) {
+        let link = self.listed_link(quickchat_contract::PROGRAM, &quickchat.to_string());
+        self.glance(link, cx);
     }
 
     pub(crate) fn press_tidy(&mut self, window: &mut Window, cx: &mut Context<Self>) {

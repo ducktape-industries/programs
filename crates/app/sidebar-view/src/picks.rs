@@ -71,14 +71,19 @@ impl Sidebar {
     }
 
     pub(crate) fn look(&mut self, link: Option<String>, cx: &mut Context<Self>) {
-        match (self.mode, self.slot.opens_tagged) {
-            (Mode::Workspace, true) => {
-                self.close_preview(cx);
-                if let Some(link) = link {
-                    cx.host().open_link_from(&link, LOOK);
-                }
-            }
+        match self.mode {
+            Mode::Workspace => self.glance(link, cx),
             _ => self.open(link, cx),
+        }
+    }
+
+    pub(crate) fn glance(&mut self, link: Option<String>, cx: &mut Context<Self>) {
+        if !self.slot.opens_tagged {
+            return self.open(link, cx);
+        }
+        self.close_preview(cx);
+        if let Some(link) = link {
+            cx.host().open_link_from(&link, LOOK);
         }
     }
 

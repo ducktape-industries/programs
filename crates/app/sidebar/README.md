@@ -317,8 +317,11 @@ the same rows. An agent that never answers leaves the record until Tidy is press
 The quickchat a tidy was asked in is Tidy's channel, not a Desk row: the agent's answer there is a
 direct message to the person, and while `desk/tidying` or `desk/tidied` names that quickchat, a
 notice filed under it raises no row (Desk's point moves past it as past any notice), since Desk's
-head line already shows what the answer did. Once the next ask or Undo clears both, a later notice
-there raises a row as any does.
+head line already shows what the answer did. That line opens it: while the record or the end names a
+quickchat and quickchat runs, See chat stands at the line's end, beside Undo, and a press opens the
+quickchat for a look, which puts no row on Desk. An ask not yet known to have gone through names none, so
+there is nothing to open until it is found. Words and presses that do not fit one line take two. Once
+the next ask or Undo clears both, a later notice there raises a row as any does.
 An answer touches only rows it was sent that are still on Desk and unstarred: each removed
 one goes as its × takes it (closing its open panes), so a row removed meanwhile never comes back.
 An answer with `groups` gives every sent row its group: a row in a group joins it (the first group
@@ -571,8 +574,8 @@ app's dock.
   pressed; a press on who tidies opens them on a sheet over it, and Back or a pick returns to the line as it
   was written. Here and on a computer that list says so while it is read, when the read is refused, with
   the way to try again, and when there is no agent to ask. What
-  Tidy is doing, why it did not and its Undo stand on the line under them, over All and Unread both, also
-  when nothing is left on Desk.
+  Tidy is doing, why it did not, See chat and its Undo stand on the line under them, over All and Unread
+  both, also when nothing is left on Desk.
 - Dragging, the preview and Desk's height stay on a computer; a group is moved from its menu.
 
 A network that seats no such view, or whose view names no places, keeps the app's own list of

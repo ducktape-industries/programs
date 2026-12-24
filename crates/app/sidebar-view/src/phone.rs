@@ -437,30 +437,56 @@ impl Sidebar {
         cx: &mut Context<Self>,
     ) -> Option<Stateful<Div>> {
         let says = self.tidy_says(tongue)?;
+        let act = |id: &'static str, label: &'static str| {
+            div()
+                .id(id)
+                .flex()
+                .flex_none()
+                .items_center()
+                .min_h(ladder.hit)
+                .px(space::SM)
+                .text_type(ladder.secondary)
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(theme.foreground)
+                .role(Role::Button)
+                .aria_label(label)
+                .focusable()
+                .child(label)
+        };
+        let chat = says.quickchat.map(|quickchat| {
+            let press =
+                cx.listener(move |view, _: &ClickEvent, _, cx| view.see_chat(quickchat, cx));
+            design::pressed(act("desk-tidy-chat", "See chat").on_click(press), ladder)
+        });
         let undo = says.undoes.then(|| {
             let press = cx.listener(|view, _: &ClickEvent, _, cx| view.undo_tidy(cx));
-            design::button("desk-tidy-undo", "Undo", ladder, theme, press)
-                .kind(design::Kind::Quiet)
-                .small()
+            design::pressed(act("desk-tidy-undo", "Undo").on_click(press), ladder)
         });
+        let acts = div().flex().flex_none().items_center();
         let words = says.drawn(|words| {
             div()
                 .text_type(ladder.secondary)
                 .text_color(theme.muted)
                 .child(words)
         });
-        let words = words.flex_1().min_w_0().px(space::BLOCK).py(space::XS);
+        let words = words
+            .flex_auto()
+            .max_w_full()
+            .px(space::BLOCK)
+            .py(space::XS);
         let line = to_the_edge(div().id("desk-tidy-status"))
             .stays()
             .role(Role::Status)
             .aria_live(view::accesskit::Live::Polite)
             .flex_none()
             .flex()
+            .flex_wrap()
             .items_center()
+            .justify_end()
             .min_h(ladder.hit)
             .pr(space::XXS)
             .child(words)
-            .children(undo);
+            .child(acts.children(chat).children(undo));
         Some(line)
     }
 
