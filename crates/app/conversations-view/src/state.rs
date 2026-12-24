@@ -1,6 +1,6 @@
 //! State stored by the root view and its panes.
 use chat_contract::Principal;
-use conversations_contract::MsgRow;
+use conversations_contract::{MsgRow, SomeReactors};
 use serde::{Deserialize, Serialize};
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
@@ -10,8 +10,7 @@ use view::prelude::*;
 use crate::composer::Draft;
 use crate::message::ChatMessage;
 use crate::stamped::Stamped;
-use conversations_contract::view::Names;
-use view::faces::Faces;
+use view::accounts::{Accounts, Found, Names};
 
 #[derive(Serialize, Deserialize, Default)]
 pub struct Conversation {
@@ -54,19 +53,13 @@ pub struct Conversation {
     #[serde(skip)]
     pub(crate) key: Option<view::methods::KeyState>,
     #[serde(skip)]
-    pub(crate) names: Loadable<Names>,
+    pub(crate) accounts: Accounts,
+    #[serde(skip)]
+    pub(crate) people: Found,
     #[serde(skip)]
     pub(crate) began: Session,
     #[serde(skip)]
-    pub(crate) roster: Reread<crate::queries::Roster>,
-    /// whom each agent of the roster answers besides its manager, by
-    /// number, as identity keeps it
-    #[serde(skip)]
-    pub(crate) ownerships: Reread<BTreeMap<u64, identity_contract::Ownership>>,
-    #[serde(skip)]
     pub(crate) statuses: crate::statuses::Statuses,
-    #[serde(skip)]
-    pub(crate) faces: Faces,
     #[serde(skip)]
     pub(crate) stirred: view::design::Moves<(Pane, u64), (bool, String)>,
     pub(crate) room: Option<Room>,
@@ -137,6 +130,8 @@ pub struct Conversation {
     // the reaction whose choosers `Mode::Reactors` names
     #[serde(default)]
     pub(crate) reactors_of: String,
+    #[serde(skip)]
+    pub(crate) reactors_shown: Option<view::Paged<Principal, Conversation>>,
     /// The reaction picker's search and tab while it is open.
     #[serde(skip)]
     pub(crate) picker: Picker,
@@ -395,7 +390,7 @@ pub struct Room {
     #[serde(skip)]
     pub(crate) access: Reread<Option<conversations_contract::Access>>,
     #[serde(skip)]
-    pub(crate) afar: Vec<chat_contract::Principal>,
+    pub(crate) afar: Vec<u64>,
     #[serde(skip)]
     pub(crate) afar_followed: Option<view::Standing>,
     #[serde(skip)]
@@ -470,23 +465,19 @@ pub struct KeptThread {
     pub(crate) root: u64,
     pub(crate) root_row: Option<MsgRow>,
     pub(crate) replies: Vec<MsgRow>,
-    pub(crate) has_more: bool,
-    pub(crate) next: Option<Vec<u8>>,
-    pub(crate) pages: usize,
+    pub(crate) has_older: bool,
     pub(crate) anchor: Option<Anchor>,
 }
 
 pub use view::scroll::Anchor;
 
-// Who chose each reaction, by message seq and emoji.
-pub(crate) type Reactors = BTreeMap<u64, BTreeMap<String, Vec<Principal>>>;
+pub(crate) type Reactors = BTreeMap<u64, BTreeMap<String, SomeReactors>>;
 
 #[derive(Default, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ThreadScroll {
     #[default]
     Reading,
     AtEnd,
-    SeekingLatest,
 }
 
 #[derive(Serialize, Deserialize, Default)]
@@ -494,19 +485,17 @@ pub struct Thread {
     pub(crate) root: u64,
     #[serde(skip)]
     pub(crate) scroll: ThreadScroll,
-    // the reply a link opened the thread on (0: none): its pages are read
-    // until it is in, and the list opens on it
     #[serde(skip)]
     pub(crate) target: u64,
     #[serde(default)]
     pub(crate) root_row: Stamped<Option<MsgRow>>,
     pub(crate) replies: Loadable<Stamped<Vec<MsgRow>>>,
-    pub(crate) has_more: bool,
-    pub(crate) next: Option<Vec<u8>>,
     #[serde(default)]
-    pub(crate) pages: usize,
+    pub(crate) has_older: bool,
     #[serde(skip)]
-    pub(crate) paging: Option<view::Task<()>>,
+    pub(crate) older: Option<view::Task<()>>,
+    #[serde(skip)]
+    pub(crate) older_failed: bool,
     #[serde(skip)]
     pub(crate) followed: Option<crate::questions::Followed<crate::questions::ThreadCovers>>,
     #[serde(skip)]

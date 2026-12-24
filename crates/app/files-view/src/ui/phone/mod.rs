@@ -66,10 +66,9 @@ pub(crate) fn render(view: &Files, cx: Cx) -> AnyElement {
 fn nav(view: &Files, cx: Cx) -> Nav {
     match view.pages.depth() {
         0 => {
-            let card = view.card.ready().and_then(Option::as_ref);
-            Nav::root(card.map_or_else(Wearer::unknown, |account| {
-                Wearer::of(account, view.portraits.as_ref(), cx)
-            }))
+            let reader = view.reader.account;
+            let face = reader.map(|account| view.accounts.faces().of(account, cx));
+            Nav::root(face.unwrap_or_else(Wearer::unknown))
         }
         depth => Nav::back(
             depth,

@@ -1,17 +1,13 @@
 //! The sidebar under a finger: one place at a time, Desk, Workspace or Resources, picked by the
 //! phone's dock (`View::PLACES`, `host.route`) and told back (`host.showing`), each under its title.
 //! A program pressed in Resources shows its list one level in.
-use files_sealed::settings::Shared;
 use view::design::{self, Ladder, Orientation, space};
 use view::methods::{HostShowing, SlotRow};
 use view::prelude::*;
 use view::{Div, FontWeight, Rems, Stateful, relative};
 
 use crate::model::{DeskLine, OpenItem};
-use crate::render::{
-    DESK_STARTED_AGAIN, DESK_STARTED_AGAIN_WHY, Drawn, desk_gaps, desk_menus, desk_spots,
-    raise_on_desk,
-};
+use crate::render::{Drawn, desk_gaps, desk_menus, desk_spots, raise_on_desk};
 use crate::resources::{self, Line, Wears, end_mark};
 use crate::{DESK, Longer, MENU, Mode, Sidebar, Target};
 
@@ -278,6 +274,9 @@ impl Sidebar {
             second: self.phone.unread_alone,
             pick: |phone, second| phone.unread_alone = second,
         };
+        let notes: Vec<_> = (self.notes())
+            .map(|note| self.phone_note(note, theme, ladder, cx))
+            .collect();
         let now = self.happening(ladder, theme, cx);
         let page = page("phone-desk", 0, theme)
             .child(title(
@@ -287,11 +286,13 @@ impl Sidebar {
                 ladder,
             ))
             .children(self.phone_refused(theme, ladder, cx))
-            .children(self.phone_started_again(theme, ladder, cx))
+            .children(notes)
             .children(now.map(|now| now.px(space::SM)))
             .child(self.phone_tabs(tabs, theme, ladder, cx));
         if rows.is_empty() {
-            let says = match (self.loaded, kept.is_empty()) {
+            let none_kept = kept.is_empty();
+            let is_told = self.loaded & !(none_kept & self.waits_for_its_desk());
+            let says = match (is_told, none_kept) {
                 (false, _) => return page.into_any_element(),
                 (true, true) => design::empty_state(
                     "desk-empty",
@@ -504,39 +505,6 @@ impl Sidebar {
             )))
             .child(design::icon("x", ladder.icon_row).text_color(theme.muted));
         Some(design::pressed(row, ladder).into_any_element())
-    }
-
-    fn phone_started_again(
-        &self,
-        theme: &Theme,
-        ladder: &Ladder,
-        cx: &mut Context<Self>,
-    ) -> Option<Stateful<Div>> {
-        let heard = cx.listener(|view, _: &ClickEvent, _, cx| {
-            Shared::heard_started_again(view, cx);
-        });
-        let heard =
-            design::button("desk-started-again-heard", "Dismiss", ladder, theme, heard).small();
-        let why = div().text_color(theme.muted).child(DESK_STARTED_AGAIN_WHY);
-        let words = div()
-            .flex_1()
-            .min_w_0()
-            .text_type(ladder.secondary)
-            .child(DESK_STARTED_AGAIN)
-            .child(why);
-        let note = div()
-            .id("desk-started-again")
-            .role(Role::Status)
-            .aria_live(view::accesskit::Live::Polite)
-            .flex_none()
-            .flex()
-            .items_center()
-            .gap(space::SM)
-            .px(space::BLOCK)
-            .py(space::SM)
-            .child(words)
-            .child(heard);
-        self.shared.started_again().then_some(note)
     }
 
     fn phone_resources(

@@ -58,6 +58,13 @@ pub(crate) fn waiting() -> Query {
     }
 }
 
+pub(crate) fn waiting_for() -> Query {
+    Query::WaitingFor {
+        signer: 15,
+        page: PageRequest::default(),
+    }
+}
+
 pub(crate) fn decided() -> Op {
     Op::Decided {
         role: "programs".into(),

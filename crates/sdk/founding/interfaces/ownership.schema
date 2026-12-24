@@ -121,46 +121,6 @@
       }
     ],
     [
-      "MentionsWalk",
-      {
-        "enum": {
-          "tag_width": 1,
-          "variants": [
-            [
-              0,
-              "After",
-              "MentionsWalk__After"
-            ],
-            [
-              1,
-              "Done",
-              "MentionsWalk__Done"
-            ]
-          ]
-        }
-      }
-    ],
-    [
-      "MentionsWalk__After",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "Vec<u8>"
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "MentionsWalk__Done",
-      {
-        "struct": {
-          "fields": "empty"
-        }
-      }
-    ],
-    [
       "MoveReached",
       {
         "enum": {
@@ -197,6 +157,50 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Name",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "StoredAs",
+              "Name__StoredAs"
+            ],
+            [
+              1,
+              "Now",
+              "Name__Now"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Name__Now",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Name__StoredAs",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
         }
       }
     ],
@@ -995,6 +999,25 @@
       }
     ],
     [
+      "PageRows<u64>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "items",
+                "Vec<u64>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Party",
       {
         "enum": {
@@ -1183,6 +1206,11 @@
               14,
               "Owners",
               "Query__Owners"
+            ],
+            [
+              15,
+              "SwitchedInto",
+              "Query__SwitchedInto"
             ]
           ]
         }
@@ -1424,6 +1452,25 @@
       }
     ],
     [
+      "Query__SwitchedInto",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "policy",
+                "u64"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Watching",
       {
         "struct": {
@@ -1433,6 +1480,46 @@
                 "program",
                 "String"
               ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reached",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Through",
+              "Reached__Through"
+            ],
+            [
+              1,
+              "All",
+              "Reached__All"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Reached__All",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Reached__Through",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<u8>"
             ]
           }
         }
@@ -1536,6 +1623,11 @@
               13,
               "Owners",
               "Reply__Owners"
+            ],
+            [
+              14,
+              "SwitchedInto",
+              "Reply__SwitchedInto"
             ]
           ]
         }
@@ -1692,6 +1784,18 @@
           "fields": {
             "unnamed_fields": [
               "Option<u64>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__SwitchedInto",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageRows<u64>"
             ]
           }
         }
@@ -2117,20 +2221,16 @@
                 "u64"
               ],
               [
-                "named-policy/",
+                "program-name/",
+                "Name"
+              ],
+              [
+                "switched/",
                 "()"
               ],
               [
-                "named-policy-walk",
-                "MentionsWalk"
-              ],
-              [
-                "named-default/",
-                "()"
-              ],
-              [
-                "named-default-walk",
-                "MentionsWalk"
+                "switched-noted",
+                "Reached"
               ],
               [
                 "moves/",

@@ -114,6 +114,13 @@ impl Conversation {
         ListFit::Capped(self.threads_open.tallest(&room.id, root))
     }
 
+    pub(crate) fn laid_out_whole(&self, pane: Pane) -> bool {
+        let in_the_timelines_flow = pane
+            .root()
+            .is_some_and(|root| self.alone() != Some(root) && !self.boxed_below_its_message(root));
+        in_the_timelines_flow || matches!(self.list_fit(pane), ListFit::Whole)
+    }
+
     pub(crate) fn boxed_below_its_message(&self, root: u64) -> bool {
         !self.flat() && self.alone() != Some(root)
     }

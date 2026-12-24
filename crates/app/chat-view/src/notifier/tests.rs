@@ -72,22 +72,17 @@ impl World {
 
     fn answer(&self, host: &FakeHost) {
         let world = self.clone();
-        host.handle::<Ask<Identity>>(move |query| match query {
-            identity::Query::List { .. } if world.refuse_accounts.get() => {
-                Err(view::host::Error::new("refused", "the node is busy"))
+        host.handle::<Ask<Identity>>(move |query| {
+            if world.refuse_accounts.get() {
+                return Err(view::host::Error::new("refused", "the node is busy"));
             }
-            identity::Query::List { .. } => {
-                let profile = |number, name: &str| chat::Profile {
-                    number,
-                    name: name.into(),
-                    kind: chat::Kind::User,
-                };
-                let roster = [profile(7, "eddy"), profile(8, "reviewer")];
-                Ok(identity::Reply::Accounts(page(
-                    roster.map(crate::tests::account).to_vec(),
-                )))
-            }
-            query => panic!("unexpected identity query: {query:?}"),
+            let name = |number| match number {
+                7 => "eddy".to_owned(),
+                8 => "reviewer".to_owned(),
+                other => format!("account {other}"),
+            };
+            identity::mock::people(name, &query)
+                .ok_or_else(|| panic!("unexpected identity query: {query:?}"))
         });
         let world = self.clone();
         answer_both(host, move |query| {
@@ -174,7 +169,7 @@ fn an_open_list_ask_is_answered_again_as_its_seats_move_until_it_closes() {
 #[test]
 fn a_list_ask_whose_names_will_not_read_is_answered_failed() {
     let world = World::default();
-    *world.rooms.borrow_mut() = vec![room("general", "General")];
+    *world.rooms.borrow_mut() = vec![room("dm-7-8", "dm")];
     world.refuse_accounts.set(true);
     let mut notifier = world.notifier();
     world.start(&mut notifier);

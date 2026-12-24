@@ -12,7 +12,7 @@ pub use crate::legacy::{ACCOUNT_KEYS, ACCOUNT_UPLOADS, SWEPT};
 
 pub use crate::seats::{DOORS, INDEXING, SEATS};
 
-use store::{Item, Map, Owned, Set};
+use store::{Item, Map, Owned, Renamed, Set};
 
 use crate::{AccountNumber, Block, Emoji, MsgRow, Notices, Principal, Reaction, plain_text, tags};
 
@@ -39,7 +39,6 @@ pub const REPLIES: Set<(RootKey, Seq, Seq)> = Set::new("reply/");
 pub const ANSWERED: Map<(RootKey, Principal, Seq), Seq> = Map::new("answered/");
 pub const LISTENERS: Map<(RootKey, AccountNumber), u64> = Map::new("listener/");
 pub const LISTENING: Set<(AccountNumber, RootKey)> = Set::new("listening/");
-pub const POSTED: Map<(RootKey, Principal), Seq> = Map::new("posted/");
 pub const POSTED_IN: Set<(AccountNumber, RootKey)> = Set::new("posted-in/");
 pub const TAKING_PART: Map<(RootKey, Option<Seq>, Principal), Seq> = Map::new("taking-part/");
 pub const INVOLVED: Map<(AccountNumber, RootKey, Option<Seq>), Seq> = Map::new("involved/");
@@ -55,7 +54,7 @@ pub const WATCHING: Set<(AccountNumber, RootKey)> = Set::new("watching/");
 pub const LEASES: Map<(RootKey, Option<Seq>), Lease> = Map::new("lease/");
 pub const PLACE_WATCHERS: Map<ProgramId, Vec<u8>> = Map::new("place-watcher/");
 pub const POST_WATCHERS: Map<ProgramId, Vec<u8>> = Map::new("post-watcher/");
-pub const NAMES: Map<ProgramId, crate::names::Name> = Map::new("program-name/");
+pub const NAMES: Renamed = Renamed::new("program-name/");
 pub const WORDS: Set<(String, u64, Seq, RootKey)> = Set::new("word/");
 pub const ROOM_WORDS: Set<(RootKey, String, u64, Seq)> = Set::new("room-word/");
 pub const ROOM_EPOCHS: Map<RootKey, u64> = Map::new("room-epoch/");
@@ -95,6 +94,7 @@ const OWN: &[Table] = &[
     WRITTEN.table(),
     HANDING.table(),
     crate::thread_links::THREAD_LINKS.table(),
+    crate::writers::WROTE.table(),
     FOLLOWING.table(),
     FOLLOWED.table(),
     HEADS.table(),
@@ -103,7 +103,6 @@ const OWN: &[Table] = &[
     CLIENTS.table(),
     ANSWERED.table(),
     LISTENERS.table(),
-    POSTED.table(),
     crate::retired::LAST_RESPONDERS.table(),
     crate::retired::TURNS.table(),
     crate::retired::OWED_NEXT.table(),
@@ -144,6 +143,7 @@ const OWN: &[Table] = &[
     SEATS.table(),
     INDEXING.table(),
     crate::thread_links::INDEXING.table(),
+    crate::writers::NOTED.table(),
     crate::refused::ASKED.table(),
     crate::refused::REFUSED.table(),
     SEALED_READERS.table(),
@@ -169,7 +169,7 @@ pub struct Stored {
     height: u64,
     pub(crate) time: u64,
     pub(crate) blocks: Vec<Block>,
-    deleted: bool,
+    pub(crate) deleted: bool,
     edited: bool,
     rev: u32,
     edited_at: Option<u64>,
@@ -265,6 +265,7 @@ pub(crate) fn put_message(ctx: &ExecCtx, row: &MsgRow) -> Result<(), Error> {
     let before = MESSAGES.get(ctx, &key)?.map(|kept| kept.blocks);
     crate::attached::rewrite(ctx, before.as_deref(), row)?;
     crate::thread_links::rewrite(ctx, before.as_deref(), row);
+    crate::writers::rewrite(ctx, row);
     crate::index::rewrite(ctx, before, row)?;
     MESSAGES.put(ctx, &key, &Stored::from(row.clone()));
     if let Some((resource, anchor)) = crate::address::part_key(&row.root_key) {

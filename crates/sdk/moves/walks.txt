@@ -1,18 +1,23 @@
 # Every walk a program's upgrade makes over older rows, by program, in the order it runs them.
 # A walk stays until no network needs it: a network that passed over versions meets only the newest
 # code, so a line goes only with proof that no network can still hold the rows its walk moves.
-access: lists by program named
-activity: counts by program
+access: index of programs named let go
+access: walk of that index let go
+activity: index of programs named let go
+activity: walk of that index let go
 activity: frames by day
 approvals: answers by account
 attribution: relations by account
 attribution: notices
-blobs: bundles by putter
+blobs: claims by putter and blob
+blobs: walk of bundles by putter let go
 chat: rooms in the workspace
 chat: rooms not archived
 chat: history handed to conversations
+chat: rooms by name
 compute: offers and runs
 compute: cancelled runs that waited for their node
+compute: offers by toolchain
 conversations: who takes part
 conversations: who replied let go
 conversations: who was mentioned let go
@@ -20,9 +25,12 @@ conversations: top levels heard let go
 conversations: turns retired
 conversations: account seats
 conversations: links by thread
+conversations: writers by place
+conversations: newest post of each writer let go
 conversations: place watches let go
 conversations: post watches let go
 conversations: who spoke and what started
+crosspond: open links by network
 egress: nodes that said they serve let go
 egress: who serves a service let go
 egress: when a node last served let go
@@ -32,6 +40,7 @@ files: the head on its lines
 forge: reviews asked, told
 forge: repositories listed
 forge: watches let go
+forge: changes by state and author
 halo: placements before slots
 halo: nodes their owners switch
 halo: codes the vote approved
@@ -53,14 +62,21 @@ harness: routes retired
 harness: notice queue retired
 harness: waits that no longer read
 harness: resumed lines withdrawn
+harness: when each agent last moved
 hierarchy: folders and entries in one order
-identity: accounts by program named
+identity: accounts by name, runner and sort
 identity: pictures held
+identity: index of programs named let go
+identity: walk of that index let go
 model: accounts into the pool
 model: switches
 model: last picks
 model: nodes passed over
-ownership: records by program named
+ownership: policies by the one switched to
+ownership: index of programs policies name let go
+ownership: walk of that index let go
+ownership: index of programs defaults name let go
+ownership: walk of defaults let go
 pages: history by block
 pages: words
 pages: writers
@@ -68,7 +84,9 @@ pages: who reads a kept page
 pages: pages in the workspace
 pages: comments handed to conversations
 rank: offers into the pool
-scheduler: entries by program named
+scheduler: index of programs named let go
+scheduler: walk of that index let go
+secrets: open asks apart
 secrets: asks as choices
 task: listed by status
 task: old link rows let go

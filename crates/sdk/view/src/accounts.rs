@@ -1,0 +1,735 @@
+//! The accounts a view shows. Drawing a name or a face that is not read asks identity for it
+//! (`Names::wanted`): a question stands for each few accounts drawn, so the view draws again when
+//! one of them moves and never reads the ones it does not show. `Found` is a search by name.
+use std::collections::BTreeMap;
+
+pub use ::design::names::{Holder, Names, Read, unnamed};
+use identity_contract::{AccountNumber, Face, LinkId, Reference, Sort};
+pub use program::Principal;
+use program::abi::BlobId;
+use program::abi::open::Open;
+
+use crate::faces::{Faces, Portraits};
+use crate::host::{Error, Host};
+use crate::methods::Capability;
+use crate::{Context, Standing, Task, View};
+
+type Answered = Result<Vec<Option<Open<Face>>>, Error>;
+type Held = Result<Vec<Option<AccountNumber>>, Error>;
+
+/// Where a view keeps them.
+pub type Of<V> = fn(&mut V) -> &mut Accounts;
+
+/// Where a view keeps them, and what it does once one it shows moved.
+struct Shown<V> {
+    of: Of<V>,
+    then: fn(&mut V, &mut Context<V>),
+}
+
+impl<V> Clone for Shown<V> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<V> Copy for Shown<V> {}
+
+impl<V: 'static> Shown<V> {
+    fn moved(self, view: &mut V, cx: &mut Context<V>) {
+        cx.notify();
+        (self.then)(view, cx);
+    }
+}
+
+const ASKED_TOGETHER: usize = ::store::LISTED as usize;
+
+const KEPT: &str = "roster";
+
+struct Question<T> {
+    of: Vec<T>,
+    refused: Option<Error>,
+    _standing: Standing,
+}
+
+impl<T: PartialEq> Question<T> {
+    fn answered(questions: &mut [Question<T>], asked: &[T], refused: Option<Error>) -> bool {
+        let question = questions.iter_mut().find(|held| held.of == asked);
+        question.is_some_and(|question| {
+            let moved = question.refused != refused;
+            question.refused = refused;
+            moved
+        })
+    }
+
+    fn unanswered(&self, known: impl Fn(&T) -> bool) -> Option<&Error> {
+        let refused = self.refused.as_ref()?;
+        self.of.iter().any(|one| !known(one)).then_some(refused)
+    }
+}
+
+fn to_ask<T: Clone + PartialEq>(
+    questions: &mut Vec<Question<T>>,
+    mut fresh: Vec<T>,
+) -> Vec<Vec<T>> {
+    fresh.retain(|one| !questions.iter().any(|question| question.of.contains(one)));
+    if fresh.is_empty() {
+        return Vec::new();
+    }
+    if let Some(last) = questions.pop_if(|question| question.of.len() < ASKED_TOGETHER) {
+        fresh.splice(..0, last.of);
+    }
+    fresh.chunks(ASKED_TOGETHER).map(<[T]>::to_vec).collect()
+}
+
+#[derive(Default)]
+pub struct Accounts {
+    faces: Faces,
+    questions: Vec<Question<AccountNumber>>,
+    keys: Vec<Question<Vec<u8>>>,
+    links: BTreeMap<LinkId, Standing>,
+    logos: BTreeMap<LinkId, Standing>,
+    afar: BTreeMap<(LinkId, AccountNumber), Standing>,
+    keeps: bool,
+    asking: Option<Task<()>>,
+}
+
+impl Accounts {
+    pub fn follow<V: View>(cx: &mut Context<V>, of: Of<V>) -> Accounts {
+        Accounts::follow_then(cx, of, |_, _| {})
+    }
+
+    pub fn follow_then<V: View>(
+        cx: &mut Context<V>,
+        of: Of<V>,
+        then: fn(&mut V, &mut Context<V>),
+    ) -> Accounts {
+        let shown = Shown { of, then };
+        let mut accounts = Accounts::default();
+        accounts.faces.portraits = Some(cx.new(|_| Portraits::default()));
+        let wanted = accounts.names().wanted();
+        accounts.keeps = V::CAPABILITIES.contains(&Capability::Store);
+        let kept = accounts
+            .keeps
+            .then(|| crate::store::get::<Vec<Face>>(&cx.host(), KEPT));
+        accounts.asking = Some(cx.spawn(async move |this, cx| {
+            let kept = match kept {
+                Some(kept) => kept.await.ok().flatten().unwrap_or_default(),
+                None => Vec::new(),
+            };
+            let drawn = this.update(cx, |view, cx| {
+                of(view).faces.names.keep(kept);
+                shown.moved(view, cx);
+            });
+            if drawn.is_err() {
+                return;
+            }
+            loop {
+                let wants = wanted.next().await;
+                let asked = this.update(cx, |view, cx| {
+                    ask(view, wants.accounts.into_iter().collect(), cx, shown);
+                    ask_keys(view, wants.keys.into_iter().collect(), cx, shown);
+                    for afar in wants.afar {
+                        ask_afar(view, afar, cx, shown);
+                    }
+                    for link in wants.links {
+                        ask_link(view, link, cx, shown);
+                    }
+                    for link in wants.logos {
+                        ask_logo(view, link, cx, shown);
+                    }
+                });
+                if asked.is_err() {
+                    return;
+                }
+            }
+        }));
+        accounts
+    }
+
+    pub fn names(&self) -> &Names {
+        &self.faces.names
+    }
+
+    pub fn faces(&self) -> &Faces {
+        &self.faces
+    }
+
+    pub fn refused(&self) -> Option<&Error> {
+        let names = self.names();
+        let mut accounts = self.questions.iter();
+        let mut keys = self.keys.iter();
+        accounts
+            .find_map(|asked| asked.unanswered(|account| names.holds(*account)))
+            .or_else(|| keys.find_map(|asked| asked.unanswered(|key| names.holds_holder(key))))
+    }
+
+    pub fn meet(&mut self, faces: impl IntoIterator<Item = Face>) {
+        self.faces.names.keep(faces);
+    }
+
+    pub fn ask_again(&mut self) {
+        let refused = self
+            .questions
+            .extract_if(.., |asked| asked.refused.is_some());
+        let refused: Vec<_> = refused.flat_map(|asked| asked.of).collect();
+        self.names().want(refused);
+        let refused = self.keys.extract_if(.., |asked| asked.refused.is_some());
+        let refused: Vec<_> = refused.flat_map(|asked| asked.of).collect();
+        self.names().want_holders(refused);
+    }
+
+    fn answered(&mut self, asked: &[AccountNumber], answer: Answered) -> bool {
+        let refused = answer.as_ref().err().cloned();
+        let told = Question::answered(&mut self.questions, asked, refused);
+        let faces = answer.into_iter().flatten();
+        let faces = faces.map(|face| face.and_then(|face| face.read()));
+        self.faces.names.learn(asked.iter().copied().zip(faces)) || told
+    }
+
+    fn held(&mut self, asked: &[Vec<u8>], answer: Held) -> bool {
+        let refused = answer.as_ref().err().cloned();
+        let told = Question::answered(&mut self.keys, asked, refused);
+        let holders = answer.into_iter().flatten();
+        let held = asked.iter().cloned().zip(holders);
+        self.faces.names.learn_held(held) || told
+    }
+}
+
+impl Accounts {
+    pub fn holding(faces: impl IntoIterator<Item = Face>) -> Accounts {
+        let mut accounts = Accounts::default();
+        accounts.faces.names = Names::of(faces);
+        accounts
+    }
+}
+
+fn ask<V: View>(view: &mut V, fresh: Vec<AccountNumber>, cx: &mut Context<V>, shown: Shown<V>) {
+    for asked in to_ask(&mut (shown.of)(view).questions, fresh) {
+        let answered = asked.clone();
+        let question = identity_contract::ask::Faces {
+            accounts: asked.clone(),
+        };
+        let standing = cx.watch(question, move |view, answer, cx| {
+            if let Err(refusal) = &answer {
+                cx.log_refused("the accounts shown", refusal);
+            }
+            if (shown.of)(view).answered(&answered, answer) {
+                if (shown.of)(view).keeps {
+                    let faces: Vec<Face> = (shown.of)(view).names().faces().cloned().collect();
+                    crate::store::set(&cx.host(), KEPT, Some(&faces));
+                }
+                shown.moved(view, cx);
+            }
+        });
+        (shown.of)(view).questions.push(Question {
+            of: asked,
+            refused: None,
+            _standing: standing,
+        });
+    }
+}
+
+fn ask_keys<V: View>(view: &mut V, fresh: Vec<Vec<u8>>, cx: &mut Context<V>, shown: Shown<V>) {
+    for asked in to_ask(&mut (shown.of)(view).keys, fresh) {
+        let answered = asked.clone();
+        let question = identity_contract::ask::Resolve {
+            references: asked.iter().cloned().map(Reference::Key).collect(),
+        };
+        let standing = cx.watch(question, move |view, answer, cx| {
+            if let Err(refusal) = &answer {
+                cx.log_refused("whose the keys shown are", refusal);
+            }
+            if (shown.of)(view).held(&answered, answer) {
+                shown.moved(view, cx);
+            }
+        });
+        (shown.of)(view).keys.push(Question {
+            of: asked,
+            refused: None,
+            _standing: standing,
+        });
+    }
+}
+
+fn ask_link<V: View>(view: &mut V, link: LinkId, cx: &mut Context<V>, shown: Shown<V>) {
+    if (shown.of)(view).links.contains_key(&link) {
+        return;
+    }
+    let question = crosspond_contract::ask::Link { link };
+    let standing = cx.watch(question, move |view, answer, cx| {
+        let name = match answer {
+            Ok(row) => row.map(|row| row.name),
+            Err(refusal) => {
+                cx.log_refused("a linked network's name", &refusal);
+                None
+            }
+        };
+        if (shown.of)(view).faces.names.learn_link(link, name) {
+            shown.moved(view, cx);
+        }
+    });
+    (shown.of)(view).links.insert(link, standing);
+}
+
+fn ask_logo<V: View>(view: &mut V, link: LinkId, cx: &mut Context<V>, shown: Shown<V>) {
+    if (shown.of)(view).logos.contains_key(&link) {
+        return;
+    }
+    let question = profile_contract::ask::LinkedLogos { links: vec![link] };
+    let standing = cx.watch(question, move |view, answer, cx| {
+        let told = answer.into_iter().flatten().next();
+        let logo = told.and_then(|(_, logo)| drawn_from(logo?.shown?.blob));
+        if (shown.of)(view).faces.names.learn_logo(link, logo) {
+            shown.moved(view, cx);
+        }
+    });
+    (shown.of)(view).logos.insert(link, standing);
+}
+
+fn drawn_from(blob: BlobId) -> Option<String> {
+    match blob {
+        BlobId::Sha256(id) => Some(format!("sha256:{}", abi::hex(&id))),
+        BlobId::Sha1(_) => None,
+    }
+}
+
+fn ask_afar<V: View>(
+    view: &mut V,
+    afar: (LinkId, AccountNumber),
+    cx: &mut Context<V>,
+    shown: Shown<V>,
+) {
+    if (shown.of)(view).afar.contains_key(&afar) {
+        return;
+    }
+    let (link, account) = afar;
+    let question = identity_contract::ask::OfForeign { link, account };
+    let standing = cx.watch(question, move |view, answer, cx| match answer {
+        Ok(here) => {
+            if (shown.of)(view).faces.names.learn_issued(afar, here) {
+                shown.moved(view, cx);
+            }
+        }
+        Err(refusal) => cx.log_refused("a linked network's account", &refusal),
+    });
+    (shown.of)(view).afar.insert(afar, standing);
+}
+
+pub async fn named(
+    host: &Host,
+    accounts: impl IntoIterator<Item = AccountNumber>,
+) -> Result<Names, Error> {
+    let accounts: std::collections::BTreeSet<_> = accounts.into_iter().collect();
+    if accounts.is_empty() {
+        return Ok(Names::of([]));
+    }
+    let accounts = accounts.into_iter().collect();
+    let faces = host
+        .query(identity_contract::ask::Faces { accounts })
+        .await?;
+    let faces = faces.into_iter().flatten().filter_map(|face| face.read());
+    let mut names = Names::of(faces);
+    for link in names.links() {
+        let row = host.query(crosspond_contract::ask::Link { link }).await?;
+        names.learn_link(link, row.map(|row| row.name));
+    }
+    Ok(names)
+}
+
+/// Where a view keeps how many accounts there are.
+pub type CountsOf<V> = fn(&mut V) -> &mut Counts;
+
+/// How many people, agents and programs this network holds.
+#[derive(Default)]
+pub struct Counts {
+    held: [Option<u64>; Sort::ALL.len()],
+    refused: [Option<Error>; Sort::ALL.len()],
+    _standing: Vec<Standing>,
+}
+
+impl Counts {
+    pub fn follow<V: View>(cx: &mut Context<V>, of: CountsOf<V>) -> Counts {
+        let standing = Sort::ALL.map(|sort| {
+            let question = identity_contract::ask::Count { sort };
+            cx.watch(question, move |view, answer, cx| {
+                let counts = of(view);
+                let refused = &mut counts.refused[sort as usize];
+                match answer {
+                    Ok(count) => {
+                        counts.held[sort as usize] = Some(count);
+                        *refused = None;
+                    }
+                    Err(refusal) => {
+                        cx.log_refused("how many accounts there are", &refusal);
+                        *refused = Some(refusal);
+                    }
+                }
+                cx.notify();
+            })
+        });
+        Counts {
+            _standing: standing.into(),
+            ..Counts::default()
+        }
+    }
+
+    pub fn of(&self, sort: Sort) -> Option<u64> {
+        self.held[sort as usize]
+    }
+
+    pub fn all(&self) -> Option<u64> {
+        self.held.iter().copied().sum()
+    }
+
+    pub fn refused(&self) -> Option<&Error> {
+        self.refused.iter().flatten().next()
+    }
+}
+
+/// The accounts a reader's text finds by name, read as the text changes: what the last text found
+/// stays until the next answer.
+#[derive(Default)]
+pub struct Found {
+    spoken_to: bool,
+    starts: Option<String>,
+    pages: u64,
+    faces: Vec<Face>,
+    more: bool,
+    asking: bool,
+    landed: bool,
+    refused: Option<Error>,
+    standing: Option<Standing>,
+}
+
+impl Found {
+    pub fn who_answer() -> Found {
+        Found {
+            spoken_to: true,
+            ..Found::default()
+        }
+    }
+
+    pub fn look<V: View>(
+        view: &mut V,
+        starts: &str,
+        cx: &mut Context<V>,
+        found: fn(&mut V) -> &mut Found,
+        of: Of<V>,
+    ) {
+        let held = found(view);
+        if held.starts.as_deref() == Some(starts) {
+            return;
+        }
+        held.starts = Some(starts.to_owned());
+        held.pages = 1;
+        ask_found(view, cx, found, of);
+    }
+
+    pub fn show_more<V: View>(
+        view: &mut V,
+        cx: &mut Context<V>,
+        found: fn(&mut V) -> &mut Found,
+        of: Of<V>,
+    ) {
+        found(view).pages += 1;
+        ask_found(view, cx, found, of);
+    }
+
+    pub fn close(&mut self) {
+        *self = Found {
+            spoken_to: self.spoken_to,
+            ..Found::default()
+        };
+    }
+
+    pub fn faces(&self) -> &[Face] {
+        &self.faces
+    }
+
+    pub fn finds<'a>(&'a self, text: &str, names: &'a Names) -> Vec<&'a Face> {
+        let numbered = text.trim().parse().ok().map(Principal::Account);
+        let numbered = numbered.and_then(|number| names.face(&number));
+        let numbered = numbered.filter(|face| !face.revoked);
+        let named = self.faces.iter();
+        let named = named.filter(|face| numbered.is_none_or(|one| one.number != face.number));
+        numbered.into_iter().chain(named).collect()
+    }
+
+    pub fn is_loading(&self) -> bool {
+        !self.landed && self.refused.is_none()
+    }
+
+    pub fn is_of(&self, starts: &str) -> bool {
+        self.starts.as_deref() == Some(starts) && !self.asking
+    }
+
+    pub fn goes_on(&self) -> bool {
+        self.more
+    }
+
+    pub fn refused(&self) -> Option<&Error> {
+        self.refused.as_ref()
+    }
+}
+
+fn ask_found<V: View>(
+    view: &mut V,
+    cx: &mut Context<V>,
+    found: fn(&mut V) -> &mut Found,
+    of: Of<V>,
+) {
+    let held = found(view);
+    let question = identity_contract::ask::Named {
+        starts: held.starts.clone().unwrap_or_default(),
+        programs: !held.spoken_to,
+        page: ::store::PageRequest::first(::store::LISTED * held.pages),
+    };
+    let standing = cx.watch(question, move |view, answer, cx| {
+        found(view).asking = false;
+        match answer {
+            Ok(page) => {
+                let faces = page.items.iter().filter_map(|face| face.read());
+                let faces: Vec<Face> = faces.collect();
+                of(view).meet(faces.iter().cloned());
+                let found = found(view);
+                (found.faces, found.more) = (faces, page.next.is_some());
+                (found.landed, found.refused) = (true, None);
+            }
+            Err(refusal) => {
+                cx.log_refused("the accounts found by name", &refusal);
+                let found = found(view);
+                (found.faces, found.more) = (Vec::new(), false);
+                found.refused = Some(refusal);
+            }
+        }
+        cx.notify();
+    });
+    let held = found(view);
+    (held.standing, held.asking) = (Some(standing), true);
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::RefCell;
+    use std::rc::Rc;
+
+    use identity_contract::{Contract, FOREIGN, Face, Kind, Profile, Query, mock};
+    use profile_contract::{BlobId, Bytes, LinkedLogo, Picture};
+    use serde::{Deserialize, Serialize};
+
+    use super::{Accounts, Found, Principal};
+    use crate::host::Error;
+    use crate::methods::{self, Capability};
+    use crate::testing::TestAppContext;
+    use crate::{Context, Entity, IntoElement, ParentElement, Render, View, Window};
+
+    type Identity = methods::Query<Contract>;
+    type Crosspond = methods::Query<crosspond_contract::Contract>;
+    type Logos = methods::Query<profile_contract::Contract>;
+    type People = Rc<RefCell<Vec<Face>>>;
+
+    #[derive(Default, Serialize, Deserialize)]
+    struct Door {
+        #[serde(skip)]
+        accounts: Accounts,
+        #[serde(skip)]
+        found: Found,
+        #[serde(skip)]
+        shown: Vec<u64>,
+    }
+
+    impl View for Door {
+        const NAME: &'static str = "Door";
+        const CAPABILITIES: &'static [Capability] = &[Capability::Program, Capability::Host];
+        fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+            self.accounts = Accounts::follow(cx, |door| &mut door.accounts);
+        }
+    }
+
+    impl Render for Door {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let names = self.accounts.names();
+            let called = self.shown.iter();
+            let called = called.map(|number| names.member(&Principal::Account(*number)));
+            crate::div().children(called.collect::<Vec<_>>())
+        }
+    }
+
+    fn linked(name: &str) -> crosspond_contract::Reply {
+        crosspond_contract::Reply::Link(Some(crosspond_contract::Link {
+            network: [1; 32],
+            peer: Some(2),
+            name: name.into(),
+            epoch_length: 4,
+            trusted: 0,
+            header: None,
+            next_in: 1,
+            next_out: 1,
+            refused: None,
+            closed: false,
+            validators: Vec::new(),
+        }))
+    }
+
+    fn people() -> People {
+        let person = |(number, name): (u64, &str)| {
+            Face::from(Profile {
+                number,
+                name: name.into(),
+                kind: Kind::User,
+            })
+        };
+        let people = [(1, "ada"), (2, "grace"), (3, "alan")].map(person);
+        Rc::new(RefCell::new(people.into()))
+    }
+
+    fn serve(cx: &TestAppContext, people: &People) {
+        let people = people.clone();
+        cx.host().handle::<Identity>(move |asked| {
+            let answer = mock::found(&people.borrow(), &asked);
+            answer.ok_or_else(|| Error::new("unasked", "the view asks nothing else"))
+        });
+    }
+
+    fn show(cx: &mut TestAppContext, door: &Entity<Door>, account: u64) {
+        cx.update(door, move |door, _, cx| {
+            door.shown.push(account);
+            cx.notify();
+        });
+        cx.run_until_parked();
+    }
+
+    fn look(cx: &mut TestAppContext, door: &Entity<Door>, text: &'static str) {
+        cx.update(door, move |door, _, cx| {
+            Found::look(
+                door,
+                text,
+                cx,
+                |door| &mut door.found,
+                |door| &mut door.accounts,
+            );
+        });
+        cx.run_until_parked();
+    }
+
+    fn asked(cx: &TestAppContext) -> Vec<Vec<u64>> {
+        let every = cx.host().requests::<Identity>().into_iter();
+        let faces = every.filter_map(|asked| match asked {
+            Query::Faces { accounts } => Some(accounts),
+            _ => None,
+        });
+        faces.collect()
+    }
+
+    #[test]
+    fn a_view_asks_for_the_accounts_it_draws_alone_and_draws_again_as_one_moves() {
+        let (mut cx, people) = (TestAppContext::new(), people());
+        serve(&cx, &people);
+        let door = cx.open::<Door>();
+        show(&mut cx, &door, 1);
+        assert!(cx.has_text("ada"), "{:?}", cx.texts());
+        show(&mut cx, &door, 1);
+        assert_eq!(asked(&cx), [[1]], "one it holds is not asked again");
+        show(&mut cx, &door, 2);
+        assert!(cx.has_text("grace"), "{:?}", cx.texts());
+        assert_eq!(asked(&cx), [vec![1], vec![1, 2]], "in the one question");
+        people.borrow_mut()[0].name = "countess".into();
+        cx.host().landed();
+        cx.run_until_parked();
+        assert!(cx.has_text("countess"), "{:?}", cx.texts());
+    }
+
+    #[test]
+    fn a_person_afar_wears_the_logo_their_network_shows_and_keeps_their_name_without_one() {
+        const AFAR: u64 = FOREIGN | 1;
+        let logo = |shown: Option<Picture>| LinkedLogo {
+            revision: 1,
+            told: None,
+            bytes: Bytes::Here,
+            shown,
+        };
+        let picture = Picture {
+            blob: BlobId::Sha256([7; 32]),
+            len: 1,
+            media: "image/png".into(),
+        };
+        let blob = format!("sha256:{}", "07".repeat(32));
+        for (answer, worn) in [
+            (Some(Some(logo(Some(picture)))), Some(blob)),
+            (Some(Some(logo(None))), None),
+            (Some(None), None),
+            (None, None),
+        ] {
+            let mut cx = TestAppContext::new();
+            let chief = Face::from(Profile {
+                number: AFAR,
+                name: "chief".into(),
+                kind: Kind::Foreign {
+                    link: 1,
+                    account: 18,
+                },
+            });
+            serve(&cx, &Rc::new(RefCell::new(vec![chief])));
+            cx.host().handle::<Crosspond>(|asked| match asked {
+                crosspond_contract::Query::Link { link: 1 } => Ok(linked("there")),
+                asked => panic!("the linked network's name alone: {asked:?}"),
+            });
+            cx.host().handle::<Logos>(move |asked| {
+                let profile_contract::Query::LinkedLogos { links } = asked else {
+                    panic!("a linked network's logo alone: {asked:?}");
+                };
+                assert_eq!(links, [1]);
+                let answer = answer.clone();
+                let logos =
+                    answer.map(|logo| profile_contract::Reply::LinkedLogos(vec![(1, logo)]));
+                logos.ok_or_else(|| Error::new("not_found", "no such query"))
+            });
+            let door = cx.open::<Door>();
+            show(&mut cx, &door, AFAR);
+            assert!(cx.has_text("there/chief"), "{:?}", cx.texts());
+            assert!(cx.host().requests::<Logos>().is_empty(), "no mark is drawn");
+            let wears = |door: &Door| {
+                let names = door.accounts.names();
+                let home = names.network(&Principal::Account(AFAR));
+                let home = home.expect("the chief is of another network");
+                assert_eq!(home.name, "there");
+                home.logo.map(str::to_owned)
+            };
+            assert_eq!(door.read(wears), None, "not read yet");
+            cx.run_until_parked();
+            assert_eq!(door.read(wears), worn);
+        }
+    }
+
+    #[test]
+    fn a_refused_question_is_said_until_it_is_asked_again() {
+        let mut cx = TestAppContext::new();
+        cx.host().refuse::<Identity>("refused", "No node answers.");
+        let door = cx.open::<Door>();
+        show(&mut cx, &door, 1);
+        let said = |door: &Entity<Door>| door.read(|door| door.accounts.refused().is_some());
+        assert!(said(&door));
+        serve(&cx, &people());
+        cx.update(&door, |door, _, _| door.accounts.ask_again());
+        cx.run_until_parked();
+        assert!(cx.has_text("ada"), "{:?}", cx.texts());
+        assert!(!said(&door));
+    }
+
+    #[test]
+    fn a_refused_search_keeps_none_of_what_the_text_before_it_found() {
+        let mut cx = TestAppContext::new();
+        serve(&cx, &people());
+        let door = cx.open::<Door>();
+        look(&mut cx, &door, "gra");
+        let found = |door: &Entity<Door>| {
+            let named = |door: &Door| door.found.faces().iter().map(|face| face.number).collect();
+            door.read(|door| -> Vec<u64> { named(door) })
+        };
+        assert_eq!(found(&door), [2]);
+        cx.host().refuse::<Identity>("refused", "No node answers.");
+        look(&mut cx, &door, "ada");
+        assert_eq!(found(&door), Vec::<u64>::new());
+        assert!(door.read(|door| door.found.refused().is_some()));
+    }
+}

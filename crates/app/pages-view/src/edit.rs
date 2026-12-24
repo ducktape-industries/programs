@@ -1,6 +1,7 @@
 //! What a page's blocks do as they are edited: each change the host tells, the keys and menus a
 //! block runs, the block in hand, the blocks selected and moved, and the page's pictures
 //! and links.
+use view::accounts::{Found, Names, Principal};
 use view::methods::{ClipboardRead, ClipboardWrite};
 use view::prelude::*;
 use view::wire::{self, Mark, TextChange, TextMark, TextRange, WidgetCommand};
@@ -237,9 +238,41 @@ impl Pages {
         text: String,
         cx: &mut Context<Self>,
     ) {
-        let names = self.names.clone();
+        let mentioned = pages_contract::markdown::mentioned(&text);
+        let names = self.accounts.names();
+        let are_known = mentioned.iter().all(|account| names.holds(*account));
+        if are_known {
+            let names = names.clone();
+            return self.paste(id, range, &text, &names, cx);
+        }
+        let host = cx.host();
+        let read = async move { view::accounts::named(&host, mentioned).await };
+        cx.land(read, move |view, names, cx| {
+            let row = view.doc.as_ref().and_then(|doc| doc.row(id));
+            let Some(range) = row.map(|row| row.field.selection()) else {
+                return;
+            };
+            view.paste(id, range, &text, &names.unwrap_or_default(), cx)
+        })
+        .detach();
+    }
+
+    fn paste(
+        &mut self,
+        id: u64,
+        range: std::ops::Range<usize>,
+        text: &str,
+        names: &Names,
+        cx: &mut Context<Self>,
+    ) {
+        let mentioned = pages_contract::markdown::mentioned(text).into_iter();
+        let called = |account| {
+            let name = names.name(&Principal::Account(account))?;
+            Some((account, name.to_owned()))
+        };
+        let names = mentioned.filter_map(called).collect();
         let Some(doc) = &mut self.doc else { return };
-        if let Some((caret, commands)) = doc.paste(id, range, &text, &names) {
+        if let Some((caret, commands)) = doc.paste(id, range, text, &names) {
             self.edited(cx);
             self.focus = Focus::on(Some(caret.row));
             self.pending.extend(commands);
@@ -260,13 +293,9 @@ impl Pages {
         }
     }
 
-    pub(crate) fn menu_choices(&self) -> Vec<Choice> {
-        let Some(menu) = &self.menu else {
-            return Vec::new();
-        };
-        let Some(row) = self.doc.as_ref().and_then(|doc| doc.row(menu.row)) else {
-            return Vec::new();
-        };
+    fn menu_asked(&self) -> Option<(&Menu, String)> {
+        let menu = self.menu.as_ref()?;
+        let row = self.doc.as_ref().and_then(|doc| doc.row(menu.row))?;
         let text = row.field.text();
         let caret = row.field.selection().start;
         let skip = match menu.kind {
@@ -278,6 +307,42 @@ impl Pages {
             .get((menu.from + skip).min(caret)..caret)
             .unwrap_or_default()
             .to_lowercase();
+        Some((menu, query))
+    }
+
+    fn embed_asked(&self, menu: &Menu) -> Option<String> {
+        let row = self.doc.as_ref().and_then(|doc| doc.row(menu.row))?;
+        let text = row.field.text();
+        let caret = row.field.selection().start;
+        let before = text.get(..menu.from.min(caret)).unwrap_or_default();
+        let after = text.get(caret..).unwrap_or_default();
+        embed_link(&format!("{before}{after}"))
+    }
+
+    pub(crate) fn settle_menu(&mut self, cx: &mut Context<Self>) {
+        let asked = self.menu_asked().map(|(menu, typed)| (menu.kind, typed));
+        let (person, page) = match asked {
+            Some((MenuKind::People, typed)) => (Some(typed), None),
+            Some((MenuKind::Pages, typed)) => (None, Some(typed)),
+            _ => (None, None),
+        };
+        self.look_for_pages(page, cx);
+        let Some(person) = person else {
+            return self.people.close();
+        };
+        Found::look(
+            self,
+            &person,
+            cx,
+            |view| &mut view.people,
+            |view| &mut view.accounts,
+        );
+    }
+
+    pub(crate) fn menu_choices(&self) -> Vec<Choice> {
+        let Some((menu, query)) = self.menu_asked() else {
+            return Vec::new();
+        };
         let hit = |label: &str| label.to_lowercase().contains(&query);
         match menu.kind {
             MenuKind::Blocks | MenuKind::TurnInto => {
@@ -290,17 +355,12 @@ impl Pages {
                 if sub_page {
                     kinds.push(Choice::SubPage);
                 }
-                let before = text.get(..menu.from.min(caret)).unwrap_or_default();
-                let after = text.get(caret..).unwrap_or_default();
-                let embedded = embed_link(&format!("{before}{after}"));
+                let embedded = self.embed_asked(menu);
                 kinds.extend(embedded.filter(|_| hit(words::EMBED)).map(Choice::Embed));
                 kinds
             }
-            MenuKind::Pages => self
-                .found()
-                .into_iter()
-                .filter(|found| hit(&found.title))
-                .map(|found| Choice::Page(found.page, found.title))
+            MenuKind::Pages => (self.linkable.choices(&query))
+                .map(|(page, title)| Choice::Page(*page, title.clone()))
                 .collect(),
             MenuKind::People => {
                 let people = self.people();

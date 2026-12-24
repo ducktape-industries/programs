@@ -1,54 +1,47 @@
 //! The rules: a program schedules only as itself and only for a later block, only the program
-//! that scheduled an entry cancels it and only before it runs, only the kernel says it ran, and an
-//! entry whose block was missed is due until it does.
+//! that scheduled an entry cancels it and only before it runs, only the kernel says it ran, an entry
+//! whose block was missed is due until it does, and a waiting one's programs are read as they run now.
 use abi::kernel::scheduler as kernel;
 use abi::{Outcome, Receipt, Refusal, reason};
 use program::{
     Error, ExecCtx, ProgramId, QueryCtx, Range, Reply as Wanted, invalid, not_found, unauthorized,
     wrong_state,
 };
-use programs_contract::renames::ReadRenames as _;
-use programs_contract::renames::Renames;
 
-use crate::state::{DUE, ENTRIES, LAST_RUN, NAMING, NEXT, START, Start, TIMED, TIMES, TOLD};
+use crate::state::{DUE, ENTRIES, LAST_RUN, NAMES, NEXT, START, Start, TIMED, TIMES, TOLD};
 use crate::{Entry, EntryId, Reply, RunRefused, When};
 
 const SWEPT_AT_ONCE: u64 = 4;
 
+pub(crate) fn entry(ctx: &QueryCtx, id: EntryId) -> Result<Option<Entry>, Error> {
+    (ENTRIES.get(ctx, &id)?)
+        .map(|entry| named_now(ctx, entry))
+        .transpose()
+}
+
+fn named_now(ctx: &QueryCtx, entry: Entry) -> Result<Entry, Error> {
+    let ran = entry.receipt.is_some();
+    if ran {
+        return Ok(entry);
+    }
+    Ok(Entry {
+        scheduler: NAMES.now(ctx, &entry.scheduler)?,
+        target: NAMES.now(ctx, &entry.target)?,
+        ..entry
+    })
+}
+
 fn kept(ctx: &QueryCtx, id: EntryId) -> Result<Entry, Error> {
-    ENTRIES
-        .get(ctx, &id)?
-        .ok_or_else(|| not_found(format!("no entry {id}")))
+    entry(ctx, id)?.ok_or_else(|| not_found(format!("no entry {id}")))
 }
 
-fn names(entry: &Entry) -> Vec<ProgramId> {
-    match entry.receipt {
-        Some(_) => Vec::new(),
-        None => vec![entry.scheduler.clone(), entry.target.clone()],
-    }
-}
-
-fn noted(ctx: &ExecCtx, entry: &Entry) {
-    for program in names(entry) {
-        NAMING.note(ctx, &program, &entry.id);
-    }
-}
-
-fn forgotten(ctx: &ExecCtx, entry: &Entry) {
-    for program in [&entry.scheduler, &entry.target] {
-        NAMING.forget(ctx, program, &entry.id);
-    }
-}
-
-pub(crate) fn init(ctx: &ExecCtx) -> Result<(), Error> {
-    NAMING.walk(ctx, &ENTRIES, u64::MAX, |_, entry| Ok(names(entry)))?;
+pub(crate) fn init(ctx: &ExecCtx) {
     let from_the_first_block = Start {
         height: 0,
         entry: 0,
         swept: 0,
     };
     START.put(ctx, &from_the_first_block);
-    Ok(())
 }
 
 // Entries kept from before applied ones were dropped go a few with each entry scheduled: an applied
@@ -73,6 +66,7 @@ fn sweep(ctx: &ExecCtx) -> Result<(), Error> {
         _ => from.entry,
     };
     for (id, entry) in old {
+        let entry = named_now(ctx, entry)?;
         let ran = entry.receipt.is_some();
         let missed = !ran && !TIMES.has(ctx, &id) && entry.height < from.height;
         match &entry.receipt {
@@ -93,16 +87,6 @@ fn sweep(ctx: &ExecCtx) -> Result<(), Error> {
         }
     }
     START.put(ctx, &Start { swept, ..from });
-    Ok(())
-}
-
-pub(crate) fn index_page(ctx: &ExecCtx, limit: u64) -> Result<bool, Error> {
-    NAMING.walk(ctx, &ENTRIES, limit, |_, entry| Ok(names(entry)))
-}
-
-pub(crate) fn index(ctx: &ExecCtx, limit: u64) -> Result<(), Error> {
-    let answered = index_page(ctx, limit)?;
-    ctx.set_return_data(abi::encode(&answered));
     Ok(())
 }
 
@@ -181,7 +165,6 @@ fn kept_new(
         receipt: None,
     };
     NEXT.put(ctx, &(id + 1));
-    noted(ctx, &entry);
     ENTRIES.put(ctx, &id, &entry);
     ctx.set_return_data(abi::encode(&id));
     Ok(id)
@@ -214,7 +197,6 @@ pub(crate) fn cancel(ctx: &ExecCtx, id: EntryId) -> Result<(), Error> {
         )));
     }
     unran(&entry)?;
-    forgotten(ctx, &entry);
     ENTRIES.remove(ctx, &id);
     TOLD.remove(ctx, &id);
     undue(ctx, &entry)?;
@@ -231,7 +213,6 @@ pub(crate) fn ran(ctx: &ExecCtx, id: EntryId, receipt: Receipt) -> Result<(), Er
 
 fn ended(ctx: &ExecCtx, mut entry: Entry, receipt: Receipt) -> Result<(), Error> {
     undue(ctx, &entry)?;
-    forgotten(ctx, &entry);
     let told = TOLD.get(ctx, &entry.id)?;
     TOLD.remove(ctx, &entry.id);
     if let (Some(told), Outcome::Rejected(refusal)) = (told, &receipt.outcome) {
@@ -365,68 +346,4 @@ fn whose_time_came(
     }
     entries.truncate(usize::try_from(room).unwrap_or(usize::MAX));
     Ok(entries)
-}
-
-pub(crate) fn migrate(
-    ctx: &ExecCtx,
-    height: u64,
-    first: Option<(u64, EntryId)>,
-    last: Option<(u64, EntryId)>,
-) -> Result<(), Error> {
-    follow(ctx, &ctx.renames(height)?, first, last)
-}
-
-pub(crate) fn renamed(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> {
-    let renamed = Renames::of(from, to);
-    for id in NAMING.naming(ctx, from)? {
-        followed(ctx, &renamed, id)?;
-    }
-    Ok(())
-}
-
-fn follow(
-    ctx: &ExecCtx,
-    renamed: &Renames,
-    first: Option<(u64, EntryId)>,
-    last: Option<(u64, EntryId)>,
-) -> Result<(), Error> {
-    let mut range = DUE.prefix_of(&());
-    if let Some(first) = first {
-        range.start = DUE.key(&first);
-    }
-    if let Some(last) = last {
-        range.end = Some([DUE.key(&last), vec![0]].concat());
-    }
-    for (_, id) in DUE.scan(ctx, range)? {
-        followed(ctx, renamed, id)?;
-    }
-    for (_, id) in TIMED.scan(ctx, TIMED.prefix_of(&()))? {
-        followed(ctx, renamed, id)?;
-    }
-    Ok(())
-}
-
-fn followed(ctx: &ExecCtx, renamed: &Renames, id: EntryId) -> Result<(), Error> {
-    let Some(entry) = ENTRIES.get(ctx, &id)? else {
-        return Ok(());
-    };
-    if entry.receipt.is_some() {
-        forgotten(ctx, &entry);
-        return Ok(());
-    }
-    let moved = Entry {
-        scheduler: renamed.id(&entry.scheduler),
-        target: renamed.id(&entry.target),
-        ..entry.clone()
-    };
-    if moved != entry {
-        forgotten(ctx, &entry);
-        noted(ctx, &moved);
-        ENTRIES.put(ctx, &id, &moved);
-    }
-    Ok(())
-}
-
-pub(crate) fn entry(ctx: &QueryCtx, id: EntryId) -> Result<Option<Entry>, Error> {
-    ENTRIES.get(ctx, &id)
 }

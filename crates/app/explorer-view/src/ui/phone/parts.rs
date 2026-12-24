@@ -365,7 +365,19 @@ pub(super) fn linked(
     cx: Cx,
     k: &Look,
 ) -> Div {
-    let text = text.into();
+    let text: SharedString = text.into();
+    linked_as(id, text.clone(), text, route, cx, k)
+}
+
+pub(super) fn linked_as(
+    id: impl Into<SharedString>,
+    text: impl Into<SharedString>,
+    named: impl Into<SharedString>,
+    route: Route,
+    cx: Cx,
+    k: &Look,
+) -> Div {
+    let text: SharedString = text.into();
     let go =
         cx.listener(move |view: &mut Explorer, _: &ClickEvent, _, cx| view.go(route.clone(), cx));
     div()
@@ -378,11 +390,11 @@ pub(super) fn linked(
         .text_color(k.theme.foreground)
         .underline()
         .whitespace_nowrap()
-        .child(text.clone())
+        .child(text)
         .child(
             reach(id.into(), SMALL_LINE, LINK_REACH, k)
                 .role(Role::Link)
-                .aria_label(text)
+                .aria_label(named)
                 .focusable()
                 .on_click(go),
         )
@@ -521,7 +533,7 @@ fn mark(applied: Option<bool>, k: &Look) -> Div {
 
 fn signer_words(view: &Explorer, key: &[u8]) -> String {
     match view.holder(key) {
-        Some((account, _)) => format!("{} #{}", account.card.name, account.number),
+        Some(number) => format!("{} #{number}", view.name_of(number)),
         None => short(key),
     }
 }

@@ -1,6 +1,7 @@
 //! Changes: the filter rail with "Needs my judgment" on top, the list, and
 //! the form that opens or edits one.
 use std::collections::BTreeMap;
+use std::ops::Range;
 use std::rc::Rc;
 
 use view::prelude::*;
@@ -8,10 +9,11 @@ use view::{Div, wire};
 
 use crate::Forge;
 use crate::state::{ChangeForm, Filter};
-use crate::ui::components::{badge, button, empty_state, heading, id, quiet, waiting};
-use crate::ui::{pending, staged};
+use crate::ui::commits::reading_on;
+use crate::ui::components::{badge, button, empty_state, heading, id, quiet};
+use crate::ui::{landed, pending, staged};
 use crate::words;
-use forge_contract::{ChangeState, ChangeSummary, Reply, ReviewCounts};
+use forge_contract::{ChangeState, ChangeSummary, Query, ReviewCounts};
 use view::design::Ladder;
 
 pub(crate) fn render(
@@ -44,30 +46,40 @@ pub(crate) fn render(
             ))
             .into_any_element();
     };
-    let reply = match staged(
-        forge,
-        &query,
-        "forge-changes-list",
-        words::READING_CHANGES,
-        cx,
-        theme,
-        &ladder,
-    ) {
-        Ok(reply) => reply,
-        Err(state) => return column.child(state).into_any_element(),
+    let state = match query {
+        Query::ReviewRequests { .. } => staged(
+            forge,
+            &query,
+            LIST,
+            words::READING_CHANGES,
+            cx,
+            theme,
+            &ladder,
+        )
+        .map(drop),
+        _ => landed(
+            forge,
+            |forge| &forge.changes,
+            &query,
+            (LIST, words::READING_CHANGES),
+            cx,
+            theme,
+            &ladder,
+        )
+        .map(drop),
     };
-    let Some(shared) = forge.shared(&query) else {
-        return column.into_any_element();
-    };
+    if let Err(state) = state {
+        return column.child(state).into_any_element();
+    }
+    let asked = matches!(query, Query::ReviewRequests { .. });
+    let listed = forge.listed_changes(&query);
+    let goes_on = forge.changes_go_on(&query);
     let needle = forge.change_search.text().trim().to_lowercase();
-    let shown: Vec<usize> = (0..listed(reply))
-        .filter(|at| {
-            needle.is_empty()
-                || summary_at(reply, *at)
-                    .is_some_and(|(summary, _)| summary.title.to_lowercase().contains(&needle))
-        })
+    let shown: Vec<usize> = (0..listed.len())
+        .filter(|at| listed[*at].title.to_lowercase().contains(&needle))
         .collect();
-    if shown.is_empty() {
+    let none = shown.is_empty() && !goes_on;
+    if none {
         return column
             .child(empty_state(
                 id("forge-changes-empty"),
@@ -88,7 +100,7 @@ pub(crate) fn render(
             .into_any_element();
     }
     let mut authors = BTreeMap::new();
-    for (summary, _) in shown.iter().filter_map(|at| summary_at(reply, *at)) {
+    for summary in shown.iter().map(|at| &listed[*at]) {
         if !authors.contains_key(&summary.author) {
             authors.insert(
                 summary.author.clone(),
@@ -98,62 +110,58 @@ pub(crate) fn render(
     }
     let count = shown.len();
     let shown = Rc::new(shown);
-    let (at, _) = crate::ui::components::cursor(forge, "forge-changes-list");
+    let (at, _) = crate::ui::components::cursor(forge, LIST);
     let marks = Rc::new(Marks {
         authors,
         active: at.min(count.saturating_sub(1)),
-        walked: crate::ui::components::walked(forge, "forge-changes-list"),
+        walked: crate::ui::components::walked(forge, LIST),
     });
-    let pressed = (shared.clone(), shown.clone());
+    let pressed = (query.clone(), shown.clone());
     let (list, items) = crate::ui::components::list(
-        "forge-changes-list",
+        LIST,
         "Changes",
         count,
         Some(&forge.changes_scroll),
         forge,
         cx,
         move |forge, index, _, cx| {
-            let (reply, shown) = &pressed;
-            let n = shown
-                .get(index)
-                .and_then(|at| summary_at(reply, *at))
-                .map(|(summary, _)| summary.n);
+            let (query, shown) = &pressed;
+            let listed = forge.listed_changes(query);
+            let summary = shown.get(index).and_then(|at| listed.get(*at));
+            let n = summary.map(|summary| summary.n);
             if n.is_some() {
                 forge.open_change(n, cx)
             }
         },
     );
     let theme = *theme;
-    let rows = crate::ui::components::rows(
+    let rows = crate::ui::components::window(
         "forge-changes-rows",
-        count,
+        count + usize::from(goes_on),
         None,
         Some(&forge.changes_scroll),
-        move |index| match shown.get(index).and_then(|at| summary_at(&shared, *at)) {
-            Some((summary, asked)) => {
-                change_row(summary, asked, index, &marks, &items, &theme, &ladder)
+        cx.processor(move |forge: &mut Forge, range: Range<usize>, _, cx| {
+            if range.end > count {
+                forge.read_on(&query, cx);
             }
-            None => div().into_any_element(),
-        },
+            let listed = forge.listed_changes(&query);
+            let row = |index: usize| {
+                if index == count {
+                    return reading_on("forge-changes-more", words::READING_CHANGES, &theme);
+                }
+                let summary = shown.get(index).and_then(|at| listed.get(*at));
+                let row = summary.map(|summary| {
+                    change_row(summary, asked, index, &marks, &items, &theme, &ladder)
+                });
+                row.unwrap_or_else(|| div().into_any_element())
+            };
+            range.map(row).collect::<Vec<AnyElement>>()
+        }),
     );
     column.child(list.child(rows)).into_any_element()
 }
 
-fn listed(reply: &Reply) -> usize {
-    match reply {
-        Reply::Changes { page, .. } => page.items.len(),
-        Reply::ReviewRequests { page, .. } => page.items.len(),
-        _ => 0,
-    }
-}
-
-fn summary_at(reply: &Reply, at: usize) -> Option<(&ChangeSummary, bool)> {
-    match reply {
-        Reply::Changes { page, .. } => page.items.get(at).map(|summary| (summary, false)),
-        Reply::ReviewRequests { page, .. } => page.items.get(at).map(|summary| (summary, true)),
-        _ => None,
-    }
-}
+const LIST: &str = "forge-changes-list";
 
 struct Marks {
     authors: BTreeMap<forge_contract::Principal, String>,
@@ -479,9 +487,6 @@ fn reviewers(
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    if forge.names().is_none() {
-        return waiting(words::READING_ROSTER, theme);
-    }
     let toggle = |forge: &mut Forge, key: forge_contract::Principal| {
         if let Some(form) = forge.change_form_mut() {
             if let Some(at) = form.reviewers.iter().position(|held| *held == key) {
@@ -501,8 +506,7 @@ fn reviewers(
         .children(people_picker(
             forge,
             "forge-reviewer",
-            "",
-            |key| form.reviewers.contains(key),
+            &form.reviewers,
             toggle,
             cx,
             theme,
@@ -511,35 +515,35 @@ fn reviewers(
         .into_any_element()
 }
 
-#[allow(
-    clippy::too_many_arguments,
-    reason = "the ladder rides beside the theme into every sized helper; the phone rework of this view reshapes the row"
-)]
 pub(crate) fn people_picker(
     forge: &Forge,
     key: &str,
-    needle: &str,
-    picked: impl Fn(&forge_contract::Principal) -> bool,
+    chosen: &[forge_contract::Principal],
     pick: impl Fn(&mut Forge, forge_contract::Principal) + Clone + 'static,
     cx: &mut Context<Forge>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> Vec<AnyElement> {
-    let Some(names) = forge.names() else {
-        return Vec::new();
-    };
-    let needle = needle.trim().to_lowercase();
-    names
-        .people()
-        .map(forge_contract::Principal::Account)
-        .filter(|person| {
-            let name = names.name(person).unwrap_or_default().to_lowercase();
-            needle.is_empty() || name.contains(&needle)
-        })
+    let more = forge.people.goes_on().then(|| {
+        let press = cx.listener(|forge, _: &ClickEvent, _, cx| forge.show_more_people(cx));
+        button(
+            id(format!("{key}-more")),
+            words::MORE_PEOPLE,
+            ladder,
+            theme,
+            press,
+        )
+        .into_any_element()
+    });
+    let offered = forge.offered();
+    let others = chosen.iter().filter(|person| !offered.contains(person));
+    let people: Vec<forge_contract::Principal> = others.chain(&offered).cloned().collect();
+    people
+        .into_iter()
         .map(|person| {
             let number = person.account().unwrap_or_default();
-            let chosen = picked(&person);
-            let label = names.member(&person);
+            let chosen = chosen.contains(&person);
+            let label = forge.names().spoken(&person);
             let click = cx.listener({
                 let pick = pick.clone();
                 move |forge, _: &ClickEvent, _, cx| {
@@ -551,5 +555,6 @@ pub(crate) fn people_picker(
                 .selected(chosen)
                 .into_any_element()
         })
+        .chain(more)
         .collect()
 }

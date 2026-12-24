@@ -42,15 +42,14 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 use view::TextField;
+use view::accounts::{self, Accounts};
 use view::design::Ladder;
 use view::prelude::*;
 
 use crate::doc::Doc;
 use crate::edit::Landing;
 use crate::history::History;
-use crate::inline::Names;
 use crate::pointer::{Pointer, Selection};
-use crate::store::Found;
 
 pub(crate) type Cx<'a, 'b> = &'a mut Context<'b, Pages>;
 
@@ -98,22 +97,15 @@ pub struct Pages {
     #[serde(skip)]
     pub(crate) me: Option<u64>,
     #[serde(skip)]
-    pub(crate) names: Names,
+    pub(crate) accounts: Accounts,
     #[serde(skip)]
-    pub(crate) faces: view::faces::Faces,
-    #[serde(skip)]
-    pub(crate) roster: conversations_contract::view::Names,
+    pub(crate) people: accounts::Found,
     #[serde(skip)]
     pub(crate) editing: Reread<Vec<pages_contract::Editor>>,
     #[serde(skip)]
     pub(crate) present: present::Present,
     #[serde(skip)]
     pub(crate) places: places::Places,
-    // where the workspace files the places' pages, and the order under each unfolded page
-    #[serde(skip)]
-    pub(crate) filed: Reread<filed::Placings>,
-    #[serde(skip)]
-    pub(crate) orders: BTreeMap<pages_contract::PageId, Reread<Vec<pages_contract::PageId>>>,
     #[serde(skip)]
     pub(crate) working: view::Reread<Vec<harness_contract::Mark>>,
     #[serde(skip)]
@@ -123,13 +115,11 @@ pub struct Pages {
     #[serde(skip)]
     pub(crate) cursor: Option<view::Standing>,
     #[serde(skip)]
-    pub(crate) shared: Loadable<Vec<Found>>,
-    #[serde(skip)]
-    pub(crate) mine: Loadable<Vec<Found>>,
-    #[serde(skip)]
     pub(crate) search: TextField,
     #[serde(skip)]
     pub(crate) hits: search::Search,
+    #[serde(skip)]
+    pub(crate) linkable: search::Linkable,
     // the page open, and those left with something unsent: what is unsent goes on in the next instance
     #[serde(default, with = "unsent::kept_open")]
     pub(crate) doc: Option<Doc>,
@@ -239,22 +229,18 @@ impl Default for Pages {
             visits: Default::default(),
             chain: String::new(),
             me: None,
-            names: Names::new(),
-            faces: Default::default(),
-            roster: conversations_contract::view::Names::empty(),
+            accounts: Default::default(),
+            people: accounts::Found::who_answer(),
             editing: Default::default(),
             present: Default::default(),
             places: Default::default(),
-            filed: Default::default(),
-            orders: BTreeMap::new(),
             working: Default::default(),
             turns: Default::default(),
             page_rows: BTreeMap::new(),
             cursor: None,
-            shared: Loadable::Idle,
-            mine: Loadable::Idle,
             search: TextField::default(),
             hits: Default::default(),
+            linkable: Default::default(),
             doc: None,
             left: BTreeMap::new(),
             unmade: BTreeSet::new(),
@@ -334,10 +320,8 @@ impl View for Pages {
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(360.);
 
     fn attach(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
-        self.faces = view::faces::Faces::new(cx);
+        self.follow_accounts(cx);
         self.watch(cx);
-        self.read_tree(cx);
-        self.read_names(cx);
         let hosted = cx.host().hosted();
         cx.spawn(async move |view, cx| {
             let Some(hosted) = hosted.await else { return };
@@ -368,6 +352,8 @@ impl Render for Pages {
         self.settle_pictures(cx);
         self.settle_showing(cx);
         self.settle_labels(cx);
+        self.settle_side(cx);
+        self.settle_menu(cx);
         for command in std::mem::take(&mut self.pending) {
             window.dispatch(command);
         }

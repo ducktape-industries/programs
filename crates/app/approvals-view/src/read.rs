@@ -5,10 +5,11 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use approvals_contract::{
-    Answered, AnsweredRequest, Approval, LinkAction, LinkStatus, PageRequest, State, Target,
+    Answered, AnsweredRequest, Approval, LinkAction, LinkStatus, OpenRequest, PageRequest, State,
+    Target,
 };
 use futures::future::join_all;
-use view::faces::Faces;
+use view::accounts::Names;
 use view::methods::{ChainFacts, FactsAsk};
 use view::prelude::*;
 
@@ -16,16 +17,10 @@ use crate::alike::{self, Group};
 use crate::describe::{Asks, Raw, Said};
 use crate::words;
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Person {
-    pub(crate) number: u64,
-    pub(crate) name: String,
-}
-
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Asked {
     pub(crate) n: u64,
-    pub(crate) asker: Person,
+    pub(crate) asker: u64,
     pub(crate) why: String,
     pub(crate) at: Option<u64>,
     pub(crate) asks: Rc<Asks>,
@@ -56,7 +51,7 @@ pub(crate) struct Shown {
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Reply {
-    pub(crate) by: Person,
+    pub(crate) by: u64,
     pub(crate) answered: Answered,
     pub(crate) height: u64,
     pub(crate) at: Option<u64>,
@@ -68,15 +63,13 @@ impl Shown {
             return None;
         }
         let approved = || (self.answers.iter()).filter(|reply| words::approves(&reply.answered));
-        let own = approved().find(|reply| Some(reply.by.number) == reader);
+        let own = approved().find(|reply| Some(reply.by) == reader);
         own.or_else(|| approved().next())
     }
 }
 
 #[derive(Default)]
 pub(crate) struct Held {
-    pub(crate) faces: Faces,
-    people: HashMap<u64, Person>,
     asks: HashMap<u64, Rc<Asks>>,
     times: HashMap<u64, u64>,
 }
@@ -95,24 +88,15 @@ impl Source {
         }
     }
 
-    pub(crate) async fn person(&self, number: u64) -> Person {
-        let held = self.held.borrow().people.get(&number).cloned();
-        if let Some(person) = held {
-            return person;
+    async fn named(&self, asked: &[Asked]) -> Result<Names, Error> {
+        let accounts: Vec<u64> = asked
+            .iter()
+            .flat_map(|asked| asked.asks.accounts())
+            .collect();
+        if accounts.is_empty() {
+            return Ok(Names::empty());
         }
-        let read = self.host.query(identity_contract::ask::Get { number });
-        let read = read.await;
-        let account = read.as_ref().ok().and_then(Option::as_ref);
-        let name = account.map_or_else(|| words::account(number), |held| held.card.name.clone());
-        let person = Person { number, name };
-        if read.is_ok() {
-            let mut held = self.held.borrow_mut();
-            if let Some(account) = account {
-                held.faces.meet(account);
-            }
-            held.people.insert(number, person.clone());
-        }
-        person
+        view::accounts::named(&self.host, accounts).await
     }
 
     async fn time(&self, height: u64) -> Option<u64> {
@@ -146,35 +130,27 @@ impl Source {
     async fn asked(&self, approval: &Approval, at: Option<u64>) -> Asked {
         Asked {
             n: approval.n,
-            asker: self.person(approval.asker).await,
+            asker: approval.asker,
             why: approval.why.clone(),
             at,
             asks: self.asks(approval.n, &approval.target).await,
         }
     }
 
-    async fn meet(&self, accounts: impl Iterator<Item = u64>) {
-        for account in accounts {
-            self.person(account).await;
-        }
-    }
-
     pub(crate) async fn waiting(self, signer: u64) -> Result<Waiting, Error> {
         let every = self
             .host
-            .query_all(|after| approvals_contract::ask::Waiting {
+            .query_all(|after| approvals_contract::ask::WaitingFor {
                 signer,
                 page: PageRequest { after, limit: None },
             });
         let every = every.await?;
-        self.meet(every.iter().map(|approval| approval.asker)).await;
-        let each = every.iter().map(async |approval| {
-            let at = self.time(approval.height).await;
-            self.asked(approval, at).await
-        });
-        let asked = join_all(each).await;
+        let each = every.into_iter().map(|request| self.waits(request));
+        let asked: Result<Vec<Asked>, Error> = join_all(each).await.into_iter().collect();
+        let asked = asked?;
+        let names = self.named(&asked).await?;
         Ok(Waiting {
-            groups: alike::requests(&asked),
+            groups: alike::requests(&names, &asked),
             asked,
         })
     }
@@ -187,32 +163,42 @@ impl Source {
         let page = PageRequest { after, limit: None };
         let asked = approvals_contract::ask::History { signer, page };
         let found = self.host.query(asked).await?;
-        self.meet(found.items.iter().map(|row| row.asker)).await;
         let each = found.items.into_iter().map(|row| self.given(row));
         let given: Result<Vec<Given>, Error> = join_all(each).await.into_iter().collect();
         Ok((given?, found.next))
     }
 
+    async fn asks_of(&self, n: u64) -> Result<Rc<Asks>, Error> {
+        let held = self.held.borrow().asks.get(&n).cloned();
+        if let Some(asks) = held {
+            return Ok(asks);
+        }
+        let asked = approvals_contract::ask::Approval { n };
+        Ok(match self.host.query(asked).await? {
+            Some(approval) => self.asks(n, &approval.target).await,
+            None => Rc::new(Asks::One(Said::Unread(Raw {
+                why: words::GONE_HINT.to_owned(),
+                ..Raw::default()
+            }))),
+        })
+    }
+
+    async fn waits(&self, request: OpenRequest) -> Result<Asked, Error> {
+        Ok(Asked {
+            at: self.time(request.height).await,
+            asks: self.asks_of(request.n).await?,
+            n: request.n,
+            asker: request.asker,
+            why: request.why,
+        })
+    }
+
     async fn given(&self, row: AnsweredRequest) -> Result<Given, Error> {
-        let held = self.held.borrow().asks.get(&row.n).cloned();
-        let asks = match held {
-            Some(asks) => asks,
-            None => match self
-                .host
-                .query(approvals_contract::ask::Approval { n: row.n })
-                .await?
-            {
-                Some(approval) => self.asks(row.n, &approval.target).await,
-                None => Rc::new(Asks::One(Said::Unread(Raw {
-                    why: words::GONE_HINT.to_owned(),
-                    ..Raw::default()
-                }))),
-            },
-        };
+        let asks = self.asks_of(row.n).await?;
         let at = self.time(row.height).await;
         let asked = Asked {
             n: row.n,
-            asker: self.person(row.asker).await,
+            asker: row.asker,
             why: row.why,
             at: None,
             asks,
@@ -258,7 +244,7 @@ impl Source {
         let mut answers = Vec::new();
         for answer in approval.answers {
             answers.push(Reply {
-                by: self.person(answer.by).await,
+                by: answer.by,
                 at: self.time(answer.height).await,
                 height: answer.height,
                 answered: answer.answered,

@@ -111,7 +111,7 @@ struct Talk {
     // the seq of the newest message before each start of its sealed group anew
     restarts: Rc<RefCell<Vec<u64>>>,
     crossed: Rc<RefCell<Vec<u64>>>,
-    reacted: Rc<RefCell<Vec<conversations::ReactedBy>>>,
+    reacted: Rc<RefCell<Vec<conversations::SomeReactors>>>,
     saved: Rc<RefCell<Vec<u64>>>,
 }
 
@@ -144,6 +144,17 @@ impl Talk {
             reacted: Rc::default(),
             saved: Rc::default(),
         }
+    }
+
+    fn root(&self, seq: u64) -> Option<MsgRow> {
+        self.roots().into_iter().find(|row| row.seq == seq)
+    }
+
+    fn replies_under(&self, root: u64) -> Vec<MsgRow> {
+        (self.replies.borrow().iter())
+            .filter(|reply| reply.thread == Some(root))
+            .cloned()
+            .collect()
     }
 
     fn roots(&self) -> Vec<MsgRow> {
@@ -228,14 +239,31 @@ impl Talk {
             }
             Query::MessagesAroundAt { .. } => Reply::Messages(self.roots()),
             Query::Thread { root_seq, .. } => Reply::Thread {
-                root: self.roots().into_iter().find(|row| row.seq == root_seq),
-                replies: page(
-                    (self.replies.borrow().iter())
-                        .filter(|reply| reply.thread == Some(root_seq))
-                        .cloned()
-                        .collect(),
-                ),
+                root: self.root(root_seq),
+                replies: page(self.replies_under(root_seq)),
             },
+            Query::RepliesBetween {
+                root_seq,
+                from,
+                before,
+                page: asked_page,
+                ..
+            } => {
+                let limit = asked_page.limit();
+                let asked = |seq: u64| seq >= from && before.is_none_or(|before| seq < before);
+                let mut rows = self.replies_under(root_seq);
+                rows.retain(|row| asked(row.seq));
+                rows.sort_by_key(|row| std::cmp::Reverse(row.seq));
+                let more = rows.len() as u64 > limit;
+                rows.truncate(limit as usize);
+                Reply::Thread {
+                    root: self.root(root_seq),
+                    replies: ::chat::PageResponse {
+                        next: more.then(Vec::new),
+                        ..page(rows)
+                    },
+                }
+            }
             Query::Heads { resources } => {
                 let head = (self.rows.borrow().iter()).map(|row| row.seq).max();
                 Reply::Heads(
@@ -285,12 +313,31 @@ impl Talk {
                     })
                     .collect(),
             )),
-            Query::Reactors { seqs, .. } => Reply::Reactors(
-                (self.reacted.borrow().iter())
-                    .filter(|by| seqs.contains(&by.seq))
-                    .cloned()
-                    .collect(),
-            ),
+            Query::SomeReactors { seqs, each, .. } => {
+                let reacted = self.reacted.borrow();
+                let on = reacted.iter().filter(|some| seqs.contains(&some.seq));
+                let some = on.map(|some| conversations::SomeReactors {
+                    by: some.by.iter().take(each as usize).cloned().collect(),
+                    more: some.by.len() as u64 > each,
+                    ..some.clone()
+                });
+                Reply::SomeReactors(some.collect())
+            }
+            Query::ReactorsOf {
+                seq, emoji, page, ..
+            } => {
+                let reacted = self.reacted.borrow();
+                let mut on = reacted.iter();
+                let on = on.find(|some| (some.seq, &some.emoji) == (seq, &emoji));
+                let by = on.map(|some| some.by.clone()).unwrap_or_default();
+                let from = page.after.map_or(0, |after| usize::from(after[0]));
+                let rest = by.get(from..).unwrap_or_default();
+                let most = page.limit.unwrap_or(u64::MAX) as usize;
+                Reply::ReactorsOf(conversations::PageRows {
+                    items: rest.iter().take(most).cloned().collect(),
+                    next: (rest.len() > most).then(|| vec![(from + most) as u8]),
+                })
+            }
             Query::Repliers { roots, .. } => {
                 Reply::Repliers(roots.into_iter().map(|root| (root, Vec::new())).collect())
             }
@@ -304,6 +351,7 @@ impl Talk {
             Query::Emojis { .. } => Reply::Emojis(page(Vec::new())),
             Query::Renamed { .. } => Reply::Renamed(page(Vec::new())),
             Query::Refused { .. } => Reply::Refused(self.refused.borrow().clone()),
+            Query::Nameable { .. } => Reply::Nameable(Vec::new()),
             Query::Reread { read, held } => {
                 let answered = conversations::reread::against(self.answer(read.into()), &held);
                 self.crossed.borrow_mut().extend(whole_rows(&answered));
@@ -405,22 +453,10 @@ fn in_the_roster(
     accounts: &[identity::Account],
     query: identity::Query,
 ) -> Result<identity::Reply, view::host::Error> {
+    if let Some(reply) = identity::mock::held(accounts, &query) {
+        return Ok(reply);
+    }
     match query {
-        identity::Query::List { .. } => Ok(identity::Reply::Accounts(identity::PageResponse {
-            height: 1,
-            items: accounts.to_vec(),
-            next: None,
-        })),
-        identity::Query::Narrowed { .. } => Ok(identity::Reply::Narrowed(identity::PageResponse {
-            height: 1,
-            items: Vec::new(),
-            next: None,
-        })),
-        identity::Query::Statuses { .. } => Ok(identity::Reply::Statuses(identity::PageResponse {
-            height: 1,
-            items: Vec::new(),
-            next: None,
-        })),
         identity::Query::Generation { .. } => Err(view::host::Error::new(
             "unsupported",
             "this network keeps no device generations",

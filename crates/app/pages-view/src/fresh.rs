@@ -3,9 +3,9 @@
 //! title's ring. What is no longer drawn is forgotten, so coming back to it shows nothing again.
 use std::collections::BTreeMap;
 
-use conversations_contract::view::Names;
 use conversations_contract::{Block, Mark, MsgRow, PageRequest, Principal, document};
 use pages_contract::{BlockId, Change, Event, PageId, TITLE};
+use view::accounts::Names;
 use view::prelude::*;
 
 use crate::block::Kind;
@@ -65,6 +65,15 @@ fn rewrites(change: &Change) -> Option<BlockId> {
 fn draws(row: &Row, block: BlockId) -> bool {
     let is_open = matches!(row.block.kind, Kind::Toggle { open: true });
     (row.id == block) | (is_open && row.children.iter().any(|child| draws(child, block)))
+}
+
+async fn spoken(host: Host, page: PageId, seq: u64) -> Result<Option<(MsgRow, Names)>, Error> {
+    let Some(row) = message(host.clone(), page, seq).await? else {
+        return Ok(None);
+    };
+    let mentioned = conversations_contract::attributed::mentioned(&row.blocks);
+    let names = view::accounts::named(&host, mentioned).await?;
+    Ok(Some((row, names)))
 }
 
 pub(crate) fn columns(words: &str) -> usize {
@@ -237,7 +246,7 @@ impl Pages {
             }
             let said = Said { seq, opening: None };
             self.fresh.said.insert(block, said);
-            cx.land(message(cx.host(), page, seq), move |view, read, cx| {
+            cx.land(spoken(cx.host(), page, seq), move |view, read, cx| {
                 view.comment_read(block, seq, read, cx)
             })
             .detach();
@@ -248,7 +257,7 @@ impl Pages {
         &mut self,
         block: BlockId,
         seq: u64,
-        read: Result<Option<MsgRow>, Error>,
+        read: Result<Option<(MsgRow, Names)>, Error>,
         cx: &mut Context<Self>,
     ) {
         let row = match read {
@@ -259,9 +268,9 @@ impl Pages {
             }
         };
         let told = row
-            .filter(|row| !row.deleted && (row.author.account() != self.me))
-            .map(|row| {
-                let opening = opening(&row.blocks, &self.roster, self.me);
+            .filter(|(row, _)| !row.deleted && (row.author.account() != self.me))
+            .map(|(row, names)| {
+                let opening = opening(&row.blocks, &names, self.me);
                 (row.author, opening)
             });
         if self.fresh.said(block).is_none_or(|told| told.seq != seq) {

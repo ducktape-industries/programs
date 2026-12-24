@@ -49,6 +49,7 @@ mod navigate;
 mod review;
 mod ui;
 
+use view::accounts::Found;
 use view::prelude::*;
 
 pub(crate) use select::Stage;
@@ -114,9 +115,9 @@ impl View for Forge {
             Err(refused) => cx.log_refused("the host's item asks", &refused),
         })
         .detach();
-        self.faces = view::faces::Faces::new(cx);
         view::unsent::Records::follow(cx);
-        self.read_names(cx);
+        self.people = Found::who_answer();
+        self.follow_accounts(cx);
         self.sync(cx);
     }
 }
@@ -128,6 +129,8 @@ impl Render for Forge {
         self.settle_title(cx);
         self.settle_showing(cx);
         self.settle_policies(cx);
+        self.settle_searches(cx);
+        self.settle_people(cx);
         self.settle_labels(cx);
         self.seat_edit();
         self.settle_drafts(cx);

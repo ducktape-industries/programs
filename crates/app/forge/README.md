@@ -102,8 +102,12 @@ Review-request pages can be empty **with a next cursor**: continue until
 Repos, RepoCards and OwnedRepos sort by descending activity height then name, and leave archived
 ones out (`ArchivedRepos` lists those, by name). Refs use byte-name order,
 trees use Git entry order, diffs use path-byte order, changes use ascending item
-number, and reviews use submission order. ReviewRequests pages the account's own
-changes (`INVOLVED`) by repository then item number.
+number (`ChangesListed`: descending), and reviews use submission order. ReviewRequests pages the
+open changes that name the account as a reviewer (`REVIEWS_ASKED`) by repository then item number.
+Changes and ChangesListed read the shortest list forge keeps that holds every match: an author's
+(`CHANGES_BY_AUTHOR`), an account's (`INVOLVED`), a state's (`CHANGES_BY_STATE`), else every change
+of the repository. A change from before those lists is noted in them by `change_lists::note_page`,
+and until all are (`CHANGES_LISTED`) the changes themselves are read.
 Log covers all parents, ordered by descending committer time then OID, matching
 `gitcore`'s walk (not a promise of topological order under clock skew).
 
@@ -121,6 +125,8 @@ and decode a `forge::Reply` from the concatenated `Respond` bytes.
 | `Repo { repo: r }` | repo record (its owner among it) and founded bounds; who else writes is the policy its custody row links to (ownership `Record`) |
 | `Refs { repo: r, cursor: None, limit: 20 }` | `page<RefInfo>`: full ref name and target OID |
 | `RefNames { repo: r, prefix: "refs/heads/release/".into(), page }` | `page<RefName>`: the refs whose name starts with `prefix` (`""`: every ref), in byte-name order, each name as a `String` (a byte that is not UTF-8 reads as U+FFFD; `Refs` keeps the bytes) and its target OID; one key range, not a filter |
+| `RefsUnder { repo: r, prefix: b"refs/heads/".to_vec(), page }` | `RefsUnder(PageRows<RefInfo>)`: the refs whose name starts with the bytes `prefix`, in byte-name order. Its cursor is a ref name, so a push between two pages leaves it good, and its answer holds no height, so a reader who follows it hears only its own refs move |
+| `RefsNamed { repo: r, names: vec![b"refs/heads/main".to_vec()] }` | `RefsNamed(Vec<RefInfo>)`: the refs that bear one of the full names asked, each read by its key; a name no ref bears is left out |
 | `RefsAfter { repo: r, after: None, limit: 20 }` | `refs: Vec<RefName>`: the refs after the name `after` (`None`: from the first) in byte-name order, at most `limit` (up to `Bounds.page_size`), and `more`, whether refs follow. Its cursor is a ref name, not a listing: forge's writes do not restart it, so a walk that spans blocks (forge-sync comparing a mirror) resumes after the last name it read |
 | `Log { repo: r, from: feature, cursor: None, limit: 20 }` | resolved tip, `page<CommitInfo>`: OID, tree, all parents, full message, author and committer with time/timezone |
 | `Tree { repo: r, at: b, path: b"src".to_vec(), cursor: None, limit: 20 }` | resolved tree OID and `page<TreeInfo>`: name, OID, kind/mode; `at` accepts commit or tree |
@@ -131,6 +137,7 @@ and decode a `forge::Reply` from the concatenated `Respond` bytes.
 | `Compare { repo: r, from: feature, into: main }` | resolved endpoints, merge base, ahead/behind, mergeability; each side is walked from its tip to where the two histories meet, within `Bounds.log_walk` commits |
 | `Compares { repo: r, into: main, from: vec![feature, clean] }` | `into` resolved, and for each of `from` in order a `Compared`: `Tally::Counted(Comparison)` as `Compare` answers it, or `Tally::Refused(why)` for a branch past the walk bound or no such ref, each counted on a read budget of its own. A view's list of branches reads every standing in this one query |
 | `Changes { repo: r, filter: ChangeFilter { state: Some(ChangeState::Open), ..Default::default() }, cursor: None, limit: 20 }` | `page<ChangeSummary>` with author, endpoints, counts and historical verdict totals |
+| `ChangesListed { repo: r, filter, page }` | `ChangesListed(PageRows<ChangeSummary>)`: as `Changes` filters them, from the newest opened. A page reads at most `limit` changes, so one that few match answers fewer, even none, with a `next`; its cursor is a change number and outlasts forge's writes |
 | `Change { repo: r, n: 1, cursor: None, limit: 20 }` | full change record/body, optional source/target heads (current while open, retained after closing or merging), `reviews: PageResponse<Review>` |
 | `ReviewRequests { principal: reviewer, page }` | `page<ChangeSummary>`: the open changes, across every repository, asking this account's review at their current source head; each page reads one page of the changes the account is involved in, so it can be empty with a next cursor |
 | `Review { repo: r, n: 1, id: 0 }` | `Review { height, review }`: one review of the change by its id, or `not_found` |
@@ -148,6 +155,7 @@ and decode a `forge::Reply` from the concatenated `Respond` bytes.
 | `ArchivedRepos { page }` | `page<RepoInfo>`: the archived repositories, which `Repos` leaves out, in name order |
 | `Boundaries { repo, oids }` | `boundaries: Vec<String>`: which of `oids` (at most `Bounds.page_size`) are commits forge holds without a parent. Only a push whose request names a commit `shallow` (git's own line from a shallow clone) lands one so; every history walk stops there, `Shallow` names one it reaches `shallow`, and once the parents land, by a push to any repository, it is no boundary |
 | `RepoCards { page }` | `page<RepoCard>`: `Repos` as a listing shows it, the most recently active first: each repository's record, its branch and tag counts, its open changes from a branch, and its head branch's commit (oid, summary, author, the statuses the repository requires (`RequireStatus`) counted on it as passed/failed/pending, a required one not reported yet or superseded counted pending, and the README's first paragraph there, each at most 350 characters), `None` while the head is unborn or this node cannot read it |
+| `RepoCard { repo: r }` | `RepoCard(RepoCard)`: one repository as `RepoCards` shows it |
 | `RepoCount` | `repos`: how many repositories are not archived, which is how many `Repos` and `RepoCards` list over all their pages |
 | `OwnedRepos { owner: Party::Account(21), page }` | `page<RepoCard>`: the owner's repositories but the archived ones, the most recently active first, as `RepoCards` shows them. The owner is an `ownership_contract::Party`, whom ownership records now; a program is read as the account it acts as |
 
@@ -752,7 +760,7 @@ a `/` in its name, which no object's id may hold, so forge reports no review ask
 notice in the change's conversation tells it. On a network that seats no program at the
 role forge reports nothing. A change opened before forge reported is told by `TellReviews`, which
 walks every open change with reviewers a page a block, and an upgrade walks it by itself
-(`src/upgrade.rs`).
+(`src/upgrade.rs`), once the program at the role has landed where both come together.
 
 ### Announced
 
@@ -787,9 +795,8 @@ applied, and for every check announced (a task refuses to wait on what is closed
 forge tells no watcher. An empty one drops the watch a program kept from before, and an upgrade
 drops every one left. `Unwatch {
 program }` (anyone's) drops the watch of a program the programs role says no longer runs, and is
-refused while it runs. `Migrate { height, first, last }` (anyone's, over the watchers
-`first..=last`) moves a kept watch to its program's new id; a watch under the new id already is
-kept.
+refused while it runs. A program's rename moves the watch it kept to its new id, and `Migrate` is
+refused: a rename leaves nothing to migrate.
 
 | `Watched` | when |
 |---|---|

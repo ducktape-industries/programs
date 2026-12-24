@@ -32,8 +32,7 @@ pub(super) fn said_line(
     cx: &mut Context<Conversation>,
     theme: &Theme,
 ) -> Line {
-    let empty = Names::empty();
-    let names = chat.names.ready().unwrap_or(&empty);
+    let names = chat.names();
     let Some(stood) = whose.rising else {
         return rich_line(id, spans, names, &chat.custom, found, cx, theme);
     };

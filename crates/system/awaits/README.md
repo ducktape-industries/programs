@@ -17,3 +17,7 @@ runs that follow. An answer that comes before the caller waits, sent in the run 
 in what that run sent, has no ticket to close yet, so the caller's frame is refused naming the
 program that sent it: a program that knows its answer returns it. Only the program that was called
 refuses its caller so; anyone else's word on a ticket that is not open changes nothing.
+
+A program renamed while tickets name it keeps them: a ticket keeps the ids it was opened with, and
+`store::Renamed` reads them as the ones they run under now, so a rename is the same work whether one
+ticket is open or many.

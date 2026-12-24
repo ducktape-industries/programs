@@ -6,6 +6,7 @@ use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, invalid, unauthorized, 
 use crate::address::{self, Address};
 use crate::keep::{begins_again, kept};
 use crate::levels;
+use crate::names::{NAMES, shown};
 use crate::rules::{
     file_as_it_is_made, file_where_it_may, filed_under, holder, move_entries, take_out,
 };
@@ -16,10 +17,11 @@ use crate::{Child, Filing, PageRequest, PageResponse, Parent, Registered, Regist
 
 fn of_its_program(ctx: &ExecCtx, address: &str) -> Result<Address, Error> {
     let read = address::read(address)?;
-    if !ctx.sent_by_program(&read.program)? {
+    let program = NAMES.now(ctx, &read.program)?;
+    if !ctx.sent_by_program(&program)? {
+        let address = shown(ctx, address.to_owned())?;
         return Err(unauthorized(format!(
-            "only {} registers, moves or ends {address}: a resource is its own program's to name",
-            read.program
+            "only {program} registers, moves or ends {address}: a resource is its own program's to name"
         )));
     }
     Ok(read)
@@ -201,6 +203,7 @@ pub(crate) fn moved(ctx: &ExecCtx, moves: &[(String, String)]) -> Result<(), Err
         let was = of_its_program(ctx, from)?;
         let now = of_its_program(ctx, to)?;
         if was.program != now.program {
+            let (from, to) = (shown(ctx, from.clone())?, shown(ctx, to.clone())?);
             return Err(invalid(format!(
                 "{from} moves within its own program, so it does not become {to}"
             )));
@@ -217,7 +220,7 @@ pub(crate) fn moved(ctx: &ExecCtx, moves: &[(String, String)]) -> Result<(), Err
 
 pub(crate) fn registers_all(ctx: &ExecCtx) -> Result<(), Error> {
     let program = ctx.env().sending_program()?;
-    REGISTERS.insert(ctx, &program);
+    REGISTERS.insert(ctx, &NAMES.stored(ctx, &program)?);
     Ok(())
 }
 
@@ -238,14 +241,17 @@ fn registration_over(ctx: &QueryCtx, at: &Address) -> Result<Option<Registered>,
 pub(crate) fn unplaceable(ctx: &QueryCtx, address: &str) -> Result<Option<Error>, Error> {
     let at = address::read(address)?;
     let registers_all = REGISTERS.has(ctx, &at.program);
+    let (program, address) = (
+        NAMES.now(ctx, &at.program)?,
+        shown(ctx, address.to_owned())?,
+    );
     Ok(match (registration_over(ctx, &at)?, registers_all) {
         (Some(row), _) if !row.members.is_empty() => Some(invalid(format!(
             "{address} is for its members alone, so it is not placed in the shared hierarchy"
         ))),
         (Some(_), _) | (None, false) => None,
         (None, true) => Some(invalid(format!(
-            "{address} is no resource {} has: a removed or never made resource is not filed",
-            at.program
+            "{address} is no resource {program} has: a removed or never made resource is not filed"
         ))),
     })
 }
@@ -253,6 +259,7 @@ pub(crate) fn unplaceable(ctx: &QueryCtx, address: &str) -> Result<Option<Error>
 pub(crate) fn sweep(ctx: &ExecCtx, program: &str, page: &PageRequest) -> Result<(), Error> {
     let program = program.to_owned();
     if !REGISTERS.has(ctx, &program) {
+        let program = NAMES.now(ctx, &program)?;
         return Err(wrong_state(format!(
             "{program} has not said it registers every resource of its own, so nothing tells which of its entries are gone"
         )));
@@ -272,36 +279,6 @@ pub(crate) fn sweep(ctx: &ExecCtx, program: &str, page: &PageRequest) -> Result<
         }
     }
     ctx.set_return_data(abi::encode(&walked.next));
-    Ok(())
-}
-
-pub(crate) fn renamed(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> {
-    for ((_, rest), row) in REGISTERED.scan(ctx, REGISTERED.prefix_of(&from.to_owned()))? {
-        let (Some(was), Some(now)) = (address::spelled(from, &rest), address::spelled(to, &rest))
-        else {
-            continue;
-        };
-        let before = (from.to_owned(), rest.clone());
-        let after = (to.to_owned(), rest);
-        REGISTERED.remove(ctx, &before);
-        REGISTERED.put(ctx, &after, &row);
-        if UNGROUPED.has(ctx, &before) {
-            UNGROUPED.remove(ctx, &before);
-            UNGROUPED.insert(ctx, &after);
-        }
-        for member in &row.members {
-            PERSONAL.remove(ctx, &personal_row(*member, row.number, &was));
-            PERSONAL.insert(ctx, &personal_row(*member, row.number, &now));
-        }
-    }
-    for ((_, rest), owner) in ENDED_KEPT.scan(ctx, ENDED_KEPT.prefix_of(&from.to_owned()))? {
-        ENDED_KEPT.remove(ctx, &(from.to_owned(), rest.clone()));
-        ENDED_KEPT.put(ctx, &(to.to_owned(), rest), &owner);
-    }
-    if REGISTERS.has(ctx, &from.to_owned()) {
-        REGISTERS.remove(ctx, &from.to_owned());
-        REGISTERS.insert(ctx, &to.to_owned());
-    }
     Ok(())
 }
 

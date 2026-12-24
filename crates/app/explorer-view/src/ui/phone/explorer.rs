@@ -58,6 +58,7 @@ fn suggested(view: &Explorer, cx: Cx, k: &Look) -> Option<Stateful<Div>> {
         "explorer-suggestions-rows",
         count,
         cx.processor(move |view: &mut Explorer, range: Range<usize>, _, cx| {
+            view.reach_suggestions(range.clone(), cx);
             let suggestions = view.suggestions();
             suggestions
                 .get(range)
@@ -91,13 +92,12 @@ fn suggestion_line(view: &Explorer, suggestion: &Suggestion, cx: Cx, k: &Look) -
         cx,
         k,
     );
-    let account = match suggestion.route {
-        Route::Account(number) => view.account(number),
-        _ => None,
-    };
-    let lead = match account {
-        Some(account) => design::face(view.wearer(account, cx), k.ladder.avatar, &k.theme),
-        None => module_face(&suggestion.name, k.ladder.avatar, k),
+    let lead = match suggestion.route {
+        Route::Account(number) => {
+            let wearer = view.accounts.faces().of(number, cx);
+            design::face(wearer, k.ladder.avatar, &k.theme)
+        }
+        _ => module_face(&suggestion.name, k.ladder.avatar, k),
     };
     let title = match suggestion.kind {
         Kind::Account => div().truncate().child(suggestion.name.clone()),
@@ -119,8 +119,7 @@ fn suggestion_line(view: &Explorer, suggestion: &Suggestion, cx: Cx, k: &Look) -
 }
 
 fn me(view: &Explorer) -> Option<&str> {
-    let number = view.acting.account?;
-    Some(view.account(number)?.card.name.as_str())
+    view.accounts.faces().name(view.acting.account?)
 }
 
 fn network_and_me(view: &Explorer) -> Option<String> {
@@ -137,11 +136,8 @@ fn titled(view: &Explorer, cx: Cx, k: &Look) -> design::Page {
         window.focus("explorer-search");
         cx.notify();
     });
-    let reader = view
-        .acting
-        .account
-        .and_then(|me| view.account(me))
-        .map_or_else(Wearer::unknown, |me| view.wearer(me, cx));
+    let me = view.acting.account;
+    let reader = me.map_or_else(Wearer::unknown, |me| view.accounts.faces().of(me, cx));
     let page = design::page(
         "explorer-root",
         "Explorer",

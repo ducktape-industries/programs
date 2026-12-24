@@ -65,20 +65,21 @@ struct Reading<'a> {
 }
 
 impl Reading<'_> {
-    fn refs(&self) -> Result<BTreeMap<Vec<u8>, Oid>, Error> {
-        let refs = every(|page| {
-            let asked = Query::Refs {
-                repo: self.repo.into(),
-                page,
-            };
-            match ask(self.ctx, asked)? {
-                Reply::Refs { page, .. } => Ok(page),
-                other => Err(unexpected_reply(crate::PROGRAM, "Refs", &other)),
-            }
-        })?;
-        refs.into_iter()
-            .map(|listed| Ok((listed.name, oid(self.hash, &listed.target)?)))
-            .collect()
+    fn heads<const N: usize>(&self, names: [&[u8]; N]) -> Result<[Option<Oid>; N], Error> {
+        let asked = Query::RefsNamed {
+            repo: self.repo.into(),
+            names: names.map(<[u8]>::to_vec).to_vec(),
+        };
+        let found = match ask(self.ctx, asked)? {
+            Reply::RefsNamed(found) => found,
+            other => return Err(unexpected_reply(crate::PROGRAM, "RefsNamed", &other)),
+        };
+        let mut heads = [None; N];
+        for (name, head) in names.iter().zip(&mut heads) {
+            let named = found.iter().find(|held| held.name == *name);
+            *head = named.map(|held| oid(self.hash, &held.target)).transpose()?;
+        }
+        Ok(heads)
     }
 
     fn entries(&self, at: Oid) -> Result<Entries, Error> {
@@ -844,11 +845,10 @@ impl Commit {
             made: &none,
         };
         let branch = branch_ref(args.branch.as_deref(), &default)?;
-        let refs = match held {
-            Some(_) => reading.refs()?,
-            None => BTreeMap::new(),
+        let [head, default_head] = match held {
+            Some(_) => reading.heads([&branch, &default])?,
+            None => [None; 2],
         };
-        let head = refs.get(&branch).copied();
         if let Some(base) = &args.base
             && Some(oid(hash, base)?) != head
         {
@@ -859,7 +859,7 @@ impl Commit {
             )));
         }
         let parent = match (&args.from, head) {
-            (None, _) => head.or_else(|| refs.get(&default).copied()),
+            (None, _) => head.or(default_head),
             (Some(_), Some(head)) => {
                 return Err(invalid(format!(
                     "{} exists, at {head}; from only starts a new branch: omit from to commit on the existing branch or choose a new branch",

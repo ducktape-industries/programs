@@ -1,6 +1,6 @@
 //! Every table the program keeps, named in its interface with the row it holds.
 
-use crate::rules::{ACTED, COUNTED, COUNTED_FROM, DAYS, NAMING, USED};
+use crate::rules::{ACTED, COUNTED, COUNTED_FROM, DAYS, NAMES, USED};
 use ::program::schema::Table;
 
 pub(crate) const TABLES: &[Table] = &[
@@ -9,8 +9,7 @@ pub(crate) const TABLES: &[Table] = &[
     DAYS.table(),
     COUNTED_FROM.table(),
     COUNTED.table(),
-    NAMING.rows_table(),
-    NAMING.walk_table(),
+    NAMES.table(),
     moves::TABLES[0],
     moves::TABLES[1],
 ];

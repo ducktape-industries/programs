@@ -23,7 +23,6 @@ conversations-contract = { path = "../conversations/contract" }
 # Now: the newest activity of each account in words, and the program whose screen shows them all
 newest-view = { path = "../../sdk/newest-view" }
 subscriptions-contract = { path = "../subscriptions/contract" }
-identity-contract = { path = "../../system/identity/contract" }
 # Desk's rows, sealed in the account's personal Files folder for the sidebar
 files-sealed = { path = "../../sdk/files-sealed", features = ["view", "personal"] }
 borsh.workspace = true

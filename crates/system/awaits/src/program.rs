@@ -4,7 +4,7 @@ use ::program::tools::Tools;
 use ::program::{Error, ExecCtx, Program, QueryCtx};
 use abi::kernel;
 
-use crate::rules::{close, migrate, owed, park, resolve, stopped, ticket};
+use crate::rules::{NAMES, close, owed, park, resolve, stopped, ticket};
 use crate::{Op, PROGRAM, Query, Reply};
 
 pub struct Awaits;
@@ -28,17 +28,13 @@ impl Program for Awaits {
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
         match op {
             Op::Resolve { ticket, answer } => resolve(ctx, ticket, answer),
-            Op::Migrate {
-                height,
-                first,
-                last,
-            } => migrate(ctx, height, first, last),
+            Op::Migrate { .. } => store::Renamed::migrate(),
             Op::Stopped { program } => stopped(ctx, program),
         }
     }
 
     fn renamed(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> {
-        crate::rules::renamed(ctx, from, to)
+        NAMES.follow(ctx, from, to)
     }
 
     fn kernel(ctx: &ExecCtx, ask: kernel::Ask) -> Result<(), Error> {

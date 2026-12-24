@@ -45,7 +45,7 @@ fn holding(
             identity::Query::RemovalAgreements { account: 7 } => {
                 identity::Reply::RemovalAgreements(agreements.clone())
             }
-            q => ungoverned(q),
+            q => known(&[], q),
         })
     });
     cx.host()

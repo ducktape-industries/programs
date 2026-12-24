@@ -5,6 +5,8 @@ use moves::Move;
 
 use crate::Op;
 
+pub(crate) const ASKS: &[&str] = &[notifications_contract::ROLE, ::subscriptions_contract::ROLE];
+
 pub(crate) const MOVES: &[Move] = &[
     Move {
         name: "transcripts in blobs",
@@ -94,13 +96,21 @@ pub(crate) const MOVES: &[Move] = &[
         name: "resumed lines withdrawn",
         page: |ctx, _| Ok(moves::more(crate::resumed_lines::withdraw_page(ctx, 64)?)),
     },
+    Move {
+        name: "when each agent last moved",
+        page: |ctx, after| crate::sessions::moved_page(ctx, after, 64),
+    },
 ];
 
 pub(crate) fn upgraded(ctx: &ExecCtx) -> Result<(), Error> {
-    crate::program::registrations(ctx);
-    carry_on(ctx)
+    moves::land(ctx, ASKS, &Op::CarryOn, work)
 }
 
 pub(crate) fn carry_on(ctx: &ExecCtx) -> Result<(), Error> {
+    moves::after_landing(ctx, ASKS, &Op::CarryOn, work)
+}
+
+fn work(ctx: &ExecCtx) -> Result<(), Error> {
+    crate::program::registrations(ctx);
     moves::carry_on(ctx, MOVES, &Op::CarryOn)
 }

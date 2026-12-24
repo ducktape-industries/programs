@@ -1,8 +1,9 @@
 //! Huddle discovery, explicit device checks, private invitations and live rooms.
-use std::collections::BTreeSet;
 
-use identity_contract::Profile;
+use identity_contract::Face;
 use serde::{Deserialize, Serialize};
+use view::Paged;
+use view::accounts::Accounts;
 use view::methods::{Hosted, Method, VoiceLendRoom};
 use view::prelude::*;
 use view::wire::NodeKind;
@@ -195,14 +196,10 @@ pub struct Huddle {
     /// on the check.
     #[serde(skip)]
     pub(crate) ringing: Reread<Vec<huddle_contract::Listed>>,
-    /// Who identity says each account the view has shown is, and the accounts asked of it.
     #[serde(skip)]
-    pub(crate) faces: view::faces::Faces,
+    pub(crate) accounts: Accounts,
     #[serde(skip)]
-    pub(crate) asked: BTreeSet<u64>,
-    /// The people Invite lists: identity's people, you aside.
-    #[serde(skip)]
-    pub(crate) invitable: Loadable<Vec<Profile>>,
+    pub(crate) invitable: Option<Paged<Face, Huddle>>,
     /// Why the call's last op did not go through: on the check until the
     /// next call, in the room until closed, the next press, or what it was
     /// for coming about.
@@ -271,7 +268,7 @@ impl View for Huddle {
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(560.);
 
     fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
-        self.faces = view::faces::Faces::new(cx);
+        self.accounts = Accounts::follow(cx, |view| &mut view.accounts);
         self.watch_calls(cx);
         view::Cards::follow(cx, |view| &mut view.cards);
         cx.follow_running(
@@ -813,11 +810,10 @@ impl Huddle {
     /// The open menu closed, and handed back to the one who closed it.
     pub(crate) fn close_menu(&mut self, cx: &mut Context<Self>) -> Option<Menu> {
         cx.notify();
+        self.invitable = None;
         self.menu.take()
     }
 
-    /// Row `index` of the open menu picked: its device on its piece, or
-    /// its person rung; the menu closed, and handed back.
     pub(crate) fn pick(&mut self, index: usize, cx: &mut Context<Self>) -> Option<Menu> {
         let menu = self.menu?;
         if let Some(row) = self.rows(menu.which).into_iter().nth(index)
@@ -825,7 +821,12 @@ impl Huddle {
         {
             match (row.kind, id.parse()) {
                 (Kind::Person, Ok(account)) => self.invite(account, cx),
-                (Kind::Person, Err(_)) => {}
+                (Kind::Person, Err(_)) => {
+                    if let Some(people) = &mut self.invitable {
+                        people.more(cx);
+                    }
+                    return None;
+                }
                 (kind, _) => self.set_pick(kind, Some(id)),
             }
         }
@@ -883,40 +884,45 @@ impl Huddle {
                 self.speaker.as_deref(),
                 nothing(&self.audio),
             ),
-            Kind::Person => {
-                let people = self.invitable.ready().map_or(&[][..], Vec::as_slice);
-                if people.is_empty() {
-                    let (name, listing) = match &self.invitable {
-                        Loadable::Ready(_) | Loadable::Reloading(..) => {
-                            (words::NO_ONE_TO_INVITE.to_owned(), false)
-                        }
-                        other => {
-                            let (said, listing) = nothing(other);
-                            (said.to_owned(), listing)
-                        }
-                    };
-                    return vec![Row {
-                        kind,
-                        id: None,
-                        name,
-                        twin: None,
-                        picked: false,
-                        listing,
-                    }];
-                }
-                people
-                    .iter()
-                    .map(|person| Row {
-                        kind,
-                        id: Some(person.number.to_string()),
-                        name: person.name.clone(),
-                        twin: None,
-                        picked: false,
-                        listing: false,
-                    })
-                    .collect()
-            }
+            Kind::Person => self.people(),
         }
+    }
+
+    fn people(&self) -> Vec<Row> {
+        let row = |id: Option<String>, name: String| Row {
+            kind: Kind::Person,
+            id,
+            name,
+            twin: None,
+            picked: false,
+            listing: false,
+        };
+        let read = self
+            .invitable
+            .as_ref()
+            .filter(|people| !people.is_loading());
+        let Some(people) = read else {
+            return vec![Row {
+                listing: true,
+                ..row(None, words::LISTING.into())
+            }];
+        };
+        if let Some(refusal) = people.failed() {
+            return vec![row(None, refusal.message.clone())];
+        }
+        let me = self.session.account;
+        let others = people.rows().iter();
+        let others = others.filter(|person| Some(person.number) != me);
+        let mut rows: Vec<Row> = others
+            .map(|person| row(Some(person.number.to_string()), person.name.clone()))
+            .collect();
+        if people.goes_on() {
+            rows.push(row(Some(MORE_PEOPLE.into()), words::SHOW_MORE.into()));
+        }
+        if rows.is_empty() {
+            rows.push(row(None, words::NO_ONE_TO_INVITE.into()));
+        }
+        rows
     }
 
     /// The name a picker shows: the picked device's, else the default's.
@@ -976,11 +982,12 @@ impl Huddle {
     }
 }
 
+const MORE_PEOPLE: &str = "more";
+
 /// One row of a device menu.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Row {
     pub(crate) kind: Kind,
-    /// `None`: the row that says there is nothing to pick.
     pub(crate) id: Option<String>,
     pub(crate) name: String,
     /// The id beside the name, where another device shares the name.

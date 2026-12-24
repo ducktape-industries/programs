@@ -6,8 +6,8 @@ use abi::Refusal;
 
 use super::{carriage, link, open_link, over, put_link, steward, tell, unowed};
 use crate::state::{
-    ASKED, AWAITED, CLOSED, HEARING, JOINED, LinkRow, OFFERS, OPENED, OUTBOX, PORTS, RECORDING,
-    REPEATED, STOOD, UNTOLD, WATCHES, WRITTEN, WRITTEN_AT, WROTE, written_now,
+    ASKED, AWAITED, CLOSED, HEARING, JOINED, LinkRow, OFFERS, OPEN_TO, OPENED, OUTBOX, PORTS,
+    RECORDING, REPEATED, STOOD, UNTOLD, WATCHES, WRITTEN, WRITTEN_AT, WROTE, written_now,
 };
 use crate::{LinkId, MAX_PAGE, Op, Status};
 
@@ -45,6 +45,7 @@ fn forget_letters(ctx: &ExecCtx, id: LinkId) -> Result<(), Error> {
 fn shut(ctx: &ExecCtx, id: LinkId, mut row: LinkRow) -> Result<(), Error> {
     row.closed = true;
     put_link(ctx, id, &row)?;
+    OPEN_TO.remove(ctx, &(row.network, id));
     OPENED.remove(ctx, &id);
     WRITTEN_AT.remove(ctx, &OPENED.key(&id));
     WRITTEN.remove(ctx, &id);

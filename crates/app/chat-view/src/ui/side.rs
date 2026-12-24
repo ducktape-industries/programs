@@ -351,7 +351,7 @@ fn members(chat: &Chat, removable: bool, cx: &mut Context<Chat>, theme: &Theme) 
     }
     let mut rows = Vec::new();
     for (index, (principal, label)) in roster.into_iter().enumerate() {
-        let name = format!("Remove {label}");
+        let name = format!("Remove {}", chat.names().spoken(&principal));
         let remove = cx.listener(move |chat, _: &ClickEvent, _window, cx| {
             cx.notify();
             chat.set_member(principal.clone(), false, cx);

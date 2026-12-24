@@ -364,6 +364,50 @@
       }
     ],
     [
+      "Name",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "StoredAs",
+              "Name__StoredAs"
+            ],
+            [
+              1,
+              "Now",
+              "Name__Now"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Name__Now",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Name__StoredAs",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "NoticeActor",
       {
         "enum": {
@@ -1277,6 +1321,33 @@
       }
     ],
     [
+      "OpenRequest",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "n",
+                "u64"
+              ],
+              [
+                "asker",
+                "u64"
+              ],
+              [
+                "why",
+                "String"
+              ],
+              [
+                "height",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Option<Approval>",
       {
         "enum": {
@@ -1568,6 +1639,25 @@
       }
     ],
     [
+      "PageRows<OpenRequest>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "items",
+                "Vec<OpenRequest>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Preview",
       {
         "struct": {
@@ -1778,6 +1868,11 @@
               9,
               "Words",
               "Query__Words"
+            ],
+            [
+              10,
+              "WaitingFor",
+              "Query__WaitingFor"
             ]
           ]
         }
@@ -1933,6 +2028,25 @@
       }
     ],
     [
+      "Query__WaitingFor",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "signer",
+                "u64"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Words",
       {
         "struct": {
@@ -1997,6 +2111,11 @@
               8,
               "Words",
               "Reply__Words"
+            ],
+            [
+              9,
+              "Requests",
+              "Reply__Requests"
             ]
           ]
         }
@@ -2093,6 +2212,18 @@
           "fields": {
             "unnamed_fields": [
               "Option<LinkStatus>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Requests",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageRows<OpenRequest>"
             ]
           }
         }
@@ -2391,6 +2522,10 @@
                 "u64"
               ],
               [
+                "program-name/",
+                "Name"
+              ],
+              [
                 "moved/",
                 "u64"
               ],
@@ -2655,6 +2790,19 @@
       {
         "sequence": {
           "elements": "LinkOp",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<OpenRequest>",
+      {
+        "sequence": {
+          "elements": "OpenRequest",
           "length_range": {
             "end": 4294967295,
             "start": 0

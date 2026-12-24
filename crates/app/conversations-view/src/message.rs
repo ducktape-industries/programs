@@ -11,7 +11,7 @@ use view::prelude::*;
 use crate::Conversation;
 use crate::names::mention_token;
 use crate::words;
-use conversations_contract::view::Names;
+use view::accounts::Names;
 
 /// One message as the frame draws it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -209,6 +209,7 @@ pub fn chat_message(
             rooms.blocks(blocks),
         )
     };
+    let home = names.network(&row.author);
     ChatMessage {
         id: row.message_id,
         seq: row.seq,
@@ -228,8 +229,8 @@ pub fn chat_message(
         starts_again: false,
         agent: agent(names, &row.author),
         badge: names.badge(&row.author),
-        network: names.network(&row.author).map(str::to_owned),
-        logo: names.logo(&row.author).map(str::to_owned),
+        network: home.map(|home| home.name.to_owned()),
+        logo: home.and_then(|home| home.logo).map(str::to_owned),
         from: row.author,
         height: row.height,
         time,
@@ -947,14 +948,14 @@ mod tests {
             let stored = conversations::view::Stored::default();
             chat_message(
                 row,
-                &Names::empty(),
+                &Names::of([]),
                 &crate::links::Rooms::default(),
                 &stored,
             )
             .body
         };
         let chats = chat::namespace::id(chat::PROGRAM, "joined:general:2");
-        let by = Names::empty().author(&Principal::Account(9));
+        let by = Names::of([]).author(&Principal::Account(9));
         assert_eq!(joined(&chats, None), "joined the channel");
         assert_eq!(
             joined(&chats, Some(9)),

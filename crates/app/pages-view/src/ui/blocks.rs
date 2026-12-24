@@ -623,8 +623,8 @@ fn seen(view: &Pages, row: &Row, marks: &Marks, ladder: &design::Ladder, cx: Cx)
         byline,
         live,
         here,
-        names: named.iter().map(|by| name_of(view, *by)).collect(),
-        faces: named.iter().map(|by| view.faces.of(*by, cx)).collect(),
+        names: named.iter().map(|by| view.name_of(*by)).collect(),
+        faces: named.iter().map(|by| view.faces().of(*by, cx)).collect(),
         found: view.found_on(row),
         working: marks.working.get(&id).cloned().unwrap_or_default(),
         picture: match &row.block.kind {
@@ -681,11 +681,6 @@ fn kept_row(view: &Pages, row: &Row, marks: &Marks, cx: Cx, k: &Kit) -> AnyEleme
     .into_any_element()
 }
 
-pub(super) fn name_of(view: &Pages, by: u64) -> String {
-    view.roster
-        .member(&conversations_contract::Principal::Account(by))
-}
-
 fn section_marks(
     view: &Pages,
     head: u64,
@@ -698,7 +693,7 @@ fn section_marks(
         return None;
     }
     let faces = section.editing.iter().map(|by| {
-        let name = (view.names.get(by).cloned()).unwrap_or_else(|| by.to_string());
+        let name = view.name_of(*by);
         div()
             .id(ElementId::Name(
                 format!("pages-section-{head}-by-{by}").into(),
@@ -707,7 +702,7 @@ fn section_marks(
             .role(Role::Image)
             .aria_label(words::editing_here(&name))
             .child(design::face(
-                view.faces.of(*by, cx),
+                view.faces().of(*by, cx),
                 k.ladder.avatar,
                 &theme,
             ))
@@ -754,8 +749,8 @@ impl Render for Tip {
 
 fn faces(view: &Pages, id: u64, byline: &Byline, cx: Cx, k: &Kit) -> Vec<Stateful<Div>> {
     let theme = k.theme;
-    let author = name_of(view, byline.author);
-    let changer = byline.changer.map(|by| (by, name_of(view, by)));
+    let author = view.name_of(byline.author);
+    let changer = byline.changer.map(|by| (by, view.name_of(by)));
     let said: SharedString =
         words::byline(&author, changer.as_ref().map(|(_, name)| name.as_str())).into();
     let ring = changer.map(|(by, _)| {
@@ -770,12 +765,12 @@ fn faces(view: &Pages, id: u64, byline: &Byline, cx: Cx, k: &Kit) -> Vec<Statefu
             .border_2()
             .border_color(theme.accent)
             .child(design::face(
-                view.faces.of(by, cx),
+                view.faces().of(by, cx),
                 k.ladder.avatar_inline,
                 &theme,
             ))
     });
-    let wearer = view.faces.of(byline.author, cx);
+    let wearer = view.faces().of(byline.author, cx);
     let written = div()
         .id(ElementId::Name(
             format!("pages-row-{id}-by-{}", byline.author).into(),
@@ -791,7 +786,7 @@ fn faces(view: &Pages, id: u64, byline: &Byline, cx: Cx, k: &Kit) -> Vec<Statefu
         return faces;
     }
     let commenters = byline.commenters.iter().map(|by| {
-        let name = name_of(view, *by);
+        let name = view.name_of(*by);
         let said: SharedString = words::commented(&name).into();
         let face = div()
             .id(ElementId::Name(
@@ -802,7 +797,7 @@ fn faces(view: &Pages, id: u64, byline: &Byline, cx: Cx, k: &Kit) -> Vec<Statefu
             .role(Role::Image)
             .aria_label(said.clone())
             .child(design::face(
-                view.faces.of(*by, cx),
+                view.faces().of(*by, cx),
                 k.ladder.avatar,
                 &theme,
             ));
@@ -846,13 +841,17 @@ fn lane(view: &Pages, id: u64, marks: &Marks, cx: Cx, k: &Kit) -> Option<Statefu
     }
     let byline = byline.map(|byline| faces(view, id, byline, cx, k));
     let live = live.map(|by| {
-        let name = name_of(view, by);
+        let name = view.name_of(by);
         div()
             .id(ElementId::Name(format!("pages-row-{id}-face").into()))
             .flex_none()
             .role(Role::Image)
             .aria_label(words::editing(&name))
-            .child(design::face(view.faces.of(by, cx), k.ladder.avatar, &theme))
+            .child(design::face(
+                view.faces().of(by, cx),
+                k.ladder.avatar,
+                &theme,
+            ))
     });
     let comments = comments(view, id, marks, cx, k);
     Some(
@@ -1038,7 +1037,7 @@ struct WordsLook {
     field: view::TextField,
     cells: Vec<Vec<view::TextField>>,
     focused: bool,
-    menu_open: bool,
+    menu_keys: crate::keys::MenuKeys,
     picture: Option<crate::store::Picture>,
     found: Vec<(Place, TextRange, bool)>,
     widths: Vec<f32>,
@@ -1100,7 +1099,7 @@ fn kept_words(view: &Pages, row: &Row, ground: Hsla, cx: Cx, k: &Kit) -> AnyElem
             .map(|cells| cells.iter().map(view::TextField::detached).collect())
             .collect(),
         focused: view.focus.row() == Some(id),
-        menu_open: view.menu.as_ref().is_some_and(|menu| menu.row == id),
+        menu_keys: view.menu_keys(id),
         picture,
         found: view.found_on(row),
         slide: slide_of(view, id, &widths, &k.ladder, cx),
@@ -1587,7 +1586,7 @@ fn kept_table_line(
         here: (people.iter())
             .map(|person| {
                 let by = person.account;
-                (*person, name_of(view, by), view.faces.of(by, cx))
+                (*person, view.name_of(by), view.faces().of(by, cx))
             })
             .collect(),
         cells: (row.cells.get(line).into_iter().flatten())
@@ -1606,7 +1605,7 @@ fn kept_table_line(
         offers: offers_comment(view, id, k),
         revealed: reveal_on(view, row, line),
         has_caret: line_holds_caret(view, row, line),
-        edited: (view.fresh.edited(row, line)).map(|edited| (edited, name_of(view, edited.by))),
+        edited: (view.fresh.edited(row, line)).map(|edited| (edited, view.name_of(edited.by))),
     };
     let key = ElementId::Name(format!("pages-row-{id}-line-{line}").into());
     let k = *k;
@@ -1865,7 +1864,12 @@ fn menu(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
     let pick = Rc::new(
         cx.listener(|view: &mut Pages, index: &usize, window, cx| view.pick(*index, window, cx)),
     );
-    let empty = choices.is_empty();
+    let looking = match open.kind {
+        MenuKind::People => view.people.is_loading(),
+        MenuKind::Pages => view.linkable.is_looking(),
+        MenuKind::Blocks | MenuKind::TurnInto => false,
+    };
+    let empty = choices.is_empty() && !looking;
     let rows = uniform_list("pages-menu-rows", choices.len(), move |range, _, _| {
         range
             .map(|index| {
@@ -1988,6 +1992,7 @@ mod row_tests {
     mod panel_heads;
     mod to_dos;
 
+    use view::accounts::Accounts;
     use view::prelude::*;
     use view::testing::TestAppContext;
 
@@ -2000,22 +2005,25 @@ mod row_tests {
     use crate::sync::{Sync, Tree};
     use crate::{Menu, MenuKind, Pages};
 
-    fn agent(number: u64) -> identity::Account {
-        identity::Account {
+    fn person(number: u64, name: &str) -> identity::Face {
+        identity::Face::from(identity::Profile {
             number,
-            card: identity::Card {
-                name: format!("agent {number}"),
-                avatar: None,
-                bio: None,
-                updated_at: 0,
-            },
-            control: identity::Control::Program {
+            name: name.into(),
+            kind: identity::Kind::User,
+        })
+    }
+
+    fn agent(number: u64) -> identity::Face {
+        identity::Face::from(identity::Profile {
+            number,
+            name: format!("agent {number}"),
+            kind: identity::Kind::Program {
                 manager: 15,
                 category: identity::Category::Agent,
-                life: identity::Life::Active { keys: Vec::new() },
+                standing: identity::Standing::Active,
                 script: None,
             },
-        }
+        })
     }
 
     fn page() -> pages::Page {
@@ -2062,7 +2070,7 @@ mod row_tests {
                 view.me = Some(15);
                 view.doc = Some(Doc::of(page(), Sync::of(1, 0, tree()), 100));
                 view.focus = Focus::on((state == 1).then_some(5));
-                view.faces.meet(&agent(17));
+                view.accounts.meet([agent(17)]);
                 *view.editing = match state == 2 {
                     true => Loadable::Ready(vec![pages::Editor { block: 5, by: 17 }]),
                     false => Loadable::Idle,
@@ -2237,7 +2245,7 @@ mod row_tests {
         for me in [17, 15] {
             cx.update(&pages, |view, _, cx| {
                 view.me = Some(me);
-                view.names = [(15, "orthory".to_owned())].into();
+                view.accounts = Accounts::holding([person(15, "orthory")]);
                 view.doc = Some(Doc::of(page(), Sync::of(1, 0, tree()), 100));
                 cx.notify();
             });
@@ -2629,7 +2637,7 @@ mod row_tests {
         cx.update(&pages, |view, _, cx| {
             view.me = Some(15);
             view.doc = Some(Doc::of(page(), Sync::of(1, 0, table()), 100));
-            view.faces.meet(&agent(17));
+            view.accounts.meet([agent(17)]);
             *view.editing = Loadable::Ready(vec![pages::Editor { block: 5, by: 17 }]);
             cx.notify();
         });
@@ -2702,16 +2710,10 @@ mod row_tests {
         cx.simulate_resize(1800., 1000.);
         cx.update(&pages, |view, _, cx| {
             view.me = Some(15);
-            view.faces.meet(&identity::Account {
-                number: 17,
-                card: identity::Card {
-                    name: "chief".into(),
-                    avatar: Some(files::BlobId::Sha256([17; 32])),
-                    bio: None,
-                    updated_at: 0,
-                },
-                control: identity::Control::User { keys: Vec::new() },
-            });
+            view.accounts.meet([identity::Face {
+                avatar: Some(files::BlobId::Sha256([17; 32])),
+                ..person(17, "chief")
+            }]);
             view.doc = Some(Doc::of(page(), Sync::of(1, 0, tree()), 100));
             cx.notify();
         });
@@ -3138,7 +3140,7 @@ mod row_tests {
             cx.update(&pages, |view, _, cx| {
                 view.me = Some(15);
                 view.doc = Some(Doc::of(page(), Sync::of(1, 0, tree()), 100));
-                view.faces.meet(&agent(17));
+                view.accounts.meet([agent(17)]);
                 *view.editing = Loadable::Ready(vec![
                     pages::Editor { block: 5, by: 17 },
                     pages::Editor {
@@ -3334,7 +3336,7 @@ mod row_tests {
             view.me = Some(15);
             view.chain = CHAIN.into();
             view.doc = Some(Doc::of(page(), Sync::of(1, 0, two_blocks()), 100));
-            view.faces.meet(&agent(17));
+            view.accounts.meet([agent(17)]);
             *view.editing = Loadable::Ready(vec![
                 pages::Editor { block: 5, by: 17 },
                 pages::Editor { block: 6, by: 17 },
@@ -3624,16 +3626,12 @@ mod row_tests {
     }
 
     fn working(view: &mut Pages) {
-        view.roster = agent_named();
+        view.accounts = agent_named();
         view.working = view::Reread::from(Loadable::Ready(vec![at_work(5, 17)]));
     }
 
-    fn agent_named() -> conversations::view::Names {
-        conversations::view::Names::from_roster([conversations::Profile {
-            number: 17,
-            name: "ada".into(),
-            kind: conversations::Kind::User,
-        }])
+    fn agent_named() -> Accounts {
+        Accounts::holding([person(17, "ada")])
     }
 
     fn mark_on(block: u64, work: &harness::Mark) -> String {
@@ -3669,13 +3667,13 @@ mod row_tests {
         let words = Some(words_in(720.).into());
         for (width, laned) in [(864., true), (2000., true), (863., false), (600., false)] {
             let cx = discussed(width, |view| {
-                view.roster = agent_named();
+                let editors = (28..38).map(agent);
+                view.accounts = Accounts::holding(editors.chain([person(17, "ada")]));
                 let held = harness::Mark {
                     state: harness::ActivityState::Held,
                     ..at_work(5, 17)
                 };
                 view.working = view::Reread::from(Loadable::Ready(vec![held, at_work(5, 18)]));
-                (28..38).for_each(|by| view.faces.meet(&agent(by)));
                 *view.editing =
                     Loadable::Ready((28..38).map(|by| pages::Editor { block: 5, by }).collect());
                 view.talk.commenters = [(
@@ -3758,7 +3756,7 @@ mod row_tests {
             let (mut cx, pages) = paged(2000., false, |view| {
                 let state = harness::ActivityState::Tools;
                 let works = at_work(5, 17);
-                view.roster = agent_named();
+                view.accounts = agent_named();
                 view.working = Loadable::Ready(vec![harness::Mark { state, ..works }]).into();
             });
             assert!(cx.find("pages-row-5-read").is_none(), "no turn is read yet");
@@ -3801,7 +3799,7 @@ mod row_tests {
         ];
         let marks: Vec<String> = (both.iter()).map(|work| mark_on(5, work)).collect();
         let cx = discussed(2000., move |view| {
-            view.roster = agent_named();
+            view.accounts = agent_named();
             view.working = view::Reread::from(Loadable::Ready(both));
         });
         for mark in &marks {

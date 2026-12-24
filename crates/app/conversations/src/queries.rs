@@ -4,18 +4,18 @@
 use ::program::{Error, QueryCtx, Range, invalid};
 
 use std::collections::BTreeSet;
-use store::{KeyCodec, PageRequest, PageResponse};
+use store::{PageRequest, PageResponse};
 
 use words::{Lists, Wanted, fold};
 
-use crate::index::Place;
+use crate::index::{Hits, SearchAt, joined};
 use crate::reader::Reader;
 use crate::searched::{search_terms, tag_label};
 use crate::state::{
     ANSWERED, MESSAGE_IDS, REACTIONS, REPLIES, ROOTS, Stored, message, messages, newest_first,
     stored,
 };
-use crate::{MsgRow, Principal, ReactedBy, Reply, plain_text, tags};
+use crate::{MsgRow, Principal, ReactedBy, Reply, SomeReactors, plain_text, tags};
 
 pub(crate) fn seen_by(
     ctx: &QueryCtx,
@@ -110,6 +110,36 @@ pub(crate) fn thread(
     })
 }
 
+pub(crate) fn replies_between(
+    ctx: &QueryCtx,
+    reader: &Reader,
+    root_key: String,
+    root: u64,
+    (from, before): (u64, Option<u64>),
+    page: &PageRequest,
+) -> Result<Reply, Error> {
+    let thread = (crate::state::seq_key(&root_key), root);
+    let whole = REPLIES.prefix_of(&thread);
+    let at = |reply: u64| REPLIES.key(&(thread.0.clone(), root, reply));
+    let listing = page.listing(ctx, REPLIES.key(&thread))?;
+    let read_to = listing.after().map(<[u8]>::to_vec);
+    let end = read_to.or(before.map(at)).or(whole.end);
+    let range = Range::new(at(from), end).reverse();
+    let keys = ctx.scan(range.limit(listing.limit().saturating_add(1)));
+    let rows = (keys.into_iter())
+        .map(|entry| {
+            let (root_key, _, reply) = REPLIES.key_of(&entry.key)?;
+            Ok((entry.key, (root_key, reply)))
+        })
+        .collect::<Result<Vec<_>, Error>>()?;
+    let replies = rows_at(ctx, listing.reply_descending(rows))?;
+    let root = stored(ctx, &(root_key, root))?.map(Stored::row);
+    Ok(Reply::Thread {
+        root: crate::blocked::shown_row(ctx, reader, root)?,
+        replies: crate::blocked::shown_page(ctx, reader, replies)?,
+    })
+}
+
 pub(crate) fn around(
     ctx: &QueryCtx,
     reader: &Reader,
@@ -179,23 +209,12 @@ fn paged(
     keep: impl Fn(&Stored) -> bool,
 ) -> Result<PageResponse<MsgRow>, Error> {
     let listing = page.listing(ctx, scope.clone())?;
-    let after =
-        match page.open(&scope)? {
-            None => None,
-            Some(cursor) => Some(Place::decode_key(&mut cursor.after.as_slice()).ok_or_else(
-                || invalid("a search page cursor does not decode: search again without a cursor"),
-            )?),
-        };
-    let want = usize::try_from(listing.limit())
-        .unwrap_or(usize::MAX)
-        .saturating_add(1);
-    let channel = root_key.as_deref();
-    let rows = crate::index::joined(ctx, reader, lists, channel, after.as_ref(), want, keep)?;
-    Ok(listing.reply((rows.into_iter()).map(|row| (place(&row).key_bytes(), row.row()))))
-}
-
-fn place(row: &Stored) -> Place {
-    crate::index::place(row.time, row.seq, &row.root_key)
+    let at = SearchAt::asked(page, &scope)?;
+    let most = usize::try_from(listing.limit()).unwrap_or(usize::MAX);
+    let room = root_key.as_deref();
+    let Hits { rows, next } = joined(ctx, reader, lists, room, at, most, keep)?;
+    let rows = rows.into_iter().map(Stored::row).collect();
+    Ok(listing.page(rows, next.map(|at| at.key_bytes())))
 }
 
 fn rows_at(
@@ -234,6 +253,51 @@ pub(crate) fn reactors(
     Ok(reactors)
 }
 
+pub(crate) fn some_reactors(
+    ctx: &QueryCtx,
+    root_key: &str,
+    seqs: &[u64],
+    each: u64,
+) -> Result<Vec<SomeReactors>, Error> {
+    let root_key = crate::state::seq_key(root_key);
+    let mut reactors = Vec::new();
+    for seq in seqs.iter().copied().collect::<BTreeSet<_>>() {
+        let mut next = REACTIONS.prefix_of(&(root_key.clone(), seq)).limit(1);
+        while let Some((_, _, emoji, _)) = REACTIONS.scan(ctx, next.clone())?.into_iter().next() {
+            let chose = REACTIONS.prefix_of(&(root_key.clone(), seq, emoji.clone()));
+            let mut by: Vec<Principal> = REACTIONS
+                .scan(ctx, chose.clone().limit(each.max(1).saturating_add(1)))?
+                .into_iter()
+                .map(|(_, _, _, principal)| principal)
+                .collect();
+            let more = by.len() as u64 > each.max(1);
+            by.truncate(each.max(1) as usize);
+            reactors.push(SomeReactors {
+                seq,
+                emoji,
+                by,
+                more,
+            });
+            let Some(past_this_emoji) = chose.end else {
+                break;
+            };
+            next.start = past_this_emoji;
+        }
+    }
+    Ok(reactors)
+}
+
+pub(crate) fn reactors_of(
+    ctx: &QueryCtx,
+    root_key: &str,
+    (seq, emoji): (u64, String),
+    page: &PageRequest,
+) -> Result<PageResponse<Principal>, Error> {
+    let chose = (crate::state::seq_key(root_key), seq, emoji);
+    let page = REACTIONS.range_of(ctx, &chose, page)?;
+    Ok(page.map(|(_, _, _, principal)| principal))
+}
+
 pub(crate) fn clients(
     ctx: &QueryCtx,
     root_key: &str,
@@ -266,6 +330,9 @@ fn rows_in(reply: &mut Reply) -> Vec<&mut MsgRow> {
             .collect(),
         Reply::Access(_)
         | Reply::Reactors(_)
+        | Reply::SomeReactors(_)
+        | Reply::ReactorsOf(_)
+        | Reply::Writers(_)
         | Reply::Clients(_)
         | Reply::Listening(_)
         | Reply::Notices(_)

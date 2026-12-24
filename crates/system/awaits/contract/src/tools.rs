@@ -48,7 +48,7 @@ impl Described for Ops {
             ),
             op(
                 "Migrate",
-                "Rewrite the program ids awaits stores by the programs role's Renames at height: each open ticket's caller and target, so a renamed target still resolves what it owes, over the tickets first..=last (null: from the first, or to the last). Anyone: it reads the renames from the programs role, never from its sender, so running it again changes nothing.",
+                "Refused: awaits follows each program rename as the programs role lands it. An open ticket's caller and target are read as the ids they run under now, and a renamed target resolves what it owed, so there is nothing to migrate.",
                 Op::Migrate {
                     height: 300_000,
                     first: None,

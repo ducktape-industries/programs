@@ -8,10 +8,10 @@ mod sealing;
 mod tests;
 mod words;
 
-use std::collections::BTreeMap;
 use std::future::Future;
 
 use serde::{Deserialize, Serialize};
+use view::accounts::{Accounts, Principal};
 use view::methods::{ClipboardWrite, HostRoute};
 use view::prelude::*;
 use view::{Div, FontWeight};
@@ -52,7 +52,7 @@ pub struct Secrets {
     #[serde(skip)]
     busy: Option<Task<()>>,
     #[serde(skip)]
-    names: BTreeMap<u64, Option<String>>,
+    accounts: Accounts,
     #[serde(skip)]
     shown: Option<(u64, String)>,
 }
@@ -75,6 +75,7 @@ impl View for Secrets {
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(320.);
 
     fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+        self.accounts = Accounts::follow(cx, |view| &mut view.accounts);
         cx.follow::<HostRoute>((), |view, route, cx| match route {
             Ok(route) => {
                 view.visits.routed();
@@ -252,21 +253,9 @@ impl Secrets {
         .detach();
     }
 
-    fn named(&mut self, account: u64, cx: &mut Context<Self>) -> String {
-        if let Some(name) = self.names.get(&account) {
-            return words::account(account, name.as_deref());
-        }
-        self.names.insert(account, None);
-        let read = cx
-            .host()
-            .query(identity_contract::ask::Profile { number: account });
-        cx.land(read, move |view, profile, cx| {
-            let name = profile.ok().flatten().map(|profile| profile.name);
-            view.names.insert(account, name);
-            cx.notify();
-        })
-        .detach();
-        words::account(account, None)
+    fn named(&self, account: u64) -> String {
+        let names = self.accounts.names();
+        words::account(account, names.name(&Principal::Account(account)))
     }
 }
 
@@ -584,7 +573,7 @@ impl Secrets {
         let busy = self.busy.is_some();
         let who = waiting
             .asker
-            .map(|asker| self.named(asker, cx))
+            .map(|asker| self.named(asker))
             .unwrap_or_default();
         let title = match waiting.lost {
             true => words::put_again(&waiting.name),

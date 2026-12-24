@@ -16,7 +16,6 @@ view = { path = "../../sdk/view" }
 quickchat-contract = { path = "../quickchat/contract" }
 quickchat-ask = { path = "../../lib/quickchat-ask" }
 conversations-contract = { path = "../conversations/contract" }
-identity-contract = { path = "../../system/identity/contract" }
 harness-contract = { path = "../harness/contract" }
 # the conversation's duck:// link, which the embedded frame opens
 ducklink = { workspace = true }

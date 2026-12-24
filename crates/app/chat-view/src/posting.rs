@@ -43,7 +43,7 @@ impl Chat {
         if self.info(channel).is_some() {
             return None;
         }
-        let names = self.names.ready().unwrap_or(&crate::names::NO_NAMES);
+        let names = self.names();
         let peer = crate::names::direct_peer_of(names, self.my_account()?, channel)?;
         let name = names
             .name(&peer)

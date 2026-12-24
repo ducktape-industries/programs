@@ -22,7 +22,7 @@ fn roster_reads(cx: &TestAppContext) -> [usize; 3] {
         .filter(|query| matches!(query, harness::Query::Agents { .. }));
     let accounts = identity
         .iter()
-        .filter(|query| matches!(query, identity::Query::List { .. }));
+        .filter(|query| matches!(query, identity::Query::Faces { .. }));
     let names = chat
         .iter()
         .filter(|query| matches!(query, chat::Query::Names { .. }));
@@ -355,4 +355,70 @@ fn cards_read(cx: &TestAppContext) -> Vec<u64> {
         _ => None,
     });
     alone.collect()
+}
+
+fn cards_in(cx: &TestAppContext, name: &str) -> bool {
+    cx.texts().iter().any(|text| text.contains(name))
+}
+
+#[test]
+fn a_renamed_agent_and_a_renamed_room_are_heard() {
+    let (mut cx, shared) = seated(Net::default(), EDDY);
+    cx.run_until_parked();
+    assert!(cards_in(&cx, "Scout"), "{:?}", cx.texts());
+    assert!(cards_in(&cx, "#general"), "{:?}", cx.texts());
+    for account in &mut shared.borrow_mut().accounts {
+        if account.number == SCOUT {
+            account.card.name = "Ranger".into();
+        }
+    }
+    for (_, name) in &mut shared.borrow_mut().rooms {
+        if name == "general" {
+            *name = "lobby".into();
+        }
+    }
+    cx.host().stand::<Identity>().moved();
+    cx.host().stand::<chat::Chat>().moved();
+    cx.run_until_parked();
+    for said in ["Ranger", "#lobby"] {
+        assert!(cards_in(&cx, said), "{said}: {:?}", cx.texts());
+    }
+    for gone in ["Scout", "#general"] {
+        assert!(!cards_in(&cx, gone), "{gone}: {:?}", cx.texts());
+    }
+}
+
+#[test]
+fn no_screen_reads_every_account_or_every_room() {
+    let (mut cx, _) = seated(Net::default(), EDDY);
+    open_thread(&mut cx);
+    let accounts = cx.host().requests::<Query<Identity>>();
+    let rooms = cx.host().requests::<Query<chat::Chat>>();
+    let everyone = |query: &&identity::Query| {
+        matches!(
+            query,
+            identity::Query::List { .. } | identity::Query::Profiles { .. }
+        )
+    };
+    assert_eq!(accounts.iter().filter(everyone).count(), 0, "{accounts:?}");
+    let every_room = |query: &&chat::Query| matches!(query, chat::Query::Channels { .. });
+    assert_eq!(rooms.iter().filter(every_room).count(), 0, "{rooms:?}");
+}
+
+#[test]
+fn a_conversation_lists_the_first_of_what_waits_and_counts_the_rest() {
+    let mut net = Net::default();
+    net.threads[0].held = 23;
+    net.held = (0..23)
+        .map(|n| {
+            let author = Principal::Account(ADA);
+            let text = format!("Ada wrote line {n}");
+            (7, Body::Post { author, text })
+        })
+        .collect();
+    let (mut cx, _) = seated(net, EDDY);
+    open_thread(&mut cx);
+    assert!(cx.find("held-19").is_some(), "{:?}", cx.texts());
+    assert!(cx.find("held-20").is_none(), "{:?}", cx.texts());
+    assert!(cx.has_text("and 3 more"), "{:?}", cx.texts());
 }

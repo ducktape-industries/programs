@@ -6,6 +6,7 @@ mod tests;
 mod ui;
 
 use serde::{Deserialize, Serialize};
+use view::accounts::Accounts;
 use view::methods::{ChainHeads, HostSession};
 use view::prelude::*;
 
@@ -13,6 +14,8 @@ pub use crossing::Crossing;
 
 #[derive(Default, Serialize, Deserialize)]
 pub struct Links {
+    #[serde(skip)]
+    pub(crate) accounts: Accounts,
     #[serde(skip)]
     pub(crate) crossing: Reread<Crossing>,
     #[serde(skip)]
@@ -39,6 +42,7 @@ impl View for Links {
     ];
 
     fn attach(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
+        self.accounts = Accounts::follow(cx, |view| &mut view.accounts);
         cx.follow::<HostSession>((), |links, session, cx| match session {
             Ok(_) => links.read_crossing(cx),
             Err(refusal) => cx.log_refused("the session", &refusal),

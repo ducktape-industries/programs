@@ -27,9 +27,9 @@ pub(crate) fn render(
         .flex_col();
     let Some(root) = forge.tree_query(Vec::new()) else {
         return page
-            .child(match forge.refs() {
-                Some(_) => no_commits(forge, theme, ladder),
-                None => quiet(words::RESOLVING_REF, theme),
+            .child(match forge.resolves() {
+                true => no_commits(forge, theme, ladder),
+                false => quiet(words::RESOLVING_REF, theme),
             })
             .into_any_element();
     };

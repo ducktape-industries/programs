@@ -199,7 +199,7 @@ impl Notifier for OpenView {
             let host = cx.host();
             let holding = async move {
                 let device = Device::of(&host, seat).await?;
-                custody::hold(&host, &device, PROGRAM).await
+                custody::hold(&host, &device, PROGRAM, None).await
             };
             cx.land(holding, |_, held, _| {
                 held.expect("custody goes on");

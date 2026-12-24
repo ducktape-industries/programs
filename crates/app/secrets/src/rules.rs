@@ -1,8 +1,8 @@
 //! What each op writes and each query answers: a secret's row is its owner's, under the owner's
-//! own name; removing it drops its offers on both sides.
+//! own name, which a removed one holds till its offers and asks are gone.
 use ::program::{Error, ExecCtx, QueryCtx, already_exists, invalid, not_found};
 
-use crate::asks::forget_secret;
+use crate::following::{is_removed, removed};
 use crate::state::{Name, OFFERS_OF_SECRET, OFFERS_TO_ACCOUNT, SECRETS};
 use crate::vault::release;
 use crate::{
@@ -36,6 +36,12 @@ pub(crate) fn create(
         return Err(already_exists(format!(
             "account {} already has a secret named {:?}",
             name.0, name.1
+        )));
+    }
+    if is_removed(ctx, &name)? {
+        return Err(already_exists(format!(
+            "the asks and offers of the secret {:?} that account {} removed are still being taken away",
+            name.1, name.0
         )));
     }
     let row = SecretRow {
@@ -85,14 +91,9 @@ pub(crate) fn relabel(ctx: &ExecCtx, name: Name, label: String) -> Result<(), Er
 
 pub(crate) fn remove(ctx: &ExecCtx, name: Name) -> Result<(), Error> {
     stored(ctx, &name)?;
-    for (owner, secret, account) in OFFERS_OF_SECRET.scan(ctx, OFFERS_OF_SECRET.prefix_of(&name))? {
-        OFFERS_TO_ACCOUNT.remove(ctx, &(account, owner, secret.clone()));
-        OFFERS_OF_SECRET.remove(ctx, &(owner, secret, account));
-    }
     release(ctx, &name)?;
-    forget_secret(ctx, &name)?;
     SECRETS.remove(ctx, &name);
-    Ok(())
+    removed(ctx, &name)
 }
 
 pub(crate) fn offer(ctx: &ExecCtx, name: Name, accounts: &[AccountNumber]) -> Result<(), Error> {

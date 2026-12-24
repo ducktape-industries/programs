@@ -21,7 +21,7 @@ pub(crate) fn worn(
     message: &ChatMessage,
     cx: &mut Context<Conversation>,
 ) -> Worn {
-    let wearer = chat.faces.by(&message.from, cx);
+    let wearer = chat.faces().by(&message.from, cx);
     let stirs = stirs(chat, pane, message, cx);
     Worn { wearer, stirs }
 }

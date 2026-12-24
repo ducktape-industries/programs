@@ -329,7 +329,7 @@ fn member_row(
     if let Some(path) = peer::path(view, &node.key).filter(|_| !this) {
         caption.push(path);
     }
-    let operator = node.operator.clone().map(|operator| {
+    let operator = view.operator(node).map(|operator| {
         design::row_caption(operator, ladder, theme)
             .id(ElementId::Name(format!("nodes-operator-{index}").into()))
             .into_any_element()

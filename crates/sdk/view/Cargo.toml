@@ -26,8 +26,12 @@ abi = { workspace = true }
 borsh-json = { workspace = true }
 ducklink = { workspace = true }
 programs-contract = { path = "../../system/programs/contract" }
-# an account as identity lists it: `faces`
+# an account as identity lists it: `accounts` and `faces`
 identity-contract = { path = "../../system/identity/contract" }
+# a linked network's name, before its accounts': `accounts`
+crosspond-contract = { path = "../../system/crosspond/contract" }
+# a linked network's logo, beside its name: `accounts`
+profile-contract = { path = "../../app/profile/contract" }
 serde_json = { workspace = true }
 design = { path = "../design" }
 serde.workspace = true

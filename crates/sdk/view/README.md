@@ -477,7 +477,7 @@ cx.follow::<Changes<valset_contract::Contract>>((), |view, change, cx| ..).detac
 // one question, one answer
 let status = cx.host().ask::<ChainStatus>(()).await?;
 // a question to a program, typed by its reply
-let accounts = cx.host().query(identity_contract::ask::List { page }).await?;
+let agents = cx.host().query(identity_contract::ask::Managed { by, page }).await?;
 // something said, with no answer waited for
 cx.host().notify::<HostBadge>(3);
 ```
@@ -487,8 +487,8 @@ the view; a view that drives a stream itself (`cx.spawn`) asks for the
 stream.
 
 A program's query is asked alone, typed by the reply that answers it:
-`cx.host().query(identity_contract::ask::List { page })` is `program.query` with the
-program's own bytes (`identity_contract::Query::List`), answered with the page of
+`cx.host().query(identity_contract::ask::Managed { by, page })` is `program.query` with the
+program's own bytes (`identity_contract::Query::Managed`), answered with the page of
 accounts and nothing else. A program's `Query` derives `program::Ask`, which
 writes those types into its `ask` module; a reply to another question is
 refused as `unexpected_reply`, so a view has no arm for the others.
@@ -567,7 +567,9 @@ move served as they are. A read refused keeps the rows held and `refused()`
 says why: it is asked again after its program's next block, as the list is
 scrolled to where it goes on, or by `reread`, a person's Retry. `failed()` is a
 refusal with no rows to keep. A button that asks for the next page calls
-`more`, not `show`, which asks nothing twice for one drawing. Dropping or
+`more`, not `show`, which asks nothing twice for one drawing. `read_anew` asks
+every page held again, whatever stands, and tells its closure once they are
+read: for a view that draws what it sent until the listing says so itself. Dropping or
 replacing the slot cancels the read on its way. Both follow one rule for a cursor the
 program refuses `stale` (it was handed out before a write): the read starts
 over from the first page, and the refusal is never shown. Any other refusal
@@ -588,26 +590,30 @@ name no account are no one's face: `design::initialed` draws the same letter.
 Whose something is, where a face is too small to tell, `design::name_tag` says
 in words on the colour that account's own pattern is drawn in.
 
-A view that reads every account keeps a `faces::Faces`: `list(&accounts)`
-takes them as identity lists them, and `of(account, cx)` answers that
-account's `Wearer`, whose first ask reads its picture; the view redraws when
-it lands. A view that reads accounts one at a time, as it comes to need them,
-hands each to the same `Faces` with `meet(&account)`. A view that shows one
-account alone asks `Wearer::of(&account, portraits, cx)` with a
-`faces::Portraits` entity of its own, and one that keeps rows of its own
-builds a `faces::Card` of each. What holds a number and no row of it, as a
-chart in a spec does, asks the entity `worn_by(number, cx)`, which reads the
-row too and follows it, under `Capability::Program`. Every way each blob id is read once, with
+Who an account is comes from one place, `accounts::Accounts`, which asks identity for the accounts a
+view draws and no others. A view keeps one (`#[serde(skip)]`), makes it first in `attach` with
+`Accounts::follow(cx, |view| &mut view.accounts)`, and draws from it: `names()` is what each is called
+and `faces().of(account, cx)` its `Wearer`. Drawing one not read yet is what asks for it, up to 20 in
+one question, and each question stands, so a name or a picture that changes is drawn again by itself.
+The view declares `Capability::Program`; one that declares `Capability::Store` too draws the names it
+last read at once, before identity answers.
+Until it is read a name is empty and a face the plain ground; only `mention` and `spoken` write a
+number then. What a press is called where its words are a name alone is `spoken` (`aria_label`): a
+press that says nothing is a fault the tests stop at.
+`follow_then` also calls the view back when one of them moves, for what it makes from names.
+`names().network(..)` is a linked network's name and logo, asked the same way. `Counts` says how many
+people, agents and programs there are, and `Found` finds accounts by what a person types, a page at a
+time (`look`, `show_more`). No view reads identity's `List`: a test in identity
+(`crates/system/identity/src/tests/listed.rs`) names the one page that may.
+
+Each picture's blob id is read once, with
 `blob.get`: a picture is a blob (identity's card names it, `avatar`), so a view
 that draws faces declares `Capability::Blob`. One no node answered for, while
 the network is out of reach, keeps its plain ground and is asked again once the
 app says it is connected, and at each block after the one that stood: the same
 view declares `Capability::Host` and `Capability::Chain`, which those come
-under. What an account of a linked
-network is, its row does not say (`Account::being` answers none): the same
-entity asks identity `Being` for it as its face is first drawn, and follows the
-answer. Identity has none until that network sends a card that says it, which
-may be never.
+under. What an account of a linked network is, its `Face` says once that network has sent a card that
+does, which may be never.
 
 A picture the network holds as blobs (a file's chunks, in order) is
 `blob_img(ids)`, each id `sha256:<hex>`: the view hands the host the ids,

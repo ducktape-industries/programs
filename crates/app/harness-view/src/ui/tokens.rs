@@ -20,9 +20,7 @@ pub(crate) fn short(tokens: u64) -> String {
 }
 
 fn name(view: &Agents, agent: u64) -> String {
-    view.roster
-        .ready()
-        .map_or_else(|| format!("account {agent}"), |roster| roster.name(agent))
+    view.agent_name(agent)
 }
 
 const CHART: &str = "tokens-chart";

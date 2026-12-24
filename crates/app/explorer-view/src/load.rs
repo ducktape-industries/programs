@@ -7,7 +7,7 @@ use view::Paged;
 use view::prelude::*;
 
 use crate::chain::{self, BlockRow, Shown, TxList, TxRow};
-use crate::state::{Route, blob_ref};
+use crate::state::{Route, Used, blob_ref};
 use crate::{Explorer, WINDOW, decode, queries};
 
 const ACTED: usize = queries::PAGE as usize;
@@ -25,7 +25,6 @@ impl Explorer {
         self.read_accounts(cx);
         self.read_validators(cx);
         self.read_network(cx);
-        self.read_used(cx);
         self.read_page(cx);
         self.read_acted(cx);
         self.read_days(cx);
@@ -95,13 +94,38 @@ impl Explorer {
         }
     }
 
-    pub(crate) fn read_accounts(&mut self, cx: &mut Context<Self>) {
-        cx.reread(
-            self,
-            |view| &mut view.accounts,
-            |_, reading| queries::accounts(reading.host()),
-            Self::read_accounts,
-        );
+    fn read_accounts(&mut self, cx: &mut Context<Self>) {
+        let listed = self.listed.as_mut();
+        if let Some(refused) = listed.filter(|listed| listed.failed().is_some()) {
+            refused.reread(cx);
+        }
+        if matches!(&*self.whole, Loadable::Failed(_)) {
+            self.whole = Reread::default();
+        }
+        if matches!(&*self.used, Loadable::Failed(_)) {
+            self.used = Reread::default();
+        }
+    }
+
+    pub(crate) fn read_listed(&mut self, cx: &mut Context<Self>) {
+        let on_accounts = matches!(self.pages.top(), Route::Accounts);
+        let to_list = on_accounts && self.listed.is_none();
+        if !to_list {
+            return;
+        }
+        self.listed = Some(Paged::new(
+            |reading, after| queries::listed(reading.host(), after),
+            |view: &mut Explorer| view.listed.as_mut(),
+            cx,
+        ));
+    }
+
+    pub(crate) fn reach(&mut self, rows: Range<usize>, cx: &mut Context<Self>) {
+        self.reached = rows.start / ACTED * ACTED..rows.end.next_multiple_of(ACTED);
+        if let Some(listed) = &mut self.listed {
+            listed.show(rows, cx);
+        }
+        self.read_used(cx);
     }
 
     pub(crate) fn read_validators(&mut self, cx: &mut Context<Self>) {
@@ -123,11 +147,30 @@ impl Explorer {
     }
 
     pub(crate) fn read_used(&mut self, cx: &mut Context<Self>) {
-        cx.reread(
+        let of = match *self.pages.top() {
+            Route::Account(number) => vec![number],
+            Route::Accounts => {
+                let listed = self.listed.as_ref().map_or(&[][..], Paged::rows);
+                let reached = listed.iter().skip(self.reached.start);
+                let reached = reached.take(self.reached.len());
+                reached.map(|account| account.number).collect()
+            }
+            _ => Vec::new(),
+        };
+        if of.is_empty() {
+            self.used = Reread::default();
+            return;
+        }
+        let accounts = of.clone();
+        cx.stand(
             self,
             |view| &mut view.used,
-            |_, reading| queries::used(reading.host()),
-            Self::read_used,
+            activity_contract::ask::UsedBy { accounts },
+            move |list| Used {
+                of: of.clone(),
+                list,
+            },
+            |_, _| {},
         );
     }
 

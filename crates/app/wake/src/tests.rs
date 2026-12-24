@@ -370,9 +370,10 @@ impl Program for ProgramsStand {
                 });
                 Ok(programs::Reply::Standing(standing.collect()))
             }
-            programs::Query::Program(program) => {
-                let renamed = RENAMED.get(ctx)?.unwrap_or_default();
-                let program = subscriptions_contract::named_in(&renamed, &program);
+            programs::Query::Program(asked) => {
+                let renames = RENAMED.get(ctx)?.unwrap_or_default();
+                let renamed = renames.into_iter().find(|(from, _)| *from == asked);
+                let program = renamed.map_or(asked, |(_, to)| to);
                 let mut entry = RUNNING
                     .get(ctx)?
                     .unwrap_or_default()
@@ -389,11 +390,8 @@ impl Program for ProgramsStand {
                 }
                 Ok(programs::Reply::Program { height, entry })
             }
-            programs::Query::Renames(_) => Ok(programs::Reply::Renames(
-                RENAMED.get(ctx)?.unwrap_or_default(),
-            )),
             _ => Err(invalid(
-                "the programs stand-in answers Standing, Program and Renames",
+                "the programs stand-in answers Standing and Program",
             )),
         }
     }
@@ -1812,6 +1810,35 @@ fn an_upgrade_subscribes_the_places_an_earlier_build_only_watched() {
     }
     moves::walked(run, crate::upgrade::MOVES);
     assert_eq!(heard(), 1, "the open clear wake's place is heard again");
+}
+
+#[test]
+fn an_upgrade_in_the_block_that_fills_subscriptions_subscribes_in_the_block_after() {
+    let world = world();
+    world.take_foot(BO);
+    world.wake_on(ADA, clear_in(None)).unwrap();
+    let host = world.chain.host(PROGRAM);
+    let after = world.chain.env(PROGRAM);
+    host.borrow_mut()
+        .state
+        .retain(|key, _| !key.starts_with(b"heard-place/"));
+    host.take_emissions();
+    let roles = (after.roles.iter())
+        .filter(|(role, _)| *role != subscriptions_contract::ROLE)
+        .map(|(role, program)| (role.to_owned(), program.clone()))
+        .collect();
+    let landing = ::program::Env {
+        roles,
+        ..after.clone()
+    };
+    let sent = || -> Vec<ProgramId> {
+        let sent = host.take_emissions().into_iter();
+        sent.map(|message| message.target).collect()
+    };
+    crate::upgrade::upgraded(&host.exec(landing)).unwrap();
+    assert_eq!(sent(), ["scheduler"]);
+    crate::upgrade::carry_on(&host.exec(after)).unwrap();
+    assert!(sent().contains(&subscriptions::PROGRAM.into()));
 }
 
 #[test]

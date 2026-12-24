@@ -117,6 +117,9 @@ count calls, including same-value sets, not distinct committed state changes.
 scan limited to zero rows still answers the first entry its range admits. A program that wants
 no rows sends no scan.
 
+`MockHost` serves a blob of `in_custody` as a node does one no program put: while the program that
+fills the blobs role answers `Held` for it. A test of that program seats it as its own sibling.
+
 `MockHost` asks programs on one stack, as the kernel does: a program that is answering a query is
 asked nothing more until it answered, neither a query nor a key's owner (`Program::resource`), and
 the asker reads the kernel's refusal (`PROTOCOL`). An op's program is not on it: each query an op
@@ -130,7 +133,9 @@ that landed before its network voted the protocol version that calls it (`Versio
 called as that version begins. By default it
 does nothing. A program overrides it to make again the registrations its `init` makes (a `Set`
 runs no `init`) and to start what its older rows need, a page a run, with
-[`moves`](../moves/README.md). Refusing there keeps the old code and everything it kept: refuse
+[`moves`](../moves/README.md). `init` and `upgraded` see the roles as they stood before the block, so
+what either asks of a role goes through `moves::land`, which waits where a program landing beside it
+is the one that fills it, until that program has landed. Refusing there keeps the old code and everything it kept: refuse
 only where the new code cannot run at all.
 
 ## Saying what answers a query

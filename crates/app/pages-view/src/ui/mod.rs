@@ -5,7 +5,7 @@ use view::design::{self, SidePane, space};
 use view::prelude::*;
 use view::{Anchor, Div, Edges, Point, Stateful};
 
-use crate::store::Found;
+use crate::places::LevelAt;
 use crate::unsent::Saving;
 use crate::{Cx, Kit, Pages, Side, more, words};
 
@@ -130,19 +130,17 @@ fn nav(view: &Pages, cx: Cx, k: &Kit) -> Stateful<Div> {
     let place = |id: &'static str,
                  label: &'static str,
                  folder: Option<pages_contract::Place>,
-                 found: &Loadable<Vec<Found>>,
+                 mine: bool,
                  cx: Cx| {
         let searching = view.searching();
-        let mine = matches!(folder, Some(pages_contract::Place::Home(_)));
         let hits = (folder.is_some() & searching)
             .then(|| tree::hits(view, format!("{id}-hits"), mine, cx, k));
-        let list = match (&folder, found.ready(), searching) {
-            (Some(_), Some(found), false) => {
-                tree::list(view, format!("{id}-list"), label, found, false, cx, k)
-            }
-            _ => None,
-        };
-        let empty = list.is_none() & !searching;
+        let list = (folder.is_some() & !searching)
+            .then(|| tree::list(view, format!("{id}-list"), label, mine, false, cx, k))
+            .flatten();
+        let loading =
+            (view.places.level(LevelAt::of(mine, None))).is_some_and(|top| top.is_loading());
+        let empty = list.is_none() & !searching & !loading;
         let new = folder.clone().map(|folder| {
             let make = cx.listener(move |view: &mut Pages, _: &ClickEvent, _, cx| {
                 view.new_page(folder.clone(), cx)
@@ -191,16 +189,10 @@ fn nav(view: &Pages, cx: Cx, k: &Kit) -> Stateful<Div> {
             "pages-shared",
             words::SHARED,
             Some(pages_contract::Place::Shared),
-            &view.shared,
+            false,
             cx,
         ))
-        .child(place(
-            "pages-mine",
-            words::MINE,
-            view.home(),
-            &view.mine,
-            cx,
-        ));
+        .child(place("pages-mine", words::MINE, view.home(), true, cx));
     div()
         .id("pages-nav")
         .flex_1()

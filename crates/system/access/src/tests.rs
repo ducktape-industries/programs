@@ -3,7 +3,7 @@
 
 use ::program::{
     Error, ExecCtx, MockChain, MockHost, Need, Origin, Ownership, Party, Program, ProgramId,
-    QueryCtx, Reply as Wait, Resource, Roles, code,
+    QueryCtx, Reply as Wait, Resource, Roles, Work, code,
 };
 
 use programs_contract::mock::Renamer;
@@ -23,30 +23,9 @@ fn renamed(chain: &mut MockChain, renames: &[(&str, &str)]) {
         .map(|(from, to)| ((*from).to_owned(), (*to).to_owned()))
         .collect();
     chain.submit(signed(ADA), "programs", &renames).unwrap();
-}
-
-fn migrate(first: Option<(&str, &str)>, last: Option<(&str, &str)>) -> Op {
-    migrate_at(7, first, last)
-}
-
-fn migrate_at(height: u64, first: Option<(&str, &str)>, last: Option<(&str, &str)>) -> Op {
-    let bound = |bound: Option<(&str, &str)>| -> Option<(ProgramId, String)> {
-        bound.map(|(program, key)| (program.to_owned(), key.to_owned()))
-    };
-    Op::Migrate {
-        height,
-        first: bound(first),
-        last: bound(last),
+    for (from, to) in &renames {
+        chain.rename(from, to).unwrap();
     }
-}
-
-fn listed_at(chain: &MockChain, program: &str, key: &str) -> bool {
-    let at = crate::rules::LISTS.key(&(program.to_owned(), key.to_owned()));
-    chain
-        .host(PROGRAM)
-        .borrow()
-        .state
-        .contains_key(at.as_slice())
 }
 
 fn lists_of(chain: &MockChain, program: &str) -> Vec<(String, Ownership)> {
@@ -483,117 +462,65 @@ fn only_the_program_moves_the_lists_at_and_below_a_key() {
 }
 
 #[test]
-fn migrate_moves_a_renamed_programs_lists_and_renames_the_programs_lists_name() {
+fn a_rename_is_the_same_work_however_many_lists_the_program_has_or_is_named_in() {
+    let rename_with = |lists: u8| {
+        let chain = chain();
+        for key in 0..lists {
+            let key = format!("k{key}");
+            own(&chain, ADA, &key, None);
+            let itself = Ownership::Listed(vec![Party::Program("notes".into())]);
+            set(&chain, ADA, &key, Some(itself)).unwrap();
+        }
+        chain.host(PROGRAM).borrow_mut().work = Work::default();
+        chain.rename("notes", "o/notes").unwrap();
+        chain.host(PROGRAM).borrow().work
+    };
+    assert_eq!(rename_with(1), rename_with(40));
+}
+
+#[test]
+fn a_renamed_program_keeps_its_lists_and_a_list_that_names_it_reads_as_its_id_now() {
     let mut chain = chain();
-    for (program, number) in [("relay", 902), ("keep", 903), ("o/notes", 904), ("p", 905)] {
+    for (program, number) in [("relay", 902), ("o/notes", 903)] {
         chain.seat::<Notes>(program);
         chain.register(program, number);
     }
-    let relay = || Party::Program("relay".into());
-    own(&chain, ADA, "docs", None);
-    own(&chain, ADA, "post", None);
-    set(&chain, ADA, "docs", Some(Ownership::Listed(vec![relay()]))).unwrap();
+    let listed = |parties: &[Party]| Ownership::Listed(parties.to_vec());
+    let program = |id: &str| Party::Program(id.to_owned());
+    for key in ["docs", "docs/a", "post"] {
+        own(&chain, ADA, key, None);
+    }
+    let named = listed(&[program("relay"), Party::Account(BEA)]);
+    set(&chain, ADA, "docs", Some(named.clone())).unwrap();
+    set(&chain, ADA, "docs/a", Some(Ownership::Owner)).unwrap();
     set(&chain, ADA, "post", Some(Ownership::Owner)).unwrap();
-    let kept_owner = Note::Own {
-        key: "docs".into(),
+    renamed(&mut chain, &[("notes", "o/notes"), ("relay", "o/relay")]);
+    let now = listed(&[Party::Account(BEA), program("o/relay")]);
+    let expected = [
+        ("docs".to_owned(), now),
+        ("docs/a".to_owned(), Ownership::Owner),
+        ("post".to_owned(), Ownership::Owner),
+    ];
+    assert_eq!(lists_of(&chain, "o/notes"), expected);
+    let own_since = Note::Own {
+        key: "new".into(),
         default: None,
     };
-    chain.submit(signed(ADA), "keep", &kept_owner).unwrap();
-    let kept = Op::Set {
-        program: "keep".into(),
-        key: "docs".into(),
-        list: Some(Ownership::Listed(vec![
-            relay(),
-            Party::Program("p".into()),
-            Party::Account(BEA),
-        ])),
-    };
-    chain.submit(signed(ADA), PROGRAM, &kept).unwrap();
-    let set_since = Op::Set {
+    chain.submit(signed(ADA), "o/notes", &own_since).unwrap();
+    set(&chain, ADA, "new", Some(Ownership::Anyone)).unwrap();
+    let moving = Op::Move {
         program: "o/notes".into(),
-        key: "post".into(),
-        list: Some(Ownership::Anyone),
+        from: "docs".into(),
+        to: "kept".into(),
     };
     chain
-        .submit(Origin::Program("o/notes".into()), PROGRAM, &set_since)
+        .submit(Origin::Program("o/notes".into()), PROGRAM, &moving)
         .unwrap();
-    renamed(&mut chain, &[("notes", "o/notes"), ("relay", "o/relay")]);
-    chain
-        .submit(signed(CY), PROGRAM, &migrate(None, None))
-        .unwrap();
-    let o_relay = || Party::Program("o/relay".into());
-    assert!(!listed_at(&chain, "notes", "docs") && !listed_at(&chain, "notes", "post"));
-    assert_eq!(
-        lists_of(&chain, "o/notes"),
-        [
-            ("docs".to_owned(), Ownership::Listed(vec![o_relay()])),
-            ("post".to_owned(), Ownership::Anyone),
-        ]
-    );
-    assert_eq!(
-        lists_of(&chain, "keep"),
-        [(
-            "docs".to_owned(),
-            Ownership::Listed(vec![
-                Party::Account(BEA),
-                o_relay(),
-                Party::Program("p".into()),
-            ])
-        )],
-        "a list stays settled: sorted, each party once"
-    );
-    let access = chain.host(PROGRAM).clone();
-    access.sibling::<Renamer>("programs", chain.host("programs"));
-    let at_seven = ::program::Env {
-        height: 7,
-        ..MockHost::env(PROGRAM)
+    let keys = |chain: &MockChain| -> Vec<String> {
+        let lists = lists_of(chain, "o/notes").into_iter();
+        lists.map(|(key, _)| key).collect()
     };
-    Access::execute(&access.exec(at_seven), migrate(None, None)).unwrap();
-    assert!(
-        access.borrow().touched.is_empty(),
-        "a second run writes nothing"
-    );
-}
-
-#[test]
-fn migrate_rewrites_only_the_lists_inside_its_range() {
-    let mut chain = chain();
-    for key in ["a", "b", "c"] {
-        own(&chain, ADA, key, None);
-        set(&chain, ADA, key, Some(Ownership::Owner)).unwrap();
-    }
-    renamed(&mut chain, &[("notes", "o/notes")]);
-    let only_b = migrate(Some(("notes", "b")), Some(("notes", "b")));
-    chain.submit(signed(CY), PROGRAM, &only_b).unwrap();
-    let keys = |program| {
-        lists_of(&chain, program)
-            .into_iter()
-            .map(|(key, _)| key)
-            .collect::<Vec<_>>()
-    };
-    let under_notes = |key| listed_at(&chain, "notes", key);
-    assert_eq!(["a", "b", "c"].map(under_notes), [true, false, true]);
-    assert_eq!(keys("o/notes"), ["b"]);
-    chain
-        .submit(signed(CY), PROGRAM, &migrate(None, None))
-        .unwrap();
-    assert_eq!(["a", "b", "c"].map(under_notes), [false; 3]);
-    assert_eq!(keys("o/notes"), ["a", "b", "c"]);
-}
-
-#[test]
-fn migrate_refuses_a_height_not_reached_and_leaves_a_rename_not_landed_alone() {
-    let mut chain = chain();
-    own(&chain, ADA, "docs", None);
-    set(&chain, ADA, "docs", Some(Ownership::Owner)).unwrap();
-    renamed(&mut chain, &[("notes", "o/notes")]);
-    let ahead = migrate_at(8, None, None);
-    assert_eq!(
-        refused(chain.submit(signed(CY), PROGRAM, &ahead)),
-        code::INVALID_INPUT
-    );
-    assert!(listed_at(&chain, "notes", "docs"));
-    assert!(!listed_at(&chain, "o/notes", "docs"));
+    assert_eq!(keys(&chain), ["kept", "kept/a", "new", "post"]);
 }
 
 #[test]
@@ -612,7 +539,6 @@ fn a_renamed_programs_old_id_sets_and_reads_the_lists_kept_at_its_id_now() {
     let named = Ownership::Listed(vec![Party::Account(BEA), Party::Program("relay".into())]);
     set(&chain, ADA, "docs", Some(named)).unwrap();
     let now = Ownership::Listed(vec![Party::Account(BEA), Party::Program("o/relay".into())]);
-    assert!(listed_at(&chain, "o/notes", "docs") && !listed_at(&chain, "notes", "docs"));
     assert_eq!(
         lists_of(&chain, "o/notes"),
         [("docs".to_owned(), now.clone())]

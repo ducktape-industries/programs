@@ -208,10 +208,8 @@ pub(super) fn still_face(
         .w(ladder.avatar.side)
         .flex_none()
         .child(design::network_badge(
-            design::face(chat.faces.by(author, cx), ladder.avatar, theme),
-            chat.names
-                .ready()
-                .and_then(|names| crate::names::home(names, author)),
+            design::face(chat.faces().by(author, cx), ladder.avatar, theme),
+            chat.names().network(author),
             ladder.avatar.side,
             theme,
         ))
@@ -591,11 +589,10 @@ fn reactions(
             let shown = reaction.emoji.clone();
             let held = cx.listener(move |chat, _: &ClickEvent, _window, cx| {
                 cx.notify();
-                chat.reactors_of = shown.clone();
-                chat.show_menu(pane, seq, rev, Mode::Reactors, chat.layout.pressed());
+                chat.show_reactors((pane, seq, rev), shown.clone(), cx);
             });
             let id = format!("chat-message-{}-reaction-{}", message.id, reaction.emoji);
-            let who = chat.reactor_names(seq, &reaction.emoji).join(", ");
+            let who = chat.who_chose(seq, &reaction.emoji, reaction.count);
             let presses = Presses { react, held };
             let glyph = chat.custom.glyph(&reaction.emoji, CHIP_EMOJI);
             emoji_chip(id, reaction, &who, glyph, presses, theme, ladder)

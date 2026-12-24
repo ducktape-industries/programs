@@ -50,9 +50,9 @@ const GLYPH: Rems = design::rem(12.);
 fn tree(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladder) -> AnyElement {
     let column = tree_column(forge, theme);
     let Some(query) = forge.tree_query(Vec::new()) else {
-        let waiting = match forge.refs() {
-            Some(_) => no_commits(forge, theme, ladder),
-            None => waiting(words::RESOLVING_REF, theme),
+        let waiting = match forge.resolves() {
+            true => no_commits(forge, theme, ladder),
+            false => waiting(words::RESOLVING_REF, theme),
         };
         return column.child(waiting).into_any_element();
     };

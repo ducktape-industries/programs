@@ -6,10 +6,9 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use view::prelude::*;
 
-use conversations_contract::view::Names;
 use view::Standing;
+use view::accounts::{Accounts, Found};
 use view::design::{Pages, SidePane};
-use view::faces::Faces;
 
 #[derive(Serialize, Deserialize, Default)]
 pub struct Chat {
@@ -36,18 +35,14 @@ pub struct Chat {
     #[serde(skip)]
     pub(crate) key: Option<view::methods::KeyState>,
     #[serde(skip)]
-    pub(crate) names: Loadable<Names>,
-    /// whom each agent of the roster answers besides its manager, by
-    /// number, as identity keeps it
+    pub(crate) accounts: Accounts,
     #[serde(skip)]
-    pub(crate) ownerships: Reread<BTreeMap<u64, identity_contract::Ownership>>,
-    #[serde(skip)]
-    pub(crate) faces: Faces,
-    #[serde(skip)]
-    pub(crate) roster: Reread<crate::queries::Accounts>,
+    pub(crate) people: Found,
     pub(crate) channels: Reread<Vec<ChannelInfo>>,
     #[serde(skip)]
     pub(crate) choices: Reread<BTreeMap<String, crate::choices::Choice>>,
+    #[serde(skip)]
+    pub(crate) managed: Reread<Vec<u64>>,
     #[serde(skip)]
     pub(crate) managed_choices: Reread<Vec<(u64, crate::choices::Choice)>>,
     pub(crate) room: Option<Room>,
@@ -372,6 +367,8 @@ pub struct ChannelCreate {
 pub struct DmPick {
     pub(crate) query: TextField,
     pub(crate) cursor: Option<u64>,
+    #[serde(skip)]
+    pub(crate) entered: Option<String>,
 }
 
 impl DmPick {

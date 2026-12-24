@@ -124,9 +124,12 @@ prefix whose folders run through a link is read where they lead, its last part k
 written (so a trailing `/` follows a link it names), and a walk lists a link it meets
 without following it, so a folder moved with a link left at its old
 path keeps its old links working; a diff folds the recorded `diff/` rows,
-where a removed or moved folder is one entry. What a screen keeps up to date
-it asks as rows (`Entries` for paths, `Folder` for a folder, `WithExtension` for a kind of
-file): they name no snapshot and no tree, so a commit elsewhere moves none of them, and a
+where a removed or moved folder is one entry; `Diff` reads every commit between its two
+snapshots at once and `Changes` a page of them, in the order that leads from one to the other.
+`LastChanges { paths }` answers the id of each path's `LastChange`, so whoever keeps what a folder
+held (files-sealed's search index) asks again only for the folders whose id moved. What a screen keeps up to date
+it asks as rows (`Entries` for paths, `Folder` for a folder by name, `Listing` for it with its
+folders first, as a person reads one, `WithExtension` for a kind of file): they name no snapshot and no tree, so a commit elsewhere moves none of them, and a
 folder's page goes on by name whatever was committed since the page before it. A file's bytes
 are read by `Spans`, which says which blobs hold the range asked, so a reader counts no chunks.
 The blob a file's id names is a `FileObj` (kind `file`), which `ducktape blob read` decodes with no

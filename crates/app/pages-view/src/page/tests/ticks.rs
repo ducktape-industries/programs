@@ -45,7 +45,6 @@ fn ticked(seq: u64, by: u64, tag: u64) -> Event {
 fn opened(cx: &mut TestAppContext, feed: &Feed) -> (Standings<pages::Pages>, impl Sized + use<>) {
     answer(cx, Rc::new(Cell::new(true)));
     let host = cx.host();
-    host.never::<view::methods::Query<hierarchy::Hierarchy>>();
     let feed = feed.clone();
     host.handle::<view::methods::Query<pages::Pages>>(move |query| {
         let feed = feed.borrow();

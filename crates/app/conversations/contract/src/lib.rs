@@ -48,7 +48,7 @@ pub use crosspond_contract::LinkId;
 pub use foreign::{foreign_handle, foreign_of, is_foreign};
 pub use hearing::{Hearer, Hearing, Hears, Level};
 pub use identity_contract::{Category, FOREIGN, Kind, Profile, Standing};
-pub use index::Place;
+pub use index::{Place, SearchAt};
 pub use legacy::AccountKey;
 pub use live::typing_room;
 pub use message::{
@@ -74,7 +74,7 @@ pub use saved::SavedMessage;
 use serde::{Deserialize, Serialize};
 pub use speakers::{Speaker, Speakers};
 pub use state::{Authored, MESSAGE_IDS, RootKey, Seq, newest_first};
-pub use store::{PageRequest, PageResponse};
+pub use store::{PageRequest, PageResponse, PageRows};
 pub use text::{
     around_matches, notice_text, plain_text, search_terms, sentences_holding, tag_ranges,
 };
@@ -396,7 +396,7 @@ pub enum Query {
         page: PageRequest,
     } = 5,
     #[ask(Reply::TextHits(PageResponse<MsgRow>))]
-    #[tool_query(description = "Messages holding every word of text, newest first, in one resource's conversation or every one you read.", example = examples::text_search)]
+    #[tool_query(description = "Messages holding every word of text, newest first, in one resource's conversation or every one you read. The last word may be the start of one: where many words begin so, a page reads some of them, in order, and next goes on to the others, so a page may hold fewer than its limit and still go on.", example = examples::text_search)]
     TextSearch {
         text: String,
         viewer: Vec<Principal>,
@@ -736,7 +736,7 @@ pub enum Query {
     #[tool_query(description = "The duck:// links the messages of one thread write, its first message (named by at's last part, message) and its replies, newest message first, each with the seq of the message that writes it: a link two messages write is answered for each. A link in a quote or in the summary of a fold is not the message's own and is left out. A deleted message writes none.", example = examples::thread_links)]
     ThreadLinks { at: Address, page: PageRequest } = 81,
     #[ask(Reply::Reread { root: Option<RowNow>, rows: PageResponse<RowNow> })]
-    #[tool_query(description = "A page of messages as Roots, Thread or MessagesAroundAt answers it (read), for a reader who still has some of them: held names each by its seq and the first 16 bytes of the SHA-256 of the borsh row it was answered with, and a row that is answered the same now comes as Held(seq), any other whole. With held empty every row is whole.", example = examples::reread)]
+    #[tool_query(description = "A page of messages as Roots, Thread, MessagesAroundAt, RootsBetween or RepliesBetween answers it (read), for a reader who still has some of them: held names each by its seq and the first 16 bytes of the SHA-256 of the borsh row it was answered with, and a row that is answered the same now comes as Held(seq), any other whole. With held empty every row is whole.", example = examples::reread)]
     Reread { read: Rows, held: Vec<RowHeld> } = 82,
     #[ask(Reply::SpokenAt(Vec<(Resource, u64)>))]
     #[tool_query(description = "When each conversation was last spoken in: the time its newest message was said, its replies counted, in the order asked, leaving out one with no message yet. What orders a list of rooms by who spoke last.", example = examples::spoken_at)]
@@ -817,6 +817,34 @@ pub enum Query {
         before: Option<u64>,
         limit: u64,
     } = 97,
+    #[ask(Reply::SomeReactors(Vec<SomeReactors>))]
+    #[tool_query(description = "Who chose each emoji on each of seqs in a resource, at most `each` of them an emoji, with whether more chose it: what a reader names beside many messages at once. ReactorsOf pages through everyone who chose one.", example = examples::some_reactors)]
+    SomeReactors {
+        resource: Resource,
+        seqs: Vec<u64>,
+        each: u64,
+    } = 98,
+    #[ask(Reply::ReactorsOf(PageRows<Principal>))]
+    #[tool_query(description = "Everyone who chose emoji on one message of a resource, a page at a time.", example = examples::reactors_of)]
+    ReactorsOf {
+        resource: Resource,
+        seq: u64,
+        emoji: String,
+        page: PageRequest,
+    } = 99,
+    #[ask(Reply::Writers(PageRows<Writer>))]
+    #[tool_query(description = "Who wrote at a place, its threads counted, a page at a time: each once, with the number of its first message there. A deleted message counts for nobody.", example = examples::writers)]
+    Writers { at: Address, page: PageRequest } = 100,
+    #[ask(Reply::Thread { root: Option<MsgRow>, replies: PageResponse<MsgRow> })]
+    #[tool_query(description = "A thread's root and its replies numbered from `from` up to, and not including, `before` (left out: up to its newest), newest first, a page at a time. What a reader asks who names replies by number: the newest page, everything from the oldest reply it holds, or the page before that one.", example = examples::replies_between)]
+    RepliesBetween {
+        resource: Resource,
+        root_seq: u64,
+        viewer: Vec<Principal>,
+        from: u64,
+        before: Option<u64>,
+        page: PageRequest,
+    } = 101,
 }
 
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]
@@ -913,6 +941,9 @@ pub enum Reply {
     NewReports(u64) = 82,
     Speakers(Open<Speakers>) = 83,
     Started(Vec<u64>) = 84,
+    SomeReactors(Vec<SomeReactors>) = 85,
+    ReactorsOf(PageRows<Principal>) = 86,
+    Writers(PageRows<Writer>) = 87,
 }
 
 #[derive(
@@ -1075,6 +1106,42 @@ pub struct ReactedBy {
     pub seq: u64,
     pub emoji: String,
     pub by: Vec<Principal>,
+}
+
+/// Some of those who chose one emoji on one message, and whether more did.
+#[derive(
+    BorshSerialize,
+    BorshDeserialize,
+    BorshSchema,
+    Serialize,
+    Deserialize,
+    Debug,
+    Clone,
+    PartialEq,
+    Eq,
+)]
+pub struct SomeReactors {
+    pub seq: u64,
+    pub emoji: String,
+    pub by: Vec<Principal>,
+    pub more: bool,
+}
+
+/// One who wrote at a place, and its first message there.
+#[derive(
+    BorshSerialize,
+    BorshDeserialize,
+    BorshSchema,
+    Serialize,
+    Deserialize,
+    Debug,
+    Clone,
+    PartialEq,
+    Eq,
+)]
+pub struct Writer {
+    pub who: Principal,
+    pub first: u64,
 }
 
 #[derive(

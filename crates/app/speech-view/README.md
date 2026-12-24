@@ -10,9 +10,8 @@ Shapes: `src/lib.rs`; the call's words and open work: `src/talk.rs`; screen:
 
 - **Where:** the view's route names the direct room (`dm-<a>-<b>`) and,
   optionally, the ring it answers (`<room>/<ring>`). With no route, it lists
-  the direct rooms the reader writes in (chat `PostedIn`) whose other account
-  is an agent (identity `Profile`: a program account of the agent category).
-  A room with a person offers no Talk, and speech `Open` refuses a `with` that
+  the agents the reader may ask (harness `Askable`) that it has a direct room
+  with (chat `Names`), a page at a time with Show more. A room with a person offers no Talk, and speech `Open` refuses a `with` that
   isn't an agent. A refused read says so, with Try again, rather than an empty
   list.
 - **Talk** (a press) first asks `op.allow` for chat: the person's one yes, for
@@ -106,7 +105,7 @@ Shapes: `src/lib.rs`; the call's words and open work: `src/talk.rs`; screen:
   takes the lent room, the huddle's line says to pick the agent here, with Open
   Speech to bring this pane back; a pane or lend the host refuses ends that
   line, saying why. The agent is
-  picked from the same list of agents the reader writes to; the session's
+  picked from the same list of agents; the session's
   room is the huddle's channel, `with` the agent. A members-only channel whose
   owner hasn't seated the agent (chat `Channel` and `Seated`, `admits`) offers
   no Talk and says why.

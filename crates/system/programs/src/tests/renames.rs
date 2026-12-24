@@ -4,6 +4,7 @@
 use ::program::AccountNumber;
 
 use super::*;
+use crate::Standing;
 
 const CAROL: AccountNumber = 7;
 const EVE: AccountNumber = 9;
@@ -440,4 +441,182 @@ fn a_program_asked_by_the_id_it_runs_as_reads_its_own_row_alone() {
     let after = store.borrow().work;
     assert_eq!(after.scanned - before.scanned, 0, "no landed rename");
     assert_eq!(after.gets - before.gets, 1, "the program's own row");
+}
+
+fn standing(store: &MockHost, at_height: u64, name: &str) -> Standing {
+    let names = vec![name.to_owned()];
+    let asked = Query::Standing { names, at_height };
+    match Programs::query(&store.query(env(1, Origin::Root)), asked).unwrap() {
+        Reply::Standing(mut standing) => standing.remove(0),
+        other => panic!("{other:?}"),
+    }
+}
+
+fn runs(store: &MockHost, height: u64, name: &str) -> (Vec<String>, Option<(String, BlobId)>) {
+    let standing = standing(store, height, name);
+    assert_eq!(standing.view, None);
+    let program = standing.program.map(|entry| (entry.program, entry.code));
+    (standing.names, program)
+}
+
+fn waits(store: &MockHost, name: &str) -> Vec<u64> {
+    let waits = standing(store, 1, name).waits.into_iter();
+    waits.map(|waits| waits.height).collect()
+}
+
+#[test]
+fn what_stands_under_a_name_at_a_height_is_what_the_roster_there_runs_its_program_as() {
+    let (store, code) = founded();
+    let boot = BlobId::Sha256([1; 32]);
+    schedule(&store, 5, rename("boot", "o/boot")).unwrap();
+    schedule(&store, 7, Change::Set(entry("o/boot", code))).unwrap();
+    schedule(&store, 9, rename("o/boot", "o/kernel")).unwrap();
+    let everywhere = |store: &MockHost| {
+        for (height, names, listed) in [
+            (4, &["boot"][..], boot),
+            (5, &["o/boot", "boot"], boot),
+            (7, &["o/boot", "boot"], code),
+            (9, &["o/kernel", "o/boot", "boot"], code),
+        ] {
+            for asked in names {
+                let (called, program) = runs(store, height, asked);
+                assert_eq!(called, names, "{asked} {height}");
+                assert_eq!(program, Some((names[0].to_owned(), listed)));
+            }
+            assert_eq!(code_of(store, height, names[0]), Some(listed));
+        }
+        let nothing_yet = (vec!["o/boot".to_owned()], None);
+        assert_eq!(runs(store, 4, "o/boot"), nothing_yet);
+    };
+    everywhere(&store);
+    fold_to(&store, 4);
+    everywhere(&store);
+}
+
+#[test]
+fn each_name_an_app_ran_by_answers_them_all_and_no_other_apps() {
+    let (store, code) = founded();
+    schedule(&store, 5, rename("boot", "o/boot")).unwrap();
+    schedule(&store, 6, Change::Set(entry("o/other", code))).unwrap();
+    fold_to(&store, 6);
+    schedule(&store, 8, rename("o/boot", "o/kernel")).unwrap();
+    for name in ["boot", "o/boot", "o/kernel"] {
+        assert_eq!(runs(&store, 8, name).0, ["o/kernel", "o/boot", "boot"]);
+    }
+    assert_eq!(runs(&store, 7, "boot").0, ["o/boot", "boot"]);
+    assert_eq!(runs(&store, 8, "o/other").0, ["o/other"]);
+    assert_eq!(runs(&store, 8, "o/never").0, ["o/never"]);
+}
+
+#[test]
+fn the_changes_that_wait_for_one_name_are_answered_soonest_first() {
+    let (store, code) = founded();
+    schedule(&store, 9, Change::Set(entry("o/one", code))).unwrap();
+    schedule(&store, 5, Change::Set(entry("o/one", code))).unwrap();
+    schedule(&store, 6, Change::Set(entry("o/other", code))).unwrap();
+    assert_eq!(waits(&store, "o/one"), [5, 9]);
+    assert_eq!(waits(&store, "o/other"), [6]);
+    assert!(waits(&store, "o/never").is_empty());
+}
+
+#[test]
+fn asking_for_one_name_reads_no_more_when_more_names_run_and_wait() {
+    let (store, code) = founded();
+    schedule(&store, 5, rename("boot", "o/boot")).unwrap();
+    let reads = |store: &MockHost| {
+        store.borrow_mut().work = Default::default();
+        assert_eq!(
+            program(store, 5, "boot"),
+            Some(("o/boot".into(), BlobId::Sha256([1; 32])))
+        );
+        assert_eq!(standing(store, 5, "boot").waits.len(), 1);
+        let work = store.borrow().work;
+        (work.gets, work.scanned)
+    };
+    let among_few = reads(&store);
+    for other in 0..20 {
+        schedule(
+            &store,
+            4,
+            Change::Set(entry(&format!("o/other{other}"), code)),
+        )
+        .unwrap();
+        schedule(
+            &store,
+            6,
+            Change::Set(entry(&format!("o/later{other}"), code)),
+        )
+        .unwrap();
+    }
+    fold_to(&store, 4);
+    assert_eq!(reads(&store), among_few);
+}
+
+#[test]
+fn a_network_from_before_names_were_indexed_answers_the_same_and_indexes_at_its_next_op() {
+    let (store, code) = founded();
+    let boot = BlobId::Sha256([1; 32]);
+    schedule(&store, 5, rename("boot", "o/boot")).unwrap();
+    fold_to(&store, 5);
+    schedule(&store, 8, rename("o/boot", "o/kernel")).unwrap();
+    schedule(&store, 9, Change::Set(entry("o/kernel", code))).unwrap();
+    let answers = |store: &MockHost| {
+        assert_eq!(program(store, 6, "boot"), Some(("o/boot".into(), boot)));
+        assert_eq!(program(store, 8, "boot"), Some(("o/kernel".into(), boot)));
+        assert_eq!(program(store, 9, "boot"), Some(("o/kernel".into(), code)));
+        let (names, runs_as) = runs(store, 9, "o/kernel");
+        assert_eq!(names, ["o/kernel", "o/boot", "boot"]);
+        assert_eq!(runs_as, Some(("o/kernel".into(), code)));
+        assert_eq!(runs(store, 6, "boot").0, ["o/boot", "boot"]);
+        assert_eq!(standing(store, 9, "boot").waits.len(), 2);
+    };
+    answers(&store);
+    let indexed = store.borrow().state.clone();
+    let before_names = |key: &[u8]| {
+        let written = [&b"w/"[..], b"program-name/", b"called/", b"names-indexed"];
+        !written.iter().any(|prefix| key.starts_with(prefix))
+    };
+    store.borrow_mut().state.retain(|key, _| before_names(key));
+    assert_ne!(store.borrow().state, indexed);
+    answers(&store);
+    fold_to(&store, 5);
+    assert_eq!(
+        store.borrow().state,
+        indexed,
+        "the rows each change writes as it is scheduled"
+    );
+}
+
+#[test]
+fn a_page_of_programs_carries_each_code_and_no_params() {
+    let (store, code) = founded();
+    schedule(&store, 5, Change::Set(entry("o/new", code))).unwrap();
+    let listed = |height| {
+        let mut listed = Vec::new();
+        let mut after = None;
+        loop {
+            let page = PageRequest {
+                after,
+                limit: Some(1),
+            };
+            let asked = Query::Programs { page };
+            let ctx = store.query(env(height, Origin::Root));
+            let Reply::Running(page) = Programs::query(&ctx, asked).unwrap() else {
+                panic!("a page of what runs");
+            };
+            let running = page.items.into_iter();
+            listed.extend(running.map(|running| (running.program, running.code)));
+            after = page.next;
+            if after.is_none() {
+                listed.retain(|(program, _)| !seat(program));
+                return listed;
+            }
+        }
+    };
+    let boot = ("boot".to_owned(), BlobId::Sha256([1; 32]));
+    let new = ("o/new".to_owned(), code);
+    assert_eq!(listed(4), std::slice::from_ref(&boot));
+    assert_eq!(listed(5), [boot.clone(), new.clone()]);
+    fold_to(&store, 5);
+    assert_eq!(listed(5), [boot, new]);
 }

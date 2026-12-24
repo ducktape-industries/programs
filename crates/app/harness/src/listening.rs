@@ -39,11 +39,10 @@ fn seed_unset_listening_choices(
             rooms.push(channel.clone());
         }
     }
-    if listen.iter().any(|entry| entry.ends_with('*')) {
-        for info in all_chat_channels(ctx)? {
-            let id = info.channel.id;
-            let named = listen.iter().any(|entry| names(entry, &id));
-            if named && !info.channel.archived && !rooms.contains(&id) && unseeded(&id) {
+    for starts in listen.iter().filter_map(|entry| entry.strip_suffix('*')) {
+        for id in rooms_under(ctx, starts)? {
+            let unlisted = !rooms.contains(&id) && unseeded(&id);
+            if unlisted {
                 rooms.push(id);
             }
         }
@@ -57,32 +56,29 @@ fn seed_unset_listening_choices(
     Ok(())
 }
 
-pub(crate) fn names(entry: &str, channel: &str) -> bool {
-    match entry.strip_suffix('*') {
-        Some(prefix) => channel.starts_with(prefix),
-        None => entry == channel,
-    }
-}
-
-fn all_chat_channels(ctx: &QueryCtx) -> Result<Vec<chat_contract::ChannelInfo>, Error> {
+fn rooms_under(ctx: &QueryCtx, starts: &str) -> Result<Vec<String>, Error> {
     let mut rooms = Vec::new();
-    let mut after = None;
+    let mut page = PageRequest::every();
     loop {
-        let asked = chat_contract::Query::Channels {
-            page: PageRequest {
-                after,
-                ..PageRequest::every()
-            },
+        let asked = chat_contract::Query::RoomsUnder {
+            starts: starts.to_owned(),
+            page: page.clone(),
         };
-        let page = match ctx.query(chat_contract::PROGRAM, &asked)? {
-            chat_contract::Reply::Channels(page) => page,
-            other => return Err(unexpected_reply(chat_contract::PROGRAM, "Channels", &other)),
+        let found = match ctx.query(chat_contract::PROGRAM, &asked)? {
+            chat_contract::Reply::RoomNames(found) => found,
+            other => {
+                return Err(unexpected_reply(
+                    chat_contract::PROGRAM,
+                    "RoomsUnder",
+                    &other,
+                ));
+            }
         };
-        rooms.extend(page.items);
-        after = page.next;
-        if after.is_none() {
+        rooms.extend(found.items.into_iter().map(|room| room.id));
+        if found.next.is_none() {
             return Ok(rooms);
         }
+        page.after = found.next;
     }
 }
 

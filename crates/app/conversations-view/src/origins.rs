@@ -3,10 +3,11 @@
 //! name for the place that conversation is bound to.
 use chat_contract::Principal;
 use conversations_contract::Resource;
-use conversations_contract::view::{Names, called};
+use conversations_contract::view::called;
 use harness_contract::Place;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
+use view::accounts::Names;
 use view::design::Ladder;
 use view::prelude::*;
 
@@ -70,7 +71,7 @@ impl Conversation {
         if !self.session.connected {
             return None;
         }
-        let names = self.names.ready()?;
+        let names = self.names();
         let mut messages: Vec<_> = self
             .panes()
             .into_iter()

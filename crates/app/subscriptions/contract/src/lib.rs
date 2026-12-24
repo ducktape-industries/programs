@@ -105,41 +105,17 @@ pub fn program_of(address: &str) -> Option<String> {
     ducklink::program_of(address)
 }
 
-pub fn renames(ctx: &QueryCtx) -> Result<Vec<(String, String)>, Error> {
-    let programs = ctx.env().role(abi::role::PROGRAMS)?.clone();
-    let asked = abi::kernel::programs::Read::Renames(ctx.env().height);
-    match ctx.query(programs, &asked)? {
-        abi::kernel::programs::Reply::Renames(renames) => Ok(renames),
-        _ => Ok(Vec::new()),
-    }
-}
-
-pub fn named_in(renames: &[(String, String)], program: &str) -> String {
-    let mut named = program.to_owned();
-    for _ in 0..renames.len() {
-        let Some((_, to)) = renames.iter().find(|(from, _)| *from == named) else {
-            break;
-        };
-        named = to.clone();
-    }
-    named
-}
-
-pub fn current_name(ctx: &QueryCtx, program: &str) -> Result<String, Error> {
-    Ok(named_in(&renames(ctx)?, program))
-}
-
-pub fn canonical_in(renames: &[(String, String)], address: &str) -> Option<String> {
-    let (program, tail) = ducklink::parts(address)?;
-    let tail: Vec<&str> = tail.iter().map(String::as_str).collect();
-    ducklink::path(&named_in(renames, &program), &tail)
-}
-
 pub fn canonical(ctx: &QueryCtx, address: &str) -> Result<Option<String>, Error> {
-    match ducklink::parts(address) {
-        Some(_) => Ok(canonical_in(&renames(ctx)?, address)),
+    match ducklink::program_of(address) {
+        Some(program) => Ok(under(address, &ctx.runs_as(&program)?)),
         None => Ok(None),
     }
+}
+
+pub fn under(address: &str, program: &str) -> Option<String> {
+    let (_, tail) = ducklink::parts(address)?;
+    let tail: Vec<&str> = tail.iter().map(String::as_str).collect();
+    ducklink::path(program, &tail)
 }
 
 #[derive(

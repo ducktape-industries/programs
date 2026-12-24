@@ -8,10 +8,10 @@ use ::program::{
     Error, ExecCtx, MessageId, Outcome, ProgramId, QueryCtx, Reply as Wanted, invalid, unauthorized,
 };
 
-use crate::state::{HANDING, LAST, NEWEST, NEWEST_OF, SUBSCRIBED, UNDELIVERED};
+use crate::state::{HANDING, LAST, NAMES, NEWEST, NEWEST_OF, SUBSCRIBED, UNDELIVERED};
 use crate::{
     Announced, Announcement, Newest, PageRequest, PageResponse, Seeded, Undelivered, canonical,
-    canonical_in, lineage, program_of, renames,
+    lineage, program_of, under,
 };
 
 fn not_a_path(address: &str) -> Error {
@@ -22,6 +22,25 @@ fn not_a_path(address: &str) -> Error {
 
 fn address_of(ctx: &QueryCtx, address: &str) -> Result<String, Error> {
     canonical(ctx, address)?.ok_or_else(|| not_a_path(address))
+}
+
+fn kept(ctx: &QueryCtx, address: &str) -> Result<String, Error> {
+    let program = program_of(address).ok_or_else(|| not_a_path(address))?;
+    under(address, &NAMES.stored(ctx, &program)?).ok_or_else(|| not_a_path(address))
+}
+
+fn now(ctx: &QueryCtx, address: &str) -> Result<String, Error> {
+    let program = program_of(address).ok_or_else(|| not_a_path(address))?;
+    under(address, &NAMES.now(ctx, &program)?).ok_or_else(|| not_a_path(address))
+}
+
+fn subscription(
+    ctx: &QueryCtx,
+    address: &str,
+    subscriber: &str,
+) -> Result<(String, ProgramId), Error> {
+    let address = kept(ctx, &address_of(ctx, address)?)?;
+    Ok((address, NAMES.stored(ctx, subscriber)?))
 }
 
 pub(crate) fn seed(ctx: &ExecCtx, params: &[u8]) -> Result<(), Error> {
@@ -36,33 +55,28 @@ pub(crate) fn seed(ctx: &ExecCtx, params: &[u8]) -> Result<(), Error> {
         deliver,
     } in seeded
     {
-        SUBSCRIBED.put(ctx, &(address_of(ctx, &address)?, subscriber), &deliver);
+        SUBSCRIBED.put(ctx, &subscription(ctx, &address, &subscriber)?, &deliver);
     }
     Ok(())
 }
 
 pub(crate) fn subscribe(ctx: &ExecCtx, address: &str, deliver: Vec<u8>) -> Result<(), Error> {
     let subscriber = ctx.env().sending_program()?;
-    SUBSCRIBED.put(ctx, &(address_of(ctx, address)?, subscriber), &deliver);
+    SUBSCRIBED.put(ctx, &subscription(ctx, address, &subscriber)?, &deliver);
     Ok(())
 }
 
 pub(crate) fn unsubscribe(ctx: &ExecCtx, address: &str) -> Result<(), Error> {
     let subscriber = ctx.env().sending_program()?;
-    SUBSCRIBED.remove(ctx, &(address_of(ctx, address)?, subscriber));
+    SUBSCRIBED.remove(ctx, &subscription(ctx, address, &subscriber)?);
     Ok(())
 }
 
-fn own_addresses(
-    ctx: &ExecCtx,
-    announcer: &str,
-    renames: &[(String, String)],
-    named: &[String],
-) -> Result<Vec<String>, Error> {
+fn own_addresses(ctx: &ExecCtx, announcer: &str, named: &[String]) -> Result<Vec<String>, Error> {
     let mut owners = BTreeSet::new();
     let mut addresses = Vec::new();
     for address in named {
-        let address = canonical_in(renames, address).ok_or_else(|| not_a_path(address))?;
+        let address = address_of(ctx, address)?;
         owners.insert(program_of(&address).unwrap_or_default());
         addresses.push(address);
     }
@@ -87,7 +101,10 @@ fn subscribed_to(ctx: &QueryCtx, address: &str) -> Result<Vec<(ProgramId, Vec<u8
 
 fn hearing(ctx: &QueryCtx, activity: &Announcement) -> Result<BTreeMap<ProgramId, Vec<u8>>, Error> {
     let named = activity.addresses.iter().chain(&activity.related);
-    let above: BTreeSet<String> = named.filter_map(|at| lineage(at)).flatten().collect();
+    let mut above = BTreeSet::new();
+    for at in named {
+        above.extend(lineage(&kept(ctx, at)?).unwrap_or_default());
+    }
     let mut hearing = BTreeMap::new();
     for address in above {
         for (subscriber, deliver) in subscribed_to(ctx, &address)? {
@@ -132,9 +149,8 @@ pub(crate) fn announce(ctx: &ExecCtx, announced: Announced) -> Result<(), Error>
         ));
     }
     let announcer = ctx.env().sending_program()?;
-    let renamed = renames(ctx)?;
-    let addresses = own_addresses(ctx, &announcer, &renamed, &announced.addresses)?;
-    let related = own_addresses(ctx, &announcer, &renamed, &announced.related)?;
+    let addresses = own_addresses(ctx, &announcer, &announced.addresses)?;
+    let related = own_addresses(ctx, &announcer, &announced.related)?;
     let n = LAST.get(ctx)?.unwrap_or(0) + 1;
     let activity = Announcement {
         n,
@@ -158,7 +174,8 @@ pub(crate) fn announce(ctx: &ExecCtx, announced: Announced) -> Result<(), Error>
     LAST.put(ctx, &n);
     for (subscriber, deliver) in hearing {
         let payload = Announcement::payload(&deliver, &activity);
-        let handed = ctx.emit_raw(subscriber.clone(), payload, Wanted::Wanted);
+        let runs_as = NAMES.now(ctx, &subscriber)?;
+        let handed = ctx.emit_raw(runs_as, payload, Wanted::Wanted);
         HANDING.put(ctx, &handed.seq, &(subscriber, activity.clone()));
     }
     ctx.set_return_data(abi::encode(&Some(n)));
@@ -186,8 +203,8 @@ pub(crate) fn subscribers(
     address: &str,
     page: &PageRequest,
 ) -> Result<PageResponse<ProgramId>, Error> {
-    let listed = SUBSCRIBED.range_of(ctx, &address_of(ctx, address)?, page)?;
-    Ok(listed.map(|((_, subscriber), _)| subscriber))
+    let listed = SUBSCRIBED.range_of(ctx, &kept(ctx, &address_of(ctx, address)?)?, page)?;
+    listed.try_map(|((_, subscriber), _)| NAMES.now(ctx, &subscriber))
 }
 
 pub(crate) fn undelivered(
@@ -195,7 +212,8 @@ pub(crate) fn undelivered(
     subscriber: &ProgramId,
     page: &PageRequest,
 ) -> Result<PageResponse<Undelivered>, Error> {
-    let listed = UNDELIVERED.range_of(ctx, subscriber, page)?;
+    let subscriber = NAMES.stored(ctx, &ctx.runs_as(subscriber)?)?;
+    let listed = UNDELIVERED.range_of(ctx, &subscriber, page)?;
     Ok(listed.map(|(_, refused)| refused))
 }
 
@@ -203,6 +221,8 @@ pub(crate) fn newest(
     ctx: &QueryCtx,
     page: &PageRequest,
 ) -> Result<PageResponse<Open<Newest>>, Error> {
-    let kept = NEWEST.range(ctx, page)?;
-    Ok(kept.map(|(_, newest)| Open::of(&newest)))
+    NEWEST.range(ctx, page)?.try_map(|(_, newest)| {
+        let address = now(ctx, &newest.address)?;
+        Ok(Open::of(&Newest { address, ..newest }))
+    })
 }

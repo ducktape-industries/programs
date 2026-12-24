@@ -186,7 +186,7 @@ impl Described for Ops {
             ),
             op(
                 "Migrate",
-                "Rewrite the program ids egress stores by the programs role's Renames at height: each open request's requester, so its events and stream reach the program under its new id, over the requests first..=last (by id; null: from the first, or to the last). Anyone: it reads the renames from the programs role, never from its sender, so running it again changes nothing.",
+                "Refused: egress follows each program rename as the programs role lands it. An open request's requester is read as the id it runs under now, so its events and stream reach the program under its new id and there is nothing to migrate.",
                 Op::Migrate {
                     height: 300_000,
                     first: None,

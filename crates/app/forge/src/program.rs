@@ -6,7 +6,7 @@ use ::program::requires::Requires;
 use ::program::tools::Tools;
 use ::program::{Awaiting, Ctx, Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
 
-use crate::change_queries::{change, changes, review_requests};
+use crate::change_queries::{change, review_requests};
 use crate::changes::{
     Draft, Edit, MergeRequest, RebaseRequest, SquashRequest, close, edit, merge_heads, open,
     rebase, repoint, squash, submit_review,
@@ -17,10 +17,10 @@ use crate::ops::{
 };
 use crate::queries::{
     advertise, closure, entries, history, listing, protected_branches, ref_names, refs, refs_after,
-    repos, shallow, upload,
+    refs_named, refs_under, repos, shallow, upload,
 };
 use crate::reads::{
-    blob, comparison, comparisons, diff, lines, log, owned_repos, repo_cards, tree,
+    blob, comparison, comparisons, diff, lines, log, owned_repos, repo_card, repo_cards, tree,
 };
 use crate::state::{load_bounds, load_repo};
 use crate::watchers::watch;
@@ -59,6 +59,7 @@ impl Program for Forge {
         init(ctx, params)?;
         crate::conversation::discuss(ctx);
         moves::founded(ctx, crate::upgrade::MOVES);
+        crate::state::CHANGES_LISTED.begun(ctx);
         Ok(())
     }
 
@@ -203,7 +204,7 @@ impl Program for Forge {
             }
             Query::Changes { repo, filter, page } => Reply::Changes {
                 height,
-                page: changes(
+                page: crate::change_lists::matching(
                     ctx,
                     repo,
                     filter,
@@ -359,6 +360,17 @@ impl Program for Forge {
             Query::RefsAfter { repo, after, limit } => {
                 refs_after(ctx, height, &bounds, repo, after.as_deref(), *limit)?
             }
+            Query::ChangesListed { repo, filter, page } => {
+                let listing = page.bounded(bounds.page_size as u64).listing(ctx, scope)?;
+                let page = crate::change_lists::newest(ctx, repo, filter, &listing)?;
+                Reply::ChangesListed(page)
+            }
+            Query::RepoCard { repo } => Reply::RepoCard(repo_card(ctx, &bounds, repo.clone())?),
+            Query::RefsUnder { repo, prefix, page } => {
+                let listing = page.bounded(bounds.page_size as u64).listing(ctx, scope)?;
+                Reply::RefsUnder(refs_under(ctx, repo, prefix, &listing)?.into())
+            }
+            Query::RefsNamed { repo, names } => Reply::RefsNamed(refs_named(ctx, repo, names)?),
         })
     }
 }
@@ -542,11 +554,7 @@ pub(crate) fn ran(ctx: &ExecCtx, op: Op) -> Result<Option<Vec<u8>>, Error> {
             Ok(None)
         }
         Op::Unwatch { program } => crate::watchers::unwatch(ctx, program).map(|()| None),
-        Op::Migrate {
-            height,
-            first,
-            last,
-        } => crate::watchers::migrate(ctx, height, first, last).map(|()| None),
+        Op::Migrate { .. } => store::Renamed::migrate().map(|()| None),
         Op::Archive { repo, archived } => crate::ops::archive(ctx, &repo, archived).map(|()| None),
         Op::Dispatch {
             repo,

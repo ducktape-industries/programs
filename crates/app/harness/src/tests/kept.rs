@@ -75,15 +75,6 @@ fn bind(world: &World, channel: &str) -> u64 {
     abi::decode(&world.chain.submit(signed(ADA), PROGRAM, &open).unwrap()).unwrap()
 }
 
-fn room(world: &World, channel: &str) {
-    let op = chat::Op::CreateChannel {
-        channel_id: channel.into(),
-        name: channel.into(),
-        post_policy: chat::PostPolicy::Open,
-    };
-    world.chain.submit(signed(ADA), chat::PROGRAM, &op).unwrap();
-}
-
 pub(super) fn codes(build: &[u8]) -> [(&'static str, Vec<u8>); 3] {
     [
         (PROGRAM, module(&[("ducktape.build", build)])),
@@ -185,39 +176,24 @@ fn a_conversation_opened_before_the_front_changed_keeps_its_provider_though_it_n
 }
 
 #[test]
-fn conversations_open_when_new_harness_code_first_runs_keep_the_front_that_run_reads() {
-    let mut world = world();
-    world.chain.seat::<Programs>(programs::PROGRAM);
-    listed(&world.chain, &codes(b"1"));
-    served(&world.chain);
-    let world = world;
+fn a_conversation_from_before_its_model_was_kept_keeps_the_front_its_next_turn_reads() {
+    let world = world();
     let chain = &world.chain;
-    let canonical = world.opened("m1", "hello", Some(WINDOW));
+    let open = world.opened("m1", "hello", Some(WINDOW));
     chain.at(3, 0);
     done(chain);
-    room(&world, "side");
-    let side = bind(&world, "side");
-    from_before_kept_models(chain, &[canonical, side]);
-    chain.at(4, 0);
-    listed(chain, &codes(b"2"));
+    from_before_kept_models(chain, &[open]);
     world.mention("m2", "still there?");
     assert_eq!(asked(chain), kept());
-    chain.at(5, 0);
+    chain.at(4, 0);
     done(chain);
     switched(chain, NEXT, PROVIDER);
-    world.post(ADA, "side", "m3", &format!("<@{}> and here?", world.agent));
+    world.mention("m3", "and now?");
     assert_eq!(
         asked(chain),
         kept(),
-        "it never asked under the new code, and keeps the front that code's first run read"
+        "the front changed after that turn, and reaches only conversations opened since"
     );
-    chain.at(6, 0);
-    done(chain);
-    new_thread_retiring_the_current_one(&world);
-    world.mention("m4", "a new one");
-    chain.at(7, 0);
-    learn_next(chain);
-    assert_eq!(asked(chain), front_now());
 }
 
 #[test]

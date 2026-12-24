@@ -131,6 +131,85 @@ fn a_term_is_whole_words_and_the_last_may_be_the_start_of_one() {
     }
 }
 
+#[test]
+fn a_half_typed_word_reads_a_few_words_that_begin_so_and_goes_on_to_the_rest() {
+    for room in [None, Some("general")] {
+        let mut chat = Talk::with_room(Posting::Anyone);
+        for n in 0..50 {
+            chat.post(&BO, &format!("m{n}"), &format!("sa{n:02}"), None);
+        }
+        chat.post(&BO, "both", "sa00 and sa49", None);
+        let (first, cost_before) = cost(&chat, text("sa", room));
+        let seqs: Vec<u64> = first.iter().map(|(_, seq)| *seq).collect();
+        let newest_of_the_first_words: Vec<u64> = [51].into_iter().chain((2..=20).rev()).collect();
+        assert_eq!(seqs, newest_of_the_first_words);
+        let mut walked = Vec::new();
+        let mut after = None;
+        loop {
+            let asked = Query::TextSearch {
+                text: "sa".into(),
+                viewer: vec![],
+                resource: room.map(super::room),
+                page: PageRequest::resume(after, 20),
+            };
+            let Reply::TextHits(page) = chat.ask(asked) else {
+                panic!("a search answers a page of hits");
+            };
+            walked.extend(page.items.iter().map(|row| row.seq));
+            after = page.next;
+            if after.is_none() {
+                break;
+            }
+        }
+        walked.sort_unstable();
+        assert_eq!(walked, (1..=51).collect::<Vec<u64>>(), "each message once");
+        for n in 0..40 {
+            chat.post(&BO, &format!("later{n}"), &format!("saz{n:02}"), None);
+        }
+        let (_, grown) = cost(&chat, text("sa", room));
+        assert_eq!(grown, cost_before, "however many more words begin so");
+    }
+}
+
+#[test]
+fn a_half_typed_word_goes_on_from_any_hit_of_any_page() {
+    for room in [None, Some("general")] {
+        let mut chat = Talk::with_room(Posting::Anyone);
+        for n in 0..50 {
+            chat.post(&BO, &format!("m{n}"), &format!("sa{n:02}"), None);
+        }
+        let found = |page: &PageRequest| {
+            let asked = Query::TextSearch {
+                text: "sa".into(),
+                viewer: vec![],
+                resource: room.map(super::room),
+                page: page.clone(),
+            };
+            let Reply::TextHits(page) = chat.ask(asked) else {
+                panic!("a search answers a page of hits");
+            };
+            page
+        };
+        let mut asked = PageRequest::first(20);
+        let mut hits = 0;
+        loop {
+            let page = found(&asked);
+            hits += page.items.len();
+            for (at, hit) in page.items.iter().enumerate() {
+                let root_key = room.map(super::key);
+                let after = crate::text_search_after("sa", root_key.as_deref(), &asked, hit);
+                let rest = found(&PageRequest::resume(Some(after.unwrap()), 20));
+                assert_eq!(rest.items, page.items[at + 1..], "{room:?} past hit {at}");
+            }
+            if page.next.is_none() {
+                break;
+            }
+            asked = PageRequest::resume(page.next, 20);
+        }
+        assert_eq!(hits, 50);
+    }
+}
+
 pub(super) const ADA_KEY: &[u8] = b"ada-key";
 pub(super) const BO_KEY: &[u8] = b"bo-key";
 

@@ -187,7 +187,7 @@ pub enum Op {
     SetAccess { name: String, access: Access } = 1,
     #[tool_op(description = "Rename the label people see for one of your secrets.", example = crate::examples::relabel)]
     Relabel { name: String, label: String } = 2,
-    #[tool_op(description = "Drop one of your secrets: its ref, every offer of it, its asks and the vault's hold of it. The vault then deletes the value it keeps.", example = crate::examples::remove)]
+    #[tool_op(description = "Drop one of your secrets: its ref, every offer of it, its asks and the vault's hold of it. The vault then deletes the value it keeps. Its asks and offers go a page a block, and until the last is gone no secret of yours takes the name again.", example = crate::examples::remove)]
     Remove { name: String } = 3,
     #[tool_op(description = "Tell accounts that one of your secrets is shared with them, so it lists in their Offered. It grants nothing: access is the policies alone.", example = crate::examples::offer)]
     Offer {
@@ -225,7 +225,7 @@ pub enum Op {
     Decline { id: u64 } = 12,
     #[tool_op(description = "The node holding the value answers an admitted delivery with the value sealed to the device. Signed by that node alone.", example = crate::examples::answer)]
     Answer { id: u64, sealed: Vec<u8> } = 13,
-    #[tool_op(description = "The key that asked closes its ask: it took the answer, or stopped asking.", example = crate::examples::close)]
+    #[tool_op(description = "Take an ask away: the key that asked closes its own once it took the answer or stopped asking, and the secret's owner closes any ask for it, such as one of a device that is gone.", example = crate::examples::close)]
     Close { id: u64 } = 14,
     #[tool_op(description = "Register secrets' label hook with conversations, so an ask waiting for its owner reaches them as a notice that opens it, and open the halo lane one vault hands its values to the next on (`<secrets>/vault`) unless halo lists it already. Anyone. secrets does both as a network founds or adds it, and a node that places secrets sends this as it loads where halo lists no such lane.", example = crate::examples::register)]
     Register = 15,
@@ -256,6 +256,8 @@ pub enum Op {
         description = "The next page of what secrets' rows from earlier builds need. An upgrade starts it and secrets books each next page itself, so nobody has to send it; sent while a page is booked, it moves one more. Writes nothing once every move is done. Anyone."
     )]
     CarryOn = 23,
+    #[tool_op(description = "The next page of a secret's asks and offers follow what became of it: its value was held again or lost, or it was removed. secrets books each page itself, so nobody has to send it; it changes nothing once all have followed. Anyone.", example = crate::examples::follow)]
+    Follow { owner: AccountNumber, name: String } = 24,
 }
 
 #[derive(
@@ -340,6 +342,12 @@ pub enum Query {
     #[ask(Reply::Value(ValueStanding))]
     #[tool_query(description = "Where one secret's value stands: the node holding it, the node that has yet to take the one put in last, or why that one could not be taken.", example = crate::examples::value)]
     Value { owner: AccountNumber, name: String } = 19,
+    #[ask(Reply::Asks(PageResponse<AskEntry>))]
+    #[tool_query(description = "A page of the asks for an owner's secrets that are not ended: waiting for the value or the owner, or admitted and not answered yet. By secret name.", example = crate::examples::open_asks)]
+    OpenAsks {
+        owner: AccountNumber,
+        page: PageRequest,
+    } = 20,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -393,6 +401,7 @@ fn op_variants_only_append() {
             "Unanswerable",
             "Deleted",
             "CarryOn",
+            "Follow"
         ]
     );
 }
@@ -421,7 +430,8 @@ fn query_and_reply_variants_only_append() {
             "Waiting",
             "Values",
             "Deleting",
-            "Value"
+            "Value",
+            "OpenAsks"
         ]
     );
     assert_eq!(

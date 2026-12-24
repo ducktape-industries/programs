@@ -141,10 +141,8 @@ fn a_refused_phone_roster_says_why_and_retry_asks_again() {
 #[test]
 fn a_phone_roster_with_nobody_in_it_says_so() {
     let mut cx = TestAppContext::new();
-    cx.host()
-        .handle::<Query<Identity>>(|_| Ok(identity::Reply::Accounts(page(vec![]))));
-    cx.host()
-        .handle::<Query<Valset>>(|_| Ok(valset::Reply::Memberships(page(vec![]))));
+    cx.host().handle::<Query<Identity>>(knows(vec![]));
+    cx.host().handle::<Query<Valset>>(seats(None));
     cx.host().runs(&[]);
     cx.open::<Members>();
     on_a_phone(&mut cx);
@@ -330,13 +328,8 @@ fn a_member_page_with_no_such_account_says_so() {
     let feed = cx.host().stand::<Identity>();
     cx.simulate_click("members-row-11");
     cx.run_until_parked();
-    cx.host().handle::<Query<Identity>>(|_| {
-        Ok(identity::Reply::Accounts(page(vec![person(
-            7,
-            "eddy",
-            vec![key(EDDY, "laptop")],
-        )])))
-    });
+    cx.host()
+        .handle::<Query<Identity>>(knows(vec![person(7, "eddy", vec![key(EDDY, "laptop")])]));
     feed.moved();
     cx.run_until_parked();
     for text in [
@@ -478,18 +471,16 @@ fn a_member_page_with_nothing_signed_says_no_activity_was_recorded() {
 #[test]
 fn a_program_named_apart_from_its_program_says_which_it_runs() {
     let mut cx = phone();
-    cx.host().handle::<Query<Identity>>(|_| {
-        Ok(identity::Reply::Accounts(page(vec![
-            person(7, "eddy", vec![key(EDDY, "laptop")]),
-            account(
-                12,
-                "relay desk",
-                identity::Control::System {
-                    program: "relay".into(),
-                },
-            ),
-        ])))
-    });
+    cx.host().handle::<Query<Identity>>(knows(vec![
+        person(7, "eddy", vec![key(EDDY, "laptop")]),
+        account(
+            12,
+            "relay desk",
+            identity::Control::System {
+                program: "relay".into(),
+            },
+        ),
+    ]));
     cx.host().stand::<Identity>().moved();
     cx.run_until_parked();
     assert!(cx.has_text("Program") && !cx.has_text("Program · relay"));

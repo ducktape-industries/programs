@@ -7,7 +7,7 @@ use view::design::{Kind, Ladder};
 use view::prelude::*;
 use view::{Div, Stateful};
 
-use crate::{Group, Members, Row};
+use crate::{Group, Members, Row, Told as _};
 
 #[derive(Default)]
 pub(crate) struct Moderation {

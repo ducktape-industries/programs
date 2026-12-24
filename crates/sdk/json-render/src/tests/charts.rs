@@ -44,12 +44,21 @@ const LATER: &str = r#"{"root":"page","elements":{
 struct Charts {
     #[serde(skip)]
     surfaces: Surfaces,
+    #[serde(skip)]
+    accounts: view::accounts::Accounts,
     source: String,
 }
 
 impl View for Charts {
     const NAME: &'static str = "Charts";
     const CAPABILITIES: &'static [Capability] = &[Capability::Program];
+    fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+        self.accounts = view::accounts::Accounts::follow_then(
+            cx,
+            |charts| &mut charts.accounts,
+            |charts, cx| charts.surfaces.wear(charts.accounts.faces(), cx),
+        );
+    }
 }
 
 impl Render for Charts {
@@ -118,7 +127,7 @@ fn person(number: u64) -> identity_contract::Account {
             bio: None,
             updated_at: 0,
         },
-        control: identity_contract::Control::User { keys: Vec::new() },
+        control: identity_contract::mock::user(number),
     }
 }
 
@@ -211,8 +220,10 @@ fn a_bar_and_a_row_wear_the_face_of_the_account_they_name_once_it_is_read() {
     let mut shown = Shown::new(NOTHING);
     let says = |shown: &Shown, account: fn(u64) -> Option<identity_contract::Account>| {
         (shown.cx.host()).handle::<Ask<Identity>>(move |query| match query {
-            identity_contract::Query::Get { number } => {
-                Ok(identity_contract::Reply::Account(account(number)))
+            identity_contract::Query::Faces { accounts } => {
+                let faces = accounts.into_iter().map(account);
+                let faces = faces.map(|account| account.map(|account| account.face().into()));
+                Ok(identity_contract::Reply::Faces(faces.collect()))
             }
             query => panic!("{query:?}"),
         });

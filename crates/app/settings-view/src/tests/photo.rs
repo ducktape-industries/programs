@@ -61,12 +61,7 @@ fn cards(cx: &mut TestAppContext, avatar: Option<abi::BlobId>, agent: identity::
             identity::Query::Profile { number: 9 } => {
                 identity::Reply::Profile(Some(policies::ada()))
             }
-            identity::Query::Narrowed { .. } => identity::Reply::Narrowed(identity::PageResponse {
-                height: 42,
-                items: vec![(agent.number, identity::Ownership::Owner)],
-                next: None,
-            }),
-            q => ungoverned(q),
+            q => known(&[(agent.number, identity::Ownership::Owner)], q),
         })
     });
     identity_moves(cx);

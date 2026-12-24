@@ -43,6 +43,11 @@ pub(crate) enum Turn {
     Merged,
 }
 
+fn change_alone(repo: String, n: u64) -> Query {
+    let page = PageRequest::first(1);
+    Query::Change { repo, n, page }
+}
+
 impl Forge {
     fn line_query(&self) -> Option<Query> {
         let (change, ..) = self.change()?;
@@ -61,8 +66,7 @@ impl Forge {
         let (Some(n), Some(repo)) = (went, self.nav.repo.clone()) else {
             return;
         };
-        let page = PageRequest::first(1);
-        let state = cx.host().ask::<Ask>(Query::Change { repo, n, page });
+        let state = cx.host().ask::<Ask>(change_alone(repo, n));
         let hears = cx.land(state, move |forge, answered, cx| {
             let is_merged = match answered {
                 Ok(Reply::Change { change, .. }) => change.state == ChangeState::Merged,
@@ -89,7 +93,12 @@ impl Forge {
 
     pub(crate) fn line_reads(&self) -> Vec<Query> {
         let line = self.line_query().into_iter();
-        line.chain(self.front_checks()).collect()
+        let repo = self.nav.repo.iter();
+        let titles = repo.flat_map(|repo| {
+            let waiting = self.line.waiting.iter();
+            waiting.map(|change| change_alone(repo.clone(), change.n))
+        });
+        line.chain(self.front_checks()).chain(titles).collect()
     }
 
     pub(crate) fn turn(&self) -> Option<Turn> {
@@ -161,15 +170,13 @@ impl Forge {
     }
 
     fn waiting(&self, n: u64) -> Waiting {
-        let listed = self.open_changes_query();
-        let titled = match listed.and_then(|query| self.ready(&query)) {
-            Some(Reply::Changes { page, .. }) => page.items.iter().find(|change| change.n == n),
+        let asked = self.nav.repo.clone().map(|repo| change_alone(repo, n));
+        let read = match asked.and_then(|query| self.ready(&query)) {
+            Some(Reply::Change { change, .. }) => Some(change.title.clone()),
             _ => None,
         };
-        let known = self.line.waiting.iter().find(|change| change.n == n);
-        let title = titled
-            .map(|change| change.title.clone())
-            .or(known.map(|change| change.title.clone()));
+        let known = || self.line.waiting.iter().find(|change| change.n == n);
+        let title = read.or_else(|| known().map(|change| change.title.clone()));
         Waiting {
             n,
             title: title.unwrap_or_default(),

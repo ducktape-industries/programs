@@ -135,11 +135,10 @@ gives and its heads are words.
 
 A record of a lying `BarGraph` may name an `account`, and a `Table` an account for each of its rows
 (`accounts`): that account's face leads the bar or the row. The words of a label name nobody, so no
-face is guessed from them. The surface reads each account named the first time a chart draws it and
-draws its screens again as the name and the picture come (`faces.rs`), so a view that keeps
-`Surfaces` only declares what they are read with: `Capability::Program` for the account, and
-`Capability::Blob`, `Capability::Host` and `Capability::Chain` for its picture (`crates/sdk/view`'s
-README, `faces`).
+face is guessed from them. The surface asks the view's own accounts for each one named the first
+time a chart draws it, and draws its screens again as the name and the picture come (`faces.rs`): a
+view that keeps `Surfaces` hands it `accounts.faces()` with `wear` each time its accounts move, from
+`Accounts::follow_then`, and declares what faces are read with (`crates/sdk/view`'s README, `faces`).
 
 A component the catalog does not know draws as what it holds in words (its title and its data's
 labels and values) and says it needs a newer version of the screen, because the spec may have been

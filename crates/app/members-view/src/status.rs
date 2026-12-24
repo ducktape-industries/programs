@@ -162,7 +162,7 @@ pub(crate) fn section(
                     .id("members-status-setter")
                     .text_size(design::text::CAPTION)
                     .text_color(theme.muted)
-                    .child(setter(status, view.all())),
+                    .child(setter(status, view.names())),
             );
     } else {
         section = section.child(design::quiet("No status set", theme));
@@ -229,19 +229,17 @@ pub(crate) fn section(
     section.into_any_element()
 }
 
-fn setter(status: &identity_contract::Status, rows: &[crate::Row]) -> String {
+fn setter(status: &identity_contract::Status, names: &view::accounts::Names) -> String {
     let parties: Vec<String> = status
         .set_by
         .iter()
         .map(|party| match party {
-            identity_contract::Party::Account(number) => crate::name_or_number(rows, *number),
+            identity_contract::Party::Account(number) => crate::name_or_number(names, *number),
             identity_contract::Party::Program(program) => program.clone(),
         })
         .collect();
-    let names = if parties.is_empty() {
-        "network authority".into()
-    } else {
-        parties.join(", ")
-    };
-    format!("Set by {names}")
+    match parties.is_empty() {
+        true => "Set by network authority".into(),
+        false => format!("Set by {}", parties.join(", ")),
+    }
 }

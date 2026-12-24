@@ -22,6 +22,7 @@ valset-contract = { path = "../../system/valset/contract" }
 # mints the `duck://<chain>/harness/...` links an agent's row opens
 ducklink = { workspace = true }
 serde.workspace = true
+futures.workspace = true
 # the picked picture decoded, cut and saved as the avatar's JPEG: the one
 # view-gpui (RenderImage) already links into every view
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "gif", "webp", "bmp"] }

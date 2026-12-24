@@ -11,7 +11,7 @@ use crate::policies::guard_item;
 use crate::sealed::Protection;
 use crate::sealing::{At, Device};
 use crate::state::{
-    Drawn, Folder, Guard, HISTORY_PAGE, History, Names, Opened, PREVIEW, ROOT, Snapshot,
+    Drawn, FOLDER_PAGE, Folder, Guard, HISTORY_PAGE, Opened, PREVIEW, ROOT, Snapshot,
 };
 use view::file_preview::Shows;
 
@@ -21,6 +21,7 @@ pub(crate) async fn folder(
     clear: String,
     reader: Option<u64>,
     device: Option<Device>,
+    pages: usize,
 ) -> Result<Folder, Error> {
     if let Some(sealed) = Protection::at(&host, reader, &path, &clear).await? {
         let listed = crate::sealing::folder(&host, device.as_ref(), &sealed, &path).await?;
@@ -29,26 +30,32 @@ pub(crate) async fn folder(
             path,
             base: listed.base,
             entries: Arc::new(listed.entries),
+            goes_on: false,
             guard,
             sealed: Some(listed.seal),
         });
     }
     let base = base(&host, &path).await?;
-    let mut entries = host
-        .query_all(|after| files_contract::ask::Folder {
+    let mut entries = Vec::new();
+    let mut after = None;
+    for _ in 0..pages {
+        let asked = files_contract::ask::Listing {
             path: path.clone(),
-            page: PageRequest {
-                after,
-                ..PageRequest::every()
-            },
-        })
-        .await?;
-    entries.sort_by_key(|entry| !matches!(entry.node, files_contract::NodeRow::Dir { .. }));
+            page: PageRequest::resume(after, FOLDER_PAGE),
+        };
+        let page = host.query(asked).await?;
+        entries.extend(page.items);
+        after = page.next;
+        if after.is_none() {
+            break;
+        }
+    }
     let guard = guard(&host, &path, reader).await?;
     Ok(Folder {
         path,
         base,
         entries: Arc::new(entries),
+        goes_on: after.is_some(),
         guard,
         sealed: None,
     })
@@ -240,16 +247,13 @@ async fn drawn_of(
     Ok(Drawn::of(path, [first, rest.as_slice()].concat(), shows))
 }
 
-pub(crate) async fn history(host: Host) -> Result<History, Error> {
-    let newest = host
-        .query(files_contract::ask::History {
-            page: PageRequest::first(HISTORY_PAGE),
-        })
-        .await?;
-    Ok(History {
-        snapshots: newest.items,
-        older: newest.next.is_some(),
-    })
+pub(crate) async fn history(
+    host: Host,
+    after: Option<Vec<u8>>,
+) -> Result<(Vec<files_contract::SnapshotRow>, Option<Vec<u8>>), Error> {
+    let page = PageRequest::resume(after, HISTORY_PAGE);
+    let found = host.query(files_contract::ask::History { page }).await?;
+    Ok((found.items, found.next))
 }
 
 pub(crate) async fn snapshot(host: Host, id: BlobId) -> Result<Snapshot, Error> {
@@ -272,29 +276,6 @@ pub(crate) async fn home(host: Host, account: u64) -> Result<Option<String>, Err
     let accounts = vec![account];
     let homes = host.query(files_contract::ask::Homes { accounts }).await?;
     Ok(homes.into_iter().next().flatten())
-}
-
-pub(crate) async fn card(
-    host: Host,
-    number: u64,
-) -> Result<Option<identity_contract::Account>, Error> {
-    host.query(identity_contract::ask::Get { number }).await
-}
-
-pub(crate) async fn names(host: Host) -> Result<Names, Error> {
-    let accounts = host
-        .query_all(|after| identity_contract::ask::List {
-            page: identity_contract::PageRequest {
-                after,
-                ..identity_contract::PageRequest::every()
-            },
-        })
-        .await?;
-    let names = accounts
-        .into_iter()
-        .map(|account| (account.number, account.card.name))
-        .collect();
-    Ok(Names(names))
 }
 
 pub(crate) async fn roots(host: Host) -> Result<files_contract::paths::Roots, Error> {

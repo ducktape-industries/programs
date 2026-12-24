@@ -1,4 +1,3 @@
-use crate::Awaited;
 use abi::role::halo::http::{Head, Method};
 use serde_json::Value;
 
@@ -24,17 +23,6 @@ pub fn messages_model(name: &str) -> Head {
         target: format!("/v1/models/{name}"),
         headers: vec![("anthropic-version".into(), VERSION.into())],
     }
-}
-
-pub(crate) fn awaited(asked: &Head) -> Option<Awaited> {
-    if let Some(name) = asked.target.strip_prefix("/v1/models/")
-        && *asked == messages_model(name)
-    {
-        return Some(Awaited::Window {
-            name: name.to_owned(),
-        });
-    }
-    (*asked == messages_head()).then_some(Awaited::Summary)
 }
 
 pub(crate) fn summary_words(block: &str) -> String {

@@ -1,8 +1,9 @@
 //! Every table the program keeps, named in its interface with the row it holds.
 
 use crate::rules::{
-    ASKED, BRINGS, BY, FOLDED, HOOKS, LANDED, NAMESPACES, OWNERS, PREPARED, PROGRAMS, RENAMED,
-    SCHEDULE, TOLD, TURN, UNLANDED, UNLANDED_SO_FAR, UPDATERS, VIEWS, WAITING, WAITING_KEPT,
+    ASKED, BRINGS, BY, CALLED, FOLDED, HOOKS, INDEXED, LANDED, NAMES, NAMESPACES, OWNERS, PREPARED,
+    PROGRAMS, RENAMED, SCHEDULE, TOLD, TOUCHING, TURN, UNLANDED, UNLANDED_SO_FAR, UPDATERS, VIEWS,
+    WAITING, WAITING_KEPT,
 };
 use ::program::schema::Table;
 use programs_contract::tables::ROLES;
@@ -15,9 +16,13 @@ pub(crate) const TABLES: &[Table] = &[
     NAMESPACES.table(),
     ROLES.table(),
     SCHEDULE.table(),
+    TOUCHING.table(),
     FOLDED.table(),
     BY.table(),
     RENAMED.table(),
+    NAMES.table(),
+    CALLED.table(),
+    INDEXED.table(),
     ASKED.table(),
     LANDED.table(),
     UNLANDED.table(),

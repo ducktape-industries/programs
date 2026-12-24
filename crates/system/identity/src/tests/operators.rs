@@ -54,7 +54,6 @@ fn standing(store: &MockHost, account: u64) -> Option<Standing> {
     }
 }
 
-/// The standing each answer that tells an agent's says: Profile, Profiles, Get, List, Managed.
 fn told(store: &MockHost, manager: u64, agent: u64) -> Vec<Standing> {
     let page = PageRequest::every;
     let Reply::Profile(Some(profile)) = query(store, Query::Profile { number: agent }) else {
@@ -79,10 +78,18 @@ fn told(store: &MockHost, manager: u64, agent: u64) -> Vec<Standing> {
         by: manager,
         page: page(),
     });
+    let faces = Query::Faces {
+        accounts: vec![agent],
+    };
+    let Reply::Faces(faces) = query(store, faces) else {
+        panic!("Faces answers faces");
+    };
+    let faces = faces.into_iter().flatten().filter_map(|face| face.read());
     let profiles = std::iter::once(profile).chain(profiles);
     let held = std::iter::once(got).chain(listed).chain(managed);
     profiles
         .map(|profile| (profile.number, profile.kind))
+        .chain(faces.map(|face| (face.number, face.kind)))
         .chain(held.map(|account| (account.number, account.kind())))
         .filter(|(number, _)| *number == agent)
         .map(|(_, kind)| match kind {
@@ -190,8 +197,8 @@ fn a_suspended_persons_agents_stop_and_come_back_with_them() {
 
     run(&store, &operator, suspend(bob)).unwrap();
     assert_eq!(standings(), [Some(Standing::Suspended); 3]);
-    assert_eq!(told(&store, bob, agent), [Standing::Suspended; 5]);
-    assert_eq!(told(&store, agent, of_the_agent), [Standing::Suspended; 5]);
+    assert_eq!(told(&store, bob, agent), [Standing::Suspended; 6]);
+    assert_eq!(told(&store, agent, of_the_agent), [Standing::Suspended; 6]);
     let why = refused(&store, &operator, resume(agent));
     assert!(
         why.message.contains(&format!("with account {bob}")),
@@ -199,7 +206,7 @@ fn a_suspended_persons_agents_stop_and_come_back_with_them() {
     );
     run(&store, &operator, resume(bob)).unwrap();
     assert_eq!(standings(), [Some(Standing::Active); 3]);
-    assert_eq!(told(&store, bob, agent), [Standing::Active; 5]);
+    assert_eq!(told(&store, bob, agent), [Standing::Active; 6]);
 
     run(&store, &operator, suspend(bob)).unwrap();
     let validators = MockHost::role(abi::role::VALIDATORS);

@@ -11,7 +11,7 @@ use view::{
 
 use crate::fresh::{self, Done, Edited, Said};
 use crate::present::Person;
-use crate::ui::blocks::{name_of, title_type};
+use crate::ui::blocks::title_type;
 use crate::{Cx, Kit, Pages, words};
 
 const LIGHT: f32 = 0.2;
@@ -103,7 +103,7 @@ pub(super) fn name_tag(
 ) -> Stateful<Div> {
     let theme = k.theme;
     let is_named = (people.iter()).any(|person| person.editing & (person.account == edited.by));
-    let name = name_of(view, edited.by);
+    let name = view.name_of(edited.by);
     let tag = div()
         .id("clears")
         .flex()
@@ -120,7 +120,7 @@ pub(super) fn name_tag(
         .opacity(0.)
         .motion(design::clears_from(seen(), CLEARS))
         .child(design::face(
-            view.faces.of(edited.by, cx),
+            view.faces().of(edited.by, cx),
             k.ladder.avatar_inline,
             &theme,
         ))
@@ -147,7 +147,7 @@ pub(super) fn bubble(
 ) -> Option<AnyElement> {
     let theme = k.theme;
     let (author, opening) = said.opening.as_ref()?;
-    let name = view.roster.member(author);
+    let name = view.accounts.names().member(author);
     let strong = HighlightStyle {
         font_weight: Some(FontWeight::SEMIBOLD),
         ..Default::default()
@@ -159,7 +159,7 @@ pub(super) fn bubble(
         true => k.ladder.avatar_inline,
         false => k.ladder.avatar,
     };
-    let face = design::face(view.faces.by(author, cx), face_size, &theme);
+    let face = design::face(view.faces().by(author, cx), face_size, &theme);
     let on_the_first_line = div()
         .flex_none()
         .h(role.line_h())

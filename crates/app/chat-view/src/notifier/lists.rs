@@ -14,7 +14,7 @@ use super::{ChatNotices, log_refused};
 use crate::ChannelInfo;
 use crate::names::{direct_peer_of, room_title};
 use crate::rooms::held;
-use conversations_contract::view::Names;
+use view::accounts::Names;
 
 // The open asks, and what the session account's list is read from beside the names and rooms.
 #[derive(Default)]
@@ -28,6 +28,10 @@ pub(super) struct Lists {
 }
 
 impl Lists {
+    pub(super) fn unlisted(&self) -> &[ChannelInfo] {
+        self.unlisted.ready().map_or(&[], Vec::as_slice)
+    }
+
     // The open asks alone, for a reader or a network the rest was read for no longer.
     pub(super) fn kept(self) -> Self {
         Self {
@@ -164,7 +168,7 @@ impl ChatNotices {
         if self.rooms.ready().is_none() {
             return;
         }
-        let Some(names) = self.names.clone() else {
+        let Some(names) = self.names.ready() else {
             return;
         };
         let me = self.session.account;
@@ -174,7 +178,7 @@ impl ChatNotices {
         let title = |item: &str| {
             let room = room_of(item);
             let name = named.get(room).map(String::as_str);
-            room_title(Some(&*names), me, room, name)
+            room_title(names, me, room, name)
         };
         let answers = self.lists.title_asks.answers(&title);
         let host = cx.host();
@@ -204,7 +208,7 @@ impl ChatNotices {
             return Some(Ok(Levels::default()));
         };
         let lists = &self.lists;
-        let (Some(names), Some(rooms)) = (&self.names, self.rooms.ready()) else {
+        let (Some(names), Some(rooms)) = (self.names.ready(), self.rooms.ready()) else {
             return self.unread().map(Err);
         };
         let order_unread = lists.spoken.is_loading();
@@ -227,7 +231,7 @@ impl ChatNotices {
 
     fn unread(&self) -> Option<String> {
         let parts = [
-            ("the names", self.roster.failed()),
+            ("the names", self.names.failed()),
             ("the rooms", self.rooms.failed()),
         ];
         (parts.into_iter()).find_map(|(what, refused)| Some(format!("{what}: {}", refused?)))
@@ -263,6 +267,7 @@ impl ChatNotices {
                 if let Some(refusal) = unlisted.failed().or(unlisted.refused()) {
                     log_refused(cx, "the rooms the asks name", refusal);
                 }
+                notices.name_peers(cx);
                 notices.answer_titles(cx);
                 notices.answer_endings(cx);
             },

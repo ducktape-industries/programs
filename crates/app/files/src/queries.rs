@@ -3,6 +3,7 @@
 //! snapshot it walked. A diff folds the changes each commit recorded.
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, VecDeque};
+use std::ops::RangeInclusive;
 
 use ::program::{BlobId, Error, QueryCtx, corrupt, invalid, not_found, stale};
 
@@ -146,7 +147,19 @@ pub(crate) fn list(
     let row = resolve(ctx, at)?;
     let snapshot = row.as_ref().map(|row| row.id);
     let walk = Walk::open(ctx, page, &("list", &segments, snapshot))?;
-    Ok((snapshot, listed(ctx, &segments, row.as_ref(), walk)?))
+    let listed = listed(ctx, &segments, row.as_ref(), walk, by_name)?;
+    Ok((snapshot, listed))
+}
+
+fn by_name(name: &str, _: &Node) -> String {
+    name.to_owned()
+}
+
+fn folders_first(name: &str, node: &Node) -> String {
+    match node {
+        Node::Dir { .. } => format!("0{name}"),
+        _ => format!("1{name}"),
+    }
 }
 
 pub(crate) fn folder(
@@ -157,7 +170,20 @@ pub(crate) fn folder(
     let segments = segments(path)?;
     let head = resolve(ctx, None)?;
     let walk = Walk::open(ctx, page, &("folder", &segments))?;
-    Ok(rows(listed(ctx, &segments, head.as_ref(), walk)?))
+    let listed = listed(ctx, &segments, head.as_ref(), walk, by_name)?;
+    Ok(rows(listed))
+}
+
+pub(crate) fn listing(
+    ctx: &QueryCtx,
+    path: &str,
+    page: &PageRequest,
+) -> Result<PageRows<EntryRow>, Error> {
+    let segments = segments(path)?;
+    let head = resolve(ctx, None)?;
+    let walk = Walk::open(ctx, page, &("listing", &segments))?;
+    let listed = listed(ctx, &segments, head.as_ref(), walk, folders_first)?;
+    Ok(rows(listed))
 }
 
 pub(crate) fn rows(found: PageResponse<EntryInfo>) -> PageRows<EntryRow> {
@@ -169,6 +195,7 @@ fn listed(
     segments: &[String],
     row: Option<&SnapshotRow>,
     walk: Walk,
+    place: fn(&str, &Node) -> String,
 ) -> Result<PageResponse<EntryInfo>, Error> {
     let found = match row {
         Some(row) => {
@@ -190,16 +217,19 @@ fn listed(
         }
         return Ok(walk.page(Vec::new(), None));
     };
-    let rest = tree_at(ctx, &dir, at)?
+    let mut rest: Vec<(String, String, Node)> = tree_at(ctx, &dir, at)?
         .entries
         .into_iter()
-        .filter(|(name, _)| walk.after.as_ref().is_none_or(|after| name > after));
+        .map(|(name, node)| (place(&name, &node), name, node))
+        .filter(|(place, ..)| walk.after.as_ref().is_none_or(|after| place > after))
+        .collect();
+    rest.sort_by(|(a, ..), (b, ..)| a.cmp(b));
     let mut items = Vec::new();
     let mut last = None;
     let mut more = false;
-    for (name, node) in rest {
+    for (place, name, node) in rest {
         let mut child = real.clone();
-        child.push(name.clone());
+        child.push(name);
         let path = join(&child);
         if matches!(node, Node::Dir { .. }) && sight.hides_folder(&path)? {
             continue;
@@ -209,7 +239,7 @@ fn listed(
             break;
         }
         items.push(info(ctx, path, node, at)?);
-        last = Some(name);
+        last = Some(place);
     }
     let next = last.filter(|_| more);
     Ok(walk.page(items, next))
@@ -781,15 +811,60 @@ pub(crate) fn diff(
     to: &BlobId,
     prefix: &str,
 ) -> Result<Vec<DiffEntry>, Error> {
+    let entries = diffed(ctx, from, to, prefix)?;
+    in_sight(ctx, entries)
+}
+
+fn in_sight(ctx: &QueryCtx, entries: Vec<DiffEntry>) -> Result<Vec<DiffEntry>, Error> {
     let sight = Sight::of(ctx);
     let mut seen = Vec::new();
-    for entry in diffed(ctx, from, to, prefix)? {
+    for entry in entries {
         if !sight.hides(&segments(&entry.path)?)? {
             seen.push(entry);
         }
     }
     Ok(seen)
 }
+
+pub(crate) fn changes(
+    ctx: &QueryCtx,
+    from: &BlobId,
+    to: &BlobId,
+    prefix: &str,
+    page: &PageRequest,
+) -> Result<PageRows<DiffEntry>, Error> {
+    let listing = page.listing(ctx, PageRequest::scope_of(&("changes", from, to, prefix)))?;
+    let (from, to) = (minted(ctx, from)?.seq, minted(ctx, to)?.seq);
+    let back = from > to;
+    let (older, newer) = (from.min(to), from.max(to));
+    if !recorded_since(ctx, older)? {
+        return Err(stale(OLDER_THAN_RECORDED));
+    }
+    let read = match listing.after() {
+        Some(at) => Some(abi::decode::<u64>(at).map_err(|_| invalid("not a cursor of Changes"))?),
+        None => None,
+    };
+    let more = listing.limit() - 1;
+    let (first, last) = match back {
+        false => {
+            let first = read.unwrap_or(older) + 1;
+            (first, first.saturating_add(more).min(newer))
+        }
+        true => {
+            let last = read.map_or(newer, |at| at - 1);
+            (last.saturating_sub(more).max(older + 1), last)
+        }
+    };
+    let entries = in_sight(ctx, folded(ctx, first..=last, back, prefix)?)?;
+    let next = match back {
+        false => (last < newer).then_some(last),
+        true => (first > older + 1).then_some(first),
+    };
+    let next = next.map(|at| abi::encode(&at));
+    Ok(listing.page(entries, next).into())
+}
+
+const OLDER_THAN_RECORDED: &str = "the snapshot is older than the changes files records: read the path again and name the snapshot that answers";
 
 pub(crate) fn changed_since(
     ctx: &QueryCtx,
@@ -807,9 +882,7 @@ pub(crate) fn changed_since(
         return Ok(None);
     };
     if !recorded_since(ctx, since)? {
-        return Err(stale(
-            "the snapshot is older than the changes files records: read the path again and name the snapshot that answers",
-        ));
+        return Err(stale(OLDER_THAN_RECORDED));
     }
     if path.is_empty() {
         return sight.row(head).map(Some);
@@ -836,6 +909,11 @@ pub(crate) fn last_change(ctx: &QueryCtx, path: &str) -> Result<Option<SnapshotR
         None => HEAD.get(ctx)?,
     };
     row.map(|row| sight.row(row)).transpose()
+}
+
+pub(crate) fn last_changes(ctx: &QueryCtx, paths: &[String]) -> Result<Vec<Option<BlobId>>, Error> {
+    let id_of = |path: &String| Ok(last_change(ctx, path)?.map(|row| row.id));
+    paths.iter().map(id_of).collect()
 }
 
 fn committed(ctx: &QueryCtx, seq: u64) -> Result<SnapshotRow, Error> {
@@ -869,8 +947,17 @@ fn diffed(
         diff_trees(ctx, &from.root, &to.root, "", prefix, ages, &mut out)?;
         return Ok(out);
     }
+    folded(ctx, older.seq + 1..=newer.seq, flip, prefix)
+}
+
+fn folded(
+    ctx: &QueryCtx,
+    commits: RangeInclusive<u64>,
+    back: bool,
+    prefix: &str,
+) -> Result<Vec<DiffEntry>, Error> {
     let mut folded = BTreeMap::new();
-    for seq in older.seq + 1..=newer.seq {
+    for seq in commits {
         let entries = DIFFS.get(ctx, &seq)?.ok_or_else(|| {
             corrupt(
                 "diff/",
@@ -887,7 +974,7 @@ fn diffed(
         let Some(kind) = net(first, last) else {
             continue;
         };
-        let kind = match (flip, kind) {
+        let kind = match (back, kind) {
             (true, DiffKind::Added) => DiffKind::Removed,
             (true, DiffKind::Removed) => DiffKind::Added,
             (_, kind) => kind,

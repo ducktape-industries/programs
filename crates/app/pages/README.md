@@ -229,7 +229,7 @@ this one.
 - `Discuss` — anyone. Registers pages with conversations as a program whose pages are discussed
   there (its hooks: `Discussable`, `MayPost`, `Label`, `Link`, its part label hook `PartLabel`, its place hook `PlaceOf`,
   its link place hook `LinkPlace`, and the hand stream while pages holds notes from before; and to the program filling the hierarchy role its keep hooks, `Alone` and `Kept`; its switches: `NotifyParent` on, so a
-  block's comment leaves its bare link as an activity row in the page's conversation, and `Threads` off, so its conversations take no thread reply), as `init` does when pages is founded and `upgraded` as its code is; no page op registers. While pages still holds notes from before, it offers conversations its history so the stream can move it. A page's
+  block's comment leaves its bare link as an activity row in the page's conversation, and `Threads` off, so its conversations take no thread reply), as `init` does when pages is founded and `upgraded` as its code is (the keep hooks and the pages it files once the program at the hierarchy role has landed, where both come together); no page op registers. While pages still holds notes from before, it offers conversations its history so the stream can move it. A page's
   access there: anyone reads and anyone posts on a `Shared` page, a `Home(a)` page asks `MayPost`
   (only `a`), a page in a Personal Workspace is read by its owner alone and asks `MayPost` (its
   owner alone), and a removed page is closed. `CreatePage` makes its maker a follower of the page's
@@ -312,7 +312,8 @@ Every listing takes a `PageRequest` (limit, 20 when null, and a cursor).
   all, with the first such block, each part newest page first). It joins one `title-word/` or
   `word/` list per word, each skipping ahead to the furthest page any list reached, so the rarest
   word sets the cost, and checks each candidate's text as typed. Words cut as in chat's
-  `TextSearch`: the last word may be a start, and a script written without spaces is found
+  `TextSearch`: the last word may be a start, a page of answers reading some of the words that
+  begin so and `next` going on to the others, and a script written without spaces is found
   inside words. A text with no word is refused; a removed page is left out.
 - `Runs { page, list }` (the one edited last first), `Versions { page, list }` (newest first),
   `Frozen { page, n, list }` (version n's blocks and hashes), `Shapes { hashes, list }` (the
@@ -457,12 +458,20 @@ their device as marks, never their words, under `reader/<account>/fences-settled
 
 ## What its view reads again
 
-The pages view (`crates/app/pages-view`) and its sidebar notifier keep each place's pages by
-number and title (`Titles`), an answer an edit to a page's blocks leaves as it was, to the byte, so
-nothing is sent or drawn for an edit of another page. Of the open
-page the view keeps its editors (`Editing`), its comment counts (conversations `Parts`) and who
-works for each block (harness `MarksInParts`). While an agent's mark at
-a block runs a tool of the kind that looks, a soft light passes over the block: it says that the block
-is read, never which line. Each stands on the node, which answers again as
-a block moves the answer, wherever the answering program keeps it: the view names no table. A
-block's commenters are read again whole when that block's comments move.
+The pages view (`crates/app/pages-view`) reads its side a level at a time, and only while the side
+shows. A place's top is its pages by number and title (`Titles`), a hundred at a time, less those
+the hierarchy program's `Where` puts under a page; the level under an unfolded page is that
+program's `Level`, titled by `LinkPreviews`, and `Holds` says which pages unfold. "Show more pages"
+reads the rest of a level. A page opened by its link is unfolded to by the pages `Trails` names
+above it. An edit to a page's blocks leaves those answers as they were, to the byte, so nothing is
+sent or drawn for an edit of another page. On a network with no hierarchy every page is listed at
+the top. The sidebar notifier reads the first pages of a place, as many as the widest list open
+shows, and the title of each page asked for. A `[[` menu lists the first pages of the places, then
+the ones `Search` finds by title, and an `@` menu the people identity finds by name; every other
+name drawn is asked of identity for the accounts drawn alone. Of the open page the view keeps its
+editors (`Editing`), its comment counts (conversations `Parts`) and who works for each block
+(harness `MarksInParts`). While an agent's mark at a block runs a tool of the kind that looks, a
+soft light passes over the block: it says that the block is read, never which line. Each stands on
+the node, which answers again as a block moves the answer, wherever the answering program keeps it:
+the view names no table. A block's commenters, the first page of conversations' `Writers`, are read
+again when that block's comments move.

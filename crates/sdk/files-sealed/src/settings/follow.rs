@@ -2,6 +2,7 @@
 //! moves what this device must do runs a pass under the device's store turn: it reloads what
 //! another instance kept, keeps this view's edits, then holds the key and exchanges values.
 use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
 
 use borsh::BorshDeserialize;
 use error::Error;
@@ -70,6 +71,7 @@ struct Place {
 }
 
 struct Followed {
+    keys: Option<Rc<Keys>>,
     seen: Option<State>,
     watched: Watched,
     goes_on_from: Option<Place>,
@@ -85,9 +87,18 @@ pub enum Start {
     Over,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Abreast {
+    InStep,
+    Receiving,
+    WaitsForAKey,
+    Refused,
+}
+
 struct Turn {
     first: bool,
     start: Option<Start>,
+    keys: Option<Rc<Keys>>,
     from: Option<Place>,
 }
 
@@ -100,6 +111,7 @@ pub enum Earlier {
 impl Followed {
     fn not_held(seen: Option<State>, watched: Watched) -> Self {
         Self {
+            keys: None,
             seen,
             watched,
             goes_on_from: None,
@@ -139,9 +151,11 @@ pub struct Shared {
     exchanged: bool,
     settled: bool,
     lost: bool,
+    refused: bool,
     starting: Option<Start>,
     started_again: bool,
     seen: Option<State>,
+    keys: Option<Rc<Keys>>,
     goes_on_from: Option<Place>,
     watched: Option<Watched>,
     standing: Vec<Standing>,
@@ -168,6 +182,36 @@ impl Shared {
 
     pub fn lost(&self) -> bool {
         self.lost
+    }
+
+    pub fn abreast(&self) -> Abreast {
+        if self.refused {
+            return match self.passing {
+                true => Abreast::Receiving,
+                false => Abreast::Refused,
+            };
+        }
+        let waits_for_a_key = !self.lost && matches!(self.watched, Some(Watched::Asked(_)));
+        if waits_for_a_key {
+            return Abreast::WaitsForAKey;
+        }
+        match !self.has_joined() && self.values.through() > 0 {
+            true => Abreast::Receiving,
+            false => Abreast::InStep,
+        }
+    }
+
+    fn has_its_key(&mut self) {
+        let waited_for_it = matches!(self.watched, Some(Watched::Asked(_)));
+        if waited_for_it {
+            self.watched = None;
+            self.standing.clear();
+        }
+    }
+
+    pub fn try_again<V: Sharing>(view: &mut V, cx: &mut Context<V>) {
+        Self::kick(view, cx);
+        cx.notify();
     }
 
     pub fn starting(&self) -> bool {
@@ -291,9 +335,11 @@ impl Shared {
         shared.exchanged = false;
         shared.settled = false;
         shared.lost = false;
+        shared.refused = false;
         shared.starting = None;
         shared.started_again = false;
         shared.seen = None;
+        shared.keys = None;
         shared.goes_on_from = None;
         shared.watched = None;
         shared.standing.clear();
@@ -406,6 +452,7 @@ impl Shared {
         let opening = shared.opening;
         let first = !shared.exchanged;
         let start = shared.starting;
+        let keys = shared.keys.clone();
         let from = shared.goes_on_from.clone();
         let work = pass(
             cx.host(),
@@ -413,7 +460,12 @@ impl Shared {
             shared.seat.clone(),
             shared.declared.clone(),
             shared.queued.clone(),
-            Turn { first, start, from },
+            Turn {
+                first,
+                start,
+                keys,
+                from,
+            },
         );
         cx.land(work, move |view: &mut V, passed, cx| {
             Self::landed(view, opening, start, passed, cx);
@@ -443,7 +495,10 @@ impl Shared {
         let has_no_answer = failed.is_some_and(view::host::unanswered);
         match has_no_answer {
             true => Self::ask_again(view, cx),
-            false => shared.unanswered = None,
+            false => {
+                shared.unanswered = None;
+                shared.refused = failed.is_some() && !shared.again;
+            }
         }
         let shared = view.shared();
         match passed {
@@ -455,6 +510,7 @@ impl Shared {
                 shared.values = passed.values;
                 let settled = match passed.followed {
                     Ok(Some(followed)) => {
+                        shared.keys = followed.keys;
                         shared.exchanged |= followed.held;
                         shared.lost = followed.lost;
                         shared.started_again |= followed.started_again;
@@ -469,6 +525,7 @@ impl Shared {
                             Self::stand(view, followed.watched, cx);
                         } else {
                             shared.again = true;
+                            shared.has_its_key();
                         }
                         view.shared_held(followed.held, cx);
                         ended
@@ -588,7 +645,7 @@ pub async fn before(host: &Host, account: u64) -> Result<Vec<State>, Error> {
 pub async fn hold_earlier(host: &Host, seat: Seat, state: State) -> Result<Earlier, Error> {
     let _turn = custody::turn(host, super::FILES).await?;
     let device = Device::of(host, seat).await?;
-    match custody::hold_folder(host, &device, state).await? {
+    match custody::hold_folder(host, &device, state, None).await? {
         Custody::Held(keys, _) => {
             open_user_files(host, &keys).await?;
             Ok(Earlier::Held)
@@ -636,7 +693,7 @@ async fn follow(
     turn: Turn,
 ) -> Result<Followed, Error> {
     let device = Device::of(host, seat).await?;
-    let mut custody = custody::hold(host, &device, program).await?;
+    let mut custody = custody::hold(host, &device, program, turn.keys.as_deref()).await?;
     let mut started_again = false;
     let holds_settings_alone = program != super::FILES;
     let start = match holds_settings_alone {
@@ -656,7 +713,7 @@ async fn follow(
             view::store::set(host, STARTED_AGAIN, Some(&true));
             started_again = true;
         }
-        custody = custody::hold(host, &device, program).await?;
+        custody = custody::hold(host, &device, program, turn.keys.as_deref()).await?;
     }
     let followed = match custody {
         Custody::Founded => Followed::not_held(None, Watched::Folder),
@@ -676,7 +733,8 @@ async fn follow(
             passed.append(&mut unread.passed);
             Followed {
                 watched: Watched::Held(keys.state.clone(), values.through()),
-                seen: Some(keys.state),
+                seen: Some(keys.state.clone()),
+                keys: Some(Rc::new(keys)),
                 goes_on_from,
                 held: true,
                 lost: false,
@@ -924,7 +982,8 @@ async fn open(
             continue;
         };
         if crate::epoch_of(&entry.meta).is_some_and(|epoch| epoch > keys.state.personal.epoch) {
-            return Err(fault("the folder's key changed since it was read"));
+            let moved = "sealed folder: its key changed since it was read";
+            return Err(Error::new(error::code::STALE, moved));
         }
         let download = match keys.download(id, entry) {
             Ok(Some(download)) => download,

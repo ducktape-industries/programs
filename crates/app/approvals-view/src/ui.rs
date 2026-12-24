@@ -1,6 +1,7 @@
 //! The screen: the
 //! lists with what is picked beside them, or one at a time where both do not fit, and the card of
 //! one request.
+use view::accounts::{Names, Principal};
 use view::design::{Ladder, Nav, Page, space};
 use view::faces::Wearer;
 use view::methods::ClipboardWrite;
@@ -9,7 +10,7 @@ use view::{Div, FontWeight, Stateful};
 
 use crate::alike::Group;
 use crate::describe::{Asks, Said};
-use crate::read::{Person, Reply};
+use crate::read::Reply;
 use crate::send::Stands;
 use crate::{Requests, Screen, Shown, gather, lists, signature, words};
 
@@ -180,20 +181,21 @@ fn under_its_title(
     theme: &Theme,
     cx: &mut Context<Requests>,
 ) -> AnyElement {
-    let wearer = view.faces().of(shown.asked.asker.number, cx);
+    let names = view.names();
+    let wearer = view.accounts.faces().of(shown.asked.asker, cx);
     let asks = &*shown.asked.asks;
-    let whole = asks.is_told_whole_in_a_card();
+    let whole = asks.is_told_whole_in_a_card(names);
     let signed = shown.signed(view.reader).filter(|_| whole);
-    let answered = answered_beside(shown, |reply| {
-        Some(reply.by.number) != view.reader && Some(reply) != signed
+    let answered = answered_beside(names, shown, |reply| {
+        Some(reply.by) != view.reader && Some(reply) != signed
     });
     let (told, verbs) = match asks {
         Asks::One(said) if whole => (
-            one_op(said, None, ladder, theme),
+            one_op(names, said, None, ladder, theme),
             answer(view, shown, ladder, theme, cx),
         ),
         _ => (
-            summed(asks, ladder, theme),
+            summed(names, asks, ladder, theme),
             Some(review(asks, ladder, theme, cx).into_any_element()),
         ),
     };
@@ -205,21 +207,26 @@ fn under_its_title(
         .gap(space::MD)
         .px(space::XS)
         .pb(space::MD)
-        .child(by(&shown.asked.asker, wearer, &answered, ladder, theme))
+        .child(by(wearer, &answered, ladder, theme))
         .child(boxed("approval-op", theme).child(told))
         .children(stopped(view, shown, ladder, theme))
         .children(verbs)
         .into_any_element()
 }
 
-fn summed(asks: &Asks, ladder: &Ladder, theme: &Theme) -> AnyElement {
+fn summed(names: &Names, asks: &Asks, ladder: &Ladder, theme: &Theme) -> AnyElement {
     let line = |said: String| div().min_w_0().truncate().child(said);
     let (together, lines) = match asks {
-        Asks::One(said) => (None, vec![line(words::said_line(said, None))]),
+        Asks::One(said) => (None, vec![line(words::said_line(names, said, None))]),
         Asks::Several { ops, groups } => {
             let each = groups.iter().map(|group| {
                 let first = &ops[group.first()];
-                line(words::summed(group.members.len(), first, group.varies))
+                line(words::summed(
+                    names,
+                    group.members.len(),
+                    first,
+                    group.varies,
+                ))
             });
             (Some(together(ops.len(), ladder)), each.collect())
         }
@@ -264,6 +271,7 @@ fn card(
     theme: &Theme,
     cx: &mut Context<Requests>,
 ) -> AnyElement {
+    let names = view.names();
     let why = div()
         .id("approval-why")
         .flex_1()
@@ -279,7 +287,7 @@ fn card(
         )
         .text_type(ladder.caption)
     });
-    let wearer = view.faces().of(shown.asked.asker.number, cx);
+    let wearer = view.accounts.faces().of(shown.asked.asker, cx);
     let standing = div()
         .flex()
         .flex_wrap()
@@ -288,9 +296,8 @@ fn card(
         .gap_y(space::XS)
         .children(badge)
         .child(by(
-            &shown.asked.asker,
             wearer,
-            &standing(shown, view.reader),
+            &standing(names, shown, view.reader),
             ladder,
             theme,
         ));
@@ -314,9 +321,9 @@ fn card(
         .child(copy_link(view, ladder, theme, cx));
     let asks = match &*shown.asked.asks {
         Asks::One(said) => boxed("approval-op", theme)
-            .child(one_op(said, None, ladder, theme))
+            .child(one_op(names, said, None, ladder, theme))
             .into_any_element(),
-        Asks::Several { ops, groups } => several(ops, groups, ladder, theme),
+        Asks::Several { ops, groups } => several(names, ops, groups, ladder, theme),
     };
     div()
         .id("approval")
@@ -366,18 +373,18 @@ fn copy_link(
     )
 }
 
-fn standing(shown: &Shown, reader: Option<u64>) -> String {
+fn standing(names: &Names, shown: &Shown, reader: Option<u64>) -> String {
     let signed = shown.signed(reader);
-    let answers = answered_beside(shown, |reply| Some(reply) != signed);
+    let answers = answered_beside(names, shown, |reply| Some(reply) != signed);
     let waits = shown.open && !shown.actions.is_empty();
     let waits = waits.then(|| words::WAITS_FOR_YOU.to_owned());
     let waits = waits.map(|said| format!(" · {said}")).unwrap_or_default();
     format!("{answers}{waits}")
 }
 
-fn answered_beside(shown: &Shown, told: impl Fn(&Reply) -> bool) -> String {
+fn answered_beside(names: &Names, shown: &Shown, told: impl Fn(&Reply) -> bool) -> String {
     let answers = shown.answers.iter().filter(|reply| told(reply));
-    let said = answers.map(|reply| words::answered_by(&reply.answered, &reply.by.name));
+    let said = answers.map(|reply| words::answered_by(&reply.answered, &called(names, reply.by)));
     said.map(|said| format!(" · {said}")).collect()
 }
 
@@ -388,6 +395,7 @@ fn answer(
     theme: &Theme,
     cx: &mut Context<Requests>,
 ) -> Option<AnyElement> {
+    let names = view.names();
     let verbs = verbs(view, shown, ladder, theme, cx);
     let signed = shown.signed(view.reader);
     let moved = view.signed.row(shown.asked.n, signed.is_some(), cx);
@@ -400,10 +408,11 @@ fn answer(
                 false => design::day,
             };
             let when = (signed.at.map(told)).unwrap_or_else(|| words::block(signed.height));
+            let signer = called(names, signed.by);
             let signed = signature::Signed {
-                name: &signed.by.name,
-                said: words::answered_by(&signed.answered, &signed.by.name),
-                caption: format!("{} · {when}", signed.by.name),
+                name: &signer,
+                said: words::answered_by(&signed.answered, &signer),
+                caption: format!("{signer} · {when}"),
                 is_new,
             };
             signature::signature(signed, ladder, theme).into_any_element()
@@ -426,14 +435,12 @@ fn tone(tone: approvals_contract::Tone) -> design::Tone {
     }
 }
 
-pub(crate) fn by(
-    person: &Person,
-    wearer: Wearer,
-    rest: &str,
-    ladder: &Ladder,
-    theme: &Theme,
-) -> Div {
-    let asked = format!("{}{rest}", words::asked_by(&person.name));
+fn called(names: &Names, account: u64) -> String {
+    names.member(&Principal::Account(account))
+}
+
+pub(crate) fn by(wearer: Wearer, rest: &str, ladder: &Ladder, theme: &Theme) -> Div {
+    let asked = format!("{}{rest}", words::asked_by(&wearer.name));
     div()
         .flex()
         .min_w_0()
@@ -459,6 +466,7 @@ fn boxed(id: impl Into<ElementId>, theme: &Theme) -> Stateful<Div> {
 }
 
 pub(crate) fn one_op(
+    names: &Names,
     said: &Said,
     but: Option<usize>,
     ladder: &Ladder,
@@ -492,7 +500,7 @@ pub(crate) fn one_op(
                 .children(vote),
         )
         .children(runs_on)
-        .child(facts(said, but, theme))
+        .child(facts(names, said, but, theme))
         .into_any_element()
 }
 
@@ -510,7 +518,7 @@ pub(crate) fn tag(
     design::badge(id, word, ladder, theme.foreground, theme.surface_raised).flex_none()
 }
 
-fn facts(said: &Said, but: Option<usize>, theme: &Theme) -> Div {
+fn facts(names: &Names, said: &Said, but: Option<usize>, theme: &Theme) -> Div {
     let fact = |id: String, label: &str, value: &str| {
         div()
             .id(id)
@@ -531,7 +539,7 @@ fn facts(said: &Said, but: Option<usize>, theme: &Theme) -> Div {
             let own = told.facts.iter().enumerate();
             let own = own.filter(|(at, _)| Some(*at) != but).map(|(at, own)| {
                 let id = format!("approval-op-field-{at}");
-                fact(id, &own.label, &own.value)
+                fact(id, &own.label, &own.text(names))
             });
             let rest = told.in_full.iter();
             own.chain(rest.map(|rest| in_full(words::IN_FULL, rest)))
@@ -550,7 +558,13 @@ fn facts(said: &Said, but: Option<usize>, theme: &Theme) -> Div {
         .children(shown)
 }
 
-fn several(ops: &[Said], groups: &[Group], ladder: &Ladder, theme: &Theme) -> AnyElement {
+fn several(
+    names: &Names,
+    ops: &[Said],
+    groups: &[Group],
+    ladder: &Ladder,
+    theme: &Theme,
+) -> AnyElement {
     let boxes = groups.iter().map(|group| {
         let first = group.first();
         let place = quiet(
@@ -559,13 +573,13 @@ fn several(ops: &[Said], groups: &[Group], ladder: &Ladder, theme: &Theme) -> An
             ladder,
             theme,
         );
-        let act = one_op(&ops[first], group.varies, ladder, theme);
+        let act = one_op(names, &ops[first], group.varies, ladder, theme);
         let values = group.varies.map(|varies| {
             let each = group.members.iter().map(|at| {
                 div()
                     .id(format!("approval-ops-value-{at}"))
                     .text_type(ladder.secondary)
-                    .child(value(&ops[*at], varies))
+                    .child(value(names, &ops[*at], varies))
                     .into_any_element()
             });
             columns(each.collect(), ladder).pt(space::XS)
@@ -585,9 +599,9 @@ fn several(ops: &[Said], groups: &[Group], ladder: &Ladder, theme: &Theme) -> An
         .into_any_element()
 }
 
-pub(crate) fn value(said: &Said, varies: usize) -> String {
+pub(crate) fn value(names: &Names, said: &Said, varies: usize) -> String {
     match said {
-        Said::Described(told) => told.facts[varies].value.clone(),
+        Said::Described(told) => told.facts[varies].text(names),
         Said::Unread(raw) => raw.why.clone(),
     }
 }
@@ -620,8 +634,9 @@ fn stopped(
     ladder: &Ladder,
     theme: &Theme,
 ) -> Option<Stateful<Div>> {
+    let names = view.names();
     let stop = view.stopped.get(&shown.asked.n)?;
-    let why = words::stopped(stop, &shown.asked.asks);
+    let why = words::stopped(names, stop, &shown.asked.asks);
     Some(refusal("approval-stopped", why, ladder, theme))
 }
 

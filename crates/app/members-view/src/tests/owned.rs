@@ -29,6 +29,13 @@ pub(super) fn owned(cx: &mut TestAppContext) {
         ownership::Query::Members { group: 4, .. } => {
             Ok(ownership::Reply::Members(page(vec![7, 9])))
         }
+        ownership::Query::SwitchedInto { policy, .. } => {
+            let switched = (policy == 30).then_some(31);
+            Ok(ownership::Reply::SwitchedInto(ownership::PageRows {
+                items: switched.into_iter().collect(),
+                next: None,
+            }))
+        }
         ownership::Query::Policy { id: 30 } => Ok(ownership::Reply::Policy(Some(deploy()))),
         ownership::Query::Policy { id: 31 } => Ok(ownership::Reply::Policy(Some(switched()))),
         ownership::Query::Linked { policy: 31, .. } => {

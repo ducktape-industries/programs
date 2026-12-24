@@ -48,39 +48,24 @@ fn agents() -> (TestAppContext, Entity<Chat>) {
         })
     });
     cx.host().handle::<Ask<Identity>>(|query| {
-        Ok(match query {
-            identity::Query::List { .. } => accounts(
-                [
-                    person(7, "eddy"),
-                    person(10, "ada"),
-                    agent(11, "scout", Some("harness")),
-                    agent(12, "atlas", Some("harness")),
-                    agent(13, "sage", None),
-                    person(14, "bo"),
-                ]
-                .map(account)
-                .to_vec(),
-            ),
-            identity::Query::Narrowed { .. } => identity::Reply::Narrowed(identity::PageResponse {
-                height: 1,
-                items: vec![
-                    (11, Ownership::Owner),
-                    (12, Ownership::Listed(vec![identity::Party::Account(14)])),
-                ],
-                next: None,
-            }),
-            identity::Query::Device { .. } => identity::Reply::Device(None),
-            identity::Query::Devices { .. } => identity::Reply::Devices(page(Vec::new())),
-            identity::Query::DeviceEntry { .. } => identity::Reply::Device(None),
-            identity::Query::DeviceEntries { .. } => identity::Reply::Devices(page(Vec::new())),
-            identity::Query::Generation { .. } => {
-                return Err(view::host::Error::new(
-                    "unsupported",
-                    "this network keeps no device generations",
-                ));
-            }
-            query => panic!("unexpected identity query: {query:?}"),
-        })
+        let answering = |face: identity::Face, answers: Ownership| identity::Face {
+            answers: Some(answers),
+            ..face
+        };
+        let face = identity::Face::from;
+        let bo = Ownership::Listed(vec![identity::Party::Account(14)]);
+        let faces = [
+            face(person(7, "eddy")),
+            face(person(10, "ada")),
+            answering(face(agent(11, "scout", Some("harness"))), Ownership::Owner),
+            answering(face(agent(12, "atlas", Some("harness"))), bo),
+            face(agent(13, "sage", None)),
+            face(person(14, "bo")),
+        ];
+        match identity::mock::found(&faces, &query) {
+            Some(reply) => Ok(reply),
+            None => known(&[], query),
+        }
     });
     let view = cx.open::<Chat>();
     cx.run_until_parked();

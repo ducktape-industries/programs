@@ -113,9 +113,8 @@ fn saved_row(
     let message = &saved.message;
     let (room, seq) = (crate::place::of(message), message.seq);
     let key = format!("desk-saved-{room}-{seq}");
-    let names = desk.names.ready();
-    let author = desk.names_heard().member(&message.author);
-    let agent = names.is_some_and(|names| crate::inbox::agent(names, &message.author));
+    let author = desk.names().member(&message.author);
+    let agent = crate::inbox::agent(desk.names(), &message.author);
     let face = design::face(desk.faces.by(&message.author, cx), ladder.avatar, theme);
     let pointed = room.clone();
     let menu = cx.listener(move |desk, event: &MouseDownEvent, window, cx| {
@@ -171,7 +170,7 @@ fn saved_row(
         true => words::DELETED.to_owned(),
         false => conversations_contract::document::one_line(
             &crate::inbox::saved::without_files(&message.blocks),
-            desk.names_heard(),
+            desk.names(),
         ),
     };
     let text = div()

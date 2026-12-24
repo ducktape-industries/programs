@@ -20,6 +20,7 @@ use std::rc::Rc;
 
 use serde::{Deserialize, Serialize};
 use view::Given;
+use view::accounts::{Accounts, Names};
 use view::methods::{ChainHeads, Framing, HostRoute};
 use view::prelude::*;
 
@@ -118,6 +119,8 @@ pub struct Requests {
     #[serde(skip)]
     framed: bool,
     #[serde(skip)]
+    accounts: Accounts,
+    #[serde(skip)]
     held: Rc<RefCell<Held>>,
     #[serde(skip)]
     request: Reread<Option<Shown>>,
@@ -164,7 +167,7 @@ impl View for Requests {
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(320.);
 
     fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
-        self.held.borrow_mut().faces = view::faces::Faces::new(cx);
+        self.accounts = Accounts::follow(cx, |view| &mut view.accounts);
         cx.follow::<HostRoute>((), |view, route, cx| match route {
             Ok(route) => {
                 view.visits.routed();
@@ -217,8 +220,8 @@ impl Requests {
         Source::new(reading, self.held.clone())
     }
 
-    pub(crate) fn faces(&self) -> view::faces::Faces {
-        self.held.borrow().faces.clone()
+    pub(crate) fn names(&self) -> &Names {
+        self.accounts.names()
     }
 
     fn reread(&mut self, cx: &mut Context<Self>) {
@@ -310,7 +313,7 @@ impl Requests {
     pub(crate) fn sort_history(&mut self) {
         let now = self.now;
         if let Some(history) = &mut self.history {
-            history.sort(now);
+            history.sort(self.accounts.names(), now);
         }
     }
 
@@ -460,6 +463,10 @@ impl Render for Requests {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *cx.global::<Theme>();
         let ladder = &design::ladder(window.touch());
+        let history = self.history.as_ref();
+        if history.is_some_and(|history| !history.is_sorted_by(self.names())) {
+            self.sort_history();
+        }
         let linked = matches!(self.screen, Screen::Linked(_));
         let pops = !linked && self.visits.pops(1) && self.screen != Screen::Lists;
         let back = cx.listener(|view: &mut Requests, _: &BackEvent, _, cx| view.back(cx));

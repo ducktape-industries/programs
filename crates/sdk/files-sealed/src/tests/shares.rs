@@ -253,6 +253,7 @@ fn a_device_closed_over_and_over_while_it_receives_goes_on_from_the_page_it_kept
 
 struct Node {
     is_away: Rc<Cell<bool>>,
+    refuses: Rc<Cell<bool>>,
     leaves_after_a_page: Rc<Cell<bool>>,
 }
 
@@ -260,10 +261,11 @@ impl Node {
     fn of(net: &Network, device: &Laptop) -> Self {
         let node = Self {
             is_away: Rc::default(),
+            refuses: Rc::default(),
             leaves_after_a_page: Rc::default(),
         };
         let (away, leaves) = (node.is_away.clone(), node.leaves_after_a_page.clone());
-        let chain = net.clone();
+        let (chain, refuses) = (net.clone(), node.refuses.clone());
         (device.cx.host()).handle::<Ask<files::Files>>(move |query| {
             if away.get() {
                 return Err(Error::new(refusal::NODE_FAILED, "the node is out of reach"));
@@ -273,6 +275,10 @@ impl Node {
             if is_its_last {
                 away.set(true);
             }
+            let is_refused = is_a_page && refuses.get();
+            if is_refused {
+                return Err(Error::new("unauthorized", "not this device's to read"));
+            }
             chain.query(files::PROGRAM, &query)
         });
         node
@@ -280,6 +286,10 @@ impl Node {
 }
 
 impl Laptop {
+    fn abreast(&mut self) -> Abreast {
+        (self.cx).update(&self.desk, |view, _, _| view.shared.abreast())
+    }
+
     fn hears_blocks(&mut self, heights: std::ops::Range<u64>) {
         for height in heights {
             let head = Head {
@@ -316,6 +326,44 @@ fn a_device_whose_node_goes_away_while_it_receives_goes_on_at_a_block_after_it_i
     assert_eq!(phone.shows().len(), received, "nothing told it so yet");
     phone.hears_blocks(4..5);
     assert_eq!(phone.shows(), desk(&rows));
+}
+
+#[test]
+fn a_device_says_how_far_behind_the_others_it_is_and_nothing_once_it_is_not() {
+    const ROWS: usize = 450;
+    let net = network();
+    let rows: Vec<String> = (0..ROWS).map(|row| format!("desk/{row}")).collect();
+    let rows: Vec<_> = rows.iter().map(|row| (row.as_str(), "a row")).collect();
+    let mut desktop = a_desktop_with(&net, &rows);
+    assert_eq!(desktop.abreast(), Abreast::InStep);
+    let mut phone = a_phone_beside(&net);
+    let node = Node::of(&net, &phone);
+    phone.follows();
+    assert_eq!(phone.abreast(), Abreast::WaitsForAKey);
+    node.leaves_after_a_page.set(true);
+    settle(&net, &mut [&mut desktop, &mut phone]);
+    assert_eq!(phone.abreast(), Abreast::Receiving, "midway, and cut off");
+    node.is_away.set(false);
+    phone.hears_blocks(1..3);
+    assert_eq!(phone.abreast(), Abreast::InStep);
+
+    node.refuses.set(true);
+    desktop.sets(&[("desk/walk", "the river")]);
+    settle(&net, &mut [&mut desktop, &mut phone]);
+    assert_eq!(phone.abreast(), Abreast::Refused);
+    assert!(phone.logged("not this device's to read"));
+    let tries_again = |phone: &mut Laptop| {
+        phone.cx.update(&phone.desk, |view, _, cx| {
+            Shared::try_again(view, cx);
+        });
+        phone.turn();
+    };
+    tries_again(&mut phone);
+    assert_eq!(phone.abreast(), Abreast::Refused);
+    node.refuses.set(false);
+    tries_again(&mut phone);
+    assert_eq!(phone.abreast(), Abreast::InStep);
+    assert_eq!(phone.reads("desk/walk"), some("the river"));
 }
 
 #[test]

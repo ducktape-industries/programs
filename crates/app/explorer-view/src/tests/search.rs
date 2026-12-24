@@ -171,17 +171,13 @@ fn typing_suggests_the_names_that_hold_the_text_closest_first() {
     let program = |name: &str| Route::Program(name.into());
     assert_eq!(
         suggested(&mut cx, "e"),
-        [program("explorer"), Route::Account(6), program("identity")],
-        "a name starting with it first, then accounts, programs and views holding it"
+        [program("explorer"), program("identity")],
+        "a name starting with it first, then programs and views holding it"
     );
     assert!(
         cx.find("explorer-suggestions").is_some(),
         "{:?}",
         cx.texts()
-    );
-    assert_eq!(
-        name(&cx, "explorer-suggestion-account/6").as_deref(),
-        Some("forge")
     );
     assert!(
         cx.has_text("view"),
@@ -192,6 +188,10 @@ fn typing_suggests_the_names_that_hold_the_text_closest_first() {
         suggested(&mut cx, "ADA"),
         [Route::Account(3)],
         "in either case"
+    );
+    assert_eq!(
+        name(&cx, "explorer-suggestion-account/3").as_deref(),
+        Some("Ada")
     );
     assert_eq!(
         suggested(&mut cx, "#13").first(),
@@ -226,12 +226,27 @@ fn enter_opens_the_first_suggestion_and_a_press_opens_its_own() {
         cx.find("explorer-suggestions").is_none(),
         "the field cleared and the list closed"
     );
-    cx.simulate_input("explorer-search", "o");
+    cx.simulate_input("explorer-search", "sc");
     cx.run_until_parked();
     cx.simulate_click("explorer-suggestion-account/5");
     cx.run_until_parked();
     assert_eq!(top(&cx), Route::Account(5));
     assert_eq!(explorer.read(|view| view.search.text()), "");
+}
+
+#[test]
+fn enter_before_the_accounts_are_found_opens_the_one_it_names_once_they_are() {
+    let mut cx = TestAppContext::new();
+    node(&mut cx, Rc::new(RefCell::new(12)));
+    let explorer = cx.open::<Explorer>();
+    cx.run_until_parked();
+    let top = |_: &TestAppContext| explorer.read(|view| view.pages.top().clone());
+    for (text, number) in [("Scout", 5), ("#13", 13)] {
+        cx.simulate_input("explorer-search", text);
+        cx.simulate_submit("explorer-search");
+        cx.run_until_parked();
+        assert_eq!(top(&cx), Route::Account(number), "{text}");
+    }
 }
 
 #[test]
@@ -252,18 +267,22 @@ fn the_field_arrows_walk_the_suggestions_and_enter_opens_the_row_they_are_on() {
     cx.run_until_parked();
     assert_eq!(claimed(&cx), 2, "the list takes the up and down arrows");
     cx.simulate_focus("explorer-search");
-    for key in ["down", "down", "down", "up"] {
+    for key in ["down", "down", "up", "up", "down"] {
         cx.simulate_field_key("explorer-search", key);
         cx.run_until_parked();
     }
     assert_eq!(
         row(&cx),
         Some(("explorer-suggestions", 1)),
-        "down stops at the last row, up steps back"
+        "the walk stops at the last row and at the first"
     );
     cx.simulate_submit("explorer-search");
     cx.run_until_parked();
-    assert_eq!(top(&cx), Route::Account(6), "Enter opens the row walked to");
+    assert_eq!(
+        top(&cx),
+        Route::Program("identity".into()),
+        "Enter opens the row walked to"
+    );
     cx.simulate_input("explorer-search", "e");
     cx.run_until_parked();
     cx.simulate_field_key("explorer-search", "down");

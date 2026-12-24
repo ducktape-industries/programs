@@ -166,7 +166,11 @@ fn knocks(
             .py(design::space::SM)
             .role(Role::Alert)
             .aria_live(view::accesskit::Live::Polite)
-            .child(design::face(view.faces.of(who, cx), ladder.avatar, theme))
+            .child(design::face(
+                view.accounts.faces().of(who, cx),
+                ladder.avatar,
+                theme,
+            ))
             .child(
                 // wraps: a long name keeps its words
                 div()

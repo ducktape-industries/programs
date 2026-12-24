@@ -236,6 +236,10 @@ impl Program for Model {
         open_lanes(ctx)
     }
 
+    fn renamed(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> {
+        halo_queue::renamed(ctx, from, to)
+    }
+
     fn tools() -> Tools {
         Tools::of::<Op, Query>()
     }

@@ -353,6 +353,68 @@ fn asking_about_an_unresolved_shape_never_sends_a_board_wide_request() {
 }
 
 #[test]
+fn a_board_opens_a_page_at_a_time_and_an_opening_that_breaks_off_leaves_nothing_drawn() {
+    use std::{cell::Cell as Flag, rc::Rc};
+    let mut cx = TestAppContext::new();
+    let breaks = Rc::new(Flag::new(true));
+    let broken = breaks.clone();
+    let _ = cx.host().stand::<sketch::Sketch>();
+    cx.host()
+        .handle::<HostRandom>(|len| Ok(vec![1; len as usize]));
+    cx.host().handle::<Asked<sketch::Sketch>>(move |query| {
+        let rows = |id: u64, next: Option<Vec<u8>>| {
+            Ok(Reply::Objects(PageResponse {
+                height: 1,
+                items: commit(1, "drawn", id).objects,
+                next,
+            }))
+        };
+        match query {
+            Read::Board { board, .. } => Ok(Reply::Board(Some(Head {
+                board: Board {
+                    id: board,
+                    title: "Wide".into(),
+                    titled: 0,
+                    title_origin: 0,
+                    last: 2,
+                    change: 1,
+                },
+                cursor: Default::default(),
+            }))),
+            Read::Objects { page, .. } => {
+                assert_eq!(page.limit, Some(100));
+                match page.after {
+                    None => rows(1, Some(b"on".to_vec())),
+                    Some(_) if broken.get() => Err(Error::new("unavailable", "the node is gone")),
+                    Some(_) => rows(2, None),
+                }
+            }
+            other => panic!("unexpected query {other:?}"),
+        }
+    });
+    cx.host().runs(&[quickchat::PROGRAM]);
+    let entity = cx.open::<Sketches>();
+    cx.host().stream::<HostRoute>().send("7".into());
+    cx.host().stream::<HostSession>().send(Identity {
+        account: Some(1),
+        chain_id: "duckpond-725bcad1".into(),
+        ..Default::default()
+    });
+    cx.run_until_parked();
+    assert!(cx.has_text("the node is gone"), "{:?}", cx.texts());
+    cx.update(&entity, |v, _, _| {
+        assert_eq!(v.editor.paper.scene.order, Vec::<u64>::new());
+    });
+    breaks.set(false);
+    cx.simulate_click("retry");
+    cx.run_until_parked();
+    cx.update(&entity, |v, _, _| {
+        assert_eq!(v.editor.paper.scene.order, [1, 2]);
+        assert_eq!(v.editor.number(), 1);
+    });
+}
+
+#[test]
 fn the_opening_cut_a_pushed_head_and_a_reconnect_each_replay_only_the_gap() {
     use std::{cell::Cell as Counter, rc::Rc};
     let mut cx = TestAppContext::new();

@@ -3,7 +3,11 @@
 use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, invalid, not_found, unauthorized};
 
 use crate::chosen;
-use crate::state::{ASK_KEY, ASKS, ASKS_OF_SECRET, CHOSEN, HELD, Key, NEXT_ASK, Name, SECRETS};
+use crate::following::{PAGE, outlived};
+use crate::state::{
+    ASK_KEY, ASKS, ASKS_OF_SECRET, CHOSEN, HELD, Key, NEXT_ASK, Name, OFFERS_OF_SECRET,
+    OFFERS_TO_ACCOUNT, OPEN_ASKS, OPEN_NOTED, SECRETS,
+};
 use crate::vault::holder;
 use crate::{AskEntry, AskRow, AskState, For, PageRequest, PageResponse, To};
 
@@ -59,7 +63,27 @@ pub(crate) fn put_ask(ctx: &ExecCtx, id: u64, row: &AskRow) -> Result<(), Error>
         ..row.clone()
     };
     ASKS.put(ctx, &(row.key.clone(), id), &row);
+    note_open(ctx, id, &row);
     Ok(())
+}
+
+fn is_open(state: &AskState) -> bool {
+    chosen::waiting(state) | (*state == AskState::Admitted)
+}
+
+fn note_open(ctx: &ExecCtx, id: u64, row: &AskRow) {
+    let open = (row.owner, row.name.clone(), id);
+    match is_open(&row.state) {
+        true => OPEN_ASKS.insert(ctx, &open),
+        false => OPEN_ASKS.remove(ctx, &open),
+    }
+}
+
+pub(crate) fn note_open_page(ctx: &ExecCtx, limit: u64) -> Result<bool, Error> {
+    OPEN_NOTED.page(ctx, &ASKS, limit, |(_, id), row| {
+        note_open(ctx, id, &row);
+        Ok(())
+    })
 }
 
 pub(crate) fn asked(ctx: &QueryCtx, id: u64) -> Result<AskRow, Error> {
@@ -92,6 +116,7 @@ pub(crate) fn ask(ctx: &ExecCtx, name: Name, to: To, why: For) -> Result<(), Err
 
 fn forget(ctx: &ExecCtx, id: u64, row: &AskRow) -> Result<(), Error> {
     ASKS_OF_SECRET.remove(ctx, &(row.owner, row.name.clone(), id));
+    OPEN_ASKS.remove(ctx, &(row.owner, row.name.clone(), id));
     ASK_KEY.remove(ctx, &id);
     ASKS.remove(ctx, &(row.key.clone(), id));
     chosen::withdraw(ctx, id, row)
@@ -142,7 +167,13 @@ fn admitted_here(ctx: &ExecCtx, id: u64) -> Result<AskRow, Error> {
     if row.state != AskState::Admitted {
         return Err(invalid(format!("ask {id} is not admitted")));
     }
-    let holding = HELD.get(ctx, &(row.owner, row.name.clone()))?;
+    let name = (row.owner, row.name.clone());
+    if outlived(ctx, &name, id)? {
+        return Err(invalid(format!(
+            "ask {id} was admitted for a value that is gone: it waits for its owner again"
+        )));
+    }
+    let holding = HELD.get(ctx, &name)?;
     if holding != Some(ctx.env().signer()?) {
         return Err(unauthorized("only the node holding the value answers it"));
     }
@@ -163,21 +194,87 @@ pub(crate) fn unanswerable(ctx: &ExecCtx, id: u64, why: String) -> Result<(), Er
 
 pub(crate) fn close(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
     let row = asked(ctx, id)?;
-    if ctx.env().signer()? != row.key {
+    let asker = ctx.env().signer().is_ok_and(|key| key == row.key);
+    let owner = ctx.sender_account().is_ok_and(|sender| sender == row.owner);
+    if !(asker | owner) {
         return Err(unauthorized(format!(
-            "only the key that asked closes ask {id}"
+            "only the key that asked and account {}, whose secret it is, close ask {id}",
+            row.owner
         )));
     }
     forget(ctx, id, &row)
 }
 
-pub(crate) fn forget_secret(ctx: &ExecCtx, name: &Name) -> Result<(), Error> {
-    for (_, _, id) in ASKS_OF_SECRET.scan(ctx, ASKS_OF_SECRET.prefix_of(name))? {
-        if let Some(row) = ask_row(ctx, id)? {
-            forget(ctx, id, &row)?;
+pub(crate) fn forget_page(ctx: &ExecCtx, name: &Name) -> Result<bool, Error> {
+    let offers = OFFERS_OF_SECRET.prefix_of(name).limit(PAGE);
+    let offers = OFFERS_OF_SECRET.scan(ctx, offers)?;
+    let asks = ASKS_OF_SECRET.prefix_of(name).limit(PAGE);
+    let asks = ASKS_OF_SECRET.scan(ctx, asks)?;
+    let left = [offers.len(), asks.len()].contains(&(PAGE as usize));
+    for (owner, secret, account) in offers {
+        OFFERS_TO_ACCOUNT.remove(ctx, &(account, owner, secret.clone()));
+        OFFERS_OF_SECRET.remove(ctx, &(owner, secret, account));
+    }
+    for of_secret in asks {
+        match ask_row(ctx, of_secret.2)? {
+            Some(row) => forget(ctx, of_secret.2, &row)?,
+            None => ASKS_OF_SECRET.remove(ctx, &of_secret),
         }
     }
-    Ok(())
+    Ok(left)
+}
+
+/// How far a secret's open asks have heard what became of its value.
+pub(crate) enum Told {
+    Through(u64),
+    All,
+}
+
+fn moved(state: &AskState, held: bool, lost: bool) -> Option<AskState> {
+    match (state, held) {
+        (AskState::Answered { .. } | AskState::Declined | AskState::Failed { .. }, _) => None,
+        (_, false) => Some(AskState::WaitingValue),
+        (AskState::WaitingValue, true) => Some(AskState::WaitingOwner),
+        (AskState::Admitted, true) if lost => Some(AskState::WaitingOwner),
+        (state, true) => Some(state.clone()),
+    }
+}
+
+pub(crate) fn told_page(
+    ctx: &ExecCtx,
+    name: &Name,
+    lost: bool,
+    through: Option<u64>,
+) -> Result<Told, Error> {
+    let held = HELD.get(ctx, name)?.is_some();
+    let open = match OPEN_NOTED.whole(ctx)? {
+        true => OPEN_ASKS,
+        false => ASKS_OF_SECRET,
+    };
+    let mut asks = open.prefix_of(name).limit(PAGE);
+    if let Some(told) = through {
+        asks = asks.after(open.key(&(name.0, name.1.clone(), told)));
+    }
+    let asks = open.scan(ctx, asks)?;
+    let told = match asks.last() {
+        Some((_, _, last)) if asks.len() as u64 == PAGE => Told::Through(*last),
+        _ => Told::All,
+    };
+    for (_, _, id) in asks {
+        let Some(before) = ask_row(ctx, id)? else {
+            continue;
+        };
+        let Some(state) = moved(&before.state, held, lost) else {
+            continue;
+        };
+        let row = AskRow {
+            state,
+            ..before.clone()
+        };
+        put_ask(ctx, id, &row)?;
+        chosen::ask(ctx, id, Some(&before), &row)?;
+    }
+    Ok(told)
 }
 
 pub(crate) fn index_choices_page(
@@ -225,6 +322,21 @@ pub(crate) fn asks(
     ASKS_OF_SECRET
         .range_of(ctx, &owner, page)?
         .try_map(|(_, _, id)| entry(ctx, id))
+}
+
+pub(crate) fn open_asks(
+    ctx: &QueryCtx,
+    owner: AccountNumber,
+    page: &PageRequest,
+) -> Result<PageResponse<AskEntry>, Error> {
+    if OPEN_NOTED.whole(ctx)? {
+        return OPEN_ASKS
+            .range_of(ctx, &owner, page)?
+            .try_map(|(_, _, id)| entry(ctx, id));
+    }
+    let mut found = asks(ctx, owner, page)?;
+    found.items.retain(|entry| is_open(&entry.ask.state));
+    Ok(found)
 }
 
 pub(crate) fn asks_of(

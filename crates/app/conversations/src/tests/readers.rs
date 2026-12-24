@@ -36,13 +36,15 @@ fn rooms_renamed(params: Vec<u8>, renames: Vec<(String, String)>) -> Talk {
     chat.store.borrow_mut().siblings.insert(
         MockHost::role(abi::role::PROGRAMS),
         Box::new(move |_: Env, asked: &[u8]| match abi::decode(asked) {
-            Ok(programs::Query::Renames(_)) => {
-                Ok(abi::encode(&programs::Reply::Renames(renames.clone())))
-            }
-            _ => {
-                let entry = Some(entry.clone());
+            Ok(programs::Query::Program(asked)) => {
+                let renamed = renames.iter().find(|(from, _)| *from == asked);
+                let entry = Some(programs::Entry {
+                    program: renamed.map_or(asked, |(_, to)| to.clone()),
+                    ..entry.clone()
+                });
                 Ok(abi::encode(&programs::Reply::Program { height: 0, entry }))
             }
+            _ => Err(::program::invalid("the programs stand-in answers Program")),
         }),
     );
     chat.open_dm(1, 2);
@@ -107,6 +109,29 @@ fn reads_of(id: &str) -> Vec<Query> {
         Query::Reactors {
             resource: room(id),
             seqs: vec![1],
+        },
+        Query::SomeReactors {
+            resource: room(id),
+            seqs: vec![1],
+            each: 1,
+        },
+        Query::ReactorsOf {
+            resource: room(id),
+            seq: 1,
+            emoji: "👍".into(),
+            page: PageRequest::every(),
+        },
+        Query::Writers {
+            at: crate::Address::of(room(id)),
+            page: PageRequest::every(),
+        },
+        Query::RepliesBetween {
+            resource: room(id),
+            root_seq: 1,
+            viewer: vec![],
+            from: 1,
+            before: None,
+            page: PageRequest::first(1),
         },
         Query::Clients {
             resource: room(id),

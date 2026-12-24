@@ -7,6 +7,7 @@ use program::Ctx;
 
 use crate::answer::{Refused, Whole};
 use crate::hosted::{self, Shell};
+use crate::long::{self, PART};
 
 pub(crate) fn image(bytes: &[u8]) -> Option<&'static str> {
     match bytes {
@@ -32,19 +33,71 @@ pub(crate) fn image(bytes: &[u8]) -> Option<&'static str> {
     }
 }
 
-pub(crate) fn numbered(text: &str, offset: Option<u64>, limit: Option<u64>) -> String {
+/// What a read of a text comes to.
+pub(crate) enum Rows<'a> {
+    /// The rows asked for, or as many of them as one answer holds and where the next begin.
+    Said(String),
+    /// The first line asked for, too long for any answer to hold whole.
+    Cut { number: usize, line: &'a str },
+}
+
+fn row(number: usize, line: &str) -> String {
+    format!("{number:>6}\t{line}\n")
+}
+
+pub(crate) fn numbered(text: &str, offset: Option<u64>, limit: Option<u64>) -> Rows<'_> {
     let first = offset.unwrap_or(1).max(1);
     let skipped = usize::try_from(first - 1).unwrap_or(usize::MAX);
     let lines = text.lines().enumerate().skip(skipped);
     let limit = limit.map_or(usize::MAX, |limit| {
         usize::try_from(limit).unwrap_or(usize::MAX)
     });
-    let taken = lines.take(limit);
     let mut said = String::new();
-    for (index, line) in taken {
-        said.push_str(&format!("{:>6}\t{line}\n", index + 1));
+    for (index, line) in lines.take(limit) {
+        let number = index + 1;
+        let row = row(number, line);
+        let fits = said.len() + row.len() <= PART;
+        if fits {
+            said.push_str(&row);
+            continue;
+        }
+        if said.is_empty() {
+            return Rows::Cut { number, line };
+        }
+        said.push_str(&format!(
+            "[the file goes on: read it on from offset {number}]\n"
+        ));
+        return Rows::Said(said);
     }
-    said
+    Rows::Said(said)
+}
+
+pub(crate) fn parts_of(line: &str) -> Vec<&str> {
+    let room = PART - row(1, "").len();
+    let mut rest = line;
+    let mut parts = Vec::new();
+    while !rest.is_empty() {
+        let (part, after) = rest.split_at(rest.floor_char_boundary(room));
+        parts.push(part);
+        rest = after;
+    }
+    parts
+}
+
+pub(crate) fn cut(
+    (number, line): (usize, &str),
+    first: &str,
+    kept: Result<String, Refused>,
+) -> String {
+    let start = row(number, first);
+    let rest = match kept {
+        Ok(at) => format!("all of it is at {at}, a part a line, where read goes on from offset 2"),
+        Err(refused) => format!("the rest is in no file: {}", refused.error),
+    };
+    let (bytes, next) = (line.len(), number + 1);
+    format!(
+        "{start}[line {number} is {bytes} bytes and this is its start: {rest}. The line after it is at offset {next} of this file]\n"
+    )
 }
 
 fn utf8(path: &str, bytes: Vec<u8>) -> Result<String, Refused> {
@@ -88,10 +141,17 @@ pub(crate) fn pages_of(text: &str) -> String {
     pages.join("\n")
 }
 
-async fn pdf(ctx: &Ctx, shell: &Shell, path: &str, page: Option<u32>) -> Result<Whole, Refused> {
+async fn pdf(
+    ctx: &Ctx,
+    shell: &Shell,
+    call: u64,
+    path: &str,
+    page: Option<u32>,
+) -> Result<Whole, Refused> {
     let Some(page) = page else {
         let text = ran(ctx, shell, "pdftotext", &["-layout", path, "-"]).await?;
-        return Ok(Whole::text(pages_of(&String::from_utf8_lossy(&text))));
+        let pages = pages_of(&String::from_utf8_lossy(&text));
+        return long::text(ctx, shell, &format!("{call}-pdf.txt"), pages).await;
     };
     let number = page.to_string();
     let args = ["-png", "-singlefile", "-f", &number, "-l", &number, path];
@@ -102,9 +162,9 @@ async fn pdf(ctx: &Ctx, shell: &Shell, path: &str, page: Option<u32>) -> Result<
 pub(crate) async fn read(
     ctx: &Ctx,
     shell: &Shell,
+    call: u64,
     path: String,
-    offset: Option<u64>,
-    limit: Option<u64>,
+    (offset, limit): (Option<u64>, Option<u64>),
     pages: Option<u32>,
 ) -> Result<Whole, Refused> {
     let Contents { path, bytes } = read_file(ctx, shell, path).await?;
@@ -112,7 +172,7 @@ pub(crate) async fn read(
         return Ok(Whole::bytes(media, bytes));
     }
     if bytes.starts_with(b"%PDF-") {
-        return pdf(ctx, shell, &path, pages).await;
+        return pdf(ctx, shell, call, &path, pages).await;
     }
     if pages.is_some() {
         return Err(Refused::new(
@@ -121,7 +181,14 @@ pub(crate) async fn read(
         ));
     }
     let text = utf8(&path, bytes)?;
-    Ok(Whole::text(numbered(&text, offset, limit)))
+    let (number, line) = match numbered(&text, offset, limit) {
+        Rows::Said(rows) => return Ok(Whole::text(rows)),
+        Rows::Cut { number, line } => (number, line),
+    };
+    let parts = parts_of(line);
+    let name = format!("{call}-line-{number}.txt");
+    let kept = long::kept(ctx, shell, &name, parts.join("\n").into_bytes()).await;
+    Ok(Whole::text(cut((number, line), parts[0], kept)))
 }
 
 pub(crate) async fn write(

@@ -18,14 +18,13 @@
 //! An account's own things are changed in Settings. What the reader does here
 //! is about someone else: report the account, block it and, for whoever runs
 //! the network, suspend it (`trust`, over `trust_view`'s dialogs); and set a
-//! status (`status`). One `identity` list gives every account whole, `valset`
-//! the seats of the keys, and the recent activity is the `activity` program's
-//! index of what the account did (`activity`).
+//! status (`status`). The list pages through `identity`'s people, agents and
+//! programs apart, a typed name asks identity which accounts go by it, and
+//! only the account shown is read whole, with its keys' seats from `valset`
+//! and what it did lately from the `activity` program (`activity`).
 //!
-//! The contracts are borsh and this view's state is a serde snapshot, so a
-//! reply is folded to `Row`s as it lands: only what the screen shows is
-//! kept across a snapshot, an account's kind and its valset seat as their
-//! borsh bytes (`view::borsh_bytes`).
+//! Only what the reader chose, and the account shown (`Row`), are kept
+//! across a snapshot; the lists are read anew.
 mod activity;
 mod owned;
 mod status;
@@ -33,22 +32,32 @@ mod trust;
 mod ui;
 mod words;
 
+use identity_contract::{Account, Face, Sort};
 use programs_contract::PageRequest;
 use serde::{Deserialize, Serialize};
+use view::accounts::{Accounts, Counts, Found, Names, Principal, Read};
 use view::design::{self, Ladder, Pages};
 use view::faces::Wearer;
 use view::prelude::*;
-use view::{Div, Stateful};
+use view::{Div, Paged, Reading, Stateful};
 
 pub use activity::Recent;
 
 #[derive(Serialize, Deserialize)]
 pub struct Members {
-    rows: Reread<Vec<Row>>,
+    #[serde(skip)]
+    accounts: Accounts,
+    #[serde(skip)]
+    lists: Vec<Paged<Face, Members>>,
+    #[serde(skip)]
+    counts: Counts,
+    #[serde(skip)]
+    found: Found,
+    account: Reread<Option<Row>>,
+    #[serde(skip)]
+    managed: Option<Paged<Face, Members>>,
     #[serde(skip)]
     status: status::State,
-    /// what the reader typed into the filter; the rows are never refetched
-    /// for it, since the program has no search
     filter: TextField,
     /// the kind chip that is on; `None` is All. It and the filter narrow the
     /// list together and never touch the page shown.
@@ -98,9 +107,6 @@ pub struct Members {
     /// the list's dragged width; `None` until the first drag
     #[serde(skip)]
     list: Option<f32>,
-    // each card's picture, read once per blob as a face first draws it
-    #[serde(skip)]
-    portraits: Option<Entity<view::faces::Portraits>>,
     #[serde(skip)]
     owned: owned::Owned,
     #[serde(skip)]
@@ -110,7 +116,12 @@ pub struct Members {
 impl Default for Members {
     fn default() -> Self {
         Self {
-            rows: Reread::default(),
+            accounts: Accounts::default(),
+            lists: Vec::new(),
+            counts: Counts::default(),
+            found: Found::default(),
+            account: Reread::default(),
+            managed: None,
             status: status::State::default(),
             filter: TextField::default(),
             only: None,
@@ -128,7 +139,6 @@ impl Default for Members {
             signs: None,
             touch: false,
             list: None,
-            portraits: None,
             owned: owned::Owned::default(),
             moderation: trust::Moderation::default(),
         }
@@ -150,8 +160,8 @@ pub enum Page {
 
 /// What the roster has to show.
 pub(crate) enum Roster<'a> {
-    /// the rows the filter and the chip let through, grouped and in order
-    Rows(Vec<&'a Row>),
+    /// the groups the filter and the chip let through, in order, none empty
+    Rows(Vec<Listed<'a>>),
     /// the first read is on its way
     Reading,
     Refused(&'a Error),
@@ -164,6 +174,14 @@ pub(crate) enum Roster<'a> {
         /// and why
         detail: String,
     },
+}
+
+/// One group's accounts, as far as they are read.
+pub(crate) struct Listed<'a> {
+    pub(crate) group: Group,
+    pub(crate) faces: Vec<&'a Face>,
+    pub(crate) count: String,
+    pub(crate) goes_on: bool,
 }
 
 /// The list's three groups, in the order they are drawn.
@@ -186,17 +204,26 @@ impl Group {
     }
 
     fn of(kind: &identity_contract::Kind) -> Group {
-        match kind {
-            identity_contract::Kind::User | identity_contract::Kind::Foreign { .. } => {
-                Group::People
-            }
-            identity_contract::Kind::Program {
-                category: identity_contract::Category::Agent,
-                ..
-            } => Group::Agents,
-            identity_contract::Kind::Program { .. } | identity_contract::Kind::System(_) => {
-                Group::Programs
-            }
+        match Sort::of(kind) {
+            Sort::Person | Sort::Linked => Group::People,
+            Sort::Agent => Group::Agents,
+            Sort::Program => Group::Programs,
+        }
+    }
+
+    fn sort(self) -> Sort {
+        match self {
+            Group::People => Sort::Person,
+            Group::Agents => Sort::Agent,
+            Group::Programs => Sort::Program,
+        }
+    }
+
+    pub(crate) fn list(self) -> fn(&mut Members) -> Option<&mut Paged<Face, Members>> {
+        match self {
+            Group::People => |view| view.lists.first_mut(),
+            Group::Agents => |view| view.lists.get_mut(1),
+            Group::Programs => |view| view.lists.get_mut(2),
         }
     }
 
@@ -211,27 +238,37 @@ impl Group {
     }
 }
 
-/// One account as this screen shows it.
+/// One account in full, for its page.
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
 struct Row {
-    number: u64,
-    name: String,
-    bio: Option<String>,
-    /// what the account is; labelled as it is drawn ([`view::design::kind`])
     #[serde(with = "view::borsh_bytes")]
-    kind: identity_contract::Kind,
+    face: Face,
+    bio: Option<String>,
     devices: Vec<Device>,
     /// the valset seat of a key this account holds, where it holds one
     #[serde(with = "view::borsh_bytes")]
     seat: Option<valset_contract::Role>,
-    // the card's picture; a snapshot from before it reads as none
-    #[serde(default, with = "view::borsh_bytes")]
-    avatar: Option<abi::BlobId>,
-    #[serde(default)]
     harnessed: bool,
 }
 
-impl Row {
+impl std::ops::Deref for Row {
+    type Target = Face;
+
+    fn deref(&self) -> &Face {
+        &self.face
+    }
+}
+
+/// What this screen says of any account.
+pub(crate) trait Told {
+    fn group(&self) -> Group;
+    fn manager(&self) -> Option<u64>;
+    fn standing(&self) -> Option<identity_contract::Standing>;
+    fn kind_word(&self) -> String;
+    fn life(&self) -> &'static str;
+}
+
+impl Told for Face {
     fn group(&self) -> Group {
         Group::of(&self.kind)
     }
@@ -305,7 +342,7 @@ impl Device {
 /// (`[number].tsx:141`). `None` for a person or a program.
 fn standing_badge(
     id: &'static str,
-    row: &Row,
+    row: &Face,
     ladder: &Ladder,
     theme: &Theme,
 ) -> Option<Stateful<Div>> {
@@ -384,16 +421,16 @@ fn explorer_tx(height: u64, position: u32) -> String {
     format!("duck://explorer/tx/{height}/{position}")
 }
 
-/// The name of account `number` in `rows`.
-fn name(rows: &[Row], number: u64) -> Option<String> {
-    rows.iter()
-        .find(|row| row.number == number)
-        .map(|row| row.name.clone())
+fn name_or_number(names: &Names, number: u64) -> String {
+    match names.read(number) {
+        Read::Coming => String::new(),
+        Read::Nobody => format!("#{number}"),
+        Read::Is(face) => face.name.clone(),
+    }
 }
 
-/// The name of account `number` in `rows`, else `#N`.
-fn name_or_number(rows: &[Row], number: u64) -> String {
-    name(rows, number).unwrap_or_else(|| format!("#{number}"))
+fn spoken(names: &Names, number: u64) -> String {
+    names.spoken(&Principal::Account(number))
 }
 
 impl View for Members {
@@ -416,9 +453,7 @@ impl View for Members {
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(320.);
 
     fn attach(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
-        if self.portraits.is_none() {
-            self.portraits = Some(cx.new(|_| view::faces::Portraits::default()));
-        }
+        self.accounts = Accounts::follow(cx, |view| &mut view.accounts);
         cx.follow::<HostSession>((), |view, session, cx| match session {
             Ok(session) => {
                 let now = (session.account, &session.chain_id, &session.signer);
@@ -478,6 +513,7 @@ impl Render for Members {
             self.seen.clear();
             self.read_activity(cx);
         }
+        self.look(cx);
         // a finger draws the phone's screens (the Expo app's), a pointer
         // the desk's: two trees over the one model, picked here once
         if self.touch {
@@ -489,22 +525,76 @@ impl Render for Members {
 }
 
 impl Members {
-    fn wearer(&self, row: &Row, cx: &mut Context<Self>) -> Wearer {
-        let card = view::faces::Card {
-            number: row.number,
-            being: row.kind.being(),
-            name: row.name.clone().into(),
-            avatar: row.avatar,
-        };
-        card.worn(self.portraits.as_ref(), cx)
+    fn names(&self) -> &Names {
+        self.accounts.names()
+    }
+
+    fn wearer(&self, face: &Face, cx: &mut Context<Self>) -> Wearer {
+        self.accounts.faces().wearing(face, cx)
     }
 
     fn read(&mut self, cx: &mut Context<Self>) {
+        self.read_lists(cx);
+        self.read_account(cx);
+        self.read_managed(cx);
+    }
+
+    fn read_lists(&mut self, cx: &mut Context<Self>) {
+        let list = |group: Group| {
+            let ask = move |reading: &Reading, after| {
+                let page = reading.host().query(identity_contract::ask::Among {
+                    sort: group.sort(),
+                    page: PageRequest { after, limit: None },
+                });
+                async move {
+                    let page = page.await?;
+                    let faces = page.items.iter().filter_map(|face| face.read());
+                    Ok((faces.collect(), page.next))
+                }
+            };
+            Paged::new(ask, group.list(), cx)
+        };
+        self.lists = Group::ALL.map(list).into();
+        self.counts = Counts::follow(cx, |view| &mut view.counts);
+    }
+
+    pub(crate) fn count(&self) -> Option<u64> {
+        let counts = Group::ALL.map(|group| self.counts.of(group.sort()));
+        counts.into_iter().sum()
+    }
+
+    fn look(&mut self, cx: &mut Context<Self>) {
+        let text = self.filter.text().trim().to_owned();
+        match text.is_empty() {
+            true => self.found.close(),
+            false => Found::look(
+                self,
+                &text,
+                cx,
+                |view| &mut view.found,
+                |view| &mut view.accounts,
+            ),
+        }
+    }
+
+    pub(crate) fn find_more(&mut self, cx: &mut Context<Self>) {
+        Found::show_more(self, cx, |view| &mut view.found, |view| &mut view.accounts);
+    }
+
+    fn read_account(&mut self, cx: &mut Context<Self>) {
+        let Some(number) = self.selected() else {
+            self.account = Reread::default();
+            return;
+        };
+        let another = |shown: &Option<Row>| shown.as_ref().is_some_and(|row| row.number != number);
+        if self.account.ready().is_some_and(another) {
+            self.account = Reread::default();
+        }
         cx.reread_then(
             self,
-            |view| &mut view.rows,
-            |_, reading| roster(reading.host()),
-            Self::read,
+            |view| &mut view.account,
+            move |_, reading| account(reading.host(), number),
+            Self::read_account,
             |view, cx| {
                 let unread = view.activity.is_idle() || view.signs != view.selected_keys();
                 if unread {
@@ -512,6 +602,24 @@ impl Members {
                 }
             },
         );
+    }
+
+    fn read_managed(&mut self, cx: &mut Context<Self>) {
+        self.managed = self.selected().map(|by| {
+            let ask = move |reading: &Reading, after| {
+                let page = reading.host().query(identity_contract::ask::Managed {
+                    by,
+                    page: PageRequest { after, limit: None },
+                });
+                async move {
+                    let page = page.await?;
+                    let listed = |account: &&Account| !account.revoked();
+                    let managed = page.items.iter().filter(listed);
+                    Ok((managed.map(Account::face).collect(), page.next))
+                }
+            };
+            Paged::new(ask, managed_slot, cx)
+        });
     }
 
     fn selected_keys(&self) -> Option<Vec<Vec<u8>>> {
@@ -591,6 +699,8 @@ impl Members {
         self.read_status(cx);
         self.read_moderation(cx);
         self.activity = Loadable::Idle;
+        self.read_account(cx);
+        self.read_managed(cx);
         self.read_activity(cx);
         self.name_place(cx);
         cx.notify();
@@ -671,60 +781,109 @@ impl Members {
     }
 
     fn selected_row(&self) -> Option<&Row> {
-        let number = self.selected()?;
-        self.rows.ready()?.iter().find(|row| row.number == number)
+        self.account.ready()?.as_ref()
     }
 
     /// The roster's state: its rows, or why there are none to show (nobody
     /// on the network, or nobody the filter and the chip let through).
     fn roster(&self) -> Roster<'_> {
-        let all = match &*self.rows {
-            Loadable::Idle | Loadable::Loading(_) => return Roster::Reading,
-            Loadable::Failed(refusal) => return Roster::Refused(refusal),
-            Loadable::Ready(rows) | Loadable::Reloading(rows, _) => rows,
+        let shown = match self.filter.text().trim() {
+            "" => self.listed(),
+            text => self.matching(text),
         };
-        if all.is_empty() {
-            let why = words::NO_ACCOUNTS_WHY.into();
+        let shown = match shown {
+            Ok(shown) => shown,
+            Err(roster) => return roster,
+        };
+        if !shown.is_empty() {
+            return Roster::Rows(shown);
+        }
+        if self.count() == Some(0) {
             return Roster::Empty {
                 id: "members-empty",
                 title: words::NO_ACCOUNTS,
-                detail: why,
+                detail: words::NO_ACCOUNTS_WHY.into(),
             };
         }
-        let shown = self.shown();
-        if shown.is_empty() {
-            let only = self.only.map(Group::label);
-            let detail = words::no_match(self.filter.text().trim(), only);
-            return Roster::Empty {
-                id: "members-no-match",
-                title: words::NOTHING_MATCHES,
-                detail,
-            };
+        let only = self.only.map(Group::label);
+        Roster::Empty {
+            id: "members-no-match",
+            title: words::NOTHING_MATCHES,
+            detail: words::no_match(self.filter.text().trim(), only),
         }
-        Roster::Rows(shown)
     }
 
-    /// Every account, once read; none before.
-    fn all(&self) -> &[Row] {
-        self.rows.ready().map_or(&[], Vec::as_slice)
+    fn groups(&self) -> impl Iterator<Item = Group> {
+        let only = self.only;
+        let shown = move |group: &Group| only.is_none_or(|only| only == *group);
+        Group::ALL.into_iter().filter(shown)
+    }
+
+    fn listed(&self) -> Result<Vec<Listed<'_>>, Roster<'_>> {
+        let mut shown = Vec::new();
+        for group in self.groups() {
+            let Some(list) = self.lists.get(group as usize) else {
+                return Err(Roster::Reading);
+            };
+            if let Some(refusal) = list.failed() {
+                return Err(Roster::Refused(refusal));
+            }
+            if list.is_loading() {
+                return Err(Roster::Reading);
+            }
+            let faces: Vec<&Face> = list.rows().iter().collect();
+            if faces.is_empty() {
+                continue;
+            }
+            let count = self.counts.of(group.sort());
+            shown.push(Listed {
+                group,
+                count: count
+                    .map_or_else(|| known(&faces, list.goes_on()), |count| count.to_string()),
+                goes_on: list.goes_on(),
+                faces,
+            });
+        }
+        Ok(shown)
+    }
+
+    fn matching(&self, text: &str) -> Result<Vec<Listed<'_>>, Roster<'_>> {
+        if let Some(refusal) = self.found.refused() {
+            return Err(Roster::Refused(refusal));
+        }
+        if self.found.is_loading() {
+            return Err(Roster::Reading);
+        }
+        let every = self.found.finds(text, self.names());
+        let every = every
+            .into_iter()
+            .filter(|face| Sort::of(&face.kind) != Sort::Linked);
+        let every: Vec<&Face> = every.collect();
+        let groups = self.groups().map(|group| {
+            let faces = every.iter().copied().filter(|face| face.group() == group);
+            let faces: Vec<&Face> = faces.collect();
+            Listed {
+                group,
+                count: known(&faces, self.found.goes_on()),
+                goes_on: false,
+                faces,
+            }
+        });
+        Ok(groups.filter(|listed| !listed.faces.is_empty()).collect())
+    }
+
+    fn finds_more(&self) -> bool {
+        !self.filter.text().trim().is_empty() && self.found.goes_on()
     }
 
     /// The chips: All, People, Agents, Programs, each with how many the
     /// network holds.
-    fn choices(&self) -> [(Option<Group>, &'static str, usize); 4] {
-        let count = |group: Option<Group>| {
-            self.all()
-                .iter()
-                .filter(|row| group.is_none_or(|group| row.group() == group))
-                .count()
-        };
-        [
-            None,
-            Some(Group::People),
-            Some(Group::Agents),
-            Some(Group::Programs),
-        ]
-        .map(|group| (group, group.map_or(words::ALL, Group::label), count(group)))
+    fn choices(&self) -> [(Option<Group>, &'static str, u64); 4] {
+        let count = |group: Group| self.counts.of(group.sort());
+        let all = self.count().unwrap_or_default();
+        let chip = |group: Group| (Some(group), group.label(), count(group).unwrap_or_default());
+        let [people, agents, programs] = Group::ALL.map(chip);
+        [(None, words::ALL, all), people, agents, programs]
     }
 
     /// The network's label: the session's chain id before its salt
@@ -751,98 +910,54 @@ impl Members {
             &[&chat_contract::dm_channel_id(me, row.number)],
         )
     }
-
-    /// The agents account `number` manages.
-    fn managed(&self, number: u64) -> Vec<&Row> {
-        self.all()
-            .iter()
-            .filter(|row| row.manager() == Some(number))
-            .collect()
-    }
-
-    /// The rows the filter and the chip let through, grouped and in order.
-    fn shown(&self) -> Vec<&Row> {
-        let Some(rows) = self.rows.ready() else {
-            return Vec::new();
-        };
-        let needle = self.filter.text().trim().to_lowercase();
-        let mut shown: Vec<&Row> = rows
-            .iter()
-            .filter(|row| self.only.is_none_or(|only| row.group() == only))
-            .filter(|row| {
-                needle.is_empty()
-                    || row.name.to_lowercase().contains(&needle)
-                    || row.number.to_string().contains(&needle)
-            })
-            .collect();
-        shown.sort_by_key(|row| (row.group(), row.number));
-        shown
-    }
 }
 
-/// The roster, with each account's valset standing joined on the keys it
-/// holds.
-///
-/// Both programs answer in pages; the roster follows every `next` cursor to
-/// the end, since the screen shows the whole network.
+fn managed_slot(view: &mut Members) -> Option<&mut Paged<Face, Members>> {
+    view.managed.as_mut()
+}
+
+pub(crate) fn known(faces: &[&Face], goes_on: bool) -> String {
+    let more = if goes_on { "+" } else { "" };
+    format!("{}{more}", faces.len())
+}
+
 const HARNESS: &str = "ducktape-industries/harness";
 
-async fn roster(host: Host) -> Result<Vec<Row>, Error> {
-    let page = |after| PageRequest {
-        after,
-        ..PageRequest::every()
+async fn account(host: Host, number: u64) -> Result<Option<Row>, Error> {
+    let account = host.query(identity_contract::ask::Get { number }).await?;
+    let listed =
+        |account: &Account| !account.revoked() && Sort::of(&account.kind()) != Sort::Linked;
+    let Some(account) = account.filter(listed) else {
+        return Ok(None);
     };
-    let accounts = host
-        .query_all(|after| identity_contract::ask::List { page: page(after) })
-        .await?;
-    let members = host
-        .query_all(|after| valset_contract::ask::Memberships { page: page(after) })
-        .await?;
-    let mut names = view::renamed::Names::default();
-    let mut rows = Vec::new();
-    let shown = |account: &&identity_contract::Account| {
-        identity_contract::view::account_listed(account)
-            && identity_contract::view::listed(&account.kind())
-    };
-    for account in accounts.iter().filter(shown) {
-        let harnessed = match account.kind() {
-            identity_contract::Kind::Program {
-                script: Some(script),
-                ..
-            } => names.same(&host, &script.calls, HARNESS).await?,
-            _ => false,
-        };
-        rows.push(row(account, &members, harnessed));
+    let mut seat = None;
+    for key in account.keys() {
+        let key = key.key.clone();
+        let member = host.query(valset_contract::ask::Membership { key }).await?;
+        seat = seat.or(member.map(|member| member.role));
     }
-    Ok(rows)
-}
-
-fn row(
-    account: &identity_contract::Account,
-    members: &[valset_contract::Membership],
-    harnessed: bool,
-) -> Row {
-    Row {
-        harnessed,
-        number: account.number,
-        name: account.card.name.clone(),
+    let harnessed = match account.kind() {
+        identity_contract::Kind::Program {
+            script: Some(script),
+            ..
+        } => {
+            let mut names = view::renamed::Names::default();
+            names.same(&host, &script.calls, HARNESS).await?
+        }
+        _ => false,
+    };
+    let device = |key: &identity_contract::Key| Device {
+        label: key.label.clone(),
+        key: key.key.clone(),
+        added_at: key.added_at,
+    };
+    Ok(Some(Row {
         bio: account.card.bio.clone(),
-        avatar: account.card.avatar,
-        kind: account.kind(),
-        devices: account
-            .keys()
-            .iter()
-            .map(|key| Device {
-                label: key.label.clone(),
-                key: key.key.clone(),
-                added_at: key.added_at,
-            })
-            .collect(),
-        seat: members
-            .iter()
-            .find(|member| account.holds(&member.key))
-            .map(|member| member.role),
-    }
+        devices: account.keys().iter().map(device).collect(),
+        face: account.face(),
+        seat,
+        harnessed,
+    }))
 }
 
 export_view!(Members);

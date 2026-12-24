@@ -204,10 +204,16 @@ fn crosspond_role(_: Env, request: &[u8]) -> Result<Vec<u8>, Error> {
             };
             Ok(abi::encode(&Reply::Spoken(Some(speaks.to_vec()))))
         }
-        Query::Ports => {
-            let role = release_protocol::Release::ROLE.to_owned();
-            let links = vec![LINK, OLDER_LINK, RELINKED, UNHEARD_LINK];
-            Ok(abi::encode(&Reply::Ports([(role, links)].into())))
+        Query::Takes { role, after, .. } => {
+            let links = [LINK, OLDER_LINK, RELINKED, UNHEARD_LINK].into_iter();
+            let takes = links
+                .filter(|_| role == release_protocol::Release::ROLE)
+                .filter(|link| after.is_none_or(|after| *link > after))
+                .filter(|link| CLOSED_LINKS.with_borrow(|closed| !closed.contains(link)));
+            Ok(abi::encode(&Reply::Linked {
+                links: takes.collect(),
+                next: None,
+            }))
         }
         Query::Link { link } => Ok(abi::encode(&Reply::Link(Some(Link {
             network: [2; 32],

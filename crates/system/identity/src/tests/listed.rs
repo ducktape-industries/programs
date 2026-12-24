@@ -1,82 +1,46 @@
-// view::listed: a revoked account is the one account no list shows, and every view crate that
-// reads a list of accounts filters it through listed, account_listed or Names::from_accounts.
-
+//! What a view asks of the accounts: never everyone's, which grow with the network, and of the
+//! lists it does read it leaves a revoked account out, or says that it is one.
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-use crate::{Account, Card, Category, Control, Kind, Life, Standing, view};
+use crate::{Account, Card, Category, Control, Kind, Life, Standing};
 
-const READS: [&str; 5] = [
-    "identity_contract::ask::List {",
+const EVERYONE: [&str; 3] = [
+    "identity_contract::ask::List",
+    "identity_contract::ask::Profiles",
+    "identity_contract::ask::Narrowed",
+];
+
+const LISTS_THEM_A_PAGE_AS_SCROLLED: &str = "app/explorer-view/src/queries.rs";
+
+const READS: [&str; 3] = [
     "identity_contract::ask::Managed {",
-    "ask::Accounts {",
     "harness_contract::ask::Cards {",
     "harness_contract::ask::Agents {",
 ];
 
-const FILTERS: [&str; 4] = [
-    "view::listed(",
-    "view::standing_listed(",
-    "view::account_listed",
-    "Names::from_accounts(",
-];
+const FILTERS: [&str; 3] = [".revoked", "Standing::Revoked", "Standing::Active"];
 
-const LOOKUPS: [(&str, &str); 8] = [
-    (
-        "app/chat-view/src/queries.rs",
-        "fetches the accounts notifier.rs and session.rs hand to Names::from_accounts",
-    ),
-    (
-        "app/files-view/src/queries.rs",
-        "names the owner a file names",
-    ),
-    (
-        "app/node-view/src/queries.rs",
-        "names the operator a validator names",
-    ),
+const LOOKUPS: [(&str, &str); 2] = [
     (
         "app/harness-view/src/read.rs",
-        "the agent view's groups fold revoked agents (ui/mod.rs); it also reads the model gateway's accounts, not the network's",
+        "the agent view's groups fold revoked agents (ui/mod.rs)",
     ),
     (
         "app/harness-view/src/stats.rs",
         "says who spent in the hours shown, an agent revoked since among them",
     ),
-    (
-        "app/pages-view/src/store.rs",
-        "names the account a page's mention names",
-    ),
-    (
-        "app/conversations-view/src/queries.rs",
-        "fetches the accounts it keeps and hands to Names::from_accounts in conversations_contract::view::named",
-    ),
-    (
-        "app/forge-view/src/queries.rs",
-        "names and draws whoever wrote, reviewed or owns something; its names go through Names::from_accounts",
-    ),
 ];
 
-fn program(standing: Standing) -> Kind {
-    Kind::Program {
+#[test]
+fn a_revoked_agent_is_said_to_be_one() {
+    let revoked = Kind::Program {
         manager: 1,
         category: Category::Agent,
-        standing,
+        standing: Standing::Revoked,
         script: None,
-    }
-}
-
-#[test]
-fn only_a_revoked_program_account_goes_unlisted() {
-    assert!(view::listed(&Kind::User));
-    assert!(view::listed(&Kind::System("forge".into())));
-    assert!(view::listed(&program(Standing::Active)));
-    assert!(view::listed(&program(Standing::Suspended)));
-    assert!(!view::listed(&program(Standing::Revoked)));
-    assert!(!view::standing_listed(Standing::Revoked));
-    assert_eq!(
-        design::named("scout", &program(Standing::Revoked)),
-        "scout (revoked)"
-    );
+    };
+    assert_eq!(design::named("scout", &revoked), "scout (revoked)");
     assert_eq!(design::named("ada", &Kind::User), "ada");
 }
 
@@ -94,7 +58,7 @@ fn account(control: Control) -> Account {
 }
 
 #[test]
-fn a_revoked_user_or_program_account_goes_unlisted() {
+fn an_account_that_can_never_act_again_is_revoked() {
     let key = crate::Key {
         scheme: ::program::Scheme::Ed25519,
         key: b"k".to_vec(),
@@ -112,10 +76,10 @@ fn a_revoked_user_or_program_account_goes_unlisted() {
     let system = account(Control::System {
         program: "forge".into(),
     });
-    assert!(!view::account_listed(&revoked_user));
-    assert!(!view::account_listed(&revoked_agent));
-    assert!(view::account_listed(&user));
-    assert!(view::account_listed(&system));
+    assert!(revoked_user.revoked());
+    assert!(revoked_agent.revoked());
+    assert!(!user.revoked());
+    assert!(!system.revoked());
 }
 
 fn sources(dir: &Path, found: &mut Vec<PathBuf>) {
@@ -137,53 +101,66 @@ fn sources(dir: &Path, found: &mut Vec<PathBuf>) {
     }
 }
 
-#[test]
-fn every_view_reading_a_list_of_accounts_filters_it() {
+fn views() -> Vec<(String, String)> {
     let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let mut files = Vec::new();
     for group in ["app", "sdk"] {
         let members = std::fs::read_dir(crates.join(group)).expect("the crates of a group");
         for member in members.flatten() {
-            if member.file_name().to_string_lossy().ends_with("-view") {
+            let name = member.file_name();
+            let is_view = (name == "view") | name.to_string_lossy().ends_with("-view");
+            if is_view {
                 sources(&member.path().join("src"), &mut files);
             }
         }
     }
-    let mut unfiltered = Vec::new();
-    let mut reading = BTreeSet::new();
-    for file in files {
+    let read = |file: PathBuf| {
         let source = std::fs::read_to_string(&file).expect("a source reads");
-        let code: Vec<&str> = source
-            .lines()
+        let code = source.lines();
+        let code: Vec<&str> = code
             .filter(|line| !line.trim_start().starts_with("//"))
             .collect();
-        let text = code.join("\n");
-        let at = file
-            .strip_prefix(&crates)
-            .unwrap_or(&file)
-            .to_string_lossy()
-            .into_owned();
-        let reads = READS.iter().any(|asked| text.contains(asked));
-        let filters = FILTERS.iter().any(|filter| text.contains(filter));
-        let exempt = LOOKUPS.iter().any(|(path, _)| *path == at);
-        let skipped = reads && !filters && !exempt;
-        if skipped {
-            unfiltered.push(at.clone());
-        }
-        if reads {
-            reading.insert(at);
-        }
-    }
-    assert!(
-        unfiltered.is_empty(),
-        "these read a list of accounts and never call identity_contract::view::listed: {unfiltered:?}"
+        let at = file.strip_prefix(&crates).unwrap_or(&file);
+        (at.to_string_lossy().into_owned(), code.join("\n"))
+    };
+    files.into_iter().map(read).collect()
+}
+
+fn names(source: &str, any: &[&str]) -> bool {
+    any.iter().any(|asked| source.contains(asked))
+}
+
+#[test]
+fn no_view_reads_everyones_accounts() {
+    let everyone = views()
+        .into_iter()
+        .filter(|(_, source)| names(source, &EVERYONE));
+    let reading: Vec<String> = everyone.map(|(at, _)| at).collect();
+    assert_eq!(
+        reading,
+        [LISTS_THEM_A_PAGE_AS_SCROLLED],
+        "ask for the accounts drawn (view::accounts), find one by its name (Named), or list and \
+         count one kind of them a page at a time (Among, Count)"
     );
-    let stale: Vec<_> = LOOKUPS
-        .iter()
-        .filter(|(path, _)| !reading.contains(*path))
+}
+
+#[test]
+fn every_view_reading_a_list_of_agents_knows_the_revoked_ones() {
+    let views = views();
+    let reads = |(_, source): &&(String, String)| names(source, &READS);
+    let reading: Vec<&(String, String)> = views.iter().filter(reads).collect();
+    let is_lookup = |at: &str| LOOKUPS.iter().any(|(path, _)| *path == at);
+    let unfiltered: Vec<&str> = (reading.iter())
+        .filter(|(at, source)| !names(source, &FILTERS) & !is_lookup(at))
+        .map(|(at, _)| at.as_str())
         .collect();
     assert!(
-        stale.is_empty(),
-        "these lookups read no list any more: {stale:?}"
+        unfiltered.is_empty(),
+        "these read a list of agents and never ask which are revoked: {unfiltered:?}"
     );
+    let read: BTreeSet<&str> = reading.iter().map(|(at, _)| at.as_str()).collect();
+    let stale: Vec<_> = (LOOKUPS.iter())
+        .filter(|(path, _)| !read.contains(path))
+        .collect();
+    assert!(stale.is_empty(), "these read no list any more: {stale:?}");
 }

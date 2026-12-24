@@ -1,5 +1,6 @@
 //! The view's words: the route that opens a request, its link, and how its parts are named.
 use approvals_contract::Answered;
+use view::accounts::Names;
 use view::design::Tone;
 use view::schema::Unread;
 
@@ -114,8 +115,8 @@ pub fn review_whole(asks: &Asks) -> String {
     }
 }
 
-pub fn summed(count: usize, said: &Said, but: Option<usize>) -> String {
-    let line = said_line(said, but);
+pub fn summed(names: &Names, count: usize, said: &Said, but: Option<usize>) -> String {
+    let line = said_line(names, said, but);
     match said.program() {
         Some(program) => format!("{count} × {line} · {program}"),
         None => format!("{count} × {line}"),
@@ -174,19 +175,19 @@ pub fn landed(word: &str, count: usize) -> String {
     format!("{first}{} · {count}", letters.as_str())
 }
 
-pub fn line(told: &Told, but: Option<usize>) -> String {
+pub fn line(names: &Names, told: &Told, but: Option<usize>) -> String {
     let mut said = told.title.clone();
     for (at, fact) in told.facts.iter().enumerate() {
         if Some(at) != but {
-            said.push_str(&format!(" · {} {}", fact.label, fact.value));
+            said.push_str(&format!(" · {} {}", fact.label, fact.text(names)));
         }
     }
     said
 }
 
-pub fn said_line(said: &Said, but: Option<usize>) -> String {
+pub fn said_line(names: &Names, said: &Said, but: Option<usize>) -> String {
     match said {
-        Said::Described(told) => line(told, but),
+        Said::Described(told) => line(names, told, but),
         Said::Unread(raw) => raw.why.clone(),
     }
 }
@@ -220,7 +221,7 @@ pub fn approve_after(stands: Option<Stands>) -> &'static str {
     }
 }
 
-pub fn stopped(stop: &Stop, asks: &Asks) -> String {
+pub fn stopped(names: &Names, stop: &Stop, asks: &Asks) -> String {
     let (Asks::Several { ops, .. }, Stands::Refused) = (asks, stop.stands) else {
         return stop.why.clone();
     };
@@ -228,7 +229,7 @@ pub fn stopped(stop: &Stop, asks: &Asks) -> String {
     match stop.step.and_then(|step| ops.get(step)) {
         Some(op) => format!(
             "Refused at {}: {} None of the {count} landed.",
-            said_line(op, None),
+            said_line(names, op, None),
             stop.why
         ),
         None => format!("{} None of the {count} landed.", stop.why),
@@ -274,10 +275,6 @@ pub fn answered(answered: &Answered) -> (&'static str, Tone) {
 
 pub fn role_unbound(role: &str) -> String {
     format!("No program fills the {role} role on this network.")
-}
-
-pub fn account(number: u64) -> String {
-    format!("account {number}")
 }
 
 pub fn bytes_of(len: u64, preview: &str) -> String {

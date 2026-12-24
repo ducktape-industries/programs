@@ -47,10 +47,13 @@ impl Program for Pages {
 
     fn init(ctx: &ExecCtx, _params: &[u8]) -> Result<(), Error> {
         crate::state::KEEPERS.founded(ctx);
-        moves::founded(ctx, crate::upgrade::MOVES);
-        crate::kept::keep(ctx);
-        crate::workspace::registers_all(ctx);
-        crate::discussed::register(ctx)
+        crate::discussed::register(ctx)?;
+        moves::land(ctx, crate::upgrade::ASKS, &Op::CarryOn, |ctx| {
+            moves::founded(ctx, crate::upgrade::MOVES);
+            crate::kept::keep(ctx);
+            crate::workspace::registers_all(ctx);
+            Ok(())
+        })
     }
 
     fn upgraded(ctx: &ExecCtx, _from: ::program::BlobId) -> Result<(), Error> {

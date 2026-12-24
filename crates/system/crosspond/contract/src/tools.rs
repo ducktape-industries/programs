@@ -339,6 +339,11 @@ impl Described for Ops {
                 },
             ),
             op(
+                "CarryOn",
+                "The next page of what crosspond's rows from earlier builds need. An upgrade starts it and crosspond books each next page itself, so nobody has to send it; sent while a page is booked, it moves one more. Writes nothing once every move is done. Anyone.",
+                Op::CarryOn,
+            ),
+            op(
                 "DeliverCarded",
                 "Deliver packets as DeliverProven does, each with the cards the other end committed beside it and their proof under the same root. Each packet taken first gives identity the card of every account it carries, the sender's issuing the account it runs as. A card whose picture this network doesn't hold yet goes to identity without it and waits for its picture (Waiting, DeliverPictures). Anyone; a proof that does not hold refuses the frame.",
                 Op::DeliverCarded {
@@ -697,10 +702,19 @@ impl Described for Queries {
             ),
             query(
                 "Receipts",
-                "The receipts kept for packets taken over a link, after a sequence number, in order; a receipt whose run has not replied holds no result.",
+                "The receipts kept for packets taken over a link, after a sequence number, in order; a receipt whose run has not replied holds no result. It answers every one: Receipted answers them a page at a time.",
                 Query::Receipts {
                     from: LINK,
                     after: 0,
+                },
+            ),
+            query(
+                "Receipted",
+                "The receipts kept for packets taken over a link, after a sequence number, in order, at most `limit` (64 if omitted or larger); a receipt whose run has not replied holds no result; next is the after to go on from while more are kept.",
+                Query::Receipted {
+                    from: LINK,
+                    after: 0,
+                    limit: Some(8),
                 },
             ),
             query(
@@ -710,8 +724,16 @@ impl Described for Queries {
             ),
             query(
                 "Ports",
-                "Each open port, by role, and the links it takes packets from.",
+                "Each open port, by role, and the links it takes packets from. It answers every one: Ported answers them a page at a time.",
                 Query::Ports,
+            ),
+            query(
+                "Ported",
+                "The open ports by role after `after`, at most `limit` (64 if omitted or larger), each with the links it takes packets from; next is the role to go on after while more are open.",
+                Query::Ported {
+                    after: None,
+                    limit: Some(8),
+                },
             ),
             query(
                 "Home",

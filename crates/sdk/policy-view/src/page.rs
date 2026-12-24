@@ -6,6 +6,7 @@ use std::rc::Rc;
 
 use ownership_contract::{Linked, PageRequest, Party, Policy, PolicyId, Writers};
 use store::KeyCodec;
+use view::accounts::Names;
 use view::design::{Kind as ButtonKind, Ladder};
 use view::host::{Error, Page};
 use view::prelude::*;
@@ -40,7 +41,7 @@ pub enum Shows {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Read {
     pub policy: Option<Policy>,
-    pub accounts: BTreeMap<u64, String>,
+    pub accounts: Names,
     pub groups: BTreeMap<u64, String>,
     pub sources: Vec<PolicyId>,
 }
@@ -149,17 +150,12 @@ pub async fn read(host: Host, shows: Shows) -> Result<Read, Error> {
                 .await?
         }
     };
-    let mut accounts = BTreeMap::new();
+    let mut accounts = BTreeSet::new();
     let mut groups = BTreeMap::new();
     for named in policy.iter().flat_map(parties) {
         match named {
-            Party::Account(number) if !accounts.contains_key(&number) => {
-                if let Some(profile) = host
-                    .query(identity_contract::ask::Profile { number })
-                    .await?
-                {
-                    accounts.insert(number, view::design::named(&profile.name, &profile.kind));
-                }
+            Party::Account(number) => {
+                accounts.insert(number);
             }
             Party::Group(group) if !groups.contains_key(&group) => {
                 if let Some(found) = host
@@ -169,9 +165,10 @@ pub async fn read(host: Host, shows: Shows) -> Result<Read, Error> {
                     groups.insert(group, found.name);
                 }
             }
-            Party::Account(_) | Party::Group(_) | Party::Program(_) | Party::Vote => {}
+            Party::Group(_) | Party::Program(_) | Party::Vote => {}
         }
     }
+    let accounts = view::accounts::named(&host, accounts).await?;
     let sources = match &policy {
         Some(policy) => sources(&host, policy).await?,
         None => Vec::new(),
@@ -188,40 +185,22 @@ async fn sources(host: &Host, policy: &Policy) -> Result<Vec<PolicyId>, Error> {
     if policy.switched_to.is_some() {
         return Ok(Vec::new());
     }
-    let owner = policy.owner.clone();
-    let owned = host
-        .query_all(|after| ownership_contract::ask::Policies {
-            owner: owner.clone(),
-            page: PageRequest {
-                after,
-                ..PageRequest::every()
-            },
-        })
-        .await?;
-    Ok(switched_into(policy.id, &owned))
-}
-
-pub fn switched_into(id: PolicyId, owned: &[Policy]) -> Vec<PolicyId> {
-    let onward: BTreeMap<PolicyId, PolicyId> = owned
-        .iter()
-        .filter_map(|policy| policy.switched_to.map(|to| (policy.id, to)))
-        .collect();
-    let mut sources = vec![id];
-    for &start in onward.keys() {
-        let mut at = start;
-        let mut seen = BTreeSet::new();
-        while let Some(&to) = onward.get(&at) {
-            if !seen.insert(at) {
-                break;
-            }
-            if to == id {
-                sources.push(start);
-                break;
-            }
-            at = to;
-        }
+    let mut sources = vec![policy.id];
+    let mut asked = 0;
+    while let Some(&into) = sources.get(asked) {
+        let switched = host
+            .query_all(|after| ownership_contract::ask::SwitchedInto {
+                policy: into,
+                page: PageRequest {
+                    after,
+                    ..PageRequest::every()
+                },
+            })
+            .await?;
+        sources.extend(switched);
+        asked += 1;
     }
-    sources
+    Ok(sources)
 }
 
 pub fn cursor(source: u64, inner: &[u8]) -> Vec<u8> {

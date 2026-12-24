@@ -1,8 +1,8 @@
 //! Every table the program keeps, named in its interface with the row it holds.
 
 use crate::rules::{
-    CONVERTED, DEFAULT_NAMING, EDITS, FOLLOWS, MOVED, NEXT, NEXT_GROUP, OFFERS, OWNERS,
-    POLICY_NAMING, WATCHERS,
+    CONVERTED, EDITS, FOLLOWS, MOVED, NAMES, NEXT, NEXT_GROUP, OFFERS, OWNERS, SWITCHED,
+    SWITCHES_NOTED, WATCHERS,
 };
 use ::program::schema::Table;
 use ownership_contract::{
@@ -31,10 +31,9 @@ pub(crate) const TABLES: &[Table] = &[
     NEXT_GROUP.table(),
     OWNERS.table(),
     EDITS.table(),
-    POLICY_NAMING.rows_table(),
-    POLICY_NAMING.walk_table(),
-    DEFAULT_NAMING.rows_table(),
-    DEFAULT_NAMING.walk_table(),
+    NAMES.table(),
+    SWITCHED.table(),
+    SWITCHES_NOTED.table(),
     moves::TABLES[0],
     moves::TABLES[1],
 ];

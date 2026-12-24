@@ -10,11 +10,7 @@ use crate::typing::Typist;
 use crate::{Conversation, Pane, words};
 
 pub(crate) fn name(chat: &Conversation, author: &Principal) -> String {
-    match (chat.names.ready(), author) {
-        (Some(names), author) => names.member(author),
-        (None, Principal::Account(_)) => String::new(),
-        (None, Principal::Root) => "the system".to_owned(),
-    }
+    chat.names().member(author)
 }
 
 // who is answering under the root `id`, on its reply row in the channel; none when nobody is

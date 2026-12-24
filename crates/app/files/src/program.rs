@@ -56,13 +56,8 @@ impl Program for Files {
         if let Op::IndexExtensions { limit } = op {
             return crate::extensions::index_extensions(ctx, limit);
         }
-        if let Op::Migrate {
-            height,
-            first,
-            last,
-        } = op
-        {
-            return crate::watchers::migrate(ctx, height, first, last);
+        if let Op::Migrate { .. } = op {
+            return store::Renamed::migrate();
         }
         if let Op::OpenLanes = op {
             return open_lanes(ctx);
@@ -248,6 +243,14 @@ impl Program for Files {
             Query::Diff { from, to, prefix } => {
                 Ok(Reply::Diff(queries::diff(ctx, &from, &to, &prefix)?))
             }
+            Query::Changes {
+                from,
+                to,
+                prefix,
+                page,
+            } => Ok(Reply::Changes(queries::changes(
+                ctx, &from, &to, &prefix, &page,
+            )?)),
             Query::Entries { paths } => Ok(Reply::Entries(queries::entries(ctx, &paths)?)),
             Query::Folder { path, page } => Ok(Reply::Rows(queries::folder(ctx, &path, &page)?)),
             Query::WithExtension { extension, page } => {
@@ -258,6 +261,10 @@ impl Program for Files {
                 ctx, &file, offset, len,
             )?)),
             Query::LastChange { path } => Ok(Reply::LastChange(queries::last_change(ctx, &path)?)),
+            Query::Listing { path, page } => Ok(Reply::Rows(queries::listing(ctx, &path, &page)?)),
+            Query::LastChanges { paths } => {
+                Ok(Reply::LastChanges(queries::last_changes(ctx, &paths)?))
+            }
             Query::ChangedSince { path, snapshot } => Ok(Reply::ChangedSince(
                 queries::changed_since(ctx, &path, &snapshot)?,
             )),

@@ -8,7 +8,7 @@ use conversations_contract::{POSTED_KIND, Posted};
 use futures::StreamExt as _;
 use futures::future::{join, ready};
 use futures::stream::{self, Stream};
-use identity_contract::{Account, Control};
+use identity_contract::Kind;
 use store::standings::Stage;
 use subscriptions_contract::{Newest, PageRequest};
 use view::design;
@@ -31,7 +31,7 @@ pub enum Place {
 pub struct Did {
     pub n: u64,
     pub at: Option<u64>,
-    pub who: Account,
+    pub who: u64,
     pub words: String,
     pub place: Place,
     pub link: String,
@@ -81,9 +81,9 @@ pub fn worded<'a>(
 
 async fn did(host: &Host, chain: &str, newest: Newest) -> Option<Did> {
     let number = newest.by;
-    let asked = host.query(identity_contract::ask::Get { number }).await;
+    let asked = host.query(identity_contract::ask::Profile { number }).await;
     let who = asked.ok().flatten()?;
-    let is_a_program = matches!(who.control, Control::System { .. });
+    let is_a_program = matches!(who.kind, Kind::System(_));
     if is_a_program {
         return None;
     }
@@ -101,7 +101,7 @@ async fn did(host: &Host, chain: &str, newest: Newest) -> Option<Did> {
     Some(Did {
         n: newest.n,
         at,
-        who,
+        who: newest.by,
         words,
         place,
         link,

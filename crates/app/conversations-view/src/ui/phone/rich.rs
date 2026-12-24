@@ -17,9 +17,9 @@ use crate::fences::message_key;
 use crate::markup::{Piece, folded_key, nested, opens, pieces};
 use crate::message::{ChatMessage, ChatSpan, Line, Run, SpanStyle, drawn_line, rising_line};
 use crate::ui::message::Whose;
-use conversations_contract::view::Names;
 use conversations_contract::{Block, MsgRow, Span};
 use fence_view::{Fence, Key, Source};
+use view::accounts::Names;
 use view::design::Ladder;
 
 const QUOTE_INSET: Pixels = px(10.);
@@ -70,8 +70,7 @@ fn whose_drawn(
     theme: &Theme,
     ladder: &Ladder,
 ) -> Vec<(bool, AnyElement)> {
-    let empty = Names::empty();
-    let names = chat.names.ready().unwrap_or(&empty);
+    let names = chat.names();
     let sites = |file: &conversations_contract::message::Attachment| chat.holds_a_site(file);
     let depths = conversations_contract::list_depths(blocks);
     let chain = &chat.session.chain_id;
@@ -161,8 +160,7 @@ fn block_view(
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    let empty = Names::empty();
-    let names = chat.names.ready().unwrap_or(&empty);
+    let names = chat.names();
     match block {
         Block::Citations(citations) => {
             let rows = citations
@@ -369,8 +367,7 @@ fn said_runs(
     cx: &mut Context<Conversation>,
     theme: &Theme,
 ) -> Line {
-    let empty = Names::empty();
-    let names = chat.names.ready().unwrap_or(&empty);
+    let names = chat.names();
     let Some(stood) = whose.rising else {
         return runs(id, spans, names, &chat.custom, cx, theme);
     };

@@ -3,6 +3,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use pages::{BlockId, Change, Page, PageBlock, Place, Query, Reply, Since};
+use view::accounts::Accounts;
 use view::methods::Query as Asked;
 use view::testing::TestAppContext;
 
@@ -136,11 +137,11 @@ fn open_on(comments: Vec<(BlockId, MsgRow)>) -> Open {
     ];
     cx.update(&pages, |view, _, cx| {
         view.me = Some(ME);
-        view.roster = conversations::view::Names::from_roster([conversations::Profile {
+        view.accounts = Accounts::holding([identity::Face::from(identity::Profile {
             number: ADA,
             name: "ada".into(),
-            kind: conversations::Kind::User,
-        }]);
+            kind: identity::Kind::User,
+        })]);
         let sync = Sync::of(PAGE, 0, Tree::of(blocks));
         view.doc = Some(Doc::of(page(0), sync, 100));
         view.stand_pages(cx);

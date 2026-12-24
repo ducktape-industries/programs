@@ -132,7 +132,9 @@ pub mod type_scale {
 pub mod duck;
 
 mod face;
+pub mod names;
 pub use face::{Pattern, ink, pattern};
+pub use names::Network;
 
 pub mod look;
 pub use look::Look;

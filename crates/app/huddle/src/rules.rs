@@ -664,10 +664,14 @@ pub(crate) fn standing(ctx: &QueryCtx, id: &str, knocker: &Knocker) -> Result<St
 }
 
 pub(crate) fn waiting(ctx: &QueryCtx, id: &str) -> Result<Vec<Knocker>, Error> {
+    let asks = ASKS.scan(ctx, ASKS.prefix_of(&id.to_owned()))?;
     let mut waiting = Vec::new();
-    for knocker in knocks(ctx, id)? {
-        if standing(ctx, id, &knocker)? == Standing::Waiting {
-            waiting.push(knocker);
+    for ((_, account), _) in (asks.into_iter()).filter(|(_, ask)| ask.asking == Asking::Knock) {
+        let Some(knock) = KNOCKS.get(ctx, &(id.to_owned(), account))? else {
+            continue;
+        };
+        if knock.answer.is_none() {
+            waiting.push(Knocker { account, knock });
         }
     }
     Ok(waiting)

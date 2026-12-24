@@ -1,8 +1,7 @@
-//! Which reads the screen on display needs, and keeping them fresh. Every
-//! read is cached under the `Query` that asked it; `sync` issues what the
-//! screen lacks and drops what it no longer shows. A log is held a page at
-//! a time (`logs`), every other read whole (`data`).
-use std::collections::BTreeSet;
+//! Which reads the screen on display needs, and keeping them fresh: each is cached under the
+//! `Query` that asked it, `sync` issues what the screen lacks and drops what it no longer shows,
+//! and a list that may grow is held as far as it is scrolled.
+use std::collections::{BTreeMap, BTreeSet};
 
 use view::Paged;
 use view::prelude::*;
@@ -10,7 +9,15 @@ use view::prelude::*;
 use crate::queries::{self, PAGE};
 use crate::state::{ChangeTab, Filter, Forge, RepoTab, Talk};
 use forge_contract::{ChangeFilter, ChangeState, Query, Reply};
+use view::accounts::{Accounts, Found};
+use view::host::Page;
 use view::methods::HostBadge;
+
+type Lists<T> = BTreeMap<Query, Paged<T, Forge>>;
+
+pub(crate) fn repos_query() -> Query {
+    Query::RepoCards { page: PAGE }
+}
 
 impl Forge {
     pub(crate) fn session_changed(&mut self, next: Session, cx: &mut Context<Self>) {
@@ -21,35 +28,114 @@ impl Forge {
             return;
         }
         let reader_changed = next.signer != self.session.signer;
-        self.session = next;
+        let was_on = std::mem::replace(&mut self.session, next).chain_id;
+        let left_a_network = !was_on.is_empty() && was_on != self.session.chain_id;
+        if left_a_network {
+            self.follow_accounts(cx);
+        }
         if reader_changed {
-            self.roster = Reread::default();
-            self.read_names(cx);
             self.data.clear();
             self.writers.clear();
             self.logs.clear();
+            self.cards.clear();
+            self.refs.clear();
+            self.changes.clear();
+            self.messages.clear();
         }
         cx.notify();
         self.sync(cx);
     }
 
     pub(crate) fn read(&mut self, query: Query, cx: &mut Context<Self>) {
-        if self.data.contains_key(&query) || self.logs.contains_key(&query) {
+        match &query {
+            Query::Log { .. } => self.page_through(
+                query,
+                |forge| &mut forge.logs,
+                cx,
+                |reply| match reply {
+                    Reply::Log { page, .. } => Some((page.items, page.next)),
+                    _ => None,
+                },
+            ),
+            Query::RepoCards { .. } => self.page_through(
+                query,
+                |forge| &mut forge.cards,
+                cx,
+                |reply| match reply {
+                    Reply::RepoCards { page, .. } => Some((page.items, page.next)),
+                    _ => None,
+                },
+            ),
+            Query::RefsUnder { .. } => self.page_through(
+                query,
+                |forge| &mut forge.refs,
+                cx,
+                |reply| match reply {
+                    Reply::RefsUnder(page) => Some((page.items, page.next)),
+                    _ => None,
+                },
+            ),
+            Query::ChangesListed { .. } => self.page_through(
+                query,
+                |forge| &mut forge.changes,
+                cx,
+                |reply| match reply {
+                    Reply::ChangesListed(page) => Some((page.items, page.next)),
+                    _ => None,
+                },
+            ),
+            _ if self.data.contains_key(&query) => {}
+            _ => {
+                self.data.insert(query.clone(), Reread::default());
+                self.read_reply(query, cx);
+            }
+        }
+    }
+
+    fn page_through<T: PartialEq + 'static>(
+        &mut self,
+        query: Query,
+        lists: fn(&mut Forge) -> &mut Lists<T>,
+        cx: &mut Context<Self>,
+        rows: fn(Reply) -> Option<Page<T>>,
+    ) {
+        if lists(self).contains_key(&query) {
             return;
         }
-        if matches!(query, Query::Log { .. }) {
-            let asked = query.clone();
-            let page = move |reading: &Reading, after| {
-                queries::log_page(reading.host(), asked.clone(), after)
-            };
-            let held = query.clone();
-            let log = Paged::new(page, move |forge: &mut Forge| forge.logs.get_mut(&held), cx)
-                .on_moved(Forge::sync);
-            self.logs.insert(query, log);
-            return;
+        let asked = query.clone();
+        let page = move |reading: &Reading, after| {
+            queries::page(reading.host(), asked.clone(), after, rows)
+        };
+        let held = query.clone();
+        let list = Paged::new(
+            page,
+            move |forge: &mut Forge| lists(forge).get_mut(&held),
+            cx,
+        );
+        lists(self).insert(query, list.on_moved(Forge::sync));
+    }
+
+    pub(crate) fn read_on(&mut self, query: &Query, cx: &mut Context<Self>) {
+        fn on<T: PartialEq + 'static>(list: Option<&mut Paged<T, Forge>>, cx: &mut Context<Forge>) {
+            if let Some(list) = list {
+                list.show(0..list.count(), cx);
+            }
         }
-        self.data.insert(query.clone(), Reread::default());
-        self.read_reply(query, cx);
+        match query {
+            Query::RepoCards { .. } => on(self.cards.get_mut(query), cx),
+            Query::RefsUnder { .. } => on(self.refs.get_mut(query), cx),
+            Query::ChangesListed { .. } => on(self.changes.get_mut(query), cx),
+            _ => {}
+        }
+    }
+
+    pub(crate) fn settle_searches(&mut self, cx: &mut Context<Self>) {
+        let repositories = (!self.search.is_blank()).then(repos_query);
+        let changes =
+            (!self.change_search.is_blank()).then(|| self.changes_query(&self.repo_name()));
+        for query in repositories.into_iter().chain(changes.flatten()) {
+            self.read_on(&query, cx);
+        }
     }
 
     fn read_reply(&mut self, query: Query, cx: &mut Context<Self>) {
@@ -67,18 +153,24 @@ impl Forge {
     }
 
     fn read_talk(&mut self, talk: Talk, cx: &mut Context<Self>) {
-        let held = self.messages.contains_key(&talk);
-        if !held {
-            return;
-        }
-        let viewer = self.viewer();
-        let (at, asked, again) = (talk.clone(), talk.clone(), talk);
-        cx.reread(
-            self,
-            move |forge| forge.messages.entry(at.clone()).or_default(),
-            move |_, reading| queries::conversation(reading.host(), asked, viewer),
-            move |forge, cx| forge.read_talk(again, cx),
+        let (at, viewer) = (queries::change_conversation(&talk), self.viewer());
+        let page = move |reading: &Reading, after| {
+            queries::conversation(reading.host(), at.clone(), viewer.clone(), after)
+        };
+        let held = talk.clone();
+        let lines = Paged::new(
+            page,
+            move |forge: &mut Forge| forge.messages.get_mut(&held),
+            cx,
         );
+        self.messages.insert(talk, lines);
+    }
+
+    pub(crate) fn show_earlier_lines(&mut self, cx: &mut Context<Self>) {
+        let lines = self.talk().and_then(|talk| self.messages.get_mut(&talk));
+        if let Some(lines) = lines {
+            lines.more(cx);
+        }
     }
 
     fn read_writers(&mut self, repo: String, cx: &mut Context<Self>) {
@@ -95,17 +187,33 @@ impl Forge {
         );
     }
 
-    pub(crate) fn read_names(&mut self, cx: &mut Context<Self>) {
-        cx.reread_then(
+    pub(crate) fn follow_accounts(&mut self, cx: &mut Context<Self>) {
+        self.accounts = Accounts::follow_then(
+            cx,
+            |forge| &mut forge.accounts,
+            |forge, cx| forge.fences.screens().wear(forge.accounts.faces(), cx),
+        );
+    }
+
+    pub(crate) fn settle_people(&mut self, cx: &mut Context<Self>) {
+        match self.people_sought() {
+            Some(text) => Found::look(
+                self,
+                &text,
+                cx,
+                |forge| &mut forge.people,
+                |forge| &mut forge.accounts,
+            ),
+            None => self.people.close(),
+        }
+    }
+
+    pub(crate) fn show_more_people(&mut self, cx: &mut Context<Self>) {
+        Found::show_more(
             self,
-            |forge| &mut forge.roster,
-            |_, reading| queries::roster(reading.host()),
-            Forge::read_names,
-            |forge, _| {
-                if let Some(roster) = forge.roster.ready() {
-                    forge.faces.list(&roster.accounts);
-                }
-            },
+            cx,
+            |forge| &mut forge.people,
+            |forge| &mut forge.accounts,
         );
     }
 
@@ -126,6 +234,9 @@ impl Forge {
     pub(crate) fn retry(&mut self, query: Query, cx: &mut Context<Self>) {
         self.data.remove(&query);
         self.logs.remove(&query);
+        self.cards.remove(&query);
+        self.refs.remove(&query);
+        self.changes.remove(&query);
         self.read(query, cx);
         cx.notify();
     }
@@ -135,6 +246,7 @@ impl Forge {
         self.land_goto();
         self.land_reveal();
         self.seat_reply();
+        self.seat_menu();
         self.settle_line();
         self.ask_what_became_of_it(cx);
         let needed = self.needed();
@@ -142,19 +254,20 @@ impl Forge {
         self.data.retain(|query, _| keys.contains(query));
         self.diff_cache.drop_unshared();
         self.logs.retain(|query, _| keys.contains(query));
+        self.cards.retain(|query, _| keys.contains(query));
+        self.refs.retain(|query, _| keys.contains(query));
+        self.changes.retain(|query, _| keys.contains(query));
         for query in needed {
             self.read(query, cx);
         }
         self.settle_badge(cx);
         self.sync_writers(cx);
         self.settle_ci(cx);
-        let Some(channel) = self.open_talk() else {
-            self.messages.clear();
-            return;
-        };
-        if !self.messages.contains_key(&channel) {
-            self.messages.insert(channel.clone(), Reread::default());
-            self.read_talk(channel, cx);
+        let open = self.open_talk();
+        self.messages.retain(|talk, _| open.as_ref() == Some(talk));
+        let unread = open.filter(|talk| !self.messages.contains_key(talk));
+        if let Some(talk) = unread {
+            self.read_talk(talk, cx);
         }
     }
 
@@ -187,15 +300,18 @@ impl Forge {
     }
 
     fn needed(&self) -> Vec<Query> {
-        let mut wanted = vec![Query::RepoCards { page: PAGE }];
+        let mut wanted = vec![repos_query()];
         wanted.extend(self.judgment_query());
         let Some(repo) = self.nav.repo.clone() else {
             return wanted;
         };
         wanted.push(self.repo_query());
         wanted.push(self.archived_query());
-        wanted.push(self.refs_query());
-        wanted.extend(self.open_changes_query());
+        wanted.push(self.card_query());
+        wanted.extend(self.head_query());
+        wanted.extend(self.linked_refs_query());
+        wanted.extend(self.routed_refs_query());
+        wanted.extend(self.menu_query());
         if self.touch {
             wanted.extend(self.form_compare_query());
         }
@@ -232,7 +348,9 @@ impl Forge {
                     .collect()
             }
             RepoTab::Changes => self.changes_query(&repo).into_iter().collect(),
-            RepoTab::Refs => self.compares_query().into_iter().collect(),
+            RepoTab::Refs => std::iter::once(self.refs_query())
+                .chain(self.compares_queries())
+                .collect(),
             RepoTab::Settings => Vec::new(),
         }
     }
@@ -288,7 +406,7 @@ impl Forge {
         if personal && me.is_none() {
             return None;
         }
-        Some(Query::Changes {
+        Some(Query::ChangesListed {
             repo: repo.to_owned(),
             filter: ChangeFilter {
                 state,

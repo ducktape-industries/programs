@@ -11,7 +11,7 @@ use view::methods::ClipboardWrite;
 use view::prelude::*;
 
 use crate::actions::link;
-use crate::state::{Note, Route, Sheet, name_of, parent_of};
+use crate::state::{Note, Route, Sheet, name_of};
 use crate::write::Write;
 use crate::{Files, words};
 
@@ -55,9 +55,7 @@ impl Files {
             }
             On::Entry(path) => path,
         };
-        let listed = self.folder_at(parent_of(path));
-        let Some(entry) = listed.and_then(|folder| folder.entries.iter().find(|e| e.path == *path))
-        else {
+        let Some(entry) = self.entry_at(path) else {
             return Vec::new();
         };
         let mut items = vec![Item::Open(Route::of(entry))];

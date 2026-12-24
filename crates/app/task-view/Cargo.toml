@@ -15,7 +15,6 @@ crate-type = ["cdylib", "rlib"]
 view = { path = "../../sdk/view" }
 scene-view = { path = "../../sdk/scene-view" }
 task-contract = { path = "../task/contract" }
-identity-contract = { path = "../../system/identity/contract" }
 conversations-contract = { path = "../conversations/contract" }
 forge-contract = { path = "../forge/contract" }
 harness-contract = { path = "../harness/contract" }

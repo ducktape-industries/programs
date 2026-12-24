@@ -14,6 +14,7 @@ mod asking;
 mod blocks;
 mod card;
 mod devices;
+mod finding;
 mod groups;
 mod invites;
 mod kept;

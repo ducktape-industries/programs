@@ -36,7 +36,7 @@ pub struct Settings {
     pub(crate) holdings: Reread<policy_view::Holdings>,
     pub(crate) policy_sheet: Option<PolicySheet>,
     pub(crate) policy_form: PolicyForm,
-    pub(crate) policy_items: Reread<usize>,
+    pub(crate) policy_items: Reread<policy_view::Items>,
     pub(crate) policy_write: Form,
     pub(crate) change_photo: Form,
     pub(crate) remove_photo: Form,
@@ -44,7 +44,7 @@ pub struct Settings {
     #[serde(skip)]
     pub(crate) photo: Option<Photo>,
     #[serde(skip)]
-    pub(crate) portraits: Option<Entity<view::faces::Portraits>>,
+    pub(crate) accounts: view::accounts::Accounts,
     #[serde(skip)]
     pub(crate) reads_files: bool,
     #[serde(skip)]
@@ -254,7 +254,6 @@ pub(crate) struct PolicyForm {
     pub(crate) grant: Choice,
     #[serde(with = "view::borsh_bytes")]
     pub(crate) listed: Vec<ownership_contract::Party>,
-    pub(crate) names: BTreeMap<u64, String>,
     pub(crate) person: Form,
 }
 

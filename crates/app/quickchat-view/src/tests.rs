@@ -66,17 +66,13 @@ fn answer(held: &Held, query: Query) -> Result<Reply, view::prelude::Error> {
 }
 
 fn named(cx: &TestAppContext) {
-    cx.host()
-        .handle::<Asked<identity::Identity>>(|query| match query {
-            identity::Query::Profile { number: TECH } => {
-                Ok(identity::Reply::Profile(Some(identity::Profile {
-                    number: TECH,
-                    name: "tech".into(),
-                    kind: identity::Kind::User,
-                })))
-            }
-            _ => Ok(identity::Reply::Profile(None)),
-        });
+    let name = |account| match account {
+        TECH => "tech".to_owned(),
+        other => format!("account {other}"),
+    };
+    cx.host().handle::<Asked<identity::Identity>>(move |query| {
+        identity::mock::people(name, &query).ok_or_else(|| panic!("unexpected {query:?}"))
+    });
 }
 
 fn askable(listed: &[(u64, &str)]) -> harness::PageResponse<harness::AskableAgent> {

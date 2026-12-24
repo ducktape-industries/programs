@@ -7,13 +7,14 @@
 //! marked `SDK gap`: every view needs it, so it lands once in the SDK and
 //! this copy goes. Each part reads the model and draws; none writes but
 //! through the press it is handed.
+use std::collections::BTreeMap;
 use std::ops::Range;
 use std::rc::Rc;
 
 use view::Rems;
 use view::design::{Ladder, TextType};
 use view::prelude::*;
-use view::{Div, FontWeight, HighlightStyle, Stateful, StyledText};
+use view::{Div, FontWeight, HighlightStyle, Paged, Stateful, StyledText};
 
 use crate::id;
 use crate::list;
@@ -460,23 +461,64 @@ pub(crate) fn stage<'a>(
 ) -> Result<&'a Reply, AnyElement> {
     match forge.stage(query) {
         Stage::Ready(reply) => Ok(reply),
-        Stage::Loading => Err(waiting(
-            id(format!("{element_id}-loading")),
-            loading.to_owned(),
-            ladder,
-            theme,
-        )
-        .into_any_element()),
-        Stage::Failed(refusal) => {
-            let query = query.clone();
-            let retry =
-                cx.listener(move |forge, _: &ClickEvent, _, cx| forge.retry(query.clone(), cx));
-            Err(
-                design::refused(element_id, design::sentence(refusal), ladder, theme, retry)
-                    .into_any_element(),
-            )
-        }
+        Stage::Loading => Err(reading(element_id, loading, ladder, theme)),
+        Stage::Failed(refusal) => Err(refused(query, element_id, refusal, cx, (ladder, theme))),
     }
+}
+
+pub(crate) fn landed<'a, T>(
+    forge: &'a Forge,
+    lists: fn(&Forge) -> &BTreeMap<Query, Paged<T, Forge>>,
+    query: &Query,
+    (element_id, loading): (&str, &str),
+    cx: &mut Context<Forge>,
+    (ladder, theme): (&Ladder, &Theme),
+) -> Result<&'a Paged<T, Forge>, AnyElement> {
+    let list = lists(forge).get(query).filter(|list| !list.is_loading());
+    let Some(list) = list else {
+        return Err(reading(element_id, loading, ladder, theme));
+    };
+    match list.failed() {
+        Some(refusal) => Err(refused(query, element_id, refusal, cx, (ladder, theme))),
+        None => Ok(list),
+    }
+}
+
+fn reading(element_id: &str, text: &str, ladder: &Ladder, theme: &Theme) -> AnyElement {
+    let key = id(format!("{element_id}-loading"));
+    waiting(key, text.to_owned(), ladder, theme).into_any_element()
+}
+
+fn refused(
+    query: &Query,
+    element_id: &str,
+    refusal: &view::host::Error,
+    cx: &mut Context<Forge>,
+    (ladder, theme): (&Ladder, &Theme),
+) -> AnyElement {
+    let query = query.clone();
+    let retry = cx.listener(move |forge, _: &ClickEvent, _, cx| forge.retry(query.clone(), cx));
+    design::refused(element_id, design::sentence(refusal), ladder, theme, retry).into_any_element()
+}
+
+pub(crate) fn reading_on(key: &str, text: &str, ladder: &Ladder, theme: &Theme) -> AnyElement {
+    waiting(id(key.to_owned()), text.to_owned(), ladder, theme)
+        .min_h(ladder.row_tall)
+        .into_any_element()
+}
+
+pub(crate) fn more(
+    key: &str,
+    label: &'static str,
+    ladder: &Ladder,
+    theme: &Theme,
+    press: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> AnyElement {
+    div()
+        .px(design::space::BLOCK)
+        .py(design::space::SM)
+        .child(design::button(id(key.to_owned()), label, ladder, theme, press).small())
+        .into_any_element()
 }
 
 /// How tall a notice's action is: its `secondary` line and 6 over and
@@ -1121,8 +1163,7 @@ fn ref_sheet_controls(
     let choices = [("branches", "Branches"), ("tags", "Tags")]
         .map(|(slug, word)| (id(format!("{key}-{slug}")), SharedString::from(word)));
     let pick = cx.processor(move |forge, index: usize, _, cx| {
-        forge.menu_tags = index == 1;
-        forge.menu_step(0, cx);
+        forge.menu_of(index == 1, cx);
     });
     let kinds = forge.menu_offers_tags(menu).then(|| {
         design::segmented(
@@ -1159,7 +1200,11 @@ fn ref_sheet_list(
 ) -> AnyElement {
     let names = Rc::new(forge.menu_list(menu));
     let count = names.len();
-    let active = forge.menu_cursor.min(count.saturating_sub(1));
+    let active = forge.menu_cursor.unwrap_or(0).min(count.saturating_sub(1));
+    let on = forge
+        .menu_query()
+        .filter(|query| forge.refs.get(query).is_some_and(Paged::goes_on));
+    let rows = count + usize::from(on.is_some());
     let pick = cx
         .processor(move |forge, name: Vec<u8>, window, cx| forge.menu_pick(menu, name, window, cx));
     let pressed = names.clone();
@@ -1167,18 +1212,24 @@ fn ref_sheet_list(
         .active(active, count)
         .track_scroll(&forge.menu_scroll)
         .on_move(cx.processor(|forge, index: usize, _, cx| {
-            forge.menu_cursor = index;
+            forge.menu_cursor = Some(index);
             cx.notify();
         }))
         .on_press(move |press, window, app| pick(pressed[press.index].clone(), window, app));
-    let paint = ref_rows(
+    let row = ref_rows(
         menu,
         names,
         (forge.default_head(), forge.menu_picked(menu)),
         composite.items(),
         (*ladder, *theme),
     );
-    let list = uniform_list(id(format!("{}-items", menu.key())), count, paint)
+    let paint = cx.processor(move |forge, range: Range<usize>, _, cx| {
+        if let Some(query) = on.as_ref().filter(|_| range.end > count) {
+            forge.read_on(query, cx);
+        }
+        range.map(&row).collect::<Vec<AnyElement>>()
+    });
+    let list = uniform_list(id(format!("{}-items", menu.key())), rows, paint)
         .track_scroll(&forge.menu_scroll)
         .size_full();
     composite
@@ -1189,41 +1240,36 @@ fn ref_sheet_list(
         .into_any_element()
 }
 
-/// Paints the ref sheet's rows in view: the name in the data face,
-/// `default` on the default head, a check on the picked one.
 fn ref_rows(
     menu: Menu,
     names: Rc<Vec<Vec<u8>>>,
     (head, picked): (Vec<u8>, Vec<u8>),
     items: design::Items,
     (ladder, theme): (Ladder, Theme),
-) -> impl Fn(Range<usize>, &mut Window, &mut App) -> Vec<AnyElement> + 'static {
-    move |range, _, _| {
-        range
-            .map(|index| {
-                let name = &names[index];
-                let mut row = Row::data(
-                    id(format!("forge-ref-{}", crate::words::path_text(name))),
-                    ref_label(name),
-                );
-                if *name == head {
-                    let badge = design::badge(
-                        id(format!("{}-default", menu.key())),
-                        "default",
-                        &ladder,
-                        theme.muted,
-                        theme.surface_raised,
-                    );
-                    row = row.tail(badge);
-                }
-                if *name == picked {
-                    row = row
-                        .tail(design::icon("check", ladder.icon_row).text_color(theme.foreground));
-                }
-                let row = row.press(&ladder, &theme);
-                items.item(index, row, Role::MenuItem).into_any_element()
-            })
-            .collect()
+) -> impl Fn(usize) -> AnyElement + 'static {
+    move |index| {
+        let Some(name) = names.get(index) else {
+            return reading_on("forge-refs-more", words::READING_REFS, &ladder, &theme);
+        };
+        let mut row = Row::data(
+            id(format!("forge-ref-{}", crate::words::path_text(name))),
+            ref_label(name),
+        );
+        if *name == head {
+            let badge = design::badge(
+                id(format!("{}-default", menu.key())),
+                "default",
+                &ladder,
+                theme.muted,
+                theme.surface_raised,
+            );
+            row = row.tail(badge);
+        }
+        if *name == picked {
+            row = row.tail(design::icon("check", ladder.icon_row).text_color(theme.foreground));
+        }
+        let row = row.press(&ladder, &theme);
+        items.item(index, row, Role::MenuItem).into_any_element()
     }
 }
 
@@ -1238,9 +1284,6 @@ pub(crate) struct PeopleAsk<'a> {
     pub(crate) skip: &'a [forge_contract::Principal],
 }
 
-/// The people sheet (`parts.tsx` `PeopleSheet`): the roster's people
-/// whose name or number holds the filter, a row each (face, name,
-/// `account N`); a pick closes it.
 pub(crate) fn people_sheet(
     ask: PeopleAsk<'_>,
     pick: impl Fn(&mut Forge, forge_contract::Principal, &mut Context<Forge>) + Clone + 'static,
@@ -1286,27 +1329,27 @@ fn people_rows(
     ladder: &Ladder,
     theme: &Theme,
 ) -> AnyElement {
-    let Some(names) = forge.names() else {
-        return waiting(
-            id(format!("{}-reading", ask.key)),
-            words::READING_ROSTER,
+    let offered = forge.offered().into_iter();
+    let people: Vec<forge_contract::Principal> = offered
+        .filter(|person| !ask.skip.contains(person))
+        .collect();
+    let reading = people.is_empty() && forge.people.is_loading();
+    if reading {
+        let key = format!("{}-reading", ask.key);
+        return waiting(id(key), words::READING_PEOPLE, ladder, theme).into_any_element();
+    }
+    let press = cx.listener(|forge, _: &ClickEvent, _, cx| forge.show_more_people(cx));
+    let further = forge.people.goes_on().then(|| {
+        more(
+            &format!("{}-more", ask.key),
+            words::MORE_PEOPLE,
             ladder,
             theme,
+            press,
         )
-        .into_any_element();
-    };
-    let typed = forge.people_search.text().trim().to_lowercase();
-    let people: Vec<forge_contract::Principal> = names
-        .people()
-        .map(forge_contract::Principal::Account)
-        .filter(|person| !ask.skip.contains(person))
-        .filter(|person| {
-            let number = person.account().unwrap_or_default().to_string();
-            let name = names.name(person).unwrap_or_default().to_lowercase();
-            typed.is_empty() || number == typed || name.contains(&typed)
-        })
-        .collect();
-    if people.is_empty() {
+    });
+    let none = people.is_empty() && further.is_none();
+    if none {
         return quiet(
             id(format!("{}-none", ask.key)),
             "No member reads like that.",
@@ -1316,7 +1359,7 @@ fn people_rows(
         .into_any_element();
     }
     let rows = people.into_iter().map(|person| {
-        let name = names.member(&person);
+        let name = forge.principal_name(&person);
         let number = person.account().unwrap_or_default();
         let pick = pick.clone();
         let chosen = person.clone();
@@ -1324,7 +1367,7 @@ fn people_rows(
             forge.close_sheet(cx);
             pick(forge, chosen.clone(), cx);
         });
-        let wearer = forge.faces.by(&person, cx);
+        let wearer = forge.faces().by(&person, cx);
         Row::titled(id(format!("{}-{number}", ask.key)), name)
             .lead(design::face(wearer, ladder.avatar, theme))
             .caption(caption(format!("account {number}"), ladder, theme))
@@ -1341,6 +1384,7 @@ fn people_rows(
         .flex()
         .flex_col()
         .children(rows)
+        .children(further)
         .into_any_element()
 }
 

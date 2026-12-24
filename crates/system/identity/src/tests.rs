@@ -5,6 +5,7 @@ mod asking;
 mod blocks;
 mod changed;
 mod devices;
+mod finding;
 mod foreign;
 mod founder;
 mod groups;

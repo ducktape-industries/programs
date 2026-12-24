@@ -1,33 +1,65 @@
 //! The repositories: the full list when nothing is open, the rail that
 //! switches between them when something is.
 use view::prelude::*;
-use view::{Div, Stateful, wire};
+use view::{Div, Paged, Stateful, wire};
 
 use crate::Forge;
-use crate::queries::PAGE;
+use crate::sync::repos_query;
 use crate::ui::components::{
     PRESS_TARGET, badge, button, empty_state, heading, id, ref_label, short_hex,
 };
-use crate::ui::{pending, staged};
+use crate::ui::{landed, pending};
 use crate::words;
-use forge_contract::{Checks, Query, Reply, RepoCard};
+use forge_contract::{Checks, RepoCard};
 use view::Rems;
 use view::design::{Ladder, widths};
 use view::faces::Wearer;
 
-fn query() -> Query {
-    Query::RepoCards { page: PAGE }
+fn listed<'a>(forge: &Forge, cards: &'a Paged<RepoCard, Forge>) -> Vec<&'a RepoCard> {
+    let needle = forge.search.text().trim().to_lowercase();
+    let cards = cards.rows().iter();
+    cards
+        .filter(|card| card.name.to_lowercase().contains(&needle))
+        .collect()
 }
 
-fn listed<'a>(forge: &'a Forge, reply: &'a Reply) -> Vec<&'a RepoCard> {
-    let Reply::RepoCards { page, .. } = reply else {
-        return Vec::new();
+fn read<'a>(
+    forge: &'a Forge,
+    element_id: &str,
+    cx: &mut Context<Forge>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Result<&'a Paged<RepoCard, Forge>, AnyElement> {
+    landed(
+        forge,
+        |forge| &forge.cards,
+        &repos_query(),
+        (element_id, words::READING_REPOSITORIES),
+        cx,
+        theme,
+        ladder,
+    )
+}
+
+fn more(
+    element_id: &str,
+    cards: &Paged<RepoCard, Forge>,
+    cx: &mut Context<Forge>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Option<AnyElement> {
+    let press = cx.listener(|forge, _: &ClickEvent, _, cx| forge.read_on(&repos_query(), cx));
+    let more = || {
+        button(
+            id(element_id.to_owned()),
+            words::MORE_REPOSITORIES,
+            ladder,
+            theme,
+            press,
+        )
+        .into_any_element()
     };
-    let needle = forge.search.text().trim().to_lowercase();
-    page.items
-        .iter()
-        .filter(|info| needle.is_empty() || info.name.to_lowercase().contains(&needle))
-        .collect()
+    cards.goes_on().then(more)
 }
 
 const SEARCH_W: Pixels = px(260.);
@@ -99,7 +131,7 @@ fn repo_row(
 ) -> AnyElement {
     let name = info.name.clone();
     let group = format!("forge-repo-{name}-row");
-    let wearer = forge.faces.by(&info.repo.owner, cx);
+    let wearer = forge.faces().by(&info.repo.owner, cx);
     let press = div()
         .id(id(format!("forge-repo-{name}-open")))
         .size_full()
@@ -335,16 +367,11 @@ pub(crate) fn overview(
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    let body = staged(
-        forge,
-        &query(),
-        "forge-repos-list",
-        words::READING_REPOSITORIES,
-        cx,
-        theme,
-        ladder,
-    );
-    let count = body.as_ref().ok().map(|reply| listed(forge, reply).len());
+    let body = read(forge, "forge-repos-list", cx, theme, ladder);
+    let count = body.as_ref().ok().map(|cards| {
+        let shown = listed(forge, cards).len() as u64;
+        at_least(shown, cards)
+    });
     let mut column = div()
         .id(id("forge-repos"))
         .flex()
@@ -363,11 +390,16 @@ pub(crate) fn overview(
         column = column.child(dialog(form, forge.sending(form.sent), cx, theme, ladder));
     }
     column = column.child(pending(forge, "repos", theme));
-    let body = match body {
-        Ok(reply) => reply,
+    let cards = match body {
+        Ok(cards) => cards,
         Err(state) => return column.child(state).into_any_element(),
     };
-    let rows = listed(forge, body);
+    let rows = listed(forge, cards);
+    let none_yet = rows.is_empty() && cards.goes_on();
+    if none_yet {
+        let more = more("forge-repos-more", cards, cx, theme, ladder);
+        return column.children(more).into_any_element();
+    }
     if rows.is_empty() {
         let (glyph, title, detail) = match forge.search.is_blank() {
             true => ("hammer", words::NO_REPOSITORIES_YET, words::CREATE_ONE),
@@ -388,7 +420,7 @@ pub(crate) fn overview(
             ))
             .into_any_element();
     }
-    column = column.child(summary(&rows, theme, ladder));
+    column = column.child(summary(&rows, cards, theme, ladder));
     let names: Vec<String> = rows.iter().map(|info| info.name.clone()).collect();
     let heights: Vec<u64> = rows.iter().map(|info| info.repo.last_activity).collect();
     let (at, cell) = forge
@@ -450,10 +482,24 @@ pub(crate) fn overview(
         let made = (&items, index, (index == at).then_some(cell));
         list = list.child(repo_row(forge, info, owner, table, made, cx, theme, ladder));
     }
-    column.child(list).into_any_element()
+    let more = more("forge-repos-more", cards, cx, theme, ladder);
+    column.child(list.children(more)).into_any_element()
 }
 
-fn summary(rows: &[&RepoCard], theme: &Theme, ladder: &Ladder) -> Div {
+fn at_least(count: u64, cards: &Paged<RepoCard, Forge>) -> String {
+    let count = design::grouped(count);
+    match cards.goes_on() {
+        true => format!("{count}+"),
+        false => count,
+    }
+}
+
+fn summary(
+    rows: &[&RepoCard],
+    cards: &Paged<RepoCard, Forge>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Div {
     let open: u64 = rows.iter().map(|card| card.open_changes).sum();
     let branches: u64 = rows.iter().map(|card| card.branches).sum();
     let tags: u64 = rows.iter().map(|card| card.tags).sum();
@@ -480,7 +526,7 @@ fn summary(rows: &[&RepoCard], theme: &Theme, ladder: &Ladder) -> Div {
             theme,
         )
     };
-    let mut cells = vec![figure("open", "Open changes", design::grouped(open)).into_any_element()];
+    let mut cells = vec![figure("open", "Open changes", at_least(open, cards)).into_any_element()];
     if !checked.is_empty() {
         let mut checks = figure(
             "checks",
@@ -493,7 +539,7 @@ fn summary(rows: &[&RepoCard], theme: &Theme, ladder: &Ladder) -> Div {
         cells.push(checks.into_any_element());
     }
     cells.push(
-        figure("branches", "Branches", design::grouped(branches))
+        figure("branches", "Branches", at_least(branches, cards))
             .note(design::plural(tags, "tag", "tags"))
             .into_any_element(),
     );
@@ -524,19 +570,11 @@ pub(crate) fn rail(
         .bg(theme.background)
         .child(rail_home(cx, theme))
         .child(rail_search(forge, theme));
-    let reply = match staged(
-        forge,
-        &query(),
-        "forge-rail-list",
-        words::READING_REPOSITORIES,
-        cx,
-        theme,
-        ladder,
-    ) {
-        Ok(reply) => reply,
+    let cards = match read(forge, "forge-rail-list", cx, theme, ladder) {
+        Ok(cards) => cards,
         Err(state) => return column.child(state).into_any_element(),
     };
-    let names: Vec<String> = listed(forge, reply)
+    let names: Vec<String> = listed(forge, cards)
         .iter()
         .map(|info| info.name.clone())
         .collect();
@@ -586,7 +624,8 @@ pub(crate) fn rail(
             .child(div().flex_1().truncate().child(name));
         list = list.child(items.item(index, row, Role::ListBoxOption));
     }
-    column.child(list).into_any_element()
+    let more = more("forge-rail-more", cards, cx, theme, ladder);
+    column.child(list.children(more)).into_any_element()
 }
 
 const RAIL_X: Pixels = px(14.);
@@ -634,7 +673,7 @@ fn rail_search(forge: &Forge, theme: &Theme) -> Div {
 
 fn header(
     forge: &Forge,
-    count: Option<usize>,
+    count: Option<String>,
     cx: &mut Context<Forge>,
     theme: &Theme,
     ladder: &Ladder,
@@ -650,7 +689,7 @@ fn header(
         .py(design::space::BLOCK)
         .child(heading(id("forge-repos-title"), "Repositories", 1, theme))
         .children(count.map(|count| {
-            design::mono(count.to_string())
+            design::mono(count)
                 .text_size(design::text::CAPTION)
                 .text_color(theme.muted)
         }))

@@ -23,17 +23,6 @@ pub fn harness_model(name: &str) -> Head {
     json_head(Method::Get, model_wire::model_path(name))
 }
 
-pub(crate) fn awaited(asked: &Head) -> Option<crate::Awaited> {
-    if let Some(name) = asked.target.strip_prefix(model_wire::MODELS)
-        && *asked == harness_model(name)
-    {
-        return Some(crate::Awaited::Window {
-            name: name.to_owned(),
-        });
-    }
-    (*asked == summary_head()).then_some(crate::Awaited::Summary)
-}
-
 pub(crate) fn summary_words(block: &str) -> String {
     serde_json::from_str::<model_wire::Summarized>(block)
         .map(|summary| summary.text)

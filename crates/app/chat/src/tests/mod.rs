@@ -9,6 +9,7 @@ use crate::{Op, PageRequest, PostPolicy, Principal, Query, Reply};
 
 mod channels;
 mod discussed;
+mod finding;
 mod foreign;
 mod gate;
 mod held;

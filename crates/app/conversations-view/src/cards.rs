@@ -43,15 +43,11 @@ impl Conversation {
         let chain = &self.session.chain_id;
         let source = links::link_target(chain, &self.stored, link).filter(|(_, seq)| *seq != 0)?;
         let named = self.place_name(&source.0);
-        let caption = (self.quotes.row(&source).flatten())
-            .zip(self.names.ready())
-            .map(|(row, names)| {
-                format!(
-                    "{}: {}",
-                    names.author(&row.author),
-                    crate::message::message_body(&row.blocks, names)
-                )
-            });
+        let names = self.names();
+        let caption = self.quotes.row(&source).flatten().map(|row| {
+            let body = crate::message::message_body(&row.blocks, names);
+            format!("{}: {body}", names.author(&row.author))
+        });
         Some(MessageCard {
             title: named.map(|named| named.title.clone()),
             caption,

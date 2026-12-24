@@ -25,6 +25,14 @@ pub(super) fn final_errors(world: &World) -> Vec<FinalError> {
     page.items
 }
 
+fn of_thread(world: &World, thread: u64) -> Option<FinalError> {
+    let asked = Query::FinalError { thread };
+    let Reply::FinalError(error) = world.chain.query(PROGRAM, &asked).unwrap() else {
+        panic!("FinalError answers FinalError");
+    };
+    error
+}
+
 fn every_agents(chain: &MockChain) -> Vec<FinalError> {
     let asked = Query::AllFinalErrors {
         page: PageRequest::every(),
@@ -89,6 +97,12 @@ fn a_final_error_is_kept_with_its_notice_and_a_second_in_a_row_counts_two() {
     assert!(second.frame > first.frame, "{second:?}");
     assert!(second.height > first.height, "{second:?}");
     assert_eq!(notice_at(chain, thread, second.frame), second.text);
+    assert_eq!(of_thread(&world, thread).as_ref(), Some(&second));
+    assert_eq!(
+        of_thread(&world, thread + 1),
+        None,
+        "a conversation never opened"
+    );
     assert_eq!(
         every_agents(chain),
         [second],
@@ -117,6 +131,7 @@ fn an_answered_turn_clears_them_and_the_next_final_error_starts_a_new_run() {
         cleared.is_empty(),
         "an answered turn clears them: {cleared:?}"
     );
+    assert_eq!(of_thread(&world, thread), None);
     chain.at(6, 0);
     world.mention("m3", "once more");
     chain.at(7, 0);

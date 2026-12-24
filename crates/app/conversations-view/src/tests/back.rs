@@ -161,16 +161,18 @@ fn a_thread_frame_names_who_reacted_to_its_root() {
         reacted_by_me: false,
     }];
     let by = vec![Principal::Account(8)];
-    *talk.reacted.borrow_mut() = vec![conversations::ReactedBy {
+    let some = conversations::SomeReactors {
         seq: 1,
         emoji: liked.clone(),
-        by: by.clone(),
-    }];
+        by,
+        more: false,
+    };
+    *talk.reacted.borrow_mut() = vec![some.clone()];
     let (_cx, view, _) = thread_frame(talk, |_| {});
     view.read(|chat| {
         let room = chat.room.as_ref().expect("the room is open");
         let named = room.reactors.get(&1).and_then(|root| root.get(&liked));
-        assert_eq!(named, Some(&by));
+        assert_eq!(named, Some(&some));
     });
 }
 

@@ -85,6 +85,10 @@ pub(crate) fn unran() -> Op {
     }
 }
 
+pub(crate) fn pick_up() -> Op {
+    Op::PickUp { since: 88_210 }
+}
+
 pub(crate) fn renew() -> Op {
     Op::Renew { thread: 144 }
 }
@@ -346,6 +350,31 @@ pub(crate) fn answerers() -> Query {
 
 pub(crate) fn wakes() -> Query {
     Query::Wakes { thread: 144 }
+}
+
+pub(crate) fn held_inputs() -> Query {
+    Query::HeldInputs {
+        thread: 144,
+        page: PageRequest::first(20),
+    }
+}
+
+pub(crate) fn withheld_frames() -> Query {
+    Query::WithheldFrames {
+        thread: 144,
+        page: PageRequest::first(20),
+    }
+}
+
+pub(crate) fn woken_by() -> Query {
+    Query::WokenBy {
+        thread: 144,
+        page: PageRequest::first(20),
+    }
+}
+
+pub(crate) fn final_error() -> Query {
+    Query::FinalError { thread: 144 }
 }
 
 pub(crate) fn agent_tools() -> Query {

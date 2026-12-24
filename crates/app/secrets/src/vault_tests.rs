@@ -5,7 +5,7 @@ use std::cell::RefCell;
 use ::program::{Env, Error, ExecCtx, MockHost, Program, QueryCtx, code};
 use halo_contract::Placement;
 
-use crate::state::{ASK_KEY, ASKS, ASKS_OF_SECRET, HELD_VALUE, NEXT_ASK, STORED_VALUE};
+use crate::state::{ASK_KEY, ASKS, ASKS_OF_SECRET, HELD_VALUE, NEXT_ASK, OPEN_NOTED, STORED_VALUE};
 use crate::*;
 
 const ORTHORY: u64 = 15;
@@ -975,4 +975,144 @@ fn an_upgrade_walks_every_move_over_what_an_earlier_build_kept() {
     let (choices, reports) = told(&host);
     assert_eq!(choices, [asked_of(waited)]);
     assert_eq!(cleared(&reports), [(waited.to_string(), 2)]);
+}
+
+#[test]
+fn an_upgrade_in_the_block_that_fills_approvals_asks_for_a_choice_in_the_block_after() {
+    let host = world();
+    github(&host);
+    let waited = asked_before_choices(&host, "github", AskState::WaitingOwner);
+    told(&host);
+    let landing = Env {
+        roles: MockHost::roles_with(notifications_contract::ROLE, attribution::PROGRAM),
+        ..env()
+    };
+    crate::upgrade::upgraded(&host.exec(landing)).unwrap();
+    assert!(told(&host).0.is_empty());
+    for _ in crate::upgrade::MOVES {
+        crate::upgrade::carry_on(&host.exec(env())).unwrap();
+    }
+    assert_eq!(told(&host).0, [asked_of(waited)]);
+}
+
+fn asks_of_many(host: &MockHost, devices: u8) {
+    for device in 0..devices {
+        deliver(host, [device; 32]).unwrap();
+    }
+}
+
+fn open_asks(host: &MockHost) -> Vec<AskEntry> {
+    let ctx = host.query(env());
+    let page = PageRequest {
+        after: None,
+        limit: Some(100),
+    };
+    let query = Query::OpenAsks {
+        owner: ORTHORY,
+        page,
+    };
+    match Secrets::query(&ctx, query).unwrap() {
+        Reply::Asks(page) => page.items,
+        other => panic!("{other:?}"),
+    }
+}
+
+fn follow() -> Op {
+    Op::Follow {
+        owner: ORTHORY,
+        name: "github".into(),
+    }
+}
+
+#[test]
+fn a_value_reaches_the_open_asks_a_page_at_a_time_and_no_ended_one() {
+    let host = world();
+    OPEN_NOTED.begun(&host.exec(env()));
+    github(&host);
+    stored(&host, VAULT).unwrap();
+    held(&host, VAULT, None).unwrap();
+    asks_of_many(&host, 60);
+    for id in [0, 55] {
+        by(&host, ORTHORY, Op::Approve { id }).unwrap();
+    }
+    for id in 1..5 {
+        by(&host, ORTHORY, Op::Decline { id }).unwrap();
+    }
+    assert_eq!(open_asks(&host).len(), 56);
+    let states = |waits: AskState| {
+        let asks = open_asks(&host).into_iter();
+        asks.filter(|entry| entry.ask.state == waits).count()
+    };
+    lost(&host, VAULT).unwrap();
+    assert_eq!(states(AskState::WaitingValue), 50);
+    stored(&host, VAULT).unwrap();
+    held(&host, VAULT, None).unwrap();
+    let answer = Op::Answer {
+        id: 55,
+        sealed: b"sealed".to_vec(),
+    };
+    let refused = by_node(&host, VAULT, answer).unwrap_err();
+    assert!(refused.message.contains("a value that is gone"));
+    by(&host, STRANGER, follow()).unwrap();
+    assert_eq!(states(AskState::WaitingOwner), 56);
+    let before = asks(&host);
+    by(&host, STRANGER, follow()).unwrap();
+    assert_eq!(asks(&host), before, "all have followed");
+}
+
+#[test]
+fn a_removed_secrets_asks_go_a_page_at_a_time_and_its_name_frees_after_the_last() {
+    let host = world();
+    OPEN_NOTED.begun(&host.exec(env()));
+    github(&host);
+    asks_of_many(&host, 60);
+    let offer = Op::Offer {
+        name: "github".into(),
+        accounts: vec![STRANGER],
+    };
+    by(&host, ORTHORY, offer).unwrap();
+    let remove = Op::Remove {
+        name: "github".into(),
+    };
+    by(&host, ORTHORY, remove).unwrap();
+    assert_eq!(open_asks(&host).len(), 10);
+    let create = Op::Create {
+        name: "github".into(),
+        kind: SecretKind::Value,
+        label: String::new(),
+        access: Access::default(),
+    };
+    let refused = by(&host, ORTHORY, create.clone()).unwrap_err();
+    assert_eq!(refused.code, code::ALREADY_EXISTS);
+    by(&host, STRANGER, follow()).unwrap();
+    assert_eq!(open_asks(&host), []);
+    by(&host, ORTHORY, create).unwrap();
+}
+
+#[test]
+fn the_owner_closes_an_ask_for_their_secret_and_no_one_else_but_the_device() {
+    let host = world();
+    github(&host);
+    deliver(&host, PHONE).unwrap();
+    by(&host, ORTHORY, Op::Decline { id: 0 }).unwrap();
+    let refused = by(&host, STRANGER, Op::Close { id: 0 }).unwrap_err();
+    assert_eq!(refused.code, code::UNAUTHORIZED);
+    by(&host, ORTHORY, Op::Close { id: 0 }).unwrap();
+    assert_eq!(asks(&host), []);
+}
+
+#[test]
+fn asks_kept_before_the_index_of_open_ones_are_noted_in_it() {
+    let host = world();
+    github(&host);
+    let waits = asked_before_choices(&host, "github", AskState::WaitingOwner);
+    asked_before_choices(&host, "github", AskState::Declined);
+    let open = || {
+        let asks = open_asks(&host).into_iter();
+        asks.map(|entry| entry.id).collect::<Vec<_>>()
+    };
+    assert_eq!(open(), [waits]);
+    let noted = |limit| crate::asks::note_open_page(&host.exec(env()), limit).unwrap();
+    assert_eq!([noted(1), noted(10)], [false, true]);
+    assert_eq!(open(), [waits]);
 }

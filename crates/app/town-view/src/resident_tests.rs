@@ -6,13 +6,6 @@ fn manifest(owner: u64, seat: Option<SeatId>) -> Manifest {
     Manifest {
         format_version: 1,
         owner,
-        role: Role::Resident,
-        mode: Mode::Still,
-        rig: RIG.into(),
-        idle_down: FrameRef {
-            sha256: "ab".repeat(32),
-            bytes: 100,
-        },
         greeting: None,
         seat,
     }
@@ -24,29 +17,29 @@ fn still(owner: u64, seat: SeatId) -> Manifest {
 }
 
 #[test]
-fn strict_schema_rejects_wrong_roles_modes_rigs_extra_authority_and_oversize() {
-    let m = manifest(21, None);
-    let value = serde_json::to_value(&m).unwrap();
+fn a_record_needs_its_version_and_owner_and_passes_over_what_it_does_not_know() {
+    let with = |key: &str, value: serde_json::Value| {
+        let mut record = serde_json::to_value(manifest(21, None)).unwrap();
+        record[key] = value;
+        Manifest::parse(&serde_json::to_vec(&record).unwrap(), 21)
+    };
     for (key, value) in [
         ("format_version", serde_json::json!(2)),
         ("owner", serde_json::json!(17)),
-        ("role", serde_json::json!("walker")),
-        ("mode", serde_json::json!("animation")),
-        ("rig", serde_json::json!("unknown")),
         ("seat", serde_json::json!("account-21")),
-        ("manager", serde_json::json!(17)),
-        ("route", serde_json::json!("duck://bad")),
-        ("frames", serde_json::json!([])),
-        ("x", serde_json::json!(100)),
     ] {
-        let mut v = serde_json::to_value(&m).unwrap();
-        v[key] = value;
-        assert!(
-            Manifest::parse(&serde_json::to_vec(&v).unwrap(), 21).is_err(),
-            "{key}"
-        );
+        assert!(with(key, value).is_err(), "{key}");
     }
-    assert!(Manifest::parse(&serde_json::to_vec(&value).unwrap(), 21).is_ok());
+    for (key, value) in [
+        ("rig", serde_json::json!("town-192-96-v1")),
+        (
+            "idle_down",
+            serde_json::json!({ "sha256": "ab", "bytes": 100 }),
+        ),
+        ("mood", serde_json::json!("sleepy")),
+    ] {
+        assert_eq!(with(key, value), Ok(manifest(21, None)), "{key}");
+    }
     assert!(Manifest::parse(&vec![b' '; 4097], 21).is_err());
 }
 #[test]

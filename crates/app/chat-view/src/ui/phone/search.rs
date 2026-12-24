@@ -221,8 +221,7 @@ fn hit(
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    let empty = conversations_contract::view::Names::empty();
-    let names = chat.names.ready().unwrap_or(&empty);
+    let names = chat.names();
     let author = names.author(&row.author);
     let (id, seq) = (crate::place::of(row), row.seq);
     let key = format!("chat-search-hit-{id}-{seq}");
@@ -254,7 +253,7 @@ fn hit(
         .text_type(ladder.secondary)
         .text_color(theme.muted)
         .child(marked(&row.text, &chat.search.query, theme));
-    let face = design::face(chat.faces.by(&row.author, cx), ladder.avatar, theme);
+    let face = design::face(chat.faces().by(&row.author, cx), ladder.avatar, theme);
     design::row(key, ladder, theme)
         .min_h(ladder.row_tall)
         .role(Role::Button)

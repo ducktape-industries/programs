@@ -83,29 +83,16 @@ fn owned(cx: &TestAppContext, records: Vec<Held>, policies: Vec<ownership::Polic
                         next: None,
                     })
                 }
+                ownership::Query::SwitchedInto { .. } => {
+                    ownership::Reply::SwitchedInto(ownership::PageRows {
+                        items: Vec::new(),
+                        next: None,
+                    })
+                }
                 ownership::Query::Group { .. } => ownership::Reply::Group(None),
                 query => panic!("unexpected ownership query: {query:?}"),
             })
         });
-    cx.host().handle::<ProgramQuery<Identity>>(|query| {
-        Ok(match query {
-            identity::Query::Profile { number } => {
-                let name = match number {
-                    1 => "Ada",
-                    2 => "Rae",
-                    4 => "Tal",
-                    _ => "Wren",
-                };
-                identity::Reply::Profile(Some(identity::Profile {
-                    number,
-                    name: name.into(),
-                    kind: identity::Kind::User,
-                }))
-            }
-            identity::Query::List { .. } => roster_accounts(),
-            query => panic!("unexpected identity query: {query:?}"),
-        })
-    });
     cx.host()
         .handle::<Submit<ownership::Ownership>>(|_| Ok(view::testing::applied(Vec::new())));
 }

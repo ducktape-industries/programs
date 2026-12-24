@@ -10,7 +10,6 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 view = { path = "../../sdk/view" }
-identity-contract = { path = "../../system/identity/contract" }
 crosspond-contract = { path = "../../system/crosspond/contract" }
 serde.workspace = true
 

@@ -4,16 +4,25 @@ use ::program::{Error, ExecCtx};
 use moves::Move;
 
 use crate::Op;
-use crate::rules::{index_page, pictures_held};
+use crate::finding::list_page;
+use crate::rules::pictures_held;
 
 pub(crate) const MOVES: &[Move] = &[
     Move {
-        name: "accounts by program named",
-        page: |ctx, _| Ok(moves::more(!index_page(ctx, 500)?)),
+        name: "accounts by name, runner and sort",
+        page: |ctx, _| Ok(moves::more(!list_page(ctx, 500)?)),
     },
     Move {
         name: "pictures held",
         page: |ctx, after| pictures_held(ctx, after, 100),
+    },
+    Move {
+        name: "index of programs named let go",
+        page: |ctx, _| Ok(moves::clear(ctx, "named/", 200)),
+    },
+    Move {
+        name: "walk of that index let go",
+        page: |ctx, _| Ok(moves::clear(ctx, "named-walk", 200)),
     },
 ];
 

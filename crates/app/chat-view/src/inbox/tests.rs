@@ -3,6 +3,7 @@
 use crate::ChannelInfo;
 use chat::{PostPolicy, Principal};
 use conversations::{MsgRow, Op, Query, Reply};
+use view::accounts::Accounts;
 use view::methods::Query as Ask;
 use view::methods::{HostId, HostSession, Session, Submit};
 use view::testing::TestAppContext;
@@ -68,16 +69,17 @@ fn desk_keeping(saved: Kept) -> (TestAppContext, Entity<Inbox>) {
         chain_id: "testnet#0a1b2c3d".into(),
         ..Session::default()
     });
-    let names = conversations::view::Names::from_roster(
-        [(7, "eddy"), (8, "reviewer"), (9, "ada")].map(|(number, name)| chat::Profile {
+    let people = [(7, "eddy"), (8, "reviewer"), (9, "ada")].map(|(number, name)| {
+        identity_contract::Face::from(chat::Profile {
             number,
             name: name.into(),
             kind: chat::Kind::User,
-        }),
-    );
+        })
+    });
+    let people = Accounts::holding(people);
     let general = channel("general", "General");
     cx.update(&view, |desk, _, cx| {
-        desk.take_from_chat(&[&general], Some(&names), Faces::default(), cx)
+        desk.take_from_chat(&[&general], people.faces().clone(), cx)
     });
     cx.run_until_parked();
     (cx, view)

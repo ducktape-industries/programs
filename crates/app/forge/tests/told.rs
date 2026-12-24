@@ -181,6 +181,27 @@ fn a_network_that_seats_no_program_at_the_role_walks_nothing() {
 }
 
 #[test]
+fn an_upgrade_in_the_block_that_fills_the_role_walks_in_the_block_after() {
+    let mut rig = rig();
+    let story = Story::pushed(&mut rig);
+    opened(&mut rig, &story.open("Feature"));
+    let host = &rig.sandbox.forge;
+    let is_walk = |key: &[u8]| key.starts_with(b"moves/");
+    host.borrow_mut().state.retain(|key, _| !is_walk(key));
+    let walks = || host.borrow().state.keys().any(|key| is_walk(key));
+    let older = program::blob_id(HashKind::Sha256, "program", b"older").unwrap();
+    let after = rig.sandbox.chain.env(forge::PROGRAM);
+    let landing = Env {
+        roles: MockHost::roles(),
+        ..after.clone()
+    };
+    Forge::upgraded(&host.exec(landing), older).unwrap();
+    assert!(!walks());
+    Forge::upgraded(&host.exec(after), older).unwrap();
+    assert!(walks());
+}
+
+#[test]
 fn a_reviews_notice_says_who_asks_and_opens_the_change() {
     let mut rig = rig();
     let story = Story::pushed(&mut rig);

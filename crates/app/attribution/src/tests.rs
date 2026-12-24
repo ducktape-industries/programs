@@ -1,6 +1,8 @@
 //! attribution on a `MockChain`: a program reporting its own objects, and each change handed
 //! only to the registered program its recipient's script calls.
-use ::program::{Error, ExecCtx, MockChain, Origin, Program, QueryCtx, Reply as Wanted, code};
+use ::program::{
+    Error, ExecCtx, MockChain, Origin, Program, QueryCtx, Reply as Wanted, Work, code,
+};
 use borsh::{BorshDeserialize, BorshSerialize};
 use identity_contract::mock::Profiles as _;
 use identity_contract::{Category, Kind as Account, Profile, Script, Standing};
@@ -348,7 +350,7 @@ fn scripted_chain() -> MockChain {
 }
 
 #[test]
-fn a_renamed_programs_objects_answer_under_its_new_id_and_move_on_their_next_report() {
+fn a_renamed_programs_objects_are_read_and_reported_on_under_its_new_id() {
     let mut chain = chain();
     report(&chain, update("t1", 1, vec![owner(1)], Vec::new())).unwrap();
     chain.seat::<Reporter>("o/reporter");
@@ -362,8 +364,7 @@ fn a_renamed_programs_objects_answer_under_its_new_id_and_move_on_their_next_rep
     assert_eq!((held.source, held.revision), (moved("t1"), 1));
     let send = |op| chain.submit(signed(ADA), "o/reporter", &Report::Send(op));
     assert!(send(update("t1", 1, vec![owner(1)], Vec::new())).is_err());
-    send(update("t1", 2, vec![owner(1)], Vec::new())).unwrap();
-    assert_eq!(relations(&chain, source("t1")), None, "it moved");
+    send(update("t1", 2, vec![owner(USER)], Vec::new())).unwrap();
     assert_eq!(relations(&chain, moved("t1")).unwrap().revision, 2);
     let asked = Query::ChangesOf {
         source: moved("t1"),
@@ -372,7 +373,65 @@ fn a_renamed_programs_objects_answer_under_its_new_id_and_move_on_their_next_rep
     let Reply::Changes(page) = chain.query(PROGRAM, &asked).unwrap() else {
         panic!()
     };
-    assert_eq!(page.items.len(), 1, "its change moved with it");
+    assert_eq!(
+        page.items.len(),
+        3,
+        "its changes before the rename and after"
+    );
+}
+
+#[test]
+fn a_rename_is_the_same_work_however_many_objects_the_program_reported() {
+    let work = |objects: u64| {
+        let mut chain = chain();
+        for object in 0..objects {
+            let told = update(&format!("t{object}"), 1, vec![owner(1)], Vec::new());
+            report(&chain, told).unwrap();
+        }
+        chain.seat::<Reporter>("o/reporter");
+        chain.register("o/reporter", 905);
+        chain.host(PROGRAM).borrow_mut().work = Work::default();
+        chain.rename(REPORTER, "o/reporter").unwrap();
+        chain.host(PROGRAM).borrow().work
+    };
+    assert_eq!(work(1), work(100));
+}
+
+#[test]
+fn taking_a_relation_back_reads_the_same_however_long_its_objects_history_is() {
+    let work = |times: u64| {
+        let chain = chain();
+        let mut revision = 0;
+        let mut put = |held: Vec<Relation>| {
+            revision += 1;
+            report(&chain, update("t", revision, held, Vec::new())).unwrap();
+        };
+        for _ in 0..times {
+            put(vec![owner(1)]);
+            put(Vec::new());
+        }
+        put(vec![owner(1)]);
+        chain.host(PROGRAM).borrow_mut().work = Work::default();
+        put(Vec::new());
+        chain.host(PROGRAM).borrow().work
+    };
+    assert_eq!(work(1), work(100));
+}
+
+#[test]
+fn an_object_reported_before_its_adding_changes_were_kept_reads_them_once() {
+    let chain = chain();
+    report(
+        &chain,
+        update("t", 1, vec![owner(1), owner(USER)], Vec::new()),
+    )
+    .unwrap();
+    let key = (REPORTER.to_owned(), "task".to_owned(), "t".to_owned());
+    let kept = crate::state::ADDED.key(&key);
+    chain.host(PROGRAM).borrow_mut().state.remove(&kept);
+    report(&chain, update("t", 2, vec![owner(USER)], Vec::new())).unwrap();
+    assert_eq!(live_to(&chain, 1), []);
+    assert!(chain.host(PROGRAM).borrow().state.contains_key(&kept));
 }
 
 #[test]
@@ -451,97 +510,6 @@ fn a_change_reads_back_by_its_seq() {
     assert_eq!(read, (2, 2, "t".to_owned()));
     assert_eq!(second.kind, Kind::Added);
     assert_eq!(change_at(&chain, 3), None);
-}
-
-#[test]
-fn migrate_moves_a_renamed_programs_objects_their_changes_and_its_registration() {
-    let mut chain = scripted_chain();
-    report(&chain, update("t", 1, vec![owner(SCRIPTED)], Vec::new())).unwrap();
-    report(&chain, update("u", 1, vec![owner(USER)], Vec::new())).unwrap();
-    chain.seat::<Reporter>("o/reporter");
-    chain.register("o/reporter", 905);
-    chain.seat::<programs_contract::mock::Renamer>("programs");
-    let renames: Vec<(ProgramId, ProgramId)> = [(REPORTER, "o/reporter"), (LISTENER, "o/listener")]
-        .into_iter()
-        .map(|(from, to)| (from.to_owned(), to.to_owned()))
-        .collect();
-    chain.submit(signed(ADA), "programs", &renames).unwrap();
-    let since = Report::Send(update("t", 1, vec![owner(USER)], Vec::new()));
-    chain.submit(signed(ADA), "o/reporter", &since).unwrap();
-    let migrate = |rows: Rows| {
-        let op = Op::Migrate { height: 0, rows };
-        chain.submit(signed(ADA), PROGRAM, &op).unwrap();
-    };
-    let at = |program: &str, id: &str| Source {
-        program: program.into(),
-        object: Object::new("task", id).unwrap(),
-    };
-    let key = |id: &str| Some((REPORTER.to_owned(), "task".to_owned(), id.to_owned()));
-    migrate(Rows::Objects {
-        first: key("u"),
-        last: key("u"),
-    });
-    assert_eq!(relations(&chain, at(REPORTER, "u")), None, "u moved");
-    let moved = relations(&chain, at("o/reporter", "u")).unwrap();
-    assert_eq!(moved.source, at("o/reporter", "u"));
-    assert_eq!(moved.relations, [owner(USER)]);
-    assert!(
-        relations(&chain, at(REPORTER, "t")).is_some(),
-        "t is outside the range"
-    );
-    let objects = || Rows::Objects {
-        first: None,
-        last: None,
-    };
-    migrate(objects());
-    assert_eq!(relations(&chain, at(REPORTER, "t")), None);
-    assert_eq!(
-        relations(&chain, at("o/reporter", "t")).unwrap().relations,
-        [owner(USER)],
-        "the object reported under the new id since is kept"
-    );
-    let of = || Rows::Of {
-        first: None,
-        last: None,
-    };
-    migrate(of());
-    let changes_of = |source: Source| -> Vec<(u64, ProgramId)> {
-        let asked = Query::ChangesOf {
-            source,
-            page: PageRequest::default(),
-        };
-        let Reply::Changes(page) = chain.query(PROGRAM, &asked).unwrap() else {
-            panic!()
-        };
-        page.items
-            .into_iter()
-            .map(|change| (change.seq, change.source.program))
-            .collect()
-    };
-    assert_eq!(
-        changes_of(at("o/reporter", "t")),
-        [(1, REPORTER.to_owned()), (3, "o/reporter".to_owned())],
-        "each change keeps the id it was recorded with"
-    );
-    assert_eq!(changes_of(at(REPORTER, "t")), []);
-    let registered = || Rows::Registered {
-        first: None,
-        last: None,
-    };
-    migrate(registered());
-    let Reply::Registered(listed) = chain.query(PROGRAM, &Query::Registered).unwrap() else {
-        panic!()
-    };
-    assert_eq!(listed, ["o/listener".to_owned(), OTHER.to_owned()]);
-    let before = chain.host(PROGRAM).borrow().state.clone();
-    for rows in [objects(), of(), registered()] {
-        migrate(rows);
-    }
-    assert_eq!(
-        chain.host(PROGRAM).borrow().state,
-        before,
-        "a second run writes nothing"
-    );
 }
 
 fn live_to(chain: &MockChain, recipient: AccountNumber) -> Vec<(String, Reason, Kind)> {

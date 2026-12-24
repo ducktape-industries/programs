@@ -373,6 +373,7 @@ pub fn landable(op: &Op, link: LinkId) -> bool {
         | Op::Unspoken { .. }
         | Op::Period { .. }
         | Op::Meet
+        | Op::CarryOn
         | Op::Letters { .. }
         | Op::Written { .. }
         | Op::Learn { .. }

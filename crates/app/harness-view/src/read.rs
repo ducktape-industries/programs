@@ -1,19 +1,21 @@
-//! Every read the screens make: the roster (harness's cards, the accounts, the rooms
+//! Every read the screens make: the roster (harness's cards, each agent's name, the rooms
 //! its conversations sit in), one agent in full (who writes, topics, tallies, bound
 //! conversations), one transcript as far as its list shows it, the models and services.
 use std::cell::RefCell;
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::ops::RangeInclusive;
 use std::rc::Rc;
 
 use access_contract::Writers;
 use harness_contract::{
-    AgentSetup, Asking, Awaited, BlobId, Body, Configured, ConversationModel, FinalError, Frame,
-    Partial, Place, ProviderModel, SessionRow, SessionStatus, SessionsOf, Spoken, Tally, ThreadRow,
+    AgentSetup, Asking, BlobId, Body, Configured, ConversationModel, FinalError, Frame, Partial,
+    Place, ProviderModel, SessionRow, SessionStatus, SessionsOf, Spoken, Tally, ThreadRow,
     ToolInfo, Usage, WaitFor, WaitRow, WaitsNotOver, WithheldFrame,
 };
 use identity_contract::{Ownership, PageRequest};
 use policy_view::link;
+use view::accounts::{Names, Principal};
+use view::host::Page;
 use view::prelude::*;
 
 use crate::places::Opening;
@@ -31,11 +33,7 @@ pub(crate) fn page(after: Option<Vec<u8>>) -> PageRequest {
 #[derive(PartialEq)]
 pub(crate) struct Roster {
     pub agents: Vec<Card>,
-    pub names: HashMap<u64, String>,
-    pub people: HashSet<u64>,
-    pub accounts: Vec<identity_contract::Account>,
-    // the rooms the session has named, by channel id, which a thread's place holds
-    pub rooms: Rooms,
+    pub rooms: RoomNames,
     // the newest head's time, in milliseconds: now, as the chain tells it
     pub now: u64,
     pub model_ready: bool,
@@ -60,13 +58,6 @@ pub(crate) struct Card {
 }
 
 impl Roster {
-    pub fn name(&self, number: u64) -> String {
-        self.names
-            .get(&number)
-            .cloned()
-            .unwrap_or_else(|| format!("account {number}"))
-    }
-
     pub fn card(&self, agent: u64) -> Option<&Card> {
         self.agents.iter().find(|card| card.setup.agent == agent)
     }
@@ -83,9 +74,9 @@ async fn card(host: &Host, thread: u64) -> Result<Option<AgentSetup>, Error> {
         .await
 }
 
-// Each chat room's name the session has read, by channel id: a read names the rooms it meets that
-// the session has not named (`name_rooms`), and a rename waits for the next session.
-pub(crate) type Rooms = Rc<RefCell<HashMap<String, String>>>;
+pub(crate) type RoomNames = BTreeMap<String, String>;
+
+pub(crate) type Rooms = Rc<RefCell<RoomNames>>;
 
 pub(crate) fn room_of(place: Place) -> Option<String> {
     match place {
@@ -101,81 +92,70 @@ pub(crate) fn waited_at(event: &WaitFor) -> Option<Place> {
     }
 }
 
-// each room of `places` the session has not named yet, named in one read; a DM reads as the
-// person it is with, so it needs no name
 pub(crate) async fn name_rooms(
     host: &Host,
     rooms: &Rooms,
     places: impl IntoIterator<Item = Place>,
-) -> Result<(), Error> {
-    let ids: BTreeSet<String> = {
-        let named = rooms.borrow();
-        let unnamed = places
-            .into_iter()
-            .filter_map(room_of)
-            .filter(|id| !chat_contract::is_direct(id) && !named.contains_key(id));
-        unnamed.collect()
-    };
+) -> Result<RoomNames, Error> {
+    let shared = |id: &String| !chat_contract::is_direct(id);
+    let ids: BTreeSet<String> = (places.into_iter())
+        .filter_map(room_of)
+        .filter(shared)
+        .collect();
     if ids.is_empty() {
-        return Ok(());
+        return Ok(RoomNames::new());
     }
     let asked = chat_contract::ask::Names {
         ids: ids.into_iter().collect(),
     };
-    let names = host.query(asked).await?;
-    rooms.borrow_mut().extend(names);
-    Ok(())
+    let names: RoomNames = host.query(asked).await?.into_iter().collect();
+    rooms.borrow_mut().extend(names.clone());
+    Ok(names)
 }
 
-// every room's name, for the setup's room finder, which searches them all
-pub(crate) async fn every_room(host: Host, rooms: Rooms) -> Result<(), Error> {
-    let every = host
-        .query_all(|after| chat_contract::ask::Channels { page: page(after) })
+pub(crate) async fn rooms_named(
+    host: Host,
+    rooms: Rooms,
+    starts: String,
+    after: Option<Vec<u8>>,
+) -> Result<Page<chat_contract::RoomName>, Error> {
+    let page = PageRequest { after, limit: None };
+    let found = host
+        .query(chat_contract::ask::RoomsNamed { starts, page })
         .await?;
-    let named = every
-        .into_iter()
-        .map(|info| (info.channel.id, info.channel.name));
+    let named = found.items.iter();
+    let named = named.map(|room| (room.id.clone(), room.name.clone()));
     rooms.borrow_mut().extend(named);
-    Ok(())
+    Ok((found.items, found.next))
 }
 
 pub(crate) async fn roster(host: Host, rooms: Rooms, now: u64) -> Result<Roster, Error> {
-    let accounts = host.query_all(|after| identity_contract::ask::List { page: page(after) });
     let agents = host.query_all(|after| harness_contract::ask::Agents { page: page(after) });
-    let failing = crate::stats::failing_now(&host, &rooms);
-    let (accounts, agents, failing) = futures::try_join!(accounts, agents, failing)?;
+    let failing = crate::stats::failing_now(&host);
+    let (agents, failing) = futures::try_join!(agents, failing)?;
+    let names = view::accounts::named(&host, agents.iter().copied()).await?;
     let cards = agents.into_iter().map(|agent| {
-        let account = accounts.iter().find(|account| account.number == agent);
         let failing = (failing.iter())
             .filter(|failing| failing.agent == agent)
             .cloned()
             .collect();
-        drawn(&host, agent, account, failing)
+        drawn(&host, agent, &names, failing)
     });
     let cards = futures::future::try_join_all(cards).await?;
     let agents: Vec<Card> = cards.into_iter().flatten().collect();
     let model_ready = !agents.is_empty() || model_ready(&host).await?;
     let spoken = agents
         .iter()
-        .flat_map(|card| card.newest.iter().chain(&card.asking));
-    let spoken = spoken.filter_map(|said| Place::of_key(&said.thread.place));
+        .flat_map(|card| card.newest.iter().chain(&card.asking))
+        .filter_map(|said| Place::of_key(&said.thread.place));
     let waited = agents
         .iter()
         .filter_map(|card| waited_at(&card.waits.newest.as_ref()?.event));
-    name_rooms(&host, &rooms, spoken.chain(waited)).await?;
+    let failing = failing.iter().filter_map(Failing::place);
+    let named = name_rooms(&host, &rooms, spoken.chain(waited).chain(failing)).await?;
     Ok(Roster {
         agents,
-        people: accounts
-            .iter()
-            .filter(|account| account.kind() == identity_contract::Kind::User)
-            .map(|account| account.number)
-            .collect(),
-        names: accounts
-            .iter()
-            .map(|account| (account.number, account.card.name.clone()))
-            .collect(),
-        accounts,
-        rooms,
+        rooms: named,
         now,
         model_ready,
     })
@@ -189,7 +169,7 @@ async fn model_ready(host: &Host) -> Result<bool, Error> {
 async fn drawn(
     host: &Host,
     agent: u64,
-    account: Option<&identity_contract::Account>,
+    names: &Names,
     failing: Vec<Failing>,
 ) -> Result<Option<Card>, Error> {
     let (setup, doing, opened, waits) = futures::try_join!(
@@ -216,12 +196,10 @@ async fn drawn(
     let asking = doing.asking.iter().map(|thread| spoken(host, *thread));
     let asking = futures::future::try_join_all(asking);
     let (serving, newest, asking) = futures::try_join!(serving, newest, asking)?;
+    let account = Principal::Account(agent);
     Ok(Some(Card {
-        name: account.map_or_else(
-            || format!("account {agent}"),
-            |account| account.card.name.clone(),
-        ),
-        note: account.and_then(|account| view::design::note(&account.kind())),
+        name: names.member(&account),
+        note: names.kind(&account).and_then(design::note),
         open: doing.open,
         closed: opened.saturating_sub(doing.open),
         last_time: doing.last_time,
@@ -345,6 +323,7 @@ pub(crate) struct Detail {
     pub more: bool,
     /// where its current conversation's place opens
     pub opening: Option<Opening>,
+    pub rooms: RoomNames,
 }
 
 /// Which of an agent's conversations its list shows: its open or its closed ones, and how many
@@ -470,7 +449,7 @@ pub(crate) async fn detail(
         channel: id.clone(),
     });
     let names = name_rooms(&host, &rooms, places.chain(listened));
-    let (config_writers, may_start, opening, _) =
+    let (config_writers, may_start, opening, rooms) =
         futures::try_join!(config_writers, may_start, opening, names)?;
     let mut detail = Detail {
         setup,
@@ -487,22 +466,10 @@ pub(crate) async fn detail(
         closed: shown.closed,
         more,
         opening,
+        rooms,
     };
     detail.lists(rows);
     Ok(detail)
-}
-
-async fn final_errors(host: &Host, agent: u64) -> Result<Vec<FinalError>, Error> {
-    host.query_all(|after| harness_contract::ask::FinalErrors {
-        agent,
-        page: page(after),
-    })
-    .await
-}
-
-async fn failing_of(host: &Host, thread: &ThreadRow) -> Result<Option<FinalError>, Error> {
-    let errors = final_errors(host, thread.agent).await?;
-    Ok(errors.into_iter().find(|error| error.thread == thread.id))
 }
 
 #[derive(PartialEq)]
@@ -512,7 +479,6 @@ pub(crate) struct Transcript {
     pub from: u64,
     // when the conversation's first frame was written: when it opened
     pub first: Option<u64>,
-    /// the input waiting behind the loop
     pub held: Vec<Body>,
     /// the frames left out of the model's view, which it reads in parts
     pub withheld: Vec<WithheldFrame>,
@@ -689,13 +655,13 @@ pub(crate) async fn parts(
     let (first, _, held, withheld, topic, tally, setup, armed, failing) = futures::try_join!(
         opened_at(&once, id),
         name_rooms(&host, &rooms, Place::of_key(&thread.place)),
-        host.query(harness_contract::ask::Held { thread: id }),
-        host.query(harness_contract::ask::Withheld { thread: id }),
+        held(&host, id),
+        withheld(&host, id),
         topic(&host, id),
         tally(&host, id),
         card(&host, id),
         armed(&host, id),
-        failing_of(&host, &thread),
+        host.query(harness_contract::ask::FinalError { thread: id }),
     )?;
     let waited = armed.iter().filter_map(|row| waited_at(&row.event));
     let named = name_rooms(&host, &rooms, waited);
@@ -713,6 +679,22 @@ pub(crate) async fn parts(
         armed,
         failing,
     }))
+}
+
+async fn held(host: &Host, thread: u64) -> Result<Vec<Body>, Error> {
+    let asked = harness_contract::ask::HeldInputs {
+        thread,
+        page: PageRequest::default(),
+    };
+    Ok(host.query(asked).await?.items)
+}
+
+async fn withheld(host: &Host, thread: u64) -> Result<Vec<WithheldFrame>, Error> {
+    host.query_all(|after| harness_contract::ask::WithheldFrames {
+        thread,
+        page: page(after),
+    })
+    .await
 }
 
 // the waits `thread`'s agent armed there that are not over
@@ -803,19 +785,33 @@ pub(crate) async fn file(host: &Host, path: &str, at: Option<BlobId>) -> Result<
     file_reads::bytes(host, &object).await.map_err(said)
 }
 
+pub(crate) async fn called_at(
+    host: Host,
+    rooms: Rooms,
+    agent: u64,
+    place: &str,
+) -> Result<Names, Error> {
+    let place = Place::of_key(place);
+    let channel = place.clone().and_then(room_of);
+    let peers = channel.as_deref().and_then(chat_contract::dm_peers);
+    let peers = peers.into_iter().flat_map(|(a, b)| [a, b]);
+    let names = view::accounts::named(&host, peers.chain([agent]));
+    let rooms = name_rooms(&host, &rooms, place);
+    let (names, _) = futures::try_join!(names, rooms)?;
+    Ok(names)
+}
+
 /// The thread at `place`: the open one, else the last one there.
 pub(crate) async fn thread_at(host: Host, agent: u64, place: String) -> Result<Option<u64>, Error> {
     let asked = harness_contract::ask::ThreadAt { agent, place };
     Ok(host.query(asked).await?.map(|thread| thread.id))
 }
 
-// one of harness's model calls still open: what it waits for, at which node or in the queue, since when
 #[derive(Clone, PartialEq)]
 pub(crate) struct Wait {
     pub id: u64,
     pub node: Option<Vec<u8>>,
     pub made: u64,
-    pub on: Awaited,
 }
 
 pub(crate) async fn waits(host: Host, thread: ThreadRow) -> Result<Vec<Wait>, Error> {
@@ -824,56 +820,35 @@ pub(crate) async fn waits(host: Host, thread: ThreadRow) -> Result<Vec<Wait>, Er
     if waits_on_none {
         return Ok(Vec::new());
     }
-    let mut nodes: Vec<Vec<u8>> = Vec::new();
-    for held in held_accounts(&host).await? {
-        if !nodes.contains(&held.account.node) {
-            nodes.push(held.account.node);
-        }
-    }
-    let mut open = Vec::new();
-    for node in nodes {
-        let named = host
-            .query_all(|after| model_contract::ask::Calls {
-                node: node.clone(),
-                page: page(after),
-            })
-            .await?;
-        for row in named {
-            let place = (row.id, Some(row.node), row.assigned);
-            open.push((place, row.requester, row.ask, row.delivery));
-        }
-    }
-    let queued = host
-        .query_all(|after| model_contract::ask::Queued { page: page(after) })
-        .await?;
-    for row in queued {
-        let place = (row.id, None, row.made);
-        open.push((place, row.requester, row.ask, row.delivery));
-    }
     let mut names = view::renamed::Names::default();
-    let mut waits = Vec::new();
-    for ((id, node, made), requester, ask, delivery) in open {
-        if !names
-            .same(&host, &requester, harness_contract::PROGRAM)
-            .await?
-        {
-            continue;
-        }
-        let Ok(ask) = abi::decode::<model_contract::Ask>(&ask) else {
-            continue;
-        };
-        let Some(on) = harness_contract::awaited(&ask.head, &delivery) else {
-            continue;
-        };
-        let theirs = match &on {
-            Awaited::Reply { thread: asked } => *asked == thread.id,
-            Awaited::Window { .. } | Awaited::Summary => true,
-        };
-        if theirs {
-            waits.push(Wait { id, node, made, on });
-        }
+    let now = names.now(&host, harness_contract::PROGRAM).await?;
+    let harness = now.unwrap_or_else(|| harness_contract::PROGRAM.to_owned());
+    let [replies, summaries] = harness_contract::deliveries(thread.id);
+    let asked = [replies, summaries, harness_contract::metadata_as(thread.id)];
+    let asked = asked.map(|delivery| open_calls(&host, &harness, delivery));
+    let open = futures::future::try_join_all(asked).await?;
+    let wait = |call: model_contract::OpenCall| Wait {
+        id: call.id,
+        node: call.node,
+        made: call.since,
+    };
+    Ok(open.into_iter().flatten().map(wait).collect())
+}
+
+async fn open_calls(
+    host: &Host,
+    requester: &str,
+    delivery: model_contract::Delivery,
+) -> Result<Vec<model_contract::OpenCall>, Error> {
+    let read = host.query_all(|after| model_contract::ask::DeliveringCalls {
+        requester: requester.to_owned(),
+        delivery: delivery.clone(),
+        page: page(after),
+    });
+    match read.await {
+        Err(refusal) if refusal.code == program::code::UNKNOWN_PROGRAM => Ok(Vec::new()),
+        read => read,
     }
-    Ok(waits)
 }
 
 #[derive(Clone, PartialEq)]

@@ -22,9 +22,10 @@ and harness-view's "Who can edit" rows; members-view's policy pages). It links
   owner's own choice there and `inherited(scope)` what the guard falls back to
   without one (a kind's program, then everything, then the owner's "Only me",
   `None` until ownership makes it).
-- `items(host, policy)`: how many items are on a policy. ownership keeps no
-  count, so this reads every page of `Linked`; a screen asks it once, when a
-  sheet that needs the number opens, never for a list.
+- `items(host, policy)`: how many items are on a policy, as `Items`. ownership
+  keeps no count, so this counts one page of `Linked` and says "20+ items" past
+  it; a screen asks it once, when a sheet that needs the number opens, never for
+  a list.
 - `item` (with `Item`, `Standing`, `Editing`, `Sheet`, `Lens`): "Who can edit"
   on one item a view keeps. The view holds an `Editing` slot per item it shows
   a row for and passes a lens to it (`fn(&mut V) -> &mut Editing`).
@@ -83,6 +84,6 @@ what a view shows of the ownership role's policies, once for every view: each ki
 owned item and what a person calls it (held to the kinds the programs' owned tables
 claim by a test), a policy, a party and a default's scope in words, and one owner's
 policies, open policy and defaults read whole (`holdings`), with `items` counting the
-items on one policy, `item`: "Who can edit" on one item (its row, its policy's page,
+items on one policy up to a page of them, `item`: "Who can edit" on one item (its row, its policy's page,
 and for its owner the Relink and Transfer sheets), generic over the view, and `page`:
 one policy's page, each person and group in it a link to Members

@@ -2,6 +2,7 @@
 //! rows far from the reader go, a room followed at its tail holds a window off its head, and only
 //! a thread the reader opened keeps rows.
 use super::*;
+use crate::questions::Tail;
 
 fn room_of_rows(newest: u64) -> Room {
     let rows: Vec<MsgRow> = (1..=newest).map(|seq| row(seq, 7, "a row")).collect();
@@ -124,6 +125,103 @@ fn a_room_followed_at_its_tail_holds_a_window_however_much_lands() {
     });
 }
 
+fn cut_short(rows: impl Iterator<Item = MsgRow>) -> crate::queries::Page<MsgRow> {
+    crate::queries::Page {
+        root: None,
+        rows: rows.collect(),
+        next: Some(Vec::new()),
+    }
+}
+
+fn a_thread_of(replies: u64) -> Talk {
+    let talk = Talk::new();
+    let under = (4..4 + replies).map(|seq| MsgRow {
+        thread: Some(2),
+        ..row(seq, 8, &format!("reply {seq}"))
+    });
+    talk.replies.borrow_mut().extend(under);
+    talk
+}
+
+fn replies_held(view: &Entity<Conversation>) -> (Vec<u64>, bool) {
+    view.read(|chat| {
+        let thread = chat.thread(2).expect("the thread is open");
+        let rows = thread.replies.ready().expect("its replies are read");
+        let seqs = rows.iter().map(|row| row.seq).collect();
+        (seqs, thread.has_older)
+    })
+}
+
+#[test]
+fn a_long_thread_opens_on_its_newest_replies_and_shows_older_ones_when_asked() {
+    let (mut cx, view, talk) = open_on(a_thread_of(100), |_| {});
+    let page = cx.update(&view, |chat, _, cx| {
+        if chat.thread(2).is_none() {
+            chat.toggle_thread(InThread::under(2), cx);
+        }
+        crate::room::screenful(cx) as u64
+    });
+    cx.run_until_parked();
+    let newest_from = |from: u64| ((from..=103).collect::<Vec<_>>(), true);
+    assert_eq!(replies_held(&view), newest_from(104 - page));
+    cx.simulate_click("chat-thread-2-show-older");
+    cx.run_until_parked();
+    assert_eq!(replies_held(&view), newest_from(104 - 2 * page));
+    talk.replies.borrow_mut().push(MsgRow {
+        thread: Some(2),
+        ..row(104, 8, "one more")
+    });
+    moved(&mut cx);
+    let (held, has_older) = replies_held(&view);
+    assert_eq!(held, (104 - 2 * page..=104).collect::<Vec<_>>());
+    assert!(
+        has_older,
+        "a new reply is no word on the ones before those held"
+    );
+}
+
+#[test]
+fn a_thread_opened_on_an_old_reply_is_read_back_to_it() {
+    let (mut cx, view, _) = open_on(a_thread_of(300), |_| {});
+    cx.update(&view, |chat, _, cx| {
+        if chat.thread(2).is_none() {
+            chat.toggle_thread(InThread::under(2), cx);
+        }
+        let room = chat.room.as_mut().expect("the room is open");
+        room.threads.get_mut(&2).expect("its thread").target = 10;
+        chat.retry_read(Pane::Thread(2), cx);
+    });
+    cx.run_until_parked();
+    let (held, _) = replies_held(&view);
+    assert!(held.contains(&10));
+    assert_eq!(held.last(), Some(&303), "and holds every reply since");
+    assert!(held.is_sorted());
+}
+
+#[test]
+fn replies_a_question_does_not_cover_stay_as_they_are_held() {
+    let reply = |seq| MsgRow {
+        thread: Some(1),
+        ..row(seq, 8, "a reply")
+    };
+    let mut thread = Thread {
+        root: 1,
+        replies: Loadable::Ready((2..=6).map(reply).collect::<Vec<_>>().into()),
+        ..Thread::default()
+    };
+    let from_five = Tail { from: 5, newest: 6 };
+    let whole = crate::queries::Page {
+        next: None,
+        ..cut_short((5..=7).map(reply))
+    };
+    assert!(thread.tail_landed(from_five, whole));
+    let held = |thread: &Thread| -> Vec<u64> { thread.rows().map(|row| row.seq).collect() };
+    assert_eq!(held(&thread), [2, 3, 4, 5, 6, 7]);
+    assert!(thread.tail_landed(from_five, cut_short((20..=22).map(reply))));
+    assert_eq!(held(&thread), [20, 21, 22], "the ones between are not held");
+    assert!(thread.has_older);
+}
+
 #[test]
 fn rows_cut_short_join_the_window_they_reach_and_replace_the_one_they_do_not() {
     let (mut cx, view, _) = open_on(Talk::new(), |_| {});
@@ -132,7 +230,7 @@ fn rows_cut_short_join_the_window_they_reach_and_replace_the_one_they_do_not() {
             let page = crate::room::screenful(cx);
             let room = chat.room.as_mut().expect("the room is open");
             let landed = seqs.map(|seq| row(seq, 7, "a row"));
-            room.tail_landed(landed.collect(), true, page, cx);
+            room.tail_landed(Tail { from: 0, newest: 0 }, cut_short(landed), page, cx);
             (held(room), room.has_older)
         })
     };

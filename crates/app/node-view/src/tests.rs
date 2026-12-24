@@ -106,17 +106,8 @@ fn serve_identity(
         .map(|profile| account_of(profile, &keys))
         .collect();
     cx.host().handle::<Query<identity::Identity>>(move |query| {
-        Ok(match query {
-            identity::Query::List { .. } => identity::Reply::Accounts(identity::PageResponse {
-                height: 1,
-                items: accounts.clone(),
-                next: None,
-            }),
-            identity::Query::Profile { number } => {
-                identity::Reply::Profile(profiles.iter().find(|p| p.number == number).cloned())
-            }
-            other => panic!("unexpected query: {other:?}"),
-        })
+        let answer = identity::mock::held(&accounts, &query);
+        Ok(answer.unwrap_or_else(|| panic!("unexpected query: {query:?}")))
     });
 }
 

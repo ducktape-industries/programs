@@ -1,6 +1,6 @@
-//! The turn a post passes, as harness decides it from each post the subscriptions role hands it: an
-//! agent's word with no tag hands it to no one, in a direct room as in any other, and its tag hands
-//! it on; a harness subscribed to no post hears none until it registers again.
+//! The turn a post passes, as harness decides it from each post the subscriptions role hands it: who
+//! a word with a tag or without one wakes, and that a harness subscribed to no post hears none until
+//! it registers again, which one landing beside that role does by itself in the next block.
 use super::*;
 
 fn agent(world: &World, name: &str) -> AccountNumber {
@@ -71,6 +71,42 @@ fn a_harness_subscribed_to_no_post_hears_a_tag_only_once_it_registers_again() {
     chain.submit(signed(&anyone), &id, &Op::Register).unwrap();
     let heard = format!("<@{}> and now", world.agent);
     world.post_owing(ADA, "general", "m2", &heard);
+    assert_eq!(world.threads().len(), before + 1);
+}
+
+#[test]
+fn a_harness_landing_in_the_block_that_fills_subscriptions_hears_from_the_block_after() {
+    let world = world();
+    let chain = &world.chain;
+    let id = harness();
+    let as_harness = ::program::Origin::Program(id.clone());
+    let unsubscribe = ::subscriptions_contract::Op::Unsubscribe {
+        address: ducklink::path(::conversations::PROGRAM, &[]).unwrap(),
+    };
+    chain
+        .submit(as_harness.clone(), ::subscriptions::PROGRAM, &unsubscribe)
+        .unwrap();
+    let now = chain.env(id.clone());
+    let height = now.height;
+    let roles = (now.roles.iter())
+        .filter(|(role, _)| *role != ::subscriptions_contract::ROLE)
+        .map(|(role, program)| (role.to_owned(), program.clone()))
+        .collect();
+    let landing = chain.host(&id).exec(::program::Env { roles, ..now });
+    let older = ::program::blob_id(abi::HashKind::Sha256, "program", b"older").unwrap();
+    <Harness as ::program::Program>::upgraded(&landing, older).unwrap();
+    let sent = chain.host(&id).take_emissions();
+    let [booked] = &sent[..] else {
+        panic!("landing beside the role books one run and sends nothing else")
+    };
+    assert_eq!(booked.target, scheduler::PROGRAM);
+    chain
+        .submit_raw(as_harness, booked.target.clone(), &booked.payload)
+        .unwrap();
+    chain.at(height + 2, 0);
+    let before = world.threads().len();
+    let tagged = format!("<@{}> are you there", world.agent);
+    world.post_owing(ADA, "general", "m1", &tagged);
     assert_eq!(world.threads().len(), before + 1);
 }
 

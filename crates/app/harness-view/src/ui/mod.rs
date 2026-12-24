@@ -233,14 +233,13 @@ pub(crate) fn face_at_work(
     view: &Agents,
     (at, card): (usize, &Card),
     size: impl Into<view::design::Face>,
-    roster: &Roster,
     cx: &mut Context<Agents>,
     theme: &Theme,
 ) -> Stateful<Div> {
     let agent = card.setup.agent;
     let size = size.into();
-    let (rim, stirs) = view.at_work(card, at, roster, cx);
-    let face = design::stirring(view.faces.of(agent, cx), size, stirs, theme);
+    let (rim, stirs) = view.at_work(card, at, cx);
+    let face = design::stirring(view.faces().of(agent, cx), size, stirs, theme);
     let snores = match stirs {
         Some(design::Stirs::Asleep { nods_off }) => nods_off,
         Some(design::Stirs::AtWork { .. }) | None => None,
@@ -258,7 +257,7 @@ pub(crate) fn face_at_rest(
 ) -> Stateful<Div> {
     let agent = card.setup.agent;
     let size = size.into();
-    let face = design::face(view.faces.of(agent, cx), size, theme);
+    let face = design::face(view.faces().of(agent, cx), size, theme);
     design::rimmed(format!("agent-{agent}-face"), face, size, None, theme)
 }
 
@@ -496,7 +495,7 @@ pub(crate) fn groups(roster: &Roster, me: Option<u64>) -> Groups<'_> {
     let (revoked, standing): (Vec<&Card>, Vec<&Card>) =
         view::keyed(&roster.agents, |card| agent_row_id(card))
             .map(|(_, card)| card)
-            .partition(|card| !identity_contract::view::standing_listed(card.setup.standing));
+            .partition(|card| card.setup.standing == identity_contract::Standing::Revoked);
     let (mine, others) = standing
         .into_iter()
         .partition(|card| Some(card.setup.manager) == me);

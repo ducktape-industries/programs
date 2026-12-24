@@ -135,7 +135,7 @@ fn offers(ctx: &ExecCtx, after: Option<Vec<u8>>, limit: u32) -> Result<Option<Mi
                 connect: old.offer.connect,
             };
             let owner = old.owner;
-            OFFERS.put(ctx, &node, &OwnersOffer { owner, offer });
+            crate::keep_offer(ctx, &node, Some(OwnersOffer { owner, offer }))?;
         }
         OFFERED.remove(ctx, &node);
     }

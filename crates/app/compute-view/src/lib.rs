@@ -1,9 +1,8 @@
 //! Compute: every node's offer of confined runs, the runs each node runs now and the runs no node
 //! claimed yet, each with who asked and what it runs, re-read whenever compute writes.
-use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
-use view::Task;
+use view::accounts::Accounts;
 use view::prelude::*;
 
 #[cfg(test)]
@@ -20,11 +19,7 @@ pub struct Compute {
     run: Option<u64>,
     opened: bool,
     #[serde(skip)]
-    names: HashMap<u64, Option<String>>,
-    #[serde(skip)]
-    naming: HashMap<u64, Task<()>>,
-    #[serde(skip)]
-    unnamed: bool,
+    accounts: Accounts,
 }
 
 impl Default for Compute {
@@ -35,9 +30,7 @@ impl Default for Compute {
             selected: None,
             run: None,
             opened: false,
-            names: HashMap::new(),
-            naming: HashMap::new(),
-            unnamed: false,
+            accounts: Accounts::default(),
         }
     }
 }
@@ -60,6 +53,7 @@ pub struct Offer {
     pub read: Vec<String>,
     pub connect: Option<Vec<u16>>,
     pub running: Vec<Run>,
+    pub running_more: bool,
 }
 
 impl Offer {
@@ -150,6 +144,7 @@ impl View for Compute {
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(320.);
 
     fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+        self.accounts = Accounts::follow(cx, |view| &mut view.accounts);
         self.reread(cx);
     }
 }
@@ -158,9 +153,6 @@ export_view!(Compute);
 
 impl Compute {
     fn reread(&mut self, cx: &mut Context<Self>) {
-        if std::mem::take(&mut self.unnamed) {
-            cx.notify();
-        }
         cx.reread(
             self,
             |view| &mut view.board,
@@ -182,35 +174,15 @@ impl Compute {
         cx.notify();
     }
 
-    fn who(&mut self, account: Option<u64>, cx: &mut Context<Self>) -> String {
+    fn who(&self, account: Option<u64>) -> String {
         let Some(account) = account else {
             return "no account".to_owned();
         };
         let number = format!("account {account}");
-        match self.names.get(&account) {
-            Some(Some(name)) => return format!("{name} · {number}"),
-            Some(None) => return number,
-            None => {}
+        match self.accounts.faces().name(account) {
+            Some(name) => format!("{name} · {number}"),
+            None => number,
         }
-        if let std::collections::hash_map::Entry::Vacant(slot) = self.naming.entry(account) {
-            let host = cx.host();
-            slot.insert(cx.spawn(async move |this, cx| {
-                let asked = identity_contract::ask::Profile { number: account };
-                let read = host.query(asked).await;
-                let _ = this.update(cx, |view, cx| {
-                    view.naming.remove(&account);
-                    match read {
-                        Ok(profile) => {
-                            view.names
-                                .insert(account, profile.map(|profile| profile.name));
-                            cx.notify();
-                        }
-                        Err(_) => view.unnamed = true,
-                    }
-                });
-            }));
-        }
-        number
     }
 
     fn close_offer(&mut self, cx: &mut Context<Self>) {
@@ -277,6 +249,7 @@ async fn read_board(host: Host, shown: u64) -> Result<Board, Error> {
             read: offer.read,
             connect: offer.connect,
             running,
+            running_more: pending.next.is_some(),
         });
     }
     let queued = host

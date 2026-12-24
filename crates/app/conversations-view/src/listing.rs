@@ -135,7 +135,7 @@ pub(crate) fn listing(
         Shape::Thread => thread_landing(chat, pane, messages),
         Shape::Tail | Shape::Tagged => None,
     };
-    let whole = thread.is_some_and(|thread| !thread.has_more && thread.replies.ready().is_some());
+    let whole = thread.is_some_and(|thread| thread.replies.ready().is_some());
     let state = list_state(chat, pane, (shape, whole), &keys, landing);
     settle_arriving(chat, pane, (shape, whole), messages, &state, cx);
     state.set_scroll_handler(cx.listener(move |chat, event, _window, cx| {
@@ -300,9 +300,9 @@ pub(crate) fn edged(
     if !chat.before_first(pane, at) {
         return row;
     }
-    let edge = match chat.list_fit(pane) {
-        ListFit::Whole => show_older(pane, cx, theme, ladder),
-        ListFit::Fill | ListFit::Capped(_) | ListFit::Shrinks => {
+    let edge = match chat.laid_out_whole(pane) {
+        true => show_older(pane, cx, theme, ladder),
+        false => {
             let seen = cx.listener(move |chat, _: &Bounds<Pixels>, _window, cx| {
                 chat.reached_first(pane, cx);
             });
@@ -334,13 +334,14 @@ fn show_older(
         chat.reached_first(pane, cx);
         cx.notify();
     });
-    let button = view::design::button(
-        "chat-show-older",
-        crate::words::SHOW_OLDER,
-        ladder,
-        theme,
-        older,
-    );
+    let (id, label) = match pane {
+        Pane::Timeline => ("chat-show-older".to_owned(), crate::words::SHOW_OLDER),
+        Pane::Thread(root) => (
+            format!("chat-thread-{root}-show-older"),
+            crate::words::SHOW_OLDER_REPLIES,
+        ),
+    };
+    let button = view::design::button(id, label, ladder, theme, older);
     div()
         .w_full()
         .flex()

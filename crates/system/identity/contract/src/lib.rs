@@ -4,6 +4,7 @@ mod acting;
 pub mod examples;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod mock;
+pub mod name;
 pub mod view;
 mod warning;
 
@@ -20,7 +21,7 @@ pub use acting::{account_of, by_itself};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use program::{BlobId, Scheme};
 pub use program::{Ownership, Party};
-pub use store::{PageRequest, PageResponse};
+pub use store::{PageRequest, PageResponse, PageRows};
 pub use warning::warning;
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -146,6 +147,33 @@ impl From<Being> for Nature {
     }
 }
 
+/// What a list of a network's accounts sorts them into.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum Sort {
+    Person,
+    Agent,
+    /// A program's own account, and a program account that is no agent.
+    Program,
+    /// A linked network's user.
+    Linked,
+}
+
+impl Sort {
+    pub const ALL: [Sort; 4] = [Sort::Person, Sort::Agent, Sort::Program, Sort::Linked];
+
+    pub fn of(kind: &Kind) -> Sort {
+        match kind {
+            Kind::User => Sort::Person,
+            Kind::Program {
+                category: Category::Agent,
+                ..
+            } => Sort::Agent,
+            Kind::Program { .. } | Kind::System(_) => Sort::Program,
+            Kind::Foreign { .. } => Sort::Linked,
+        }
+    }
+}
+
 /// [`Nature`] as readers built before it know it: these three kinds, with a machine told as an
 /// agent.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -207,6 +235,37 @@ pub struct Account {
     pub number: AccountNumber,
     pub card: Card,
     pub control: Control,
+}
+
+/// What a screen shows of an account: no keys, and nothing it takes another question to read. It
+/// crosses in an [`Open`], so it may gain fields at its end.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Face {
+    pub number: AccountNumber,
+    pub name: String,
+    pub avatar: Option<BlobId>,
+    pub kind: Kind,
+    pub revoked: bool,
+    pub being: Option<Being>,
+    pub answers: Option<Ownership>,
+}
+
+impl From<Profile> for Face {
+    fn from(profile: Profile) -> Face {
+        let revoked = matches!(
+            &profile.kind,
+            Kind::Program { standing, .. } if *standing == Standing::Revoked
+        );
+        Face {
+            number: profile.number,
+            name: profile.name,
+            avatar: None,
+            revoked,
+            being: profile.kind.being(),
+            kind: profile.kind,
+            answers: None,
+        }
+    }
 }
 
 /// What an account shows of itself.
@@ -548,6 +607,18 @@ impl Account {
             kind: self.kind(),
         }
     }
+
+    pub fn face(&self) -> Face {
+        Face {
+            number: self.number,
+            name: self.card.name.clone(),
+            avatar: self.card.avatar,
+            kind: self.kind(),
+            revoked: self.revoked(),
+            being: self.being(),
+            answers: None,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
@@ -640,7 +711,7 @@ pub enum Op {
         account: AccountNumber,
         script: Option<Script>,
     },
-    #[tool_op(description = "Rewrite the program ids identity stores by the programs role's Renames at height: each script that calls a renamed program, and each renamed program an account answers, over the accounts first..=last (null: from the first, or to the last). It also holds each picture those accounts show that can still be read, for pictures set before identity held them. Anyone: it reads the renames from the programs role, never from its sender, so running it again changes nothing.", example = examples::migrate)]
+    #[tool_op(description = "Refused: identity follows each program rename as the programs role lands it. The program a script calls and each program an account answers are read as the ids they run under now, so there is nothing to migrate.", example = examples::migrate)]
     Migrate {
         height: u64,
         first: Option<AccountNumber>,
@@ -665,7 +736,7 @@ pub enum Op {
         key: Vec<u8>,
         label: Option<String>,
     },
-    #[tool_op(description = "Index the accounts kept before identity indexed which programs each names (the program its script calls, the programs it answers), limit of them after the last this walk reached. Returns whether the walk is done: until it is, a program's rename holds. Anyone; running it again after the end changes nothing.", returns = bool, example = examples::index)]
+    #[tool_op(description = "Does nothing and returns true: an upgrade lists the accounts an older build kept by their names, their sort and the program that runs them. Anyone.", returns = bool, example = examples::index)]
     Index { limit: u64 },
     #[tool_op(description = "The program bound to the crosspond role alone: the account the user account of the network over link acts as here, issued from FOREIGN up the first time and its name kept as the packet names it. It holds no key and only crosspond runs it. Returns its number.", returns = AccountNumber, example = examples::foreign)]
     Foreign {
@@ -797,6 +868,7 @@ pub enum Op {
 pub enum Reference {
     Account(AccountNumber),
     Key(Vec<u8>),
+    Name(String),
 }
 
 #[derive(
@@ -844,7 +916,7 @@ pub enum Query {
     #[tool_query(description = "A key's generation: what a consent to it signs, so an old consent can't be replayed.", example = examples::generation)]
     Generation { key: Vec<u8> },
     #[ask(Reply::Resolved(Vec<Option<AccountNumber>>))]
-    #[tool_query(description = "The account each reference (a number or a key) names, in order, null where none.", example = examples::resolve)]
+    #[tool_query(description = "The account each reference (a number, a key or a name) names, in order, null where none. A name is a whole one, whatever its case, and stands for the one account of this network that goes by it: null where several do, or only a revoked one.", example = examples::resolve)]
     Resolve { references: Vec<Reference> },
     #[ask(Reply::Accounts(PageResponse<Account>))]
     #[tool_query(description = "Every account's whole record, a page at a time.", example = examples::list)]
@@ -1043,7 +1115,7 @@ pub enum Query {
         key: Vec<u8>,
     },
     #[ask(Reply::Statuses(PageResponse<Open<Stated>>))]
-    #[tool_query(description = "Every account that has a custom status, with the status Status answers for it, in number order a page at a time; an account not listed has none. What shows a status beside each of many names reads, once for all of them.", example = examples::statuses)]
+    #[tool_query(description = "Every account that has a custom status, with the status Status answers for it, in number order a page at a time; an account not listed has none. What shows a status beside a name asks Status for that account.", example = examples::statuses)]
     Statuses { page: PageRequest },
     #[ask(Reply::Blocks(Vec<bool>))]
     #[tool_query(description = "For each pair (by, account), in the order given, whether by blocks account: what a program asks before it delivers something from one account to others.", example = examples::blocks)]
@@ -1065,6 +1137,28 @@ pub enum Query {
     #[ask(Reply::Standings(Vec<Option<Standing>>))]
     #[tool_query(description = "For each account, in the order given, whether it acts, is suspended or is revoked, a user's as well as a program account's; null for no account.", example = examples::standings)]
     Standings { accounts: Vec<AccountNumber> },
+    #[ask(Reply::Faces(Vec<Option<Open<Face>>>))]
+    #[tool_query(description = "What a screen shows of each account asked for, in the order asked, null where there is none: its number, name, picture, kind, whether it is revoked, what it is (a person, an agent, a program's own account; a linked network's account as that network's last card says it) and, for a program account that narrowed it, whom it answers. No keys: Get has the whole record.", example = examples::faces)]
+    Faces { accounts: Vec<AccountNumber> },
+    #[ask(Reply::Found(PageRows<Open<Face>>))]
+    #[tool_query(description = "The accounts whose name starts with starts, or has a word that does, whatever its case, by that word a page at a time, each as Faces shows it; every account by its name where starts is empty. A linked network's accounts are among them, programs' own accounts only where programs is true, a revoked account never.", example = examples::named)]
+    Named {
+        starts: String,
+        programs: bool,
+        page: PageRequest,
+    },
+    #[ask(Reply::Found(PageRows<Open<Face>>))]
+    #[tool_query(description = "The program accounts whose script calls program, by any id it had, in number order a page at a time, each as Faces shows it, a revoked one among them.", example = examples::run_by)]
+    RunBy {
+        program: ProgramId,
+        page: PageRequest,
+    },
+    #[ask(Reply::Found(PageRows<Open<Face>>))]
+    #[tool_query(description = "This network's people, its agents or its programs' accounts, in number order a page at a time, each as Faces shows it. Neither a revoked account nor a linked network's user is among them.", example = examples::among)]
+    Among { sort: Sort, page: PageRequest },
+    #[ask(Reply::Count(u64))]
+    #[tool_query(description = "How many accounts Among pages through for a sort.", example = examples::count)]
+    Count { sort: Sort },
 }
 
 /// Whether a key acts for an account, and if it did, the height it stopped at: `Until` a height
@@ -1134,6 +1228,9 @@ pub enum Reply {
     Operates(bool),
     Operators(PageResponse<AccountNumber>),
     Standings(Vec<Option<Standing>>),
+    Faces(Vec<Option<Open<Face>>>),
+    Found(PageRows<Open<Face>>),
+    Count(u64),
 }
 
 /// What the identity role says about an account a program is asked to name.
@@ -1537,6 +1634,11 @@ fn query_and_reply_variants_only_append() {
             "Operates",
             "Operators",
             "Standings",
+            "Faces",
+            "Named",
+            "RunBy",
+            "Among",
+            "Count",
         ]
     );
     assert_eq!(
@@ -1584,6 +1686,9 @@ fn query_and_reply_variants_only_append() {
             "Operates",
             "Operators",
             "Standings",
+            "Faces",
+            "Found",
+            "Count",
         ]
     );
 }

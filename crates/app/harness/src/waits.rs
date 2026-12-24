@@ -291,7 +291,7 @@ pub(crate) async fn wait(
     WAITS.put(ctx, &id, &waiting);
     WAITING.insert(ctx, &(agent, id));
     ARMED.insert(ctx, &(thread_id, id));
-    NOT_OVER.insert(ctx, &(agent, id));
+    NOT_OVER.keep(ctx, &(agent, id), true)?;
     match (waking(&waiting.event), seen) {
         (Some(event), seen) => {
             let seen = seen
@@ -374,7 +374,7 @@ pub(crate) fn woke(ctx: &QueryCtx, id: u64) -> Result<Woke, Error> {
 
 fn disarm(ctx: &ExecCtx, row: &WaitRow) -> Result<(), Error> {
     ARMED.remove(ctx, &(row.thread, row.id));
-    NOT_OVER.remove(ctx, &(row.agent, row.id));
+    NOT_OVER.keep(ctx, &(row.agent, row.id), false)?;
     if let Some(woke) = WAIT_WAKES.get(ctx, &row.id)? {
         WAKE_WAITS.remove(ctx, &woke);
     }
@@ -578,15 +578,12 @@ pub(crate) fn armed(
 }
 
 pub(crate) fn not_over(ctx: &QueryCtx, agent: AccountNumber) -> Result<WaitsNotOver, Error> {
-    let ids = NOT_OVER.scan(ctx, NOT_OVER.prefix_of(&agent))?;
-    let newest = match ids.last() {
-        Some((_, id)) => wait_row(ctx, *id)?,
+    let newest = match NOT_OVER.last(ctx, &agent)? {
+        Some(id) => wait_row(ctx, id)?,
         None => None,
     };
-    Ok(WaitsNotOver {
-        count: ids.len() as u64,
-        newest,
-    })
+    let count = NOT_OVER.count(ctx, &agent)?;
+    Ok(WaitsNotOver { count, newest })
 }
 
 pub(crate) async fn fill_not_over(ctx: &Ctx, limit: u64) -> Result<(), Error> {
@@ -618,7 +615,7 @@ pub(crate) fn fill_not_over_page(ctx: &ExecCtx, limit: u64) -> Result<bool, Erro
         };
         let armed = owners(&row).is_some_and(|(_, thread)| ARMED.has(ctx, &(thread, id)));
         if armed {
-            NOT_OVER.insert(ctx, &(agent, id));
+            NOT_OVER.keep(ctx, &(agent, id), true)?;
         }
     }
     match batch.next {
@@ -644,7 +641,7 @@ pub(crate) fn retire_unreadable(ctx: &ExecCtx, ids: Vec<u64>) -> Result<(), Erro
         let Some(row) = ctx.get(WAITS.key(&id)) else {
             continue;
         };
-        if retired_unreadable(ctx, id, &row) {
+        if retired_unreadable(ctx, id, &row)? {
             retired.push(id);
         }
     }
@@ -667,24 +664,24 @@ pub(crate) fn retire_unreadable_page(
     for entry in &rows {
         let mut id = &entry.key[WAITS.prefix().len()..];
         if let Some(id) = <u64 as store::KeyCodec>::decode_key(&mut id) {
-            retired_unreadable(ctx, id, &entry.value);
+            retired_unreadable(ctx, id, &entry.value)?;
         }
     }
     Ok(last.filter(|_| left))
 }
 
-fn retired_unreadable(ctx: &ExecCtx, id: u64, row: &[u8]) -> bool {
+fn retired_unreadable(ctx: &ExecCtx, id: u64, row: &[u8]) -> Result<bool, Error> {
     if abi::decode::<WaitRow>(row).is_ok() {
-        return false;
+        return Ok(false);
     }
     WAITS.remove(ctx, &id);
     if let Some((agent, thread)) = owners(row) {
         WAITING.remove(ctx, &(agent, id));
         ARMED.remove(ctx, &(thread, id));
-        NOT_OVER.remove(ctx, &(agent, id));
+        NOT_OVER.keep(ctx, &(agent, id), false)?;
     }
     WAIT_WAKES.remove(ctx, &id);
-    true
+    Ok(true)
 }
 
 fn owners(row: &[u8]) -> Option<(AccountNumber, u64)> {

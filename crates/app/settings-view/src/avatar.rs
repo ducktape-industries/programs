@@ -12,7 +12,7 @@ use crate::Settings;
 use crate::photo::Photo;
 use crate::queries::{Account, Agent, Seat, Stopped};
 use crate::state::{Form, Problem};
-use identity_contract::{AccountNumber, Contract as Identity};
+use identity_contract::Contract as Identity;
 
 const KIND: &str = "avatar";
 
@@ -51,47 +51,42 @@ impl Settings {
 
     pub(crate) fn own_face(&self, account: &Account, cx: &mut Context<Self>) -> Wearer {
         let card = Card {
-            number: account.number,
             being: account.kind.being(),
             name: account.name.clone().into(),
             avatar: account.avatar,
         };
-        card.worn(self.portraits.as_ref(), cx)
+        self.accounts.faces().wearing(card, cx)
     }
 
     pub(crate) fn agent_face(&self, agent: &Agent, cx: &mut Context<Self>) -> Wearer {
         let card = Card {
-            number: agent.number,
             being: agent.kind.being(),
             name: agent.name.clone().into(),
             avatar: agent.avatar,
         };
-        card.worn(self.portraits.as_ref(), cx)
+        self.accounts.faces().wearing(card, cx)
     }
 
     pub(crate) fn stopped_face(&self, stopped: &Stopped, cx: &mut Context<Self>) -> Wearer {
         let card = Card {
-            number: stopped.number,
             being: stopped.being,
             name: stopped.name.clone().into(),
             avatar: stopped.avatar,
         };
-        card.worn(self.portraits.as_ref(), cx)
+        self.accounts.faces().wearing(card, cx)
     }
 
     pub(crate) fn blocked_face(
         &self,
-        number: AccountNumber,
         card: &identity_contract::Card,
         cx: &mut Context<Self>,
     ) -> Wearer {
         let card = Card {
-            number,
             being: None,
             name: card.name.clone().into(),
             avatar: card.avatar,
         };
-        card.worn(self.portraits.as_ref(), cx)
+        self.accounts.faces().wearing(card, cx)
     }
 
     pub(crate) fn photo_opening(&self, number: u64) -> bool {

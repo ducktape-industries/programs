@@ -8,7 +8,6 @@ use view::{FontWeight, Stateful};
 
 use super::{Groups, REVOKED, caption, fold, groups, opened, state_badge, waiting};
 use crate::lately::Listed;
-use crate::read::Roster;
 use crate::words::{agent_sentence_topic, ago, last_moved};
 use crate::{Agents, Screen, agent_state};
 
@@ -105,8 +104,8 @@ fn rows(
                     row(
                         view,
                         layout,
-                        view.listed(card, place, FACE, roster, theme, cx),
-                        roster,
+                        view.listed(card, place, FACE, theme, cx),
+                        roster.now,
                         cx,
                         theme,
                         ladder,
@@ -125,8 +124,8 @@ fn rows(
                 row(
                     view,
                     layout,
-                    view.listed(card, place, FACE, roster, theme, cx),
-                    roster,
+                    view.listed(card, place, FACE, theme, cx),
+                    roster.now,
                     cx,
                     theme,
                     ladder,
@@ -155,8 +154,8 @@ fn rows(
                 row(
                     view,
                     layout,
-                    view.listed(card, place, FACE, roster, theme, cx),
-                    roster,
+                    view.listed(card, place, FACE, theme, cx),
+                    roster.now,
                     cx,
                     theme,
                     ladder,
@@ -239,7 +238,7 @@ fn who(
 fn docked_row(
     view: &Agents,
     listed: Listed<'_>,
-    roster: &Roster,
+    now: u64,
     chosen: bool,
     cx: &mut Context<Agents>,
     theme: &Theme,
@@ -247,7 +246,8 @@ fn docked_row(
 ) -> AnyElement {
     let Listed { card, face, lately } = listed;
     let agent = card.setup.agent;
-    let moved = last_moved(card).map(|time| ago(roster.now, time));
+    let said = agent_sentence_topic(card, view.called(), &view.waits);
+    let moved = last_moved(card).map(|time| ago(now, time));
     let goes = match chosen {
         true => Screen::List,
         false => Screen::Agent(agent),
@@ -281,7 +281,7 @@ fn docked_row(
                 .flex()
                 .flex_col()
                 .child(named)
-                .child(caption(agent_sentence_topic(card, roster, &view.waits), theme).truncate()),
+                .child(caption(said, theme).truncate()),
         )
         .children(lately)
         .child(caption(moved.unwrap_or_default(), theme).flex_none())
@@ -292,7 +292,7 @@ fn row(
     view: &Agents,
     layout: Layout,
     listed: Listed<'_>,
-    roster: &Roster,
+    now: u64,
     cx: &mut Context<Agents>,
     theme: &Theme,
     ladder: &Ladder,
@@ -301,11 +301,12 @@ fn row(
         Layout::Wide(me) => me,
         Layout::Docked(chosen) => {
             let chosen = chosen == Some(listed.card.setup.agent);
-            return docked_row(view, listed, roster, chosen, cx, theme, ladder);
+            return docked_row(view, listed, now, chosen, cx, theme, ladder);
         }
     };
     let Listed { card, face, lately } = listed;
     let agent = card.setup.agent;
+    let said = agent_sentence_topic(card, view.called(), &view.waits);
     let (open, closed) = (card.open, card.closed);
     let counts = match closed {
         0 => format!("{open} open"),
@@ -318,7 +319,7 @@ fn row(
     if let Some(note) = card.note {
         below.push_str(&format!(" · {note}"));
     }
-    let moved = last_moved(card).map(|time| ago(roster.now, time));
+    let moved = last_moved(card).map(|time| ago(now, time));
     pressable(super::agent_row_id(card), theme)
         .on_click(
             cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| {
@@ -339,11 +340,7 @@ fn row(
                     theme,
                     ladder,
                 ))
-                .child(
-                    caption(agent_sentence_topic(card, roster, &view.waits), theme)
-                        .min_w_0()
-                        .truncate(),
-                ),
+                .child(caption(said, theme).min_w_0().truncate()),
         )
         .child(
             div()
@@ -351,7 +348,11 @@ fn row(
                 .w(px(120.))
                 .flex()
                 .gap(space::XXS)
-                .child(div().truncate().child(roster.name(card.setup.manager)))
+                .child(
+                    div()
+                        .truncate()
+                        .child(view.called().name(card.setup.manager)),
+                )
                 .when(Some(card.setup.manager) == me, |manager| {
                     manager.child(div().text_color(theme.muted).child("(you)"))
                 }),

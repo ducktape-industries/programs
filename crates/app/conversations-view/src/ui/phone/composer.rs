@@ -225,7 +225,7 @@ fn mentions(
     }
     let row_key = key.to_owned();
     let (row_theme, row_ladder) = (*theme, *ladder);
-    let faces = chat.faces.clone();
+    let faces = chat.faces().clone();
     let count = matches.len();
     let rows = uniform_list(
         ElementId::Name(format!("{key}/mentions").into()),

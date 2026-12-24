@@ -686,12 +686,11 @@ impl Models {
     }
 
     fn read_model_nodes(&mut self, cx: &mut Context<Self>) {
-        cx.reread_then(
+        cx.reread(
             self,
             |view| &mut view.accounts.model_nodes,
             |_, reading| model_nodes(reading.host()),
             Self::read_model_nodes,
-            Self::read_names,
         );
         self.read_here(cx);
     }
@@ -706,12 +705,11 @@ impl Models {
     }
 
     pub(crate) fn read_held(&mut self, cx: &mut Context<Self>) {
-        cx.reread_then(
+        cx.reread(
             self,
             |view| &mut view.accounts.held,
             |view, cx| held(cx.host(), view.me),
             Self::read_held,
-            Self::read_names,
         );
     }
 

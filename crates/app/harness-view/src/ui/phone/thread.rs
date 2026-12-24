@@ -11,7 +11,7 @@ use crate::ui::{closed_badge, meter, state_badge, thread_gone, timeline as drawn
 use crate::waits::armed_words;
 use crate::words::{
     all_tokens, closes, context_words, conversation_label, first_line, frame_meta, full,
-    held_author, mentions, no_node_words, quoted, snapshot_words, status, usage_words,
+    held_author, held_rest, mentions, no_node_words, quoted, snapshot_words, status, usage_words,
     waiting_words,
 };
 use crate::{Agents, Arm, Screen, Sheet, links};
@@ -26,9 +26,9 @@ pub(super) fn page(
     ladder: &Ladder,
 ) -> AnyElement {
     let shown = view.transcript.ready().and_then(Option::as_ref);
-    let roster = view.roster.ready();
+    let called = view.called();
     let title = match shown {
-        Some(shown) => conversation_label(&shown.thread, roster),
+        Some(shown) => conversation_label(&shown.thread, called),
         None => format!("Conversation {id}"),
     };
     let mut page = super::page("thread-page", title, view, cx, theme, ladder);
@@ -74,7 +74,7 @@ fn thread(
     ladder: &Ladder,
 ) -> AnyElement {
     let details = crate::ui::opened(view, "thread-details", false);
-    let roster = view.roster.ready();
+    let called = view.called();
     let serving = crate::words::serving_of(view, shown.thread.agent);
     let stopped = shown.reach().and(serving).and_then(no_node_words);
     let problem = shown
@@ -92,7 +92,7 @@ fn thread(
                 theme,
             ))
             .children(shown.held.iter().enumerate().map(|(index, body)| {
-                let who = held_author(body, roster);
+                let who = held_author(body, called);
                 design::row(format!("held-{index}"), ladder, theme)
                     .min_h(ladder.row_tall)
                     .child(design::face(
@@ -106,9 +106,15 @@ fn thread(
                                 crate::ui::flow()
                                     .text_type(ladder.caption)
                                     .text_color(theme.muted)
-                                    .child(first_line(&mentions(&body.text(), roster))),
+                                    .child(first_line(&mentions(&body.text(), called))),
                             ),
                     )
+            }))
+            .children(held_rest(shown).map(|rest| {
+                div()
+                    .text_type(ladder.caption)
+                    .text_color(theme.muted)
+                    .child(rest)
             }))
     });
     let topic = shown.topic.as_ref().map(|topic| {
@@ -141,7 +147,7 @@ fn thread(
         )
         .when(details, |page| {
             page.children(
-                armed_words(shown, view.roster.ready(), &view.waits)
+                armed_words(shown, view.called(), &view.waits)
                     .map(|words| notice("thread-armed", words, false, theme, ladder)),
             )
         })
@@ -222,10 +228,10 @@ pub(super) fn usage(
     ladder: &Ladder,
 ) -> AnyElement {
     let shown = view.transcript.ready().and_then(Option::as_ref);
-    let roster = view.roster.ready();
+    let called = view.called();
     let mut page = super::page("usage-page", "Usage and context", view, cx, theme, ladder);
     if let Some(shown) = shown {
-        page = page.caption(conversation_label(&shown.thread, roster));
+        page = page.caption(conversation_label(&shown.thread, called));
     }
     let body =
         match (
@@ -333,7 +339,7 @@ fn actions_sheet(
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    let roster = view.roster.ready();
+    let called = view.called();
     let row = &shown.thread;
     let id = row.id;
     let manages = view.me == Some(row.manager);
@@ -342,7 +348,7 @@ fn actions_sheet(
         .child(
             div()
                 .text_type(ladder.title)
-                .child(conversation_label(row, roster)),
+                .child(conversation_label(row, called)),
         )
         .child(
             div()

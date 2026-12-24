@@ -1,11 +1,11 @@
 //! What a Models row says of one account, worded as model's Status, Limits and Unreached are read, so
 //! both layouts say the same and a call it answers draws nothing: who it is, one standing word with the
 //! limit it hit or why a call was not sent, each usage item as its provider named it, and when read.
-use std::collections::BTreeMap;
 
 use model_contract::{
     Account, AccountStatus, Kind, Limit, Reading, SinceReading, State, Unreached,
 };
+use view::accounts::{Names, Principal};
 use view::design::Tone;
 use view::prelude::*;
 
@@ -109,12 +109,14 @@ pub(crate) fn provider(provider: &str, ways: &[model_contract::sign_in::Offered]
     )
 }
 
-pub(crate) fn added_by(told: &Told, me: Option<u64>, names: &BTreeMap<u64, String>) -> String {
+pub(crate) fn added_by(told: &Told, me: Option<u64>, names: &Names) -> String {
     let owner = told.account.owner;
-    match (me == Some(owner), names.get(&owner)) {
-        (true, _) => "Added by you".to_owned(),
-        (false, Some(name)) => format!("Added by {name}"),
-        (false, None) => "Added by another account".to_owned(),
+    if me == Some(owner) {
+        return "Added by you".to_owned();
+    }
+    match names.name(&Principal::Account(owner)) {
+        Some(name) => format!("Added by {name}"),
+        None => "Added by another account".to_owned(),
     }
 }
 

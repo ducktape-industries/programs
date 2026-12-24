@@ -10,8 +10,8 @@ use super::{
     registered,
 };
 use crate::{
-    Capability, Grants, Halo, Hosting, Migrated, Moved, Op, Open, PROGRAM, Placement, PlacementId,
-    ProgramPlacers, Query, Removed, Reply, Running, Runs, Terms, Unrunnable,
+    Capability, Grants, Halo, Hosting, MAX_PAGE, Migrated, Moved, Op, Open, PROGRAM, Placement,
+    PlacementId, ProgramPlacers, Query, Removed, Reply, Running, Runs, Terms, Unrunnable,
 };
 
 const DEPLOYER: u8 = 30;
@@ -1188,6 +1188,47 @@ fn a_rename_moves_a_programs_rows_to_its_new_id_and_each_slot_keeps_its_folder()
     place(&chain, DEPLOYER, 20, RENAMED).unwrap();
     assert_eq!(placement(&chain, 0).unwrap().program, RENAMED);
     assert_eq!(placement(&chain, 2), None);
+}
+
+#[test]
+fn a_rename_moves_a_page_of_slots_a_block_and_answers_the_rest_under_the_new_id_meanwhile() {
+    let chain = placed();
+    let first = 20;
+    let nodes = u8::try_from(MAX_PAGE).unwrap() + 1;
+    let hosts = first..first + nodes;
+    for node in hosts.clone() {
+        hosted(&chain, node);
+        place(&chain, DEPLOYER, node, "compute").unwrap();
+    }
+    chain.host(PROGRAM).take_emissions();
+    renaming(&chain, "compute", RENAMED).unwrap();
+    let unmoved = |chain: &MockChain| {
+        let slots = (0..u64::from(nodes)).map(|id| placement(chain, id).unwrap().program);
+        slots.filter(|program| program == "compute").count()
+    };
+    let of_every_node = |chain: &MockChain| {
+        let (mut slots, next) = slots_of(chain, RENAMED, None, MAX_PAGE);
+        slots.extend(slots_of(chain, RENAMED, next, MAX_PAGE).0);
+        slots.into_iter().map(|(node, _)| node).collect::<Vec<_>>()
+    };
+    let every: Vec<Vec<u8>> = hosts.map(key).collect();
+    assert_eq!(unmoved(&chain), 1);
+    assert_eq!(of_every_node(&chain), every);
+    let booked = chain.host(PROGRAM).take_emissions();
+    let rest = Op::Follow {
+        program: RENAMED.into(),
+    };
+    let next: scheduler_contract::Op = abi::decode(&booked[0].payload).unwrap();
+    let scheduler_contract::Op::Schedule { payload, .. } = next else {
+        panic!("{next:?}")
+    };
+    assert_eq!(payload, abi::encode(&rest));
+    let again = renaming(&chain, RENAMED, "ducktape-industries/runs").unwrap_err();
+    assert_eq!(again.code, code::WRONG_STATE, "a slot is still to move");
+    chain.submit(as_key(OUTSIDER), PROGRAM, &rest).unwrap();
+    assert_eq!(unmoved(&chain), 0);
+    assert_eq!(of_every_node(&chain), every);
+    assert_eq!(grants_of(&chain, "compute"), None);
 }
 
 #[test]

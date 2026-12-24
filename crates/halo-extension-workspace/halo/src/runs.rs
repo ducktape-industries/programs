@@ -9,6 +9,7 @@ use program::{Ctx, Error, wrong_state};
 use crate::answer::{Refused, Whole};
 use crate::ask::{self, Asking};
 use crate::hosted::{self, Shell};
+use crate::long;
 
 fn text(bytes: Vec<u8>) -> (Option<String>, Option<String>) {
     match String::from_utf8(bytes) {
@@ -49,6 +50,20 @@ pub(crate) fn said(command: &Command, ended: Ended) -> Ran {
         stdout_hex,
         stderr,
         stderr_hex,
+        stdout_long: None,
+        stderr_long: None,
+    }
+}
+
+async fn ran(ctx: &Ctx, shell: &Shell, command: &Command, mut ended: Ended) -> Ran {
+    let call = command.call;
+    let (out, err) = (format!("{call}-stdout.txt"), format!("{call}-stderr.txt"));
+    let stdout_long = long::output(ctx, shell, &out, &mut ended.stdout).await;
+    let stderr_long = long::output(ctx, shell, &err, &mut ended.stderr).await;
+    Ran {
+        stdout_long,
+        stderr_long,
+        ..said(command, ended)
     }
 }
 
@@ -130,7 +145,9 @@ pub(crate) async fn answered(
     };
     loop {
         match hosted::process(ctx, &next).await? {
-            Waited::Ended(ended) => return Ok(Whole::json(&said(command, ended))),
+            Waited::Ended(ended) => {
+                return Ok(Whole::json(&ran(ctx, shell, command, ended).await));
+            }
             Waited::Asked { ask, body } => ask::answered(ctx, &asking, ask, &body).await?,
             Waited::Beat => return Err(Refused::new(500, format!("command {id} beat unasked"))),
             Waited::Phase(_) | Waited::Kept(_) | Waited::KeptFiles(_) | Waited::Logged { .. } => {

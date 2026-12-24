@@ -19,11 +19,13 @@ pub(super) fn folder(view: &Files, path: &str, cx: Cx, k: &Kit) -> AnyElement {
             let shut = folder.sealed.as_ref().is_some_and(|seal| seal.shut());
             let listed =
                 (!shut).then(|| entries(&folder.entries, writable, folder.sealed.is_some(), cx, k));
+            let more = folder.goes_on.then(|| crate::ui::folder::more(cx, k));
             div()
                 .flex()
                 .flex_col()
                 .children(again)
                 .children(listed)
+                .children(more)
                 .into_any_element()
         }
         None => match view.folder.failed() {

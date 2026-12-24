@@ -1,17 +1,18 @@
 //! What the roster and the member page draw the same way, in the Expo
 //! kit's shapes (mobile `src/kit/`) where the SDK's kit has no piece yet:
 //! an account's name line and the quiet status line. Reads one
-//! [`Row`].
+//! account's face.
+use identity_contract::Face;
 use view::design::{self, Ladder, Type, space};
 use view::prelude::*;
 use view::{Div, FontWeight};
 
-use crate::{Row, words};
+use crate::words;
 
 /// An account's name on one line in `role`, faint when it no longer acts,
 /// with `you` after the reader's own: secondary, faint, regular, two
 /// spaces on (`index.tsx:57-60`, `[number].tsx:84-88`).
-pub(super) fn name_line(row: &Row, me: bool, role: Type, ladder: &Ladder, theme: &Theme) -> Div {
+pub(super) fn name_line(row: &Face, me: bool, role: Type, ladder: &Ladder, theme: &Theme) -> Div {
     div()
         .flex()
         .items_baseline()

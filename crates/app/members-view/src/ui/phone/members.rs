@@ -6,13 +6,15 @@
 //! the filter, whether the filter is open (`filtering`), the arrows'
 //! `cursor`, and the page stack: a row opens its member
 //! (`Members::open`).
+use identity_contract::Face;
 use view::design::{self, Ladder, Nav, space};
 use view::faces::Wearer;
 use view::prelude::*;
 use view::{Div, Rems, Stateful};
 
 use super::parts::{name_line, waiting};
-use crate::{Group, Members, Roster, Row, name_or_number, standing_badge, words};
+use crate::ui::{found_more, list_more};
+use crate::{Group, Members, Roster, Told, name_or_number, standing_badge, words};
 
 const FILTER_ID: &str = "members-filter";
 const CHIP: Rems = design::rem(32.);
@@ -24,7 +26,7 @@ pub(super) fn page(
     ladder: &Ladder,
     theme: &Theme,
 ) -> AnyElement {
-    let count = view.rows.ready().map_or(0, Vec::len);
+    let count = view.count().unwrap_or_default();
     let body = div()
         .flex_1()
         .min_h_0()
@@ -47,10 +49,8 @@ pub(super) fn page(
         window.focus(FILTER_ID);
         cx.notify();
     });
-    let me = view
-        .me
-        .and_then(|me| view.all().iter().find(|row| row.number == me));
-    let reader = me.map_or_else(Wearer::unknown, |me| view.wearer(me, cx));
+    let faces = view.accounts.faces();
+    let reader = view.me.map_or_else(Wearer::unknown, |me| faces.of(me, cx));
     let page = design::page(
         "members-roster",
         words::MEMBERS,
@@ -128,7 +128,7 @@ fn chips(
 fn chip(
     view: &Members,
     index: usize,
-    (group, label, count): (Option<Group>, &'static str, usize),
+    (group, label, count): (Option<Group>, &'static str, u64),
     cx: &mut Context<Members>,
     ladder: &Ladder,
     theme: &Theme,
@@ -196,7 +196,11 @@ fn list(view: &Members, cx: &mut Context<Members>, ladder: &Ladder, theme: &Them
                 .into_any_element();
         }
     };
-    let numbers: Vec<u64> = shown.iter().map(|row| row.number).collect();
+    let numbers: Vec<u64> = shown
+        .iter()
+        .flat_map(|listed| &listed.faces)
+        .map(|face| face.number)
+        .collect();
     let cursor = view.cursor.filter(|index| *index < numbers.len());
     let active = cursor.unwrap_or(0);
     let list = design::composite("members-list", Role::ListBox, words::MEMBERS)
@@ -217,15 +221,8 @@ fn list(view: &Members, cx: &mut Context<Members>, ladder: &Ladder, theme: &Them
         .flex()
         .flex_col();
     let mut index = 0;
-    for group in Group::ALL {
-        let members: Vec<&Row> = shown
-            .iter()
-            .copied()
-            .filter(|row| row.group() == group)
-            .collect();
-        if members.is_empty() {
-            continue;
-        }
+    for listed in shown {
+        let group = listed.group;
         list = list.child(
             design::section_head(
                 format!("members-group-{}", group.label().to_lowercase()),
@@ -233,9 +230,9 @@ fn list(view: &Members, cx: &mut Context<Members>, ladder: &Ladder, theme: &Them
                 ladder,
                 theme,
             )
-            .child(members.len().to_string()),
+            .child(listed.count),
         );
-        for (id, row) in view::keyed(members, |row| format!("members-row-{}", row.number)) {
+        for (id, row) in view::keyed(listed.faces, |row| format!("members-row-{}", row.number)) {
             let place = Place {
                 index,
                 cursor: cursor == Some(index),
@@ -251,8 +248,10 @@ fn list(view: &Members, cx: &mut Context<Members>, ladder: &Ladder, theme: &Them
             ));
             index += 1;
         }
+        list = list.children(list_more(&group, listed.goes_on, cx, ladder, theme));
     }
-    list.child(div().flex_none().h(space::BLOCK))
+    list.children(found_more(view, cx, ladder, theme))
+        .child(div().flex_none().h(space::BLOCK))
         .into_any_element()
 }
 
@@ -265,18 +264,21 @@ struct Place {
 fn member_row(
     view: &Members,
     id: ElementId,
-    row: &Row,
+    row: &Face,
     (items, place): (&design::Items, Place),
     cx: &mut Context<Members>,
     ladder: &Ladder,
     theme: &Theme,
 ) -> Stateful<Div> {
-    let all = view.all();
     let number = row.number;
     let me = view.me == Some(number);
-    let managed_by = row
-        .manager()
-        .map(|manager| format!("{} {}", words::MANAGED_BY, name_or_number(all, manager)));
+    let managed_by = row.manager().map(|manager| {
+        format!(
+            "{} {}",
+            words::MANAGED_BY,
+            name_or_number(view.names(), manager)
+        )
+    });
     let (tail, what) = match standing_badge("members-row-standing", row, ladder, theme) {
         Some(badge) => (badge.into_any_element(), row.life()),
         None => {

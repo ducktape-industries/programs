@@ -72,25 +72,15 @@ pub(crate) fn render(view: &Pages, cx: Cx) -> AnyElement {
 
 fn places(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
     let theme = k.theme;
-    let shared = match view.shared.ready() {
-        Some(found) => {
-            let id = "pages-shared-list".into();
-            super::tree::list(view, id, words::SHARED, found, true, cx, k)
-        }
-        None => None,
-    };
-    let mine = match (view.home(), view.mine.ready()) {
-        (Some(_), Some(found)) => {
-            let id = "pages-mine-list".into();
-            super::tree::list(view, id, words::MINE, found, true, cx, k)
-        }
-        _ => None,
-    };
+    let mut list =
+        |id: &str, named, mine| super::tree::list(view, id.into(), named, mine, true, cx, k);
+    let shared = list("pages-shared-list", words::SHARED, false);
+    let mine = list("pages-mine-list", words::MINE, true);
     let new = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| {
         let place = view.home().unwrap_or(pages_contract::Place::Shared);
         view.new_page(place, cx)
     });
-    let reader = (view.me).map_or_else(Wearer::unknown, |me| view.faces.of(me, cx));
+    let reader = (view.me).map_or_else(Wearer::unknown, |me| view.faces().of(me, cx));
     let list = div()
         .id("pages-places-list")
         .flex_1()

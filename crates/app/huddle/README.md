@@ -102,8 +102,11 @@ call's end, or its run-out. The op that asks books a RunOut with the
 scheduler for the moment 45, 60 or 600 seconds on (`RING_MS`, `KNOCK_MS`,
 `LET_IN_MS`; the same on a network of any block speed), and that run takes the row away if it is still the same ask, so every end of a
 ring, a knock or a let in is a write its readers hear; none of them reads
-the clock. Ringing, Knocks, Doors and LetIn read these rows. RunOut is this
-program's own scheduled run alone.
+the clock. CallsOf, DoorsOf, AtDoor and KnockOf read these rows, and so do
+Ringing, Knocks, Doors and LetIn, which came before them: those four look
+among an account's 32 newest calls or answer every knock kept, where the newer
+ones go a page at a time or answer what stands now. RunOut is this program's
+own scheduled run alone.
 
 ## Who holds a place
 
@@ -126,7 +129,7 @@ Only ops write Call.joined: Start puts its
 caller in, Join puts the sender in (sent again, it changes nothing), Leave
 takes them out and the last Leave ends the call, and End ends it for
 everyone. Nothing reads the clock: a call is over once it has ended, and
-Mine, LetIn, PublicRooms, PublicRoom, InPlace, InChannels, LinkPreviews and
+CallsOf, Mine, LetIn, PublicRooms, PublicRoom, InPlace, InChannels, LinkPreviews and
 LinkProgress count who joined. A window closed or an app quit sends Leave: huddle-view
 leaves it with the host (`op.farewell`) for as long as you are in a call, and
 code that replaces the view's takes it over, so a call outlives huddle's Set.

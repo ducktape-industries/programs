@@ -444,6 +444,46 @@
       }
     ],
     [
+      "Reached",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Through",
+              "Reached__Through"
+            ],
+            [
+              1,
+              "All",
+              "Reached__All"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Reached__All",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Reached__Through",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<u8>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Released",
       {
         "struct": {
@@ -604,8 +644,16 @@
                 "()"
               ],
               [
-                "indexed",
-                "u64"
+                "claim/",
+                "()"
+              ],
+              [
+                "held/",
+                "Holding"
+              ],
+              [
+                "claims-indexed",
+                "Reached"
               ],
               [
                 "moves/",

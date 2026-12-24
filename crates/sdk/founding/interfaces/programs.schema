@@ -129,6 +129,25 @@
       }
     ],
     [
+      "Carried",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "section",
+                "Section"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Change",
       {
         "enum": {
@@ -469,6 +488,50 @@
       }
     ],
     [
+      "Name",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "StoredAs",
+              "Name__StoredAs"
+            ],
+            [
+              1,
+              "Now",
+              "Name__Now"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Name__Now",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Name__StoredAs",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op",
       {
         "enum": {
@@ -772,6 +835,26 @@
       }
     ],
     [
+      "Option<Vec<Section>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Vec<Section>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<Vec<u8>>",
       {
         "enum": {
@@ -975,6 +1058,63 @@
               [
                 "items",
                 "Vec<Unlanded>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageRows<Carried>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "items",
+                "Vec<Carried>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageRows<Running>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "items",
+                "Vec<Running>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageRows<View>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "items",
+                "Vec<View>"
               ],
               [
                 "next",
@@ -1201,6 +1341,26 @@
               20,
               "Standing",
               "Query__Standing"
+            ],
+            [
+              21,
+              "Programs",
+              "Query__Programs"
+            ],
+            [
+              22,
+              "Views",
+              "Query__Views"
+            ],
+            [
+              23,
+              "Carried",
+              "Query__Carried"
+            ],
+            [
+              24,
+              "CarriedBy",
+              "Query__CarriedBy"
             ]
           ]
         }
@@ -1213,6 +1373,44 @@
           "fields": {
             "unnamed_fields": [
               "u64"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Carried",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "section",
+                "String"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__CarriedBy",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "sections",
+                "Vec<String>"
+              ]
             ]
           }
         }
@@ -1339,6 +1537,21 @@
       }
     ],
     [
+      "Query__Programs",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__ProgramsAt",
       {
         "struct": {
@@ -1440,6 +1653,21 @@
     ],
     [
       "Query__Unlanded",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Views",
       {
         "struct": {
           "fields": {
@@ -1582,8 +1810,52 @@
               17,
               "Standing",
               "Reply__Standing"
+            ],
+            [
+              18,
+              "Running",
+              "Reply__Running"
+            ],
+            [
+              19,
+              "ListedViews",
+              "Reply__ListedViews"
+            ],
+            [
+              20,
+              "Carried",
+              "Reply__Carried"
+            ],
+            [
+              21,
+              "CarriedBy",
+              "Reply__CarriedBy"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Reply__Carried",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageRows<Carried>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__CarriedBy",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Vec<Section>>"
+            ]
+          }
         }
       }
     ],
@@ -1618,6 +1890,18 @@
           "fields": {
             "unnamed_fields": [
               "Option<u64>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__ListedViews",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageRows<View>"
             ]
           }
         }
@@ -1771,6 +2055,18 @@
       }
     ],
     [
+      "Reply__Running",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageRows<Running>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__Scheduled",
       {
         "struct": {
@@ -1877,6 +2173,25 @@
       }
     ],
     [
+      "Running",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "code",
+                "BlobId"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Scheduled",
       {
         "struct": {
@@ -1892,6 +2207,31 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Section",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Read",
+              "Section__Read"
+            ],
+            [
+              1,
+              "Absent",
+              "Section__Absent"
+            ],
+            [
+              2,
+              "Unread",
+              "Section__Unread"
+            ]
+          ]
         }
       }
     ],
@@ -1942,6 +2282,38 @@
     ],
     [
       "SectionLayout__Unread",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Section__Absent",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Section__Read",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<u8>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Section__Unread",
       {
         "struct": {
           "fields": {
@@ -2104,6 +2476,10 @@
                 "Change"
               ],
               [
+                "touching/",
+                "()"
+              ],
+              [
                 "folded",
                 "u64"
               ],
@@ -2114,6 +2490,18 @@
               [
                 "n/",
                 "String"
+              ],
+              [
+                "program-name/",
+                "Name"
+              ],
+              [
+                "called/",
+                "()"
+              ],
+              [
+                "names-indexed",
+                "bool"
               ],
               [
                 "a/",
@@ -2238,6 +2626,19 @@
       }
     ],
     [
+      "Vec<Carried>",
+      {
+        "sequence": {
+          "elements": "Carried",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<CodeSection>",
       {
         "sequence": {
@@ -2294,6 +2695,32 @@
       {
         "sequence": {
           "elements": "Preparation",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Running>",
+      {
+        "sequence": {
+          "elements": "Running",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Section>",
+      {
+        "sequence": {
+          "elements": "Section",
           "length_range": {
             "end": 4294967295,
             "start": 0

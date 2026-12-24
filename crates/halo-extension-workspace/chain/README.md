@@ -27,6 +27,25 @@ start it, and refuses one they no longer take: an agent an owner took off a slee
 nothing there once it wakes. A label is any text a
 placement's terms carry; `host=<name>` is the custom for one computer.
 
+## Answers longer than a call says
+
+Every answer goes to the chain, where each node keeps it, and to the model again with every later
+call of its conversation. So one says at most 30,000 bytes of text and where the rest is read, and
+what is longer costs the chain only the parts someone reads. That size holds nearly every answer of
+an agent at work whole: of 736 shell answers in one conversation half were under 7,500 bytes, 99 in
+100 under 24,000 and two over 30,000.
+
+- `read` ends with the offset it goes on from. A line no answer holds whole is kept in the agent's own
+  folder, `.answers/<call>-line-<n>.txt`, a part a line, and the answer names it, so `read` goes on
+  there to the line's end;
+- `grep`, `glob` and a PDF's text show their start, and all of it is kept in the agent's own folder,
+  `.answers/<call>-<tool>.txt`, which the answer names for `read`, or it says why no file could be
+  written;
+- `bash` shows the end of each output, and `stdout_long` or `stderr_long` says how many `bytes` there
+  were and that all of them are the file `at`, or in `unkept` why no file could be written.
+
+The files are the agent's to remove, as everything in its folder is.
+
 ## Attach a computer
 
 1. The node's owner, or the validators' vote, places workspace on the node (halo `PlaceOn`).

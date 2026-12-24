@@ -470,7 +470,7 @@ fn answers_form(
     let writing = view.writing();
     let people = match (shown, answering) {
         (Choice::Specific, Some(answering)) => {
-            Some(people(agent, &answering.form, writing, cx, ladder, theme))
+            Some(people(view, agent, &answering.form, cx, ladder, theme))
         }
         _ => None,
     };
@@ -515,14 +515,14 @@ fn answers_form(
 }
 
 fn people(
+    view: &Settings,
     agent: &Agent,
     form: &Form,
-    writing: bool,
     cx: &mut Context<Settings>,
     ladder: &Ladder,
     theme: &Theme,
 ) -> Stateful<Div> {
-    let busy = writing;
+    let busy = view.writing();
     let problem = problem_of(form, words::ADD_PERSON.empty);
     let number = agent.number;
     let listed = agent.ownership.listed();
@@ -545,7 +545,7 @@ fn people(
                     words::party_id(party)
                 )
             })
-            .map(|(row_id, party)| person_row(agent, row_id, party, busy, cx, ladder, theme)),
+            .map(|(row_id, party)| person_row(view, agent, row_id, party, cx, ladder, theme)),
         )
         .when(listed.is_empty(), |people| {
             people.child(note(words::NOBODY_LISTED, theme.muted, ladder))
@@ -575,15 +575,17 @@ fn people(
 }
 
 fn person_row(
+    view: &Settings,
     agent: &Agent,
     row_id: ElementId,
     party: &Party,
-    busy: bool,
     cx: &mut Context<Settings>,
     ladder: &Ladder,
     theme: &Theme,
 ) -> Stateful<Div> {
     let number = agent.number;
+    let busy = view.writing();
+    let name = words::party_name(party, view.accounts.names());
     let id = words::party_id(party);
     let removed = party.clone();
     let remove = cx.listener(move |v: &mut Settings, _: &ClickEvent, _, cx| {
@@ -599,7 +601,7 @@ fn person_row(
                 .flex_1()
                 .flex()
                 .flex_col()
-                .child(div().text_type(ladder.body).child(agent.party_name(party)))
+                .child(div().text_type(ladder.body).child(name))
                 .child(mono(words::party(party), ladder, theme)),
         )
         .child(

@@ -8,8 +8,6 @@ use ::program::{
     not_found, unauthorized, wrong_state,
 };
 use abi::role::halo::{Capability, MAX_PAGE, Placement};
-use programs_contract::renames::ReadRenames as _;
-use programs_contract::renames::Renames;
 use store::{PageRequest, PageResponse};
 
 use crate::state::{Asked, CODED, ELECTED, ENDPOINTS, RESERVED_NODES, RETIRED, SERVERS, SERVICES};
@@ -93,19 +91,6 @@ pub(crate) fn unregister(ctx: &ExecCtx, name: String) -> Result<(), Error> {
     ENDPOINTS.remove(ctx, &name);
     ELECTED.remove(ctx, &name);
     Ok(())
-}
-
-pub(crate) fn migrate(
-    ctx: &ExecCtx,
-    height: u64,
-    first: Option<u64>,
-    last: Option<u64>,
-) -> Result<(), Error> {
-    halo_queue::follow(ctx, &ctx.renames(height)?, first, last)
-}
-
-pub(crate) fn renamed(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> {
-    halo_queue::follow(ctx, &Renames::of(from, to), None, None)
 }
 
 pub fn service_key(name: &str) -> String {

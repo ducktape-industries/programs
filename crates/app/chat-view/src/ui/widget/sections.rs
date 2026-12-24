@@ -270,7 +270,7 @@ impl Draw<'_> {
 
     fn chip(&self, chip: Chip, cx: &mut Context<Chat>) -> Div {
         let face = chip.account.map(|account| {
-            let wearer = self.chat.faces.of(account, cx);
+            let wearer = self.chat.faces().of(account, cx);
             design::face(wearer, self.ladder.avatar_inline, self.theme)
         });
         div()

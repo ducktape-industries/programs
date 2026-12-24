@@ -15,12 +15,38 @@ op for the next block through the scheduler role. So a program calls it twice:
   sooner. A booked page that is refused is not booked again: the next `CarryOn`, or the next
   upgrade, goes on from the place kept.
 
+**Work that asks a role begins once that role answers.** A block that lands several programs runs each
+one's `init` or `upgraded` under the roles as they stood before it. So a program landing beside the one
+that fills a role it asks finds the role empty, and what it registers there goes to nobody, with
+nothing refused. The one that fills it may also land later than the block it was asked for: from
+protocol version 17 on, new code waits until the validators have prepared it, however long that is. A
+program whose landing work or walks ask a role therefore names it in `ASKS`, beside its `MOVES`, and
+hands that work to one of two calls:
+
+- `land`, from `init` and `upgraded`. The work runs at once where every role in `ASKS` is filled, else
+  the program's own `CarryOn` is booked for the next block: the block a program lands in does not show
+  it which roles the others landing there fill.
+- `after_landing`, from `CarryOn`. While a role in `ASKS` is empty and the programs role lists a change
+  that is due, still waits and brings that role, the work stays unstarted, its walks unmarked, and
+  `CarryOn` is booked for the next block again. The work runs once the role is filled, once that change
+  has ended without landing, or at once where no such change waits: a role nobody brings holds nothing
+  back.
+
+It asks each block instead of waiting to be told, since the empty role may be subscriptions, the one
+that would tell it. Where the programs role gives no answer, no change is taken to wait.
+
+- What a program registers at such a role (a subscription, its keep hooks) goes in what `CarryOn`
+  runs, and is safe to send again.
+- What it sends a program by name goes out as it lands, outside `land`.
+- An `init` that waits leaves its walks unmarked, and they pass over its empty tables.
+- The roles every network is founded with (scheduler, identity, ownership, halo) go unnamed.
+
 A network that fills no scheduler role books nothing: its upgrade still moves the first page, and the
 rest goes on from the place kept at each `CarryOn` or upgrade.
 
-`init` calls `founded`, since a network founded with this code has no older rows. How far each walk
-has come is kept under its name in `moves/`, so an upgrade runs only the walks a network hasn't
-finished, however many versions it passed over.
+`init` calls `founded` where its work runs at once, since a network founded with this code has no older
+rows. How far each walk has come is kept under its name in `moves/`, so an upgrade runs only the
+walks a network hasn't finished, however many versions it passed over.
 
 **A walk stays until no network needs it.** A network may pass over any number of versions and meet
 only the newest code, and it runs only the walks that code still carries. A walk deleted because the

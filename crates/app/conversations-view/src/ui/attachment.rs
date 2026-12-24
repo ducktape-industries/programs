@@ -395,7 +395,7 @@ fn face(
     name: &str,
     cx: &mut Context<Conversation>,
 ) -> Option<AnyElement> {
-    let image = chat.faces.of(account, cx).picture.drawn()?;
+    let image = chat.faces().of(account, cx).picture.drawn()?;
     let size = view::picture::picture_size(image.bytes())?;
     let picture = bounded(img(image), size)
         .id(format!("{WHOLE}/image"))

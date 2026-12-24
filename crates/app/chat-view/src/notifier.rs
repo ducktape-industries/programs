@@ -1,12 +1,11 @@
 //! Chat's notifier: the names and rooms, followed for the sidebar's
 //! `notify.lists`, `notify.folder_lists` and `notify.titles` (`lists.rs`). Chat's notices are
 //! sidebar's, from attribution's changes, and where each room was read is the host's (README).
-use std::rc::Rc;
-
 use crate::ChannelInfo;
+use crate::queries::Peers;
 use chat_contract::Principal;
-use conversations_contract::view::Names;
 use view::Notifier;
+use view::accounts::Names;
 use view::prelude::*;
 
 pub(crate) fn reads_key(signer: &str) -> String {
@@ -16,8 +15,8 @@ pub(crate) fn reads_key(signer: &str) -> String {
 #[derive(Default)]
 pub struct ChatNotices {
     session: Session,
-    names: Option<Rc<Names>>,
-    roster: Reread<crate::queries::Accounts>,
+    peers: Peers,
+    names: Reread<Names>,
     rooms: Reread<Vec<ChannelInfo>>,
     lists: lists::Lists,
 }
@@ -62,14 +61,13 @@ impl ChatNotices {
             };
         } else if reader_changed {
             self.rooms = Reread::default();
+            self.peers = Peers::default();
+            self.names = Reread::default();
             self.lists = std::mem::take(&mut self.lists).kept();
             self.lists_moved(cx);
         }
         if !self.session.connected {
             return;
-        }
-        if self.roster.rests() {
-            self.read_roster(cx);
         }
         if self.rooms.rests() {
             self.read_rooms(cx);
@@ -80,29 +78,34 @@ impl ChatNotices {
         Principal::writer(self.session.account)
     }
 
-    fn read_roster(&mut self, cx: &mut Context<Self>) {
-        cx.reread_then(
-            self,
-            |notices| &mut notices.roster,
-            |_, reading| crate::queries::named_accounts(reading.host()),
-            Self::read_roster,
-            Self::roster_landed,
-        );
+    fn name_peers(&mut self, cx: &mut Context<Self>) -> bool {
+        let Some(rooms) = self.rooms.ready() else {
+            return false;
+        };
+        let rooms = rooms.iter().chain(self.lists.unlisted());
+        let peers = self.session.account.map(|me| Peers::of(me, rooms));
+        let peers = peers.unwrap_or_default();
+        let named = !self.names.rests() && self.peers == peers;
+        if !named {
+            self.peers = peers;
+            self.read_names(cx);
+        }
+        !named
     }
 
-    fn roster_landed(&mut self, cx: &mut Context<Self>) {
-        if let Some(refusal) = self.roster.failed().or(self.roster.refused()) {
-            log_refused(cx, "the names", refusal);
-        }
-        if let Some(roster) = self.roster.ready() {
-            let names = Names::from_accounts(roster.accounts.iter().cloned());
-            let names = names.with_links(&roster.linked);
-            if self.names.as_deref() == Some(&names) {
-                return;
-            }
-            self.names = Some(Rc::new(names));
-        }
-        self.lists_moved(cx);
+    fn read_names(&mut self, cx: &mut Context<Self>) {
+        cx.reread_then(
+            self,
+            |notices| &mut notices.names,
+            |notices, reading| notices.peers.clone().names(reading.host()),
+            Self::read_names,
+            |notices, cx| {
+                if let Some(refusal) = notices.names.failed().or(notices.names.refused()) {
+                    log_refused(cx, "the names", refusal);
+                }
+                notices.lists_moved(cx);
+            },
+        );
     }
 
     fn read_rooms(&mut self, cx: &mut Context<Self>) {
@@ -115,7 +118,9 @@ impl ChatNotices {
                 if let Some(refusal) = notices.rooms.failed().or(notices.rooms.refused()) {
                     log_refused(cx, "the rooms", refusal);
                 }
-                notices.lists_moved(cx);
+                if !notices.name_peers(cx) {
+                    notices.lists_moved(cx);
+                }
             },
         );
     }

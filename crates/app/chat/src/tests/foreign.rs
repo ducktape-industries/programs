@@ -61,8 +61,10 @@ impl Program for Heard {
             role::Query::Heard { .. } => role::Reply::Spoken(None),
             role::Query::Outbound { .. }
             | role::Query::Receipts { .. }
+            | role::Query::Receipted { .. }
             | role::Query::Status { .. }
             | role::Query::Ports
+            | role::Query::Ported { .. }
             | role::Query::Relays { .. }
             | role::Query::Low { .. }
             | role::Query::Door
@@ -427,11 +429,9 @@ fn a_view_names_a_foreign_account_by_its_name_at_its_link_and_tells_two_links_of
     assert_eq!(name(FOREIGN | 2).as_deref(), Some("pair#2/chief"));
     assert_eq!(name(FOREIGN | 3).as_deref(), Some("pair#3/sam"));
     assert_eq!(name(FOREIGN | 4).as_deref(), Some("link 4/kim"));
-    assert_eq!(names.people().collect::<Vec<_>>(), [1]);
-    assert_eq!(
-        names.foreigners().collect::<Vec<_>>(),
-        [FOREIGN | 1, FOREIGN | 2, FOREIGN | 3, FOREIGN | 4]
-    );
+    let afar: Vec<_> = (1..=4).map(|n| names.afar(FOREIGN | n)).collect();
+    let held = [(1, 18), (2, 18), (3, 5), (4, 6)].map(Some);
+    assert_eq!(afar, held);
+    assert_eq!(names.afar(1), None);
     assert!(names.listed(&Principal::Account(FOREIGN | 1)));
-    assert!(names.pickable(&Principal::Account(FOREIGN | 1)));
 }

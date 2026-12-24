@@ -5,9 +5,9 @@ use ::program::{Error, ExecCtx, Program, QueryCtx};
 
 use crate::rules::{
     actions, approval, approve, ask, asked, decided, decline, history, index_history, label,
-    preview, ran, renamed, settle, stands, status, waiting, withdraw, withdraw_choice, words,
+    preview, ran, settle, stands, status, waiting, waiting_for, withdraw, withdraw_choice, words,
 };
-use crate::state::{ANSWERED, APPROVALS, ASKED, CHOICES, MOVED, NEXT, VOTES, WAITING};
+use crate::state::{ANSWERED, APPROVALS, ASKED, CHOICES, MOVED, NAMES, NEXT, VOTES, WAITING};
 use crate::{Op, PROGRAM, Query, Reply};
 
 pub struct Approvals;
@@ -34,6 +34,7 @@ impl Program for Approvals {
         ASKED.table(),
         ANSWERED.table(),
         CHOICES.table(),
+        NAMES.table(),
         MOVED.table(),
         VOTES.table(),
     ];
@@ -75,13 +76,16 @@ impl Program for Approvals {
     }
 
     fn renamed(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> {
-        renamed(ctx, from, to)
+        NAMES.follow(ctx, from, to)
     }
 
     fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
         match query {
             Query::Approval { n } => Ok(Reply::Approval(approval(ctx, n)?)),
             Query::Waiting { signer, page } => Ok(Reply::Approvals(waiting(ctx, signer, &page)?)),
+            Query::WaitingFor { signer, page } => {
+                Ok(Reply::Requests(waiting_for(ctx, signer, &page)?.into()))
+            }
             Query::Asked { by, page } => Ok(Reply::Approvals(asked(ctx, by, &page)?)),
             Query::History { signer, page } => Ok(Reply::History(history(ctx, signer, &page)?)),
             Query::LinkPreviews(ask) => Ok(Reply::LinkPreviews(::store::labels::answer(

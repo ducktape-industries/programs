@@ -3,7 +3,7 @@
 use ::program::{Error, ExecCtx};
 use moves::Move;
 
-use crate::asks::index_choices_page;
+use crate::asks::{index_choices_page, note_open_page};
 use crate::{Op, PageRequest};
 
 fn page(after: Option<Vec<u8>>, limit: u64) -> PageRequest {
@@ -13,16 +13,28 @@ fn page(after: Option<Vec<u8>>, limit: u64) -> PageRequest {
     }
 }
 
-pub(crate) const MOVES: &[Move] = &[Move {
-    name: "asks as choices",
-    page: |ctx, after| index_choices_page(ctx, &page(after, 50)),
-}];
+pub(crate) const ASKS: &[&str] = &[abi::role::APPROVALS, notifications_contract::ROLE];
+
+pub(crate) const MOVES: &[Move] = &[
+    Move {
+        name: "open asks apart",
+        page: |ctx, _| Ok(moves::more(!note_open_page(ctx, 100)?)),
+    },
+    Move {
+        name: "asks as choices",
+        page: |ctx, after| index_choices_page(ctx, &page(after, 50)),
+    },
+];
 
 pub(crate) fn upgraded(ctx: &ExecCtx) -> Result<(), Error> {
     crate::noticed::register(ctx)?;
-    carry_on(ctx)
+    moves::land(ctx, ASKS, &Op::CarryOn, work)
 }
 
 pub(crate) fn carry_on(ctx: &ExecCtx) -> Result<(), Error> {
+    moves::after_landing(ctx, ASKS, &Op::CarryOn, work)
+}
+
+fn work(ctx: &ExecCtx) -> Result<(), Error> {
     moves::carry_on(ctx, MOVES, &Op::CarryOn)
 }

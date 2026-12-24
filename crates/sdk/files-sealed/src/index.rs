@@ -1,18 +1,25 @@
 //! A sealed folder's search index: each entry's names and, for a text file, its text,
-//! kept sealed under the member's state key in its device's store, brought up from the folder's
-//! listing so only files whose content moved are read again, on a person's device or the node.
-use std::collections::BTreeMap;
+//! kept sealed under the member's state key in its device's store, brought up from the folders whose
+//! last change moved and in them the files whose content did, on a person's device or the node.
+use std::collections::{BTreeMap, BTreeSet};
 
 use borsh::{BorshDeserialize, BorshSerialize};
 use error::Error;
-use files_contract::{BlobId, NodeRow};
+use files_contract::{BlobId, NodeRow, ask};
 use mls_view::mls_keys::Keys;
 
-use crate::{FilesHost, Held, Named, Opened, SEGMENT, fault};
+use crate::{FilesHost, Held, Named, Opened, SEGMENT, fault, inside};
 
 #[derive(Default, BorshSerialize, BorshDeserialize)]
 pub struct Index {
     entries: BTreeMap<String, Indexed>,
+    folders: BTreeMap<String, BlobId>,
+}
+
+struct Folder {
+    names: Vec<String>,
+    path: String,
+    change: Option<BlobId>,
 }
 
 #[derive(BorshSerialize, BorshDeserialize)]
@@ -102,48 +109,95 @@ async fn read_text<H: FilesHost>(
     Ok(String::from_utf8(bytes).ok())
 }
 
+async fn with_changes<H: FilesHost>(
+    host: &H,
+    folders: Vec<(Vec<String>, String)>,
+) -> Result<Vec<Folder>, Error> {
+    if folders.is_empty() {
+        return Ok(Vec::new());
+    }
+    let paths = folders.iter().map(|(_, path)| path.clone()).collect();
+    let changes = host.query(ask::LastChanges { paths }).await?;
+    let with_change = |((names, path), change)| Folder {
+        names,
+        path,
+        change,
+    };
+    Ok(folders.into_iter().zip(changes).map(with_change).collect())
+}
+
 impl Index {
     pub async fn bring_up<H: FilesHost>(
         &mut self,
         host: &H,
         opened: &Opened<'_, H>,
     ) -> Result<bool, Error> {
-        let mut kept = std::mem::take(&mut self.entries);
-        let mut changed = false;
-        let mut dirs = vec![Vec::<String>::new()];
-        while let Some(below) = dirs.pop() {
-            for named in opened.list(host, &below).await? {
-                let mut names = below.clone();
-                names.push(named.name.clone());
-                let (dir, file) = match &named.entry.node {
-                    NodeRow::Dir { .. } => (true, None),
-                    NodeRow::File { file, .. } => (false, Some(*file)),
-                    NodeRow::Symlink { .. } => continue,
-                };
-                let was = kept.remove(&named.entry.path);
-                let text = match was {
-                    Some(was) if was.file == file => was.text,
-                    _ => {
-                        changed = true;
-                        match dir {
-                            true => None,
-                            false => read_text(host, opened, &named).await?,
-                        }
-                    }
-                };
-                if dir {
-                    dirs.push(names.clone());
-                }
-                let indexed = Indexed {
-                    names,
-                    dir,
-                    file,
-                    text,
-                };
-                self.entries.insert(named.entry.path, indexed);
+        let top = vec![(Vec::new(), opened.folder.clone())];
+        let mut waiting = with_changes(host, top).await?;
+        let mut read = Vec::new();
+        while let Some(folder) = waiting.pop() {
+            let known = self.folders.get(&folder.path);
+            let stands = known.is_some() & (known == folder.change.as_ref());
+            if stands {
+                continue;
             }
+            let inner = self.read_folder(host, opened, &folder).await?;
+            waiting.extend(with_changes(host, inner).await?);
+            read.push((folder.path, folder.change));
         }
-        Ok(changed || !kept.is_empty())
+        let changed = !read.is_empty();
+        for (path, change) in read {
+            match change {
+                Some(change) => self.folders.insert(path, change),
+                None => self.folders.remove(&path),
+            };
+        }
+        Ok(changed)
+    }
+
+    async fn read_folder<H: FilesHost>(
+        &mut self,
+        host: &H,
+        opened: &Opened<'_, H>,
+        folder: &Folder,
+    ) -> Result<Vec<(Vec<String>, String)>, Error> {
+        let directly = |path: &&String| {
+            let above = path.rsplit_once('/').map(|(above, _)| above);
+            above == Some(folder.path.as_str())
+        };
+        let mut gone: BTreeSet<String> = self.entries.keys().filter(directly).cloned().collect();
+        let mut inner = Vec::new();
+        for named in opened.list(host, &folder.names).await? {
+            let mut names = folder.names.clone();
+            names.push(named.name.clone());
+            let (dir, file) = match &named.entry.node {
+                NodeRow::Dir { .. } => (true, None),
+                NodeRow::File { file, .. } => (false, Some(*file)),
+                NodeRow::Symlink { .. } => continue,
+            };
+            let path = named.entry.path.clone();
+            gone.remove(&path);
+            let text = match self.entries.remove(&path) {
+                Some(was) if was.file == file => was.text,
+                _ if dir => None,
+                _ => read_text(host, opened, &named).await?,
+            };
+            if dir {
+                inner.push((names.clone(), path.clone()));
+            }
+            let indexed = Indexed {
+                names,
+                dir,
+                file,
+                text,
+            };
+            self.entries.insert(path, indexed);
+        }
+        for path in gone {
+            self.entries.retain(|below, _| !inside(&path, below));
+            self.folders.retain(|below, _| !inside(&path, below));
+        }
+        Ok(inner)
     }
 
     pub fn find(&self, asked: &str) -> Vec<Hit> {
@@ -195,6 +249,7 @@ mod tests {
                 ("x".to_owned(), indexed(&["long.txt"], &long)),
                 ("y".to_owned(), indexed(&["short.txt"], short)),
             ]),
+            folders: BTreeMap::new(),
         };
         let hits = index.find("BUDGET");
         assert_eq!(hits.len(), 2);

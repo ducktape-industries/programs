@@ -74,10 +74,10 @@ pub(crate) fn stands(status: Word, wait: Option<&Wait>) -> (&'static str, Tone) 
     }
 }
 
-pub(crate) fn on(view: &mut Tasks, row: &Row, cx: &mut Context<Tasks>) -> Option<String> {
+pub(crate) fn on(view: &Tasks, row: &Row) -> Option<String> {
     row.wait.as_ref().map(|wait| match wait.awaited {
         Some(account) if !wait.unwoken => {
-            format!("· {}’s answer", view.who(Some(account), cx))
+            format!("· {}’s answer", view.who(Some(account)))
         }
         _ => format!("· {}", view.place(&wait.link)),
     })
@@ -203,12 +203,12 @@ pub(crate) fn line(
             (word, Some(nothing.to_owned()))
         }
         Some(wait) if wait.unwoken => {
-            let owner = view.who(task.owner, cx);
+            let owner = view.who(task.owner);
             let untold = format!("{owner} could not be told that this ended:");
             (word, Some(untold))
         }
         Some(wait) => {
-            let awaited = wait.awaited.map(|account| view.who(Some(account), cx));
+            let awaited = wait.awaited.map(|account| view.who(Some(account)));
             let answer = awaited.map(|name| format!("{name}’s answer in"));
             ("Waiting on", answer)
         }

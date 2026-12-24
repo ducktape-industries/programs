@@ -312,6 +312,12 @@ impl<K: KeyCodec> Set<K> {
         self.scan(ctx, Range::prefix(self.map.prefix))
     }
 
+    pub fn starting(&self, text: &str) -> Vec<u8> {
+        let mut whole = self.key(&text.to_owned());
+        whole.truncate(whole.len() - crate::key::TEXT_END.len());
+        whole
+    }
+
     pub fn row_of(&self, ctx: &QueryCtx, program: &str, key: &K) -> Result<bool, Error> {
         Ok(self.map.row_of(ctx, program, key)?.is_some())
     }

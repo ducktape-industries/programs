@@ -80,27 +80,42 @@ pub(super) fn reactors(
             .text_type(ladder.body)
             .child(format!("{emoji} {}", reaction.count)),
     );
-    let names = chat
-        .reactor_names(menu.seq, emoji)
-        .into_iter()
-        .enumerate()
-        .map(|(at, name)| {
-            div()
-                .id(format!("chat-reactors-{at}"))
-                .px(design::space::BLOCK)
-                .py(design::space::MD)
-                .border_b_1()
-                .border_color(theme.border)
-                .truncate()
-                .text_type(ladder.body)
-                .child(name)
-        });
+    let shown = chat.reactors_shown.as_ref()?;
+    let row = |id: String, text: String| {
+        div()
+            .id(id)
+            .px(design::space::BLOCK)
+            .py(design::space::MD)
+            .border_b_1()
+            .border_color(theme.border)
+            .truncate()
+            .text_type(ladder.body)
+            .child(text)
+    };
+    let names = shown.rows().iter().map(|by| chat.names().author(by));
+    let names = names.enumerate();
+    let names = names.map(|(at, name)| row(format!("chat-reactors-{at}"), name));
+    let unread = shown.failed().or(shown.refused());
+    let unread =
+        unread.map(|refusal| row("chat-reactors-unread".into(), design::sentence(refusal)));
+    let press = cx.listener(|chat, _: &ClickEvent, _window, cx| chat.more_reactors(cx));
+    let more = (shown.goes_on()).then(|| {
+        design::button(
+            "chat-reactors-more",
+            words::MORE_REACTORS,
+            ladder,
+            theme,
+            press,
+        )
+    });
     let body = div()
         .id("chat-reactors")
         .flex()
         .flex_col()
         .child(head)
-        .children(names);
+        .children(names)
+        .children(unread)
+        .children(more);
     Some(
         design::sheet("chat-reactors-sheet", words::WHO_REACTED, ladder, theme)
             .on_dismiss(close)

@@ -170,7 +170,7 @@ impl Shown {
     ) -> Self {
         Self {
             row: row.clone(),
-            waits_on: waits::on(view, row, cx),
+            waits_on: waits::on(view, row),
             people: People::of(view, row, cx),
             spread: view.spread == Some(row.id),
             ago: design::ago(now, row.updated),

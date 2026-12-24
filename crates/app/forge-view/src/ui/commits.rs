@@ -1,14 +1,14 @@
 //! Commits: a virtualized log of the picked ref, read a page at a time as
 //! it is scrolled, and one commit's own diff against its first parent.
 use view::prelude::*;
-use view::{Div, Paged, Stateful};
+use view::{Div, Stateful};
 
 use crate::Forge;
 use crate::queries::PAGE;
 use crate::select::summary_of;
 use crate::ui::branch::{self, Place};
 use crate::ui::components::{badge, button, empty_state, heading, id, quiet, short_hex, waiting};
-use crate::ui::{diff, fact, refused};
+use crate::ui::{diff, fact, landed};
 use crate::words;
 use forge_contract::{CommitInfo, Query};
 use view::design::Ladder;
@@ -36,30 +36,12 @@ pub(crate) fn render(
         return detail(forge, &oid, cx, theme, ladder);
     }
     if forge.tree_query(Vec::new()).is_none() {
-        return match forge.refs() {
-            Some(_) => crate::ui::code::no_commits(forge, theme, ladder),
-            None => quiet(words::RESOLVING_REF, theme),
+        return match forge.resolves() {
+            true => crate::ui::code::no_commits(forge, theme, ladder),
+            false => quiet(words::RESOLVING_REF, theme),
         };
     }
     log(forge, &forge.log_query(), "forge-log", cx, theme, ladder)
-}
-
-fn landed<'a>(
-    forge: &'a Forge,
-    query: &Query,
-    element_id: &str,
-    reading: &str,
-    cx: &mut Context<Forge>,
-    theme: &Theme,
-    ladder: &Ladder,
-) -> Result<&'a Paged<CommitInfo, Forge>, AnyElement> {
-    let log = forge.logs.get(query);
-    let refusal = log.and_then(|log| log.failed().cloned());
-    match (log, refusal) {
-        (_, Some(refusal)) => Err(refused(query, element_id, &refusal, cx, theme, ladder)),
-        (Some(log), None) if !log.is_loading() => Ok(log),
-        _ => Err(crate::ui::reading(element_id, reading, theme)),
-    }
 }
 
 pub(crate) fn log(
@@ -71,7 +53,15 @@ pub(crate) fn log(
     ladder: &Ladder,
 ) -> AnyElement {
     let ladder = *ladder;
-    let log = match landed(forge, query, element_id, READING, cx, theme, &ladder) {
+    let log = match landed(
+        forge,
+        |forge| &forge.logs,
+        query,
+        (element_id, READING),
+        cx,
+        theme,
+        &ladder,
+    ) {
         Ok(log) => log,
         Err(state) => return state,
     };
@@ -135,7 +125,7 @@ pub(crate) fn log(
                                 .made_by(&items, index);
                             row.into_any_element()
                         }
-                        None => reading_on(&more, &theme),
+                        None => reading_on(&more, READING, &theme),
                     })
                     .collect()
             },
@@ -146,7 +136,7 @@ pub(crate) fn log(
 
 const READING: &str = words::READING_HISTORY;
 
-fn reading_on(key: &str, theme: &Theme) -> AnyElement {
+pub(crate) fn reading_on(key: &str, text: &'static str, theme: &Theme) -> AnyElement {
     div()
         .id(id(key.to_owned()))
         .w_full()
@@ -154,7 +144,7 @@ fn reading_on(key: &str, theme: &Theme) -> AnyElement {
         .items_center()
         .min_h(design::size::CONTROL)
         .px_2()
-        .child(waiting(READING, theme))
+        .child(waiting(text, theme))
         .into_any_element()
 }
 
@@ -308,9 +298,9 @@ pub(crate) fn detail(
             let own = forge.commit_query(oid);
             landed(
                 forge,
+                |forge| &forge.logs,
                 &own,
-                "forge-commit-diff",
-                words::READING_DIFF,
+                ("forge-commit-diff", words::READING_DIFF),
                 cx,
                 theme,
                 ladder,

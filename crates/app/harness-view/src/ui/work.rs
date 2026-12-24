@@ -12,7 +12,7 @@ use crate::entries::{Asked, Entry};
 use crate::read::Roster;
 use crate::record::Drawn;
 use crate::waits::held_by;
-use crate::words::{ago, in_a_line, mentions, place_label, upper_first};
+use crate::words::{Called, ago, in_a_line, mentions, place_label, upper_first};
 use crate::work::{About, Seat, Shelf, Stands, Work};
 use crate::{Agents, Look, Screen};
 
@@ -275,29 +275,25 @@ pub(super) fn line_pair(
         )
 }
 
-fn known_as(seat: &Seat, roster: &Roster) -> String {
+fn known_as(seat: &Seat, called: Called) -> String {
     match &seat.place {
         None => format!("Conversation {}", seat.conversation),
-        Some(place) => upper_first(&place_label(seat.agent, place, Some(roster))),
+        Some(place) => upper_first(&place_label(seat.agent, place, called)),
     }
 }
 
-pub(super) fn called(
-    view: &Agents,
-    about: &About,
-    lead: &Seat,
-    roster: &Roster,
-) -> (String, Option<String>) {
+pub(super) fn called(view: &Agents, about: &About, lead: &Seat) -> (String, Option<String>) {
+    let names = view.called();
     let named = view.work.named(about);
     let title = named.and_then(|named| named.title.clone());
     let of_it = match about {
         About::Conversation(_) => {
             let beside_its_topic = title.is_some() && lead.place.is_some();
-            beside_its_topic.then(|| known_as(lead, roster))
+            beside_its_topic.then(|| known_as(lead, names))
         }
         About::Resource(_) => named.and_then(|named| named.topic.clone()),
     };
-    let title = title.unwrap_or_else(|| known_as(lead, roster));
+    let title = title.unwrap_or_else(|| known_as(lead, names));
     (title, of_it)
 }
 
@@ -311,20 +307,20 @@ fn row(
     ladder: &Ladder,
 ) -> AnyElement {
     let lead = work.lead();
-    let name = roster.name(lead.agent);
-    let face = design::face(view.faces.of(lead.agent, cx), ladder.avatar, theme);
+    let name = view.called().name(lead.agent);
+    let face = design::face(view.faces().of(lead.agent, cx), ladder.avatar, theme);
     let aside = match shelf {
         Shelf::Working => String::new(),
         _ => ago(roster.now.max(view.now), work.moved),
     };
-    let (title, of_it) = called(view, &work.about, lead, roster);
+    let (title, of_it) = called(view, &work.about, lead);
     let came_of_it = view.record.answer(lead.conversation);
-    let came_of_it = came_of_it.map(|answer| in_a_line(answer, Some(roster)));
+    let came_of_it = came_of_it.map(|answer| in_a_line(answer, view.called()));
     let (colour, words) = match &work.stands {
         Stands::Working => (theme.agent, of_it.unwrap_or_else(|| "Working".to_owned())),
         Stands::Failing(reason) => (theme.danger, format!("Stopped: {reason}")),
         Stands::Held(hold) => {
-            let held = held_by(hold, lead.agent, Some(roster), &view.waits);
+            let held = held_by(hold, lead.agent, view.called(), &view.waits);
             (theme.muted, format!("Waiting {held}"))
         }
         Stands::Stopped => (
@@ -503,9 +499,9 @@ fn unanswered(
     Some(design::refused(name, refusal, ladder, theme, again).into_any_element())
 }
 
-fn asker(asked: &Asked, roster: &Roster) -> String {
+fn asker(asked: &Asked, called: Called) -> String {
     match (&asked.name, asked.by) {
-        (_, Some(account)) => roster.name(account),
+        (_, Some(account)) => called.name(account),
         (Some(name), None) => name.clone(),
         (None, None) => "harness".to_owned(),
     }
@@ -523,11 +519,12 @@ fn entry(
     let (row, seq) = (&drawn.run.row, drawn.entry.seq);
     let key = format!("entry-{}-{seq}", row.id);
     let open = opened(view, &key, false);
-    let agent = roster.name(row.agent);
+    let called = view.called();
+    let agent = called.name(row.agent);
     let first = asked.first();
-    let who = first.map(|asked| asker(asked, roster));
+    let who = first.map(|asked| asker(asked, called));
     let asked_by = first.and_then(|asked| asked.by).unwrap_or(row.agent);
-    let face = design::face(view.faces.of(asked_by, cx), ladder.avatar, theme);
+    let face = design::face(view.faces().of(asked_by, cx), ladder.avatar, theme);
     let title = match &who {
         Some(who) => format!("{who} → {agent}"),
         None => agent.clone(),
@@ -547,7 +544,7 @@ fn entry(
             .child(words)
     };
     let said = |words: &str, lines: usize| {
-        let words = mentions(words.trim(), Some(roster));
+        let words = mentions(words.trim(), called);
         let said = div().min_w_0().whitespace_normal().child(words);
         match open {
             true => said,
@@ -677,7 +674,7 @@ impl Agents {
         let named = self.subject_named().and_then(|named| named.title.clone());
         let mut seats = self.work.seats().rev();
         let seat = seats.find(|seat| Some(seat.about.key()) == self.subject);
-        let known = seat.and_then(|seat| Some(known_as(seat, self.roster.ready()?)));
+        let known = seat.map(|seat| known_as(seat, self.called()));
         named.or(known).unwrap_or_else(|| "Work".to_owned())
     }
 

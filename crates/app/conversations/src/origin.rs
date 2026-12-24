@@ -1,51 +1,27 @@
-//! What the identity role says about who is asking: the role's profiles as
-//! chat's views read them and as a typed `@name` is resolved. The sender
-//! itself is the host's, read first thing in [`Chat::execute`](crate::Chat).
-use ::program::{Error, QueryCtx, invalid, unexpected_reply};
-use identity_contract as role;
-use store::{PageRequest, PageResponse};
+//! What the identity role says of a typed `@name`: the one account that goes by it.
+use std::collections::{BTreeMap, BTreeSet};
 
-use crate::Profile;
+use ::program::{Error, QueryCtx, unexpected_reply};
+use identity_contract::{Query, Reference, Reply};
 
-pub(crate) fn accounts(ctx: &QueryCtx, page: PageRequest) -> Result<PageResponse<Profile>, Error> {
-    let after = page
-        .after
-        .as_deref()
-        .map(|bytes| <[u8; 8]>::try_from(bytes).map(u64::from_be_bytes))
-        .transpose()
-        .map_err(|_| invalid("an account cursor is an account number: use the next account number returned by the listing"))?;
-    let profiles = role::Query::Profiles {
-        after,
-        limit: page.limit() as u32,
-    };
-    let identity = &ctx.env().role(abi::role::IDENTITY)?.clone();
-    let role::Reply::Profiles { profiles, next } =
-        ctx.query::<role::Query, role::Reply>(identity, &profiles)?
-    else {
-        return Err(unexpected_reply(identity, "Profiles", &"another reply"));
-    };
-    Ok(PageResponse {
-        height: ctx.env().height,
-        items: profiles,
-        next: next.map(|number| number.to_be_bytes().to_vec()),
-    })
-}
+use crate::AccountNumber;
 
-pub(crate) fn roster(ctx: &QueryCtx) -> Result<Vec<Profile>, Error> {
-    let mut profiles = Vec::new();
-    let mut after = None;
-    loop {
-        let page = accounts(
-            ctx,
-            PageRequest {
-                after,
-                ..PageRequest::every()
-            },
-        )?;
-        profiles.extend(page.items);
-        let Some(next) = page.next else {
-            return Ok(profiles);
-        };
-        after = Some(next);
+pub(crate) fn holders(
+    ctx: &QueryCtx,
+    names: BTreeSet<String>,
+) -> Result<BTreeMap<String, AccountNumber>, Error> {
+    if names.is_empty() {
+        return Ok(BTreeMap::new());
     }
+    let identity = &ctx.env().role(abi::role::IDENTITY)?.clone();
+    let references = names.iter().cloned().map(Reference::Name).collect();
+    let asked = Query::Resolve { references };
+    let holders = match ctx.query::<Query, Reply>(identity, &asked)? {
+        Reply::Resolved(holders) => holders,
+        other => return Err(unexpected_reply(identity, "Resolved", &other)),
+    };
+    let named = names.into_iter().zip(holders);
+    Ok(named
+        .filter_map(|(name, holder)| Some((name, holder?)))
+        .collect())
 }

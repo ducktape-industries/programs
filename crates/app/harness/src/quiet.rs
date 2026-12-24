@@ -87,16 +87,16 @@ async fn close_page(
     limit: u64,
     quieting: &Quieting,
 ) -> Result<Option<Vec<u8>>, Error> {
-    let range = OPEN_BY_AGENT.prefix_of(&agent);
+    let range = OPEN_BY_AGENT.pairs().prefix_of(&agent);
     let range = match &quieting.after {
         Some(after) => range.after(after),
         None => range,
     };
-    let keys = OPEN_BY_AGENT.scan(ctx, range.limit(limit))?;
+    let keys = OPEN_BY_AGENT.pairs().scan(ctx, range.limit(limit))?;
     let read_them_all = (keys.len() as u64) < limit;
     let mut last = None;
     for key in keys {
-        let read_up_to = OPEN_BY_AGENT.key(&key);
+        let read_up_to = OPEN_BY_AGENT.pairs().key(&key);
         let row = crate::agents::thread(ctx, u64::MAX - key.1)?;
         let closes_here =
             quiet(ctx, &row, before) && crate::gate::may_close(ctx, quieting.by, &row)?;

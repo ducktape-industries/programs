@@ -1944,29 +1944,29 @@ pub(crate) fn followable(
 ) -> Result<PageResponse<LinkId>, Error> {
     use crosspond_contract::{Query, Reply};
     let crosspond = crosspond(ctx)?;
-    let mut ports = match ctx.query::<Query, Reply>(&crosspond, &Query::Ports)? {
-        Reply::Ports(ports) => ports,
-        other => return Err(unexpected_reply(&crosspond, "Ports", &other)),
-    };
-    let ported = ports.remove(crate::ROLE);
     let listing = page.bounded(PAGE).listing(ctx, b"followable".to_vec())?;
-    let mut links = listing.reply(
-        ported
-            .into_iter()
-            .flatten()
-            .map(|link| (link.to_be_bytes().to_vec(), link)),
-    );
-    let mut takes_follows = Vec::with_capacity(links.items.len());
-    for link in links.items {
+    let after = (listing.after())
+        .map(|bytes| <[u8; 8]>::try_from(bytes).map(LinkId::from_be_bytes))
+        .transpose()
+        .map_err(|_| invalid("a cursor of links is a link's number"))?;
+    let asked = Query::Takes {
+        role: crate::ROLE.to_owned(),
+        after,
+        limit: u32::try_from(listing.limit()).ok(),
+    };
+    let (links, next) = match ctx.query::<Query, Reply>(&crosspond, &asked)? {
+        Reply::Linked { links, next } => (links, next),
+        other => return Err(unexpected_reply(&crosspond, "Takes", &other)),
+    };
+    let mut takes_follows = Vec::with_capacity(links.len());
+    for link in links {
         let heard = protocol::heard::<release_protocol::Release>(ctx, link)?;
         let speaks = protocol::chosen::<release_protocol::Release>(&heard).is_some();
-        let takes_a_follow = speaks && open(ctx, link)?;
-        if takes_a_follow {
+        if speaks {
             takes_follows.push(link);
         }
     }
-    links.items = takes_follows;
-    Ok(links)
+    Ok(listing.page(takes_follows, next.map(|link| link.to_be_bytes().to_vec())))
 }
 
 pub(crate) fn follows(ctx: &QueryCtx, page: &PageRequest) -> Result<PageResponse<Follow>, Error> {

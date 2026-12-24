@@ -135,6 +135,42 @@ fn a_page_answers_what_it_read_and_goes_on_past_blocked_rows() {
 }
 
 #[test]
+fn a_threads_newest_replies_leave_a_blocked_author_out_and_go_on_past_them() {
+    let mut talk = bo_blocks_ada();
+    talk.post(&CY, "c1", "question", None);
+    talk.post(&CY, "c2", "answer", Some(1));
+    for id in ["a1", "a2"] {
+        talk.post(&ADA, id, "again", Some(1));
+    }
+    let read = |who: &Principal, page: PageRequest| {
+        let asked = Query::RepliesBetween {
+            resource: room(GENERAL),
+            root_seq: 1,
+            viewer: vec![],
+            from: 0,
+            before: None,
+            page,
+        };
+        match ask_as(&talk, who, asked) {
+            Reply::Thread { replies, .. } => {
+                let ids = replies.items.into_iter().map(|row| row.message_id);
+                (ids.collect::<Vec<_>>(), replies.next)
+            }
+            other => panic!("a thread answers a thread: {other:?}"),
+        }
+    };
+    let (newest, next) = read(&BO, PageRequest::first(2));
+    assert!(newest.is_empty(), "{newest:?}");
+    assert!(next.is_some(), "an older reply remains");
+    let older = PageRequest {
+        after: next,
+        limit: Some(2),
+    };
+    assert_eq!(read(&BO, older), (vec!["c2".to_owned()], None));
+    assert_eq!(read(&CY, PageRequest::first(2)).0, ["a2", "a1"]);
+}
+
+#[test]
 fn a_blocked_authors_post_lights_nothing_for_the_blocker() {
     let mut talk = bo_blocks_ada();
     talk.post(&ADA, "a1", "hello", None);

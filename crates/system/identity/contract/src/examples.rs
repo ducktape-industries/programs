@@ -4,7 +4,7 @@ use ::program::Scheme;
 
 use crate::{
     Being, Consent, Crossing, DeviceKind, HomeCard, Op, Ownership, PageRequest, Query, Reference,
-    Script,
+    Script, Sort,
 };
 
 fn key() -> Vec<u8> {
@@ -102,6 +102,47 @@ pub(crate) fn asking_answers() -> Query {
         from: 0,
         limit: 20,
     }
+}
+
+pub(crate) fn faces() -> Query {
+    Query::Faces {
+        accounts: vec![18, 21],
+    }
+}
+
+pub(crate) fn named() -> Query {
+    Query::Named {
+        starts: "gra".into(),
+        programs: false,
+        page: PageRequest {
+            after: None,
+            limit: Some(20),
+        },
+    }
+}
+
+pub(crate) fn run_by() -> Query {
+    Query::RunBy {
+        program: "ducktape-industries/harness".into(),
+        page: PageRequest {
+            after: None,
+            limit: Some(20),
+        },
+    }
+}
+
+pub(crate) fn among() -> Query {
+    Query::Among {
+        sort: Sort::Agent,
+        page: PageRequest {
+            after: None,
+            limit: Some(20),
+        },
+    }
+}
+
+pub(crate) fn count() -> Query {
+    Query::Count { sort: Sort::Person }
 }
 
 pub(crate) fn invite_of() -> Query {

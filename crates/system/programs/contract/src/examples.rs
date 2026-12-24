@@ -140,6 +140,35 @@ pub(crate) fn lands() -> Query {
     Query::Lands(AT)
 }
 
+fn first_page() -> PageRequest {
+    PageRequest {
+        after: None,
+        limit: Some(20),
+    }
+}
+
+pub(crate) fn programs() -> Query {
+    Query::Programs { page: first_page() }
+}
+
+pub(crate) fn views() -> Query {
+    Query::Views { page: first_page() }
+}
+
+pub(crate) fn carried() -> Query {
+    Query::Carried {
+        section: "ducktape.tools".to_owned(),
+        page: first_page(),
+    }
+}
+
+pub(crate) fn carried_by() -> Query {
+    Query::CarriedBy {
+        program: chat(),
+        sections: vec!["ducktape.guide".to_owned()],
+    }
+}
+
 pub(crate) fn fold() -> Op {
     Op::Fold
 }

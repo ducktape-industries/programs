@@ -62,7 +62,7 @@ impl View for Files {
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(480.);
 
     fn attach(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
-        self.portraits = Some(cx.new(|_| view::faces::Portraits::default()));
+        self.follow_accounts(cx);
         self.watch(cx);
         cx.follow_running(self, actions::PAGES, |view| &mut view.edits_in, |_, _| {});
         self.learn_hosted(cx);

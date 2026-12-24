@@ -14,6 +14,7 @@ use quickchat_contract::QuickchatRow;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use view::Paged;
+use view::accounts::{Accounts, Principal};
 use view::methods::{HostRoute, HostShowing, HostTitle};
 use view::prelude::*;
 
@@ -77,9 +78,7 @@ pub struct Quickchats {
     #[serde(skip)]
     reading_agents: Option<Task<()>>,
     #[serde(skip)]
-    agent_name: Option<(u64, Option<String>)>,
-    #[serde(skip)]
-    naming: Option<Task<()>>,
+    accounts: Accounts,
     #[serde(skip)]
     title: Option<String>,
     #[serde(skip)]
@@ -104,6 +103,7 @@ impl View for Quickchats {
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(620.);
 
     fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+        self.accounts = Accounts::follow(cx, |view| &mut view.accounts);
         cx.follow::<HostRoute>((), |view, route, cx| match route {
             Ok(route) => {
                 view.visits.routed();
@@ -432,27 +432,9 @@ impl Quickchats {
         }
     }
 
-    fn agent(&mut self, agent: u64, cx: &mut Context<Self>) -> String {
-        let named = self
-            .agent_name
-            .as_ref()
-            .filter(|(account, _)| *account == agent);
-        if let Some((_, name)) = named {
-            return words::agent(agent, name.as_deref());
-        }
-        let asking_already = self.naming.is_some();
-        if !asking_already {
-            let read = cx
-                .host()
-                .query(identity_contract::ask::Profile { number: agent });
-            self.naming = Some(cx.land(read, move |view, profile, cx| {
-                view.naming = None;
-                let name = profile.ok().flatten().map(|profile| profile.name);
-                view.agent_name = Some((agent, name));
-                cx.notify();
-            }));
-        }
-        words::agent(agent, None)
+    fn agent(&self, agent: u64) -> String {
+        let names = self.accounts.names();
+        words::agent(agent, names.name(&Principal::Account(agent)))
     }
 }
 

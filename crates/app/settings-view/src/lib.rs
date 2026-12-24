@@ -14,6 +14,7 @@ mod words;
 
 pub use state::Settings;
 
+use view::accounts::Accounts;
 use view::prelude::*;
 
 impl View for Settings {
@@ -42,9 +43,7 @@ impl View for Settings {
     }
 
     fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
-        if self.portraits.is_none() {
-            self.portraits = Some(cx.new(|_| view::faces::Portraits::default()));
-        }
+        self.accounts = Accounts::follow(cx, |view| &mut view.accounts);
         cx.follow::<view::methods::HostRoute>((), |view, route, cx| match route {
             Ok(route) => view.route_to(&route, cx),
             Err(refusal) => cx.log_refused("the route", &refusal),

@@ -622,6 +622,41 @@ pub(crate) fn reactors() -> Query {
     }
 }
 
+pub(crate) fn some_reactors() -> Query {
+    Query::SomeReactors {
+        resource: room(),
+        seqs: vec![4, 5],
+        each: 20,
+    }
+}
+
+pub(crate) fn reactors_of() -> Query {
+    Query::ReactorsOf {
+        resource: room(),
+        seq: 4,
+        emoji: "👍".into(),
+        page: twenty(),
+    }
+}
+
+pub(crate) fn writers() -> Query {
+    Query::Writers {
+        at: crate::Address::of(room()),
+        page: twenty(),
+    }
+}
+
+pub(crate) fn replies_between() -> Query {
+    Query::RepliesBetween {
+        resource: room(),
+        root_seq: 4,
+        viewer: me(),
+        from: 0,
+        before: Some(9),
+        page: twenty(),
+    }
+}
+
 pub(crate) fn listening() -> Query {
     Query::Listening {
         account: 21,

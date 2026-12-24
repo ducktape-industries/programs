@@ -136,7 +136,7 @@ fn blocked(
         let unblock =
             cx.listener(move |v: &mut Settings, _: &ClickEvent, _, cx| v.unblock(account, cx));
         let id = format!("settings/blocked/{account}/unblock");
-        let face = view.blocked_face(account, card, cx);
+        let face = view.blocked_face(card, cx);
         row(format!("settings/blocked/{account}"), ladder, theme)
             .child(design::face(face, ladder.avatar, theme))
             .child(design::row_words(design::row_title(

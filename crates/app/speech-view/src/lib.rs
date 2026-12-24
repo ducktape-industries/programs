@@ -7,8 +7,11 @@ use chat_contract::{PageRequest, Principal};
 use conversations_contract::MsgRow;
 use huddle_contract::Lent;
 use huddle_contract::words::Fragment;
+use identity_contract::Sort;
 use serde::{Deserialize, Serialize};
 use speech_contract::{Contract as SpeechProgram, Standing};
+use view::Paged;
+use view::accounts::{Accounts, Read};
 use view::live::{DEFAULT_PRIORITY, Track};
 use view::methods::{
     AudioDevice, AudioKind, HostRandom, HostRoute, HostSession, LiveMode, LivePublish, LiveTrack,
@@ -31,7 +34,6 @@ export_view!(Voice);
 
 pub const CHANNEL: &str = "oai-events";
 pub const REPLIES_PAGE: u64 = 50;
-pub const ROOMS_PAGE: u64 = 100;
 pub const WORK_PAGE: u64 = 4;
 pub const CENTS_PER_MINUTE: u64 = 5;
 pub const HUDDLE: &str = "huddle";
@@ -104,17 +106,30 @@ pub struct Outputs {
     pub plays_on: Option<AudioKind>,
 }
 
+/// An agent the person may call: the direct room a call with it takes place in.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Callable {
+    pub room: String,
+    pub agent: u64,
+    pub name: String,
+}
+
+/// Why the agent picked can't answer in the huddle's room.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum Barred {
+    By(String),
+    Unread(String),
+}
+
 #[derive(Default, Serialize, Deserialize)]
 pub struct Voice {
     pub account: Option<u64>,
     pub chain: String,
     pub room: Option<String>,
-    pub rooms: Vec<String>,
-    pub names: BTreeMap<u64, String>,
-    #[serde(default)]
-    pub agents: BTreeMap<u64, bool>,
     #[serde(skip)]
-    pub unread: Option<String>,
+    rooms: Option<Paged<Callable, Voice>>,
+    #[serde(skip)]
+    accounts: Accounts,
     pub answers: Option<String>,
     pub stage: Stage,
     pub talk: Talk,
@@ -133,7 +148,7 @@ pub struct Voice {
     #[serde(default)]
     pub with: Option<u64>,
     #[serde(skip)]
-    pub barred: Option<String>,
+    pub barred: Option<Barred>,
     #[serde(skip)]
     pub here: Vec<u64>,
     #[serde(skip)]
@@ -202,6 +217,7 @@ impl View for Voice {
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(300.);
 
     fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+        self.accounts = Accounts::follow(cx, |view| &mut view.accounts);
         cx.follow::<HostSession>((), |view, session, cx| match session {
             Ok(session) => view.signed_in(session, cx),
             Err(refusal) => cx.log_refused("the session", &refusal),
@@ -241,22 +257,39 @@ pub fn route_parts(route: &str) -> (Option<String>, Option<String>) {
 }
 
 pub fn other_of(room: &str, me: u64) -> Option<u64> {
-    let rest = room.strip_prefix("dm-")?;
-    let (low, high) = rest.split_once('-')?;
-    let (low, high): (u64, u64) = (low.parse().ok()?, high.parse().ok()?);
-    let other = if low == me { high } else { low };
-    let mine = [low, high].contains(&me);
-    mine.then_some(other)
+    let (low, high) = chat_contract::dm_peers(room)?;
+    match [low, high].contains(&me) {
+        true if low == me => Some(high),
+        true => Some(low),
+        false => None,
+    }
 }
 
-pub fn is_agent(profile: &identity_contract::Profile) -> bool {
-    matches!(
-        profile.kind,
-        identity_contract::Kind::Program {
-            category: identity_contract::Category::Agent,
-            ..
+type Callables = (Vec<Callable>, Option<Vec<u8>>);
+
+async fn callable(host: Host, me: u64, mut after: Option<Vec<u8>>) -> Result<Callables, Error> {
+    loop {
+        let asked = harness_contract::ask::Askable {
+            account: me,
+            page: harness_contract::PageRequest { after, limit: None },
+        };
+        let read = host.query(asked).await?;
+        let room = |agent: u64| chat_contract::dm_channel_id(me, agent);
+        let ids = read.items.iter().map(|asked| room(asked.agent)).collect();
+        let open = host.query(chat_contract::ask::Names { ids }).await?;
+        let open: BTreeSet<String> = open.into_iter().map(|(id, _)| id).collect();
+        let agents = read.items.into_iter().map(|asked| Callable {
+            room: room(asked.agent),
+            agent: asked.agent,
+            name: asked.name,
+        });
+        let agents: Vec<Callable> = agents.filter(|agent| open.contains(&agent.room)).collect();
+        let found = !agents.is_empty() || read.next.is_none();
+        if found {
+            return Ok((agents, read.next));
         }
-    )
+        after = read.next;
+    }
 }
 
 pub fn cents(billed_ms: u64) -> f64 {
@@ -276,11 +309,11 @@ impl Voice {
     fn signed_in(&mut self, session: HostSessionInfo, cx: &mut Context<Self>) {
         let before = std::mem::replace(&mut self.account, session.account);
         if before != self.account {
+            self.rooms = None;
             self.follow_spent(cx);
         }
         self.chain = session.chain_id;
-        self.read_rooms(cx);
-        self.read_name(cx);
+        self.list_rooms(cx);
         cx.notify();
     }
 
@@ -293,7 +326,7 @@ impl Voice {
             self.room = Some(huddle.channel.clone());
             self.huddle = Some(huddle);
             self.answers = None;
-            self.read_rooms(cx);
+            self.list_rooms(cx);
             cx.notify();
             return;
         }
@@ -304,7 +337,7 @@ impl Voice {
             self.barred = None;
             self.room = room;
             self.answers = ring;
-            self.read_name(cx);
+            self.list_rooms(cx);
         }
         cx.notify();
     }
@@ -325,14 +358,25 @@ impl Voice {
     }
 
     fn named(&self, account: u64) -> String {
-        let name = self.names.get(&account).cloned();
-        let name = name.unwrap_or_else(|| format!("Account {account}"));
-        format!("{name} ({account})")
+        format!("{} ({account})", self.name(account))
+    }
+
+    fn name(&self, account: u64) -> String {
+        let name = self.accounts.faces().name(account);
+        name.map_or_else(|| format!("Account {account}"), ToString::to_string)
+    }
+
+    pub(crate) fn is_agent(&self, account: u64) -> Option<bool> {
+        match self.accounts.names().read(account) {
+            Read::Coming => None,
+            Read::Nobody => Some(false),
+            Read::Is(face) => Some(Sort::of(&face.kind) == Sort::Agent),
+        }
     }
 
     pub fn agent(&self) -> Option<u64> {
         self.other()
-            .filter(|other| self.agents.get(other) == Some(&true))
+            .filter(|other| self.is_agent(*other) == Some(true))
     }
 
     pub fn who_said(&self, who: &[u64]) -> String {
@@ -345,10 +389,7 @@ impl Voice {
             match (mine, the_agents) {
                 (true, _) => "You".to_owned(),
                 (false, true) => self.agent_name(),
-                (false, false) => match self.names.get(account) {
-                    Some(name) => name.clone(),
-                    None => format!("Account {account}"),
-                },
+                (false, false) => self.name(*account),
             }
         };
         who.iter().map(name).collect::<Vec<_>>().join(", ")
@@ -371,110 +412,36 @@ impl Voice {
 
     pub fn agent_name(&self) -> String {
         let other = self.other();
-        let named = other.and_then(|other| self.names.get(&other).cloned());
-        named.unwrap_or_else(|| match other {
-            Some(other) => format!("Account {other}"),
-            None => "Agent".to_owned(),
-        })
+        other.map_or_else(|| "Agent".to_owned(), |other| self.name(other))
     }
 
-    fn read_name(&mut self, cx: &mut Context<Self>) {
-        let Some(other) = self.other() else {
+    fn list_rooms(&mut self, cx: &mut Context<Self>) {
+        let me = self.account.filter(|_| !self.picked());
+        let Some(me) = me else {
+            self.rooms = None;
             return;
         };
-        self.read_names(vec![other], cx);
-    }
-
-    fn read_names(&mut self, accounts: Vec<u64>, cx: &mut Context<Self>) {
-        let wanted: Vec<u64> = accounts
-            .into_iter()
-            .filter(|account| !self.agents.contains_key(account))
-            .collect();
-        if wanted.is_empty() {
-            return;
+        if self.rooms.is_none() {
+            let read = move |reading: &Reading, after| callable(reading.host(), me, after);
+            self.rooms = Some(Paged::new(read, |view| view.rooms.as_mut(), cx));
         }
-        let host = cx.host();
-        let reading = async move {
-            let mut read = Vec::new();
-            for number in wanted {
-                let profile = host.query(identity_contract::ask::Profile { number }).await;
-                read.push((number, profile));
-            }
-            Ok::<_, Error>(read)
-        };
-        type Read = Vec<(u64, Result<Option<identity_contract::Profile>, Error>)>;
-        cx.land(reading, |view, read: Result<Read, Error>, cx| {
-            for (number, profile) in read.into_iter().flatten() {
-                match profile {
-                    Ok(profile) => {
-                        view.agents
-                            .insert(number, profile.as_ref().is_some_and(is_agent));
-                        view.names
-                            .extend(profile.map(|profile| (number, profile.name)));
-                    }
-                    Err(refusal) => {
-                        cx.log_refused("names", &refusal);
-                        view.unread = Some(sentence(&refusal));
-                    }
-                }
-            }
-            cx.notify();
-        })
-        .detach();
     }
 
-    fn read_rooms(&mut self, cx: &mut Context<Self>) {
-        let Some(me) = self.account else {
-            return;
-        };
-        let host = cx.host();
-        let reading = async move {
-            let mut rooms = Vec::new();
-            let mut after = None;
-            loop {
-                let asked = conversations_contract::ask::PostedIn {
-                    account: me,
-                    page: PageRequest {
-                        after,
-                        limit: Some(ROOMS_PAGE),
-                    },
-                };
-                let read = host.query(asked).await?;
-                rooms.extend(
-                    read.items
-                        .iter()
-                        .filter_map(|resource| chat_contract::room_of(&resource.key())),
-                );
-                let Some(next) = read.next else {
-                    return Ok(rooms);
-                };
-                after = Some(next);
-            }
-        };
-        cx.land(
-            reading,
-            move |view, rooms: Result<Vec<String>, Error>, cx| match rooms {
-                Ok(rooms) => {
-                    view.rooms = rooms
-                        .into_iter()
-                        .filter(|room| other_of(room, me).is_some())
-                        .collect();
-                    let others = view
-                        .rooms
-                        .iter()
-                        .filter_map(|room| other_of(room, me))
-                        .collect();
-                    view.read_names(others, cx);
-                    cx.notify();
-                }
-                Err(refusal) => {
-                    cx.log_refused("the rooms you write in", &refusal);
-                    view.unread = Some(sentence(&refusal));
-                    cx.notify();
-                }
-            },
-        )
-        .detach();
+    pub(crate) fn rooms(&self) -> Option<&Paged<Callable, Voice>> {
+        self.rooms.as_ref()
+    }
+
+    pub(crate) fn more_rooms(&mut self, cx: &mut Context<Self>) {
+        if let Some(rooms) = &mut self.rooms {
+            rooms.more(cx);
+        }
+    }
+
+    pub(crate) fn unread(&self) -> Option<&Error> {
+        match &self.rooms {
+            Some(rooms) => rooms.failed().or(rooms.refused()),
+            None => self.accounts.refused(),
+        }
     }
 
     fn follow_spent(&mut self, cx: &mut Context<Self>) {
@@ -508,14 +475,14 @@ impl Voice {
         if self.huddle.is_some() {
             self.with = self.account.and_then(|me| other_of(&room, me));
             self.barred = None;
-            self.read_name(cx);
+            self.list_rooms(cx);
             self.read_bar(cx);
             cx.notify();
             return;
         }
         self.room = Some(room);
         self.answers = None;
-        self.read_name(cx);
+        self.list_rooms(cx);
         cx.notify();
     }
 
@@ -550,14 +517,8 @@ impl Voice {
                     return;
                 }
                 view.barred = match barred {
-                    Ok(None) => None,
-                    Ok(Some(why)) => {
-                        Some(format!("{} can't answer here: {why}.", view.agent_name()))
-                    }
-                    Err(refusal) => Some(format!(
-                        "Couldn't read who may post in this room: {}",
-                        sentence(&refusal)
-                    )),
+                    Ok(why) => why.map(Barred::By),
+                    Err(refusal) => Some(Barred::Unread(sentence(&refusal))),
                 };
                 cx.notify();
             },
@@ -565,11 +526,17 @@ impl Voice {
         .detach();
     }
 
+    pub fn barred_words(&self) -> Option<String> {
+        Some(match self.barred.as_ref()? {
+            Barred::By(why) => format!("{} can't answer here: {why}.", self.agent_name()),
+            Barred::Unread(why) => format!("Couldn't read who may post in this room: {why}"),
+        })
+    }
+
     pub(crate) fn read_again(&mut self, cx: &mut Context<Self>) {
-        self.unread = None;
-        match self.picked() {
-            true => self.read_name(cx),
-            false => self.read_rooms(cx),
+        match &mut self.rooms {
+            Some(rooms) => rooms.reread(cx),
+            None => self.accounts.ask_again(),
         }
         cx.notify();
     }
@@ -1013,14 +980,7 @@ impl Voice {
         cx: &mut Context<Self>,
     ) {
         self.talk.cue(at_ms, speaking.clone());
-        let unnamed: Vec<u64> = here
-            .iter()
-            .copied()
-            .filter(|account| !self.names.contains_key(account))
-            .collect();
-        if !unnamed.is_empty() {
-            self.read_names(unnamed, cx);
-        }
+        self.accounts.names().want(here.iter().copied());
         self.here = here;
         let someone_speaks = !speaking.is_empty();
         let cue_due = someone_speaks && speaking != self.speaking && self.stage == Stage::Live;
@@ -1328,26 +1288,30 @@ impl Voice {
         };
         let call = self.call;
         let replies = cx.keep(
-            move |_, reading| {
+            move |view: &mut Self, reading: &Reading| {
                 let (host, resource) = (reading.host(), chat_contract::room(&room));
+                let from = view.seen + 1;
                 async move {
                     let (mut replies, mut after) = (Vec::new(), None);
                     loop {
-                        let ask = conversations_contract::ask::Thread {
+                        let ask = conversations_contract::ask::RepliesBetween {
                             resource: resource.clone(),
                             root_seq: root,
                             viewer: vec![Principal::Account(me)],
-                            page: PageRequest {
+                            from,
+                            before: None,
+                            page: conversations_contract::PageRequest {
                                 after,
                                 limit: Some(REPLIES_PAGE),
                             },
                         };
                         let (_, read) = host.query(ask).await?;
+                        after = read.next;
                         replies.extend(read.items);
-                        if read.next.is_none() {
+                        if after.is_none() {
+                            replies.reverse();
                             return Ok(replies);
                         }
-                        after = read.next;
                     }
                 }
             },
@@ -1374,6 +1338,7 @@ impl Voice {
             return;
         };
         let seen = self.seen;
+        self.seen = replies.last().map_or(seen, |row| row.seq.max(seen));
         let from_the_agent: Vec<MsgRow> = replies
             .into_iter()
             .filter(|row| row.seq > seen)
@@ -1381,7 +1346,6 @@ impl Voice {
             .filter(|row| !row.deleted)
             .collect();
         for row in from_the_agent {
-            self.seen = row.seq;
             let (first, rest) = paragraphs(&row);
             for event in self.talk.replied(&first, &rest) {
                 self.send(event, cx);

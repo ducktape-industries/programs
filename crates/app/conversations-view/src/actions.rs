@@ -8,10 +8,12 @@ use crate::copy_picture::Holder;
 use crate::message::{ChatMessage, chat_message, mark_message_groups, zone};
 use crate::stamped::Stamped;
 use crate::state::{RowStamps, Spot};
-use crate::{Control, Conversation, CopyRange, Folded, InThread, Menu, Mode, Pane, links};
-use conversations_contract::view::Names;
+use crate::{
+    Control, Conversation, CopyRange, Folded, InThread, Menu, Mode, Pane, links, queries, words,
+};
 use std::collections::BTreeMap;
 use std::rc::Rc;
+use view::{Paged, Reading};
 
 impl Conversation {
     // ---------- menus ----------
@@ -128,7 +130,7 @@ impl Conversation {
                 seq,
                 base_rev: rev,
             };
-            let choices = self.mention_choices();
+            let choices = self.mention_choices(&body);
             let kept = self.kept_files(pane, seq);
             let edited = self.message_id_at(pane, seq);
             let draft = self.drafts.entry(target.key()).or_default();
@@ -153,20 +155,42 @@ impl Conversation {
     pub(crate) fn close_menu(&mut self) {
         self.menu = None;
         self.menu_picture = None;
+        self.reactors_shown = None;
     }
 
-    // Who chose `emoji` on the message at `seq`, by name, as the room last
-    // read them.
-    pub(crate) fn reactor_names(&self, seq: u64, emoji: &str) -> Vec<String> {
-        let empty = Names::empty();
-        let names = self.names.ready().unwrap_or(&empty);
+    pub(crate) fn who_chose(&self, seq: u64, emoji: &str, count: u64) -> String {
         let reactors = self.room.as_ref().and_then(|room| room.reactors.get(&seq));
-        reactors
-            .and_then(|reactors| reactors.get(emoji))
-            .into_iter()
-            .flatten()
-            .map(|principal| names.author(principal))
-            .collect()
+        let Some(some) = reactors.and_then(|reactors| reactors.get(emoji)) else {
+            return String::new();
+        };
+        let named = some.by.iter().map(|by| self.names().author(by));
+        let named: Vec<String> = named.filter(|name| !name.is_empty()).collect();
+        let others = count.saturating_sub(some.by.len() as u64);
+        words::who_chose(&named, others.max(u64::from(some.more)))
+    }
+
+    pub(crate) fn show_reactors(
+        &mut self,
+        (pane, seq, rev): Holder,
+        emoji: String,
+        cx: &mut Context<Self>,
+    ) {
+        let opened = self.show_menu(pane, seq, rev, Mode::Reactors, self.layout.pressed());
+        if !opened {
+            return;
+        }
+        let resource = crate::place::resource(&self.room_id());
+        self.reactors_of = emoji.clone();
+        let read = move |reading: &Reading, after| {
+            queries::reactors_page(reading.host(), resource.clone(), seq, emoji.clone(), after)
+        };
+        self.reactors_shown = Some(Paged::new(read, |chat| chat.reactors_shown.as_mut(), cx));
+    }
+
+    pub(crate) fn more_reactors(&mut self, cx: &mut Context<Self>) {
+        if let Some(reactors) = &mut self.reactors_shown {
+            reactors.more(cx);
+        }
     }
 
     /// Presses `control` of the message at `seq`: what its click does.
@@ -205,9 +229,8 @@ impl Conversation {
     }
 
     fn edit_body(&self, pane: Pane, seq: u64) -> Option<String> {
-        let names = self.names.ready().cloned().unwrap_or_default();
         let row = self.shown(pane).find(|row| row.seq == seq)?.clone();
-        let message = chat_message(row, &names, &links::Rooms::default(), &self.stored);
+        let message = chat_message(row, self.names(), &links::Rooms::default(), &self.stored);
         self.editable(pane, seq).then_some(message.edit_body)
     }
 
@@ -261,8 +284,7 @@ impl Conversation {
 
     /// Rows to messages, named by the directory the reader has.
     pub(crate) fn messages(&self, pane: Pane) -> Rc<[ChatMessage]> {
-        let empty = Names::empty();
-        let names = self.names.ready().unwrap_or(&empty);
+        let names = self.names();
         let boundary = (pane == Pane::Timeline).then_some(self.reads.boundary);
         let restarts: &[u64] = self.room.as_ref().map_or(&[], |room| &room.restarts);
         let zone = zone();
@@ -522,7 +544,7 @@ impl Conversation {
     }
 
     pub(crate) fn may_message(&self, author: &Principal) -> bool {
-        let listed = self.names.ready().is_some_and(|names| names.listed(author));
+        let listed = self.names().listed(author);
         let someone_else = (author.account())
             .zip(self.my_account())
             .is_some_and(|(account, mine)| account != mine);
@@ -531,12 +553,10 @@ impl Conversation {
 
     pub(crate) fn message_author(&mut self, author: Principal, cx: &mut Context<Self>) {
         self.close_menu();
-        let names = self.names.ready();
         let room = (self.my_account())
             .zip(author.account())
             .map(|(mine, account)| {
-                let afar = names.and_then(|names| names.afar(account));
-                chat_contract::direct_channel_id(mine, account, afar)
+                chat_contract::direct_channel_id(mine, account, self.names().afar(account))
             });
         let link = room.and_then(|room| links::room_link(&self.session.chain_id, &room));
         match link {

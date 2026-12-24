@@ -15,7 +15,6 @@ crate-type = ["cdylib", "rlib"]
 view = { path = "../../sdk/view" }
 abi = { workspace = true }
 compute-contract = { package = "halo-extension-compute-contract", path = "../../halo-extension-compute/contract" }
-identity-contract = { path = "../../system/identity/contract" }
 serde.workspace = true
 
 [dev-dependencies]

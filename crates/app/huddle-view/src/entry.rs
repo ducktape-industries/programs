@@ -1,5 +1,6 @@
 //! Capture-free discovery and explicit device-check intentions.
 use crate::{Huddle, Screen};
+use huddle_contract::Which;
 use view::Paged;
 use view::prelude::*;
 
@@ -61,20 +62,26 @@ impl Huddle {
             Some(rooms) => rooms.reread(cx),
             None => self.entry.rooms = Some(public_rooms(cx)),
         }
+        self.read_active(cx);
+    }
+
+    fn read_active(&mut self, cx: &mut Context<Self>) {
         let Some(account) = self.session.account else {
             self.entry.active = Reread::default();
             return;
         };
-        cx.stand(
+        cx.reread(
             self,
             |view| &mut view.entry.active,
-            huddle_contract::ask::Mine { account },
-            move |calls| {
-                (calls.into_iter())
-                    .filter(|listed| listed.call.joined.contains(&account))
-                    .collect()
+            move |_, reading| {
+                let open = crate::call::calls_of(reading.host(), account, Which::Open);
+                async move {
+                    let mut open = open.await?;
+                    open.retain(|listed| listed.call.joined.contains(&account));
+                    Ok(open)
+                }
             },
-            |_, _| {},
+            Self::read_active,
         );
     }
 

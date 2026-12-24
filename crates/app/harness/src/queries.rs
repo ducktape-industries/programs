@@ -3,7 +3,7 @@
 //! catalog, a place's last thread, withheld frames by size, a streaming reply, a topic, last turn.
 use ::program::{Error, QueryCtx, corrupt};
 use identity_contract::AccountNumber;
-use store::{PageRequest, PageResponse};
+use store::{PageRequest, PageResponse, PageRows};
 
 use crate::state::{
     ALSO, BOUND, BY_AGENT, CALLS, FRAMES, HELD, LAST_TURNS, PLACES, TALLIES, THREADS, TOPICS,
@@ -121,31 +121,42 @@ pub(crate) fn thread_at(
 }
 
 pub(crate) fn withheld(ctx: &QueryCtx, thread: u64) -> Result<Vec<WithheldFrame>, Error> {
-    let left_out = WITHHELD.scan(ctx, WITHHELD.prefix_of(&thread))?;
-    left_out
-        .into_iter()
-        .map(|key| {
-            let frame = FRAMES.get(ctx, &key)?.ok_or_else(|| {
-                corrupt(
-                    "withheld",
-                    &WITHHELD.key(&key),
-                    "names a frame that is gone",
-                )
-            })?;
-            Ok(WithheldFrame {
-                seq: key.1,
-                size: frame.body.size(),
-            })
+    Ok(withheld_frames(ctx, thread, &PageRequest::every())?.items)
+}
+
+pub(crate) fn withheld_frames(
+    ctx: &QueryCtx,
+    thread: u64,
+    page: &PageRequest,
+) -> Result<PageRows<WithheldFrame>, Error> {
+    let left_out = WITHHELD.range_of(ctx, &thread, page)?;
+    let left_out = left_out.try_map(|key| {
+        let frame = FRAMES.get(ctx, &key)?.ok_or_else(|| {
+            corrupt(
+                "withheld",
+                &WITHHELD.key(&key),
+                "names a frame that is gone",
+            )
+        })?;
+        Ok(WithheldFrame {
+            seq: key.1,
+            size: frame.body.size(),
         })
-        .collect()
+    })?;
+    Ok(left_out.into())
 }
 
 pub(crate) fn held(ctx: &QueryCtx, thread: u64) -> Result<Vec<Body>, Error> {
-    Ok(HELD
-        .scan(ctx, HELD.prefix_of(&thread))?
-        .into_iter()
-        .map(|(_, body)| body)
-        .collect())
+    Ok(held_inputs(ctx, thread, &PageRequest::every())?.items)
+}
+
+pub(crate) fn held_inputs(
+    ctx: &QueryCtx,
+    thread: u64,
+    page: &PageRequest,
+) -> Result<PageRows<Body>, Error> {
+    let held = HELD.range_of(ctx, &thread, page)?;
+    Ok(held.map(|(_, body)| body).into())
 }
 
 pub(crate) fn bound_places(

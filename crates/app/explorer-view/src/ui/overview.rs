@@ -45,10 +45,7 @@ fn stats(view: &Explorer, theme: &Theme) -> impl IntoElement {
         .validators
         .ready()
         .map_or_else(dash, |keys| grouped(keys.len() as u64));
-    let accounts = view
-        .accounts
-        .ready()
-        .map_or_else(dash, |accounts| grouped(accounts.list.len() as u64));
+    let accounts = view.counts.all().map_or_else(dash, grouped);
     let ladder = &design::POINTER;
     let figure = |id: &'static str, label: &'static str, value: String, note: String| {
         let figure = design::figure(id, label, value, ladder, theme);

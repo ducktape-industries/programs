@@ -9,8 +9,8 @@ use crate::listen::{
 };
 use crate::ops::{delete, edit, post, react};
 use crate::queries::{
-    around, attention, by_id, quotes, reactors, roots, roots_between, seen_by, tagged, text_search,
-    thread,
+    around, attention, by_id, quotes, reactors, replies_between, roots, roots_between, seen_by,
+    tagged, text_search, thread,
 };
 use crate::reader::Reader;
 use crate::{Address, Op, Query, Reply, Resource};
@@ -76,6 +76,7 @@ impl Program for Conversations {
 
     fn init(ctx: &ExecCtx, _params: &[u8]) -> Result<(), Error> {
         moves::founded(ctx, crate::upgrade::MOVES);
+        crate::writers::NOTED.begun(ctx);
         Ok(())
     }
 
@@ -471,6 +472,19 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
             let thread = thread(ctx, reader, root_key, root_seq, &page)?;
             (thread, viewer)
         }
+        Query::RepliesBetween {
+            resource,
+            root_seq,
+            viewer,
+            from,
+            before,
+            page,
+        } => {
+            let root_key = key(&resource)?;
+            reader.room(ctx, &root_key)?;
+            let thread = replies_between(ctx, reader, root_key, root_seq, (from, before), &page)?;
+            (thread, viewer)
+        }
         Query::TagSearch {
             tag,
             viewer,
@@ -503,6 +517,33 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
             let root_key = key(&resource)?;
             reader.room(ctx, &root_key)?;
             (Reply::Reactors(reactors(ctx, root_key, &seqs)?), vec![])
+        }
+        Query::SomeReactors {
+            resource,
+            seqs,
+            each,
+        } => {
+            let root_key = key(&resource)?;
+            reader.room(ctx, &root_key)?;
+            let some = crate::queries::some_reactors(ctx, &root_key, &seqs, each)?;
+            (Reply::SomeReactors(some), vec![])
+        }
+        Query::ReactorsOf {
+            resource,
+            seq,
+            emoji,
+            page,
+        } => {
+            let root_key = key(&resource)?;
+            reader.room(ctx, &root_key)?;
+            let chose = crate::queries::reactors_of(ctx, &root_key, (seq, emoji), &page)?;
+            (Reply::ReactorsOf(chose.into()), vec![])
+        }
+        Query::Writers { at, page } => {
+            let (root_key, _) = place(&at)?;
+            reader.room(ctx, &root_key)?;
+            let writers = crate::writers::at(ctx, &root_key, &page)?;
+            (Reply::Writers(writers.into()), vec![])
         }
         Query::Listening { account, page } => {
             (Reply::Listening(listened(ctx, account, &page)?), vec![])
@@ -787,7 +828,7 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
             (Reply::Unread(unread), vec![])
         }
         Query::Renamed { page } => (
-            Reply::Renamed(crate::state::NAMES.range(ctx, &page)?),
+            Reply::Renamed(crate::state::NAMES.names().range(ctx, &page)?),
             vec![],
         ),
         Query::KeptAs { program } => (Reply::KeptAs(crate::names::stored(ctx, &program)?), vec![]),

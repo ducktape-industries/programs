@@ -206,3 +206,53 @@ fn refs_after_resumes_after_a_ref_name_across_forges_writes() {
     assert!(none.is_empty());
     assert!(!more);
 }
+
+#[test]
+fn refs_are_listed_under_a_prefix_and_read_by_their_whole_names_as_bytes() {
+    let (sandbox, root, next) = seeded();
+    let under = |after, limit| {
+        let query = Query::RefsUnder {
+            repo: "project".into(),
+            prefix: b"refs/heads/j-1".to_vec(),
+            page: PageRequest::resume(after, limit),
+        };
+        match abi::decode(&ask(&sandbox, &query).unwrap()).unwrap() {
+            Reply::RefsUnder(page) => page,
+            other => panic!("{other:?}"),
+        }
+    };
+    let first = under(None, 2);
+    let last = under(first.next.clone(), 2);
+    let named = first.items.iter().chain(&last.items);
+    let named: Vec<&[u8]> = named.map(|info| info.name.as_slice()).collect();
+    assert_eq!(
+        named,
+        [
+            &b"refs/heads/j-1/a"[..],
+            b"refs/heads/j-1/b",
+            b"refs/heads/j-10"
+        ]
+    );
+    assert_eq!(last.next, None);
+
+    let asked = ["refs/heads/main", "refs/heads/j", "refs/heads/j-1/b"];
+    let query = Query::RefsNamed {
+        repo: "project".into(),
+        names: asked.map(|name| name.as_bytes().to_vec()).to_vec(),
+    };
+    let Reply::RefsNamed(found) = abi::decode(&ask(&sandbox, &query).unwrap()).unwrap() else {
+        panic!("the refs named")
+    };
+    let found: Vec<(&[u8], &str)> = found
+        .iter()
+        .map(|info| (info.name.as_slice(), info.target.as_str()))
+        .collect();
+    let (root, next) = (root.to_hex(), next.to_hex());
+    assert_eq!(
+        found,
+        [
+            (&b"refs/heads/main"[..], root.as_str()),
+            (b"refs/heads/j-1/b", next.as_str())
+        ]
+    );
+}

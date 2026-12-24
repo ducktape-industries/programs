@@ -111,10 +111,9 @@ pub(crate) fn invites(
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    let names = chat.names.ready();
     let mut invited = Vec::new();
     for peer in &create.invited {
-        let name = names.map_or_else(|| crate::names::unnamed(peer), |names| names.member(peer));
+        let name = chat.names().spoken(peer);
         let gone = peer.clone();
         let remove = cx.listener(move |chat, _: &ClickEvent, _window, cx| {
             if let Some(create) = &mut chat.create {
@@ -165,6 +164,7 @@ pub(crate) fn invites(
             .flex_wrap()
             .gap_1()
             .children(offers)
+            .children(more_people(chat, cx, theme, ladder))
     });
     div()
         .id("chat-create-invites")
@@ -330,7 +330,7 @@ fn choices_list(
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    let note = |id: &'static str, text: &'static str| {
+    let note = |id: &'static str, text: String| {
         div()
             .id(id)
             .text_size(design::text::SECONDARY)
@@ -339,14 +339,23 @@ fn choices_list(
             .into_any_element()
     };
     if !chat.holds_account() {
-        return note("chat-dm-pick-no-account", words::DM_NEEDS_ACCOUNT);
+        return note(
+            "chat-dm-pick-no-account",
+            words::DM_NEEDS_ACCOUNT.to_owned(),
+        );
     }
-    if chat.names.ready().is_none() {
+    if let Some(refusal) = chat.people.refused() {
+        return note(
+            "chat-dm-pick-unread",
+            words::unreadable_names(&design::sentence(refusal)),
+        );
+    }
+    if chat.people.is_loading() {
         return design::waiting("chat-dm-pick-loading", words::LOADING_PEOPLE, theme)
             .into_any_element();
     }
     if choices.is_empty() {
-        return note("chat-dm-pick-none", words::NO_ONE_MATCHES);
+        return note("chat-dm-pick-none", words::NO_ONE_MATCHES.to_owned());
     }
     let peers: Vec<chat_contract::Principal> =
         choices.iter().map(|choice| choice.peer.clone()).collect();
@@ -373,7 +382,7 @@ fn choices_list(
         .flex_col()
         .gap_1()
         .children(choices.iter().enumerate().map(|(index, choice)| {
-            let wearer = chat.faces.by(&choice.peer, cx);
+            let wearer = chat.faces().by(&choice.peer, cx);
             choice_row(choice, (index, index == at), &items, wearer, theme, ladder)
         }));
     div()
@@ -382,7 +391,22 @@ fn choices_list(
         .min_h(px(0.))
         .overflow_y_scroll()
         .child(list)
+        .children(more_people(chat, cx, theme, ladder))
         .into_any_element()
+}
+
+pub(crate) fn more_people(
+    chat: &Chat,
+    cx: &mut Context<Chat>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Option<AnyElement> {
+    let press = cx.listener(|chat, _: &ClickEvent, _window, cx| chat.show_more_people(cx));
+    let more = || {
+        design::button("chat-people-more", words::MORE_PEOPLE, ladder, theme, press)
+            .into_any_element()
+    };
+    chat.people.goes_on().then(more)
 }
 
 fn choice_row(

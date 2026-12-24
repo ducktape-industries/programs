@@ -83,7 +83,7 @@ fn passed(ctx: &ExecCtx, posted: Posted) -> Result<Vec<crate::agents::Hearing>, 
         ctx,
         row: &row,
         resource: &resource,
-        hearers: RefCell::new(None),
+        listening: RefCell::new(None),
     };
     let author = match posted.author {
         Principal::Account(account) => Some(account),
@@ -356,7 +356,7 @@ struct Gathered<'a> {
     ctx: &'a QueryCtx,
     row: &'a MsgRow,
     resource: &'a Resource,
-    hearers: RefCell<Option<Vec<Hearer>>>,
+    listening: RefCell<Option<Vec<AccountNumber>>>,
 }
 
 impl crate::turn::Place for Gathered<'_> {
@@ -365,9 +365,14 @@ impl crate::turn::Place for Gathered<'_> {
     }
 
     fn listening(&self) -> Result<Vec<AccountNumber>, Error> {
-        let hearers = self.hearers()?;
-        let listening = hearers.into_iter().filter(|hearer| hearer.listening);
-        Ok(listening.map(|hearer| hearer.account).collect())
+        if let Some(listening) = self.listening.borrow().as_ref() {
+            return Ok(listening.clone());
+        }
+        let listening = self.hearers(|hearer| hearer.listening)?;
+        let listening: Vec<AccountNumber> =
+            listening.into_iter().map(|hearer| hearer.account).collect();
+        *self.listening.borrow_mut() = Some(listening.clone());
+        Ok(listening)
     }
 
     fn last_responder(&self) -> Result<Option<AccountNumber>, Error> {
@@ -377,8 +382,9 @@ impl crate::turn::Place for Gathered<'_> {
 
     fn agents(&self) -> Result<Vec<AccountNumber>, Error> {
         let mut agents = Vec::new();
-        for hearer in self.hearers()? {
-            if matches!(self.who(hearer.account)?, Who::Agent(_)) {
+        for hearer in self.hearers(|_| true)? {
+            let who = who_is(nature(self.ctx, hearer.account)?, || Ok(hearer.hears))?;
+            if matches!(who, Who::Agent(_)) {
                 agents.push(hearer.account);
             }
         }
@@ -455,13 +461,11 @@ impl Gathered<'_> {
         Ok(hears.map_or(Hears::Unchosen, |(_, hears)| hears))
     }
 
-    fn hearers(&self) -> Result<Vec<Hearer>, Error> {
-        if let Some(hearers) = self.hearers.borrow().as_ref() {
-            return Ok(hearers.clone());
-        }
+    fn hearers(&self, up_to_the_first_not: fn(&Hearer) -> bool) -> Result<Vec<Hearer>, Error> {
         let mut hearers = Vec::new();
         let mut after = None;
         loop {
+            let read = hearers.len();
             let asked = ::conversations_contract::Query::Hearers {
                 resource: self.resource.clone(),
                 page: PageRequest { after, limit: None },
@@ -476,14 +480,13 @@ impl Gathered<'_> {
                     ));
                 }
             };
-            hearers.extend(page.items);
-            match page.next {
-                Some(next) => after = Some(next),
-                None => break,
+            let asked = page.items.len();
+            hearers.extend(page.items.into_iter().take_while(up_to_the_first_not));
+            after = page.next;
+            if (hearers.len() < read + asked) | after.is_none() {
+                return Ok(hearers);
             }
         }
-        *self.hearers.borrow_mut() = Some(hearers.clone());
-        Ok(hearers)
     }
 }
 

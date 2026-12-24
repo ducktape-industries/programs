@@ -143,6 +143,7 @@ pub(crate) const LOADING_MESSAGES: &str = "Loading messages…";
 pub(crate) const LOADING_THREAD: &str = "Loading the thread…";
 pub(crate) const LOADING_OLDER: &str = "Loading older messages";
 pub(crate) const SHOW_OLDER: &str = "Show older messages";
+pub(crate) const SHOW_OLDER_REPLIES: &str = "Show older replies";
 pub(crate) const NO_REPLIES: &str = "No replies yet";
 pub(crate) const NO_MESSAGES: &str = "No messages yet";
 pub(crate) const SAY_THE_FIRST_THING: &str = "Say the first thing.";
@@ -157,7 +158,7 @@ pub(crate) fn unreadable_room(why: &str) -> String {
 }
 
 pub(crate) fn unreadable_names(why: &str) -> String {
-    format!("Couldn’t read who’s who, so people show as account numbers: {why}")
+    format!("Couldn’t read who’s who, so people show without their names: {why}")
 }
 
 pub(crate) const MESSAGE_DELETED: &str = "Message deleted";
@@ -201,6 +202,16 @@ pub(crate) const UNSENT: &str = "An earlier message wasn’t sent";
 
 pub(crate) const MESSAGE_ACTIONS: &str = "Message actions";
 pub(crate) const WHO_REACTED: &str = "Who reacted";
+pub(crate) const MORE_REACTORS: &str = "Show more";
+
+pub(crate) fn who_chose(named: &[String], others: u64) -> String {
+    let named = named.join(", ");
+    match others {
+        0 => named,
+        _ if named.is_empty() => String::new(),
+        others => format!("{named} and {others} more"),
+    }
+}
 
 pub(crate) fn open(name: &str) -> String {
     format!("Open {name}")

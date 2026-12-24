@@ -1083,6 +1083,28 @@ fn a_run_naming_a_toolchain_no_offer_holds_is_refused_at_once_and_one_no_slot_ta
 }
 
 #[test]
+fn a_toolchain_is_looked_up_among_the_offers_that_hold_it() {
+    let World { chain, agent } = world();
+    offered(&chain, OWNER_KEY, NODE, Some(offer(&["host=a"], false))).unwrap();
+    let offering = |toolchain: &str| {
+        let ctx = chain.host(PROGRAM).query(chain.env(PROGRAM));
+        let rows = OFFERING.scan(&ctx, OFFERING.prefix_of(&toolchain.to_owned()));
+        let nodes = rows.unwrap().into_iter().map(|(_, node)| node);
+        nodes.collect::<Vec<_>>()
+    };
+    assert_eq!(offering("rust-1.96.1"), [NODE.to_vec()]);
+    let mut other = offer(&["host=a"], false);
+    other.offer.toolchains = vec![("node-26".into(), "/opt/node".into())];
+    offered(&chain, OWNER_KEY, NODE, Some(other)).unwrap();
+    assert_eq!(offering("rust-1.96.1"), Vec::<Vec<u8>>::new());
+    assert_eq!(offering("node-26"), [NODE.to_vec()]);
+    offered(&chain, OWNER_KEY, NODE, None).unwrap();
+    assert_eq!(offering("node-26"), Vec::<Vec<u8>>::new());
+    run_asking(&chain, agent, br#"{"command":["true"]}"#, &[], None, None);
+    assert!(matches!(state(&chain, 1), Some(State::Queued(_))));
+}
+
+#[test]
 fn a_run_whose_body_says_what_compute_does_not_know_is_refused_as_it_is_asked() {
     let World { chain, agent } = world();
     offered(&chain, OWNER_KEY, NODE, Some(offer(&["host=a"], false))).unwrap();

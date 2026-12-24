@@ -49,6 +49,7 @@ on the squash forge staged. As the front one merges the cards move up a place an
 branch's mark, which beats once (`ui/line.rs`). A change gone from the line has merged or left it, so
 it is asked for its own state then, and the line stands as it was until that answer: only a merged one
 goes in under the mark, and one still open is out of the line. A change in no line has no such lane.
+Each change that waits is asked for by its number for its title, whatever else is open here.
 
 A commit's checks lead with one bar, a segment each, those that ended first (`ui/segments.rs`): a
 segment fills as its check ends on screen, green or red, and a band crosses the next two until they
@@ -129,8 +130,15 @@ comment anchors remain separate from the document body.
 `HostSession` and `HostRoute`. Every question on screen stands on the node, so an answer lands
 again when a block moves it, behind another pane as in front of it. A value once shown stays when
 its read again is refused; a read that never landed one says why, until its answer moves or the
-reader retries. The Refs tab reads every branch's
-standing in one `Compares`. A change's conversation carries its checks: forge's
+reader retries.
+
+What grows with the network or a repository is read a page at a time (`view::Paged`), further as the
+list's end comes into view, on "Show more" where a list is drawn whole, and to its end while a filter
+is typed: repositories, refs, changes, commits, and a change's conversation from its newest line back.
+A figure over a list not read to its end says "+". A repository's screen counts from its one
+`RepoCard`, reads the ref it browses by name, and lists refs only where they show; the Refs tab reads
+the standing of the branches it lists in one `Compares`. Accounts are read by number as they are drawn
+(`view::accounts`), and by name in the pickers of people. A change's conversation carries its checks: forge's
 `Statuses` of its head. A check that ends while its row is on screen closes its ring into a check
 once; one that had ended before the row was drawn stands closed, and one that failed, or was
 superseded, takes a still mark.
@@ -164,8 +172,8 @@ conversation: forge's manifest takes `forge/change`, `View::TAKES`, so the app o
 conversations link, a notice's, here as `manifest::Taken`'s route, read by `Taken::of_taken`, and
 it opens that change), `<repo>/<path>` on the default branch, or
 `<repo>/blob/<ref>/<path>` and `<repo>/tree/<ref>/<path>` on a branch, a tag or a
-commit. A ref with `/` in it is read against the refs the repository page reads
-whole: the longest run of whole segments that names a branch (else a tag) wins,
+commit. A ref with `/` in it is asked for by every name its path may begin with
+(`RefsNamed`): the longest run of whole segments that names a branch (else a tag) wins,
 and a first segment of the repository's oid length in lowercase hex is a commit.
 A ref that names nothing says the branch doesn't exist (it may have merged) and
 offers the same path on the default branch, split where the default branch's

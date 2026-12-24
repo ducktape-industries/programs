@@ -1,6 +1,6 @@
 // The program natively over `program::MockHost`, with a real valset seated as the validators role.
 
-use ::program::{Env, Error, HashKind, MockHost, Origin, Program, code};
+use ::program::{Blob, Env, Error, HashKind, MockHost, Origin, Program, code};
 use abi::BlobId;
 use valset::{Genesis, Member, Valset};
 
@@ -274,6 +274,31 @@ fn its_putter_ends_a_bundles_custody_only_of_the_blobs_a_program_holds() {
         "the bundle names what it keeps"
     );
     assert_eq!(taken(&host, at(11), vec![id]), 0);
+}
+
+#[test]
+fn a_blob_only_its_bundles_keep_is_never_taken_from_them() {
+    let host = host(&[1]);
+    host.sibling::<Blobs>(PROGRAM, &host);
+    let body = b"NOT PUT BY A PROGRAM".to_vec();
+    let uploaded = entry("pack", &body);
+    let id = uploaded.id;
+    let blob = Blob {
+        kind: "pack".into(),
+        body,
+    };
+    host.borrow_mut().in_custody.insert(id, blob);
+    let readable = |height| host.exec(at(height)).blob_stat(id).is_some();
+    let first = put(&host, vec![uploaded.clone()]).unwrap();
+    assert!(!readable(6), "no quorum holds it yet");
+    receipt(&host, 1, first).unwrap();
+    let second = put(&host, vec![uploaded]).unwrap();
+    receipt(&host, 1, second).unwrap();
+    assert!(readable(8), "its bundles alone keep it");
+    let before = host.borrow().state.clone();
+    assert_eq!(taken(&host, at(10), vec![id]), 0);
+    assert_eq!(host.borrow().state, before, "every row stands as it was");
+    assert!(readable(11));
 }
 
 #[test]

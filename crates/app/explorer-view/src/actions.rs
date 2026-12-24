@@ -115,6 +115,10 @@ impl Explorer {
         if let Some(hash) = hash_of(&query) {
             return self.find_hash(hash, None, cx);
         }
+        if self.is_looking() {
+            self.entered = Some(query);
+            return;
+        }
         if let Some(first) = self.suggestions().into_iter().next() {
             return self.go(first.route, cx);
         }
@@ -230,7 +234,7 @@ impl Explorer {
         if me == account.number {
             return None;
         }
-        if !identity_contract::view::account_listed(account) {
+        if account.revoked() {
             return None;
         }
         let room = chat_contract::dm_channel_id(me, account.number);

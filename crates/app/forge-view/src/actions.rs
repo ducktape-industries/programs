@@ -507,9 +507,10 @@ impl Forge {
         if text.is_empty() || self.busy(&scope) {
             return;
         }
-        let Some(at) = self.conversation_at().cloned() else {
+        let Some(talk) = self.talk() else {
             return;
         };
+        let at = crate::queries::change_conversation(&talk);
         let id = self.issue(scope, Some(of), words::REPLYING, cx);
         let host = cx.host();
         let sent = text.clone();

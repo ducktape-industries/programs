@@ -26,21 +26,25 @@ pub(super) fn suggested(view: &Explorer, cx: Cx, theme: &Theme) -> Option<impl I
         return None;
     }
     let shown = suggestions.len().min(LATEST);
-    let routes = suggestions
-        .into_iter()
-        .map(|suggestion| suggestion.route)
-        .collect();
     let mut list = rows(SUGGESTIONS, words::SUGGESTIONS, view);
     list.scroll = view.suggested.clone();
-    let list = list.shown(routes, |view, range, _, theme| {
-        let suggestions = view.suggestions();
-        suggestions
-            .get(range)
-            .unwrap_or_default()
-            .iter()
-            .map(|suggestion| suggestion_row(suggestion, theme))
-            .collect()
-    });
+    let list = list.ranged(
+        suggestions.len(),
+        |view, index| {
+            let mut suggestions = view.suggestions().into_iter();
+            suggestions.nth(index).map(|suggestion| suggestion.route)
+        },
+        |view, range, cx| view.reach_suggestions(range, cx),
+        |view, range, _, theme| {
+            let suggestions = view.suggestions();
+            suggestions
+                .get(range)
+                .unwrap_or_default()
+                .iter()
+                .map(|suggestion| suggestion_row(suggestion, theme))
+                .collect()
+        },
+    );
     Some(deferred(
         div()
             .id("explorer-suggestions-frame")

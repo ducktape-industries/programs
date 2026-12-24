@@ -100,7 +100,7 @@ fn pill(
 ) -> AnyElement {
     let pixels = |size: Rems| chat.layout.pixels(size);
     let (tall, side) = (tall(ladder.touch), face_side(ladder.touch));
-    let face = design::face(chat.faces.of(whom.account, cx), side, theme);
+    let face = design::face(chat.faces().of(whom.account, cx), side, theme);
     let picked = whom.was_just_picked;
     let clear = StyleRefinement::default().bg(view::Hsla::transparent_black());
     let low = px(pixels(tall) * GROUND_GROWS);

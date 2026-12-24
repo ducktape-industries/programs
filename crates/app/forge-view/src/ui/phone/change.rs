@@ -11,7 +11,7 @@
 use view::design::{Kind, Ladder, Nav};
 use view::faces::Wearer;
 use view::prelude::*;
-use view::{Div, FontWeight, Stateful};
+use view::{Div, FontWeight, Paged, Stateful};
 
 use super::parts::{self, Row, Tint, Tone};
 use super::tabs;
@@ -360,33 +360,27 @@ fn events(
     ladder: &Ladder,
     theme: &Theme,
 ) -> Vec<AnyElement> {
-    if forge.names().is_none() {
-        return Vec::new();
-    }
-    let Some(rows) = forge.conversation() else {
-        return Vec::new();
-    };
-    rows.iter()
-        .filter_map(|row| {
-            let (by, what) = match forge.change_event(row)? {
-                ChangeEvent::Opened => (Some(&change.author), words::OPENED_IT.to_owned()),
-                ChangeEvent::Merged { by, oid } => (by, words::merged_into(&change.into, oid)),
-                ChangeEvent::Closed { by } => (by, words::CLOSED_IT.to_owned()),
-                ChangeEvent::Reply | ChangeEvent::Review(_) => return None,
-            };
-            let who = by.map(|by| forge.principal_name(by)).unwrap_or_default();
-            let wearer = by.map_or_else(Wearer::unknown, |by| forge.faces.by(by, cx));
-            let said = div().text_color(theme.muted).child(what).into_any_element();
-            let line = TimelineLine {
-                key: format!("forge-event-{}", row.message_id),
-                name: who,
-                wearer,
-                agent: false,
-                meta: words::block(row.height),
-            };
-            Some(line.draw(vec![said], ladder, theme))
-        })
-        .collect()
+    let rows = forge.conversation().into_iter().flatten();
+    rows.filter_map(|row| {
+        let (by, what) = match forge.change_event(row)? {
+            ChangeEvent::Opened => (Some(&change.author), words::OPENED_IT.to_owned()),
+            ChangeEvent::Merged { by, oid } => (by, words::merged_into(&change.into, oid)),
+            ChangeEvent::Closed { by } => (by, words::CLOSED_IT.to_owned()),
+            ChangeEvent::Reply | ChangeEvent::Review(_) => return None,
+        };
+        let who = by.map(|by| forge.principal_name(by)).unwrap_or_default();
+        let wearer = by.map_or_else(Wearer::unknown, |by| forge.faces().by(by, cx));
+        let said = div().text_color(theme.muted).child(what).into_any_element();
+        let line = TimelineLine {
+            key: format!("forge-event-{}", row.message_id),
+            name: who,
+            wearer,
+            agent: false,
+            meta: words::block(row.height),
+        };
+        Some(line.draw(vec![said], ladder, theme))
+    })
+    .collect()
 }
 
 /// A timeline line (`Line`): the face, the name medium (and Agent),
@@ -520,23 +514,20 @@ fn review_line(
     let line = TimelineLine {
         key: format!("forge-review-{}", review.id),
         name: forge.principal_name(&review.author),
-        wearer: forge.faces.by(&review.author, cx),
+        wearer: forge.faces().by(&review.author, cx),
         agent: forge.is_agent(&review.author),
         meta: words::block(review.height),
     };
     line.draw(said, ladder, theme)
 }
 
-/// The replies in the change's channel: what people said there, forge's
-/// own lines left out; until the channel and the roster are read, the
-/// quiet line; a refusal and Retry.
 fn replies(
     forge: &Forge,
     cx: &mut Context<Forge>,
     ladder: &Ladder,
     theme: &Theme,
 ) -> Vec<AnyElement> {
-    if let Some(Loadable::Failed(refusal)) = forge.talk_rows() {
+    if let Some(refusal) = forge.talk_lines().and_then(Paged::failed) {
         let retry = cx.listener(|forge, _: &ClickEvent, _, cx| forge.retry_conversation(cx));
         return vec![
             design::refused(
@@ -549,7 +540,15 @@ fn replies(
             .into_any_element(),
         ];
     }
-    let (Some(rows), Some(_)) = (forge.conversation(), forge.names()) else {
+    let rows = forge.conversation().map(|rows| {
+        let rows = rows.filter_map(|row| Some((row, forge.is_forge_line(row)?)));
+        rows.collect::<Vec<_>>()
+    });
+    let known = |rows: &Vec<_>| {
+        let lines = forge.talk_lines().map_or(&[][..], Paged::rows);
+        !rows.is_empty() || lines.is_empty()
+    };
+    let Some(rows) = rows.filter(known) else {
         return vec![
             parts::waiting(
                 id("forge-conversation-loading"),
@@ -560,11 +559,21 @@ fn replies(
             .into_any_element(),
         ];
     };
-    let said: Vec<AnyElement> = rows
-        .iter()
-        .filter(|row| !forge.is_forge_line(row))
-        .map(|row| reply_line(forge, row, cx, ladder, theme))
+    let earlier = forge.began_earlier().then(|| {
+        let press = cx.listener(|forge, _: &ClickEvent, _, cx| forge.show_earlier_lines(cx));
+        parts::more(
+            "forge-conversation-earlier",
+            words::EARLIER_LINES,
+            ladder,
+            theme,
+            press,
+        )
+    });
+    let replies = rows.into_iter().filter(|(_, is_forges)| !is_forges);
+    let said: Vec<AnyElement> = replies
+        .map(|(row, _)| reply_line(forge, row, cx, ladder, theme))
         .collect();
+    let said: Vec<AnyElement> = earlier.into_iter().chain(said).collect();
     match said.is_empty() {
         true => vec![
             parts::quiet(
@@ -597,7 +606,7 @@ fn reply_line(
     let line = TimelineLine {
         key: format!("forge-message-{}", row.message_id),
         name: forge.principal_name(&row.author),
-        wearer: forge.faces.by(&row.author, cx),
+        wearer: forge.faces().by(&row.author, cx),
         agent: forge.is_agent(&row.author),
         meta,
     };
@@ -1022,7 +1031,7 @@ fn person_row(
 ) -> AnyElement {
     let name = forge.principal_name(who);
     let key = format!("forge-details-{}-{word}", who.account().unwrap_or_default());
-    let wearer = forge.faces.by(who, cx);
+    let wearer = forge.faces().by(who, cx);
     Row::titled(id(key.clone()), name)
         .lead(design::face(wearer, ladder.avatar_inline, theme))
         .tail(parts::badge(

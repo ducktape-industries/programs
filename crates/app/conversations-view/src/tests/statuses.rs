@@ -17,20 +17,12 @@ fn opened_saying(says: &Says) -> (TestAppContext, Entity<Conversation>) {
     let (cx, view, _) = open_on(talk, |cx| {
         let accounts = vec![person(7, "eddy"), person(8, "ada")];
         cx.host().handle::<Ask<Identity>>(move |query| match query {
-            identity::Query::Statuses { .. } => {
-                let status = |(account, text): (&u64, &&str)| {
-                    let status = identity::Status {
-                        text: (*text).to_owned(),
-                        set_by: Vec::new(),
-                    };
-                    let account = *account;
-                    abi::open::Open::of(&identity::Stated { account, status })
-                };
-                Ok(identity::Reply::Statuses(identity::PageResponse {
-                    height: 1,
-                    items: says.borrow().iter().map(status).collect(),
-                    next: None,
-                }))
+            identity::Query::Status { account } => {
+                let status = says.borrow().get(&account).map(|text| identity::Status {
+                    text: (*text).to_owned(),
+                    set_by: Vec::new(),
+                });
+                Ok(identity::Reply::Status(status))
             }
             query => in_the_roster(&accounts, query),
         });

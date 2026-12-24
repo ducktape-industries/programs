@@ -1,11 +1,21 @@
-//! Open at a bounded set of object numbers and cross the gap with the same stream used live.
+//! Open at a bounded set of object numbers, a page drawn as it lands, and cross the gap with the same
+//! stream used live.
 use sketch_contract::{Find, Head, Packet, PageRequest, Reason, Snapshot, ask};
 use std::collections::BTreeSet;
 use view::prelude::*;
 
+const PAGE: u64 = 100;
+
+fn page(after: Option<Vec<u8>>) -> PageRequest {
+    PageRequest {
+        after,
+        limit: Some(PAGE),
+    }
+}
+
 pub struct Refresh {
     pub head: Head,
-    pub initial: Option<Vec<Snapshot>>,
+    pub opened: bool,
     pub packets: Vec<Packet>,
 }
 
@@ -14,28 +24,38 @@ pub async fn refresh(
     board: u64,
     account: u64,
     since: Option<u64>,
+    mut drawn: impl FnMut(Vec<Snapshot>),
 ) -> Result<Option<Refresh>, Error> {
     let header = || host.query(ask::Board { board, account });
     let Some(first) = header().await? else {
         return Ok(None);
     };
-    let (initial, since, head) = match since {
-        Some(number) => (None, number, first),
+    let opened = since.is_none();
+    let (since, head) = match since {
+        Some(number) => (number, first),
         None => {
             let through = first.board.last;
-            let objects = host
-                .query_all(|after| ask::Objects {
-                    board,
-                    find: Find::Drawing { through },
-                    guards: Vec::new(),
-                    ink: true,
-                    page: PageRequest { after, limit: None },
-                })
-                .await?;
+            let mut after = None;
+            loop {
+                let objects = host
+                    .query(ask::Objects {
+                        board,
+                        find: Find::Drawing { through },
+                        guards: Vec::new(),
+                        ink: true,
+                        page: page(after),
+                    })
+                    .await?;
+                drawn(objects.items);
+                match objects.next {
+                    Some(next) => after = Some(next),
+                    None => break,
+                }
+            }
             let Some(head) = header().await? else {
                 return Ok(None);
             };
-            (Some(objects), first.board.change, head)
+            (first.board.change, head)
         }
     };
     let through = head.board.change;
@@ -48,13 +68,13 @@ pub async fn refresh(
             through,
             newest: false,
             details: true,
-            page: PageRequest { after, limit: None },
+            page: page(after),
         })
         .await?
     };
     Ok(Some(Refresh {
         head,
-        initial,
+        opened,
         packets,
     }))
 }

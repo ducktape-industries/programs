@@ -1,10 +1,9 @@
 //! What a request asks for, in its programs' own words: the host's describe of each op, else the
 //! op's variant and arguments as the program's interface reads them. A vote's op is the op its
 //! role's program runs once the validators carry it.
-use std::collections::BTreeMap;
-
 use approvals_contract::Target;
 use futures::future::join_all;
+use view::accounts::{Names, Principal};
 use view::methods::{Description, Field, ProgramDescribe, Value};
 use view::prelude::*;
 
@@ -45,7 +44,13 @@ pub(crate) struct Told {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Fact {
     pub(crate) label: String,
-    pub(crate) value: String,
+    pub(crate) value: Value,
+}
+
+impl Fact {
+    pub(crate) fn text(&self, names: &Names) -> String {
+        shown(&self.value, names)
+    }
 }
 
 impl Asks {
@@ -57,9 +62,23 @@ impl Asks {
         }
     }
 
-    pub(crate) fn is_told_whole_in_a_card(&self) -> bool {
+    pub(crate) fn accounts(&self) -> Vec<u64> {
+        let named = |said: &Said| match said {
+            Said::Described(told) => {
+                let values = told.facts.iter().map(|fact| &fact.value);
+                values.flat_map(accounts).collect()
+            }
+            Said::Unread(_) => Vec::new(),
+        };
         match self {
-            Asks::One(Said::Described(told)) => told.fits_a_card(),
+            Asks::One(said) => named(said),
+            Asks::Several { ops, .. } => ops.iter().flat_map(named).collect(),
+        }
+    }
+
+    pub(crate) fn is_told_whole_in_a_card(&self, names: &Names) -> bool {
+        match self {
+            Asks::One(Said::Described(told)) => told.fits_a_card(names),
             Asks::One(Said::Unread(raw)) => raw.payload.is_empty(),
             Asks::Several { .. } => false,
         }
@@ -67,10 +86,9 @@ impl Asks {
 }
 
 impl Told {
-    fn fits_a_card(&self) -> bool {
-        let values = self.facts.iter().map(|fact| &fact.value);
-        let mut said = values.chain([&self.title]);
-        self.in_full.is_none() && said.all(|said| is_short(said))
+    fn fits_a_card(&self, names: &Names) -> bool {
+        let is_whole = self.in_full.is_none() && is_short(&self.title);
+        is_whole && self.facts.iter().all(|fact| is_short(&fact.text(names)))
     }
 }
 
@@ -157,14 +175,13 @@ impl Source {
                 });
             }
         };
-        let names = self.names_in(&description).await;
         let is_cut = description.fields.iter().any(|field| cut(&field.value));
         let in_full = is_cut.then(|| match &decoded {
             Ok(decoded) => decoded.to_string(),
             Err(_) => abi::hex(bytes),
         });
         let facts = description.fields.into_iter().map(|field| Fact {
-            value: shown(&field.value, &names),
+            value: field.value,
             label: field.label,
         });
         Said::Described(Told {
@@ -193,16 +210,6 @@ impl Source {
             .get(role)
             .cloned()
             .ok_or_else(|| words::role_unbound(role))
-    }
-
-    async fn names_in(&self, description: &Description) -> BTreeMap<u64, String> {
-        let mut names = BTreeMap::new();
-        for field in &description.fields {
-            for account in accounts(&field.value) {
-                names.insert(account, self.person(account).await.name);
-            }
-        }
-        names
     }
 }
 
@@ -256,13 +263,10 @@ fn cut(value: &Value) -> bool {
     }
 }
 
-fn shown(value: &Value, names: &BTreeMap<u64, String>) -> String {
+fn shown(value: &Value, names: &Names) -> String {
     match value {
         Value::Text(text) => text.clone(),
-        Value::Account(number) => match names.get(number) {
-            Some(name) => name.clone(),
-            None => words::account(*number),
-        },
+        Value::Account(number) => names.member(&Principal::Account(*number)),
         Value::Key(bytes) | Value::Hash(bytes) => abi::hex(bytes),
         Value::Program(name) => name.clone(),
         Value::Amount { value, decimals } => amount(*value, *decimals),

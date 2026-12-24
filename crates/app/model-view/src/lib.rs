@@ -8,9 +8,8 @@ mod tests;
 mod ui;
 mod words;
 
-use std::collections::{BTreeMap, BTreeSet};
-
 use serde::{Deserialize, Serialize};
+use view::accounts::Accounts;
 use view::methods::{Session, Submitted};
 use view::prelude::*;
 
@@ -87,9 +86,7 @@ pub struct Models {
     #[serde(skip)]
     kept_read: Option<Task<()>>,
     #[serde(skip)]
-    names: BTreeMap<u64, String>,
-    #[serde(skip)]
-    naming: BTreeSet<u64>,
+    owners: Accounts,
 }
 
 pub(crate) fn applied(answer: Result<Submitted, Error>) -> Result<Vec<u8>, String> {
@@ -140,6 +137,7 @@ impl View for Models {
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(320.);
 
     fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+        self.owners = Accounts::follow(cx, |view| &mut view.owners);
         cx.follow::<HostSession>((), |view, session, cx| match session {
             Ok(session) => view.seated(session, cx),
             Err(refusal) => cx.log_refused("the session", &refusal),
@@ -486,37 +484,6 @@ impl Models {
             }
         })
         .detach();
-    }
-
-    pub(crate) fn read_names(&mut self, cx: &mut Context<Self>) {
-        let added = self.held().iter().map(|held| held.account.owner);
-        let placed = self.accounts.model_nodes.ready();
-        let holding = placed
-            .into_iter()
-            .flat_map(|placed| placed.owners.values().copied());
-        let owners: BTreeSet<u64> = added.chain(holding).collect();
-        for owner in owners {
-            let known = self.me == Some(owner) || self.names.contains_key(&owner);
-            if known || !self.naming.insert(owner) {
-                continue;
-            }
-            let read = cx
-                .host()
-                .query(identity_contract::ask::Get { number: owner });
-            cx.land(read, move |view, read, cx| {
-                view.naming.remove(&owner);
-                match read {
-                    Ok(account) => {
-                        let name = account.map(|account| account.card.name);
-                        let name = name.unwrap_or_else(|| "a removed account".to_owned());
-                        view.names.insert(owner, name);
-                        cx.notify();
-                    }
-                    Err(refusal) => cx.log_refused("who added an account", &refusal),
-                }
-            })
-            .detach();
-        }
     }
 }
 

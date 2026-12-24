@@ -332,12 +332,12 @@ impl Conversation {
         let answering = self.proposals.answering.entry(place.clone()).or_default();
         answering.reading = Some(replies);
         let host = cx.host();
-        let viewer = self.viewer();
+        let (viewer, screenful) = (self.viewer(), crate::room::screenful(cx));
         let read = async move {
             let mut answered: Vec<(u64, String)> = Vec::new();
             let mut after = None;
             loop {
-                let replies = queries::thread_page(&channel, seq, viewer.clone(), after);
+                let replies = queries::thread_page(&channel, seq, viewer.clone(), after, screenful);
                 let page = queries::once(host.clone(), replies, RowsHeld::default()).await?;
                 answered.extend(page.rows.iter().filter_map(outcome));
                 match page.next {

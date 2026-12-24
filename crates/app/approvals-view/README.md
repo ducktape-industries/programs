@@ -29,13 +29,14 @@ An app that starts asking for itself about the ops of a view in a role reopens t
 
 Opened with no request named, the view draws two tabs for the account the host's session names:
 
-- **Waiting**, shown first: approvals' `Waiting { signer }`, the open requests the reader has not
+- **Waiting**, shown first: approvals' `WaitingFor { signer }`, the open requests the reader has not
   answered, oldest first. A row is the request's why, its op in short, who asked, and a tick.
 - **History**: approvals' `History { signer }`, the reader's own answers, newest first, each with
   what it was: Approved, Declined, or Sent, Applied or Failed for an answer the retired
-  self-sending code kept. A request holding two answers by the reader is two rows. An answer's row
-  carries no op, so the view reads each request once and keeps it: what a request asks never
-  changes.
+  self-sending code kept. A request holding two answers by the reader is two rows.
+
+A row of either list carries no op, so the view reads each request once and keeps it: what a
+request asks never changes.
 
 Waiting is read whole, since a request can be alike with any other that waits. History is read a
 page at a time as it is scrolled (`view::Paged`). Each says that it is empty only once its read has

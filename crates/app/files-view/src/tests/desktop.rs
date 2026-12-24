@@ -149,6 +149,58 @@ fn the_history_lists_snapshots_newest_first_and_their_authors() {
 }
 
 #[test]
+fn the_history_goes_on_past_its_first_page() {
+    let net = seeded();
+    let dev = net.me();
+    for tick in 0..crate::state::HISTORY_PAGE {
+        let file = put(&net, "/home/dev/tick.txt", tick.to_string().as_bytes());
+        commit(&net, dev, &format!("Tick {tick}"), vec![file]);
+    }
+    let mut cx = desktop(&net);
+    cx.simulate_click("files/tab/history");
+    cx.run_until_parked();
+    assert!(!cx.has_text("Share the readme"), "it is on the next page");
+    cx.simulate_click("files-older");
+    cx.run_until_parked();
+    assert!(cx.has_text("Share the readme"), "{:?}", cx.texts());
+    assert!(cx.find("files-older").is_none(), "nothing is older");
+}
+
+#[test]
+fn a_folder_shows_its_folders_first_and_goes_on_past_its_first_page() {
+    let net = seeded();
+    let dev = net.me();
+    let files = (0..crate::state::FOLDER_PAGE)
+        .map(|n| put(&net, &format!("/home/dev/a{n:03}.txt"), b"one"))
+        .collect();
+    commit(&net, dev, "Fill my home", files);
+    let mut cx = desktop(&net);
+    open_home(&mut cx);
+    assert!(place_of(&cx, "docs") < place_of(&cx, "a000.txt"));
+    assert!(
+        cx.find("files/entry/notes.txt").is_none(),
+        "it is on the next page"
+    );
+    net.device(&[("notes.txt", b"again")]);
+    begin(&mut cx, "upload");
+    assert!(
+        shows(&cx, words::REPLACES),
+        "a name past what is listed: {:?}",
+        cx.texts()
+    );
+    cx.simulate_click("files/write/cancel");
+    cx.run_until_parked();
+    cx.simulate_click("files-more");
+    cx.run_until_parked();
+    assert!(
+        cx.find("files/entry/notes.txt").is_some(),
+        "{:?}",
+        cx.texts()
+    );
+    assert!(cx.find("files-more").is_none(), "nothing is past it");
+}
+
+#[test]
 fn a_snapshot_lists_what_it_changed() {
     let net = seeded();
     let mut cx = desktop(&net);

@@ -116,6 +116,14 @@ fn entries(view: &Files, folder: &Folder, listing: &Listing, cx: Cx, k: &Kit) ->
         .border_color(k.theme.border)
         .children(listing.columns.then(|| heads(k)))
         .children(rows)
+        .children(folder.goes_on.then(|| more(cx, k)))
+}
+
+pub(super) fn more(cx: Cx, k: &Kit) -> AnyElement {
+    let press = cx.listener(|view: &mut Files, _: &ClickEvent, _, cx| view.more_entries(cx));
+    design::button("files-more", words::MORE, &k.ladder, &k.theme, press)
+        .kind(design::Kind::Quiet)
+        .into_any_element()
 }
 
 fn heads(k: &Kit) -> Div {

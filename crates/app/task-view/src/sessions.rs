@@ -196,14 +196,14 @@ pub(crate) fn section(
     let standings: Vec<Standing> = (rows.iter())
         .map(|row| {
             let turn = view.sessions.turns.of(row.conversation).cloned();
-            let mut account = |account| view.who(Some(account), cx);
+            let mut account = |account| view.who(Some(account));
             Standing::of(row, turn.as_ref(), &mut account, &waits)
         })
         .collect();
     view.sessions.waits = waits;
     let mut list = div().flex().flex_col().gap(design::space::SM);
     for (row, standing) in rows.into_iter().zip(standings) {
-        let name = view.who(Some(row.agent), cx);
+        let name = view.who(Some(row.agent));
         let wearer = view.face(row.agent, cx);
         let model = (row.kept.as_ref())
             .map_or_else(|| "no model yet".to_owned(), |kept| kept.model.clone());

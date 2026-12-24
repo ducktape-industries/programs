@@ -12,6 +12,7 @@ mod rules;
 mod state;
 #[cfg(test)]
 mod tests;
+mod upgrade;
 
 pub use crosspond_contract::*;
 pub use program::Crosspond;
@@ -271,6 +272,10 @@ pub fn describe(op: &Op) -> describe::Description {
                 link(id),
                 field("requests", Value::count(rows.rows.len() as u64)),
             ],
+        ),
+        Op::CarryOn => (
+            "Move crosspond's older rows on by a page".to_owned(),
+            Vec::new(),
         ),
         Op::DeliverPictures { link: id, pictures } => (
             format!("Bring {} pictures waiting cards name", pictures.len()),

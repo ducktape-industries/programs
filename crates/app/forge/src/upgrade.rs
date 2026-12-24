@@ -4,9 +4,12 @@ use ::program::{Error, ExecCtx};
 use moves::Move;
 
 use crate::Op;
+use crate::change_lists::note_page;
 use crate::listing::index_repos;
 use crate::state::WATCHERS;
 use crate::told::tell_reviews_page;
+
+pub(crate) const ASKS: &[&str] = &[notifications_contract::ROLE];
 
 pub(crate) const MOVES: &[Move] = &[
     Move {
@@ -21,13 +24,21 @@ pub(crate) const MOVES: &[Move] = &[
         name: "watches let go",
         page: |ctx, _| Ok(moves::clear(ctx, WATCHERS.prefix(), 200)),
     },
+    Move {
+        name: "changes by state and author",
+        page: |ctx, _| Ok(moves::more(!note_page(ctx, 100)?)),
+    },
 ];
 
 pub(crate) fn upgraded(ctx: &ExecCtx) -> Result<(), Error> {
     crate::conversation::discuss(ctx);
-    carry_on(ctx)
+    moves::land(ctx, ASKS, &Op::CarryOn, work)
 }
 
 pub(crate) fn carry_on(ctx: &ExecCtx) -> Result<(), Error> {
+    moves::after_landing(ctx, ASKS, &Op::CarryOn, work)
+}
+
+fn work(ctx: &ExecCtx) -> Result<(), Error> {
     moves::carry_on(ctx, MOVES, &Op::CarryOn)
 }

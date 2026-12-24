@@ -43,6 +43,10 @@ pub(crate) fn used() -> Query {
     Query::Used { page: page() }
 }
 
+pub(crate) fn used_by() -> Query {
+    Query::UsedBy { accounts: vec![21] }
+}
+
 pub(crate) fn frames() -> Query {
     Query::Frames { page: page() }
 }

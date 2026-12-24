@@ -8,7 +8,8 @@ use crate::admit::Joining;
 use crate::queries::{
     cards, carriage, claimed, door as door_of, genesis, heard, hears, holder, home, link_row,
     link_told, linked, low, offered, offers, open_carriages, outbound, peer_reads as peer_reads_of,
-    ports, receipts, record, relays, speaking, spoken, status, takes, to, trust_period, waiting,
+    ported, ports, receipted, receipts, record, relays, speaking, spoken, status, takes, to,
+    trust_period, waiting,
 };
 use crate::rules::carriage::Requesting;
 use crate::rules::{
@@ -50,7 +51,12 @@ impl Program for Crosspond {
     }
 
     fn init(ctx: &ExecCtx, params: &[u8]) -> Result<(), Error> {
+        moves::founded(ctx, crate::upgrade::MOVES);
         init(ctx, params)
+    }
+
+    fn upgraded(ctx: &ExecCtx, _from: ::program::BlobId) -> Result<(), Error> {
+        crate::upgrade::carry_on(ctx)
     }
 
     fn reply(ctx: &ExecCtx, id: &MessageId, outcome: &Outcome) -> Result<(), Error> {
@@ -82,6 +88,14 @@ impl Program for Crosspond {
                 Ok(Reply::Outbound { packets, next })
             }
             Query::Receipts { from, after } => Ok(Reply::Receipts(receipts(ctx, from, after)?)),
+            Query::Receipted { from, after, limit } => {
+                let (receipts, next) = receipted(ctx, from, after, limit)?;
+                Ok(Reply::Receipted { receipts, next })
+            }
+            Query::Ported { after, limit } => {
+                let (ports, next) = ported(ctx, after, limit)?;
+                Ok(Reply::Ported { ports, next })
+            }
             Query::Status { to, seq } => Ok(Reply::Status(status(ctx, to, seq)?)),
             Query::Ports => Ok(Reply::Ports(ports(ctx)?)),
             Query::Home => Ok(Reply::Home(home(ctx)?)),
@@ -343,6 +357,7 @@ impl Awaiting for Crosspond {
                 fetcher,
                 rows,
             } => crate::rules::carriage::serve(&ctx, link, &fetcher, rows),
+            Op::CarryOn => crate::upgrade::carry_on(&ctx),
             Op::Received { request } => crate::rules::carriage::received(&ctx, request),
             Op::Failed { request, why } => crate::rules::carriage::failed(&ctx, request, why),
             Op::Cancel { request } => crate::rules::carriage::cancel(&ctx, request),

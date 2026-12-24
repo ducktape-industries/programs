@@ -109,7 +109,7 @@ pub(super) fn notice_action(
 }
 
 pub(super) fn names_notice(chat: &Chat, theme: &Theme, ladder: &Ladder) -> Option<AnyElement> {
-    let refusal = chat.roster.failed()?;
+    let refusal = chat.accounts.refused()?;
     let words = words::unreadable_names(&design::sentence(refusal));
     Some(
         notice(

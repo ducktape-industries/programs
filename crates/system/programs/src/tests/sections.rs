@@ -4,8 +4,8 @@ use ::program::section::{CUSTOM, MODULE};
 use ::program::{BlobId, MockChain, Roles};
 
 use crate::{
-    CODE_KIND, CodeSection, Entry, Genesis, PROGRAM, Programs, Query, Reply, SectionLayout,
-    Sectioned,
+    CODE_KIND, Carried, CodeSection, Entry, Genesis, PROGRAM, Programs, Query, Reply, Section,
+    SectionLayout, Sectioned,
 };
 
 fn module(customs: &[(&str, &[u8])]) -> Vec<u8> {
@@ -38,22 +38,9 @@ fn payload<'a>(code: &'a [u8], section: &CodeSection) -> &'a [u8] {
     &code[section.offset as usize..(section.offset + section.len) as usize]
 }
 
-#[test]
-fn each_program_says_where_its_sections_lie_and_a_reader_finds_each_payload_there() {
+fn running(codes: impl IntoIterator<Item = (&'static str, Option<Vec<u8>>)>) -> MockChain {
     let mut chain = MockChain::default();
     chain.seat::<Programs>(PROGRAM);
-    let viewed = module(&[
-        ("ducktape.view", b"the view"),
-        ("ducktape.notify", b"the notifier"),
-        ("ducktape.schema", b"after"),
-    ]);
-    let codes = [
-        ("chat", Some(viewed.clone())),
-        ("plain", Some(module(&[("ducktape.schema", b"only")]))),
-        ("bare", Some(module(&[]))),
-        ("text", Some(b"not a module".to_vec())),
-        ("gone", None),
-    ];
     let programs = codes
         .into_iter()
         .map(|(program, code)| Entry {
@@ -74,6 +61,24 @@ fn each_program_says_where_its_sections_lie_and_a_reader_finds_each_payload_ther
         params: Vec::new(),
     };
     chain.init(PROGRAM, &genesis).unwrap();
+    chain
+}
+
+#[test]
+fn each_program_says_where_its_sections_lie_and_a_reader_finds_each_payload_there() {
+    let viewed = module(&[
+        ("ducktape.view", b"the view"),
+        ("ducktape.notify", b"the notifier"),
+        ("ducktape.schema", b"after"),
+    ]);
+    let codes = [
+        ("chat", Some(viewed.clone())),
+        ("plain", Some(module(&[("ducktape.schema", b"only")]))),
+        ("bare", Some(module(&[]))),
+        ("text", Some(b"not a module".to_vec())),
+        ("gone", None),
+    ];
+    let chain = running(codes);
     let Reply::Sections(page) = chain
         .query(
             PROGRAM,
@@ -122,6 +127,55 @@ fn each_program_says_where_its_sections_lie_and_a_reader_finds_each_payload_ther
     let plain: Vec<&str> = plain.iter().map(|section| section.name.as_str()).collect();
     assert_eq!(plain, ["ducktape.schema"]);
     assert_eq!(layout[4].1, SectionLayout::NoModule);
+}
+
+#[test]
+fn one_section_of_each_programs_code_is_answered_without_the_rest() {
+    let carrying = |name: &str, payload: &[u8]| module(&[(name, payload)]);
+    let codes = [
+        (
+            "board",
+            Some(carrying("ducktape.tools", b"what board is for")),
+        ),
+        ("chat", Some(carrying("ducktape.schema", b"its shapes"))),
+        ("gone", None),
+    ];
+    let chain = running(codes);
+    let page = Query::Carried {
+        section: "ducktape.tools".to_owned(),
+        page: store::PageRequest::first(2),
+    };
+    let Reply::Carried(first) = chain.query(PROGRAM, &page).unwrap() else {
+        panic!("Carried answers Carried")
+    };
+    let read = |one: &str, section| Carried {
+        program: one.to_owned(),
+        section,
+    };
+    let board = Section::Read(b"what board is for".to_vec());
+    assert_eq!(
+        first.items,
+        [read("board", board), read("chat", Section::Absent)]
+    );
+    assert!(first.next.is_some());
+    let carried_by = |program: &str| {
+        let sections = ["ducktape.schema", "ducktape.tools"].map(str::to_owned);
+        let asked = Query::CarriedBy {
+            program: program.to_owned(),
+            sections: sections.to_vec(),
+        };
+        match chain.query(PROGRAM, &asked).unwrap() {
+            Reply::CarriedBy(sections) => sections,
+            other => panic!("CarriedBy answers CarriedBy: {other:?}"),
+        }
+    };
+    let shapes = Section::Read(b"its shapes".to_vec());
+    assert_eq!(carried_by("chat"), Some(vec![shapes, Section::Absent]));
+    assert!(matches!(
+        carried_by("gone").as_deref(),
+        Some([Section::Unread(_), Section::Unread(_)])
+    ));
+    assert_eq!(carried_by("nobody"), None);
 }
 
 #[test]

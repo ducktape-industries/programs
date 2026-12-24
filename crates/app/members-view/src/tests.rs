@@ -171,8 +171,8 @@ fn chain(cx: &mut TestAppContext, blocks: Vec<Block>) {
     });
 }
 
-fn listed() -> identity::Reply {
-    identity::Reply::Accounts(page(vec![
+fn everyone() -> Vec<identity::Account> {
+    vec![
         program(8, "chat"),
         person(7, "eddy", vec![key(EDDY, "laptop")]),
         agent(
@@ -192,7 +192,33 @@ fn listed() -> identity::Reply {
         agent(13, "gone", 7, identity::Life::Revoked),
         person(14, "j733-we", Vec::new()),
         person(11, "ada", vec![key(b"\x0b", "phone")]),
-    ]))
+    ]
+}
+
+fn knows(
+    accounts: Vec<identity::Account>,
+) -> impl Fn(identity::Query) -> Result<identity::Reply, Error> {
+    move |query| {
+        let answer = unmoderated(&query).or_else(|| identity::mock::held(&accounts, &query));
+        Ok(answer.unwrap_or_else(|| panic!("a question about some accounts: {query:?}")))
+    }
+}
+
+fn seats(role: Option<valset::Role>) -> impl Fn(valset::Query) -> Result<valset::Reply, Error> {
+    move |query| {
+        let valset::Query::Membership { key } = query else {
+            panic!("one key's membership: {query:?}");
+        };
+        let role = role.filter(|_| key == EDDY);
+        Ok(valset::Reply::Membership(role.map(|role| {
+            valset::Membership {
+                key,
+                address: Some("10.0.0.1:4000".into()),
+                halo: "10.0.0.1:9100".into(),
+                role,
+            }
+        })))
+    }
 }
 
 // What identity says of an account nobody blocked or suspended, to a reader who runs nothing.
@@ -214,22 +240,9 @@ fn unmoderated(query: &identity::Query) -> Option<identity::Reply> {
 
 fn respond(cx: &mut TestAppContext) {
     cx.host().runs(&[chat::PROGRAM]);
-    cx.host().handle::<Query<Identity>>(|query| {
-        if let Some(answer) = unmoderated(&query) {
-            return Ok(answer);
-        }
-        assert!(matches!(query, identity::Query::List { .. }));
-        Ok(listed())
-    });
-    cx.host().handle::<Query<Valset>>(|query| {
-        assert!(matches!(query, valset::Query::Memberships { .. }));
-        Ok(valset::Reply::Memberships(page(vec![valset::Membership {
-            key: EDDY.to_vec(),
-            address: Some("10.0.0.1:4000".into()),
-            halo: "10.0.0.1:9100".into(),
-            role: valset::Role::Validator,
-        }])))
-    });
+    cx.host().handle::<Query<Identity>>(knows(everyone()));
+    cx.host()
+        .handle::<Query<Valset>>(seats(Some(valset::Role::Validator)));
     owned::owned(cx);
     chain(
         cx,
@@ -427,10 +440,10 @@ fn the_filter_and_the_chips_narrow_together_and_keep_the_choice() {
     let (mut cx, _) = ready();
     cx.simulate_click("members-row-9");
     cx.run_until_parked();
-    let reads = cx.host().requests::<Query<Identity>>().len();
     cx.simulate_click("members-chip-3");
     assert!(cx.find("members-row-8").is_some() && cx.find("members-row-7").is_none());
     cx.simulate_input("members-filter", "ed");
+    cx.run_until_parked();
     assert!(cx.has_text("Nothing matches"));
     cx.simulate_click("members-chip-1");
     assert!(cx.find("members-row-7").is_some() && cx.find("members-row-11").is_none());
@@ -439,7 +452,9 @@ fn the_filter_and_the_chips_narrow_together_and_keep_the_choice() {
     cx.simulate_input("members-filter", "");
     assert!(cx.find("members-row-11").is_some());
     assert!(cx.has_text("scout's bio"));
-    assert_eq!(cx.host().requests::<Query<Identity>>().len(), reads);
+    cx.simulate_input("members-filter", "11");
+    cx.run_until_parked();
+    assert!(cx.find("members-row-11").is_some() && cx.find("members-row-7").is_none());
 }
 
 #[test]
@@ -455,10 +470,8 @@ fn loading_waits_for_the_host() {
 #[test]
 fn a_roster_with_nobody_in_it_says_so() {
     let mut cx = TestAppContext::new();
-    cx.host()
-        .handle::<Query<Identity>>(|_| Ok(identity::Reply::Accounts(page(vec![]))));
-    cx.host()
-        .handle::<Query<Valset>>(|_| Ok(valset::Reply::Memberships(page(vec![]))));
+    cx.host().handle::<Query<Identity>>(knows(vec![]));
+    cx.host().handle::<Query<Valset>>(seats(None));
     cx.host().runs(&[]);
     cx.open::<Members>();
     cx.run_until_parked();
@@ -478,15 +491,6 @@ fn a_refusal_shows_its_sentence_and_retry_asks_again() {
     cx.simulate_click("members-retry");
     cx.run_until_parked();
     assert!(cx.has_text("eddy"));
-    assert_eq!(
-        cx.host()
-            .requests::<Query<Identity>>()
-            .iter()
-            .filter(|query| matches!(query, identity::Query::List { .. }))
-            .count(),
-        3,
-        "refused, asked once more as identity's blocks are followed, and by the press"
-    );
 }
 
 #[test]
@@ -500,30 +504,17 @@ fn a_live_bump_re_reads_and_a_snapshot_restores_the_choice() {
     feed.moved();
     cx.run_until_parked();
     assert!(cx.has_text("scout's bio"));
-    assert_eq!(
-        cx.host()
-            .requests::<Query<Identity>>()
-            .iter()
-            .filter(|query| matches!(query, identity::Query::List { .. }))
-            .count(),
-        1
-    );
-    cx.host().handle::<Query<Identity>>(|query| {
-        if let Some(answer) = unmoderated(&query) {
-            return Ok(answer);
-        }
-        Ok(identity::Reply::Accounts(page(vec![
-            person(7, "eddy", vec![key(EDDY, "laptop")]),
-            agent(
-                9,
-                "scout",
-                7,
-                identity::Life::Suspended {
-                    keys: vec![key(SCOUT, "sandbox")],
-                },
-            ),
-        ])))
-    });
+    cx.host().handle::<Query<Identity>>(knows(vec![
+        person(7, "eddy", vec![key(EDDY, "laptop")]),
+        agent(
+            9,
+            "scout",
+            7,
+            identity::Life::Suspended {
+                keys: vec![key(SCOUT, "sandbox")],
+            },
+        ),
+    ]));
     feed.moved();
     cx.run_until_parked();
     assert!(cx.has_text("suspended") && !cx.has_text("ada"));
@@ -544,7 +535,6 @@ fn a_live_bump_re_reads_and_a_snapshot_restores_the_choice() {
         assert_eq!(view.only, Some(Group::Agents));
         assert_eq!(view.selected(), Some(9));
     });
-    assert_eq!(restored.host().requests::<Query<Identity>>().len(), 2);
     assert_eq!(restored.host().requests::<ChainBlocks>().len(), 1);
 }
 
@@ -569,14 +559,8 @@ fn a_valset_block_reaches_the_standing_without_an_identity_bump() {
     cx.simulate_click("members-row-7");
     cx.run_until_parked();
     assert!(cx.has_text("Validator"), "{:?}", cx.texts());
-    cx.host().handle::<Query<Valset>>(|_| {
-        Ok(valset::Reply::Memberships(page(vec![valset::Membership {
-            key: EDDY.to_vec(),
-            address: Some("10.0.0.1:4000".into()),
-            halo: "10.0.0.1:9100".into(),
-            role: valset::Role::Resident,
-        }])))
-    });
+    cx.host()
+        .handle::<Query<Valset>>(seats(Some(valset::Role::Resident)));
     standing.moved();
     cx.run_until_parked();
     assert!(
@@ -796,18 +780,9 @@ fn a_managed_agent_is_named_by_the_agent_not_the_avatar() {
 #[test]
 fn a_kind_with_no_one_in_it_says_so_without_quoting_an_empty_filter() {
     let mut cx = TestAppContext::new();
-    cx.host().handle::<Query<Identity>>(|query| {
-        if let Some(answer) = unmoderated(&query) {
-            return Ok(answer);
-        }
-        Ok(identity::Reply::Accounts(page(vec![person(
-            7,
-            "eddy",
-            vec![key(EDDY, "laptop")],
-        )])))
-    });
-    cx.host()
-        .handle::<Query<Valset>>(|_| Ok(valset::Reply::Memberships(page(vec![]))));
+    let eddy = person(7, "eddy", vec![key(EDDY, "laptop")]);
+    cx.host().handle::<Query<Identity>>(knows(vec![eddy]));
+    cx.host().handle::<Query<Valset>>(seats(None));
     cx.host().runs(&[]);
     cx.open::<Members>();
     cx.run_until_parked();

@@ -3,8 +3,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use huddle_contract::Lent;
 use huddle_contract::words::Fragment;
-use huddle_contract::{Listed, Op, Place, Standing};
-use identity_contract::{Kind as Account, Profile};
+use huddle_contract::{Listed, Op, Place, Standing, Which};
+use identity_contract::{PageRequest, Sort};
+use view::Paged;
 use view::live::{Received, subscribe};
 use view::methods::{
     ChainStatus, ClipboardWrite, LinkPane, LiveAnnounce, LiveStart, LiveSubscribe, LiveTrack,
@@ -366,7 +367,6 @@ impl Huddle {
                     view.screen = Screen::Check;
                     view.follow_entry(cx);
                     view.list(cx);
-                    view.ask_names(vec![call.caller], cx);
                     view.door = Some(AtTheDoor {
                         caller: call.caller,
                         stage: DoorStage::Asking,
@@ -664,7 +664,7 @@ impl Huddle {
         if self.door.as_ref().is_none_or(|door| door.id != id) {
             return;
         }
-        let (call, knocks) = match answered {
+        let (call, standing) = match answered {
             Ok(answered) => answered,
             Err(refusal) => return self.call_failed(&refusal.message, cx),
         };
@@ -678,11 +678,6 @@ impl Huddle {
                 self.answer(id, touch, cx);
             }
             Some(_) => {
-                let standing = knocks
-                    .into_iter()
-                    .flatten()
-                    .find(|knocking| knocking.account == me)
-                    .map(|knocking| knocking.standing);
                 let Some(door) = self
                     .door
                     .as_mut()
@@ -735,7 +730,7 @@ impl Huddle {
             self.lend = None;
             self.door = None;
             self.ringing = Reread::default();
-            self.invitable = Loadable::Idle;
+            self.invitable = None;
             self.read_calls(cx);
         } else if self.session.connected && elsewhere {
             // the call is to name the node the app is on now
@@ -755,16 +750,11 @@ impl Huddle {
         let Some(account) = self.session.account else {
             return;
         };
-        cx.stand(
+        cx.reread(
             self,
             |view| &mut view.ringing,
-            huddle_contract::ask::Ringing { account },
-            |calls| calls,
-            |view, cx| {
-                let ringing = view.ringing.ready().into_iter().flatten();
-                let callers = ringing.map(|listed| listed.call.caller).collect();
-                view.ask_names(callers, cx);
-            },
+            move |_, reading| calls_of(reading.host(), account, Which::Ringing),
+            Self::read_calls,
         );
     }
 
@@ -784,19 +774,13 @@ impl Huddle {
     /// chain's time.
     fn knocked(
         &mut self,
-        knocks: Result<Option<Vec<huddle_contract::Knocking>>, Error>,
+        at_door: Result<Vec<huddle_contract::Knocker>, Error>,
         cx: &mut Context<Self>,
     ) {
-        let knocks = match knocks {
-            Ok(knocks) => knocks.unwrap_or_default(),
+        let waiting: Vec<u64> = match at_door {
+            Ok(knockers) => knockers.into_iter().map(|one| one.account).collect(),
             Err(refusal) => return cx.log_refused("the door", &refusal),
         };
-        let waiting: Vec<u64> = knocks
-            .into_iter()
-            .filter(|knocking| knocking.standing == Standing::Waiting)
-            .map(|knocking| knocking.account)
-            .collect();
-        self.ask_names(waiting.clone(), cx);
         self.call_note.take_if(|note| match note.about {
             About::Knock(who) => !waiting.contains(&who),
             _ => false,
@@ -897,54 +881,23 @@ impl Huddle {
 
     /// What identity calls `account`, or its number until it answers.
     pub(crate) fn name(&self, account: u64) -> String {
-        (self.faces.name(account)).map_or_else(|| words::account(account), ToString::to_string)
+        (self.accounts.faces().name(account))
+            .map_or_else(|| words::account(account), ToString::to_string)
     }
 
-    /// Asks identity, once, who each of `accounts` is.
-    pub(crate) fn ask_names(&mut self, accounts: Vec<u64>, cx: &mut Context<Self>) {
-        for account in accounts {
-            if !self.asked.insert(account) {
-                continue;
-            }
-            let host = cx.host();
-            let read = async move {
-                host.query(::identity_contract::ask::Get { number: account })
-                    .await
-            };
-            cx.land(read, |view, account, cx| {
-                if let Ok(Some(account)) = account {
-                    view.faces.meet(&account);
-                    cx.notify();
-                }
-            })
-            .detach();
-        }
-    }
-
-    /// Everyone you can invite: identity's people, you aside, read anew
-    /// whenever the list opens.
     pub(crate) fn read_invitable(&mut self, cx: &mut Context<Self>) {
-        let me = self.session.account;
-        let host = cx.host();
-        let people = async move {
-            let mut people = Vec::new();
-            let mut after = None;
-            loop {
-                let (profiles, next) = host
-                    .query(::identity_contract::ask::Profiles { after, limit: 100 })
-                    .await?;
-                people.extend(
-                    profiles
-                        .into_iter()
-                        .filter(|profile| profile.kind == Account::User)
-                        .filter(|profile| Some(profile.number) != me),
-                );
-                let Some(next) = next else { break };
-                after = Some(next);
+        let read = |reading: &Reading, after| {
+            let people = reading.host().query(identity_contract::ask::Among {
+                sort: Sort::Person,
+                page: PageRequest::resume(after, store::LISTED),
+            });
+            async move {
+                let people = people.await?;
+                let faces = people.items.iter().filter_map(|face| face.read());
+                Ok::<_, Error>((faces.collect(), people.next))
             }
-            Ok::<Vec<Profile>, Error>(people)
         };
-        cx.load(self, people, |view| &mut view.invitable);
+        self.invitable = Some(Paged::new(read, |view| view.invitable.as_mut(), cx));
     }
 
     /// Rings `account`: into the call under way, or a new call with you in
@@ -952,7 +905,6 @@ impl Huddle {
     pub(crate) fn invite(&mut self, account: u64, cx: &mut Context<Self>) {
         self.acted();
         self.call_note = None;
-        self.ask_names(vec![account], cx);
         if let Some(call) = &self.call {
             let op = Op::Invite {
                 call: call.id.clone(),
@@ -1195,7 +1147,7 @@ impl Huddle {
         });
         self.leaves_as_the_view_goes(&id, cx);
         let door = cx.watch(
-            huddle_contract::ask::Knocks { call: id.clone() },
+            huddle_contract::ask::AtDoor { call: id.clone() },
             Self::knocked,
         );
         let mut call = Call::new(id, watch, door);
@@ -1255,12 +1207,6 @@ impl Huddle {
             Ok(Received::Waiting | Received::GroupEnd { .. }) => return,
             Err(refusal) => return cx.log_refused("a voice's transcript", &refusal),
         }
-        let speakers: BTreeSet<u64> = words
-            .fragments
-            .iter()
-            .flat_map(|fragment| fragment.who.iter().copied())
-            .collect();
-        self.ask_names(speakers.into_iter().collect(), cx);
         cx.notify();
     }
 
@@ -1340,7 +1286,6 @@ impl Huddle {
                 self.came_about(About::Person(who));
             }
             cx.host().notify::<HostTitle>(words::in_the_room(count));
-            self.ask_names(vec![who], cx);
         } else if announce.name == huddle_contract::camera_track(who) {
             match announce.up {
                 true => call.cameras.insert(who),
@@ -1545,10 +1490,16 @@ impl Huddle {
     }
 }
 
-type AtDoor = (
-    Option<huddle_contract::Call>,
-    Option<Vec<huddle_contract::Knocking>>,
-);
+type AtDoor = (Option<huddle_contract::Call>, Option<Standing>);
+
+pub(crate) async fn calls_of(host: Host, account: u64, which: Which) -> Result<Vec<Listed>, Error> {
+    host.query_all(|after| huddle_contract::ask::CallsOf {
+        account,
+        which,
+        page: store::PageRequest { after, limit: None },
+    })
+    .await
+}
 
 fn follow_door(id: String, me: u64, cx: &mut Context<Huddle>) -> Task<()> {
     let asked = id.clone();
@@ -1561,8 +1512,11 @@ fn follow_door(id: String, me: u64, cx: &mut Context<Huddle>) -> Task<()> {
                     .await?;
                 Ok((
                     call,
-                    host.query(huddle_contract::ask::Knocks { call: id })
-                        .await?,
+                    host.query(huddle_contract::ask::KnockOf {
+                        call: id,
+                        account: me,
+                    })
+                    .await?,
                 ))
             }
         },

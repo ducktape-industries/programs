@@ -6,7 +6,6 @@ license.workspace = true
 
 [dependencies]
 activity-contract = { path = "contract" }
-programs-contract = { path = "../../system/programs/contract" }
 borsh = { workspace = true }
 describe = { path = "../../sdk/describe" }
 # an upgrade brings the rows earlier builds kept to what this one reads

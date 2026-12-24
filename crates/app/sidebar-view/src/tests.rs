@@ -765,11 +765,10 @@ fn wearing(faces: &[(&str, &str)]) -> SlotRail {
     }
 }
 
-fn reads_no_code(cx: &TestAppContext) {
+fn code_reads(cx: &TestAppContext) -> usize {
     let asked = cx.host().requests::<Asked<Programs>>();
-    let rostered = (asked.iter()).any(|query| matches!(query, programs::Query::Roster));
-    assert!(!rostered, "{asked:?}");
-    assert!(cx.host().requests::<BlobManifest>().is_empty());
+    let rosters = (asked.iter()).filter(|query| matches!(query, programs::Query::Roster));
+    rosters.count() + cx.host().requests::<BlobManifest>().len()
 }
 
 #[test]
@@ -785,6 +784,7 @@ fn an_open_row_draws_the_face_the_rail_tells_with_no_node_and_the_next_one_it_te
         let row = cx.node(&format!("row-{}", open_key("chat", "general")));
         format!("{row:?}")
     };
+    let read = code_reads(&cx);
     for icon in ["icons/messages-square.svg", "icons/bell.svg"] {
         rail.send(wearing(&[("chat", icon)]));
         cx.run_until_parked();
@@ -795,7 +795,7 @@ fn an_open_row_draws_the_face_the_rail_tells_with_no_node_and_the_next_one_it_te
     cx.run_until_parked();
     let row = row(&cx);
     assert!(!row.contains("icons/bell.svg"), "{row}");
-    reads_no_code(&cx);
+    assert_eq!(code_reads(&cx), read, "a told face reads no code");
 }
 
 #[test]
@@ -4849,17 +4849,15 @@ fn tidy_host(cx: &TestAppContext, quickchat: &Quickchat) {
             })),
             other => panic!("Tidy asked harness {other:?}"),
         });
-    cx.host()
-        .handle::<Asked<identity::Identity>>(|query| match query {
-            identity::Query::Profile { number } => {
-                Ok(identity::Reply::Profile(Some(identity::Profile {
-                    number,
-                    name: "chief".into(),
-                    kind: identity::Kind::User,
-                })))
-            }
-            other => panic!("Tidy asked identity {other:?}"),
-        });
+    cx.host().handle::<Asked<identity::Identity>>(|query| {
+        let chief = identity::Profile {
+            number: TIDIER,
+            name: "chief".into(),
+            kind: identity::Kind::User,
+        };
+        let answer = identity::mock::found(&[chief.into()], &query);
+        Ok(answer.unwrap_or_else(|| panic!("Tidy asked identity {query:?}")))
+    });
     cx.host()
         .handle::<Asked<attribution::Attribution>>(|query| match query {
             attribution::Query::Head => Ok(attribution::Reply::Head(0)),

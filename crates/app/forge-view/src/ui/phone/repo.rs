@@ -102,9 +102,9 @@ fn ref_row(
     ladder: &Ladder,
     theme: &Theme,
 ) -> Stateful<Div> {
-    let label = match forge.refs() {
-        Some([]) => words::NO_REFS_YET.to_owned(),
-        _ => ref_label(&forge.head_name()),
+    let label = match forge.is_unborn() {
+        true => words::NO_REFS_YET.to_owned(),
+        false => ref_label(&forge.head_name()),
     };
     let open = cx.listener(|forge, event: &ClickEvent, window, cx| {
         forge.open_dropdown(Menu::Ref, event, window, cx)

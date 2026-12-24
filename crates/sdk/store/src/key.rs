@@ -34,6 +34,8 @@ macro_rules! integers {
 }
 integers!(u8, u16, u32, u64, u128);
 
+pub(crate) const TEXT_END: [u8; 2] = [0, 0];
+
 fn put_bytes(out: &mut Vec<u8>, bytes: &[u8]) {
     for &b in bytes {
         out.push(b);
@@ -41,7 +43,7 @@ fn put_bytes(out: &mut Vec<u8>, bytes: &[u8]) {
             out.push(0xFF);
         }
     }
-    out.extend_from_slice(&[0, 0]);
+    out.extend_from_slice(&TEXT_END);
 }
 
 fn get_bytes(bytes: &mut &[u8]) -> Option<Vec<u8>> {

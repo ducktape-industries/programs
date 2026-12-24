@@ -6,9 +6,11 @@ use std::rc::Rc;
 
 use abi::kernel::identity::Read as Asked;
 use program::{Acts, Book, Error, IdentityAnswers, MockChain, ProgramId};
+use store::{PageResponse, PageRows};
 
 use crate::{
-    AccountNumber, Card, Crossing, Kind, Nature, PageResponse, Profile, Query, Reply, Standing,
+    Account, AccountNumber, Card, Control, Crossing, Face, Key, Kind, Nature, Profile, Query,
+    Reference, Reply, Sort, Standing, name,
 };
 
 /// Who holds what, for a host with no identity program seated: each key the account it holds,
@@ -131,6 +133,120 @@ fn every(book: &Book, profiles: &BTreeMap<AccountNumber, Profile>) -> Vec<Profil
         .collect()
 }
 
+fn in_one_page(faces: impl Iterator<Item = Face>) -> Reply {
+    Reply::Found(PageRows {
+        items: faces.map(Into::into).collect(),
+        next: None,
+    })
+}
+
+pub fn user(number: AccountNumber) -> Control {
+    Control::User {
+        keys: vec![Key {
+            scheme: abi::Scheme::Ed25519,
+            key: number.to_be_bytes().to_vec(),
+            label: None,
+            added_at: 0,
+        }],
+    }
+}
+
+pub fn found(accounts: &[Face], query: &Query) -> Option<Reply> {
+    match query {
+        Query::Faces { accounts: asked } => {
+            let of = |number: &AccountNumber| {
+                let face = accounts.iter().find(|face| face.number == *number);
+                face.cloned().map(Into::into)
+            };
+            Some(Reply::Faces(asked.iter().map(of).collect()))
+        }
+        Query::Named {
+            starts, programs, ..
+        } => {
+            let starts = name::key(starts);
+            let named = |face: &&Face| {
+                let program = Sort::of(&face.kind) == Sort::Program;
+                let chosen = !face.revoked && (*programs || !program);
+                chosen && name::has_a_word(&name::key(&face.name), &starts)
+            };
+            Some(in_one_page(accounts.iter().filter(named).cloned()))
+        }
+        Query::Among { sort, .. } => Some(in_one_page(sorted(accounts, *sort).cloned())),
+        Query::Count { sort } => Some(Reply::Count(sorted(accounts, *sort).count() as u64)),
+        _ => None,
+    }
+}
+
+pub fn people(name: impl Fn(AccountNumber) -> String, query: &Query) -> Option<Reply> {
+    let Query::Faces { accounts } = query else {
+        return None;
+    };
+    let person = |number: &AccountNumber| Profile {
+        number: *number,
+        name: name(*number),
+        kind: Kind::User,
+    };
+    let people: Vec<Face> = accounts.iter().map(person).map(Face::from).collect();
+    found(&people, query)
+}
+
+pub fn held(accounts: &[Account], query: &Query) -> Option<Reply> {
+    let one = |number: AccountNumber| {
+        let mut held = accounts.iter();
+        held.find(|account| account.number == number)
+    };
+    match query {
+        Query::Get { number } => Some(Reply::Account(one(*number).cloned())),
+        Query::Profile { number } => Some(Reply::Profile(one(*number).map(Account::profile))),
+        Query::Status { .. } => Some(Reply::Status(None)),
+        Query::Managed { by, .. } => {
+            let managed = accounts.iter().filter(|account| {
+                let Kind::Program { manager, .. } = account.kind() else {
+                    return false;
+                };
+                manager == *by
+            });
+            Some(Reply::Accounts(PageResponse {
+                height: 0,
+                items: managed.cloned().collect(),
+                next: None,
+            }))
+        }
+        Query::Resolve { references } => {
+            let of = |reference: &Reference| match reference {
+                Reference::Account(number) => one(*number).map(|account| account.number),
+                Reference::Key(key) => {
+                    let mut held = accounts.iter();
+                    let held = held.find(|account| account.holds(key));
+                    held.map(|account| account.number)
+                }
+                Reference::Name(name) => {
+                    holder(accounts.iter().map(Account::profile).collect(), name)
+                }
+            };
+            Some(Reply::Resolved(references.iter().map(of).collect()))
+        }
+        _ => {
+            let faces: Vec<Face> = accounts.iter().map(Account::face).collect();
+            found(&faces, query)
+        }
+    }
+}
+
+fn sorted(accounts: &[Face], sort: Sort) -> impl Iterator<Item = &Face> {
+    let of_it = move |face: &&Face| !face.revoked && Sort::of(&face.kind) == sort;
+    accounts.iter().filter(of_it)
+}
+
+fn holder(profiles: Vec<Profile>, whole: &str) -> Option<AccountNumber> {
+    let mut holders = (profiles.into_iter())
+        .map(Face::from)
+        .filter(|face| !face.revoked && face.number < crate::FOREIGN)
+        .filter(|face| name::key(&face.name) == name::key(whole));
+    let holder = holders.next()?;
+    holders.next().is_none().then_some(holder.number)
+}
+
 #[derive(Default)]
 struct Moderated {
     blocks: BTreeSet<(AccountNumber, AccountNumber)>,
@@ -181,6 +297,41 @@ fn answer(
                 profiles: page,
                 next,
             }
+        }
+        Query::Resolve { references } => {
+            let resolve = |reference| match reference {
+                Reference::Account(number) => {
+                    Ok(profile_of(book, profiles, number).map(|profile| profile.number))
+                }
+                Reference::Key(key) => book.account_for(&Asked::Account(key), crosspond),
+                Reference::Name(name) => Ok(holder(every(book, profiles), &name)),
+            };
+            let resolved: Result<_, Error> = references.into_iter().map(resolve).collect();
+            Reply::Resolved(resolved?)
+        }
+        asked @ (Query::Faces { .. }
+        | Query::Named { .. }
+        | Query::Among { .. }
+        | Query::Count { .. }) => {
+            let faces: Vec<Face> = (every(book, profiles).into_iter())
+                .map(Face::from)
+                .collect();
+            found(&faces, &asked).expect("a question for some accounts")
+        }
+        Query::RunBy { program, .. } => {
+            let run = |held: &Profile| match &held.kind {
+                Kind::Program {
+                    script: Some(script),
+                    ..
+                } => script.calls == program,
+                _ => false,
+            };
+            in_one_page(
+                every(book, profiles)
+                    .into_iter()
+                    .filter(run)
+                    .map(Face::from),
+            )
         }
         Query::Blocks { pairs } => Reply::Blocks(
             (pairs.iter())

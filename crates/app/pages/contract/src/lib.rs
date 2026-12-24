@@ -570,7 +570,7 @@ pub enum Query {
         anchor: Vec<conversations_contract::Part>,
     } = 26,
     #[ask(Reply::Hits(PageResponse<crate::Hit>))]
-    #[tool_query(description = "Find the pages of a place by words: the pages holding every whitespace-separated term of text, first those whose title holds them (each with in_title), then those with a block that holds them all (with the first such block), each part newest page first. Text is NFC and case folded and cut into words as chat's TextSearch cuts it: the last word may be the start of one, a letter of a script written without spaces is found inside words, and each term must stand in the text as typed. A text with no word is refused. A removed page is left out.", example = crate::examples::search)]
+    #[tool_query(description = "Find the pages of a place by words: the pages holding every whitespace-separated term of text, first those whose title holds them (each with in_title), then those with a block that holds them all (with the first such block), each part newest page first. Text is NFC and case folded and cut into words as chat's TextSearch cuts it: the last word may be the start of one (where many words begin so, a page reads some of them, in order, and next goes on to the others, so a page may hold fewer than its limit and still go on), a letter of a script written without spaces is found inside words, and each term must stand in the text as typed. A text with no word is refused. A removed page is left out.", example = crate::examples::search)]
     Search {
         place: Place,
         text: String,

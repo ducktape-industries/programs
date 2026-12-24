@@ -16,7 +16,7 @@ use identity_contract::AccountNumber;
 use store::{Item, Map};
 
 use crate::{
-    Capability, Grants, HEARS, Hosting, MAX_PAGE, Migrated, Moved, NODES, Node, PLACED_FOR,
+    Capability, Grants, HEARS, Hosting, MAX_PAGE, Migrated, Moved, NODES, Node, Op, PLACED_FOR,
     Placement, PlacementId, ProgramGrants, ProgramPlacers, Removed, Running, Runs, Slot, TERMS,
     Terms, Unrunnable, Writes,
 };
@@ -37,6 +37,7 @@ pub(crate) const UNRUNNABLE: Map<(Vec<u8>, PlacementId), (BlobId, String)> =
 pub(crate) const RUNS: Map<Vec<u8>, Open<Runs>> = Map::new("ru/");
 pub(crate) const ACCEPTS_MIGRATED: Item<Vec<u8>> = Item::new("ma");
 pub(crate) const PLACERS_OF: Map<String, u64> = Map::new("y/");
+pub(crate) const FOLLOWING: Map<String, String> = Map::new("following/");
 pub(crate) const OWNER_GRANTS: Map<Vec<u8>, Vec<Capability>> =
     Map::new(abi::role::halo::OWNER_GRANTS);
 pub(crate) const CHAIN_PLACES: Map<Vec<u8>, bool> = Map::new("h/");
@@ -204,8 +205,32 @@ fn admitted(ctx: &QueryCtx, program: &str) -> Result<Grants, Error> {
 }
 
 fn slots_for(ctx: &QueryCtx, program: &str) -> Result<Vec<(Vec<u8>, PlacementId)>, Error> {
-    let rows = PLACED_FOR.scan(ctx, PLACED_FOR.prefix_of(&program.to_owned()))?;
+    let rows = placed_for(ctx, program, None, None)?;
     Ok(rows.into_iter().map(|((_, node), id)| (node, id)).collect())
+}
+
+type PlacedFor = ((String, Vec<u8>), PlacementId);
+
+fn placed_for(
+    ctx: &QueryCtx,
+    program: &str,
+    after: Option<&Vec<u8>>,
+    limit: Option<u64>,
+) -> Result<Vec<PlacedFor>, Error> {
+    let program = program.to_owned();
+    let following = FOLLOWING.get(ctx, &program)?;
+    let mut rows = Vec::new();
+    for id in std::iter::once(program).chain(following) {
+        let mut range = PLACED_FOR.prefix_of(&id);
+        if let Some(after) = after {
+            range = range.after(PLACED_FOR.key(&(id, after.clone())));
+        }
+        range.limit = limit;
+        rows.extend(PLACED_FOR.scan(ctx, range)?);
+    }
+    rows.sort_by(|((_, one), _), ((_, other), _)| one.cmp(other));
+    rows.truncate(limit.map_or(usize::MAX, |limit| limit as usize));
+    Ok(rows)
 }
 
 fn ids(placed: &[(Vec<u8>, PlacementId)]) -> String {
@@ -751,6 +776,7 @@ pub(crate) fn place_on(
             why_lacking(ctx, &node, &missing)?
         )));
     }
+    followed(ctx, &node, &program)?;
     let held = PLACED_AS.get(ctx, &(node.clone(), program.clone()))?;
     let fresh = held.is_none();
     let id = match held {
@@ -1015,38 +1041,87 @@ pub(crate) fn renamed(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> 
             "halo already keeps rows for {to}, so {from}'s are not moved over them"
         )));
     }
+    if let Some(former) = FOLLOWING.get(ctx, &from)? {
+        return Err(wrong_state(format!(
+            "halo is still moving slots from {former} to {from}: rename {from} once it has"
+        )));
+    }
     if let Some(row) = GRANTS.get(ctx, &from)? {
-        GRANTS.remove(ctx, &from);
         GRANTS.put(ctx, &to, &row);
     }
     if let Some(grants) = OPTIONAL.get(ctx, &from)? {
-        OPTIONAL.remove(ctx, &from);
         OPTIONAL.put(ctx, &to, &grants);
     }
     if let Some(policy) = PLACERS_OF.get(ctx, &from)? {
-        PLACERS_OF.remove(ctx, &from);
         PLACERS_OF.put(ctx, &to, &policy);
     }
     if let Some(lost) = HEARS.get(ctx, &from)? {
-        HEARS.remove(ctx, &from);
         HEARS.put(ctx, &to, &lost);
     }
-    for (node, id) in slots_for(ctx, &from)? {
-        PLACED_FOR.remove(ctx, &(from.clone(), node.clone()));
-        PLACED_FOR.put(ctx, &(to.clone(), node.clone()), &id);
-        PLACED_AS.remove(ctx, &(node.clone(), from.clone()));
-        PLACED_AS.put(ctx, &(node.clone(), to.clone()), &id);
-        let Some(slot) = SLOTS.get(ctx, &(node.clone(), id))? else {
-            continue;
-        };
-        let moved = Slot {
-            program: to.clone(),
-            folder: Some(slot.folder.clone().unwrap_or_else(|| from.clone())),
-            ..slot
-        };
-        SLOTS.put(ctx, &(node, id), &moved);
+    FOLLOWING.put(ctx, &to, &from);
+    follow(ctx, to)
+}
+
+pub(crate) fn follow(ctx: &ExecCtx, to: String) -> Result<(), Error> {
+    let Some(from) = FOLLOWING.get(ctx, &to)? else {
+        return Ok(());
+    };
+    let page = PLACED_FOR.prefix_of(&from).limit(u64::from(MAX_PAGE));
+    let slots = PLACED_FOR.scan(ctx, page)?;
+    let left = slots.len() as u64 == u64::from(MAX_PAGE);
+    for ((_, node), id) in slots {
+        follow_slot(ctx, &from, &to, node, id)?;
     }
+    if left {
+        let next = scheduler_contract::Op::Schedule {
+            height: ctx.env().height + 1,
+            target: ctx.env().program.clone(),
+            payload: abi::encode(&Op::Follow { program: to }),
+        };
+        let scheduler = ctx.env().role(abi::role::SCHEDULER)?.clone();
+        ctx.emit(scheduler, &next, ::program::Reply::None);
+        return Ok(());
+    }
+    GRANTS.remove(ctx, &from);
+    OPTIONAL.remove(ctx, &from);
+    PLACERS_OF.remove(ctx, &from);
+    HEARS.remove(ctx, &from);
+    FOLLOWING.remove(ctx, &to);
     Ok(())
+}
+
+fn follow_slot(
+    ctx: &ExecCtx,
+    from: &str,
+    to: &str,
+    node: Vec<u8>,
+    id: PlacementId,
+) -> Result<(), Error> {
+    let (from, to) = (from.to_owned(), to.to_owned());
+    PLACED_FOR.remove(ctx, &(from.clone(), node.clone()));
+    PLACED_FOR.put(ctx, &(to.clone(), node.clone()), &id);
+    PLACED_AS.remove(ctx, &(node.clone(), from.clone()));
+    PLACED_AS.put(ctx, &(node.clone(), to.clone()), &id);
+    let Some(slot) = SLOTS.get(ctx, &(node.clone(), id))? else {
+        return Ok(());
+    };
+    let moved = Slot {
+        program: to,
+        folder: Some(slot.folder.clone().unwrap_or(from)),
+        ..slot
+    };
+    SLOTS.put(ctx, &(node, id), &moved);
+    Ok(())
+}
+
+fn followed(ctx: &ExecCtx, node: &[u8], program: &str) -> Result<(), Error> {
+    let Some(from) = FOLLOWING.get(ctx, &program.to_owned())? else {
+        return Ok(());
+    };
+    match PLACED_FOR.get(ctx, &(from.clone(), node.to_owned()))? {
+        Some(id) => follow_slot(ctx, &from, program, node.to_owned(), id),
+        None => Ok(()),
+    }
 }
 
 fn keeps(ctx: &QueryCtx, program: &str) -> Result<bool, Error> {
@@ -1055,7 +1130,7 @@ fn keeps(ctx: &QueryCtx, program: &str) -> Result<bool, Error> {
         || OPTIONAL.get(ctx, &program)?.is_some()
         || PLACERS_OF.get(ctx, &program)?.is_some()
         || HEARS.get(ctx, &program)?.is_some();
-    Ok(row || !slots_for(ctx, &program)?.is_empty())
+    Ok(row || !placed_for(ctx, &program, None, Some(1))?.is_empty())
 }
 
 pub(crate) fn node(ctx: &QueryCtx, key: &[u8]) -> Result<Option<Node>, Error> {
@@ -1182,11 +1257,7 @@ pub(crate) fn slots_of(
     limit: Option<u32>,
 ) -> Result<(Vec<Placement>, Option<Vec<u8>>), Error> {
     let size = page_size(limit);
-    let mut range = PLACED_FOR.prefix_of(&program);
-    if let Some(after) = after {
-        range = range.after(PLACED_FOR.key(&(program.clone(), after)));
-    }
-    let mut rows = PLACED_FOR.scan(ctx, range.limit(u64::from(size) + 1))?;
+    let mut rows = placed_for(ctx, &program, after.as_ref(), Some(u64::from(size) + 1))?;
     let next = cut_page(&mut rows, size).map(|((_, node), _)| node.clone());
     let mut admitted = Vec::new();
     let Some(code) = rostered(ctx, &program)? else {
@@ -1205,10 +1276,13 @@ pub(crate) fn slot_of(
     program: String,
     node: Vec<u8>,
 ) -> Result<Option<Placement>, Error> {
-    match PLACED_FOR.get(ctx, &(program, node))? {
-        Some(id) => held(ctx, id),
-        None => Ok(None),
+    let following = FOLLOWING.get(ctx, &program)?;
+    for id in std::iter::once(program).chain(following) {
+        if let Some(id) = PLACED_FOR.get(ctx, &(id, node.clone()))? {
+            return held(ctx, id);
+        }
     }
+    Ok(None)
 }
 
 pub(crate) fn placement(ctx: &QueryCtx, id: PlacementId) -> Result<Option<Placement>, Error> {

@@ -356,8 +356,7 @@ fn said_body(
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    let unnamed = conversations_contract::view::Names::empty();
-    let names = chat.names.ready().unwrap_or(&unnamed);
+    let names = chat.names();
     let document = conversations_contract::document::read(
         &said.blocks,
         names,

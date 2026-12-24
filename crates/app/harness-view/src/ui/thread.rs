@@ -8,11 +8,11 @@ use super::{
     back, caption, closed_badge, current_badge, meter, no_node, opened, panel, state_badge,
     thread_gone, timeline, toggler, waiting,
 };
-use crate::read::{Roster, Transcript};
+use crate::read::Transcript;
 use crate::waits::armed_words;
 use crate::words::{
-    closes, context_short, context_words, conversation_label, first_line, held_author, mentions,
-    opened_words, quoted, status, usage_words, waiting_words,
+    Called, closes, context_short, context_words, conversation_label, first_line, held_author,
+    held_rest, mentions, opened_words, quoted, status, usage_words, waiting_words,
 };
 use crate::{Agents, Arm};
 
@@ -80,7 +80,7 @@ fn thread(
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    let roster = view.roster.ready();
+    let called = view.called();
     let row = &shown.thread;
     let id = row.id;
     let manages = view.me == Some(row.manager);
@@ -116,7 +116,7 @@ fn thread(
                         .child(
                             design::heading(
                                 "thread-place",
-                                conversation_label(row, roster),
+                                conversation_label(row, called),
                                 1,
                                 theme,
                             )
@@ -133,7 +133,7 @@ fn thread(
                         .text_color(theme.muted)
                         .child(quoted(topic))
                 }))
-                .child(caption(opened_words(shown, roster), theme)),
+                .child(caption(opened_words(shown, called), theme)),
         )
         .child(
             div()
@@ -178,7 +178,7 @@ fn thread(
                     .child(div().font_weight(FontWeight::MEDIUM).child(problem))
             })
         }))
-        .children(held(shown, roster, theme));
+        .children(held(shown, called, theme));
     timeline::conversation(summary, view, shown, cx, theme, ladder)
 }
 
@@ -277,7 +277,7 @@ fn strip(
                 .when(lost, |words| words.text_color(theme.warning))
         }))
         .children(
-            armed_words(shown, view.roster.ready(), &view.waits)
+            armed_words(shown, view.called(), &view.waits)
                 .map(|words| caption(words, theme).id("thread-armed").pb(space::XS)),
         )
         .when(usage_open, |strip| {
@@ -341,11 +341,7 @@ fn closing(
     )
 }
 
-fn held(
-    shown: &Transcript,
-    roster: Option<&Roster>,
-    theme: &Theme,
-) -> Option<impl IntoElement + use<>> {
+fn held(shown: &Transcript, called: Called, theme: &Theme) -> Option<impl IntoElement + use<>> {
     if shown.held.is_empty() {
         return None;
     }
@@ -358,13 +354,15 @@ fn held(
             .child(
                 super::flow()
                     .font_weight(FontWeight::MEDIUM)
-                    .child(held_author(body, roster)),
+                    .child(held_author(body, called)),
             )
-            .child(super::flow().child(first_line(&mentions(&body.text(), roster))))
+            .child(super::flow().child(first_line(&mentions(&body.text(), called))))
     });
+    let rest = held_rest(shown).map(|rest| caption(rest, theme));
     Some(
         panel("thread-held", theme.surface, theme)
             .child(caption("Waiting · they follow when the turn ends", theme))
-            .children(lines),
+            .children(lines)
+            .children(rest),
     )
 }

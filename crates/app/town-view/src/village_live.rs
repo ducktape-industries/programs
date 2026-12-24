@@ -102,7 +102,13 @@ impl Town {
         self.runtime.village.near = near;
         self.runtime.village.bound = Loadable::Idle;
         let Some(agent) = near else { return };
-        let bound = directory::bound(cx.host(), agent);
+        let session = &self.runtime.session;
+        let (chain, account) = (session.chain_id.clone(), session.account);
+        let leads = move |place: &str| {
+            let talk = Talk::Place(place.to_owned());
+            talk.link(&chain, account).is_some()
+        };
+        let bound = directory::bound(cx.host(), agent, PLACES, leads);
         cx.load(self, bound, |town| &mut town.runtime.village.bound);
     }
 
@@ -120,12 +126,16 @@ impl Town {
         let direct = ("Talk".to_owned(), Talk::Direct(account));
         std::iter::once(direct)
             .filter(leads)
-            .chain(places.filter(leads).take(PLACES))
+            .chain(places)
             .collect()
     }
 }
 
 impl Live {
+    pub(crate) fn unread(&self) -> bool {
+        self.agents.failed().or(self.agents.refused()).is_some()
+    }
+
     fn record(&self, account: u64) -> Option<&crate::resident::Manifest> {
         self.records.ready()?.get(&account)?.as_ref().ok()?.as_ref()
     }

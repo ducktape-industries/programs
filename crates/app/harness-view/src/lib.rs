@@ -31,6 +31,7 @@ use std::cmp::Ordering;
 use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
+use view::accounts::{Accounts, Names};
 use view::faces::{Faces, Wearer};
 use view::methods::{Bulked, ClipboardWrite, HostShowing, Submitted};
 use view::prelude::*;
@@ -42,6 +43,7 @@ pub use look::Look;
 use read::{Detail, Drafted, Parts, Roster, Shown, Transcript};
 use setup::SetupDraft;
 use ui::model_pick::Picked;
+use words::Called;
 
 #[derive(Default, Serialize, Deserialize)]
 pub struct Agents {
@@ -150,7 +152,7 @@ pub struct Agents {
     #[serde(skip)]
     conversations_policy: policy_view::Editing<Self>,
     #[serde(skip)]
-    faces: Faces,
+    accounts: Accounts,
     #[serde(skip)]
     results: Option<Entity<results::Results>>,
     #[serde(skip)]
@@ -318,7 +320,6 @@ impl Agents {
         &self,
         card: &read::Card,
         at: usize,
-        roster: &Roster,
         cx: &App,
     ) -> (Option<design::Rim>, Option<design::Stirs>) {
         let state = agent_state(card);
@@ -333,7 +334,7 @@ impl Agents {
                 let called = from == Some(State::Idle);
                 (Some(rim), Some(design::Stirs::AtWork { called }))
             }
-            State::Idle if work::waits_for_a_person(card, roster, &self.chain) => {
+            State::Idle if work::waits_for_a_person(card, self.accounts.names(), &self.chain) => {
                 (Some(design::Rim::AsksAPerson), None)
             }
             State::Idle => {
@@ -391,7 +392,7 @@ impl View for Agents {
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(480.);
 
     fn attach(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
-        self.faces = Faces::new(cx);
+        self.accounts = Accounts::follow(cx, |view| &mut view.accounts);
         if self.results.is_none() {
             self.results = Some(cx.new(|_| results::Results::default()));
         }
@@ -402,6 +403,10 @@ impl View for Agents {
                     let reader = view.me != session.account;
                     if view.chain != session.chain_id {
                         view.rooms.borrow_mut().clear();
+                        let leaves_one = !view.chain.is_empty();
+                        if leaves_one {
+                            view.accounts = Accounts::follow(cx, |view| &mut view.accounts);
+                        }
                     }
                     view.me = session.account;
                     view.chain = session.chain_id;
@@ -462,6 +467,7 @@ impl Render for Agents {
         self.settle_prompts(cx);
         self.settle_showing(cx);
         self.settle_policies(cx);
+        self.settle_rooms(cx);
         self.settle_work(cx);
         self.settle_record(cx);
         self.settle_waits(cx);
@@ -546,11 +552,6 @@ impl Agents {
     }
 
     fn roster_landed(&mut self, cx: &mut Context<Self>) {
-        if let Some(roster) = self.roster.ready()
-            && self.faces.list(&roster.accounts)
-        {
-            cx.notify();
-        }
         self.work_due(cx);
         self.lately_due(cx);
         self.age(cx);
@@ -1081,18 +1082,29 @@ impl Agents {
             self.routing = None;
             return self.go(Screen::Agent(agent), cx);
         };
-        let finding = read::thread_at(cx.host(), agent, place.clone());
+        let (host, rooms, at) = (cx.host(), self.rooms.clone(), place.clone());
+        let finding = async move {
+            let found = read::thread_at(host.clone(), agent, at.clone()).await?;
+            let names = match found {
+                Some(_) => Names::default(),
+                None => read::called_at(host, rooms, agent, &at).await?,
+            };
+            Ok((found, names))
+        };
         self.routing = Some(cx.land(finding, move |view, found, cx| {
             view.routing = None;
             match found {
-                Ok(Some(thread)) => view.go(Screen::Thread(thread), cx),
-                Ok(None) => {
+                Ok((Some(thread), _)) => view.go(Screen::Thread(thread), cx),
+                Ok((None, names)) => {
                     view.go(Screen::Agent(agent), cx);
-                    let roster = view.roster.ready();
-                    let name = roster.map_or_else(|| format!("Agent {agent}"), |r| r.name(agent));
+                    let called = Called {
+                        names: &names,
+                        rooms: &view.rooms,
+                    };
+                    let name = called.name(agent);
                     let place = harness_contract::Place::of_key(&place).map_or_else(
                         || "that place".to_owned(),
-                        |place| words::place_label(agent, &place, roster),
+                        |place| words::place_label(agent, &place, called),
                     );
                     view.notice = Some(format!("{name} has no conversation in {place} yet."));
                 }
@@ -1404,19 +1416,27 @@ impl Agents {
             _ => None,
         };
         match author {
-            Some(author) => self.faces.by(author, cx),
+            Some(author) => self.faces().by(author, cx),
             None => Wearer::program("harness"),
         }
     }
 
     pub(crate) fn agent_name(&self, agent: u64) -> String {
-        self.roster
-            .ready()
-            .map_or_else(|| format!("account {agent}"), |roster| roster.name(agent))
+        self.called().name(agent)
+    }
+
+    pub(crate) fn faces(&self) -> &Faces {
+        self.accounts.faces()
+    }
+
+    pub(crate) fn called(&self) -> Called<'_> {
+        Called {
+            names: self.accounts.names(),
+            rooms: &self.rooms,
+        }
     }
 
     fn settle_title(&mut self, cx: &mut Context<Self>) {
-        let roster = self.roster.ready();
         let title = match self.screen {
             Screen::List => String::new(),
             Screen::Create if self.draft.again => format!("Edit {}", self.draft.name.text()),
@@ -1430,7 +1450,7 @@ impl Agents {
                 Some(Some(shown)) => format!(
                     "{} · {}",
                     self.agent_name(shown.thread.agent),
-                    words::conversation_label(&shown.thread, roster)
+                    words::conversation_label(&shown.thread, self.called())
                 ),
                 _ => format!("Conversation {id}"),
             },

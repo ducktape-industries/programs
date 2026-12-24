@@ -1,5 +1,6 @@
 //! Who takes part in a task, in its row of the list: the faces stand gathered, the owner's first and
 //! on top, and spread with their names in NOW's place under a pointer, or once a finger presses them.
+use view::accounts::Principal;
 use view::design::{CHANGE, Ladder, of_px};
 use view::faces::Wearer;
 use view::motion::{Curve, Timing};
@@ -131,7 +132,7 @@ impl People {
         let drawn = (people.into_iter())
             .map(|account| Person {
                 account,
-                name: view.who(Some(account), cx),
+                name: view.accounts.names().spoken(&Principal::Account(account)),
                 wears: view.face(account, cx),
             })
             .collect();

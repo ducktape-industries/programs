@@ -15,18 +15,12 @@ fn pictured(cx: &mut TestAppContext) {
             bio: None,
             updated_at: 0,
         },
-        control: identity::Control::User { keys: Vec::new() },
+        control: identity::mock::user(number),
     };
+    let faces = [1, 2, 4, 9].map(account);
     cx.host().handle::<ProgramQuery<Identity>>(move |query| {
-        Ok(match query {
-            identity::Query::List { .. } => identity::Reply::Accounts(identity::PageResponse {
-                height: 1,
-                items: [1, 2, 4, 9].map(account).into(),
-                next: None,
-            }),
-            identity::Query::Profile { .. } => identity::Reply::Profile(None),
-            query => panic!("unexpected identity query: {query:?}"),
-        })
+        let answered = identity::mock::held(&faces, &query);
+        Ok(answered.unwrap_or_else(|| panic!("unexpected identity query: {query:?}")))
     });
     cx.host()
         .handle::<BlobGet>(|_| Ok(Some(b"\x89PNG\r\n\x1a\nface".to_vec())));

@@ -16,14 +16,13 @@ use awaits_contract::Resolve as _;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use halo::Terms;
 use halo::{Query as HaloQuery, Reply as HaloReply};
-use programs_contract::renames::Renames;
 use scheduler_contract::EntryId;
 use scheduler_contract::Schedule as _;
 use store::{PageRequest, PageResponse};
 
 use state::{
-    ASSIGNED, CALLS, COUNT, DELIVERING, EARLY, EXPIRIES, HeldCall, QUEUED, REQUESTS, STREAMS,
-    Stored, Stream, Waiting,
+    ASSIGNED, CALLS, COUNT, DELIVERING, EARLY, EXPIRIES, HeldCall, NAMES, QUEUED, REQUESTS,
+    STREAMS, Stored, Stream, Waiting,
 };
 
 pub use state::TABLES;
@@ -259,7 +258,7 @@ pub async fn request<O: BorshSerialize>(
         delivery: asked.delivery,
         assigned: ctx.env().height,
     };
-    if let Some(key) = delivering_key(&call.requester, &call.delivery) {
+    if let Some(key) = delivering_key(ctx, &call.requester, &call.delivery)? {
         DELIVERING.insert(ctx, &(key, id));
     }
     let expiry = expiring(ctx, id, wait, expire).await?;
@@ -322,7 +321,7 @@ pub fn slots(
 }
 
 pub async fn untimed(ctx: &Ctx, id: u64) -> Result<(), Error> {
-    let Some(stored) = REQUESTS.get(ctx, &id)? else {
+    let Some(stored) = stored_at(ctx, id)? else {
         return Ok(());
     };
     let entry = expiry_of(ctx, &stored.row)?;
@@ -359,7 +358,7 @@ pub async fn queue_to<O: BorshSerialize>(
     if let Some(node) = node {
         let expiry = expiring(ctx, id, wait, expire).await?;
         let ticket = ctx.defer()?;
-        if let Some(key) = delivering_key(&requester, &queue.delivery) {
+        if let Some(key) = delivering_key(ctx, &requester, &queue.delivery)? {
             DELIVERING.insert(ctx, &(key, id));
         }
         let call = Call {
@@ -378,7 +377,7 @@ pub async fn queue_to<O: BorshSerialize>(
         None => None,
     };
     let ticket = ctx.defer()?;
-    if let Some(key) = delivering_key(&requester, &queue.delivery) {
+    if let Some(key) = delivering_key(ctx, &requester, &queue.delivery)? {
         DELIVERING.insert(ctx, &(key, id));
     }
     let queued = Queued {
@@ -403,7 +402,8 @@ pub async fn queue_to<O: BorshSerialize>(
 
 pub fn queued(ctx: &QueryCtx, page: &PageRequest) -> Result<PageResponse<Queued>, Error> {
     let page = page.bounded(u64::from(MAX_PAGE));
-    Ok(QUEUED.range(ctx, &page)?.map(|(_, waiting)| waiting.queued))
+    let page = QUEUED.range(ctx, &page)?;
+    page.try_map(|(_, waiting)| Ok(requested_now(ctx, waiting)?.queued))
 }
 
 pub fn placed_owner(ctx: &QueryCtx, node: &[u8]) -> Result<Option<u64>, Error> {
@@ -720,10 +720,9 @@ pub fn queued_after(ctx: &QueryCtx, after: Option<u64>, limit: u64) -> Result<Ve
         range = range.after(QUEUED.key(&after));
     }
     let rows = QUEUED.scan(ctx, range.limit(limit))?;
-    Ok(rows
-        .into_iter()
-        .map(|(_, waiting)| waiting.queued)
-        .collect())
+    rows.into_iter()
+        .map(|(_, waiting)| Ok(requested_now(ctx, waiting)?.queued))
+        .collect()
 }
 
 pub fn placed_waiting(ctx: &QueryCtx, id: u64) -> Result<Option<Queued>, Error> {
@@ -732,7 +731,7 @@ pub fn placed_waiting(ctx: &QueryCtx, id: u64) -> Result<Option<Queued>, Error> 
 }
 
 pub fn waiting(ctx: &QueryCtx, id: u64) -> Result<Option<Queued>, Error> {
-    Ok(QUEUED.get(ctx, &id)?.map(|waiting| waiting.queued))
+    Ok(queued_at(ctx, id)?.map(|waiting| waiting.queued))
 }
 
 pub async fn claim<O: BorshSerialize>(
@@ -799,9 +798,8 @@ async fn unqueued(
     node: Vec<u8>,
     ask: Option<Vec<u8>>,
 ) -> Result<(Waiting, Call), Error> {
-    let waiting = QUEUED
-        .get(ctx, &id)?
-        .ok_or_else(|| not_found(format!("request {id} is not queued")))?;
+    let waiting =
+        queued_at(ctx, id)?.ok_or_else(|| not_found(format!("request {id} is not queued")))?;
     if let Some(unclaimed) = waiting.expiry {
         ctx.cancel(unclaimed).await?;
     }
@@ -842,9 +840,8 @@ async fn ended_queued(
     refused: Error,
     last_word: LastWord,
 ) -> Result<(), Error> {
-    let waiting = QUEUED
-        .get(ctx, &id)?
-        .ok_or_else(|| not_found(format!("request {id} is not queued")))?;
+    let waiting =
+        queued_at(ctx, id)?.ok_or_else(|| not_found(format!("request {id} is not queued")))?;
     if let Some(expiry) = waiting.expiry {
         ctx.cancel(expiry).await?;
     }
@@ -865,21 +862,54 @@ fn unqueue(
         tell(ctx, id, requester, delivery, data, Reply::Wanted)?;
     }
     QUEUED.remove(ctx, &id);
-    if let Some(key) = delivering_key(&queued.requester, &queued.delivery) {
+    if let Some(key) = delivering_key(ctx, &queued.requester, &queued.delivery)? {
         DELIVERING.remove(ctx, &(key, id));
     }
     ctx.resolve(waiting.ticket, answer)?;
     Ok(())
 }
 
-fn delivering_key(requester: &ProgramId, delivery: &Delivery) -> Option<Vec<u8>> {
-    match delivery {
+fn delivering_key(
+    ctx: &QueryCtx,
+    requester: &ProgramId,
+    delivery: &Delivery,
+) -> Result<Option<Vec<u8>>, Error> {
+    let requester = NAMES.stored(ctx, requester)?;
+    Ok(match delivery {
         Delivery::Whole => None,
-        Delivery::Named { name } => Some(abi::encode(&(requester.clone(), NAMED, name.clone()))),
+        Delivery::Named { name } => Some(abi::encode(&(requester, NAMED, name.clone()))),
         Delivery::Events { deliver } | Delivery::Batches { deliver } => {
-            Some(abi::encode(&(requester.clone(), deliver.clone())))
+            Some(abi::encode(&(requester, deliver.clone())))
         }
-    }
+    })
+}
+
+fn stored_at(ctx: &QueryCtx, id: u64) -> Result<Option<Stored>, Error> {
+    let Some(mut stored) = REQUESTS.get(ctx, &id)? else {
+        return Ok(None);
+    };
+    stored.row.requester = NAMES.now(ctx, &stored.row.requester)?;
+    Ok(Some(stored))
+}
+
+fn held_call(ctx: &QueryCtx, id: u64) -> Result<Option<HeldCall>, Error> {
+    let Some(mut held) = CALLS.get(ctx, &id)? else {
+        return Ok(None);
+    };
+    held.call.requester = NAMES.now(ctx, &held.call.requester)?;
+    Ok(Some(held))
+}
+
+fn queued_at(ctx: &QueryCtx, id: u64) -> Result<Option<Waiting>, Error> {
+    let waiting = QUEUED.get(ctx, &id)?;
+    waiting
+        .map(|waiting| requested_now(ctx, waiting))
+        .transpose()
+}
+
+fn requested_now(ctx: &QueryCtx, mut waiting: Waiting) -> Result<Waiting, Error> {
+    waiting.queued.requester = NAMES.now(ctx, &waiting.queued.requester)?;
+    Ok(waiting)
 }
 
 pub fn delivering(
@@ -887,7 +917,7 @@ pub fn delivering(
     requester: &ProgramId,
     delivery: &Delivery,
 ) -> Result<bool, Error> {
-    let Some(key) = delivering_key(requester, delivery) else {
+    let Some(key) = delivering_key(ctx, requester, delivery)? else {
         return Ok(false);
     };
     let open = DELIVERING.range_of(ctx, &key, &PageRequest::first(1))?;
@@ -900,7 +930,7 @@ pub fn delivering_calls(
     delivery: &Delivery,
     page: &PageRequest,
 ) -> Result<PageResponse<u64>, Error> {
-    let Some(key) = delivering_key(requester, delivery) else {
+    let Some(key) = delivering_key(ctx, requester, delivery)? else {
         return Err(invalid(
             "a call asked with Delivery::Whole is named by nothing: ask it with Delivery::Named",
         ));
@@ -970,17 +1000,17 @@ fn delivered_as(ctx: &QueryCtx, requester: &ProgramId, delivery: &Delivery) -> R
 }
 
 fn waited_on_by(ctx: &ExecCtx, id: u64, ticket: Ticket) -> Result<Ticket, Error> {
-    if let Some(mut stored) = REQUESTS.get(ctx, &id)? {
+    if let Some(mut stored) = stored_at(ctx, id)? {
         let waited_before = std::mem::replace(&mut stored.ticket, ticket);
         REQUESTS.put(ctx, &id, &stored);
         return Ok(waited_before);
     }
-    if let Some(mut held) = CALLS.get(ctx, &id)? {
+    if let Some(mut held) = held_call(ctx, id)? {
         let waited_before = std::mem::replace(&mut held.ticket, ticket);
         CALLS.put(ctx, &id, &held);
         return Ok(waited_before);
     }
-    let Some(mut waiting) = QUEUED.get(ctx, &id)? else {
+    let Some(mut waiting) = queued_at(ctx, id)? else {
         return Err(not_found(format!("no open request {id}")));
     };
     let waited_before = std::mem::replace(&mut waiting.ticket, ticket);
@@ -1053,10 +1083,10 @@ pub fn held(ctx: &QueryCtx, node: &[u8], up_to: u64) -> Result<u64, Error> {
 }
 
 pub fn call_of(ctx: &QueryCtx, id: u64) -> Result<Option<Call>, Error> {
-    if let Some(stored) = REQUESTS.get(ctx, &id)? {
+    if let Some(stored) = stored_at(ctx, id)? {
         return Ok(Some(Call::from(stored.row)));
     }
-    Ok(CALLS.get(ctx, &id)?.map(|held| held.call))
+    Ok(held_call(ctx, id)?.map(|held| held.call))
 }
 
 pub fn stream_next(ctx: &QueryCtx, id: u64) -> Result<u64, Error> {
@@ -1067,60 +1097,8 @@ pub fn delivered(ctx: &QueryCtx, id: u64) -> Result<bool, Error> {
     Ok(STREAMS.get(ctx, &id)?.is_some_and(|stream| stream.next > 0))
 }
 
-pub fn follow(
-    ctx: &ExecCtx,
-    renamed: &Renames,
-    first: Option<u64>,
-    last: Option<u64>,
-) -> Result<(), Error> {
-    let mut open = REQUESTS.prefix_of(&());
-    let mut waiting = QUEUED.prefix_of(&());
-    let mut calls = CALLS.prefix_of(&());
-    if let Some(first) = first {
-        open.start = REQUESTS.key(&first);
-        waiting.start = QUEUED.key(&first);
-        calls.start = CALLS.key(&first);
-    }
-    if let Some(last) = last {
-        open.end = Some([REQUESTS.key(&last), vec![0]].concat());
-        waiting.end = Some([QUEUED.key(&last), vec![0]].concat());
-        calls.end = Some([CALLS.key(&last), vec![0]].concat());
-    }
-    for (id, mut stored) in REQUESTS.scan(ctx, open)? {
-        if let Some(to) = renamed.moved(&stored.row.requester) {
-            moved(ctx, id, &mut stored.row.requester, &stored.row.delivery, to);
-            REQUESTS.put(ctx, &id, &stored);
-        }
-    }
-    for (id, mut held) in QUEUED.scan(ctx, waiting)? {
-        if let Some(to) = renamed.moved(&held.queued.requester) {
-            moved(
-                ctx,
-                id,
-                &mut held.queued.requester,
-                &held.queued.delivery,
-                to,
-            );
-            QUEUED.put(ctx, &id, &held);
-        }
-    }
-    for (id, mut held) in CALLS.scan(ctx, calls)? {
-        if let Some(to) = renamed.moved(&held.call.requester) {
-            moved(ctx, id, &mut held.call.requester, &held.call.delivery, to);
-            CALLS.put(ctx, &id, &held);
-        }
-    }
-    Ok(())
-}
-
-fn moved(ctx: &ExecCtx, id: u64, requester: &mut ProgramId, delivery: &Delivery, to: &ProgramId) {
-    if let Some(key) = delivering_key(requester, delivery) {
-        DELIVERING.remove(ctx, &(key, id));
-    }
-    *requester = to.clone();
-    if let Some(key) = delivering_key(requester, delivery) {
-        DELIVERING.insert(ctx, &(key, id));
-    }
+pub fn renamed(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> {
+    NAMES.follow(ctx, from, to)
 }
 
 pub fn recode_asks(
@@ -1133,21 +1111,24 @@ pub fn recode_asks(
     let first = after.map_or(0, |after| after.saturating_add(1));
     let through = first.saturating_add(u64::from(limit.max(1)) - 1).min(last);
     for id in first..=through {
-        if let Some(mut stored) = REQUESTS.get(ctx, &id)?
-            && let Some(ask) = recode(&stored.row.ask)?
-        {
+        let stored = stored_at(ctx, id)?;
+        let ask = stored.as_ref().map(|stored| recode(&stored.row.ask));
+        let ask = ask.transpose()?.flatten();
+        if let Some((mut stored, ask)) = stored.zip(ask) {
             stored.row.ask = ask;
             REQUESTS.put(ctx, &id, &stored);
         }
-        if let Some(mut waiting) = QUEUED.get(ctx, &id)?
-            && let Some(ask) = recode(&waiting.queued.ask)?
-        {
+        let waiting = queued_at(ctx, id)?;
+        let ask = waiting.as_ref().map(|waiting| recode(&waiting.queued.ask));
+        let ask = ask.transpose()?.flatten();
+        if let Some((mut waiting, ask)) = waiting.zip(ask) {
             waiting.queued.ask = ask;
             QUEUED.put(ctx, &id, &waiting);
         }
-        if let Some(mut held) = CALLS.get(ctx, &id)?
-            && let Some(ask) = recode(&held.call.ask)?
-        {
+        let held = held_call(ctx, id)?;
+        let ask = held.as_ref().map(|held| recode(&held.call.ask));
+        let ask = ask.transpose()?.flatten();
+        if let Some((mut held, ask)) = held.zip(ask) {
             held.call.ask = ask;
             CALLS.put(ctx, &id, &held);
         }
@@ -1156,12 +1137,10 @@ pub fn recode_asks(
 }
 
 pub fn row(ctx: &QueryCtx, id: u64) -> Result<Option<Row>, Error> {
-    if let Some(stored) = REQUESTS.get(ctx, &id)? {
+    if let Some(stored) = stored_at(ctx, id)? {
         return current(ctx, stored.row).map(Some);
     }
-    Ok(CALLS
-        .get(ctx, &id)?
-        .map(|held| Row::of(held.call, NO_EXPIRY)))
+    Ok(held_call(ctx, id)?.map(|held| Row::of(held.call, NO_EXPIRY)))
 }
 
 pub async fn answer(ctx: &Ctx, id: u64, answer: Answer) -> Result<(), Error> {
@@ -1472,7 +1451,7 @@ pub fn expire(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
 
 pub fn expire_saying(ctx: &ExecCtx, id: u64, last_word: LastWord) -> Result<(), Error> {
     let env = ctx.env();
-    if let Some(waiting) = QUEUED.get(ctx, &id)? {
+    if let Some(waiting) = queued_at(ctx, id)? {
         let entry = scheduled_entry(ctx)?;
         if waiting.expiry != Some(entry) {
             return Err(not_its_expiry(entry, id));
@@ -1532,9 +1511,7 @@ fn its_expiry(ctx: &ExecCtx, id: u64) -> Result<Stored, Error> {
 }
 
 fn open(ctx: &QueryCtx, id: u64) -> Result<Stored, Error> {
-    REQUESTS
-        .get(ctx, &id)?
-        .ok_or_else(|| not_found(format!("no open request {id}")))
+    stored_at(ctx, id)?.ok_or_else(|| not_found(format!("no open request {id}")))
 }
 
 fn expiry_of(ctx: &QueryCtx, row: &Row) -> Result<EntryId, Error> {
@@ -1547,11 +1524,10 @@ fn current(ctx: &QueryCtx, mut row: Row) -> Result<Row, Error> {
 }
 
 fn opened(ctx: &QueryCtx, id: u64) -> Result<Open, Error> {
-    if let Some(stored) = REQUESTS.get(ctx, &id)? {
+    if let Some(stored) = stored_at(ctx, id)? {
         return Ok(Open::Timed(stored));
     }
-    CALLS
-        .get(ctx, &id)?
+    held_call(ctx, id)?
         .map(Open::Untimed)
         .ok_or_else(|| not_found(format!("no open request {id}")))
 }
@@ -1736,7 +1712,7 @@ fn close(
     EXPIRIES.remove(ctx, &id);
     CALLS.remove(ctx, &id);
     ASSIGNED.remove(ctx, &(call.node, id));
-    if let Some(key) = delivering_key(&call.requester, &call.delivery) {
+    if let Some(key) = delivering_key(ctx, &call.requester, &call.delivery)? {
         DELIVERING.remove(ctx, &(key, id));
     }
     drop_stream(ctx, id)?;

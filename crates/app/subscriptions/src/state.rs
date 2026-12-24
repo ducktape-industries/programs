@@ -1,9 +1,9 @@
-//! Every table subscriptions keeps: each subscription by address and program, the last activity's
-//! number, each delivery until its reply, what each subscriber refused, and the newest activity
-//! each account caused, by the account and newest first.
+//! Every table subscriptions keeps: each subscription, each delivery until its reply, what each
+//! subscriber refused, and each account's newest activity. A program is kept under the first id it
+//! had here, in an address too.
 use ::program::ProgramId;
 use abi::AccountNumber;
-use store::{Item, Map};
+use store::{Item, Map, Renamed};
 
 use crate::{Announcement, Newest, Undelivered};
 
@@ -14,6 +14,8 @@ pub const UNDELIVERED: Map<(ProgramId, u64), Undelivered> = Map::new("undelivere
 pub const NEWEST: Map<u64, Newest> = Map::new("newest/");
 pub const NEWEST_OF: Map<AccountNumber, u64> = Map::new("newest-of/");
 
+pub const NAMES: Renamed = Renamed::new("program-name/");
+
 pub(crate) const TABLES: &[::program::schema::Table] = &[
     SUBSCRIBED.table(),
     LAST.table(),
@@ -21,4 +23,5 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     UNDELIVERED.table(),
     NEWEST.table(),
     NEWEST_OF.table(),
+    NAMES.table(),
 ];

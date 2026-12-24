@@ -17,7 +17,7 @@ use borsh::{BorshDeserialize, BorshSerialize};
 use gesture::{Batch, Drag, Gesture, Tool};
 use pending::{Paper, Settlement, Status};
 use scene::{Camera, Selection};
-use sketch_contract::{Board, Change, Field, Head, Kind, PageRequest, Point, Value, ask};
+use sketch_contract::{Board, Change, Field, Head, Kind, PageRequest, Point, Snapshot, Value, ask};
 use std::collections::BTreeMap;
 use view::Paged;
 use view::prelude::*;
@@ -361,9 +361,22 @@ impl Sketches {
             return;
         }
         let since = e.head.as_ref().map(|h| h.board.change);
-        let read = read::refresh(cx.host(), place.1, place.0, since);
-        e.reading = Some(cx.land(read, move |v, result, cx| v.refreshed(place, result, cx)));
+        let host = cx.host();
+        e.reading = Some(cx.spawn(async move |this, cx| {
+            let result = read::refresh(host, place.1, place.0, since, |rows| {
+                let _ = this.update(cx, |v, cx| v.drawn(place, rows, cx));
+            });
+            let result = result.await;
+            let _ = this.update(cx, |v, cx| v.refreshed(place, result, cx));
+        }));
         cx.notify();
+    }
+    fn drawn(&mut self, place: Place, rows: Vec<Snapshot>, cx: &mut Context<Self>) {
+        if let Some(e) = self.at(place) {
+            e.paper.scene.apply(rows);
+            e.fit = true;
+            cx.notify();
+        }
     }
     fn refreshed(
         &mut self,
@@ -381,8 +394,7 @@ impl Sketches {
         let read = matches!(result, Ok(Some(_)));
         match result {
             Ok(Some(read)) => {
-                if let Some(rows) = read.initial {
-                    e.paper.scene.apply(rows);
+                if read.opened {
                     e.fit = true;
                 }
                 let held = e.number();
@@ -395,7 +407,12 @@ impl Sketches {
                 visit = e.visit.take();
             }
             Ok(None) => e.missing = true,
-            Err(err) => e.failed = Some(err.message),
+            Err(err) => {
+                e.failed = Some(err.message);
+                if e.head.is_none() {
+                    e.paper.undrawn();
+                }
+            }
         }
         if let Some(n) = visit {
             self.locate(n, cx);

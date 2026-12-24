@@ -144,9 +144,14 @@ impl Wanted {
 
     pub fn lists(&self) -> Lists {
         match self.whole.is_empty() {
-            true => Lists::Starting(self.starts.iter().cloned().collect()),
+            true => Lists::Starting(self.longest_start()),
             false => Lists::Words(self.whole.iter().cloned().collect()),
         }
+    }
+
+    fn longest_start(&self) -> String {
+        let longest = self.starts.iter().max_by_key(|start| start.len());
+        longest.cloned().unwrap_or_default()
     }
 }
 
@@ -154,8 +159,13 @@ impl Wanted {
 pub enum Lists {
     /// One list per whole word.
     Words(Vec<String>),
-    /// One list per start, holding every word that begins with it.
-    Starting(Vec<String>),
+    /// The lists of the words that begin with it, the longest start asked: the fewest words do.
+    Starting(String),
+}
+
+pub fn starts_before(folded: &str, start: &str, from: &str) -> bool {
+    let before = |word: &str| word.starts_with(start) & (word < from);
+    pieces(folded).into_iter().any(|(word, _)| before(word))
 }
 
 #[cfg(test)]

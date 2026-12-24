@@ -2,24 +2,74 @@
 //! lands on the row it is over, and the filing that puts it there (`filed.rs`).
 use std::collections::{BTreeMap, BTreeSet};
 
+use hierarchy_contract::Step;
 use pages_contract::PageId;
 use view::design::{Carries, Carrying, Lands, LetGo};
 use view::prelude::*;
 
-use crate::store::Found;
+use crate::filed::{address, page_of};
+use crate::places::LevelAt;
 use crate::{Cx, Pages};
 
-/// Where a move puts a page: under `parent`, right after `after`, first when none.
+/// One page down the side: the page it sits under, how deep, its title and whether it unfolds.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Found {
+    pub(crate) page: PageId,
+    pub(crate) parent: Option<PageId>,
+    pub(crate) depth: usize,
+    pub(crate) title: String,
+    pub(crate) has_children: bool,
+}
+
+/// One line down the side: a page, or the rest of the level above it, with why it was not read.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Line {
+    Page(Found),
+    More {
+        under: Option<PageId>,
+        depth: usize,
+        refused: Option<String>,
+    },
+}
+
+/// Where among the pages under one a move puts a page.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Beside {
+    Before(PageId),
+    After(PageId),
+    Last,
+}
+
+/// Where a move puts a page: under `parent`, at the top when none.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Destination {
     pub(crate) parent: Option<PageId>,
-    pub(crate) after: Option<PageId>,
+    pub(crate) beside: Beside,
 }
 
-const ANYWHERE_AT_THE_TOP: Destination = Destination {
-    parent: None,
-    after: None,
-};
+/// The place a carried page would stand in: the page it goes under, and the line right after it.
+#[derive(PartialEq, Eq)]
+enum Place {
+    Top,
+    Under(PageId, Option<Option<PageId>>),
+}
+
+impl Place {
+    fn of(lines: &[Line], held: PageId, to: Destination) -> Place {
+        let Some(parent) = to.parent else {
+            return Place::Top;
+        };
+        let next = match to.beside {
+            Beside::Before(next) => Some(Some(next)),
+            Beside::After(last) => (level(lines, to.parent))
+                .filter(|on| *on != Some(held))
+                .skip_while(|on| *on != Some(last))
+                .nth(1),
+            Beside::Last => None,
+        };
+        Place::Under(parent, next)
+    }
+}
 
 fn lands_at(share_down: f32) -> Lands {
     if share_down < 0.25 {
@@ -31,24 +81,16 @@ fn lands_at(share_down: f32) -> Lands {
     Lands::Inside
 }
 
-pub(crate) fn shown<'a>(found: &'a [Found], unfolded: &BTreeSet<PageId>) -> Vec<&'a Found> {
-    let mut folded_at: Option<usize> = None;
-    let mut rows = Vec::new();
-    for row in found {
-        let hidden = folded_at.is_some_and(|depth| row.depth > depth);
-        if hidden {
-            continue;
-        }
-        let folds = row.has_children & !unfolded.contains(&row.page);
-        folded_at = folds.then_some(row.depth);
-        rows.push(row);
-    }
-    rows
+fn pages(lines: &[Line]) -> impl Iterator<Item = &Found> {
+    lines.iter().filter_map(|line| match line {
+        Line::Page(found) => Some(found),
+        Line::More { .. } => None,
+    })
 }
 
-pub(crate) fn ancestors(found: &[Found], page: PageId) -> Vec<PageId> {
+fn ancestors(lines: &[Line], page: PageId) -> Vec<PageId> {
     let parents: BTreeMap<PageId, Option<PageId>> =
-        found.iter().map(|row| (row.page, row.parent)).collect();
+        pages(lines).map(|row| (row.page, row.parent)).collect();
     let mut above = Vec::new();
     let mut at = parents.get(&page).copied().flatten();
     while let Some(parent) = at {
@@ -58,59 +100,52 @@ pub(crate) fn ancestors(found: &[Found], page: PageId) -> Vec<PageId> {
     above
 }
 
-fn under(found: &[Found], parent: Option<PageId>) -> Vec<PageId> {
-    found
-        .iter()
-        .filter(|row| row.parent == parent)
-        .map(|row| row.page)
-        .collect()
+fn level(lines: &[Line], parent: Option<PageId>) -> impl Iterator<Item = Option<PageId>> {
+    lines.iter().filter_map(move |line| match line {
+        Line::Page(found) => (found.parent == parent).then_some(Some(found.page)),
+        Line::More { under, .. } => (*under == parent).then_some(None),
+    })
 }
 
-fn right_before(pages: &[PageId], page: PageId) -> Option<Option<PageId>> {
-    let at = pages.iter().position(|other| *other == page)?;
-    Some(at.checked_sub(1).map(|before| pages[before]))
+fn next_after(lines: &[Line], page: &Found) -> Option<Option<PageId>> {
+    let mut on = level(lines, page.parent).skip_while(|on| *on != Some(page.page));
+    on.nth(1)
 }
 
 pub(crate) fn destination(
-    found: &[Found],
+    lines: &[Line],
     page: PageId,
     onto: PageId,
     lands: Lands,
 ) -> Option<Destination> {
-    let held = found.iter().find(|row| row.page == page)?;
-    let target = found.iter().find(|row| row.page == onto)?;
-    let under_itself = (onto == page) | ancestors(found, onto).contains(&page);
+    let held = pages(lines).find(|row| row.page == page)?;
+    let target = pages(lines).find(|row| row.page == onto)?;
+    let under_itself = (onto == page) | ancestors(lines, onto).contains(&page);
     if under_itself {
         return None;
     }
-    let others = |parent: Option<PageId>| {
-        let mut pages = under(found, parent);
-        pages.retain(|other| *other != page);
-        pages
-    };
     let to = match lands {
         Lands::Above => Destination {
             parent: target.parent,
-            after: right_before(&others(target.parent), onto)?,
+            beside: Beside::Before(onto),
         },
         Lands::Inside => Destination {
             parent: Some(onto),
-            after: others(Some(onto)).last().copied(),
+            beside: Beside::Last,
         },
         Lands::Below => Destination {
             parent: target.parent,
-            after: Some(onto),
+            beside: Beside::After(onto),
         },
     };
-    let top_already = to.parent.is_none() & held.parent.is_none();
-    if top_already {
-        return None;
-    }
-    let here = Destination {
-        parent: held.parent,
-        after: right_before(&under(found, held.parent), page)?,
-    };
-    (to != here).then_some(to)
+    let is_there = (to.parent == held.parent)
+        & match (to.parent, to.beside) {
+            (None, _) => true,
+            (_, Beside::Before(_)) => next_after(lines, held) == Some(Some(onto)),
+            (_, Beside::After(_)) => next_after(lines, target) == Some(Some(page)),
+            (_, Beside::Last) => next_after(lines, held).is_none(),
+        };
+    (!is_there).then_some(to)
 }
 
 impl Pages {
@@ -120,33 +155,103 @@ impl Pages {
             self.unfolded.insert(page);
         }
         self.carrying.rest();
-        self.settle_orders(cx);
         cx.notify();
+    }
+
+    pub(crate) fn lines(&self, mine: bool) -> Vec<Line> {
+        let mut lines = Vec::new();
+        self.level_lines((mine, None), 0, &mut BTreeSet::new(), &mut lines);
+        lines
+    }
+
+    fn level_lines(
+        &self,
+        (mine, under): (bool, Option<PageId>),
+        depth: usize,
+        drawn: &mut BTreeSet<PageId>,
+        lines: &mut Vec<Line>,
+    ) {
+        let at = LevelAt::of(mine, under);
+        for row in self.rows_at(at) {
+            let stands_already = !drawn.insert(row.page);
+            if stands_already {
+                continue;
+            }
+            let has_children = row.holds | !self.rows_at(LevelAt::Under(row.page)).is_empty();
+            lines.push(Line::Page(Found {
+                page: row.page,
+                parent: under,
+                depth,
+                title: row.title.clone(),
+                has_children,
+            }));
+            let unfolds = has_children & self.unfolded.contains(&row.page);
+            if unfolds {
+                self.level_lines((mine, Some(row.page)), depth + 1, drawn, lines);
+            }
+        }
+        let Some(level) = self.places.level(at) else {
+            return;
+        };
+        let refused = level.failed().or(level.refused()).map(design::sentence);
+        let ends = refused.is_none() & !level.goes_on();
+        if !ends {
+            lines.push(Line::More {
+                under,
+                depth,
+                refused,
+            });
+        }
+    }
+
+    pub(crate) fn more_pages(&mut self, mine: bool, under: Option<PageId>, cx: Cx) {
+        if let Some(level) = self.places.level_mut(LevelAt::of(mine, under)) {
+            level.more(cx);
+        }
+    }
+
+    pub(crate) fn open_pages(&self) -> BTreeSet<PageId> {
+        let lines = [self.lines(false), self.lines(true)];
+        let opened = |row: &&Found| row.has_children & self.unfolded.contains(&row.page);
+        (lines.iter().flat_map(|lines| pages(lines)))
+            .filter(opened)
+            .map(|row| row.page)
+            .collect()
     }
 
     pub(crate) fn unfold_to(&mut self, page: PageId) {
         self.unfolding = Some(page);
-        self.unfold_pending();
     }
 
-    pub(crate) fn unfold_pending(&mut self) {
-        let Some(page) = self.unfolding else {
+    pub(crate) fn unfold_pending(&mut self, cx: Cx) {
+        let Some(address) = self.unfolding.take().and_then(address) else {
             return;
         };
-        if self.place_of(page).is_none() {
-            return;
-        }
-        let above = ancestors(&self.found(), page);
-        self.unfolded.extend(above);
-        self.unfolding = None;
+        let asked = hierarchy_contract::ask::Trails {
+            addresses: vec![address],
+        };
+        let host = cx.host();
+        let read = async move { host.query(asked).await };
+        cx.land(read, |view, trails, cx| {
+            let trails = match trails {
+                Ok(trails) => trails,
+                Err(refusal) => return cx.log_refused("where a page sits", &refusal),
+            };
+            let above = trails.into_iter().filter_map(|(_, trail)| trail).flatten();
+            view.unfolded.extend(above.filter_map(|step| match step {
+                Step::Entry(above) => page_of(&above),
+                Step::Folder { .. } => None,
+            }));
+            cx.notify();
+        })
+        .detach();
     }
 
-    fn place_of(&self, page: PageId) -> Option<&[Found]> {
-        [&self.shared, &self.mine]
+    fn lines_with(&self, page: PageId) -> Option<(bool, Vec<Line>)> {
+        let mut places = [false, true]
             .into_iter()
-            .filter_map(|tree| tree.ready())
-            .find(|found| found.iter().any(|row| row.page == page))
-            .map(Vec::as_slice)
+            .map(|mine| (mine, self.lines(mine)));
+        places.find(|(_, lines)| pages(lines).any(|row| row.page == page))
     }
 }
 
@@ -162,13 +267,13 @@ impl Carries for Pages {
     }
 
     fn carries(&self, page: &PageId) -> bool {
-        self.place_of(*page).is_some()
+        self.lines_with(*page).is_some()
     }
 
     fn lands(&self, page: &PageId, over: &PageId, share_down: f32) -> Option<(PageId, Lands)> {
         let lands = lands_at(share_down);
-        let found = self.place_of(*page)?;
-        destination(found, *page, *over, lands).map(|_| (*over, lands))
+        let (_, lines) = self.lines_with(*page)?;
+        destination(&lines, *page, *over, lands).map(|_| (*over, lands))
     }
 
     fn is_a_new_place(
@@ -177,80 +282,60 @@ impl Carries for Pages {
         was: Option<&(PageId, Lands)>,
         to: &(PageId, Lands),
     ) -> bool {
+        let Some((_, lines)) = self.lines_with(*page) else {
+            return false;
+        };
         let place = |(over, lands): &(PageId, Lands)| {
-            let to = destination(self.place_of(*page)?, *page, *over, *lands)?;
-            let at_the_top = to.parent.is_none();
-            Some(match at_the_top {
-                true => ANYWHERE_AT_THE_TOP,
-                false => to,
-            })
+            let to = destination(&lines, *page, *over, *lands)?;
+            Some(Place::of(&lines, *page, to))
         };
         let to = place(to);
         to.is_some() & (to != was.and_then(place))
     }
 
     fn let_go(&mut self, carried: LetGo<PageId>, _: &mut Window, cx: Cx) {
-        let to = (self.place_of(carried.row))
-            .and_then(|found| destination(found, carried.row, carried.over, carried.lands));
-        if let Some(to) = to {
-            self.file_at(carried.row, to, cx);
+        let Some((mine, lines)) = self.lines_with(carried.row) else {
+            return;
+        };
+        let row = pages(&lines).find(|row| row.page == carried.row);
+        let to = destination(&lines, carried.row, carried.over, carried.lands);
+        if let Some((row, to)) = row.zip(to) {
+            self.file_at(mine, row, to, cx);
         }
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeSet;
+    use super::{Beside, Destination, Found, Lands, Line, destination, lands_at};
 
-    use view::prelude::Loadable;
-
-    use super::{Destination, Lands, destination, lands_at, shown};
-    use crate::Pages;
-    use crate::store::{Found, in_reading_order};
-
-    fn found(page: u64, parent: Option<u64>, depth: usize, has_children: bool) -> Found {
-        Found {
+    fn found(page: u64, parent: Option<u64>, depth: usize) -> Line {
+        Line::Page(Found {
             page,
             parent,
             depth,
             title: format!("page {page}"),
-            has_children,
+            has_children: false,
+        })
+    }
+
+    fn more(under: u64, depth: usize) -> Line {
+        Line::More {
+            under: Some(under),
+            depth,
+            refused: None,
         }
     }
 
-    fn tree() -> Vec<Found> {
+    fn side() -> Vec<Line> {
         vec![
-            found(1, None, 0, true),
-            found(2, Some(1), 1, true),
-            found(3, Some(2), 2, false),
-            found(4, None, 0, false),
+            found(1, None, 0),
+            found(2, Some(1), 1),
+            found(3, Some(2), 2),
+            found(6, Some(1), 1),
+            more(1, 1),
+            found(4, None, 0),
         ]
-    }
-
-    fn pages(rows: Vec<&Found>) -> Vec<u64> {
-        rows.into_iter().map(|row| row.page).collect()
-    }
-
-    #[test]
-    fn a_folded_page_hides_every_page_under_it() {
-        let tree = tree();
-        assert_eq!(pages(shown(&tree, &BTreeSet::new())), [1, 4]);
-        assert_eq!(pages(shown(&tree, &BTreeSet::from([1]))), [1, 2, 4]);
-        assert_eq!(pages(shown(&tree, &BTreeSet::from([1, 2]))), [1, 2, 3, 4]);
-        assert_eq!(pages(shown(&tree, &BTreeSet::from([2]))), [1, 4]);
-    }
-
-    #[test]
-    fn an_opened_page_unfolds_its_ancestors_once_and_a_later_fold_holds() {
-        let mut view = Pages::default();
-        view.unfold_to(3);
-        assert_eq!(view.unfolded, BTreeSet::new());
-        view.shared = Loadable::Ready(tree());
-        view.unfold_pending();
-        assert_eq!(view.unfolded, BTreeSet::from([1, 2]));
-        view.unfolded.remove(&1);
-        view.unfold_pending();
-        assert_eq!(view.unfolded, BTreeSet::from([2]));
     }
 
     #[test]
@@ -261,61 +346,35 @@ mod tests {
     }
 
     #[test]
-    fn a_drop_names_the_parent_and_the_page_it_goes_after() {
-        let tree = tree();
-        let to = |parent, after| Some(Destination { parent, after });
-        assert_eq!(destination(&tree, 2, 1, Lands::Above), to(None, None));
-        assert_eq!(destination(&tree, 2, 1, Lands::Below), to(None, Some(1)));
+    fn a_drop_names_the_parent_and_the_page_it_goes_beside() {
+        let side = side();
+        let to = |parent, beside| Some(Destination { parent, beside });
+        let (above, inside, below) = (Lands::Above, Lands::Inside, Lands::Below);
         assert_eq!(
-            destination(&tree, 4, 1, Lands::Inside),
-            to(Some(1), Some(2))
+            destination(&side, 2, 1, below),
+            to(None, Beside::After(1)),
+            "out to the top"
         );
-        assert_eq!(destination(&tree, 4, 3, Lands::Above), to(Some(2), None));
+        assert_eq!(destination(&side, 4, 1, inside), to(Some(1), Beside::Last));
+        assert_eq!(
+            destination(&side, 4, 3, above),
+            to(Some(2), Beside::Before(3))
+        );
+        assert_eq!(
+            destination(&side, 6, 1, inside),
+            to(Some(1), Beside::Last),
+            "pages not read yet stand after it"
+        );
     }
 
     #[test]
     fn a_drop_under_itself_or_where_the_page_already_is_sends_nothing() {
-        let tree = tree();
-        assert_eq!(destination(&tree, 1, 1, Lands::Inside), None);
-        assert_eq!(destination(&tree, 1, 3, Lands::Inside), None);
-        assert_eq!(destination(&tree, 1, 2, Lands::Below), None);
-        assert_eq!(destination(&tree, 4, 1, Lands::Below), None);
-        assert_eq!(destination(&tree, 2, 1, Lands::Inside), None);
-        assert_eq!(destination(&tree, 4, 9, Lands::Below), None);
-        assert_eq!(
-            destination(&tree, 1, 4, Lands::Below),
-            None,
-            "the top stands in id order: a page there is filed under no page and moves nowhere"
-        );
-    }
-
-    #[test]
-    fn the_tree_read_names_each_page_s_workspace_parent_and_order_and_whether_pages_sit_under_it() {
-        let titled = |page| pages::Titled {
-            page,
-            title: String::new(),
-        };
-        let parents = std::collections::BTreeMap::from([(2, 1), (3, 2), (5, 99), (6, 1)]);
-        let titled: Vec<_> = [1, 2, 3, 4, 5, 6].into_iter().map(titled).collect();
-        let read = in_reading_order(
-            &titled,
-            |page| parents.get(&page).copied(),
-            |page| (page == 1).then(|| vec![6, 2]),
-        );
-        let rows: Vec<(u64, Option<u64>, usize, bool)> = read
-            .into_iter()
-            .map(|row| (row.page, row.parent, row.depth, row.has_children))
-            .collect();
-        assert_eq!(
-            rows,
-            [
-                (1, None, 0, true),
-                (6, Some(1), 1, false),
-                (2, Some(1), 1, true),
-                (3, Some(2), 2, false),
-                (4, None, 0, false),
-                (5, None, 0, false)
-            ]
-        );
+        let side = side();
+        assert_eq!(destination(&side, 1, 1, Lands::Inside), None);
+        assert_eq!(destination(&side, 1, 3, Lands::Inside), None);
+        assert_eq!(destination(&side, 4, 1, Lands::Below), None, "at the top");
+        assert_eq!(destination(&side, 6, 2, Lands::Below), None);
+        assert_eq!(destination(&side, 2, 6, Lands::Above), None);
+        assert_eq!(destination(&side, 3, 2, Lands::Inside), None);
     }
 }

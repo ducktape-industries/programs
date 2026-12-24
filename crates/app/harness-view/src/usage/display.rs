@@ -3,7 +3,7 @@
 use super::{DAY, Dashboard, Filter, HOUR, Interval, Ranked, Span, Tab, Table};
 use crate::read::{Detail, Roster};
 use crate::ui::{caption, panel, waiting};
-use crate::words::conversation_label;
+use crate::words::{Called, conversation_label};
 use crate::{Agents, Screen};
 use harness_contract::{UsageCause, UsageFacet, UsageKind, UsageRecord, UsageStat, UsageStatRow};
 use view::design::{Ladder, Orientation, space};
@@ -798,7 +798,7 @@ fn cause_words(cause: UsageCause) -> &'static str {
     }
 }
 
-fn label_of(facet: &UsageFacet, detail: &Detail, roster: &Roster) -> String {
+fn label_of(facet: &UsageFacet, detail: &Detail, called: Called) -> String {
     match facet {
         UsageFacet::Whole => "Every call".into(),
         UsageFacet::Model { model, summary } => match summary {
@@ -822,7 +822,7 @@ fn label_of(facet: &UsageFacet, detail: &Detail, roster: &Roster) -> String {
             .find(|(row, _)| row.id == *conversation)
             .map_or_else(
                 || format!("Conversation {conversation}"),
-                |(row, _)| conversation_label(row, Some(roster)),
+                |(row, _)| conversation_label(row, called),
             ),
     }
 }
@@ -993,14 +993,14 @@ fn table(
         .map(|row| row.stat.tool_runs + row.stat.tool_refused)
         .max()
         .unwrap_or(0);
-    let now = roster.now;
+    let (now, called) = (roster.now, view.called());
     let compact = compact(view, ladder, cx);
     let rows: Vec<_> = ranked
         .rows
         .iter()
         .enumerate()
         .map(|(index, row)| {
-            let label = label_of(&row.facet, detail, roster);
+            let label = label_of(&row.facet, detail, called);
             let filter = Filter {
                 facet: Some(row.facet.clone()),
                 interval: data.interval,

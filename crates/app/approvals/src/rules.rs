@@ -11,11 +11,11 @@ use notifications_contract::{
     Actor, Change, Object, Reason, Relation, Report, Strength, Words, WordsAsk, for_the_seat,
 };
 
-use crate::state::{ANSWERED, APPROVALS, ASKED, CHOICES, MOVED, NEXT, VOTES, WAITING};
+use crate::state::{ANSWERED, APPROVALS, ASKED, CHOICES, MOVED, NAMES, NEXT, VOTES, WAITING};
 use crate::{
     APPROVE, AccountNumber, Answer, Answered, AnsweredRequest, Approval, DECLINE, LinkAction,
-    LinkOp, LinkStatus, OBJECT, Op, PageRequest, PageResponse, Preview, ProgramId, ProgramOp,
-    State, Target, Tone, as_one,
+    LinkOp, LinkStatus, OBJECT, Op, OpenRequest, PageRequest, PageResponse, Preview, ProgramId,
+    ProgramOp, State, Target, Tone, as_one,
 };
 
 pub(crate) fn ask(
@@ -102,7 +102,7 @@ pub(crate) fn withdraw(ctx: &ExecCtx, n: u64) -> Result<(), Error> {
         )));
     }
     approval.state = State::Withdrawn;
-    stop_waiting(ctx, &approval);
+    stop_waiting(ctx, &approval)?;
     forget_the_vote(ctx, &approval);
     keep(ctx, &approval, sender)
 }
@@ -134,7 +134,7 @@ pub(crate) fn withdraw_choice(ctx: &ExecCtx, key: String) -> Result<(), Error> {
         return Ok(());
     };
     approval.state = State::Withdrawn;
-    stop_waiting(ctx, &approval);
+    stop_waiting(ctx, &approval)?;
     keep(ctx, &approval, ctx.sender_account()?)
 }
 
@@ -160,7 +160,7 @@ pub(crate) fn decided(
         approval.state = State::Decided {
             refused: refused.clone(),
         };
-        stop_waiting(ctx, &approval);
+        stop_waiting(ctx, &approval)?;
         forget_the_vote(ctx, &approval);
         keep(ctx, &approval, actor)?;
     }
@@ -199,18 +199,11 @@ fn forget_the_vote(ctx: &ExecCtx, approval: &Approval) {
     }
 }
 
-pub(crate) fn renamed(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> {
-    let from = ProgramId::from(from);
-    for ((program, key), n) in CHOICES.scan(ctx, CHOICES.prefix_of(&from))? {
-        let mut approval = found(ctx, n)?;
-        if let Target::Choice { program, .. } = &mut approval.target {
-            *program = to.into();
-        }
-        APPROVALS.put(ctx, &n, &approval);
-        CHOICES.remove(ctx, &(program, key.clone()));
-        CHOICES.put(ctx, &(to.into(), key), &n);
+fn as_now(ctx: &QueryCtx, mut approval: Approval) -> Result<Approval, Error> {
+    if let Target::Choice { program, .. } = &mut approval.target {
+        *program = NAMES.now(ctx, program)?;
     }
-    Ok(())
+    Ok(approval)
 }
 
 pub(crate) fn index_history_page(
@@ -236,7 +229,8 @@ pub(crate) fn index_history(ctx: &ExecCtx, page: &PageRequest) -> Result<(), Err
 }
 
 pub(crate) fn approval(ctx: &QueryCtx, n: u64) -> Result<Option<Approval>, Error> {
-    APPROVALS.get(ctx, &n)
+    let kept = APPROVALS.get(ctx, &n)?;
+    kept.map(|kept| as_now(ctx, kept)).transpose()
 }
 
 pub(crate) fn waiting(
@@ -246,6 +240,23 @@ pub(crate) fn waiting(
 ) -> Result<PageResponse<Approval>, Error> {
     let keys = WAITING.range_of(ctx, &signer, page)?;
     rows(ctx, keys)
+}
+
+pub(crate) fn waiting_for(
+    ctx: &QueryCtx,
+    signer: AccountNumber,
+    page: &PageRequest,
+) -> Result<PageResponse<OpenRequest>, Error> {
+    let keys = WAITING.range_of(ctx, &signer, page)?;
+    keys.try_map(|(_, n)| {
+        let approval = found(ctx, n)?;
+        Ok(OpenRequest {
+            n,
+            asker: approval.asker,
+            why: approval.why,
+            height: approval.height,
+        })
+    })
 }
 
 pub(crate) fn asked(
@@ -420,9 +431,7 @@ pub(crate) fn actions(
 }
 
 fn found(ctx: &QueryCtx, n: u64) -> Result<Approval, Error> {
-    APPROVALS
-        .get(ctx, &n)?
-        .ok_or_else(|| not_found(format!("no approval request {n}")))
+    approval(ctx, n)?.ok_or_else(|| not_found(format!("no approval request {n}")))
 }
 
 fn linked(ctx: &QueryCtx, path: &[String]) -> Result<Option<Approval>, Error> {
@@ -432,7 +441,7 @@ fn linked(ctx: &QueryCtx, path: &[String]) -> Result<Option<Approval>, Error> {
     let Ok(n) = number.parse::<u64>() else {
         return Ok(None);
     };
-    APPROVALS.get(ctx, &n)
+    approval(ctx, n)
 }
 
 fn may_answer(approval: &Approval, account: AccountNumber) -> bool {
@@ -500,7 +509,7 @@ fn choice_key(ctx: &ExecCtx, target: &Target) -> Result<Option<(ProgramId, Strin
             "only {program} asks a choice of its own ops"
         )));
     }
-    let held = (program.clone(), key.clone());
+    let held = (NAMES.stored(ctx, program)?, key.clone());
     if CHOICES.get(ctx, &held)?.is_some() {
         return Err(wrong_state(format!(
             "{program} already waits on choice {key}"
@@ -515,7 +524,7 @@ fn open_choice(ctx: &ExecCtx, key: String) -> Result<Option<Approval>, Error> {
             "only the program that asked a choice settles it",
         ));
     };
-    let held = (program.clone(), key);
+    let held = (NAMES.stored(ctx, program)?, key);
     let Some(n) = CHOICES.get(ctx, &held)? else {
         return Ok(None);
     };
@@ -562,7 +571,7 @@ fn answer(
     match closes {
         true => {
             approval.state = State::Closed;
-            stop_waiting(ctx, approval);
+            stop_waiting(ctx, approval)?;
         }
         false => WAITING.remove(ctx, &(by, approval.n)),
     }
@@ -598,13 +607,14 @@ fn answered_request(
     })
 }
 
-fn stop_waiting(ctx: &ExecCtx, approval: &Approval) {
+fn stop_waiting(ctx: &ExecCtx, approval: &Approval) -> Result<(), Error> {
     for signer in &approval.signers {
         WAITING.remove(ctx, &(*signer, approval.n));
     }
     if let Target::Choice { program, key, .. } = &approval.target {
-        CHOICES.remove(ctx, &(program.clone(), key.clone()));
+        CHOICES.remove(ctx, &(NAMES.stored(ctx, program)?, key.clone()));
     }
+    Ok(())
 }
 
 fn keep(ctx: &ExecCtx, approval: &Approval, actor: AccountNumber) -> Result<(), Error> {
@@ -781,7 +791,7 @@ fn rows(
 ) -> Result<PageResponse<Approval>, Error> {
     let mut items = Vec::with_capacity(keys.items.len());
     for (_, n) in &keys.items {
-        items.extend(APPROVALS.get(ctx, n)?);
+        items.extend(approval(ctx, *n)?);
     }
     Ok(PageResponse {
         items,

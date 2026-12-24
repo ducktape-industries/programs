@@ -47,7 +47,7 @@ pub(super) fn screen(
                 .role(Role::Alert)
                 .aria_live(view::accesskit::Live::Assertive)
                 .child(design::face(
-                    view.faces.of(ring.call.caller, cx),
+                    view.accounts.faces().of(ring.call.caller, cx),
                     FACE,
                     theme,
                 ))

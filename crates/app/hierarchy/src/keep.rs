@@ -10,6 +10,7 @@ use ::program::{
 use identity_contract::{Reading, ReadingAccount as _};
 
 use crate::address;
+use crate::names::{NAMES, shown};
 use crate::rules::{filed_under, holds_entries, under};
 use crate::state::{ENDED_KEPT, FOLDERS, KEEPING, KEPT_FOLDERS};
 use crate::{Child, Filing, Hooks, Parent};
@@ -120,7 +121,7 @@ pub(crate) fn keep(ctx: &ExecCtx, hooks: Hooks) -> Result<(), Error> {
             "Keep comes from a program, as itself, for its own resources",
         ));
     };
-    KEEPING.put(ctx, program, &hooks);
+    KEEPING.put(ctx, &NAMES.stored(ctx, program)?, &hooks);
     Ok(())
 }
 
@@ -146,6 +147,7 @@ pub(crate) fn taking_out(ctx: &QueryCtx, by: AccountNumber, filed: &str) -> Resu
 
 fn crossing(ctx: &QueryCtx, address: &str, into: Option<AccountNumber>) -> Result<(), Error> {
     if holds_entries(ctx, address)? {
+        let address = shown(ctx, address.to_owned())?;
         return Err(wrong_state(format!(
             "{address} holds entries: only an entry holding none goes into or out of a Personal Workspace"
         )));
@@ -158,8 +160,9 @@ fn crossing(ctx: &QueryCtx, address: &str, into: Option<AccountNumber>) -> Resul
 
 fn alone(ctx: &QueryCtx, address: &str, owner: AccountNumber) -> Result<(), Error> {
     let filed = address::read(address)?;
-    let program = &filed.program;
-    let Some(hooks) = KEEPING.get(ctx, program)? else {
+    let program = &NAMES.now(ctx, &filed.program)?;
+    let address = shown(ctx, address.to_owned())?;
+    let Some(hooks) = KEEPING.get(ctx, &filed.program)? else {
         return Err(wrong_state(format!(
             "{program} names no way to tell that one account alone holds its resources, so {address} does not go into a Personal Workspace"
         )));
@@ -191,15 +194,6 @@ pub(crate) fn tell(ctx: &ExecCtx, address: &str) -> Result<(), Error> {
     };
     let mut payload = vec![hooks.kept];
     payload.extend(abi::encode(&filed.rest));
-    ctx.emit_raw(filed.program, payload, Answer::None);
-    Ok(())
-}
-
-pub(crate) fn renamed(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> {
-    let Some(hooks) = KEEPING.get(ctx, &from.to_owned())? else {
-        return Ok(());
-    };
-    KEEPING.remove(ctx, &from.to_owned());
-    KEEPING.put(ctx, &to.to_owned(), &hooks);
+    ctx.emit_raw(NAMES.now(ctx, &filed.program)?, payload, Answer::None);
     Ok(())
 }

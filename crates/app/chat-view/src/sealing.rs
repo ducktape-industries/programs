@@ -194,17 +194,13 @@ async fn people(host: &Host, readers: &[u64], known: Option<bool>) -> Result<boo
     if let Some(people) = known {
         return Ok(people);
     }
-    for &number in readers {
-        let profile = host
-            .query(identity_contract::ask::Profile { number })
-            .await?;
-        let program = profile
-            .is_some_and(|profile| matches!(profile.kind, identity_contract::Kind::Program { .. }));
-        if program {
-            return Ok(false);
-        }
-    }
-    Ok(true)
+    let accounts = readers.to_vec();
+    let faces = host
+        .query(identity_contract::ask::Faces { accounts })
+        .await?;
+    let mut faces = faces.into_iter().flatten().filter_map(|face| face.read());
+    let program = faces.any(|face| matches!(face.kind, identity_contract::Kind::Program { .. }));
+    Ok(!program)
 }
 
 async fn read_room(
@@ -419,7 +415,7 @@ pub(crate) fn header_line(chat: &Chat) -> Option<String> {
     }
     let me = chat.my_account()?;
     let peer = crate::names::dm_peer_of(me, &room.id)?;
-    let names = chat.names.ready()?;
+    let names = chat.names();
     let peer = Principal::Account(peer);
     let program = matches!(names.kind(&peer), Some(chat_contract::Kind::Program { .. }));
     Some(match program {
@@ -451,8 +447,7 @@ impl Chat {
     }
 
     fn peer_kind(&self, peer: u64) -> Option<bool> {
-        let names = self.names.ready()?;
-        let kind = names.kind(&Principal::Account(peer))?;
+        let kind = self.names().kind(&Principal::Account(peer))?;
         Some(!matches!(kind, chat_contract::Kind::Program { .. }))
     }
 

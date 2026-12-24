@@ -563,7 +563,7 @@ fn a_named_method_puts_the_same_bytes_on_the_wire_as_the_typed_one() {
 #[test]
 fn templates_fill_paths_names_and_the_reader() {
     let row = json!({ "id": 21, "title": "Widgets", "owner": 7, "tags": ["a", "b"], "none": null });
-    let names = conversations::view::Names::from_roster(Vec::<conversations::Profile>::new());
+    let names = view::accounts::Names::of([]);
     let scope = Scope {
         me: Some(21),
         names: Some(&names),

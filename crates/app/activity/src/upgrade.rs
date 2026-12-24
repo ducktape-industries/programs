@@ -4,12 +4,16 @@ use ::program::{Error, ExecCtx};
 use moves::Move;
 
 use crate::Op;
-use crate::rules::{count_days_page, index_page};
+use crate::rules::count_days_page;
 
 pub(crate) const MOVES: &[Move] = &[
     Move {
-        name: "counts by program",
-        page: |ctx, _| Ok(moves::more(!index_page(ctx, 500)?)),
+        name: "index of programs named let go",
+        page: |ctx, _| Ok(moves::clear(ctx, "n/", 200)),
+    },
+    Move {
+        name: "walk of that index let go",
+        page: |ctx, _| Ok(moves::clear(ctx, "named-walk", 200)),
     },
     Move {
         name: "frames by day",

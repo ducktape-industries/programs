@@ -2,7 +2,9 @@
 
 use ::program::{Error, ExecCtx, Program, QueryCtx, hook};
 
-use crate::rules::{acted, count_days, days, index, keep, migrate, unkept, used};
+use store::Renamed;
+
+use crate::rules::{NAMES, acted, count_days, days, keep, unkept, used, used_by};
 use crate::{Op, PROGRAM, Query, Reply};
 
 pub struct Activity;
@@ -25,7 +27,7 @@ impl Program for Activity {
 
     fn init(ctx: &ExecCtx, _: &[u8]) -> Result<(), Error> {
         moves::founded(ctx, crate::upgrade::MOVES);
-        crate::rules::init(ctx)
+        Ok(())
     }
 
     fn upgraded(ctx: &ExecCtx, _from: ::program::BlobId) -> Result<(), Error> {
@@ -34,13 +36,9 @@ impl Program for Activity {
 
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
         match op {
-            Op::Migrate {
-                height,
-                first,
-                last,
-            } => migrate(ctx, height, first, last),
+            Op::Migrate { .. } => Renamed::migrate(),
             Op::CarryOn => crate::upgrade::carry_on(ctx),
-            Op::Index { limit } => index(ctx, limit),
+            Op::Index { .. } => Renamed::index(ctx),
             Op::CountDays { limit } => count_days(ctx, limit),
         }
     }
@@ -50,7 +48,7 @@ impl Program for Activity {
     }
 
     fn renamed(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> {
-        crate::rules::renamed(ctx, from, to)
+        NAMES.follow(ctx, from, to)
     }
 
     fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
@@ -58,6 +56,7 @@ impl Program for Activity {
             Query::Frames { .. } => return Err(unkept("every frame")),
             Query::Acted { account, page } => Reply::Frames(acted(ctx, account, &page)?),
             Query::Used { page } => Reply::Used(used(ctx, &page)?),
+            Query::UsedBy { accounts } => Reply::UsedBy(used_by(ctx, &accounts)?),
             Query::Days { account, page } => Reply::Days(days(ctx, account, &page)?),
         })
     }

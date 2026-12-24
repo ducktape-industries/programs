@@ -156,7 +156,9 @@ gives two: the work the account asked agents for, and what waits on the account 
 - `Register`, `RegisterPanels`: a program, for itself.
 - `Received` (the op) and `Read`: an account, for itself.
 - `CarryOn`: anyone: the next page of what an upgrade began (`crates/sdk/moves`); nobody has to send it.
-- `Migrate`, `Index`, `IndexNotices`: anyone; each changes nothing once its work is done.
+- `Index`, `IndexNotices`: anyone; each changes nothing once its work is done.
+- `Migrate`: refused. A program's rename writes which id its objects are kept under and moves none of
+  them: they are read, and reported on, under the new id where they stand.
 - What one account was told is that account's alone, on every query that can say it. Its reader is
   a key identity says acts as the recipient or reads as it, the program whose own account the
   recipient is, a program asking for an account whose script calls it (`Query::Runs`, how harness

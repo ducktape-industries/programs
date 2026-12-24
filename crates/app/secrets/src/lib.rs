@@ -3,6 +3,7 @@
 //! the clear; the vault, this program's halo code, keeps them (README.md).
 mod asks;
 mod chosen;
+mod following;
 pub mod lane;
 mod noticed;
 mod program;
@@ -105,6 +106,10 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::Decline { id } => (format!("Decline ask {id}"), Vec::new()),
         Op::Answer { id, .. } => (format!("Answer ask {id}"), Vec::new()),
         Op::Close { id } => (format!("Close ask {id}"), Vec::new()),
+        Op::Follow { owner, name } => (
+            format!("Tell the next asks for secret {owner}/{name} what became of it"),
+            Vec::new(),
+        ),
         Op::Register => ("Register secrets' notices and lane".to_owned(), Vec::new()),
         Op::Unplaced { secrets, .. } => (
             "Lose the values of an unplaced node".to_owned(),

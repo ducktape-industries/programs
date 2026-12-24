@@ -27,7 +27,7 @@ pub(crate) fn create_channel(
     if CHANNELS.has(ctx, &id) {
         return Err(already_exists(format!("channel {id} exists")));
     }
-    open_room(ctx, sender, &id, name, post_policy, meta);
+    open_room(ctx, sender, &id, name, post_policy, meta)?;
     seat(ctx, &id, sender.clone())?;
     crate::workspace::made(ctx, &id)
 }
@@ -39,12 +39,13 @@ fn open_room(
     name: String,
     post_policy: PostPolicy,
     meta: BTreeMap<String, String>,
-) {
+) -> Result<(), Error> {
     let id = id.to_owned();
-    keep(ctx, &room(ctx, owner, &id, name, post_policy));
+    keep(ctx, &room(ctx, owner, &id, name, post_policy))?;
     if !meta.is_empty() {
         CHANNEL_META.put(ctx, &id, &meta);
     }
+    Ok(())
 }
 
 pub(crate) fn create_channel_inviting(
@@ -100,7 +101,7 @@ pub(crate) fn open_dm(
     reaches(ctx, me, counterpart)?;
     rules::name(&name)?;
     let channel = room(ctx, sender, &id, name, PostPolicy::MembersOnly);
-    keep(ctx, &channel);
+    keep(ctx, &channel)?;
     for peer in [me, counterpart] {
         seat(ctx, &id, Principal::Account(peer))?;
     }
@@ -148,11 +149,11 @@ pub(crate) fn open_pond(
                 post_policy: PostPolicy::Open,
                 ..open
             };
-            keep(ctx, &reshaped);
+            keep(ctx, &reshaped)?;
             crate::discussed::retell(ctx, id);
         }
         None => {
-            open_room(ctx, owner, id, name, PostPolicy::Open, BTreeMap::new());
+            open_room(ctx, owner, id, name, PostPolicy::Open, BTreeMap::new())?;
             crate::workspace::made(ctx, id)?;
         }
     }
@@ -186,7 +187,7 @@ fn open_direct(
     afar: AccountNumber,
     peer: Peer,
 ) -> Result<(), Error> {
-    keep(ctx, &channel);
+    keep(ctx, &channel)?;
     seat(ctx, &channel.id, Principal::Account(account))?;
     seat(ctx, &channel.id, Principal::Account(afar))?;
     PEERS.put(ctx, &channel.id, &peer);
@@ -198,7 +199,7 @@ pub(crate) fn rename(ctx: &ExecCtx, id: &str, name: String) -> Result<(), Error>
     let mut channel = channel(ctx, id)?;
     rules::not_dm(&channel)?;
     channel.name = name;
-    keep(ctx, &channel);
+    keep(ctx, &channel)?;
     Ok(())
 }
 
@@ -206,7 +207,7 @@ pub(crate) fn set_archived(ctx: &ExecCtx, id: &str, archived: bool) -> Result<()
     let mut channel = channel(ctx, id)?;
     rules::not_dm(&channel)?;
     channel.archived = archived;
-    keep(ctx, &channel);
+    keep(ctx, &channel)?;
     crate::discussed::retell(ctx, id);
     Ok(())
 }
@@ -220,7 +221,7 @@ pub(crate) fn set_post_policy(
     rules::not_dm(&channel)?;
     let was_open = !channel.members_only();
     channel.post_policy = post_policy;
-    keep(ctx, &channel);
+    keep(ctx, &channel)?;
     crate::discussed::retell(ctx, id);
     match was_open && channel.members_only() {
         true => follow_for_each_seat(ctx, id),
@@ -236,7 +237,7 @@ fn follow_for_each_seat(ctx: &ExecCtx, id: &str) -> Result<(), Error> {
 }
 
 pub(crate) fn touch_channel_for_policy(ctx: &ExecCtx, channel: &ChannelRow) {
-    keep(ctx, channel);
+    CHANNELS.put(ctx, &channel.id, channel);
 }
 
 pub(crate) fn set_meta(ctx: &ExecCtx, id: &str, key: String, value: String) -> Result<(), Error> {

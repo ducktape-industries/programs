@@ -36,10 +36,8 @@ fn open(state: &str) -> TestAppContext {
         }
         "loading" => opened(|cx| cx.host().never::<Query<Identity>>()),
         "empty" => opened(|cx| {
-            cx.host()
-                .handle::<Query<Identity>>(|_| Ok(identity::Reply::Accounts(page(vec![]))));
-            cx.host()
-                .handle::<Query<Valset>>(|_| Ok(valset::Reply::Memberships(page(vec![]))));
+            cx.host().handle::<Query<Identity>>(knows(vec![]));
+            cx.host().handle::<Query<Valset>>(seats(None));
         }),
         "refused" => opened(|cx| {
             cx.host()

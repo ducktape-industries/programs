@@ -300,6 +300,20 @@ pub(crate) fn untaken() -> Query {
     }
 }
 
+pub(crate) fn rooms_named() -> Query {
+    Query::RoomsNamed {
+        starts: "gen".into(),
+        page: every(),
+    }
+}
+
+pub(crate) fn rooms_under() -> Query {
+    Query::RoomsUnder {
+        starts: "team-".into(),
+        page: every(),
+    }
+}
+
 pub(crate) fn delivered_over() -> Query {
     Query::DeliveredOver {
         channel_id: room(),

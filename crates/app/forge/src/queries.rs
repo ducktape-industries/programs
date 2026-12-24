@@ -14,7 +14,7 @@ use crate::objects::{ObjectStore, blob_id_of, object_not_held, oid_of};
 use crate::ops::{cap, refusal_of};
 use crate::state::{
     ACTIVITY, ARCHIVED, PROTECTED, REFS, load_bounds, load_refs, load_repo, parse_oid, place_of,
-    repo_hash, storage, writes,
+    ref_key, repo_hash, storage, writes,
 };
 use crate::*;
 
@@ -97,13 +97,7 @@ pub(crate) fn refs(
 ) -> Result<PageResponse<RefInfo>, Error> {
     let hash = repo_hash(&load_repo(ctx, name)?);
     REFS.page_of(ctx, &name.to_owned(), listing)?
-        .try_map(|((_, name), bytes)| {
-            let oid = gitcore::Oid::from_bytes(hash, &bytes).map_err(|e| storage(e.to_string()))?;
-            Ok(RefInfo {
-                name,
-                target: oid.to_hex(),
-            })
-        })
+        .try_map(|((_, name), target)| ref_of(hash, name, &target))
 }
 
 // A repository's protected branches in byte-name order; its head is protected besides.
@@ -118,17 +112,23 @@ pub(crate) fn protected_branches(
         .map(|(_, branch)| branch))
 }
 
-// The refs of a repository whose name starts with `prefix`, in byte-name order: one key range
-// over `REFS`, since a name's key is its bytes escaped and the escape keeps a prefix a prefix.
-pub(crate) fn ref_names(
+fn ref_of(hash: gitcore::Hash, name: Vec<u8>, target: &[u8]) -> Result<RefInfo, Error> {
+    let oid = gitcore::Oid::from_bytes(hash, target).map_err(|e| storage(e.to_string()))?;
+    Ok(RefInfo {
+        name,
+        target: oid.to_hex(),
+    })
+}
+
+pub(crate) fn refs_under(
     ctx: &QueryCtx,
     name: &str,
-    prefix: &str,
+    prefix: &[u8],
     listing: &Listing,
-) -> Result<PageResponse<RefName>, Error> {
+) -> Result<PageResponse<RefInfo>, Error> {
     let hash = repo_hash(&load_repo(ctx, name)?);
     let mut start = REFS.key(&name.to_owned());
-    let escaped = prefix.as_bytes().to_vec().key_bytes();
+    let escaped = prefix.to_vec().key_bytes();
     start.extend_from_slice(&escaped[..escaped.len() - 2]);
     let rows = ctx
         .scan(listing.scan_ahead(&start))
@@ -137,17 +137,40 @@ pub(crate) fn ref_names(
             let mut key = &entry.key[REFS.prefix().len()..];
             let decoded = <(String, Vec<u8>)>::decode_key(&mut key)
                 .ok_or_else(|| storage("a ref's key does not decode"))?;
-            let bytes: Vec<u8> =
+            let target: Vec<u8> =
                 borsh::from_slice(&entry.value).map_err(|e| storage(e.to_string()))?;
-            let oid = gitcore::Oid::from_bytes(hash, &bytes).map_err(|e| storage(e.to_string()))?;
-            let named = RefName {
-                name: String::from_utf8_lossy(&decoded.1).into_owned(),
-                target: oid.to_hex(),
-            };
-            Ok((entry.key, named))
+            Ok((entry.key, ref_of(hash, decoded.1, &target)?))
         })
         .collect::<Result<Vec<_>, Error>>()?;
     Ok(listing.reply(rows))
+}
+
+pub(crate) fn ref_names(
+    ctx: &QueryCtx,
+    name: &str,
+    prefix: &str,
+    listing: &Listing,
+) -> Result<PageResponse<RefName>, Error> {
+    let under = refs_under(ctx, name, prefix.as_bytes(), listing)?;
+    Ok(under.map(|info| RefName {
+        name: String::from_utf8_lossy(&info.name).into_owned(),
+        target: info.target,
+    }))
+}
+
+pub(crate) fn refs_named(
+    ctx: &QueryCtx,
+    name: &str,
+    asked: &[Vec<u8>],
+) -> Result<Vec<RefInfo>, Error> {
+    let hash = repo_hash(&load_repo(ctx, name)?);
+    let mut found = Vec::new();
+    for reference in asked {
+        if let Some(target) = REFS.get(ctx, &ref_key(name, reference))? {
+            found.push(ref_of(hash, reference.clone(), &target)?);
+        }
+    }
+    Ok(found)
 }
 
 /// A forge listing is rewritten only by a forge op, so a cursor is pinned

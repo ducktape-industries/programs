@@ -509,15 +509,9 @@ fn work_no_agent_waits_in_is_named_by_the_newest_at_it() {
 #[test]
 fn work_held_by_several_accounts_waits_on_a_person_when_one_of_them_is() {
     use ::store::standings::{On, Stage, Standing};
-    let roster = crate::read::Roster {
-        agents: Vec::new(),
-        names: Default::default(),
-        people: [EDDY].into(),
-        accounts: Vec::new(),
-        rooms: Default::default(),
-        now: NOW,
-        model_ready: true,
-    };
+    let accounts = Net::default().accounts;
+    let faces = accounts.iter().map(|account| account.face());
+    let names = view::accounts::Names::of(faces);
     let shelved = |accounts: &[u64]| {
         let on = On::Accounts(accounts.to_vec());
         let owner = Standing {
@@ -526,7 +520,7 @@ fn work_held_by_several_accounts_waits_on_a_person_when_one_of_them_is() {
         };
         let none = (Default::default(), Default::default());
         let (stands, _) = crate::work::stood(&[], &none.0, &none.1, Some(&owner), "");
-        crate::work::shelf(&stands, &roster)
+        crate::work::shelf(&stands, &names)
     };
     assert_eq!(shelved(&[SCOUT, EDDY]), crate::work::Shelf::Held);
     assert_eq!(shelved(&[SCOUT, ATLAS]), crate::work::Shelf::Waiting);

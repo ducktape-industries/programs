@@ -41,10 +41,19 @@ is deleted. A node wants what the records still name and it lacks, so a blob who
 ended is never pulled again, at a start or while it runs. A `Release` over bundles whose
 claims an earlier `Release` already dropped still takes those blobs out of their records.
 
-`Index { limit }` indexes by putter the bundles recorded before blobs kept that index, `limit`
-of them a frame after the last one the walk reached, and returns whether it reached the last
-bundle. Until it has, `Release` does not see an older bundle it has not reached yet; that
-bundle's claims are found by a `Release` sent after the walk passes it. Anyone sends it, and
-sending it again after the end only re-indexes the bundles put since, which changes nothing.
+`Held { blob }`, which a node asks for each read of a blob no program put, reads one row: a blob
+has a row for each bundle that is held and names it, written as the bundle's receipts reach their
+quorum and gone as that claim ends. `Taken` reads the sender's own claims on a blob, each indexed
+by its putter and blob. A node answers whether a blob is readable by asking `Held` here, so `Taken`
+drops a claim's rows before it asks, the one `Held` reads among them, and puts them back where
+nothing else keeps the blob. So bundles other accounts put naming the same blob, which may never be
+held, cost neither one anything.
+
+`Index { limit }` indexes the bundles recorded before blobs kept these rows, `limit` of them a
+frame after the last one the walk reached, and returns whether it reached the last bundle. Until
+it has, `Held` and `Taken` read every bundle that names the blob, and `Release` does not see an
+older bundle the walk has not reached yet; that bundle's claims are found by a `Release` sent
+after the walk passes it. On a network whose first bundle was put with these rows there is
+nothing to index. Anyone sends it, and sending it again after the end changes nothing.
 An upgrade walks it by itself (`crates/sdk/moves`): core owns the ops blobs takes, so the run blobs
 books for itself is `Index`, and an `Index` blobs sends itself is the next page of that walk.

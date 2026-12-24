@@ -4,7 +4,6 @@
 
 use ::program::{Error, ExecCtx, QueryCtx, already_exists, invalid, not_found, unauthorized};
 use abi::role::halo::UNNUMBERED;
-use programs_contract::renames::ReadRenames as _;
 use store::{Item, Map};
 
 use crate::{Class, Founded, Genesis, Lane, LaneId, MAX_NAME};
@@ -29,12 +28,11 @@ pub(crate) fn admit_lane_writer(ctx: &ExecCtx, name: &str) -> Result<(), Error> 
     if named_under(name, program.as_str()) {
         return Ok(());
     }
-    let renames = ctx.renames(env.height)?;
-    let named_before = (name.match_indices('/'))
-        .filter_map(|(at, _)| renames.moved(&name[..at].to_owned()))
-        .any(|now| now.as_str() == program.as_str());
-    if named_before {
-        return Ok(());
+    for (at, _) in name.match_indices('/') {
+        let named_before = ctx.runs_as(&name[..at])? == program;
+        if named_before {
+            return Ok(());
+        }
     }
     Err(unauthorized(format!(
         "{program} changes only the lanes named {program}/… or under a name it had before, not {name}; any other is the validators' vote"

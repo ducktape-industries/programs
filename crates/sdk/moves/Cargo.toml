@@ -8,5 +8,6 @@ license.workspace = true
 abi = { workspace = true }
 borsh = { workspace = true }
 program = { path = "../program" }
+programs-contract = { path = "../../system/programs/contract" }
 scheduler-contract = { path = "../../system/scheduler/contract" }
 store = { path = "../store" }

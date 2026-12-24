@@ -45,9 +45,7 @@ impl Pages {
             let Some(block) = block_at(&work.place) else {
                 continue;
             };
-            let name = self
-                .roster
-                .member(&conversations_contract::Principal::Account(work.agent));
+            let name = self.name_of(work.agent);
             let shown = Shown::of(work, &self.turns, name, cx);
             marks.entry(block).or_default().push(shown);
         }

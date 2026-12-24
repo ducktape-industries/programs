@@ -1,9 +1,11 @@
 //! "Who can edit" on one item a view keeps, alike in every view that links it: whose it is and its
 //! policy in words, and for its owner the sheets that relink it to another of their policies and
 //! transfer it. Generic over the view through a lens to the slot (`Editing`) the view keeps.
-use std::collections::BTreeMap;
-
-use ownership_contract::{Contract as Ownership, Party, Policy, PolicyId, Record, Writers};
+use identity_contract::name;
+use ownership_contract::{
+    Contract as Ownership, PageRequest, Party, Policy, PolicyId, Record, Writers,
+};
+use view::accounts::Names;
 use view::design::{Kind as ButtonKind, Ladder, SHEET_INSET};
 use view::host::Error;
 use view::prelude::*;
@@ -50,7 +52,7 @@ impl Item {
 pub struct Standing {
     pub record: Option<Record>,
     pub policy: Option<Policy>,
-    pub names: BTreeMap<u64, String>,
+    pub names: Names,
     pub owns: bool,
     pub admits: Option<bool>,
 }
@@ -192,18 +194,7 @@ pub async fn standing(host: Host, item: Item, reader: Option<Party>) -> Result<S
             Party::Program(_) | Party::Group(_) | Party::Vote => None,
         }));
     }
-    let mut names = BTreeMap::new();
-    for number in numbers {
-        if names.contains_key(&number) {
-            continue;
-        }
-        if let Some(profile) = host
-            .query(identity_contract::ask::Profile { number })
-            .await?
-        {
-            names.insert(number, view::design::named(&profile.name, &profile.kind));
-        }
-    }
+    let names = view::accounts::named(&host, numbers).await?;
     let (owns, admits) = match (&record, &reader) {
         (Some(record), Some(reader)) => {
             let owns = same_ownership_party(&host, &record.owner, reader).await?;
@@ -276,28 +267,28 @@ pub async fn find(host: Host, typed: String) -> Result<Found, Error> {
             },
         );
     }
-    let wanted = typed.to_lowercase();
-    let accounts = host
-        .query_all(|after| identity_contract::ask::List {
-            page: identity_contract::PageRequest {
-                after,
-                ..identity_contract::PageRequest::every()
-            },
+    let wanted = name::key(&typed);
+    let starting = host
+        .query(identity_contract::ask::Named {
+            starts: typed,
+            programs: true,
+            page: PageRequest::first(::store::LISTED),
         })
         .await?;
-    let mut matched = accounts
-        .into_iter()
-        .filter(|account| account.card.name.to_lowercase() == wanted)
-        .filter(identity_contract::view::account_listed)
-        .filter_map(|account| {
-            let party = match account.kind() {
+    let mut matched = starting
+        .items
+        .iter()
+        .filter_map(|face| face.read())
+        .filter(|face| name::key(&face.name) == wanted)
+        .filter_map(|face| {
+            let party = match face.kind {
                 identity_contract::Kind::System(program) => Party::Program(program),
                 identity_contract::Kind::User | identity_contract::Kind::Program { .. } => {
-                    Party::Account(account.number)
+                    Party::Account(face.number)
                 }
                 identity_contract::Kind::Foreign { .. } => return None,
             };
-            Some((party, account.card.name))
+            Some((party, face.name))
         });
     Ok(match (matched.next(), matched.next()) {
         (Some((party, name)), None) => Found::Party(party, name),

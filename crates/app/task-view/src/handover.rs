@@ -30,7 +30,7 @@ fn face(
     theme: &Theme,
     cx: &mut Context<Tasks>,
 ) -> Stateful<Div> {
-    let name = view.who(Some(account), cx);
+    let name = view.who(Some(account));
     design::face(view.face(account, cx), ladder.icon_row, theme)
         .id(format!("person-{account}"))
         .role(Role::Image)
@@ -162,17 +162,16 @@ pub(crate) fn faces(
 }
 
 pub(crate) fn whose(
-    view: &mut Tasks,
+    view: &Tasks,
     task: &Head,
     handed: &Handed,
     asked: String,
     ladder: &Ladder,
     theme: &Theme,
-    cx: &mut Context<Tasks>,
 ) -> Div {
-    let owner = view.who(task.owner, cx);
+    let owner = view.who(task.owner);
     let before = handed.as_ref().map(|moved| {
-        let had = view.who(moved.from, cx);
+        let had = view.who(moved.from);
         (SharedString::from(had), moved.times)
     });
     let owner = div().id("task-owner").whitespace_nowrap().child(owner);

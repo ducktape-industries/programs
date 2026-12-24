@@ -2,6 +2,7 @@
 //! requests first, then each group of alike ones with what tells them apart; the same list as it
 //! is sent, and how each stood after.
 use std::collections::HashMap;
+use view::accounts::Names;
 use view::design::{Ladder, Nav, Page, Step, space, step};
 use view::faces::Wearer;
 use view::prelude::*;
@@ -62,7 +63,15 @@ pub(crate) fn chosen(
             .enabled(enabled)
             .into_any_element()
     });
-    let listed = written_out(&waiting.asked, &wearers, &groups, &tick, ladder, theme);
+    let listed = written_out(
+        view.names(),
+        &waiting.asked,
+        &wearers,
+        &groups,
+        &tick,
+        ladder,
+        theme,
+    );
     let verbs = ui::verb_row(verbs.into(), ladder);
     page.child(laid(listed, verbs, theme))
 }
@@ -85,9 +94,17 @@ pub(crate) fn batch(
             let wearers = askers(view, &asked, cx);
             let groups: Vec<&Group> = batch.groups.iter().collect();
             let marked = |at: usize, _: &Asked| mark(&batch.each[at], steps, ladder, theme);
-            written_out(&asked, &wearers, &groups, &marked, ladder, theme)
+            written_out(
+                view.names(),
+                &asked,
+                &wearers,
+                &groups,
+                &marked,
+                ladder,
+                theme,
+            )
         }
-        false => stood_after(batch, !view.is_sending(), steps, ladder, theme, cx),
+        false => stood_after(view, batch, steps, ladder, theme, cx),
     };
     let foot = match batch.is_out() {
         true => {
@@ -131,6 +148,7 @@ pub(crate) fn answered(
     theme: &Theme,
     cx: &mut Context<Requests>,
 ) -> Page {
+    let names = view.names();
     let found = view.history.as_ref().and_then(|history| {
         let given = history.given();
         let holds = |group: &&Group| {
@@ -163,7 +181,7 @@ pub(crate) fn answered(
     };
     let listed = div()
         .p(space::BLOCK)
-        .child(alike(&asked, &wearers, group, &opens, ladder, theme));
+        .child(alike(names, &asked, &wearers, group, &opens, ladder, theme));
     let page = design::page("approval-page", title, nav, ladder, theme);
     page.child(ui::body("approval-answered").child(listed))
 }
@@ -180,13 +198,14 @@ fn laid(listed: Div, foot: Div, theme: &Theme) -> Stateful<Div> {
 }
 
 fn askers(view: &Requests, asked: &[Asked], cx: &mut Context<Requests>) -> Vec<Wearer> {
-    let faces = view.faces();
+    let faces = view.accounts.faces();
     (asked.iter())
-        .map(|asked| faces.of(asked.asker.number, cx))
+        .map(|asked| faces.of(asked.asker, cx))
         .collect()
 }
 
 fn written_out(
+    names: &Names,
     asked: &[Asked],
     wearers: &[Wearer],
     groups: &[&Group],
@@ -204,11 +223,11 @@ fn written_out(
     let alone = alone.iter().map(|group| {
         let at = group.first();
         let mark = marks(at, &asked[at]);
-        single(&asked[at], wearers[at].clone(), mark, ladder, theme)
+        single(names, &asked[at], wearers[at].clone(), mark, ladder, theme)
     });
     let alike_ones = alike_ones
         .iter()
-        .map(|group| alike(asked, wearers, group, marks, ladder, theme));
+        .map(|group| alike(names, asked, wearers, group, marks, ladder, theme));
     div()
         .flex()
         .flex_col()
@@ -225,6 +244,7 @@ fn written_out(
 }
 
 fn single(
+    names: &Names,
     asked: &Asked,
     wearer: Wearer,
     mark: AnyElement,
@@ -248,15 +268,15 @@ fn single(
                 .flex_col()
                 .gap(space::XS)
                 .child(div().child(asked.why.clone()))
-                .children(whole(&asked.asks, ladder, theme))
-                .child(ui::by(&asked.asker, wearer, "", ladder, theme)),
+                .children(whole(names, &asked.asks, ladder, theme))
+                .child(ui::by(wearer, "", ladder, theme)),
         )
         .into_any_element()
 }
 
-fn whole(asks: &Asks, ladder: &Ladder, theme: &Theme) -> Vec<AnyElement> {
+fn whole(names: &Names, asks: &Asks, ladder: &Ladder, theme: &Theme) -> Vec<AnyElement> {
     match asks {
-        Asks::One(said) => vec![ui::one_op(said, None, ladder, theme)],
+        Asks::One(said) => vec![ui::one_op(names, said, None, ladder, theme)],
         Asks::Several { ops, .. } => {
             let together = ui::quiet(
                 "approval-together",
@@ -267,7 +287,7 @@ fn whole(asks: &Asks, ladder: &Ladder, theme: &Theme) -> Vec<AnyElement> {
             let each = ops.iter().enumerate().map(|(at, said)| {
                 div()
                     .id(format!("approval-op-{at}"))
-                    .child(ui::one_op(said, None, ladder, theme))
+                    .child(ui::one_op(names, said, None, ladder, theme))
                     .into_any_element()
             });
             std::iter::once(together).chain(each).collect()
@@ -276,6 +296,7 @@ fn whole(asks: &Asks, ladder: &Ladder, theme: &Theme) -> Vec<AnyElement> {
 }
 
 fn alike(
+    names: &Names,
     asked: &[Asked],
     wearers: &[Wearer],
     group: &Group,
@@ -295,7 +316,7 @@ fn alike(
             .gap(space::SM)
             .text_type(ladder.secondary)
             .child(marks(*at, one))
-            .child(div().min_w_0().child(value_of(&one.asks, varies)))
+            .child(div().min_w_0().child(value_of(names, &one.asks, varies)))
             .into_any_element()
     });
     div()
@@ -310,22 +331,28 @@ fn alike(
             theme,
         ))
         .child(div().child(group.why.clone()))
-        .children(act_of(&first.asks, group.varies, ladder, theme))
-        .child(ui::by(&first.asker, wearer, "", ladder, theme))
+        .children(act_of(names, &first.asks, group.varies, ladder, theme))
+        .child(ui::by(wearer, "", ladder, theme))
         .child(ui::columns(values.collect(), ladder).pt(space::SM))
         .into_any_element()
 }
 
-fn act_of(asks: &Asks, but: Option<usize>, ladder: &Ladder, theme: &Theme) -> Option<AnyElement> {
+fn act_of(
+    names: &Names,
+    asks: &Asks,
+    but: Option<usize>,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Option<AnyElement> {
     match asks {
-        Asks::One(said) => Some(ui::one_op(said, but, ladder, theme)),
+        Asks::One(said) => Some(ui::one_op(names, said, but, ladder, theme)),
         Asks::Several { .. } => None,
     }
 }
 
-fn value_of(asks: &Asks, varies: usize) -> String {
+fn value_of(names: &Names, asks: &Asks, varies: usize) -> String {
     match asks {
-        Asks::One(said) => ui::value(said, varies),
+        Asks::One(said) => ui::value(names, said, varies),
         Asks::Several { .. } => String::new(),
     }
 }
@@ -378,21 +405,22 @@ const SECTIONS: [(Stands, &str, &str); 4] = [
 ];
 
 fn stood_after(
+    view: &Requests,
     batch: &Batch,
-    idle: bool,
     steps: &Steps,
     ladder: &Ladder,
     theme: &Theme,
     cx: &mut Context<Requests>,
 ) -> Div {
+    let names = view.names();
     let mut laid = div().flex().flex_col().gap(space::MD);
     for (stands, id, head) in SECTIONS {
         let each = batch.each.iter().enumerate();
         let ours = each.filter(|(_, each)| each.stands() == Some(stands));
         let ours: Vec<AnyElement> = ours
             .map(|(at, each)| match stands {
-                Stands::Unknown => landed_one(each, steps, ladder, theme),
-                _ => stopped_one(at, each, idle, steps, ladder, theme, cx),
+                Stands::Unknown => landed_one(names, each, steps, ladder, theme),
+                _ => stopped_one(view, at, each, steps, ladder, theme, cx),
             })
             .collect();
         if !ours.is_empty() {
@@ -425,15 +453,23 @@ fn stood_after(
             let ours: Vec<usize> = (group.members.iter().copied())
                 .filter(|at| places.contains(at))
                 .collect();
-            laid = laid.children(landed_group(batch, group, &ours, steps, ladder, theme));
+            laid = laid.children(landed_group(
+                names, batch, group, &ours, steps, ladder, theme,
+            ));
         }
     }
     laid
 }
 
-fn landed_one(each: &Each, steps: &Steps, ladder: &Ladder, theme: &Theme) -> AnyElement {
+fn landed_one(
+    names: &Names,
+    each: &Each,
+    steps: &Steps,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> AnyElement {
     let line = match &*each.asked.asks {
-        Asks::One(Said::Described(told)) => words::line(told, None),
+        Asks::One(Said::Described(told)) => words::line(names, told, None),
         Asks::One(Said::Unread(_)) => each.asked.why.clone(),
         Asks::Several { ops, .. } => {
             format!("{} · {}", words::operations(ops.len()), each.asked.why)
@@ -450,6 +486,7 @@ fn landed_one(each: &Each, steps: &Steps, ladder: &Ladder, theme: &Theme) -> Any
 }
 
 fn landed_group(
+    names: &Names,
     batch: &Batch,
     group: &Group,
     ours: &[usize],
@@ -459,10 +496,10 @@ fn landed_group(
 ) -> Option<AnyElement> {
     let first = batch.each.get(*ours.first()?)?;
     let Some(varies) = group.varies else {
-        return Some(landed_one(first, steps, ladder, theme));
+        return Some(landed_one(names, first, steps, ladder, theme));
     };
     let title = match &*first.asked.asks {
-        Asks::One(said) => words::said_line(said, group.varies),
+        Asks::One(said) => words::said_line(names, said, group.varies),
         Asks::Several { .. } => String::new(),
     };
     let values = ours.iter().map(|at| {
@@ -473,7 +510,11 @@ fn landed_group(
             .gap(space::SM)
             .text_type(ladder.secondary)
             .child(mark(each, steps, ladder, theme))
-            .child(div().min_w_0().child(value_of(&each.asked.asks, varies)))
+            .child(
+                div()
+                    .min_w_0()
+                    .child(value_of(names, &each.asked.asks, varies)),
+            )
             .into_any_element()
     });
     Some(
@@ -488,20 +529,21 @@ fn landed_group(
 }
 
 fn stopped_one(
+    view: &Requests,
     at: usize,
     each: &Each,
-    idle: bool,
     steps: &Steps,
     ladder: &Ladder,
     theme: &Theme,
     cx: &mut Context<Requests>,
 ) -> AnyElement {
+    let names = view.names();
     let asked = &each.asked;
     let n = asked.n;
     let stands = each.stands();
     let told = (each.stop.as_ref()).filter(|_| stands != Some(Stands::NeedsPress));
     let why = told.map(|stop| {
-        let why = words::stopped(stop, &asked.asks);
+        let why = words::stopped(names, stop, &asked.asks);
         ui::refusal(format!("approval-refusal-{n}"), why, ladder, theme)
     });
     let offered = match stands {
@@ -523,7 +565,7 @@ fn stopped_one(
         });
         design::button(id, word, ladder, theme, press)
             .kind(design::Kind::Outline)
-            .enabled(idle)
+            .enabled(!view.is_sending())
             .into_any_element()
     });
     div()
@@ -543,7 +585,7 @@ fn stopped_one(
                 .flex_col()
                 .gap(space::XS)
                 .child(div().child(asked.why.clone()))
-                .children(whole(&asked.asks, ladder, theme))
+                .children(whole(names, &asked.asks, ladder, theme))
                 .children(why)
                 .child(div().flex().gap(space::SM).pt(space::XS).children(verbs)),
         )

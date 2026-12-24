@@ -27,6 +27,10 @@ What is refused is the run up to its first wait: a run that pauses on another pr
 counts as applied, and what follows the pause is not told. A program that keeps a state until its
 own run ends books that run this way, or the state has no exit when the run is refused whole.
 
+A program renamed while entries wait for it keeps them: an entry keeps the ids it was scheduled with,
+and until it runs `store::Renamed` reads them as the ones they run under now, so a rename is the same
+work whether one entry waits or many. An entry that ran keeps the ids it ran with.
+
 Every message of an op spends that op's own fuel, so `Reply::Wanted` takes a refusal but not a
 program that spends all there is: then the op is refused with it. What a program tells others must
 not decide what it did, so a program that has to stand whoever listens tells them with

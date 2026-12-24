@@ -5,6 +5,7 @@ use super::network::served;
 use super::*;
 use crate::schema::tests::listed;
 use crate::state::{EVERY_THREAD_SWEPT, OPEN_BY_AGENT, THREADS, newest_first};
+use crate::threads::{ASKING_KEPT, MOVED};
 
 fn bind(world: &World, channel: &str) -> u64 {
     let room = chat::Op::CreateChannel {
@@ -79,9 +80,11 @@ fn from_before_the_index(chain: &MockChain, agent: AccountNumber, threads: &[u64
     let mut host = host.borrow_mut();
     for thread in threads {
         host.state
-            .remove(&OPEN_BY_AGENT.key(&(agent, newest_first(*thread))));
+            .remove(&OPEN_BY_AGENT.pairs().key(&(agent, newest_first(*thread))));
     }
+    host.state.retain(|key, _| !key.starts_with(b"open-count/"));
     host.state.remove(&EVERY_THREAD_SWEPT.key());
+    host.state.remove(&ASKING_KEPT.key());
 }
 
 fn miscounted(chain: &MockChain, thread: u64, open_calls: u32) {
@@ -212,11 +215,7 @@ fn new_harness_code_reads_every_conversation_once_and_then_only_the_open_ones() 
     );
     chain.at(5, 0);
     done(chain);
-    chain
-        .host(PROGRAM)
-        .borrow_mut()
-        .state
-        .remove(&EVERY_THREAD_SWEPT.key());
+    from_before_the_index(chain, world.agent, &[]);
     listed(chain, &codes(b"3"));
     world.mention("m3", "and now?");
     assert_eq!(
@@ -224,6 +223,48 @@ fn new_harness_code_reads_every_conversation_once_and_then_only_the_open_ones() 
         0,
         "new code on a network not yet read whole reads every conversation"
     );
+}
+
+#[test]
+fn what_an_update_cut_off_is_woken_a_page_a_block_until_none_is_left() {
+    let mut world = world();
+    world.chain.seat::<Programs>(programs::PROGRAM);
+    listed(&world.chain, &codes(b"1"));
+    served(&world.chain);
+    let world = world;
+    let chain = &world.chain;
+    world.opened("m1", "hello", Some(WINDOW));
+    chain.at(3, 0);
+    done(chain);
+    let mut threads = Vec::new();
+    for n in 0..store::LISTED + 5 {
+        let room = format!("r{n}");
+        threads.push(bind(&world, &room));
+        let text = format!("<@{}> go", world.agent);
+        world.post(ADA, &room, &format!("in-{room}"), &text);
+    }
+    let made = |thread: u64| {
+        let host = chain.host(PROGRAM);
+        let ctx = host.exec(chain.env(PROGRAM));
+        let asked = crate::resume::asked_at(&ctx, thread).unwrap();
+        asked.map(|(made, _)| made)
+    };
+    assert!(threads.iter().all(|thread| made(*thread) == Some(3)));
+    let picking_up = || {
+        let host = chain.host(PROGRAM);
+        let key = crate::cut_off::PICKING_UP.key();
+        host.borrow().state.contains_key(&key)
+    };
+    chain.at(4, 0);
+    listed(chain, &codes(b"2"));
+    world.mention("m2", "still there?");
+    assert!(picking_up(), "more were under way than one page holds");
+    for height in 5..10 {
+        chain.at(height, 0);
+    }
+    let again: Vec<Option<u64>> = threads.iter().map(|thread| made(*thread)).collect();
+    assert!(again.iter().all(|made| *made > Some(4)), "{again:?}");
+    assert!(!picking_up(), "and it ends once every one is");
 }
 
 fn rows(world: &World, of: SessionsOf, request: PageRequest) -> PageResponse<SessionRow> {
@@ -369,4 +410,31 @@ fn the_numbers_of_a_status_are_the_sessions_it_pages_and_what_they_do_is_counted
     );
     bind(&world, "c");
     assert_eq!(conversations_opened(&world), 4, "and one opened after them");
+    let before = conversing(&world);
+    let written_as_it_moved = [&b"asking-kept"[..], b"moved-by-agent/", b"open-count/"];
+    host.borrow_mut()
+        .state
+        .retain(|key, _| !written_as_it_moved.iter().any(|at| key.starts_with(at)));
+    assert_eq!(
+        conversing(&world),
+        before,
+        "an agent's conversations from before any of it was kept answer the same"
+    );
+}
+
+#[test]
+fn an_upgrade_reads_once_when_each_agent_last_moved() {
+    let world = world();
+    let chain = &world.chain;
+    let older = world.opened("m1", "hello", Some(WINDOW));
+    let newest = bind(&world, "a");
+    chain.at(9, 9);
+    let said = json!([{ "type": "text", "text": "Hi." }]);
+    model_says(chain, said, "end_turn");
+    let moved = row(&world, older).last_time;
+    assert!(row(&world, newest).last_time < moved);
+    let run = || chain.host(PROGRAM).exec(chain.env(PROGRAM));
+    MOVED.remove(&run(), &world.agent);
+    moves::walked(run, crate::upgrade::MOVES);
+    assert_eq!(conversing(&world).last_time, Some(moved));
 }

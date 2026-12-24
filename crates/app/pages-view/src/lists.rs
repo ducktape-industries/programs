@@ -1,9 +1,9 @@
-//! Pages' notifier: it posts no notices, answers `notify.lists` and `notify.titles` with the pages
-//! each place holds, kept while an ask is open, and `notify.items_of` with the page each asked
-//! address belongs to. Where a page sits is the workspace's.
-use std::collections::BTreeMap;
+//! Pages' notifier: it posts no notices, answers `notify.lists` with the first pages of the places,
+//! as many as the widest ask shows, `notify.titles` with the titles of the pages asked, and
+//! `notify.items_of` with the page each asked address belongs to.
+use std::collections::{BTreeMap, BTreeSet};
 
-use pages_contract::Place;
+use pages_contract::{PageId, PageRequest, Place};
 use view::Notifier;
 use view::methods::{
     AnswerItemsOf, AnswerList, AnswerTitles, HostSession, ItemsOfAnswer, ListAsks, ListRow,
@@ -13,14 +13,15 @@ use view::prelude::*;
 
 use crate::{places, words};
 
-/// Pages' notifier: the session's account, the open list and title asks, and the pages they are
-/// answered from.
+/// Pages' notifier: the session's account, the open list and title asks, the first pages the lists
+/// show and the title of each page the title asks name.
 #[derive(Default)]
 pub struct PagesLists {
     account: Option<Option<u64>>,
     asks: ListAsks,
     title_asks: TitleAsks,
     rows: Reread<Vec<ListRow>>,
+    titles: Reread<BTreeMap<String, String>>,
 }
 
 impl Notifier for PagesLists {
@@ -33,7 +34,7 @@ impl Notifier for PagesLists {
             Ok(session) if lists.account != Some(session.account) => {
                 lists.account = Some(session.account);
                 lists.rows = Reread::default();
-                lists.asked(cx);
+                lists.read_rows(cx);
             }
             Ok(_) => {}
             Err(refusal) => cx
@@ -44,7 +45,8 @@ impl Notifier for PagesLists {
         cx.follow::<WatchListAsks>((), |lists, asked, cx| match asked {
             Ok(asked) => {
                 lists.asks.heard(asked);
-                lists.asked(cx);
+                lists.answer_lists(cx);
+                lists.read_rows(cx);
             }
             Err(refusal) => cx
                 .host()
@@ -54,7 +56,8 @@ impl Notifier for PagesLists {
         cx.follow::<WatchTitleAsks>((), |lists, asked, cx| match asked {
             Ok(asked) => {
                 lists.title_asks.heard(asked);
-                lists.asked(cx);
+                lists.answer_titles(cx);
+                lists.read_titles(cx);
             }
             Err(refused) if refused.code == refusal::UNKNOWN_REQUEST => {}
             Err(refused) => cx
@@ -79,67 +82,114 @@ impl Notifier for PagesLists {
 }
 
 impl PagesLists {
-    fn asked(&mut self, cx: &mut Context<Self>) {
-        let nothing_asked = self.asks.is_empty() & self.title_asks.is_empty();
-        if nothing_asked {
+    fn read_rows(&mut self, cx: &mut Context<Self>) {
+        let asked = self.account.filter(|_| !self.asks.is_empty());
+        let Some(account) = asked else {
             self.rows = Reread::default();
-            return;
-        }
-        match self.rows.is_idle() {
-            true => self.read(cx),
-            false => self.answer(cx),
-        }
-    }
-
-    fn read(&mut self, cx: &mut Context<Self>) {
-        let Some(account) = self.account else {
             return;
         };
         cx.reread_then(
             self,
             |lists| &mut lists.rows,
-            |_, reading| rows(reading.host(), account),
-            Self::read,
-            Self::answer,
+            |lists, reading| {
+                let one_past = lists.asks.widest() as usize + 1;
+                rows(reading.host(), account, one_past)
+            },
+            Self::read_rows,
+            Self::answer_lists,
         );
     }
 
-    fn answer(&mut self, cx: &mut Context<Self>) {
-        let (lists, titles) = match (self.rows.ready(), self.rows.failed()) {
-            (Some(rows), _) => {
-                let titled: BTreeMap<&str, &str> = (rows.iter())
-                    .map(|row| (row.item.as_str(), row.title.as_str()))
-                    .collect();
-                let title = |item: &str| titled.get(item).map(|title| (*title).to_owned());
-                let lists = self.asks.answers(Ok(rows.as_slice()));
-                (lists, self.title_asks.answers(&title))
-            }
-            (None, Some(refusal)) => {
-                let why = refusal.to_string();
-                (self.asks.answers(Err(why.as_str())), Vec::new())
-            }
+    fn read_titles(&mut self, cx: &mut Context<Self>) {
+        if self.title_asks.is_empty() {
+            self.titles = Reread::default();
+            return;
+        }
+        cx.reread_then(
+            self,
+            |lists| &mut lists.titles,
+            |lists, reading| titles_of(reading.host(), lists.title_asks.items()),
+            Self::read_titles,
+            Self::answer_titles,
+        );
+    }
+
+    fn answer_lists(&mut self, cx: &mut Context<Self>) {
+        let answers = match (self.rows.ready(), self.rows.failed()) {
+            (Some(rows), _) => self.asks.answers(Ok(rows.as_slice())),
+            (None, Some(refusal)) => self.asks.answers(Err(refusal.to_string().as_str())),
             (None, None) => return,
         };
         let host = cx.host();
-        for answer in lists {
+        for answer in answers {
             host.notify::<AnswerList>(answer);
         }
-        for answer in titles {
+    }
+
+    fn answer_titles(&mut self, cx: &mut Context<Self>) {
+        let Self {
+            title_asks, titles, ..
+        } = self;
+        let refused = titles.refused().or(titles.failed());
+        if let Some(refusal) = refused {
+            cx.host()
+                .log(format!("Pages: the titles asked refused: {refusal}"));
+        }
+        let titles = titles.ready();
+        let title = |item: &str| titles.and_then(|titles| titles.get(item)).cloned();
+        let host = cx.host();
+        for answer in title_asks.answers(&title) {
             host.notify::<AnswerTitles>(answer);
         }
     }
 }
 
-async fn rows(host: Host, account: Option<u64>) -> Result<Vec<ListRow>, Error> {
-    let mut pages = places::titled(host.clone(), Place::Shared).await?;
-    if let Some(me) = account {
-        pages.extend(places::titled(host, Place::Home(me)).await?);
+async fn rows(host: Host, account: Option<u64>, limit: usize) -> Result<Vec<ListRow>, Error> {
+    let places = [Some(Place::Shared), account.map(Place::Home)];
+    let mut rows = Vec::new();
+    for place in places.into_iter().flatten() {
+        let mut after = None;
+        while rows.len() < limit {
+            let titled = host
+                .query(pages_contract::ask::Titles {
+                    place: place.clone(),
+                    list: PageRequest::resume(after, (limit - rows.len()) as u64),
+                })
+                .await?;
+            rows.extend(titled.items.into_iter().map(|titled| ListRow {
+                item: titled.page.to_string(),
+                title: words::shown_title(&titled.title),
+            }));
+            after = titled.next;
+            if after.is_none() {
+                break;
+            }
+        }
     }
-    let rows = pages.into_iter().map(|titled| ListRow {
-        item: titled.page.to_string(),
-        title: words::shown_title(&titled.title),
-    });
-    Ok(rows.collect())
+    Ok(rows)
+}
+
+async fn titles_of(host: Host, items: BTreeSet<String>) -> Result<BTreeMap<String, String>, Error> {
+    let asked: BTreeMap<PageId, String> = (items.into_iter())
+        .filter_map(|item| Some((item.parse().ok()?, item)))
+        .collect();
+    let pages: Vec<PageId> = asked.keys().copied().collect();
+    let held = places::titles(&host, &pages).await?;
+    let mut titles = BTreeMap::new();
+    for (page, item) in asked {
+        let title = match held.get(&page) {
+            Some(title) => title.as_str(),
+            None if is_there(&host, page).await? => "",
+            None => continue,
+        };
+        titles.insert(item, words::shown_title(title));
+    }
+    Ok(titles)
+}
+
+async fn is_there(host: &Host, page: PageId) -> Result<bool, Error> {
+    let row = host.query(pages_contract::ask::Page { page }).await?;
+    Ok(row.is_some())
 }
 
 #[cfg(test)]
@@ -169,6 +219,33 @@ mod tests {
             item: item.to_owned(),
             title: title.to_owned(),
         }
+    }
+
+    fn made(id: u64) -> pages::Page {
+        pages::Page {
+            id,
+            place: Place::Shared,
+            parent: None,
+            by: 15,
+            made: 0,
+            seq: 0,
+        }
+    }
+
+    fn titles_of(titled: &[Titled], asked: store::labels::LinkPreviews) -> Reply {
+        let title = |path: &[String]| {
+            let page = titled.iter().find(|row| row.page.to_string() == path[0])?;
+            Some(page.title.clone()).filter(|title| !title.is_empty())
+        };
+        let items = (asked.paths.into_iter()).map(|path| {
+            let title = title(&path);
+            (path, title)
+        });
+        Reply::LinkPreviews(pages::PageResponse {
+            height: 1,
+            items: items.collect(),
+            next: None,
+        })
     }
 
     #[test]
@@ -208,6 +285,8 @@ mod tests {
                     ..
                 } => read.borrow().clone(),
                 Query::Titles { .. } => Vec::new(),
+                Query::LinkPreviews(asked) => return Ok(titles_of(&read.borrow(), asked)),
+                Query::Page { page } => return Ok(Reply::Page((page == 8).then(|| made(page)))),
                 _ => return Err(view::host::malformed("not asked in this test".to_owned())),
             };
             Ok(Reply::Titles(PageRows { items, next: None }))
@@ -255,5 +334,38 @@ mod tests {
                 rows: vec![row("7", "Spec, shipped")],
             })
         );
+    }
+
+    #[test]
+    fn a_list_reads_no_page_past_the_widest_it_shows() {
+        let mut notifier = TestNotifier::<PagesLists>::new();
+        let host = notifier.host();
+        host.handle::<view::methods::Query<pages::Pages>>(|query| {
+            let Query::Titles { list, .. } = query else {
+                return Err(view::host::malformed("not asked in this test".to_owned()));
+            };
+            let rows = list.limit.expect("a bound");
+            let items = (1..=rows).map(|page| titled(page, "Spec")).collect();
+            Ok(Reply::Titles(PageRows {
+                items,
+                next: Some(vec![1]),
+            }))
+        });
+        let asks = host.stream::<WatchListAsks>();
+        notifier.start();
+        host.stream::<HostSession>().send(Session {
+            account: Some(15),
+            ..Session::default()
+        });
+        asks.send(ListAsked::Open { ask: 2, limit: 3 });
+        notifier.run_until_parked();
+        let asked = host.requests::<view::methods::Query<pages::Pages>>();
+        let places: Vec<Place> = (asked.iter())
+            .filter_map(|query| match query {
+                Query::Titles { place, .. } => Some(place.clone()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(places, [Place::Shared], "the shared pages fill it");
     }
 }

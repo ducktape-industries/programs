@@ -112,7 +112,7 @@ fn reviews(
         };
         section = section.child(person(
             forge.principal_name(who),
-            forge.faces.by(who, cx),
+            forge.faces().by(who, cx),
             badge(
                 id(format!("forge-reviewer-verdict-{index}")),
                 label,
@@ -126,7 +126,7 @@ fn reviews(
     for (index, who) in waiting.into_iter().enumerate() {
         section = section.child(person(
             forge.principal_name(who),
-            forge.faces.by(who, cx),
+            forge.faces().by(who, cx),
             badge(
                 id(format!("forge-reviewer-asked-{index}")),
                 words::ASKED,

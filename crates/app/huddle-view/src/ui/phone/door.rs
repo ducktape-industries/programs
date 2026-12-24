@@ -55,7 +55,11 @@ pub(super) fn screen(
                 .text_center()
                 .role(Role::Status)
                 .aria_live(view::accesskit::Live::Polite)
-                .child(design::face(view.faces.of(door.caller, cx), FACE, theme))
+                .child(design::face(
+                    view.accounts.faces().of(door.caller, cx),
+                    FACE,
+                    theme,
+                ))
                 .child(
                     div()
                         .id("huddle-door-title")

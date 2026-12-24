@@ -3,6 +3,7 @@ use std::collections::BTreeMap;
 
 use conversations_contract::{Block, Mark, MsgRow, Span};
 use view::FontWeight;
+use view::accounts::Names;
 use view::prelude::*;
 
 use crate::{Conversation, Pane, composer::Target, links};
@@ -29,6 +30,11 @@ pub(crate) fn block(link: &str) -> Block {
     }])
 }
 
+fn said(names: &Names, row: &MsgRow) -> String {
+    let body = crate::message::message_body(&row.blocks, names);
+    format!("{} · {body}", names.author(&row.author))
+}
+
 pub(crate) fn card(
     chat: &Conversation,
     key: &str,
@@ -39,11 +45,7 @@ pub(crate) fn card(
 ) -> AnyElement {
     let (link, row) = quoted;
     let source = match row {
-        Some(row) => chat
-            .names
-            .ready()
-            .map(|names| names.author(&row.author).to_string())
-            .unwrap_or_default(),
+        Some(row) => chat.names().author(&row.author),
         None => "Quoted message · unavailable".to_owned(),
     };
     let opens = cx.listener(move |chat, _: &ClickEvent, _, cx| chat.open_link(link.clone(), cx));
@@ -161,14 +163,8 @@ impl Conversation {
     }
 
     fn quote_label(&self, row: Option<&MsgRow>) -> String {
-        match row.zip(self.names.ready()) {
-            Some((row, names)) => format!(
-                "{} · {}",
-                names.author(&row.author),
-                crate::message::message_body(&row.blocks, names)
-            ),
-            None => "Quoted message · unavailable".into(),
-        }
+        let label = row.map(|row| said(self.names(), row));
+        label.unwrap_or_else(|| "Quoted message · unavailable".into())
     }
 
     pub(crate) fn settle_quotes(&mut self, cx: &mut Context<Self>) {
@@ -206,14 +202,7 @@ impl Conversation {
                 .and_then(|link| links::link_target(chain, stored, link))
                 .and_then(|source| self.quotes.rows.get(&source))
                 .and_then(|row| row.as_ref())
-                .zip(self.names.ready())
-                .map(|(row, names)| {
-                    format!(
-                        "{} · {}",
-                        names.author(&row.author),
-                        crate::message::message_body(&row.blocks, names)
-                    )
-                });
+                .map(|row| said(self.accounts.names(), row));
         }
         let settled = self.quotes.wanted.is_empty() || self.quotes.followed.is_some();
         if !settled {

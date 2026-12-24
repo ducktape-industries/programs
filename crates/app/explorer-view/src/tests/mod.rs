@@ -361,10 +361,10 @@ pub(crate) fn index(cx: &TestAppContext, chain: impl Fn() -> Vec<Block> + 'stati
                     .map(|(_, frame)| frame);
                 activity::Reply::Frames(page_of(acted, &asked))
             }
-            activity::Query::Used { .. } => {
+            activity::Query::UsedBy { accounts } => {
                 let mut used: Vec<activity::Used> = Vec::new();
                 for (holder, frame) in frames {
-                    let Some(account) = holder else {
+                    let Some(account) = holder.filter(|holder| accounts.contains(holder)) else {
                         continue;
                     };
                     let counted = used
@@ -380,7 +380,7 @@ pub(crate) fn index(cx: &TestAppContext, chain: impl Fn() -> Vec<Block> + 'stati
                     }
                 }
                 used.sort_by(|a, b| (a.account, &a.program).cmp(&(b.account, &b.program)));
-                activity::Reply::Used(whole(used))
+                activity::Reply::UsedBy(used)
             }
             activity::Query::Days { account, page } => {
                 let acted = frames.filter(|(holder, _)| *holder == Some(account));
@@ -394,6 +394,24 @@ pub(crate) fn index(cx: &TestAppContext, chain: impl Fn() -> Vec<Block> + 'stati
     });
 }
 
+pub(crate) fn accounts(cx: &TestAppContext, accounts: Vec<identity::Account>) {
+    cx.host().handle::<Query<Identity>>(move |query| {
+        if let identity::Query::List { page } = query {
+            let after = page.after.as_ref().map_or(0, |after| after[0] as usize);
+            let rest = accounts.iter().skip(after);
+            let items: Vec<_> = rest.take(page.limit() as usize).cloned().collect();
+            let next = after + items.len();
+            return Ok(identity::Reply::Accounts(identity::PageResponse {
+                height: 1,
+                items,
+                next: (next < accounts.len()).then(|| vec![next as u8]),
+            }));
+        }
+        let answer = identity_contract::mock::held(&accounts, &query);
+        Ok(answer.unwrap_or_else(|| panic!("unexpected identity query: {query:?}")))
+    });
+}
+
 pub(crate) fn node(cx: &mut TestAppContext, tip: Rc<RefCell<u64>>) {
     let host = cx.host();
     let head = tip.clone();
@@ -401,14 +419,7 @@ pub(crate) fn node(cx: &mut TestAppContext, tip: Rc<RefCell<u64>>) {
     let head = tip.clone();
     index(cx, move || chain(*head.borrow()));
     serve(cx, move || chain(*tip.borrow()));
-    host.handle::<Query<Identity>>(|query| match query {
-        identity::Query::List { .. } => Ok(identity::Reply::Accounts(programs::PageResponse {
-            height: 1,
-            items: vec![ada(), scout(), forge(), gone()],
-            next: None,
-        })),
-        other => panic!("unexpected identity query: {other:?}"),
-    });
+    accounts(cx, vec![ada(), scout(), forge(), gone()]);
     host.handle::<Query<Valset>>(|_| Ok(valset::Reply::Validators(vec![VALIDATOR.to_vec()])));
     respond(cx);
     describes(cx);
@@ -632,13 +643,7 @@ pub(crate) fn heavy(cx: &mut TestAppContext) -> Asked {
     index(cx, move || indexed.clone());
     let answered = chain.clone();
     serve(cx, move || chain.clone());
-    host.handle::<Query<Identity>>(|_| {
-        Ok(identity::Reply::Accounts(programs::PageResponse {
-            height: 1,
-            items: vec![ada()],
-            next: None,
-        }))
-    });
+    accounts(cx, vec![ada()]);
     host.handle::<Query<Valset>>(|_| Ok(valset::Reply::Validators(vec![VALIDATOR.to_vec()])));
     respond(cx);
     describes(cx);

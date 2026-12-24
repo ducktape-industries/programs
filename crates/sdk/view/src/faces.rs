@@ -1,10 +1,10 @@
-//! Whose face stands on the screen and what it is drawn from (`design::face`): one account's as
-//! far as it is known, and those of the accounts a view has read.
+//! Whose face stands on the screen and what it is drawn from (`design::face`): an account's as far
+//! as the view's `Accounts` know it, a program's named by its id, or no one's yet.
 use std::collections::{BTreeMap, BTreeSet};
-use std::rc::Rc;
 use std::sync::Arc;
 
-use identity_contract::{Account, AccountNumber, Being};
+use ::design::names::{Names, Read, unnamed};
+use identity_contract::{Account, AccountNumber, Being, Face};
 use program::Principal;
 use program::abi::BlobId;
 
@@ -12,7 +12,7 @@ use crate::feed::AskAgain;
 use crate::host::unanswered;
 use crate::methods::BlobGet;
 use crate::pictures::blob_get_id;
-use crate::{AppContext, Context, Entity, Image, Reread, SharedString, Task};
+use crate::{AppContext, Context, Entity, Image, SharedString, Task};
 
 /// An account's picture, as far as it is known.
 #[derive(Clone, Debug)]
@@ -73,15 +73,6 @@ impl Wearer {
         }
     }
 
-    /// The one `account` belongs to.
-    pub fn of(
-        account: &Account,
-        portraits: Option<&Entity<Portraits>>,
-        cx: &mut impl AppContext,
-    ) -> Self {
-        Card::of(account).worn(portraits, cx)
-    }
-
     /// No one known: an account not read yet, or a key none holds.
     pub fn unknown() -> Self {
         Self {
@@ -102,49 +93,54 @@ impl Wearer {
     }
 }
 
-/// What identity's row of an account says of its face.
+/// What identity says of an account's face.
 #[derive(Clone, Debug)]
 pub struct Card {
-    pub number: AccountNumber,
-    /// None where its row does not say it: a linked network's account, which that network's own card
-    /// says, or a program account of a category this view does not know.
     pub being: Option<Being>,
     pub name: SharedString,
     pub avatar: Option<BlobId>,
 }
 
-impl Card {
-    pub fn of(account: &Account) -> Self {
+impl From<&Face> for Card {
+    fn from(face: &Face) -> Self {
         Self {
-            number: account.number,
+            being: face.being,
+            name: face.name.clone().into(),
+            avatar: face.avatar,
+        }
+    }
+}
+
+impl From<&Account> for Card {
+    fn from(account: &Account) -> Self {
+        Self {
             being: account.being(),
             name: account.card.name.clone().into(),
             avatar: account.card.avatar,
         }
     }
+}
 
-    /// The one who wears it: `portraits` reads what the row does not hold.
-    pub fn worn(&self, portraits: Option<&Entity<Portraits>>, cx: &mut impl AppContext) -> Wearer {
-        let Some(portraits) = portraits else {
-            return Wearer {
-                being: self.being.map_or(Known::Coming, Known::Is),
-                name: self.name.clone(),
-                picture: Picture::Coming,
-            };
-        };
-        portraits.update(cx, |portraits, cx| portraits.of(self, cx))
-    }
-
-    fn shows(&self, account: &Account) -> bool {
-        self.being == account.being()
-            && *self.name == *account.card.name
-            && self.avatar == account.card.avatar
+impl Card {
+    pub(crate) fn worn(
+        &self,
+        portraits: Option<&Entity<Portraits>>,
+        cx: &mut impl AppContext,
+    ) -> Wearer {
+        let avatar = self.avatar;
+        Wearer {
+            being: self.being.map_or(Known::Unsaid, Known::Is),
+            name: self.name.clone(),
+            picture: match portraits {
+                Some(portraits) => portraits.update(cx, |held, cx| held.picture(avatar, cx)),
+                None => Picture::Coming,
+            },
+        }
     }
 }
 
-/// An entity (`cx.new(|_| Portraits::default())`): what a face takes that its account's row does
-/// not hold, its picture's bytes and what a linked network's account is. A view asks it for each
-/// face it draws, the first ask reads, and the view redraws when an answer lands.
+/// An entity (`cx.new(|_| Portraits::default())`): the pictures faces are drawn from. A view asks it
+/// for each face it draws, the first ask reads, and the view redraws when an answer lands.
 #[derive(Default)]
 pub struct Portraits {
     held: BTreeMap<BlobId, Option<Arc<Image>>>,
@@ -152,66 +148,20 @@ pub struct Portraits {
     /// Those no node answered for, each asked again at a later block: `heads` stands for that long.
     unanswered: BTreeSet<BlobId>,
     heads: Option<Task<()>>,
-    linked: BTreeMap<AccountNumber, Reread<Option<Being>>>,
-    accounts: BTreeMap<AccountNumber, Reread<Option<Account>>>,
 }
 
 impl Portraits {
-    fn of(&mut self, card: &Card, cx: &mut Context<Self>) -> Wearer {
-        let being = match card.being {
-            Some(being) => Known::Is(being),
-            None => self.linked(card.number, cx),
-        };
-        Wearer {
-            being,
-            name: card.name.clone(),
-            picture: self.picture(card.avatar.as_ref(), cx),
-        }
-    }
-
-    pub fn worn_by(&mut self, number: AccountNumber, cx: &mut Context<Self>) -> Wearer {
-        cx.stand(
-            self,
-            move |portraits| portraits.accounts.entry(number).or_default(),
-            identity_contract::ask::Get { number },
-            |account| account,
-            |_, _| {},
-        );
-        let read = (self.accounts.get(&number)).and_then(|read| read.ready());
-        let card = read.and_then(|account| account.as_ref().map(Card::of));
-        card.map_or_else(Wearer::unknown, |card| self.of(&card, cx))
-    }
-
-    /// What a linked network's account is, as that network's last card says it.
-    fn linked(&mut self, number: AccountNumber, cx: &mut Context<Self>) -> Known {
-        cx.stand(
-            self,
-            move |portraits| portraits.linked.entry(number).or_default(),
-            identity_contract::ask::Being { number },
-            |being| being,
-            |_, _| {},
-        );
-        let Some(asked) = self.linked.get(&number) else {
-            return Known::Coming;
-        };
-        match asked.ready() {
-            Some(Some(being)) => Known::Is(*being),
-            Some(None) => Known::Unsaid,
-            None if asked.failed().is_some() => Known::Unsaid,
-            None => Known::Coming,
-        }
-    }
-
-    fn picture(&mut self, avatar: Option<&BlobId>, cx: &mut Context<Self>) -> Picture {
+    fn picture(&mut self, avatar: Option<BlobId>, cx: &mut Context<Self>) -> Picture {
         let Some(blob) = avatar else {
             return Picture::Unset;
         };
-        if let Some(read) = self.held.get(blob) {
+        if let Some(read) = self.held.get(&blob) {
             return read.clone().map_or(Picture::Unset, Picture::Drawn);
         }
-        let asked_again = self.heads.is_some() && self.unanswered.contains(blob);
-        if !asked_again && !self.reading.contains_key(blob) {
-            self.read(*blob, cx);
+        let asked_again = self.heads.is_some() && self.unanswered.contains(&blob);
+        let to_read = !asked_again && !self.reading.contains_key(&blob);
+        if to_read {
+            self.read(blob, cx);
         }
         Picture::Coming
     }
@@ -266,51 +216,43 @@ impl Portraits {
     }
 }
 
-/// The faces of the accounts a view has read, all of them or one at a time: what identity's rows
-/// say, and what was read beside them so far.
+/// The faces of the accounts a view shows, as its `Accounts` hold them: drawing one not read yet
+/// is what asks for it.
 #[derive(Clone, Default)]
 pub struct Faces {
-    cards: Rc<BTreeMap<AccountNumber, Card>>,
-    portraits: Option<Entity<Portraits>>,
+    pub(crate) names: Names,
+    pub(crate) portraits: Option<Entity<Portraits>>,
 }
 
 impl Faces {
-    pub fn new<V>(cx: &mut Context<V>) -> Self {
-        Self {
-            cards: Rc::default(),
-            portraits: Some(cx.new(|_| Portraits::default())),
-        }
+    pub fn names(&self) -> &Names {
+        &self.names
     }
 
-    /// Takes the accounts as identity lists them now, and says whether a face moved.
-    pub fn list(&mut self, accounts: &[Account]) -> bool {
-        let stands = |account: &Account| {
-            (self.cards.get(&account.number)).is_some_and(|card| card.shows(account))
-        };
-        if self.cards.len() == accounts.len() && accounts.iter().all(stands) {
-            return false;
-        }
-        let cards = (accounts.iter()).map(|account| (account.number, Card::of(account)));
-        self.cards = Rc::new(cards.collect());
-        true
-    }
-
-    /// Takes one account beside those known, for a view that reads each as it comes.
-    pub fn meet(&mut self, account: &Account) {
-        Rc::make_mut(&mut self.cards).insert(account.number, Card::of(account));
+    pub fn portraits(&self) -> Option<&Entity<Portraits>> {
+        self.portraits.as_ref()
     }
 
     /// The name account `account` goes by, once it is known.
-    pub fn name(&self, account: AccountNumber) -> Option<&SharedString> {
-        self.cards.get(&account).map(|card| &card.name)
+    pub fn name(&self, account: AccountNumber) -> Option<&str> {
+        let face = self.names.face(&Principal::Account(account));
+        face.map(|face| face.name.as_str())
     }
 
-    /// Account `account`'s; its first ask reads what its row does not hold.
     pub fn of(&self, account: AccountNumber, cx: &mut impl AppContext) -> Wearer {
-        let card = self.cards.get(&account);
-        card.map_or_else(Wearer::unknown, |card| {
-            card.worn(self.portraits.as_ref(), cx)
-        })
+        match self.names.read(account) {
+            Read::Coming => Wearer::unknown(),
+            Read::Nobody => Wearer {
+                being: Known::Unsaid,
+                name: unnamed(&Principal::Account(account)).into(),
+                picture: Picture::Unset,
+            },
+            Read::Is(face) => Card::from(face).worn(self.portraits.as_ref(), cx),
+        }
+    }
+
+    pub fn wearing(&self, card: impl Into<Card>, cx: &mut impl AppContext) -> Wearer {
+        card.into().worn(self.portraits.as_ref(), cx)
     }
 
     /// The one who did something: an account's, or the chain's own.
@@ -322,7 +264,6 @@ impl Faces {
     }
 
     pub fn same_as(&self, other: &Self) -> bool {
-        Rc::ptr_eq(&self.cards, &other.cards)
-            && self.portraits.is_some() == other.portraits.is_some()
+        self.names == other.names && self.portraits.is_some() == other.portraits.is_some()
     }
 }

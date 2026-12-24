@@ -30,7 +30,6 @@ impl Render for Faces {
         let theme = Theme::default();
         let faces = [("ada", 1), ("bo", 1), ("cy", 2), ("di", 3)].map(|(name, blob)| {
             let card = Card {
-                number: u64::from(blob),
                 being: Some(identity_contract::Being::Person),
                 name: name.into(),
                 avatar: Some(BlobId::Sha256([blob; 32])),

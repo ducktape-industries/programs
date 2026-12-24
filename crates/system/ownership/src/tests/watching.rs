@@ -144,7 +144,6 @@ fn a_program_watches_only_as_itself() {
 fn a_renamed_program_is_told_under_its_new_id() {
     let mut chain = shelved();
     watch(&chain, vec![HEAR]);
-    chain.rename("shelf", "o/shelf").unwrap();
     super::renamed(&mut chain, &[("shelf", "o/shelf")]);
     assert_eq!(watching(&chain), Some(vec![HEAR]));
     let asked = Query::Watching {

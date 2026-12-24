@@ -5,6 +5,7 @@
 //! reads the state or writes.
 use identity_contract::view::Removal;
 use identity_contract::{Category, Kind, Ownership, Party, Standing};
+use view::accounts::{Names, Principal};
 use view::methods::Session;
 
 use crate::queries::Key;
@@ -139,6 +140,13 @@ pub(crate) fn party(party: &Party) -> String {
     match party {
         Party::Account(number) => account(*number),
         Party::Program(_) => "program".into(),
+    }
+}
+
+pub(crate) fn party_name(party: &Party, names: &Names) -> String {
+    match party {
+        Party::Account(number) => names.member(&Principal::Account(*number)),
+        Party::Program(program) => program.clone(),
     }
 }
 

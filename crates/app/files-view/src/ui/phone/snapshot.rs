@@ -45,7 +45,7 @@ fn found(view: &Files, row: &SnapshotRow, changes: &[DiffEntry], k: &Kit) -> Any
                 )
                 .child(key_value(
                     words::AUTHOR,
-                    words::author(&row.author, view.names.ready()),
+                    words::author(&row.author, view.accounts.names()),
                     k,
                 ))
                 .child(key_value(words::TIME, date(row.time), k))

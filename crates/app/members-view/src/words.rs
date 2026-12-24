@@ -56,8 +56,8 @@ pub(crate) fn no_match(needle: &str, only: Option<&str>) -> String {
     }
 }
 
-pub(crate) fn accounts(count: usize) -> String {
-    design::plural(count as u64, "account", "accounts")
+pub(crate) fn accounts(count: u64) -> String {
+    design::plural(count, "account", "accounts")
 }
 
 pub(crate) fn account_title(number: u64) -> String {

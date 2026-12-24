@@ -968,6 +968,50 @@
       }
     ],
     [
+      "Name",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "StoredAs",
+              "Name__StoredAs"
+            ],
+            [
+              1,
+              "Now",
+              "Name__Now"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Name__Now",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Name__StoredAs",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Offer",
       {
         "struct": {
@@ -2089,6 +2133,46 @@
       }
     ],
     [
+      "Reached",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Through",
+              "Reached__Through"
+            ],
+            [
+              1,
+              "All",
+              "Reached__All"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Reached__All",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Reached__Through",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<u8>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply",
       {
         "enum": {
@@ -2472,6 +2556,14 @@
                 "OwnersOffer"
               ],
               [
+                "offering/",
+                "()"
+              ],
+              [
+                "offering-noted",
+                "Reached"
+              ],
+              [
                 "offered/",
                 "LabeledOwnersOffer"
               ],
@@ -2550,6 +2642,10 @@
               [
                 "queue/delivering/",
                 "()"
+              ],
+              [
+                "queue/program-name/",
+                "Name"
               ],
               [
                 "queue/call/",

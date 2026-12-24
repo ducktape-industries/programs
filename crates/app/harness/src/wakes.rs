@@ -1,11 +1,14 @@
 //! What will wake a conversation again (`Query::Wakes`): each thing harness keeps that will, a tag
 //! that handed the turn to an agent that still acts included, so an empty answer says nothing will,
 //! and the conversation sits until someone writes to it.
+use std::collections::BTreeMap;
+
 use ::program::{AccountNumber, Error, QueryCtx};
+use store::{PageRequest, PageRows};
 
 use crate::agents::thread;
 use crate::bookings::{Reach, reach};
-use crate::state::{ARMED, BOOKED, BOOKINGS, FLIGHTS, MODEL_ASKS, RETRIES, STREAMING};
+use crate::state::{ARMED, BOOKINGS, FLIGHTS, MODEL_ASKS, RETRIES, STREAMING};
 use crate::{Asking, Place, ThreadRow, Wake};
 
 pub(crate) fn wakes(ctx: &QueryCtx, id: u64) -> Result<Vec<Wake>, Error> {
@@ -39,13 +42,10 @@ pub(crate) fn wakes(ctx: &QueryCtx, id: u64) -> Result<Vec<Wake>, Error> {
     for ((_, watch), _) in STREAMING.scan(ctx, STREAMING.prefix_of(&id))? {
         wakes.push(Wake::Stream { watch });
     }
-    for (_, entry) in BOOKED.scan(ctx, BOOKED.prefix_of(&row.agent))? {
+    for entry in crate::bookings::ahead(ctx, row.agent)? {
         let Some(booking) = BOOKINGS.get(ctx, &entry)? else {
             continue;
         };
-        if booking.ran.is_some() {
-            continue;
-        }
         let reached = reach(ctx, row.agent, booking.thread)?;
         if matches!(reached, Reach::Row(told) if told.id == id) {
             wakes.push(Wake::Booking { entry });
@@ -63,6 +63,17 @@ pub(crate) fn wakes(ctx: &QueryCtx, id: u64) -> Result<Vec<Wake>, Error> {
         }
     }
     Ok(wakes)
+}
+
+pub(crate) fn woken_by(
+    ctx: &QueryCtx,
+    id: u64,
+    page: &PageRequest,
+) -> Result<PageRows<Wake>, Error> {
+    let listing = page.listing(ctx, PageRequest::scope_of(&("woken-by", id)))?;
+    let wakes = wakes(ctx, id)?.into_iter();
+    let by_kind: BTreeMap<Vec<u8>, Wake> = wakes.map(|wake| (abi::encode(&wake), wake)).collect();
+    Ok(listing.reply(by_kind).into())
 }
 
 pub(crate) fn hearing(

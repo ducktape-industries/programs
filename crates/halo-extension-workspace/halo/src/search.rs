@@ -7,6 +7,7 @@ use regex::{Regex, RegexBuilder};
 
 use crate::answer::{Refused, Whole};
 use crate::hosted::{self, Shell};
+use crate::long;
 
 const WALK_PAGE: u64 = 1000;
 
@@ -154,7 +155,12 @@ pub(crate) fn printed(
     }
 }
 
-pub(crate) async fn grep(ctx: &Ctx, shell: &Shell, args: Grep) -> Result<Whole, Refused> {
+pub(crate) async fn grep(
+    ctx: &Ctx,
+    shell: &Shell,
+    call: u64,
+    args: Grep,
+) -> Result<Whole, Refused> {
     let mode = mode_of(args.output_mode.as_deref())?;
     let multiline = args.multiline;
     let regex = RegexBuilder::new(&args.pattern)
@@ -187,10 +193,11 @@ pub(crate) async fn grep(ctx: &Ctx, shell: &Shell, args: Grep) -> Result<Whole, 
             Mode::Count => out.push_str(&format!("{}:{count}\n", file.path)),
         }
     }
-    Ok(Whole::text(match out.is_empty() {
+    let said = match out.is_empty() {
         true => "no matches".to_owned(),
         false => out,
-    }))
+    };
+    long::text(ctx, shell, &format!("{call}-grep.txt"), said).await
 }
 
 pub(crate) fn listed(mut files: Vec<Found>) -> String {
@@ -209,9 +216,10 @@ pub(crate) fn listed(mut files: Vec<Found>) -> String {
 pub(crate) async fn glob(
     ctx: &Ctx,
     shell: &Shell,
+    call: u64,
     pattern: String,
     path: Option<String>,
 ) -> Result<Whole, Refused> {
     let files = walked(ctx, shell, path, Some(pattern)).await?;
-    Ok(Whole::text(listed(files)))
+    long::text(ctx, shell, &format!("{call}-glob.txt"), listed(files)).await
 }

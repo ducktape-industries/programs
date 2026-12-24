@@ -33,7 +33,7 @@ pub(crate) fn thread(
     if !boxed {
         return Some(replies.id(id).into_any_element());
     }
-    let replies_settled = thread.replies.ready().is_some() && thread.paging.is_none();
+    let replies_settled = thread.replies.ready().is_some() && thread.older.is_none();
     let room_id = room.id.clone();
     let drawn = cx.listener(move |chat, bounds: &Bounds<Pixels>, _, _| {
         let height = f32::from(bounds.size.height);
@@ -245,7 +245,11 @@ fn in_flow(
         let shown = reply.clone();
         let (body, _) = super::message::card(chat, shown, pane, (None, worn), cx, theme, ladder);
         let set = (at + 1, count);
-        rows.push(super::message::row(chat, reply, pane, set, body, cx));
+        let row = super::message::row(chat, reply, pane, set, body, cx);
+        let look = (theme, ladder);
+        rows.push(crate::listing::edged(
+            chat, pane, at, &reply.id, row, cx, look,
+        ));
     }
     div()
         .w_full()

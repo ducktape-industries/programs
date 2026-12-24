@@ -71,37 +71,36 @@ pub(crate) async fn device(host: &Host) -> Result<[u8; 32], Error> {
     Ok(made)
 }
 
-pub(crate) fn sorted(
-    asks: Vec<secrets_contract::AskEntry>,
-    here: [u8; 32],
-) -> (Vec<Waiting>, Vec<(u64, String, Here)>) {
-    let mut waiting = Vec::new();
+fn waiting(open: Vec<secrets_contract::AskEntry>) -> Vec<Waiting> {
+    let waits = |entry: secrets_contract::AskEntry| {
+        let lost = entry.ask.state == AskState::WaitingValue;
+        let owners = entry.ask.state == AskState::WaitingOwner;
+        (lost | owners).then_some(Waiting {
+            id: entry.id,
+            name: entry.ask.name,
+            asker: entry.ask.by,
+            lost,
+        })
+    };
+    open.into_iter().filter_map(waits).collect()
+}
+
+fn asked_here(asks: Vec<secrets_contract::AskEntry>, here: [u8; 32]) -> Vec<(u64, String, Here)> {
     let mut mine = Vec::new();
     for secrets_contract::AskEntry { id, ask } in asks {
-        let this_device = ask.to == (To::Device { recipient: here });
-        if this_device {
-            let state = match &ask.state {
-                AskState::Answered { sealed } => Here::Answered(sealed.clone()),
-                AskState::Declined => Here::Declined,
-                AskState::Failed { why } => Here::Failed(why.clone()),
-                AskState::Admitted => Here::Approved,
-                AskState::WaitingOwner | AskState::WaitingValue => Here::Asked,
-            };
-            mine.push((id, ask.name.clone(), state));
-        }
-        let lost = ask.state == AskState::WaitingValue;
-        let open = lost | (ask.state == AskState::WaitingOwner);
-        if !open {
+        if ask.to != (To::Device { recipient: here }) {
             continue;
         }
-        waiting.push(Waiting {
-            id,
-            name: ask.name,
-            asker: ask.by,
-            lost,
-        });
+        let state = match ask.state {
+            AskState::Answered { sealed } => Here::Answered(sealed),
+            AskState::Declined => Here::Declined,
+            AskState::Failed { why } => Here::Failed(why),
+            AskState::Admitted => Here::Approved,
+            AskState::WaitingOwner | AskState::WaitingValue => Here::Asked,
+        };
+        mine.push((id, ask.name, state));
     }
-    (waiting, mine)
+    mine
 }
 
 pub(crate) async fn mine(host: Host, owner: Option<u64>) -> Result<Option<Mine>, Error> {
@@ -114,6 +113,12 @@ pub(crate) async fn mine(host: Host, owner: Option<u64>) -> Result<Option<Mine>,
             page: first(),
         })
         .await?;
+    let open = host
+        .query(secrets_contract::ask::OpenAsks {
+            owner,
+            page: first(),
+        })
+        .await?;
     let asks = host
         .query(secrets_contract::ask::Asks {
             owner,
@@ -121,7 +126,6 @@ pub(crate) async fn mine(host: Host, owner: Option<u64>) -> Result<Option<Mine>,
         })
         .await?;
     let here = sealing::recipient(&device(&host).await?);
-    let (waiting, here) = sorted(asks.items, here);
     let listed = (refs.items.into_iter())
         .map(|row| Listed {
             name: row.name,
@@ -131,8 +135,8 @@ pub(crate) async fn mine(host: Host, owner: Option<u64>) -> Result<Option<Mine>,
     Ok(Some(Mine {
         listed,
         more: refs.next.is_some(),
-        waiting,
-        here,
+        waiting: waiting(open.items),
+        here: asked_here(asks.items, here),
     }))
 }
 

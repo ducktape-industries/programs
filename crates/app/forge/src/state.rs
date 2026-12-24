@@ -264,6 +264,7 @@ pub fn save_change(ctx: &ExecCtx, repo: &str, change: &Change) -> Result<(), Err
         OPEN_CHANGES_BY_TARGET.insert(ctx, &(repo.to_owned(), branch.to_vec(), change.n));
     }
     index_merged_source(ctx, repo, change);
+    crate::change_lists::moved(ctx, repo, old.as_ref(), change);
     match old {
         None => NUMBERS.put(ctx, &repo.to_owned(), &change.n),
         Some(old) => {

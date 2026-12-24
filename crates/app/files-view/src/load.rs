@@ -1,7 +1,9 @@
 //! The loaders: what the page on top of the stack shows, read with
 //! `cx.load`, which keeps what is on screen while it reads again and draws
 //! only what changed; and who reads, where files keeps their home.
+use view::accounts::Accounts;
 use view::prelude::*;
+use view::{Paged, Reading};
 
 use files_contract::BlobId;
 
@@ -19,7 +21,14 @@ impl Files {
         self.read(true, cx);
     }
 
+    fn rest_history(&mut self) {
+        if let Some(history) = &mut self.history {
+            history.rest();
+        }
+    }
+
     fn read(&mut self, all: bool, cx: &mut Context<Self>) {
+        self.accounts.ask_again();
         let page = self.page().clone();
         match page {
             Route::Places | Route::History | Route::Snapshot(_) => {
@@ -28,13 +37,11 @@ impl Files {
                 self.read_history(cx);
             }
             Route::Folder(_) => {
-                self.history.rest();
-                self.names.rest();
+                self.rest_history();
                 self.file.rest();
             }
             Route::File(_) => {
-                self.history.rest();
-                self.names.rest();
+                self.rest_history();
             }
         }
         if matches!(*self.roots, Loadable::Idle | Loadable::Failed(_)) {
@@ -73,6 +80,10 @@ impl Files {
         if another {
             *self.folder = Loadable::Idle;
         }
+        if self.listed.0 != path {
+            self.listed = (path.clone(), 1);
+        }
+        let pages = self.listed.1;
         cx.reread_showing(
             self,
             |view| &mut view.folder,
@@ -84,10 +95,15 @@ impl Files {
             },
             |view, reading| {
                 let (reader, device) = (view.reader.account, view.device());
-                queries::folder(reading.host(), path, clear, reader, device)
+                queries::folder(reading.host(), path, clear, reader, device, pages)
             },
             Self::reread_folder,
         );
+    }
+
+    pub(crate) fn more_entries(&mut self, cx: &mut Context<Self>) {
+        self.listed.1 += 1;
+        self.reread_folder(cx);
     }
 
     fn reread_folder(&mut self, cx: &mut Context<Self>) {
@@ -134,14 +150,20 @@ impl Files {
     }
 
     fn read_history(&mut self, cx: &mut Context<Self>) {
-        cx.reread(
-            self,
-            |view| &mut view.history,
-            |_, reading| queries::history(reading.host()),
-            Self::read_history,
-        );
-        if self.names.rests() {
-            self.read_names(cx);
+        if let Some(history) = &mut self.history {
+            return history.reread(cx);
+        }
+        let read = |reading: &Reading, after| queries::history(reading.host(), after);
+        self.history = Some(Paged::new(
+            read,
+            |view: &mut Files| view.history.as_mut(),
+            cx,
+        ));
+    }
+
+    pub(crate) fn older_snapshots(&mut self, cx: &mut Context<Self>) {
+        if let Some(history) = &mut self.history {
+            history.more(cx);
         }
     }
 
@@ -152,18 +174,6 @@ impl Files {
         self.snapshot = Loadable::Idle;
         let read = queries::snapshot(cx.host(), id);
         cx.load(self, read, |view| &mut view.snapshot);
-        if self.names.rests() {
-            self.read_names(cx);
-        }
-    }
-
-    pub(crate) fn read_names(&mut self, cx: &mut Context<Self>) {
-        cx.reread(
-            self,
-            |view| &mut view.names,
-            |_, reading| queries::names(reading.host()),
-            Self::read_names,
-        );
     }
 
     pub(crate) fn read_reader(&mut self, cx: &mut Context<Self>) {
@@ -178,15 +188,11 @@ impl Files {
         );
     }
 
-    fn read_card(&mut self, cx: &mut Context<Self>) {
-        let Some(account) = self.reader.account else {
-            return;
-        };
-        cx.reread(
-            self,
-            |view| &mut view.card,
-            move |_, reading| queries::card(reading.host(), account),
-            Self::read_card,
+    pub(crate) fn follow_accounts(&mut self, cx: &mut Context<Self>) {
+        self.accounts = Accounts::follow_then(
+            cx,
+            |view| &mut view.accounts,
+            |view, cx| view.fences.screens().wear(view.accounts.faces(), cx),
         );
     }
 
@@ -199,6 +205,10 @@ impl Files {
             return;
         }
         self.share(files_sealed::settings::Seat::of(&session), cx);
+        let left_a_network = !self.chain.is_empty() && self.chain != session.chain_id;
+        if left_a_network {
+            self.follow_accounts(cx);
+        }
         self.chain = session.chain_id;
         self.sealing = Default::default();
         self.sealing.signer = signer;
@@ -209,11 +219,9 @@ impl Files {
         let kept = (self.reader.account).map(|account| format!("reader/{account}/{SETTLED}"));
         self.fences.screens().keep_at(kept, cx);
         *self.reader.folder = Loadable::Idle;
-        *self.card = Loadable::Idle;
         self.show_sheet(None, cx);
         self.note = None;
         self.read_reader(cx);
-        self.read_card(cx);
         self.read_page(cx);
         cx.notify();
     }

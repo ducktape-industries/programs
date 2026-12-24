@@ -53,6 +53,7 @@ mod tags;
 mod thread_links;
 mod unread;
 mod worded;
+mod writers;
 
 const ADA: Principal = Principal::Account(1);
 const BO: Principal = Principal::Account(2);

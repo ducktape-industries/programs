@@ -8,8 +8,8 @@ use std::collections::BTreeMap;
 
 use chat_contract::Principal;
 use conversations_contract::SavedMessage;
-use conversations_contract::view::Names;
 use serde::{Deserialize, Serialize};
+use view::accounts::Names;
 use view::prelude::*;
 
 use crate::ChannelInfo;
@@ -28,8 +28,6 @@ pub struct Inbox {
     pub(crate) touch: bool,
     #[serde(skip)]
     pub(crate) chain_now: Option<u64>,
-    #[serde(skip)]
-    pub(crate) names: Loadable<Names>,
     #[serde(skip)]
     pub(crate) rooms: BTreeMap<String, String>,
     #[serde(skip)]
@@ -127,11 +125,8 @@ impl crate::Chat {
         };
         let listed = self.channels.ready().into_iter().flatten();
         let channels: Vec<&ChannelInfo> = listed.chain(self.named.rooms()).collect();
-        let names = self.names.ready();
-        let faces = self.faces.clone();
-        inbox.update(cx, |inbox, cx| {
-            inbox.take_from_chat(&channels, names, faces, cx)
-        });
+        let faces = self.faces().clone();
+        inbox.update(cx, |inbox, cx| inbox.take_from_chat(&channels, faces, cx));
     }
 }
 
@@ -174,7 +169,6 @@ impl Inbox {
     pub(crate) fn take_from_chat(
         &mut self,
         channels: &[&ChannelInfo],
-        names: Option<&Names>,
         faces: Faces,
         cx: &mut Context<Self>,
     ) {
@@ -184,13 +178,10 @@ impl Inbox {
             .collect();
         let rooms_moved = self.rooms != rooms;
         self.rooms = rooms;
-        let names_moved = names.is_some_and(|names| self.names.ready() != Some(names));
-        if let Some(names) = names.filter(|_| names_moved) {
-            self.names = Loadable::Ready(names.clone());
-        }
         let faces_moved = !self.faces.same_as(&faces);
         self.faces = faces;
-        if names_moved || rooms_moved || faces_moved {
+        let moved = rooms_moved || faces_moved;
+        if moved {
             cx.notify();
         }
     }
@@ -200,9 +191,10 @@ impl Inbox {
     }
 
     pub(crate) fn room_name(&self, id: &str) -> String {
-        let peer = (self.names.ready())
-            .zip(self.me)
-            .and_then(|(names, me)| Some(names.member(&direct_peer_of(names, me, id)?)));
+        let names = self.names();
+        let peer = self.me.and_then(|me| direct_peer_of(names, me, id));
+        let peer = peer.map(|peer| names.member(&peer));
+        let peer = peer.filter(|name| !name.is_empty());
         let name = |name: &str| match chat_contract::is_direct(id) {
             true => name.to_owned(),
             false => format!("#{name}"),
@@ -231,11 +223,9 @@ pub(crate) fn agent(names: &Names, principal: &Principal) -> bool {
     )
 }
 
-static NO_NAMES_HEARD_YET: Names = Names::empty();
-
 impl Inbox {
-    pub(crate) fn names_heard(&self) -> &Names {
-        self.names.ready().unwrap_or(&NO_NAMES_HEARD_YET)
+    pub(crate) fn names(&self) -> &Names {
+        self.faces.names()
     }
 }
 

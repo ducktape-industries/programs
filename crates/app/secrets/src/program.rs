@@ -5,8 +5,10 @@ use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
 use abi::role::halo::Capability;
 
 use crate::asks::{
-    answer, approve, ask, ask_row, asks, asks_of, close, decline, index_choices, unanswerable,
+    answer, approve, ask, ask_row, asks, asks_of, close, decline, index_choices, open_asks,
+    unanswerable,
 };
+use crate::following::follow;
 use crate::noticed::{label, register};
 use crate::rules::{
     create, offer, offered, offered_to, refs, relabel, remove, secret, set_access, withdraw,
@@ -57,6 +59,7 @@ impl Program for Secrets {
 
     fn init(ctx: &ExecCtx, _params: &[u8]) -> Result<(), Error> {
         moves::founded(ctx, crate::upgrade::MOVES);
+        crate::state::OPEN_NOTED.begun(ctx);
         register(ctx)
     }
 
@@ -109,6 +112,7 @@ impl Program for Secrets {
             Op::UntakenValues { values } => untaken(ctx, values),
             Op::Unanswerable { id, why } => unanswerable(ctx, id, why),
             Op::Deleted { node, values } => deleted(ctx, node, values),
+            Op::Follow { owner, name } => follow(ctx, &(owner, name)),
         }
     }
 
@@ -126,6 +130,7 @@ impl Program for Secrets {
             Query::Stored { node, page } => Reply::Stored(stored_for(ctx, node, &page)?),
             Query::Ask { id } => Reply::Ask(ask_row(ctx, id)?),
             Query::Asks { owner, page } => Reply::Asks(asks(ctx, owner, &page)?),
+            Query::OpenAsks { owner, page } => Reply::Asks(open_asks(ctx, owner, &page)?),
             Query::AsksOf { key, page } => Reply::Asks(asks_of(ctx, key, &page)?),
             Query::Discussable { .. } => Reply::Discussable(None),
             Query::Label { kind, id } => Reply::Label(label(ctx, &kind, &id)?),

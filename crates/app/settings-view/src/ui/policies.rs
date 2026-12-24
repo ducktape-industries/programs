@@ -9,7 +9,7 @@ use view::{Div, ElementId, Stateful, Svg};
 
 use crate::Settings;
 use crate::policies::problem_text;
-use crate::state::{Choice, Form, PolicyForm, PolicySheet};
+use crate::state::{Choice, Form, PolicySheet};
 use crate::words;
 
 const SHEET: &str = "settings/policies/sheet";
@@ -370,7 +370,7 @@ fn edit(
         }),
         cx.processor(|v: &mut Settings, index: usize, _, cx| v.pick_grant(Choice::ALL[index], cx)),
     );
-    let people = (form.grant == Choice::Specific).then(|| people(form, cx, ladder, theme));
+    let people = (form.grant == Choice::Specific).then(|| people(view, cx, ladder, theme));
     let save = cx.listener(|v: &mut Settings, _: &ClickEvent, _, cx| v.save_policy(cx));
     let cancel = cx.listener(|v: &mut Settings, _: &ClickEvent, _, cx| v.close_policy_sheet(cx));
     let verb = if editing { "Save" } else { "Create policy" };
@@ -412,11 +412,12 @@ fn edit(
 }
 
 fn people(
-    form: &PolicyForm,
+    view: &Settings,
     cx: &mut Context<Settings>,
     ladder: &Ladder,
     theme: &Theme,
 ) -> Stateful<Div> {
+    let form = &view.policy_form;
     let busy = form.person.busy;
     let rows: Vec<_> = view::keyed(&form.listed, |party| {
         format!("settings/policies/edit/people/{}", party_id(party))
@@ -437,7 +438,7 @@ fn people(
                     .flex_1()
                     .min_w_0()
                     .text_type(ladder.body)
-                    .child(policy_view::party(party, &form.names)),
+                    .child(policy_view::party(party, view.accounts.names())),
             )
             .child(
                 design::button(
@@ -509,10 +510,9 @@ fn party_id(party: &Party) -> String {
 
 fn items(view: &Settings, ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
     let said = match &*view.policy_items {
-        Loadable::Ready(count) | Loadable::Reloading(count, _) => format!(
-            "On it now: {}.",
-            design::plural(*count as u64, "item", "items")
-        ),
+        Loadable::Ready(items) | Loadable::Reloading(items, _) => {
+            format!("On it now: {}.", items.said())
+        }
         Loadable::Failed(refusal) => design::sentence(refusal),
         Loadable::Idle | Loadable::Loading(_) => {
             let line = note(COUNTING, theme.foreground, ladder).id("items");

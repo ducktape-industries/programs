@@ -3,6 +3,10 @@
 optional typed storage over `program`'s contexts: the `Map`/`Set`/`Item` descriptors
 with `KeyCodec`, and `PageRequest`/`PageResponse`
 (`PageRows` for a listing readers follow: it says no height, so it reads the same until a row moves).
+`Renamed` keeps what each renamed program became, so a rename is the same work whatever number of
+rows name it: a program id in a key goes through `stored` when it is written and when it is read,
+one in a value is written as it is and read through `now`, and the program's `renamed` hook calls
+`follow`.
 `labels` is the link_previews contract every
 program answers for its own duck:// paths: `LinkPreviews { paths, page }` asked, `Labels` (a page
 of `(path, label)`) answered, `answer(ctx, ask, label)` the one handler, which answers a blank

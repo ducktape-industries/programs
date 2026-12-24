@@ -7,6 +7,7 @@
 //! Writes the page stack only: Back, and a manager or an agent opened over
 //! this page (`Members::open`). Open DM and Explorer leave through the
 //! host's links.
+use identity_contract::Face;
 use view::design::{self, Ladder, Nav, space};
 use view::faces::Wearer;
 use view::prelude::*;
@@ -15,8 +16,8 @@ use view::{Div, FontWeight, Rems, Stateful};
 use super::parts::{name_line, quiet, waiting};
 use crate::activity::Signed;
 use crate::{
-    Device, Group, Members, Row, explorer_account, explorer_block, name_or_number, opens,
-    standing_badge, valset_badge, words,
+    Device, Group, Members, Row, Told, explorer_account, explorer_block, name_or_number, opens,
+    spoken, standing_badge, valset_badge, words,
 };
 
 pub(super) fn page(
@@ -27,7 +28,7 @@ pub(super) fn page(
     theme: &Theme,
 ) -> AnyElement {
     let back = cx.listener(|view, _: &ClickEvent, _, cx| view.step_back(cx));
-    let (Some(rows), Some(row)) = (view.rows.ready(), view.selected_row()) else {
+    let Some(row) = view.selected_row() else {
         return missing(view, number, back, cx, ladder, theme);
     };
     let explorer = explorer_account(number);
@@ -40,7 +41,7 @@ pub(super) fn page(
         .flex()
         .flex_col()
         .pb(space::BLOCK)
-        .child(head(view, row, rows, cx, ladder, theme))
+        .child(head(view, row, cx, ladder, theme))
         .children(bio(row, ladder))
         .child(crate::status::section(view, cx, ladder, theme))
         .child(actions(view, row, explorer, cx, ladder, theme))
@@ -49,10 +50,7 @@ pub(super) fn page(
                 .map(|told| told.px(space::BLOCK).pb(space::LG)),
         )
         .children(devices(view, row, ladder, theme));
-    let managed = view.managed(number);
-    if !managed.is_empty() {
-        body = body.children(manages(view, &managed, cx, ladder, theme));
-    }
+    body = body.children(manages(view, cx, ladder, theme));
     body = body.children(crate::owned::policies(view, cx, ladder, theme));
     if !row.devices.is_empty() {
         body = body.children(activity(view, ladder, theme));
@@ -89,7 +87,7 @@ fn missing(
     ladder: &Ladder,
     theme: &Theme,
 ) -> AnyElement {
-    let body = match &*view.rows {
+    let body = match &*view.account {
         Loadable::Failed(refusal) => crate::refused(refusal, cx, ladder, theme).into_any_element(),
         Loadable::Ready(_) | Loadable::Reloading(..) => design::empty_state(
             "members-no-account",
@@ -118,7 +116,6 @@ fn missing(
 fn head(
     view: &Members,
     row: &Row,
-    rows: &[Row],
     cx: &mut Context<Members>,
     ladder: &Ladder,
     theme: &Theme,
@@ -147,14 +144,14 @@ fn head(
                 .flex_col()
                 .gap(space::XXS)
                 .child(title)
-                .child(account_line(row, rows, cx, ladder, theme))
+                .child(account_line(view, row, cx, ladder, theme))
                 .child(badges(view, row, ladder, theme)),
         )
 }
 
 fn account_line(
+    view: &Members,
     row: &Row,
-    rows: &[Row],
     cx: &mut Context<Members>,
     ladder: &Ladder,
     theme: &Theme,
@@ -171,8 +168,9 @@ fn account_line(
         .text_color(theme.muted);
     match row.manager() {
         Some(manager) => {
-            let who = name_or_number(rows, manager);
+            let who = name_or_number(view.names(), manager);
             let open = cx.listener(move |view, _: &ClickEvent, _, cx| view.open(manager, cx));
+            let who = (who, spoken(view.names(), manager));
             line.child(format!("{what} · {} ", words::MANAGED_BY))
                 .child(inline_link("members-manager", who, open, ladder, theme))
                 .child(format!(" · {devices}"))
@@ -287,25 +285,35 @@ fn device_row(
 
 fn manages(
     view: &Members,
-    managed: &[&Row],
     cx: &mut Context<Members>,
     ladder: &Ladder,
     theme: &Theme,
 ) -> Vec<AnyElement> {
+    let Some(managed) = view.managed.as_ref().filter(|list| !list.rows().is_empty()) else {
+        return Vec::new();
+    };
+    let agents: Vec<&Face> = managed.rows().iter().collect();
     let head = design::section_head("members-manages", words::MANAGES, ladder, theme)
-        .child(managed.len().to_string());
-    let rows = view::keyed(managed.iter(), |agent| {
-        format!("members-manages-{}", agent.number)
-    })
-    .map(|(id, agent)| managed_row(id, agent, view.wearer(agent, cx), cx, ladder, theme));
-    std::iter::once(head.into_any_element())
-        .chain(rows)
-        .collect()
+        .child(crate::known(&agents, managed.goes_on()));
+    let mut shown = vec![head.into_any_element()];
+    for (id, agent) in view::keyed(agents, |agent| format!("members-manages-{}", agent.number)) {
+        let wearer = view.wearer(agent, cx);
+        shown.push(managed_row(id, agent, wearer, cx, ladder, theme));
+    }
+    shown.extend(crate::owned::more(
+        "members-manages-more",
+        managed.goes_on(),
+        crate::managed_slot,
+        cx,
+        ladder,
+        theme,
+    ));
+    shown
 }
 
 fn managed_row(
     id: ElementId,
-    agent: &Row,
+    agent: &Face,
     wearer: Wearer,
     cx: &mut Context<Members>,
     ladder: &Ladder,
@@ -388,7 +396,7 @@ fn signed_row(
         .text_color(theme.muted)
         .child(inline_link(
             format!("members-block-{index}"),
-            words::block(&place),
+            (words::block(&place), words::block(&place)),
             open,
             ladder,
             theme,
@@ -414,12 +422,11 @@ fn small_button(
 
 fn inline_link(
     id: impl Into<ElementId>,
-    label: impl Into<SharedString>,
+    (label, spoken): (String, String),
     click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
     ladder: &Ladder,
     theme: &Theme,
 ) -> Div {
-    let label = label.into();
     let line = ladder.small.line.unwrap_or(ladder.small.size);
     div()
         .relative()
@@ -430,11 +437,11 @@ fn inline_link(
         .text_color(theme.foreground)
         .text_decoration_1()
         .whitespace_nowrap()
-        .child(label.clone())
+        .child(label)
         .child(
             design::hit(id, Rems(0.), line, px(0.), ladder)
                 .role(Role::Link)
-                .aria_label(label)
+                .aria_label(spoken)
                 .focusable()
                 .on_click(click),
         )

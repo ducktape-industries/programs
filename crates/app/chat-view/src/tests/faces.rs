@@ -22,23 +22,7 @@ fn pictured(touch: bool) -> (TestAppContext, Entity<Chat>) {
     let mut cx = TestAppContext::new();
     configure(&mut cx);
     cx.host().handle::<HostId>(|kind| Ok(format!("{kind}-1")));
-    cx.host().handle::<Ask<Identity>>(|query| match query {
-        identity::Query::List { .. } => Ok(identity::Reply::Accounts(identity::PageResponse {
-            height: 1,
-            items: vec![card(7), card(8)],
-            next: None,
-        })),
-        identity::Query::Narrowed { .. } => Ok(none_narrowed()),
-        identity::Query::Device { .. } => Ok(identity::Reply::Device(None)),
-        identity::Query::Devices { .. } => Ok(identity::Reply::Devices(page(Vec::new()))),
-        identity::Query::DeviceEntry { .. } => Ok(identity::Reply::Device(None)),
-        identity::Query::DeviceEntries { .. } => Ok(identity::Reply::Devices(page(Vec::new()))),
-        identity::Query::Generation { .. } => Err(view::host::Error::new(
-            "unsupported",
-            "this network keeps no device generations",
-        )),
-        query => panic!("unexpected identity query: {query:?}"),
-    });
+    knowing(&cx, [card(7), card(8)]);
     cx.host().handle::<BlobGet>(|_| Ok(Some(PNG.to_vec())));
     let view = cx.open::<Chat>();
     if touch {

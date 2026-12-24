@@ -138,6 +138,19 @@ impl Town {
             && self.runtime.session.connected
             && self.runtime.controller.as_ref().is_some_and(|c| c.ready())
     }
+    pub(crate) fn status_line(&self) -> String {
+        match self.runtime.phaser.host_level {
+            None => "Checking Town host support…".into(),
+            Some(level) if level < SOCKET_CLOCK_LEVEL => {
+                "Update the app to use Town controls (host wire 26 required).".into()
+            }
+            Some(_) if self.runtime.village.unread() => {
+                "The village's agents could not be read.".into()
+            }
+            Some(_) => self.runtime.status.clone(),
+        }
+    }
+
     fn phaser_scene(&mut self) -> Scene {
         let scope = self.phaser_scope();
         let ready = self.phaser_ready();
@@ -207,13 +220,7 @@ impl Town {
                     .phaser
                     .host_level
                     .is_some_and(|level| level >= SOCKET_CLOCK_LEVEL),
-            status: match self.runtime.phaser.host_level {
-                None => "Checking Town host support…".into(),
-                Some(level) if level < SOCKET_CLOCK_LEVEL => {
-                    "Update the app to use Town controls (host wire 26 required).".into()
-                }
-                Some(_) => self.runtime.status.clone(),
-            },
+            status: self.status_line(),
             me: self.runtime.session.account.map(|id| id.to_string()),
             world: [1920, 1280],
             players: self

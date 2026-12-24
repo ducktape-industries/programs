@@ -1,9 +1,11 @@
-//! A program's moves over the mock host: one page a run, in order, each booked once.
+//! A program's moves over the mock host: one page a run, in order, each booked once, and work that
+//! asks a role kept unstarted while a program that brings the role waits to land.
 use borsh::BorshSerialize;
-use program::{Error, ExecCtx, MockHost};
-use store::Map;
+use program::{Env, Error, ExecCtx, MockHost};
+use programs_contract::{Change, Entry, Pending, Query, Reply};
+use store::{Map, PageResponse};
 
-use super::{Move, MoveReached, carry_on, clear, first_unfinished, founded};
+use super::{Move, MoveReached, after_landing, carry_on, clear, first_unfinished, founded, land};
 
 const PROGRAM: &str = "owner/ledger";
 const OLD: Map<u64, u64> = Map::new("old/");
@@ -158,4 +160,122 @@ fn a_network_without_a_scheduler_moves_a_page_an_upgrade_and_keeps_its_place() {
         run(&alone).unwrap();
     }
     assert_eq!(SEEN.all(&at(&host, 1)).unwrap().len(), 3);
+}
+
+#[test]
+fn work_that_asks_an_unfilled_role_is_one_run_booked_for_the_block_after() {
+    let host = MockHost::default();
+    let works = |env: &Env| {
+        let mut worked = false;
+        let work = |_: &ExecCtx| {
+            worked = true;
+            Ok(())
+        };
+        land(&host.exec(env.clone()), &["tree"], &Op::CarryOn, work).unwrap();
+        worked
+    };
+    let unfilled = Env {
+        height: 7,
+        ..MockHost::env(PROGRAM)
+    };
+    assert!(!works(&unfilled));
+    assert!(!works(&unfilled));
+    assert_eq!(booked(&host), [8]);
+    let filled = Env {
+        roles: MockHost::roles_with("tree", "owner/tree"),
+        ..unfilled.clone()
+    };
+    let nothing_books = Env {
+        roles: abi::Roles::default(),
+        ..unfilled
+    };
+    assert!(works(&filled));
+    assert!(works(&nothing_books));
+    assert!(booked(&host).is_empty());
+}
+
+fn comes(height: u64, program: &str, roles: &[&str]) -> Pending {
+    let entry = Entry {
+        program: program.into(),
+        code: program::blob_id(abi::HashKind::Sha256, "program", program.as_bytes()).unwrap(),
+        params: Vec::new(),
+    };
+    let roles: Vec<String> = roles.iter().map(|role| (*role).to_owned()).collect();
+    let change = match roles.is_empty() {
+        true => Change::Set(entry),
+        false => Change::Publish { entry, roles },
+    };
+    Pending {
+        height,
+        change,
+        by: None,
+    }
+}
+
+fn lists(host: &MockHost, changes: Vec<Pending>) {
+    let answer = move |env: Env, asked: &[u8]| {
+        let Ok(Query::Scheduled { page }) = abi::decode(asked) else {
+            panic!("only the changes still to land are asked for")
+        };
+        let at = page.after.map_or(0, |after| usize::from(after[0]));
+        let next = (at + 1 < changes.len()).then(|| vec![at as u8 + 1]);
+        Ok(abi::encode(&Reply::Scheduled(PageResponse {
+            height: env.height,
+            items: changes.get(at).cloned().into_iter().collect(),
+            next,
+        })))
+    };
+    let programs = MockHost::role(abi::role::PROGRAMS);
+    host.borrow_mut()
+        .siblings
+        .insert(programs, Box::new(answer));
+}
+
+fn works_after_landing(host: &MockHost, env: Env) -> bool {
+    let mut worked = false;
+    let work = |_: &ExecCtx| {
+        worked = true;
+        Ok(())
+    };
+    after_landing(&host.exec(env), &["tree"], &Op::CarryOn, work).unwrap();
+    worked
+}
+
+fn unfilled(height: u64) -> Env {
+    Env {
+        height,
+        ..MockHost::env(PROGRAM)
+    }
+}
+
+#[test]
+fn work_stays_unstarted_while_a_due_change_that_brings_its_role_waits() {
+    let host = MockHost::default();
+    let tree = |height| comes(height, "owner/tree", &["leaf", "tree"]);
+    let behind_another = vec![comes(7, "owner/tree", &[]), tree(8), comes(30, "a", &[])];
+    lists(&host, vec![tree(7)]);
+    assert!(!works_after_landing(&host, unfilled(8)));
+    assert!(!works_after_landing(&host, unfilled(8)));
+    assert_eq!(booked(&host), [9]);
+    lists(&host, behind_another);
+    assert!(!works_after_landing(&host, unfilled(9)));
+    assert_eq!(booked(&host), [10]);
+    let filled = Env {
+        roles: MockHost::roles_with("tree", "owner/tree"),
+        ..unfilled(10)
+    };
+    assert!(works_after_landing(&host, filled));
+    assert!(booked(&host).is_empty());
+}
+
+#[test]
+fn work_begins_without_its_role_once_no_due_change_brings_it() {
+    let host = MockHost::default();
+    assert!(works_after_landing(&host, unfilled(8)), "no roster answers");
+    let others = vec![comes(7, "a", &["leaf"]), comes(9, "owner/tree", &["tree"])];
+    for changes in [Vec::new(), others] {
+        lists(&host, changes);
+        assert!(works_after_landing(&host, unfilled(8)));
+    }
+    assert!(booked(&host).is_empty());
 }

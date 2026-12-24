@@ -1,5 +1,5 @@
 //! New message, a page of its own: the search, then every account but the reader's, which a
-//! direct message may go to (`Chat::dm_choices`). Reads the picker and the roster; a row, or the keyboard's
+//! direct message may go to (`Chat::dm_choices`), a page at a time; a row, or the keyboard's
 //! return on the first match, opens their room in this page's place.
 use view::prelude::*;
 
@@ -59,7 +59,11 @@ fn choices_list(
     if !chat.holds_account() {
         return note("chat-dm-pick-no-account", words::DM_NEEDS_ACCOUNT).into_any_element();
     }
-    if chat.names.ready().is_none() {
+    if let Some(refusal) = chat.people.refused() {
+        let why = words::unreadable_names(&design::sentence(refusal));
+        return quiet("chat-dm-pick-unread", why, theme, ladder).into_any_element();
+    }
+    if chat.people.is_loading() {
         return super::parts::waiting("chat-dm-pick-loading", words::LOADING_PEOPLE, theme, ladder)
             .into_any_element();
     }
@@ -74,9 +78,10 @@ fn choices_list(
         .flex()
         .flex_col()
         .children(choices.iter().map(|choice| {
-            let wearer = chat.faces.by(&choice.peer, cx);
+            let wearer = chat.faces().by(&choice.peer, cx);
             choice_row(choice, wearer, cx, theme, ladder)
         }))
+        .children(crate::ui::dialogs::more_people(chat, cx, theme, ladder))
         .into_any_element()
 }
 

@@ -78,10 +78,10 @@ impl Program for Roster {
 
     fn query(ctx: &QueryCtx, query: programs::Query) -> Result<programs::Reply, Error> {
         let program = match query {
-            programs::Query::Program(program) => program,
-            programs::Query::Renames(_) => {
-                let renamed = RENAMED.with(|renamed| renamed.borrow().clone());
-                return Ok(programs::Reply::Renames(renamed));
+            programs::Query::Program(asked) => {
+                let renames = RENAMED.with(|renamed| renamed.borrow().clone());
+                let renamed = renames.into_iter().find(|(from, _)| *from == asked);
+                renamed.map_or(asked, |(_, to)| to)
             }
             programs::Query::Owner(_) => {
                 return Ok(programs::Reply::Owner {
@@ -91,11 +91,12 @@ impl Program for Roster {
             }
             _ => {
                 return Err(::program::invalid(
-                    "the roster stand-in answers Program, Renames and Owner",
+                    "the roster stand-in answers Program and Owner",
                 ));
             }
         };
-        ASKED.with(|asked| asked.set(asked.get() + 1));
+        let for_its_own_params = u64::from(program == PROGRAM);
+        ASKED.with(|asked| asked.set(asked.get() + for_its_own_params));
         let params = ROOTS.with(|roots| abi::encode(&*roots.borrow()));
         let entry = programs::Entry {
             program,
@@ -1314,4 +1315,39 @@ fn a_folder_and_an_extension_answer_the_same_until_what_they_hold_moves() {
     assert_eq!(rows(&folder(None)), first, "the page before it stands");
     assert_ne!(rows(&second), rest);
     assert_ne!(rows(&boards), found);
+}
+
+#[test]
+fn a_listing_answers_a_folders_folders_first_and_goes_on_through_the_rest() {
+    let host = host();
+    for path in [
+        "/shared/a.txt",
+        "/shared/b/deep.txt",
+        "/shared/c.txt",
+        "/shared/d/deep.txt",
+        "/shared/e.txt",
+    ] {
+        let change = put(&host, path, "held");
+        commit(&host, ada(), head(&host), vec![change]).unwrap();
+    }
+    let page = |after| {
+        let query = Query::Listing {
+            path: "/shared".into(),
+            page: PageRequest::resume(after, 2),
+        };
+        let Reply::Rows(rows) = ask(&host, query).unwrap() else {
+            panic!("a listing answers rows")
+        };
+        let paths = rows.items.into_iter().map(|row| row.path);
+        (paths.collect::<Vec<_>>(), rows.next)
+    };
+    let (first, next) = page(None);
+    assert_eq!(first, ["/shared/b", "/shared/d"]);
+    let change = put(&host, "/shared/aa.txt", "since");
+    commit(&host, ada(), head(&host), vec![change]).unwrap();
+    let (second, next) = page(next);
+    assert_eq!(second, ["/shared/a.txt", "/shared/aa.txt"]);
+    let (third, next) = page(next);
+    assert_eq!(third, ["/shared/c.txt", "/shared/e.txt"]);
+    assert_eq!(next, None);
 }

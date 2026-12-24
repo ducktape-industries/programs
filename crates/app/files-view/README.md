@@ -10,7 +10,7 @@ folders this device is a member of. See the [files contract](../files/README.md)
   is written. A group's folder is found from the top down (`files_sealed::over`), so files hears
   no name below the seal. A read that skips this question tells the node a sealed name.
 - **The snapshot holds no listing and no file.** The app writes a leaving pane's snapshot to disk
-  as it is. `Files` serializes its pages, the reader, the history and the accounts' names, and
+  as it is. `Files` serializes its pages, the reader and the snapshot opened from the history, and
   each page is cut to the part of its path known to lie in the open: a page inside a sealed folder
   becomes the folder's own, and a page nothing has been read about yet becomes the places. The
   route Files names as shown (`host.showing`), which the desktop app keeps with its windows, is

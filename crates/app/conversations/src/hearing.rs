@@ -157,31 +157,45 @@ pub(crate) fn hearers(
 ) -> Result<PageResponse<Hearer>, Error> {
     let stated = stated(ctx, root_key)?;
     let listening_in_order = listening(ctx, root_key, u64::MAX, stated.as_ref())?;
+    let listeners: BTreeSet<AccountNumber> = listening_in_order.iter().copied().collect();
     let resource_key = crate::address::resource_key(root_key).to_owned();
-    let following = FOLLOWING.scan(ctx, FOLLOWING.prefix_of(&resource_key))?;
-    let only_following: Vec<AccountNumber> = following
-        .into_iter()
-        .map(|(_, account)| account)
-        .filter(|account| !listening_in_order.contains(account))
+    let listing = page.listing(ctx, PageRequest::scope_of(&resource_key))?;
+    let mut followers = FOLLOWING.prefix_of(&resource_key);
+    let listeners_read = match listing.after() {
+        Some(follower) if follower.starts_with(FOLLOWING.prefix().as_bytes()) => {
+            followers = followers.after(follower);
+            listening_in_order.len()
+        }
+        _ => listing.offset()?,
+    };
+    let wanted = usize::try_from(listing.limit()).unwrap_or(usize::MAX);
+    let mut found: Vec<(AccountNumber, Vec<u8>)> = (listening_in_order.iter().enumerate())
+        .skip(listeners_read)
+        .take(wanted.saturating_add(1))
+        .map(|(at, &account)| (account, (at as u64 + 1).to_be_bytes().to_vec()))
         .collect();
-    let in_order: Vec<(AccountNumber, bool)> = (listening_in_order.iter())
-        .map(|&account| (account, true))
-        .chain(only_following.into_iter().map(|account| (account, false)))
-        .collect();
-    let scope = PageRequest::scope_of(&resource_key);
-    let asked = page.listing(ctx, scope)?.slice(&in_order)?;
-    let mut items = Vec::new();
-    for (account, listening) in asked.items {
-        let hears = hears(ctx, account, root_key, stated.as_ref())?;
-        items.push(Hearer {
+    while found.len() <= wanted {
+        let missing = (wanted - found.len()) as u64;
+        let more = FOLLOWING.scan(ctx, followers.clone().limit(missing.saturating_add(1)))?;
+        let Some(last) = more.last() else {
+            break;
+        };
+        followers = followers.after(FOLLOWING.key(last));
+        let only_following = more
+            .into_iter()
+            .filter(|(_, account)| !listeners.contains(account));
+        found.extend(only_following.map(|row| (row.1, FOLLOWING.key(&row))));
+    }
+    let more = found.len() > wanted;
+    found.truncate(wanted);
+    let resume_after = found.last().filter(|_| more).map(|(_, at)| at.clone());
+    let mut hearers = Vec::new();
+    for (account, _) in found {
+        hearers.push(Hearer {
             account,
-            hears,
-            listening,
+            hears: hears(ctx, account, root_key, stated.as_ref())?,
+            listening: listeners.contains(&account),
         });
     }
-    Ok(PageResponse {
-        height: asked.height,
-        items,
-        next: asked.next,
-    })
+    Ok(listing.page(hearers, resume_after))
 }

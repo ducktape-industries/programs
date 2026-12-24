@@ -193,11 +193,11 @@ fn line(
 
 fn title(chat: &Conversation, row: &ReportRow) -> String {
     let sealed = row.text.as_deref() == Some(conversations_contract::SEALED);
-    let author = row.author.as_ref().zip(chat.names.ready());
+    let author = row.author.as_ref();
     match (row.seq, accused(row), author) {
         (Some(_), _, _) if sealed => "Message in a sealed conversation".to_owned(),
         (Some(_), Some(account), _) => format!("Message by {}", chat.called(account)),
-        (Some(_), None, Some((author, names))) => format!("Message by {}", names.author(author)),
+        (Some(_), None, Some(author)) => format!("Message by {}", chat.names().author(author)),
         (Some(_), None, None) => "Message".to_owned(),
         (None, Some(account), _) => format!("Account {}", chat.called(account)),
         (None, None, _) => format!("{} {}", row.resource.kind, row.resource.id),
@@ -410,9 +410,9 @@ fn with_delete(
     let row = chat.reports.shown().filter(|_| chat.reports.deleting);
     let sending = chat.reports.sending;
     let dialog = row.map(|row| {
-        let name = match (accused(row), row.author.as_ref().zip(chat.names.ready())) {
+        let name = match (accused(row), row.author.as_ref()) {
             (Some(account), _) => chat.called(account),
-            (None, Some((author, names))) => names.author(author),
+            (None, Some(author)) => chat.names().author(author),
             (None, None) => String::new(),
         };
         let network = trust_view::network(&chat.session.chain_id);

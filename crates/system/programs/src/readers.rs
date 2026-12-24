@@ -148,10 +148,23 @@ impl Shown {
                 let standing = standing.into_iter();
                 Reply::Standing(standing.map(|under| self.standing(under)).collect())
             }
+            Reply::Running(mut page) => {
+                page.items.retain(|running| self.reads(&running.program));
+                Reply::Running(page)
+            }
+            Reply::Carried(mut page) => {
+                page.items.retain(|carried| self.reads(&carried.program));
+                Reply::Carried(page)
+            }
+            Reply::ListedViews(mut page) => {
+                page.items.retain(|view| self.reads(&view.name));
+                Reply::ListedViews(page)
+            }
             Reply::Owner { .. }
             | Reply::Namespace { .. }
             | Reply::Lands(_)
-            | Reply::MayUpdate(_) => reply,
+            | Reply::MayUpdate(_)
+            | Reply::CarriedBy(_) => reply,
         }
     }
 }

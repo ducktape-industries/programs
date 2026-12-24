@@ -1,7 +1,6 @@
 //! Announcements: each commit is announced at the subscriptions role once, at the duck:// path of
 //! every path it names, with the commit's row; a watch kept from before is only dropped, never told.
 use ::program::{MessageId, Outcome, invalid};
-use programs_contract::mock::Renamer;
 use subscriptions_contract::{Announced, Op as Subscribing};
 
 use super::*;
@@ -94,51 +93,21 @@ fn a_watch_with_a_deliver_is_refused_and_an_empty_one_drops_a_watch_kept_from_be
     );
 }
 
-fn migrate(host: &MockHost, first: Option<&str>, last: Option<&str>) {
-    let op = Op::Migrate {
-        height: 0,
-        first: first.map(str::to_owned),
-        last: last.map(str::to_owned),
-    };
-    host.attempt(|| Files::execute(&host.exec(bo()), op))
-        .unwrap();
-}
-
 #[test]
-fn migrate_moves_each_renamed_watch_kept_from_before() {
+fn a_rename_moves_the_watch_a_program_kept_from_before() {
     let host = host();
-    for (program, deliver) in [("harness", 26), ("wake", 7), ("o/wake", 8)] {
+    for (program, deliver) in [("harness", 26), ("wake", 7)] {
         let watcher = program.to_owned();
         crate::state::WATCHERS.put(&host.exec(ada()), &watcher, &vec![deliver]);
     }
-    let renamer = MockHost::default();
-    host.sibling::<Renamer>(programs::PROGRAM, &renamer);
-    let renames = vec![
-        ("harness".to_owned(), "o/harness".to_owned()),
-        ("wake".to_owned(), "o/wake".to_owned()),
-    ];
-    Renamer::execute(&renamer.exec(MockHost::env("programs")), renames).unwrap();
-    migrate(&host, Some("wake"), Some("wake"));
-    let watchers = |host: &MockHost| -> Vec<(String, Vec<u8>)> {
-        crate::state::WATCHERS.all(&host.exec(ada())).unwrap()
-    };
-    assert_eq!(
-        watchers(&host),
-        [
-            ("harness".to_owned(), vec![26]),
-            ("o/wake".to_owned(), vec![8])
-        ],
-        "only wake is in the range, and the watch o/wake set since is kept"
-    );
-    migrate(&host, None, None);
+    host.attempt(|| Files::renamed(&host.exec(ada()), "wake", "o/wake"))
+        .unwrap();
+    let watchers = crate::state::WATCHERS.all(&host.exec(ada())).unwrap();
     let moved = [
-        ("o/harness".to_owned(), vec![26]),
-        ("o/wake".to_owned(), vec![8]),
+        ("harness".to_owned(), vec![26]),
+        ("o/wake".to_owned(), vec![7]),
     ];
-    assert_eq!(watchers(&host), moved);
-    let before = host.borrow().state.clone();
-    migrate(&host, None, None);
-    assert_eq!(host.borrow().state, before, "a second run writes nothing");
+    assert_eq!(watchers, moved);
 }
 
 #[test]

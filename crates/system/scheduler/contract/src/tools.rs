@@ -54,7 +54,7 @@ impl Described for Ops {
             ),
             told(
                 "Migrate",
-                "Rewrite the program ids the scheduler stores by the programs role's Renames at height: each entry not yet run, its scheduler and its target, so it runs and is cancelled under the new ids, over the due entries first..=last (each [height, entry]; null: from the first, or to the last). An entry that ran keeps the ids it ran with. Anyone: it reads the renames from the programs role, never from its sender, so running it again changes nothing.",
+                "Refused: the scheduler follows each program rename as the programs role lands it. An entry not yet run is read, run and cancelled under the ids its scheduler and its target run under now, and one that ran keeps the ids it ran with, so there is nothing to migrate.",
                 Op::Migrate {
                     height: 300_000,
                     first: None,
@@ -64,7 +64,7 @@ impl Described for Ops {
             ),
             told(
                 "Index",
-                "Index the entries kept before the scheduler indexed which programs each entry not yet run names (its scheduler and its target), limit of them after the last this walk reached. Returns whether the walk is done: until it is, a program's rename holds. Anyone; running it again after the end changes nothing.",
+                "Does nothing and returns true: a program's rename needs no index of the entries that name it. Anyone.",
                 Op::Index { limit: 500 },
                 "",
             ),

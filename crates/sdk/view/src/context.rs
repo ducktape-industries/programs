@@ -345,6 +345,11 @@ pub struct WeakEntity<T> {
     id: u64,
     app: Weak<AppState>,
 }
+impl<T> PartialEq for Entity<T> {
+    fn eq(&self, other: &Self) -> bool {
+        self.id == other.id
+    }
+}
 impl<T> Clone for Entity<T> {
     fn clone(&self) -> Self {
         Self {

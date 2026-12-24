@@ -2,7 +2,6 @@
 pub mod examples;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod mock;
-pub mod renames;
 
 use ::program::{Principal, unauthorized};
 pub use abi::kernel::programs::{Entry, Genesis, Stored};
@@ -10,7 +9,7 @@ use abi::{ProgramId, Roles};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use program::source::Source;
 use program::{AccountNumber, Error, QueryCtx, invalid, not_found, unexpected_reply};
-pub use store::{PageRequest, PageResponse};
+pub use store::{PageRequest, PageResponse, PageRows};
 
 /// Rows another program follows as they are written.
 pub mod tables {
@@ -401,7 +400,7 @@ pub enum Query {
     #[tool_query(description = "The hooks at block at_height, as the kernel's Hooks answers.", example = crate::examples::hooks_at)]
     HooksAt { at_height: u64 },
     #[ask(Reply::Renames(Vec<(ProgramId, ProgramId)>))]
-    #[tool_query(description = "The renames that hold at block height: each (from, to) landed by then whose new id the roster lists there and whose old id it does not. The kernel renames by it, and each program's Migrate rewrites its stored ids by it.", example = crate::examples::renames)]
+    #[tool_query(description = "The renames that hold at block height: each (from, to) landed by then whose new id the roster lists there and whose old id it does not. The kernel renames by it. A program that reads one id asks Program, which answers the row its program runs under now.", example = crate::examples::renames)]
     Renames(u64) = 12,
     #[ask(Reply::Sections(PageResponse<Sectioned>))]
     #[tool_query(description = "A bounded, resumable page of running programs and where each custom section lies in their code: its name, and the offset and length of its payload in the code blob's body, so a reader asks for the sections it needs (a view, a notifier) and none of the rest. Module with its sections, NoModule for code that is no module or does not parse, or Unread with why.", example = crate::examples::sections)]
@@ -424,13 +423,28 @@ pub enum Query {
     // The kernel counts the validators it seated for the epoch, which an op since may have changed.
     #[ask(Reply::Preparations { needed: u64, page: PageResponse<Preparation> })]
     #[tool_query(description = "Which new code the validators have yet to prepare, in the order it was asked for, a page at a time: each waiting change that brings code, with its program, the height it is due at, who scheduled it (null for the vote) and the node keys of the validators seated now that signed they finished preparing that code; needed, how many of them must. A change whose height has come lands in the block after the last signature it needs, and until then the old code runs. A code nobody signs is not ready, or no node can prepare it within the memory valset's PreparationMemory answers.", example = crate::examples::preparations)]
-    Preparations { page: PageRequest },
+    Preparations { page: PageRequest } = 19,
     #[ask(Reply::Standing(Vec<Standing>))]
     #[tool_query(description = "Use it to learn what runs under a few names, now or at a height to come, without reading the whole roster. For each of names, in order: every id it runs or ran by (the one it runs by first), the program and the view under it at block at_height as ProgramsAt and ViewsAt answer them, null for none, and the changes to it still to land, as Scheduled answers them.", example = crate::examples::standing)]
     Standing {
         names: Vec<ProgramId>,
         at_height: u64,
     } = 20,
+    #[ask(Reply::Running(PageRows<Running>))]
+    #[tool_query(description = "The programs that run now, by id, a page at a time: each one's code, without its params, which Program answers one by one.", example = crate::examples::programs)]
+    Programs { page: PageRequest } = 21,
+    #[ask(Reply::ListedViews(PageRows<View>))]
+    #[tool_query(description = "The view-only entries listed now, by name, a page at a time.", example = crate::examples::views)]
+    Views { page: PageRequest } = 22,
+    #[ask(Reply::Carried(PageRows<Carried>))]
+    #[tool_query(description = "The programs that run now, by id, a page at a time, each with one custom section of its code, read without the rest of the code: ducktape.tools says what a program is for and each op and query it takes.", example = crate::examples::carried)]
+    Carried { section: String, page: PageRequest } = 23,
+    #[ask(Reply::CarriedBy(Option<Vec<Section>>))]
+    #[tool_query(description = "The custom sections named in sections, in their order, out of the code program runs now, read without the rest of it; null for no such program. A rename is followed.", example = crate::examples::carried_by)]
+    CarriedBy {
+        program: ProgramId,
+        sections: Vec<String>,
+    } = 24,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -472,6 +486,10 @@ pub enum Reply {
         page: PageResponse<Preparation>,
     },
     Standing(Vec<Standing>),
+    Running(PageRows<Running>),
+    ListedViews(PageRows<View>),
+    Carried(PageRows<Carried>),
+    CarriedBy(Option<Vec<Section>>),
 }
 
 // A change that waits to bring code, and the validators that prepared it.
@@ -482,6 +500,25 @@ pub struct Preparation {
     pub code: abi::BlobId,
     pub by: Option<AccountNumber>,
     pub signed: Vec<Vec<u8>>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Carried {
+    pub program: ProgramId,
+    pub section: Section,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum Section {
+    Read(Vec<u8>),
+    Absent,
+    Unread(String),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Running {
+    pub program: ProgramId,
+    pub code: abi::BlobId,
 }
 
 // A program that runs, its code, and what that code says it was built from.

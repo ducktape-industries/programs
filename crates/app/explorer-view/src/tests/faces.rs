@@ -13,19 +13,10 @@ fn blob(byte: u8) -> String {
 fn pictured() -> TestAppContext {
     let mut cx = TestAppContext::new();
     node(&mut cx, Rc::new(RefCell::new(12)));
-    cx.host().handle::<Query<Identity>>(|query| match query {
-        identity::Query::List { .. } => {
-            let (mut ada, mut scout) = (ada(), scout());
-            ada.card.avatar = Some(BlobId::Sha256([7; 32]));
-            scout.card.avatar = Some(BlobId::Sha256([8; 32]));
-            Ok(identity::Reply::Accounts(programs::PageResponse {
-                height: 1,
-                items: vec![ada, scout, forge()],
-                next: None,
-            }))
-        }
-        other => panic!("unexpected identity query: {other:?}"),
-    });
+    let (mut ada, mut scout) = (ada(), scout());
+    ada.card.avatar = Some(BlobId::Sha256([7; 32]));
+    scout.card.avatar = Some(BlobId::Sha256([8; 32]));
+    accounts(&cx, vec![ada, scout, forge()]);
     cx.host().handle::<BlobGet>(|_| Ok(Some(PNG.to_vec())));
     cx.open::<Explorer>();
     cx.run_until_parked();

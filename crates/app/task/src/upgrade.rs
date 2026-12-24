@@ -4,15 +4,21 @@ use ::program::{Error, ExecCtx};
 use moves::Move;
 
 use crate::attributed::report_a_page;
-use crate::discussed::withdraw_a_page;
+use crate::discussed::{register_hearing, register_hooks, withdraw_a_page};
 use crate::filed::register_a_page;
-use crate::heard::{forget_old, hear_a_page, leave_a_page_no_link_names, register_again};
+use crate::heard::{forget_old, hear_a_page, leave_a_page_no_link_names, subscribe};
 use crate::rules::file_a_page;
 use crate::{Op, PageRequest};
 
 fn page(after: Option<Vec<u8>>) -> PageRequest {
     PageRequest { after, limit: None }
 }
+
+pub(crate) const ASKS: &[&str] = &[
+    hierarchy_contract::ROLE,
+    subscriptions_contract::ROLE,
+    notifications_contract::ROLE,
+];
 
 pub(crate) const MOVES: &[Move] = &[
     Move {
@@ -50,10 +56,17 @@ pub(crate) const MOVES: &[Move] = &[
 ];
 
 pub(crate) fn upgraded(ctx: &ExecCtx) -> Result<(), Error> {
-    register_again(ctx);
-    carry_on(ctx)
+    register_hooks(ctx);
+    register_hearing(ctx);
+    moves::land(ctx, ASKS, &Op::CarryOn, work)
 }
 
 pub(crate) fn carry_on(ctx: &ExecCtx) -> Result<(), Error> {
+    moves::after_landing(ctx, ASKS, &Op::CarryOn, work)
+}
+
+fn work(ctx: &ExecCtx) -> Result<(), Error> {
+    subscribe(ctx);
+    crate::kept::keep(ctx);
     moves::carry_on(ctx, MOVES, &Op::CarryOn)
 }

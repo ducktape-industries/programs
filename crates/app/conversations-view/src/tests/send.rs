@@ -372,9 +372,12 @@ fn nobody_afar_to_name_draws_nothing_and_somebody_is_offered() {
         link: 1,
         account: 17,
     };
-    let roster = [person(7, "eddy"), person(8, "ada"), chief];
+    roster(
+        &mut cx,
+        vec![person(7, "eddy"), person(8, "ada"), chief.clone()],
+    );
     cx.update(&view, |chat, _, cx| {
-        chat.names = Loadable::Ready(conversations::view::Names::from_accounts(roster));
+        chat.accounts.meet([chief.face()]);
         cx.notify();
     });
     cx.run_until_parked();

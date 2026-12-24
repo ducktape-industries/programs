@@ -7,7 +7,7 @@ pub mod words;
 
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use serde::{Deserialize, Serialize};
-use store::{PageRequest, PageResponse};
+use store::{PageRequest, PageResponse, PageRows};
 
 pub const PROGRAM: &str = "ducktape-industries/huddle";
 pub const VOICE: &str = "ducktape-industries/speech";
@@ -279,19 +279,19 @@ pub enum Query {
     #[tool_query(description = "The call `id`, over or not.", example = examples::of_call)]
     Call { id: String },
     #[ask(Reply::Calls(Vec<Listed>))]
-    #[tool_query(description = "The calls `account` is in, or asked into and has not declined, that have not ended; newest first.", example = examples::mine)]
+    #[tool_query(description = "The calls `account` is in, or asked into and has not declined, that have not ended; newest first, among its 32 newest: CallsOf pages every one.", example = examples::mine)]
     Mine { account: u64 },
     #[ask(Reply::Calls(Vec<Listed>))]
-    #[tool_query(description = "The calls ringing `account`, newest first: each from the Start or Invite that asked them until they join or decline, the call ends or its 45 seconds run out. A call that let `account` in at its door does not ring them: they asked.", example = examples::ringing)]
+    #[tool_query(description = "The calls ringing `account`, newest first: each from the Start or Invite that asked them until they join or decline, the call ends or its 45 seconds run out. A call that let `account` in at its door does not ring them: they asked. It looks among the account's 32 newest calls: CallsOf pages every one.", example = examples::ringing)]
     Ringing { account: u64 },
     #[ask(Reply::Knocks(Option<Vec<Knocking>>))]
-    #[tool_query(description = "Everyone who knocked at call `call` and has not knocked again, withdrawn or joined since, each where their knock stands; null for no such call.", example = examples::knocks)]
+    #[tool_query(description = "Everyone who knocked at call `call` and has not knocked again, withdrawn or joined since, each where their knock stands; null for no such call. It answers every knock kept, answered ones too: AtDoor answers those still waiting, KnockOf one account's.", example = examples::knocks)]
     Knocks { call: String },
     #[ask(Reply::Doors(Vec<Door>))]
-    #[tool_query(description = "The knocks waiting at the doors of the calls `account` is in, each call with its knockers; newest call first.", example = examples::doors)]
+    #[tool_query(description = "The knocks waiting at the doors of the calls `account` is in, each call with its knockers; newest call first, among its 32 newest calls: DoorsOf pages every one.", example = examples::doors)]
     Doors { account: u64 },
     #[ask(Reply::Calls(Vec<Listed>))]
-    #[tool_query(description = "The calls that let `account` in at their door and that they have not joined, declined, withdrawn from or seen end since, inside 600 seconds of being let in; newest first. Not in Ringing: they asked, so nothing rings them.", example = examples::let_in)]
+    #[tool_query(description = "The calls that let `account` in at their door and that they have not joined, declined, withdrawn from or seen end since, inside 600 seconds of being let in; newest first. Not in Ringing: they asked, so nothing rings them. It looks among the account's 32 newest calls: CallsOf pages every one.", example = examples::let_in)]
     LetIn { account: u64 },
     #[ask(Reply::PublicRooms(PageResponse<PublicRoom>))]
     #[tool_query(description = "The public rooms someone is in, with their title, creator and how many are in each, a page at a time.", example = examples::public_rooms)]
@@ -325,6 +325,30 @@ pub enum Query {
     #[ask(Reply::LinkProgress(::store::progress::Progresses))]
     #[tool_query(description = "How each call a link path [\"call\", id] names is going: its room's title or Huddle, its caller, the names of who is in it, since when it runs, and that it ended; null for no such call. What a card outside the app shows. huddle announces at the call's own address whoever comes in or goes out, and its end. An omitted limit returns one reference.", example = examples::link_progress)]
     LinkProgress(::store::progress::LinkProgress),
+    #[ask(Reply::CallsOf(PageRows<Listed>))]
+    #[tool_query(description = "The calls of `account` that are `which` (open: it is in or asked into, not declined and not ended; ringing: ring it now; let_in: let it in at their door and wait for it), newest first, a page at a time. A page looks through that many of its open calls, so it may hold fewer than its limit, or none, and still have next.", example = examples::calls_of)]
+    CallsOf {
+        account: u64,
+        which: Which,
+        page: PageRequest,
+    },
+    #[ask(Reply::DoorsOf(PageRows<Door>))]
+    #[tool_query(description = "The knocks waiting at the doors of the calls `account` is in, each call with its knockers, newest call first, a page at a time. A page looks through that many of its open calls, so it may hold fewer than its limit, or none, and still have next.", example = examples::doors_of)]
+    DoorsOf { account: u64, page: PageRequest },
+    #[ask(Reply::AtDoor(Vec<Knocker>))]
+    #[tool_query(description = "Who waits at the door of call `call` now; none for a call that ended or never was. At most as many wait as a call holds.", example = examples::at_door)]
+    AtDoor { call: String },
+    #[ask(Reply::KnockOf(Option<Standing>))]
+    #[tool_query(description = "Where the knock of `account` at call `call` stands; null for one who has not knocked, or withdrew it, or joined since.", example = examples::knock_of)]
+    KnockOf { call: String, account: u64 },
+}
+
+/// Which of an account's calls a list holds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum Which {
+    Open,
+    Ringing,
+    LetIn,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -343,6 +367,10 @@ pub enum Reply {
     Label(Option<conversations_contract::Label>),
     Words(Option<Box<notifications_contract::Words>>),
     LinkProgress(::store::progress::Progresses),
+    CallsOf(PageRows<Listed>),
+    DoorsOf(PageRows<Door>),
+    AtDoor(Vec<Knocker>),
+    KnockOf(Option<Standing>),
 }
 
 /// A call's door as someone in it reads it: the call, and the knocks waiting at it.

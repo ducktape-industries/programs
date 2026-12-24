@@ -2,8 +2,10 @@
 //! `SetupDraft::press` says what follows, and a save reads the file at the snapshot harness read,
 //! rewrites its front matter alone (`with_front`) and commits over that snapshot.
 use serde::{Deserialize, Serialize};
+use view::Paged;
 use view::prelude::*;
 
+use chat_contract::RoomName;
 use harness_contract::{AgentSetup, BlobId, Config, Configured, ServerTool, Thinking};
 
 use crate::create::{base_of, write_file};
@@ -26,10 +28,18 @@ pub(crate) struct SetupDraft {
     // the channel ids it hears every message of
     pub listen: Vec<String>,
     pub rooms: TextField,
+    #[serde(skip)]
+    pub found: Option<RoomsFound>,
     pub compact_at: TextField,
     pub problem: Option<String>,
     #[serde(skip)]
     pub sending: Option<Task<()>>,
+}
+
+/// The rooms chat finds by what the finder holds.
+pub(crate) struct RoomsFound {
+    pub typed: String,
+    pub rooms: Paged<RoomName, Agents>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -180,12 +190,6 @@ impl Agents {
             Then::Opened => {
                 self.listing = None;
                 self.read_pick(cx);
-                let named = read::every_room(cx.host(), self.rooms.clone());
-                cx.land(named, |_, named, cx| match named {
-                    Ok(()) => cx.notify(),
-                    Err(refusal) => cx.log_refused("chat's rooms", &refusal),
-                })
-                .detach();
             }
             Then::Asks => self.pick_provider(cx),
             Then::Write(config, provider) => {
@@ -215,5 +219,28 @@ impl Agents {
             Then::Done => self.read_screen(cx),
         }
         cx.notify();
+    }
+
+    pub(crate) fn settle_rooms(&mut self, cx: &mut Context<Self>) {
+        let typed = self.setup_draft.rooms.text().trim().to_owned();
+        let found = self.setup_draft.found.as_ref();
+        let asked = found.map_or("", |found| found.typed.as_str());
+        if asked == typed {
+            return;
+        }
+        let (rooms, starts) = (self.rooms.clone(), typed.clone());
+        self.setup_draft.found = (!typed.is_empty()).then(|| RoomsFound {
+            typed,
+            rooms: Paged::new(
+                move |reading, after| {
+                    read::rooms_named(reading.host(), rooms.clone(), starts.clone(), after)
+                },
+                |view: &mut Agents| {
+                    let found = view.setup_draft.found.as_mut();
+                    found.map(|found| &mut found.rooms)
+                },
+                cx,
+            ),
+        });
     }
 }

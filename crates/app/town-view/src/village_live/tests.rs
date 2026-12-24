@@ -8,7 +8,7 @@ use view::testing::TestAppContext;
 
 use super::*;
 use crate::phaser::tests::joined;
-use crate::resident::{FrameRef, Manifest, Mode, RIG, Role, SeatId};
+use crate::resident::{Manifest, SeatId};
 use crate::tests::residents_at;
 
 const FILE: BlobId = BlobId::Sha256([7; 32]);
@@ -28,7 +28,8 @@ struct World {
     owners: [Option<u64>; 3],
     guard: Option<&'static str>,
     write: ownership::Writers,
-    bound: Vec<(u64, &'static str, u64, bool)>,
+    bound: Vec<(u64, &'static str, bool)>,
+    page: usize,
 }
 
 impl Default for World {
@@ -43,6 +44,7 @@ impl Default for World {
             guard: Some(TOWN),
             write: ownership::Writers::Owner,
             bound: Vec::new(),
+            page: 20,
         }
     }
 }
@@ -51,13 +53,6 @@ fn record(owner: u64) -> Vec<u8> {
     let manifest = Manifest {
         format_version: 1,
         owner,
-        role: Role::Resident,
-        mode: Mode::Still,
-        rig: RIG.into(),
-        idle_down: FrameRef {
-            sha256: "ab".repeat(32),
-            bytes: 100,
-        },
         greeting: Some("The bench is open.".into()),
         seat: Some(SeatId::Workshop),
     };
@@ -74,7 +69,7 @@ fn page<T>(items: Vec<T>) -> identity::PageResponse<T> {
 
 fn account(number: u64, world: &World) -> identity::Account {
     let control = match number {
-        18 => identity::Control::User { keys: vec![] },
+        18 => identity::mock::user(number),
         _ => identity::Control::Program {
             manager: 17,
             category: identity::Category::Agent,
@@ -97,7 +92,21 @@ fn account(number: u64, world: &World) -> identity::Account {
     }
 }
 
-fn thread((id, place, last_height, closed): (u64, &str, u64, bool)) -> harness::ThreadRow {
+fn session(row: harness::ThreadRow) -> harness::SessionRow {
+    harness::SessionRow {
+        bound: !row.place.is_empty(),
+        error: None,
+        session: harness::Session {
+            row,
+            topic: None,
+            tally: None,
+            kept: None,
+            window: harness::Window::Unasked,
+        },
+    }
+}
+
+fn thread((id, place, closed): (u64, &str, bool)) -> harness::ThreadRow {
     harness::ThreadRow {
         id,
         agent: 21,
@@ -119,7 +128,7 @@ fn thread((id, place, last_height, closed): (u64, &str, u64, bool)) -> harness::
         summary: None,
         context: harness::Context::Measured(0),
         compact_before: None,
-        last_height,
+        last_height: 1,
         last_time: 100,
     }
 }
@@ -151,18 +160,35 @@ fn lived_in(world: World) -> (TestAppContext, Entity<Town>, Rc<RefCell<World>>) 
     let kept = Rc::new(RefCell::new(world));
     let world = kept.clone();
     host.handle::<Query<identity::Identity>>(move |query| {
-        assert!(matches!(query, identity::Query::List { .. }), "{query:?}");
         let world = world.borrow();
         let accounts = [18, 21, 42, 77].map(|number| account(number, &world));
-        Ok(identity::Reply::Accounts(page(accounts.into())))
+        let answer = identity::mock::held(&accounts, &query);
+        Ok(answer.unwrap_or_else(|| panic!("unexpected identity query {query:?}")))
     });
     let world = kept.clone();
     host.handle::<Query<harness::Harness>>(move |query| {
         let world = world.borrow();
         Ok(match query {
             harness::Query::Agents { .. } => harness::Reply::Agents(page(world.run.clone()).into()),
-            harness::Query::Bound { agent: 21, .. } => {
-                harness::Reply::Threads(page(world.bound.iter().copied().map(thread).collect()))
+            harness::Query::SessionRows {
+                of:
+                    harness::SessionsOf::Listed {
+                        agent: 21,
+                        status: harness::SessionStatus::Live,
+                    },
+                page: asked,
+            } => {
+                let before = asked.after.map_or(u8::MAX, |after| after[0]);
+                let open = world.bound.iter().rev().copied();
+                let open = open.filter(|(id, _, closed)| !closed && *id < u64::from(before));
+                let open: Vec<_> = open.map(thread).map(session).collect();
+                let shown = &open[..open.len().min(world.page)];
+                let next = shown.last().filter(|_| shown.len() < open.len());
+                harness::Reply::SessionRows(harness::PageResponse {
+                    height: 1,
+                    items: shown.to_vec(),
+                    next: next.map(|row| vec![row.session.row.id as u8]),
+                })
             }
             query => panic!("unexpected harness query {query:?}"),
         })
@@ -263,6 +289,20 @@ fn every_agent_harness_runs_stands_until_its_account_is_revoked() {
         ["real21 · #21", "real77 · #77"],
         "a person never stands"
     );
+}
+
+#[test]
+fn a_village_whose_agents_cannot_be_read_says_so_and_keeps_the_ones_it_has() {
+    let (mut cx, town, _) = lived_in(World::default());
+    let status = || town.read(|town| town.status_line());
+    assert!(!status().contains("could not be read"));
+    let before = standing(&town);
+    cx.host()
+        .refuse::<Query<harness::Harness>>("unavailable", "harness is not answering");
+    cx.host().stand::<harness::Harness>().moved();
+    cx.run_until_parked();
+    assert_eq!(status(), "The village's agents could not be read.");
+    assert_eq!(standing(&town), before);
 }
 
 #[test]
@@ -409,27 +449,28 @@ fn a_record_is_looked_for_in_the_home_files_keeps_for_its_account_and_not_under_
 #[test]
 fn a_dialogue_offers_the_dm_and_the_three_latest_places_the_walker_may_open() {
     let bound = vec![
-        (1, "chat/workshop", 10, false),
-        (2, "chat/general", 40, false),
-        (3, "chat/release/14", 20, false),
-        (4, "chat/dm-17-21", 60, false),
-        (5, "chat/closed", 70, true),
-        (6, "chat/dm-21-98", 30, false),
-        (7, "files/shared/x", 80, false),
+        (1, "chat/workshop", false),
+        (2, "chat/release/14", false),
+        (3, "chat/general", false),
+        (4, "chat/dm-17-21", false),
+        (5, "chat/closed", true),
+        (6, "chat/dm-21-98", false),
+        (7, "files/shared/x", false),
     ];
     let (mut cx, town, _) = lived_in(World {
         bound,
+        page: 2,
         ..World::default()
     });
     let asked = |cx: &TestAppContext| {
         let asked = cx.host().requests::<Query<harness::Harness>>().into_iter();
         asked
-            .filter(|query| matches!(query, harness::Query::Bound { .. }))
+            .filter(|query| matches!(query, harness::Query::SessionRows { .. }))
             .count()
     };
     assert_eq!(asked(&cx), 0, "nobody is near");
     residents_at(&mut cx, &town, &[(21, 960, 700)]);
-    assert_eq!(asked(&cx), 1);
+    assert_eq!(asked(&cx), 3, "pages of two until three places are found");
     let offered: Vec<_> = town.read(|town| {
         let actions = town.actions(&town.runtime.residents[0]).into_iter();
         actions.map(|(label, _)| label).collect()
@@ -438,9 +479,9 @@ fn a_dialogue_offers_the_dm_and_the_three_latest_places_the_walker_may_open() {
         offered,
         [
             "Talk",
-            "Conversation 2 · chat/general",
             "Conversation 6 · chat/dm-21-98",
-            "Conversation 3 · chat/release/14"
+            "Conversation 3 · chat/general",
+            "Conversation 2 · chat/release/14"
         ]
     );
 }

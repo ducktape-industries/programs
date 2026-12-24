@@ -27,7 +27,6 @@ fn governed(operators: Vec<u64>, blocked: Vec<(u64, &'static str)>, touch: bool)
                 let ended = account(13, "Relay", control);
                 identity::Reply::Accounts(page(vec![scout(), ended]))
             }
-            identity::Query::Narrowed { .. } => identity::Reply::Narrowed(page(Vec::new())),
             identity::Query::Operators { .. } => {
                 identity::Reply::Operators(page(operators.clone()))
             }
@@ -44,7 +43,7 @@ fn governed(operators: Vec<u64>, blocked: Vec<(u64, &'static str)>, touch: bool)
                 ))
             }
             identity::Query::Being { .. } => identity::Reply::Being(Some(identity::Being::Person)),
-            q => panic!("unexpected query: {q:?}"),
+            q => known(&[], q),
         })
     });
     cx.host()

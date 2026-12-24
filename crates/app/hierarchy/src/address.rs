@@ -1,6 +1,6 @@
 //! An entry's address: the chain-less duck:// path ducklink writes (`chat/general`,
 //! `@ducktape-industries/pages/7`), taken in its one spelling only, and kept as its program and the
-//! rest, so a program's rename finds the entries that name it by their key.
+//! rest, so the entries of one program are read by their key.
 use ::program::{Error, invalid};
 
 pub(crate) struct Address {

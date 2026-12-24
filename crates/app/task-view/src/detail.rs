@@ -24,8 +24,8 @@ fn section(title: &'static str, ladder: &Ladder, theme: &Theme) -> Div {
         .child(caption(title, ladder, theme))
 }
 
-fn stamp(view: &mut Tasks, by: u64, time: u64, cx: &mut Context<Tasks>) -> String {
-    format!("{} · {}", view.who(Some(by), cx), design::date(time))
+fn stamp(view: &Tasks, by: u64, time: u64) -> String {
+    format!("{} · {}", view.who(Some(by)), design::date(time))
 }
 
 fn title_row(
@@ -127,11 +127,11 @@ fn people(
     theme: &Theme,
     cx: &mut Context<Tasks>,
 ) -> Div {
-    let requester = view.who(task.requester, cx);
-    let opened = stamp(view, task.opened.by, task.opened.time, cx);
+    let requester = view.who(task.requester);
+    let opened = stamp(view, task.opened.by, task.opened.time);
     let asked = format!("· asked by {requester} · opened by {opened}");
     let handed = view.owners.row(task.id, task.owner, cx);
-    let whose = handover::whose(view, task, &handed, asked, ladder, theme, cx);
+    let whose = handover::whose(view, task, &handed, asked, ladder, theme);
     let faces = handover::faces(view, task, &handed, ladder, theme, cx);
     div()
         .flex()
@@ -155,7 +155,7 @@ fn brief_now(
     let side = px(design::width::SIDE as f32);
     let brief = match view.opened_brief().cloned() {
         Some(brief) => {
-            let by = stamp(view, brief.by, brief.time, cx);
+            let by = stamp(view, brief.by, brief.time);
             section("Brief", ladder, theme)
                 .child(div().child(brief.what))
                 .child(caption(by, ladder, theme))

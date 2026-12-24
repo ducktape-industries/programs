@@ -218,6 +218,13 @@ pub(crate) fn of_agent(
         .map(|(_, error)| error))
 }
 
+pub(crate) fn of_thread(ctx: &QueryCtx, id: u64) -> Result<Option<FinalError>, Error> {
+    let Some(row) = crate::state::THREADS.get(ctx, &id)? else {
+        return Ok(None);
+    };
+    FINAL_ERRORS.get(ctx, &(row.agent, id))
+}
+
 pub(crate) fn every(ctx: &QueryCtx, page: &PageRequest) -> Result<PageResponse<FinalError>, Error> {
     Ok(FINAL_ERRORS.range(ctx, page)?.map(|(_, error)| error))
 }

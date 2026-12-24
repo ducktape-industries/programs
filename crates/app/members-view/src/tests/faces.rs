@@ -20,24 +20,18 @@ fn pictured(mut account: identity::Account) -> identity::Account {
 fn faces(touch: bool) -> TestAppContext {
     let mut cx = TestAppContext::new();
     respond(&mut cx);
-    cx.host().handle::<Query<Identity>>(|query| {
-        if let Some(answer) = unmoderated(&query) {
-            return Ok(answer);
-        }
-        assert!(matches!(query, identity::Query::List { .. }));
-        Ok(identity::Reply::Accounts(page(vec![
-            pictured(person(7, "eddy", vec![key(EDDY, "laptop")])),
-            pictured(agent(
-                9,
-                "scout",
-                7,
-                identity::Life::Active {
-                    keys: vec![key(SCOUT, "sandbox")],
-                },
-            )),
-            person(11, "ada", vec![key(b"\x0b", "phone")]),
-        ])))
-    });
+    cx.host().handle::<Query<Identity>>(knows(vec![
+        pictured(person(7, "eddy", vec![key(EDDY, "laptop")])),
+        pictured(agent(
+            9,
+            "scout",
+            7,
+            identity::Life::Active {
+                keys: vec![key(SCOUT, "sandbox")],
+            },
+        )),
+        person(11, "ada", vec![key(b"\x0b", "phone")]),
+    ]));
     cx.host().handle::<BlobGet>(|_| Ok(Some(PNG.to_vec())));
     cx.host().runs(&[]);
     cx.open::<Members>();

@@ -46,6 +46,7 @@ impl Program for Harness {
             ::program::abi::role::SCHEDULER,
             ::program::abi::role::EGRESS,
             ::program::abi::role::OWNERSHIP,
+            ::subscriptions_contract::ROLE,
         ],
         halo: None,
     };
@@ -60,9 +61,11 @@ impl Program for Harness {
     }
 
     fn init(ctx: &ExecCtx, _params: &[u8]) -> Result<(), Error> {
-        registrations(ctx);
-        moves::founded(ctx, crate::upgrade::MOVES);
-        Ok(())
+        moves::land(ctx, crate::upgrade::ASKS, &Op::CarryOn, |ctx| {
+            registrations(ctx);
+            moves::founded(ctx, crate::upgrade::MOVES);
+            Ok(())
+        })
     }
 
     fn access(ctx: &QueryCtx, op: &Op) -> Result<Vec<::program::Need>, Error> {
@@ -279,6 +282,15 @@ impl Program for Harness {
                 Ok(Reply::Thread(queries::thread_at(ctx, agent, place)?))
             }
             Query::Withheld { thread } => Ok(Reply::Withheld(queries::withheld(ctx, thread)?)),
+            Query::HeldInputs { thread, page } => {
+                Ok(Reply::HeldInputs(queries::held_inputs(ctx, thread, &page)?))
+            }
+            Query::WithheldFrames { thread, page } => Ok(Reply::WithheldFrames(
+                queries::withheld_frames(ctx, thread, &page)?,
+            )),
+            Query::WokenBy { thread, page } => {
+                Ok(Reply::WokenBy(crate::wakes::woken_by(ctx, thread, &page)?))
+            }
             Query::Partial { thread } => Ok(Reply::Partial(queries::partial(ctx, thread)?)),
             Query::Topic { thread } => Ok(Reply::Topic(queries::topic(ctx, thread)?)),
             Query::Bound { agent, page } => Ok(Reply::Threads(queries::bound(ctx, agent, &page)?)),
@@ -321,6 +333,9 @@ impl Program for Harness {
             Query::FinalErrors { agent, page } => Ok(Reply::FinalErrors(
                 crate::failures::of_agent(ctx, agent, &page)?,
             )),
+            Query::FinalError { thread } => {
+                Ok(Reply::FinalError(crate::failures::of_thread(ctx, thread)?))
+            }
             Query::Conversations { agent, page } => Ok(Reply::Conversations(
                 queries::conversations(ctx, agent, &page)?,
             )),
@@ -556,6 +571,7 @@ impl Awaiting for Harness {
             Op::RetirePromises { after, limit } => {
                 crate::promises::retire(&ctx, after, limit).await
             }
+            Op::PickUp { since } => crate::cut_off::pick_up(&ctx, since).await,
             Op::Unran { run, refused } => crate::own_runs::refused(&ctx, run, refused).await,
             Op::RunCall { thread, call, made } => {
                 crate::calls::run_booked_call(&ctx, thread, call, made).await

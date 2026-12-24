@@ -2,12 +2,13 @@
 //! and panes' heads, the pulse, the epoch, the vote's labels and captions, and why cells are empty.
 //! What a motion does in words is `voting.rs`'s, a validator's status word `row.rs`'s.
 use programs_contract::Pending as Scheduled;
+use view::accounts::{Names, Principal};
 use view::methods::Description;
 use view::prelude::*;
 
 use crate::Unheard;
 use crate::queries::{Schedule, Waiting};
-use crate::voting::{self, Voting};
+use crate::voting::Voting;
 
 pub(crate) const NODES: &str = "Nodes";
 pub(crate) const NO_VALUE: &str = "—";
@@ -217,13 +218,18 @@ fn yours(cast: usize, voices: usize) -> String {
     }
 }
 
+pub(crate) fn operator_unread(refusal: &Error) -> String {
+    format!("operator unreadable: {}", design::sentence(refusal))
+}
+
 pub(crate) fn scheduled_caption(
     change: &Scheduled,
     schedule: &Schedule,
+    names: &Names,
     status: Option<&NodeStatus>,
 ) -> String {
     let by = match change.by {
-        Some(account) => voting::named(&schedule.names, account),
+        Some(account) => names.member(&Principal::Account(account)),
         None => "vote".into(),
     };
     let Some(status) = status else {

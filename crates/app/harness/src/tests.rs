@@ -405,7 +405,6 @@ impl ::program::Program for Roster {
                     }),
                 })
             }
-            programs::Query::Renames(_) => Ok(programs::Reply::Renames(Vec::new())),
             programs::Query::Program(program)
                 if program == chat::PROGRAM || program == ::conversations::PROGRAM =>
             {
@@ -418,6 +417,14 @@ impl ::program::Program for Roster {
                     }),
                 })
             }
+            programs::Query::Program(program) => Ok(programs::Reply::Program {
+                height: ctx.env().height,
+                entry: Some(programs::Entry {
+                    program,
+                    code: ::program::BlobId::Sha256([0; 32]),
+                    params: Vec::new(),
+                }),
+            }),
             _ => Err(::program::Error::new(
                 ::program::code::UNKNOWN_PROGRAM,
                 programs::PROGRAM,
@@ -2338,7 +2345,7 @@ fn a_threads_request_parts_leave_its_lines_at_compaction_and_when_its_close_with
     assert_ne!(thread_row(chain, thread).asking, crate::Asking::Idle);
     let close = Op::Close { thread };
     chain.submit(signed(ADA), PROGRAM, &close).unwrap();
-    let its = crate::resume::deliveries(thread).map(|delivery| abi::encode(&delivery));
+    let its = crate::deliveries(thread).map(|delivery| abi::encode(&delivery));
     let open: Vec<u64> = called(chain)
         .iter()
         .filter(|call| its.contains(&abi::encode(&call.delivery)))

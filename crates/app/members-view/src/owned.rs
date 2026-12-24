@@ -1,16 +1,15 @@
 //! What Members shows of the ownership program, for both trees: the policies an account or a
 //! group owns, a group's manager and members, and one policy's page, each listing read a page at
 //! a time as far as Show more reaches.
-use std::collections::BTreeMap;
-
 use ownership_contract::{PageRequest, Party, Policy, PolicyId};
 use policy_view::page::{self, PolicyPage};
+use view::accounts::Names;
 use view::design::{self, Kind, Ladder, Nav, space};
 use view::host::Error;
 use view::prelude::*;
 use view::{Div, Paged, Stateful};
 
-use crate::{Members, Page, name_or_number, words};
+use crate::{Members, Page, name_or_number, spoken, words};
 
 // The ownership reads of the page on top, made again whenever another page comes on top.
 #[derive(Default)]
@@ -147,7 +146,7 @@ impl<T> Listing<T> {
     }
 }
 
-fn more<T: PartialEq + 'static>(
+pub(crate) fn more<T: PartialEq + 'static>(
     id: &'static str,
     goes_on: bool,
     slot: fn(&mut Members) -> Option<&mut Paged<T, Members>>,
@@ -155,24 +154,28 @@ fn more<T: PartialEq + 'static>(
     ladder: &Ladder,
     theme: &Theme,
 ) -> Option<AnyElement> {
-    if !goes_on {
-        return None;
-    }
     let press = cx.listener(move |view: &mut Members, _: &ClickEvent, _, cx| {
         if let Some(paged) = slot(view) {
             paged.more(cx);
         }
     });
+    goes_on.then(|| more_button(id, press, ladder, theme))
+}
+
+pub(crate) fn more_button(
+    id: &'static str,
+    press: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> AnyElement {
     let button = design::button(id, page::MORE, ladder, theme, press)
         .kind(Kind::Outline)
         .small();
-    Some(
-        div()
-            .px(space::BLOCK)
-            .py(space::XS)
-            .child(button)
-            .into_any_element(),
-    )
+    div()
+        .px(space::BLOCK)
+        .py(space::XS)
+        .child(button)
+        .into_any_element()
 }
 
 fn quiet(id: &'static str, text: impl Into<SharedString>, theme: &Theme) -> AnyElement {
@@ -215,16 +218,12 @@ pub(crate) fn policy_rows(
             vec![quiet("members-no-policies", words::NO_POLICIES, theme)],
         );
     }
-    let names: BTreeMap<u64, String> = view
-        .all()
-        .iter()
-        .map(|row| (row.number, row.name.clone()))
-        .collect();
+    let names = view.names();
     let reader = view.me.map(Party::Account);
     let mut rows: Vec<AnyElement> = listing
         .rows
         .iter()
-        .map(|policy| policy_row(policy, &names, reader.as_ref(), cx, ladder, theme))
+        .map(|policy| policy_row(policy, names, reader.as_ref(), cx, ladder, theme))
         .collect();
     rows.extend(more(
         "members-policies-more",
@@ -239,7 +238,7 @@ pub(crate) fn policy_rows(
 
 fn policy_row(
     policy: &Policy,
-    names: &BTreeMap<u64, String>,
+    names: &Names,
     reader: Option<&Party>,
     cx: &mut Context<Members>,
     ladder: &Ladder,
@@ -383,11 +382,11 @@ fn manager(
     ladder: &Ladder,
     theme: &Theme,
 ) -> AnyElement {
-    let rows = view.all();
+    let names = view.names();
     let (label, opens) = match manager {
-        Party::Account(number) => (name_or_number(rows, *number), Some(Page::Member(*number))),
+        Party::Account(number) => (name_or_number(names, *number), Some(Page::Member(*number))),
         Party::Group(group) => (words::group_title(*group), Some(Page::Group(*group))),
-        Party::Program(_) | Party::Vote => (policy_view::party(manager, &BTreeMap::new()), None),
+        Party::Program(_) | Party::Vote => (policy_view::party(manager, names), None),
     };
     let row = design::row("members-group-manager", ladder, theme)
         .min_h(ladder.row_tall)
@@ -435,19 +434,19 @@ fn member_rows(
             vec![quiet("members-group-empty", words::NO_GROUP_MEMBERS, theme)],
         );
     }
-    let roster = view.all();
+    let names = view.names();
     let mut rows: Vec<AnyElement> = listing
         .rows
         .iter()
         .map(|&number| {
-            let name = name_or_number(roster, number);
+            let name = name_or_number(names, number);
             design::pressed(
                 design::row(format!("members-group-member-{number}"), ladder, theme),
                 ladder,
             )
             .min_h(ladder.row_tall)
             .role(Role::Button)
-            .aria_label(name.clone())
+            .aria_label(spoken(names, number))
             .focusable()
             .on_click(cx.listener(move |view, _: &ClickEvent, _, cx| {
                 view.open_page(Page::Member(number), cx)

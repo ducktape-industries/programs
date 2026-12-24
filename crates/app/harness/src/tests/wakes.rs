@@ -30,6 +30,12 @@ fn a_conversation_wakes_for_its_turn_and_its_wait_and_for_nothing_once_both_are_
     turn(&world, 6, &[("w1", "wait_for", wanted)]);
     let wait = answered(chain, thread, "w1")["wait"].as_u64().unwrap();
     assert_eq!(wakes_of(chain, thread), [Wake::Wait { wait }]);
+    let page = PageRequest::first(1);
+    let paged = Query::WokenBy { thread, page };
+    let Reply::WokenBy(paged) = chain.query(PROGRAM, &paged).unwrap() else {
+        panic!("what wakes it answers as a page")
+    };
+    assert_eq!((paged.items, paged.next), (vec![Wake::Wait { wait }], None));
 
     chain.at(21, 0);
     let woken = wakes_of(chain, thread);
@@ -39,6 +45,44 @@ fn a_conversation_wakes_for_its_turn_and_its_wait_and_for_nothing_once_both_are_
     model_says(chain, said, "end_turn");
     let idle = wakes_of(chain, thread);
     assert!(idle.is_empty(), "{idle:?}");
+}
+
+#[test]
+fn what_will_wake_a_conversation_reads_no_run_that_ran() {
+    let world = schemed();
+    let chain = &world.chain;
+    let thread = world.opened("m1", "hello", Some(WINDOW));
+    let host = chain.host(PROGRAM);
+    let ctx = host.exec(chain.env(PROGRAM));
+    let run = |entry: u64, ran: Option<crate::Ran>| crate::Booking {
+        entry,
+        agent: world.agent,
+        thread: Some(thread),
+        booked: 1,
+        height: 1,
+        target: chat::PROGRAM.into(),
+        payload: Vec::new(),
+        ran,
+    };
+    let ran = crate::Ran {
+        height: 1,
+        failed: false,
+        text: String::new(),
+    };
+    for entry in 1_000..1_100 {
+        crate::state::BOOKINGS.put(&ctx, &entry, &run(entry, Some(ran.clone())));
+        crate::state::BOOKED.insert(&ctx, &(world.agent, entry));
+    }
+    crate::state::BOOKINGS.put(&ctx, &2_000, &run(2_000, None));
+    crate::state::BOOKED.insert(&ctx, &(world.agent, 2_000));
+    let from_before = wakes_of(chain, thread);
+    assert!(from_before.contains(&Wake::Booking { entry: 2_000 }));
+    crate::state::AHEAD.insert(&ctx, &(world.agent, 2_000));
+    crate::state::AHEAD_KEPT.insert(&ctx, &world.agent);
+    host.borrow_mut().work = Default::default();
+    assert_eq!(wakes_of(chain, thread), from_before);
+    let work = host.borrow().work;
+    assert!(work.gets + work.scanned < 100, "{work:?}");
 }
 
 #[test]

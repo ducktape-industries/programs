@@ -8,6 +8,8 @@ pub(crate) const MINE: &str = "Mine";
 pub(crate) const NONE_YET: &str = "No pages here yet";
 pub(crate) const NO_PAGES_MATCH: &str = "No pages match";
 pub(crate) const MORE_FOUND: &str = "More results";
+pub(crate) const MORE_PAGES: &str = "Show more pages";
+pub(crate) const TRY_AGAIN: &str = "Try again";
 pub(crate) const UNTITLED: &str = "Untitled";
 
 pub(crate) fn shown_title(title: &str) -> String {

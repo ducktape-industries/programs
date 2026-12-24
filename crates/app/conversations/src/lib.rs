@@ -51,6 +51,7 @@ mod thread_links;
 mod upgrade;
 mod watchers;
 mod worded;
+mod writers;
 
 pub use conversations_contract::*;
 pub use description::describe;

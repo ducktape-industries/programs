@@ -97,7 +97,7 @@ fn answer(query: Query) -> Result<Reply, view::prelude::Error> {
             waiting: None,
             untaken: None,
         }),
-        Query::Asks { .. } => Reply::Asks(page(vec![device_ask()])),
+        Query::Asks { .. } | Query::OpenAsks { .. } => Reply::Asks(page(vec![device_ask()])),
         other => panic!("unexpected secrets query: {other:?}"),
     })
 }
@@ -105,8 +105,9 @@ fn answer(query: Query) -> Result<Reply, view::prelude::Error> {
 fn routed(route: &str) -> TestAppContext {
     let mut cx = TestAppContext::new();
     cx.host().handle::<Asked<secrets::Secrets>>(answer);
-    cx.host()
-        .handle::<Asked<identity::Identity>>(|_| Ok(identity::Reply::Profile(None)));
+    cx.host().handle::<Asked<identity::Identity>>(|query| {
+        identity::mock::found(&[], &query).ok_or_else(|| panic!("unexpected {query:?}"))
+    });
     cx.host()
         .handle::<view::methods::HostRandom>(|count| Ok(vec![4; count as usize]));
     cx.open::<Secrets>();
@@ -180,7 +181,7 @@ fn a_value_put_again_for_a_lost_ask_is_sealed_to_the_vault() {
     cx.host().handle::<Asked<secrets::Secrets>>(|query| {
         Ok(match query {
             Query::Refs { .. } => Reply::Refs(page(Vec::new())),
-            Query::Asks { .. } => {
+            Query::Asks { .. } | Query::OpenAsks { .. } => {
                 let mut lost = device_ask();
                 lost.ask.state = AskState::WaitingValue;
                 Reply::Asks(page(vec![lost]))
@@ -189,8 +190,9 @@ fn a_value_put_again_for_a_lost_ask_is_sealed_to_the_vault() {
             other => panic!("unexpected secrets query: {other:?}"),
         })
     });
-    cx.host()
-        .handle::<Asked<identity::Identity>>(|_| Ok(identity::Reply::Profile(None)));
+    cx.host().handle::<Asked<identity::Identity>>(|query| {
+        identity::mock::found(&[], &query).ok_or_else(|| panic!("unexpected {query:?}"))
+    });
     cx.host()
         .handle::<view::methods::HostRandom>(|count| Ok(vec![4; count as usize]));
     cx.host()

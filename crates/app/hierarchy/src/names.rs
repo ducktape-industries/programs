@@ -1,53 +1,71 @@
-//! Every address an op or query names, read under the id its program runs as now (the programs
-//! role's renames), so an address written with a former id after its rename lands on the one key
-//! the rename moved that program's entries to.
-use ::program::{Error, QueryCtx};
-use programs_contract::renames::{ReadRenames as _, Renames};
+//! The one edge an address crosses. It comes in under the id its program's rows are kept under,
+//! whichever of that program's ids it was written with, and goes out under the id the program runs
+//! as now, so a program's rename writes two rows here however many entries name it.
+use std::cell::RefCell;
+use std::collections::BTreeMap;
+
+use ::program::{Error, ProgramId, QueryCtx};
+use store::Renamed;
 
 use crate::address;
-use crate::{Child, Filing, Op, Parent, Registration, Spot};
+use crate::{Arrival, Child, Entry, Filing, Op, Parent, Placed, Registration, Spot, Step};
 
-pub(crate) struct Now(Renames);
+pub(crate) const NAMES: Renamed = Renamed::new("program-name/");
 
-impl Now {
-    pub(crate) fn read(ctx: &QueryCtx) -> Result<Now, Error> {
-        Ok(Now(ctx.renames(ctx.env().height)?))
+/// What an op or a query names, as the rows name it.
+pub(crate) struct Kept<'a> {
+    ctx: &'a QueryCtx,
+    read: RefCell<BTreeMap<ProgramId, ProgramId>>,
+}
+
+impl<'a> Kept<'a> {
+    pub(crate) fn of(ctx: &'a QueryCtx) -> Kept<'a> {
+        Kept {
+            ctx,
+            read: RefCell::default(),
+        }
+    }
+
+    pub(crate) fn program(&self, program: ProgramId) -> Result<ProgramId, Error> {
+        if let Some(kept) = self.read.borrow().get(&program) {
+            return Ok(kept.clone());
+        }
+        let kept = NAMES.stored(self.ctx, &self.ctx.runs_as(&program)?)?;
+        self.read.borrow_mut().insert(program, kept.clone());
+        Ok(kept)
     }
 
     fn address(&self, written: String) -> Result<String, Error> {
         let read = address::read(&written)?;
-        let Some(now) = self.0.moved(&read.program) else {
+        let kept = self.program(read.program.clone())?;
+        if kept == read.program {
             return Ok(written);
-        };
-        address::spelled(now, &read.rest).ok_or_else(|| address::refused(&written))
+        }
+        address::spelled(&kept, &read.rest).ok_or_else(|| address::refused(&written))
     }
 
     fn addresses(&self, written: Vec<String>) -> Result<Vec<String>, Error> {
         written.into_iter().map(|one| self.address(one)).collect()
     }
 
-    fn asked_one(&self, asked: &str) -> String {
-        match self.address(asked.to_owned()) {
-            Ok(now) => now,
-            Err(_) => asked.to_owned(),
+    fn asked_one(&self, asked: &str) -> Result<String, Error> {
+        match address::read(asked) {
+            Ok(_) => self.address(asked.to_owned()),
+            Err(_) => Ok(asked.to_owned()),
         }
     }
 
-    pub(crate) fn asked(&self, addresses: &[String]) -> Vec<String> {
-        let now = |asked: &String| self.asked_one(asked);
-        addresses.iter().map(now).collect()
+    pub(crate) fn asked(&self, addresses: &[String]) -> Result<Vec<String>, Error> {
+        let kept = |asked: &String| self.asked_one(asked);
+        addresses.iter().map(kept).collect()
     }
 
-    pub(crate) fn asked_children(&self, children: &[Child]) -> Vec<Child> {
-        let now = |asked: &Child| match asked {
-            Child::Entry(address) => Child::Entry(self.asked_one(address)),
-            other => other.clone(),
+    pub(crate) fn asked_children(&self, children: &[Child]) -> Result<Vec<Child>, Error> {
+        let kept = |asked: &Child| match asked {
+            Child::Entry(address) => self.asked_one(address).map(Child::Entry),
+            other => Ok(other.clone()),
         };
-        children.iter().map(now).collect()
-    }
-
-    pub(crate) fn program(&self, program: String) -> String {
-        self.0.id(&program)
+        children.iter().map(kept).collect()
     }
 
     pub(crate) fn parent(&self, parent: Parent) -> Result<Parent, Error> {
@@ -152,7 +170,7 @@ impl Now {
                 addresses: self.addresses(addresses)?,
             },
             Op::Sweep { program, page } => Op::Sweep {
-                program: self.program(program),
+                program: self.program(program)?,
                 page,
             },
             Op::Moved { moves } => {
@@ -166,4 +184,57 @@ impl Now {
             other => other,
         })
     }
+}
+
+pub(crate) fn shown(ctx: &QueryCtx, kept: String) -> Result<String, Error> {
+    let Ok(read) = address::read(&kept) else {
+        return Ok(kept);
+    };
+    let now = NAMES.now(ctx, &read.program)?;
+    if now == read.program {
+        return Ok(kept);
+    }
+    address::spelled(&now, &read.rest).ok_or_else(|| address::refused(&kept))
+}
+
+pub(crate) fn shown_child(ctx: &QueryCtx, child: Child) -> Result<Child, Error> {
+    Ok(match child {
+        Child::Entry(kept) => Child::Entry(shown(ctx, kept)?),
+        other => other,
+    })
+}
+
+pub(crate) fn shown_parent(ctx: &QueryCtx, parent: Parent) -> Result<Parent, Error> {
+    Ok(match parent {
+        Parent::Entry(kept) => Parent::Entry(shown(ctx, kept)?),
+        other => other,
+    })
+}
+
+pub(crate) fn shown_placed(ctx: &QueryCtx, placed: Placed) -> Result<Placed, Error> {
+    Ok(match placed {
+        Placed::Entry(entry) => Placed::Entry(Entry {
+            address: shown(ctx, entry.address)?,
+            parent: shown_parent(ctx, entry.parent)?,
+            ..entry
+        }),
+        other => other,
+    })
+}
+
+pub(crate) fn shown_steps(ctx: &QueryCtx, steps: Vec<Step>) -> Result<Vec<Step>, Error> {
+    let shown_step = |step| {
+        Ok(match step {
+            Step::Entry(kept) => Step::Entry(shown(ctx, kept)?),
+            other => other,
+        })
+    };
+    steps.into_iter().map(shown_step).collect()
+}
+
+pub(crate) fn shown_arrival(ctx: &QueryCtx, arrival: Arrival) -> Result<Arrival, Error> {
+    Ok(Arrival {
+        address: shown(ctx, arrival.address)?,
+        ..arrival
+    })
 }

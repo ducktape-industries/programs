@@ -1,20 +1,17 @@
-//! The rules: a frame kept under the account it acted as, its counts by program and by the hour of
-//! each day, and the pages read back. Every frame, and every frame by signing key, is the node's to
-//! list.
+//! The rules: a frame kept under the account it acted as, its counts by program (under the first id
+//! it had, read as the one it runs under now) and by the hour of each day, and the pages read back.
+//! Every frame, and every frame by signing key, is the node's to list.
 use std::collections::BTreeMap;
 
 use ::program::abi::open::Open;
 use ::program::{AccountNumber, Error, ExecCtx, ProgramId, QueryCtx, code, hook};
-use programs_contract::renames::ReadRenames as _;
-
-use programs_contract::renames::Renames;
-use store::{Item, Map, Mentions, PageRequest, PageResponse};
+use store::{Item, Map, PageRequest, PageResponse, Renamed};
 
 use crate::{Day, Frame, Used};
 
 pub(crate) const ACTED: Map<(AccountNumber, u64, u32), Frame> = Map::new("a/");
 pub(crate) const USED: Map<(AccountNumber, ProgramId), u64> = Map::new("u/");
-pub(crate) const NAMING: Mentions<(AccountNumber, ProgramId)> = Mentions::new("n/", "named-walk");
+pub(crate) const NAMES: Renamed = Renamed::new("program-name/");
 pub(crate) const DAYS: Map<(AccountNumber, u64), Day> = Map::new("d/");
 pub(crate) const COUNTED_FROM: Item<u64> = Item::new("counted-from");
 pub(crate) const COUNTED: Item<Option<Vec<u8>>> = Item::new("counted");
@@ -41,11 +38,8 @@ pub(crate) fn keep(ctx: &ExecCtx, record: hook::Record) -> Result<(), Error> {
     let (frame_height, time) = (frame.height, frame.time);
     let (height, position) = newest_first(&frame);
     ACTED.put(ctx, &(account, height, position), &frame);
-    let used = (account, frame.target);
+    let used = (account, NAMES.stored(ctx, &frame.target)?);
     let frames = USED.get(ctx, &used)?.unwrap_or(0);
-    if frames == 0 {
-        NAMING.note(ctx, &used.1, &used);
-    }
     USED.put(ctx, &used, &(frames + 1));
     if COUNTED_FROM.get(ctx)?.is_none() {
         COUNTED_FROM.put(ctx, &frame_height);
@@ -108,69 +102,6 @@ pub(crate) fn count_days_page(ctx: &ExecCtx, limit: u64) -> Result<bool, Error> 
     Ok(batch.next.is_none())
 }
 
-pub(crate) fn init(ctx: &ExecCtx) -> Result<(), Error> {
-    NAMING.walk(ctx, &USED, u64::MAX, |(_, program), _| {
-        Ok(vec![program.clone()])
-    })?;
-    Ok(())
-}
-
-pub(crate) fn index_page(ctx: &ExecCtx, limit: u64) -> Result<bool, Error> {
-    NAMING.walk(ctx, &USED, limit, |(_, program), _| {
-        Ok(vec![program.clone()])
-    })
-}
-
-pub(crate) fn index(ctx: &ExecCtx, limit: u64) -> Result<(), Error> {
-    let answered = index_page(ctx, limit)?;
-    ctx.set_return_data(::program::abi::encode(&answered));
-    Ok(())
-}
-
-pub(crate) fn migrate(
-    ctx: &ExecCtx,
-    height: u64,
-    first: Option<(AccountNumber, ProgramId)>,
-    last: Option<(AccountNumber, ProgramId)>,
-) -> Result<(), Error> {
-    follow(ctx, &ctx.renames(height)?, first, last)
-}
-
-pub(crate) fn renamed(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> {
-    let renamed = Renames::of(from, to);
-    for used in NAMING.naming(ctx, from)? {
-        follow(ctx, &renamed, Some(used.clone()), Some(used.clone()))?;
-        NAMING.forget(ctx, from, &used);
-    }
-    Ok(())
-}
-
-fn follow(
-    ctx: &ExecCtx,
-    renamed: &Renames,
-    first: Option<(AccountNumber, ProgramId)>,
-    last: Option<(AccountNumber, ProgramId)>,
-) -> Result<(), Error> {
-    let mut range = USED.prefix_of(&());
-    if let Some(first) = first {
-        range.start = USED.key(&first);
-    }
-    if let Some(last) = last {
-        range.end = Some([USED.key(&last), vec![0]].concat());
-    }
-    for ((account, program), frames) in USED.scan(ctx, range)? {
-        let Some(to) = renamed.moved(&program) else {
-            continue;
-        };
-        let moved = (account, to.clone());
-        USED.remove(ctx, &(account, program));
-        let counted_since = USED.get(ctx, &moved)?.unwrap_or(0);
-        NAMING.note(ctx, to, &moved);
-        USED.put(ctx, &moved, &(counted_since + frames));
-    }
-    Ok(())
-}
-
 pub(crate) fn unkept(what: &str) -> Error {
     Error::new(
         code::UNSUPPORTED,
@@ -198,11 +129,26 @@ pub(crate) fn days(
 }
 
 pub(crate) fn used(ctx: &QueryCtx, page: &PageRequest) -> Result<PageResponse<Used>, Error> {
-    Ok(USED
-        .range(ctx, page)?
-        .map(|((account, program), frames)| Used {
-            account,
-            program,
-            frames,
-        }))
+    USED.range(ctx, page)?.try_map(|row| counted(ctx, row))
+}
+
+pub(crate) fn used_by(ctx: &QueryCtx, accounts: &[AccountNumber]) -> Result<Vec<Used>, Error> {
+    let mut shown = Vec::new();
+    for account in accounts {
+        for row in USED.scan(ctx, USED.prefix_of(account))? {
+            shown.push(counted(ctx, row)?);
+        }
+    }
+    Ok(shown)
+}
+
+fn counted(
+    ctx: &QueryCtx,
+    ((account, program), frames): ((AccountNumber, ProgramId), u64),
+) -> Result<Used, Error> {
+    Ok(Used {
+        account,
+        program: NAMES.now(ctx, &program)?,
+        frames,
+    })
 }

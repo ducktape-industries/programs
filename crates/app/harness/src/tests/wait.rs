@@ -981,8 +981,12 @@ fn an_agents_waits_not_over_count_each_until_it_ends_and_fill_once_for_older_one
     chain.at(11, 0);
     assert!(wait_row(chain, first).unwrap().ended.is_some());
     assert_eq!(not_over(chain, world.agent), (1, Some(second)));
-    let kept = crate::state::NOT_OVER.key(&(world.agent, second));
-    chain.host(PROGRAM).borrow_mut().state.remove(&kept);
+    let kept = crate::state::NOT_OVER.pairs().key(&(world.agent, second));
+    let host = chain.host(PROGRAM);
+    host.borrow_mut().state.remove(&kept);
+    host.borrow_mut()
+        .state
+        .retain(|key, _| !key.starts_with(b"not-over-count/"));
     assert_eq!(not_over(chain, world.agent), (0, None));
     chain
         .submit(signed(ADA), PROGRAM, &Op::FillWaitsNotOver { limit: 1 })

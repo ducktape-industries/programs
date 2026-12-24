@@ -96,9 +96,13 @@ fn card(sandbox: &MemorySandbox, repo: &str) -> RepoCard {
         panic!("RepoCards answers cards")
     };
     let mut cards = page.items.into_iter();
-    cards
+    let card = cards
         .find(|card| card.name == repo)
-        .expect("a listed repository")
+        .expect("a listed repository");
+    let alone = Query::RepoCard { repo: repo.into() };
+    let alone: Reply = sandbox.chain.query(forge::PROGRAM, &alone).unwrap();
+    assert_eq!(alone, Reply::RepoCard(card.clone()));
+    card
 }
 
 fn counts(card: &RepoCard) -> (u64, u64, u64) {

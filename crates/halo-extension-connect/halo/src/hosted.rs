@@ -1,11 +1,9 @@
 //! The host calls the door makes: queries at its node's head as the node or a key it keeps, connect's
-//! ops landed as its node, randomness, keys, a client's metadata document, one code blob at a time.
+//! ops landed as its node, randomness, keys, a client's metadata document.
 use abi::role::halo::http::{Head, Method, Response};
 use abi::role::halo::{
-    BLOBS_READ, BlobsRead, HTTP, LAND, PLACEMENT, Placement, QUERY, QUERY_AS, QueryAs, QueryAsk,
-    SECRETS, SecretAsk,
+    HTTP, LAND, PLACEMENT, Placement, QUERY, QUERY_AS, QueryAs, QueryAsk, SECRETS, SecretAsk,
 };
-use abi::{Blob, BlobId};
 use borsh::{BorshDeserialize, BorshSerialize};
 use identity_contract::PageRequest;
 use program::kernel::error_from;
@@ -133,10 +131,4 @@ pub(crate) async fn fetched(ctx: &Ctx, url: &str) -> Result<Response, Error> {
     };
     let asked = abi::encode(&(head, Vec::<u8>::new()));
     decoded(&ctx.call_raw(HTTP, asked).await?)
-}
-
-pub(crate) async fn code(ctx: &Ctx, id: BlobId) -> Result<Option<Vec<u8>>, Error> {
-    let ask = BlobsRead { ids: vec![id] };
-    let read: Vec<Option<Blob>> = decoded(&ctx.call_raw(BLOBS_READ, abi::encode(&ask)).await?)?;
-    Ok(read.into_iter().next().flatten().map(|blob| blob.body))
 }

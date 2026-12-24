@@ -253,41 +253,36 @@ fn the_window_is_named_for_the_open_room() {
     cx.update(&view, |chat, _, cx| {
         chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
-        chat.names = Loadable::Idle;
-        chat.choose("dm-7-8".into(), cx);
-    });
-    cx.run_until_parked();
-    assert_eq!(cx.host().requests::<HostTitle>(), ["", "#General", ""]);
-    cx.update(&view, |chat, _, cx| {
-        chat.settle(crate::settle::Moved::ALL, cx);
-        cx.notify();
-        chat.roster = Default::default();
-        chat.begin_reads(cx);
+        chat.choose("dm-7-10".into(), cx);
     });
     cx.run_until_parked();
     assert_eq!(
         cx.host().requests::<HostTitle>(),
-        ["", "#General", "", "reviewer"]
+        ["", "#General", "", "ada"],
+        "empty while the name is on its way"
     );
 }
 
 #[test]
 fn names_shown_stay_and_no_banner_shows_when_reading_them_again_is_refused() {
     let (mut cx, view) = opened();
-    view.read(|chat| assert!(chat.names.ready().is_some()));
+    let named = |view: &Entity<Chat>| {
+        view.read(|chat| {
+            let name = chat.names().name(&Principal::Account(8));
+            assert_eq!(name, Some("reviewer"));
+        })
+    };
+    named(&view);
     cx.host()
         .refuse::<Ask<Identity>>("unreachable", "error sending request");
     cx.host().stand::<Identity>().moved();
     cx.run_until_parked();
-    view.read(|chat| {
-        assert!(chat.names.ready().is_some(), "{:?}", chat.names);
-        assert!(chat.roster.refused().is_some());
-    });
+    named(&view);
     assert!(cx.find("chat-names-unread").is_none());
     knowing(&cx, roster());
     cx.host().stand::<Identity>().moved();
     cx.run_until_parked();
-    view.read(|chat| assert!(chat.roster.refused().is_none()));
+    named(&view);
     assert!(cx.find("chat-names-unread").is_none());
 }
 

@@ -1,20 +1,19 @@
 //! The program: one match over every op and one over every query, each handed to its rule with
-//! its addresses read under their programs' ids now, and a program's rename moving the entries
-//! that name it and its keep hooks.
+//! its addresses read under the ids the rows keep, and each answer's shown under the ids their
+//! programs run as now.
 use ::program::tools::Tools;
 use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
 
 use crate::keep::{keep, kept_for};
-use crate::now::Now;
+use crate::names::{Kept, NAMES, shown, shown_arrival, shown_parent, shown_placed, shown_steps};
 use crate::registered::{
     end, moved, personal, register, register_made, registers_all, sweep, ungrouped,
 };
 use crate::rules::{
     arrivals, create_folder, create_kept, delete_folder, describe_folder, file, file_by_path,
-    folder, holding, level, migrate_order, move_folder, rename_folder, renamed, trails, unfile,
-    where_filed,
+    folder, holding, level, migrate_order, move_folder, rename_folder, trails, unfile, where_filed,
 };
-use crate::{Op, PROGRAM, Query, Reply};
+use crate::{Arrivals, Op, PROGRAM, Query, Reply};
 
 pub struct Hierarchy;
 
@@ -48,12 +47,11 @@ impl Program for Hierarchy {
     }
 
     fn renamed(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> {
-        renamed(ctx, from, to)?;
-        crate::keep::renamed(ctx, from, to)
+        NAMES.follow(ctx, from, to)
     }
 
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
-        match Now::read(ctx)?.op(op)? {
+        match Kept::of(ctx).op(op)? {
             Op::CreateFolder {
                 name,
                 description,
@@ -96,42 +94,63 @@ impl Program for Hierarchy {
     }
 
     fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
+        let kept = Kept::of(ctx);
         Ok(match query {
             Query::Level { parent, page } => {
-                let parent = Now::read(ctx)?.parent(parent)?;
-                Reply::Level(level(ctx, &parent, &page)?)
+                let level = level(ctx, &kept.parent(parent)?, &page)?;
+                Reply::Level(level.try_map(|placed| shown_placed(ctx, placed))?)
             }
             Query::Where { addresses } => {
-                let now = Now::read(ctx)?.asked(&addresses);
-                Reply::Where(as_asked(addresses, where_filed(ctx, &now)?))
+                let filed = where_filed(ctx, &kept.asked(&addresses)?)?.into_iter();
+                let parents = filed.map(|(_, parent)| {
+                    let parent = parent.map(|parent| shown_parent(ctx, parent));
+                    parent.transpose()
+                });
+                Reply::Where(as_asked(addresses, parents.collect::<Result<_, _>>()?))
             }
             Query::Folder { folder: id } => Reply::Folder(folder(ctx, id)?),
             Query::Holds { addresses } => {
-                let now = Now::read(ctx)?.asked(&addresses);
-                Reply::Holds(as_asked(addresses, holding(ctx, &now)?))
+                let holds = holding(ctx, &kept.asked(&addresses)?)?;
+                Reply::Holds(as_asked(addresses, answers(holds)))
             }
-            Query::Arrivals { after, limit } => Reply::Arrivals(arrivals(ctx, after, limit)?),
+            Query::Arrivals { after, limit } => {
+                let arrivals = arrivals(ctx, after, limit)?;
+                let arrived = arrivals.arrived.into_iter();
+                Reply::Arrivals(Arrivals {
+                    arrived: arrived
+                        .map(|arrival| shown_arrival(ctx, arrival))
+                        .collect::<Result<_, _>>()?,
+                    ..arrivals
+                })
+            }
             Query::Trails { addresses } => {
-                let now = Now::read(ctx)?.asked(&addresses);
-                Reply::Trails(as_asked(addresses, trails(ctx, &now)?))
+                let trails = trails(ctx, &kept.asked(&addresses)?)?.into_iter();
+                let trails = trails.map(|(_, steps)| {
+                    let steps = steps.map(|steps| shown_steps(ctx, steps));
+                    steps.transpose()
+                });
+                Reply::Trails(as_asked(addresses, trails.collect::<Result<_, _>>()?))
             }
             Query::Ungrouped { program, page } => {
-                let program = Now::read(ctx)?.program(program);
-                Reply::Ungrouped(ungrouped(ctx, &program, &page)?)
+                let ungrouped = ungrouped(ctx, &kept.program(program)?, &page)?;
+                Reply::Ungrouped(ungrouped.try_map(|address| shown(ctx, address))?)
             }
-            Query::Personal { account, page } => Reply::Personal(personal(ctx, account, &page)?),
+            Query::Personal { account, page } => {
+                let personal = personal(ctx, account, &page)?;
+                Reply::Personal(personal.try_map(|address| shown(ctx, address))?)
+            }
             Query::Kept { children } => {
-                let now = Now::read(ctx)?.asked_children(&children);
-                Reply::Kept(as_asked(children, kept_for(ctx, &now)?))
+                let owners = kept_for(ctx, &kept.asked_children(&children)?)?;
+                Reply::Kept(as_asked(children, answers(owners)))
             }
         })
     }
 }
 
-fn as_asked<K, T>(asked: Vec<K>, answers: Vec<(K, T)>) -> Vec<(K, T)> {
-    asked
-        .into_iter()
-        .zip(answers)
-        .map(|(asked, (_, answer))| (asked, answer))
-        .collect()
+fn answers<K, T>(asked: Vec<(K, T)>) -> Vec<T> {
+    asked.into_iter().map(|(_, answer)| answer).collect()
+}
+
+fn as_asked<K, T>(asked: Vec<K>, answers: Vec<T>) -> Vec<(K, T)> {
+    asked.into_iter().zip(answers).collect()
 }

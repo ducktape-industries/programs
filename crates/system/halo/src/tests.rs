@@ -95,6 +95,10 @@ impl ::program::Program for Roster {
     ) -> Result<programs_contract::Reply, Error> {
         match query {
             programs_contract::Query::Program(program) => {
+                let program = RENAMED.with_borrow(|renamed| {
+                    let moved = renamed.iter().find(|(from, _)| *from == program);
+                    moved.map_or(program.clone(), |(_, to)| to.clone())
+                });
                 ROSTER_ASKED.with_borrow_mut(|asked| asked.push(program.clone()));
                 let digest = match program.as_str() {
                     "compute" => Some(COMPUTE_CODE.get()),
@@ -108,10 +112,6 @@ impl ::program::Program for Roster {
                 });
                 let height = ctx.env().height;
                 Ok(programs_contract::Reply::Program { height, entry })
-            }
-            programs_contract::Query::Renames(_) => {
-                let renamed = RENAMED.with_borrow(Clone::clone);
-                Ok(programs_contract::Reply::Renames(renamed))
             }
             other => Err(Error::new(
                 code::UNSUPPORTED,

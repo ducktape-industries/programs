@@ -4,7 +4,7 @@ use std::cmp::Reverse;
 use std::collections::{BTreeSet, BinaryHeap};
 
 use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, Range, corrupt, invalid};
-use store::{KeyCodec, PageRequest, PageResponse};
+use store::{KeyCodec, PageRequest, PageResponse, starting};
 use words::{Lists, Wanted};
 
 use crate::rules::live;
@@ -14,7 +14,11 @@ use crate::{BlockId, Hit, Page, PageId, Place, TITLE};
 const TITLES: u8 = 0;
 const BODIES: u8 = 1;
 
-type At = (u8, u64, PageId);
+/// Where a search goes on: in titles or in bodies, from which of the words that begin as its text
+/// does, and past what of their lists.
+type At = (u8, String, Vec<u8>);
+
+type Heads = Vec<Vec<u8>>;
 
 /// Where one page's words are kept: its place, and the height it was made at, newest first.
 pub(crate) struct Indexed {
@@ -135,19 +139,16 @@ pub(crate) fn search(
         wanted,
     };
     let listing = list.listing(ctx, PageRequest::scope_of(&(&asked.place, &asked.terms)))?;
-    let after = match listing.after() {
-        None => None,
-        Some(mut bytes) => Some(At::decode_key(&mut bytes).ok_or_else(|| {
+    let at = match listing.after() {
+        None => (TITLES, String::new(), Vec::new()),
+        Some(mut bytes) => At::decode_key(&mut bytes).ok_or_else(|| {
             invalid("a search page cursor does not decode: search again without a cursor")
-        })?),
+        })?,
     };
-    let want = usize::try_from(listing.limit())
-        .unwrap_or(usize::MAX)
-        .saturating_add(1);
+    let most = usize::try_from(listing.limit()).unwrap_or(usize::MAX);
     let mut hits = Vec::new();
-    asked.titles(ctx, after, want, &mut hits)?;
-    asked.bodies(ctx, after, want, &mut hits)?;
-    Ok(listing.reply(hits))
+    let next = asked.read(ctx, at, most, &mut hits)?;
+    Ok(listing.page(hits, next.map(|at| at.key_bytes())))
 }
 
 struct Asked {
@@ -163,85 +164,96 @@ enum Body {
 }
 
 impl Asked {
+    fn read(
+        &self,
+        ctx: &QueryCtx,
+        (part, word, from): At,
+        most: usize,
+        hits: &mut Vec<Hit>,
+    ) -> Result<Option<At>, Error> {
+        if part == BODIES {
+            return self.bodies(ctx, word, from, most, hits);
+        }
+        match self.titles(ctx, word, from, most, hits)? {
+            Some(on) => Ok(Some(on)),
+            None => self.bodies(ctx, String::new(), Vec::new(), most, hits),
+        }
+    }
+
     fn titles(
         &self,
         ctx: &QueryCtx,
-        after: Option<At>,
-        want: usize,
-        hits: &mut Vec<(Vec<u8>, Hit)>,
-    ) -> Result<(), Error> {
-        let from = match after {
-            None => Vec::new(),
-            Some((TITLES, newest_first, page)) => just_past((newest_first, page).key_bytes()),
-            Some(_) => return Ok(()),
-        };
+        word: String,
+        from: Vec<u8>,
+        most: usize,
+        hits: &mut Vec<Hit>,
+    ) -> Result<Option<At>, Error> {
         let within = TITLE_WORDS.key(&self.place);
         let head = |word: &str| TITLE_WORDS.key(&(self.place, word.to_owned()));
-        let mut join = Join::of(ctx, self.lists(ctx, &within, &head)?, from);
-        while hits.len() < want {
+        let (lists, next) = self.lists(ctx, &within, &head, &word)?;
+        let mut join = Join::of(ctx, lists, from);
+        loop {
+            let from = join.from.clone();
             let Some(at) = join.next(ctx) else {
-                return Ok(());
+                return Ok(next.map(|word| (TITLES, word, Vec::new())));
             };
             let unread = || corrupt(TITLE_WORDS.prefix(), &at, "a title word does not decode");
-            let (newest_first, page) =
-                <(u64, PageId)>::decode_key(&mut at.as_slice()).ok_or_else(unread)?;
-            if let Some(hit) = self.title_hit(ctx, page)? {
-                hits.push(((TITLES, newest_first, page).key_bytes(), hit));
+            let (_, page) = <(u64, PageId)>::decode_key(&mut at.as_slice()).ok_or_else(unread)?;
+            if let Some(hit) = self.title_hit(ctx, page, &word)? {
+                if hits.len() >= most {
+                    return Ok(Some((TITLES, word, from)));
+                }
+                hits.push(hit);
             }
             join.from = just_past(at);
         }
-        Ok(())
     }
 
     fn bodies(
         &self,
         ctx: &QueryCtx,
-        after: Option<At>,
-        want: usize,
-        hits: &mut Vec<(Vec<u8>, Hit)>,
-    ) -> Result<(), Error> {
-        let from = match after {
-            Some((BODIES, newest_first, page)) => past_page(newest_first, page),
-            _ => Some(Vec::new()),
-        };
-        let full = hits.len() >= want;
-        let Some(from) = from.filter(|_| !full) else {
-            return Ok(());
-        };
+        word: String,
+        from: Vec<u8>,
+        most: usize,
+        hits: &mut Vec<Hit>,
+    ) -> Result<Option<At>, Error> {
         let within = WORDS.key(&self.place);
         let head = |word: &str| WORDS.key(&(self.place, word.to_owned()));
-        let mut join = Join::of(ctx, self.lists(ctx, &within, &head)?, from);
-        while hits.len() < want {
+        let (lists, next) = self.lists(ctx, &within, &head, &word)?;
+        let next = next.map(|word| (BODIES, word, Vec::new()));
+        let mut join = Join::of(ctx, lists, from);
+        loop {
+            let from = join.from.clone();
             let Some(at) = join.next(ctx) else {
-                return Ok(());
+                return Ok(next);
             };
             let unread = || corrupt(WORDS.prefix(), &at, "a word does not decode");
             let (newest_first, page, block) =
                 <(u64, PageId, BlockId)>::decode_key(&mut at.as_slice()).ok_or_else(unread)?;
             let past = past_page(newest_first, page);
-            let moved_on = match self.body(ctx, page, block)? {
+            let moved_on = match self.body(ctx, page, block, &word)? {
                 Body::NextBlock => Some(just_past(at)),
                 Body::NextPage => past,
+                Body::Found(_) if hits.len() >= most => return Ok(Some((BODIES, word, from))),
                 Body::Found(hit) => {
-                    hits.push(((BODIES, newest_first, page).key_bytes(), *hit));
+                    hits.push(*hit);
                     past
                 }
             };
             let Some(from) = moved_on else {
-                return Ok(());
+                return Ok(next);
             };
             join.from = from;
         }
-        Ok(())
     }
 
-    fn title_hit(&self, ctx: &QueryCtx, page: PageId) -> Result<Option<Hit>, Error> {
+    fn title_hit(&self, ctx: &QueryCtx, page: PageId, word: &str) -> Result<Option<Hit>, Error> {
         let Some(row) = live(ctx, page)? else {
             return Ok(None);
         };
         let title = title_of(ctx, page)?;
-        let held = self.holds(&title);
-        Ok(held.then_some(Hit {
+        let is_new = self.holds(&title) & !self.found_before(&title, word);
+        Ok(is_new.then_some(Hit {
             page: row,
             title,
             in_title: true,
@@ -249,7 +261,13 @@ impl Asked {
         }))
     }
 
-    fn body(&self, ctx: &QueryCtx, page: PageId, block: BlockId) -> Result<Body, Error> {
+    fn body(
+        &self,
+        ctx: &QueryCtx,
+        page: PageId,
+        block: BlockId,
+        word: &str,
+    ) -> Result<Body, Error> {
         let Some(row) = BLOCKS.get(ctx, &(page, block))? else {
             return Ok(Body::NextBlock);
         };
@@ -260,7 +278,8 @@ impl Asked {
             return Ok(Body::NextPage);
         };
         let title = title_of(ctx, page)?;
-        if self.holds(&title) {
+        let is_known = self.holds(&title) || self.page_found_before(ctx, page, word)?;
+        if is_known {
             return Ok(Body::NextPage);
         }
         Ok(Body::Found(Box::new(Hit {
@@ -269,6 +288,23 @@ impl Asked {
             in_title: false,
             block: Some(row),
         })))
+    }
+
+    fn found_before(&self, text: &str, word: &str) -> bool {
+        match self.wanted.lists() {
+            Lists::Starting(start) => {
+                self.holds(text) && words::starts_before(&words::fold(text), &start, word)
+            }
+            Lists::Words(_) => false,
+        }
+    }
+
+    fn page_found_before(&self, ctx: &QueryCtx, page: PageId, word: &str) -> Result<bool, Error> {
+        if word.is_empty() {
+            return Ok(false);
+        }
+        let blocks = BLOCKS.scan(ctx, BLOCKS.prefix_of(&page))?;
+        Ok((blocks.iter()).any(|(_, block)| self.found_before(&block.text, word)))
     }
 
     fn holds(&self, text: &str) -> bool {
@@ -282,13 +318,16 @@ impl Asked {
         ctx: &QueryCtx,
         within: &[u8],
         head: &dyn Fn(&str) -> Vec<u8>,
-    ) -> Result<Vec<Vec<Vec<u8>>>, Error> {
-        match self.wanted.lists() {
-            Lists::Words(words) => Ok(words.iter().map(|word| vec![head(word)]).collect()),
-            Lists::Starting(starts) => (starts.iter())
-                .map(|start| starting(ctx, within, start, head))
-                .collect(),
-        }
+        word: &str,
+    ) -> Result<(Vec<Heads>, Option<String>), Error> {
+        let heads = |words: &[String]| words.iter().map(|word| head(word)).collect();
+        Ok(match self.wanted.lists() {
+            Lists::Words(words) => (words.iter().map(|word| vec![head(word)]).collect(), None),
+            Lists::Starting(start) => {
+                let found = starting(ctx, within, &start, word)?;
+                (vec![heads(&found.words)], found.next)
+            }
+        })
     }
 }
 
@@ -303,33 +342,6 @@ fn just_past(at: Vec<u8>) -> Vec<u8> {
 
 fn past_page(newest_first: u64, page: PageId) -> Option<Vec<u8>> {
     abi::prefix_end(&(newest_first, page).key_bytes())
-}
-
-fn starting(
-    ctx: &QueryCtx,
-    within: &[u8],
-    start: &str,
-    head: &dyn Fn(&str) -> Vec<u8>,
-) -> Result<Vec<Vec<u8>>, Error> {
-    let mut from = [within, start.as_bytes()].concat();
-    let end = abi::prefix_end(&from);
-    let mut found = Vec::new();
-    loop {
-        let range = Range::new(from.clone(), end.clone()).limit(1);
-        let Some(entry) = ctx.scan(range).into_iter().next() else {
-            return Ok(found);
-        };
-        let mut rest = entry.key.get(within.len()..).unwrap_or_default();
-        let unread = || corrupt(WORDS.prefix(), &entry.key, "a word does not decode");
-        let word = String::decode_key(&mut rest).ok_or_else(unread)?;
-        let word_head = head(&word);
-        let past = abi::prefix_end(&word_head);
-        found.push(word_head);
-        let Some(past) = past else {
-            return Ok(found);
-        };
-        from = past;
-    }
 }
 
 struct Join {

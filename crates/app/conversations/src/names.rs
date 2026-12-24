@@ -2,42 +2,21 @@
 //! written, and a program is named by its current name only where an op, a query, a reply, a
 //! link or an emit crosses into or out of conversations.
 use ::program::{Error, ProgramId, QueryCtx, invalid};
-pub(crate) use conversations_contract::Name;
 
 use crate::moved::Moved;
 use crate::state::NAMES;
 use crate::{Address, MsgRow, Op, Query, Reply, Resource};
 
 pub(crate) fn stored(ctx: &QueryCtx, program: &str) -> Result<ProgramId, Error> {
-    match NAMES.get(ctx, &program.to_owned())? {
-        Some(Name::StoredAs(stored)) => Ok(stored),
-        Some(Name::Now(_)) | None => Ok(program.to_owned()),
-    }
+    NAMES.stored(ctx, program)
 }
 
 pub(crate) fn current(ctx: &QueryCtx, program: &str) -> Result<ProgramId, Error> {
-    match NAMES.get(ctx, &program.to_owned())? {
-        Some(Name::Now(now)) => Ok(now),
-        Some(Name::StoredAs(_)) | None => Ok(program.to_owned()),
-    }
+    NAMES.now(ctx, program)
 }
 
 pub(crate) fn renamed(ctx: &::program::ExecCtx, from: &str, to: &str) -> Result<(), Error> {
-    if let Some(Name::StoredAs(_)) = NAMES.get(ctx, &to.to_owned())? {
-        return Ok(());
-    }
-    let origin = stored(ctx, from)?;
-    if current(ctx, &origin)? != from {
-        return Ok(());
-    }
-    NAMES.remove(ctx, &from.to_owned());
-    if origin == to {
-        NAMES.remove(ctx, &origin);
-    } else {
-        NAMES.put(ctx, &to.to_owned(), &Name::StoredAs(origin.clone()));
-        NAMES.put(ctx, &origin, &Name::Now(to.to_owned()));
-    }
-    Ok(())
+    NAMES.follow(ctx, from, to)
 }
 
 pub(crate) fn migrate() -> Result<(), Error> {
@@ -198,11 +177,15 @@ pub(crate) fn query_in(ctx: &QueryCtx, query: &mut Query) -> Result<(), Error> {
         | Query::ThreadLinks { at, .. }
         | Query::Speakers { at, .. }
         | Query::Started { at, .. }
+        | Query::Writers { at, .. }
         | Query::PlaceLabel { at } => names.address(at),
         Query::ThreadAttention { resource, .. }
         | Query::MessagesAround { resource, .. }
         | Query::Thread { resource, .. }
+        | Query::RepliesBetween { resource, .. }
         | Query::Reactors { resource, .. }
+        | Query::SomeReactors { resource, .. }
+        | Query::ReactorsOf { resource, .. }
         | Query::Followed { resource, .. }
         | Query::Chosen { resource, .. }
         | Query::ChosenBy { resource, .. }
@@ -329,6 +312,9 @@ pub(crate) fn reply_out(ctx: &QueryCtx, reply: &mut Reply) -> Result<(), Error> 
             names.resources(page.items.iter_mut().map(|report| &mut report.resource))
         }
         Reply::Reactors(_)
+        | Reply::SomeReactors(_)
+        | Reply::ReactorsOf(_)
+        | Reply::Writers(_)
         | Reply::Followed(_)
         | Reply::Chosen { .. }
         | Reply::ChosenBy(_)

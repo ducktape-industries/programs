@@ -73,6 +73,12 @@ Only the selected page's codes are inspected, using header-sized reads and
 section names rather than reading the whole code or its section payloads.
 View-only entries remain separate in `Query::Roster`.
 
+`Query::Carried { section, page }` answers the sections themselves, one custom section of each
+running program's code a page of programs at a time, and `CarriedBy { program, sections }` those
+named out of one program's code. Each is read by its header and its own bytes, so a reader that
+wants what a program is for (`ducktape.tools`), its shapes (`ducktape.schema`) or its guide loads
+no code: connect's MCP door answers `network_schema` from them.
+
 `Query::Landed { page }` lists the changes that have landed, newest first: each one's height,
 the time of the block that took it in, the name it landed under, the change itself (`Change`, so
 its verb, code and names read from it) and the code it replaced, who scheduled it (null for the vote) and in which block and at what time, and what its
@@ -122,10 +128,9 @@ on that run: a network that fills no scheduler role, or whose scheduler refuses,
 programs all the same.
 
 `Query::Standing { names, at_height }` answers a few names whole: every id each runs or ran by, the
-program and the view under it at that height, and the changes to it still to land. It reads the
-schedule once for the whole query, since a height's roster is every change due by then applied in
-turn and a rename carries a name through them; whoever follows a name asks this and never pages
-`Scheduled` for it.
+program and the view under it at that height, and the changes to it still to land. It reads the rows
+and the changes that name those ids and no other, however many programs run or changes wait; whoever
+follows a name asks this and never pages `Scheduled` for it.
 
 As a change is scheduled and as it ends, landed or not, programs announces it once at the
 subscriptions role, at the address of each name the change moves (`address_of`, such as
@@ -700,23 +705,24 @@ counterpart, forge's reviewers. Ask a role at the program that fills it,
 themselves (`identity_contract::{Profile, Kind, Standing}`) are what a
 view shows beside a name.
 
-The **programs role** says which program ids were renamed.
-`ctx.renames(height)` asks it (`Renames(height)`), for a height already
-reached (a later one is refused, since a rename only scheduled may yet be
-cancelled), and answers a `Renames`:
-`moved(id)` is an old id's new one, and `id`, `party` and `ownership` give
-back a stored id, party or list with each renamed program followed (a
-list settled again: sorted, each party once). A
-program that stores other programs' ids rewrites them by it in a `Migrate`
-op that anyone may send ([roles.md](../../../docs/roles.md), "Renaming a program"). A
-native test seats `program::Renamer` at the programs role: its op sets the
-renames it answers.
+The **programs role** says which id a program runs under. A program may be
+renamed, so an id an op names may be a former one: `ctx.runs_as(&id)` asks
+the role for that one program (`Program(id)`) and answers the id it runs
+under now, or `id` itself where nothing runs by it. `ctx.party_runs_as`,
+`ctx.ownership_runs_as`, `ctx.same_program` and `ctx.sent_by_program` are
+the same question over a party, a list, two ids and the sender. A program
+that keeps ids holds a `store::Renamed` and calls its `follow` from
+`Program::renamed`, so a rename costs it two rows and rewrites none
+([roles.md](../../../docs/roles.md), "Renaming a program"). A native test's `MockHost`
+answers `Program` from the renames given to `host.renamed(from, to)`.
 
-`Program(id)` answers an id the roster lists from its own row. Any other id
-it resolves through those renames once: an id a rename
-moved away from answers the entry of the program it names now, under the id
-it runs as, so a caller keys by the `entry.program` it gets back and never
-by the name it asked with.
+What one id lists costs one read whatever the network runs: `Program(id)`
+follows a rename and answers with the params, and `Standing { names, at_height }`
+answers every name an app ever ran by, what it lists at a height, its
+program and its view, and the changes that wait for it. `Programs { page }`
+and `Views { page }` list the rest a page at a time, a program by its id and its code. `At`, `Roster`
+and `ViewsAt` answer everything at once, params included: they are for the
+kernel and for a founding's whole copy, not for a screen.
 
 Who may write something an account owns is the ownership role's to decide
 ([roles.md](../../../docs/roles.md), "Who may write a key"), from the owned rows the op

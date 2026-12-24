@@ -32,6 +32,14 @@ pub enum Rows {
         before: Option<u64>,
         limit: u64,
     } = 3,
+    Replies {
+        resource: Resource,
+        root_seq: u64,
+        viewer: Vec<Principal>,
+        from: u64,
+        before: Option<u64>,
+        page: PageRequest,
+    } = 4,
 }
 
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, Copy, PartialEq, Eq)]
@@ -86,6 +94,21 @@ impl From<Rows> for Query {
                 from,
                 before,
                 limit,
+            },
+            Rows::Replies {
+                resource,
+                root_seq,
+                viewer,
+                from,
+                before,
+                page,
+            } => Query::RepliesBetween {
+                resource,
+                root_seq,
+                viewer,
+                from,
+                before,
+                page,
             },
         }
     }

@@ -90,14 +90,11 @@ fn place_menu(view: &Files, row: Stateful<Div>, key: &str, path: &str, cx: Cx) -
 }
 
 fn latest(view: &Files, cx: Cx, k: &Kit) -> AnyElement {
-    let history = match &*view.history {
-        Loadable::Ready(history) | Loadable::Reloading(history, _) => history,
-        Loadable::Failed(refusal) => return refused("files-history", refusal, cx, k),
-        Loadable::Idle | Loadable::Loading(_) => {
-            return reading("files-latest-reading", words::READING_HISTORY, k);
-        }
+    let history = match history::read_history(view, "files-latest-reading", cx, k) {
+        Ok(history) => history,
+        Err(waiting) => return waiting,
     };
-    if history.snapshots.is_empty() {
+    if history.rows().is_empty() {
         return design::empty_state(
             "files-no-snapshots",
             "history",
@@ -108,7 +105,7 @@ fn latest(view: &Files, cx: Cx, k: &Kit) -> AnyElement {
         )
         .into_any_element();
     }
-    let rows = history::snapshot_ids(&history.snapshots)
+    let rows = history::snapshot_ids(history.rows())
         .take(LATEST)
         .map(|(id, snapshot)| history::snapshot_row(view, id, snapshot, cx, k));
     div().flex().flex_col().children(rows).into_any_element()

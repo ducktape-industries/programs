@@ -115,7 +115,7 @@ fn kept(program: &str) -> BTreeSet<String> {
             "Map::new(\"",
             "Set::new(\"",
             "Item::new(\"",
-            "Mentions::new(\"",
+            "Renamed::new(\"",
         ] {
             for (at, _) in text.match_indices(opening) {
                 let named = &text[at + opening.len()..];

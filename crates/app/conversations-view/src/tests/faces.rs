@@ -52,20 +52,22 @@ fn a_linked_networks_account_wears_what_its_network_says_it_is() {
     ] {
         let talk = Talk::new();
         *talk.rows.borrow_mut() = vec![row(1, AFAR, "hello")];
-        let (mut cx, view, _) = open_on(talk, |cx| {
-            cx.host().handle::<Ask<Identity>>(move |query| match query {
-                identity::Query::Being { number: AFAR } => Ok(identity::Reply::Being(said)),
-                query => in_the_roster(&[super::person(7, "eddy")], query),
+        let (mut cx, _view, _) = open_on(talk, |cx| {
+            let chief = identity::Face {
+                being: said,
+                kind: identity::Kind::Foreign {
+                    link: 1,
+                    account: 17,
+                },
+                ..super::person(AFAR, "chief").face()
+            };
+            let held = [chief, super::person(7, "eddy").face()];
+            cx.host().handle::<Ask<Identity>>(move |query| {
+                match identity::mock::found(&held, &query) {
+                    Some(reply) => Ok(reply),
+                    None => in_the_roster(&[], query),
+                }
             });
-        });
-        let mut chief = super::person(AFAR, "chief");
-        chief.control = identity::Control::Foreign {
-            link: 1,
-            account: 17,
-        };
-        cx.update(&view, |chat, _, cx| {
-            assert!(chat.faces.list(&[chief]));
-            cx.notify();
         });
         cx.run_until_parked();
         let face = cx.node("chat-message-m1-avatar").children();

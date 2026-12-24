@@ -8,7 +8,6 @@ use view::{resize_handle, sensor};
 use super::work::{called, heading, inset, line_pair};
 use crate::Agents;
 use crate::day::{Day, Past, hour_after, hour_before};
-use crate::read::Roster;
 
 const TRACK: f64 = 26.;
 const HAND_OVER: f64 = 5.;
@@ -194,15 +193,14 @@ pub(super) fn track(
 fn row(
     view: &Agents,
     past: &Past,
-    roster: &Roster,
     cx: &mut Context<Agents>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> impl IntoElement + use<> {
     let Past { about, seat, moved } = past;
-    let name = roster.name(seat.agent);
-    let face = design::face(view.faces.of(seat.agent, cx), ladder.avatar, theme);
-    let (title, of_it) = called(view, about, seat, roster);
+    let name = view.called().name(seat.agent);
+    let face = design::face(view.faces().of(seat.agent, cx), ladder.avatar, theme);
+    let (title, of_it) = called(view, about, seat);
     let below = div()
         .truncate()
         .text_type(ladder.secondary)
@@ -224,9 +222,6 @@ pub(super) fn past(
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    let Some(roster) = view.roster.ready() else {
-        return div().into_any_element();
-    };
     let came = view
         .day
         .came
@@ -239,7 +234,7 @@ pub(super) fn past(
             div()
                 .id(SharedString::from(format!("past-{key}-row")))
                 .motion(motion)
-                .child(row(view, past, roster, cx, theme, ladder))
+                .child(row(view, past, cx, theme, ladder))
         })
         .collect();
     let none = rows.is_empty().then(|| {

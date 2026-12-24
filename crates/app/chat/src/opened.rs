@@ -9,9 +9,12 @@ use store::{PageRequest, PageResponse};
 use crate::state::{CHANNELS, JoinWalk, MEMBERS, OPENED, OPENED_NOTED};
 use crate::{ChannelRow, Op, Principal, Room, is_direct};
 
-pub(crate) fn keep(ctx: &ExecCtx, channel: &ChannelRow) {
+pub(crate) fn keep(ctx: &ExecCtx, channel: &ChannelRow) -> Result<(), Error> {
+    let was = CHANNELS.get(ctx, &channel.id)?;
+    crate::finding::rewrite(ctx, was.as_ref(), channel);
     CHANNELS.put(ctx, &channel.id, channel);
     note(ctx, channel);
+    Ok(())
 }
 
 fn note(ctx: &ExecCtx, channel: &ChannelRow) {
@@ -22,6 +25,7 @@ fn note(ctx: &ExecCtx, channel: &ChannelRow) {
 }
 
 pub(crate) fn noted_from_the_start(ctx: &ExecCtx) {
+    crate::finding::NOTED.begun(ctx);
     OPENED_NOTED.put(ctx, &JoinWalk::Done);
 }
 

@@ -2,84 +2,31 @@
 //! its answer, and goes back where it was when that is refused or it is let go off the tree.
 use std::cell::RefCell;
 
-use hierarchy::{Entry, Filing, Hierarchy, Parent, Placed, Spot, Stamp};
-use pages::Titled;
+use hierarchy::{Child, Filing, Hierarchy, Parent, Spot};
 
+use super::beside::{Filed, shared, workspace_answers};
 use super::left::seated;
 use super::*;
+use crate::filed::address;
 
-const NAMES: [(PageId, &str); 3] = [(1, "Alpha"), (2, "Beta"), (3, "Gamma")];
+const PAGES: std::ops::Range<PageId> = 1..4;
 
-type Filed = Rc<RefCell<Vec<PageId>>>;
-
-fn address(page: PageId) -> String {
-    crate::filed::address(page).expect("a page's address")
+fn entry(page: PageId) -> String {
+    address(page).expect("a page's address")
 }
 
-fn under_alpha() -> Parent {
-    Parent::Entry(address(1))
+fn under_the_first(pages: Vec<PageId>) -> Filed {
+    Rc::new(RefCell::new([(1, pages)].into()))
 }
 
-fn holding(cx: &TestAppContext, filed: &Filed) {
-    answer(cx, Rc::new(Cell::new(true)));
-    let host = cx.host();
-    host.handle::<view::methods::Query<pages::Pages>>(|query| {
-        let titles = |items| Reply::Titles(answered(items).into());
-        Ok(match query {
-            Query::Titles {
-                place: Place::Shared,
-                ..
-            } => {
-                let titled = NAMES.map(|(page, title)| Titled {
-                    page,
-                    title: title.to_owned(),
-                });
-                titles(titled.to_vec())
-            }
-            Query::Titles { .. } => titles(Vec::new()),
-            _ => return Err(view::host::malformed("not asked in this test".to_owned())),
-        })
-    });
-    workspace_answers(cx, filed);
-}
-
-fn workspace_answers(cx: &TestAppContext, filed: &Filed) {
-    let filed = filed.clone();
-    let host = cx.host();
-    host.handle::<view::methods::Query<Hierarchy>>(move |query| {
-        let filed = filed.borrow();
-        Ok(match query {
-            hierarchy::Query::Where { addresses } => {
-                let under = |asked: &String| filed.iter().any(|page| address(*page) == *asked);
-                let placings = (addresses.into_iter())
-                    .map(|asked| {
-                        let parent = under(&asked).then(under_alpha);
-                        (asked, parent)
-                    })
-                    .collect();
-                hierarchy::Reply::Where(placings)
-            }
-            hierarchy::Query::Level { .. } => {
-                let items = (filed.iter())
-                    .map(|page| {
-                        Placed::Entry(Entry {
-                            address: address(*page),
-                            parent: under_alpha(),
-                            position: Vec::new(),
-                            changed: Stamp { by: 15, height: 1 },
-                        })
-                    })
-                    .collect();
-                hierarchy::Reply::Level(answered(items))
-            }
-            _ => return Err(view::host::malformed("not asked in this test".to_owned())),
-        })
-    });
+fn refile(filed: &Filed, pages: Vec<PageId>) {
+    *filed.borrow_mut() = [(1, pages)].into();
 }
 
 fn drawn(cx: &TestAppContext) -> Vec<String> {
-    let named = |text: &String| NAMES.iter().any(|(_, name)| name == text);
-    cx.texts().into_iter().filter(named).collect()
+    let titles: Vec<String> = PAGES.map(|page| format!("page {page}")).collect();
+    let titled = |text: &String| titles.contains(text);
+    cx.texts().into_iter().filter(titled).collect()
 }
 
 fn carry(cx: &mut TestAppContext, from: (&str, f32), over: &str, onto: (f32, f32)) {
@@ -116,11 +63,11 @@ fn carry(cx: &mut TestAppContext, from: (&str, f32), over: &str, onto: (f32, f32
     cx.run_until_parked();
 }
 
-fn the_tree_unfolded(
+fn the_tree_drawn(
     cx: &mut TestAppContext,
     filed: &Filed,
 ) -> (Entity<Pages>, view::testing::Standings<Hierarchy>) {
-    holding(cx, filed);
+    shared(cx, PAGES, 10, filed);
     let host = cx.host();
     host.never::<Submit<Hierarchy>>();
     let node = host.stand::<Hierarchy>();
@@ -129,33 +76,39 @@ fn the_tree_unfolded(
     let pages = cx.open::<Pages>();
     session.send(seated(15));
     cx.run_until_parked();
-    cx.simulate_click("pages-tree-fold-1");
-    cx.run_until_parked();
-    assert_eq!(drawn(cx), ["Alpha", "Beta", "Gamma"]);
-    for (row, (page, _)) in NAMES.iter().enumerate() {
+    if !filed.borrow().is_empty() {
+        cx.simulate_click("pages-tree-fold-1");
+        cx.run_until_parked();
+    }
+    assert_eq!(drawn(cx), ["page 1", "page 2", "page 3"]);
+    for (row, page) in PAGES.enumerate() {
         let sensor = format!("bounds-pages-tree-{page}");
         cx.simulate_bounds(&sensor, (0., 30. * row as f32), (200., 30.));
     }
     (pages, node)
 }
 
-fn gamma_carried_over_beta(
+fn the_third_carried_above_the_second(
     cx: &mut TestAppContext,
     filed: &Filed,
 ) -> (Entity<Pages>, view::testing::Standings<Hierarchy>) {
-    let opened = the_tree_unfolded(cx, filed);
+    let opened = the_tree_drawn(cx, filed);
     carry(cx, ("pages-tree-3", 75.), "pages-tree-2", (100., 32.));
     assert_eq!(
         cx.host().requests::<Submit<Hierarchy>>(),
         [hierarchy::Op::File {
             filings: vec![Filing {
-                address: address(3),
-                parent: under_alpha(),
-                spot: Spot::First,
+                address: entry(3),
+                parent: Parent::Entry(entry(1)),
+                spot: Spot::Before(Child::Entry(entry(2))),
             }]
         }]
     );
-    assert_eq!(drawn(cx), ["Alpha", "Gamma", "Beta"], "before the answer");
+    assert_eq!(
+        drawn(cx),
+        ["page 1", "page 3", "page 2"],
+        "before the answer"
+    );
     opened
 }
 
@@ -169,23 +122,23 @@ fn the_move_applies(cx: &mut TestAppContext) {
 #[test]
 fn a_page_let_go_stays_there_until_the_workspace_is_read_again_after_its_answer() {
     let mut cx = TestAppContext::new();
-    let filed: Filed = Rc::new(RefCell::new(vec![2]));
-    let (pages, node) = gamma_carried_over_beta(&mut cx, &filed);
+    let filed = under_the_first(vec![2]);
+    let (pages, node) = the_third_carried_above_the_second(&mut cx, &filed);
     cx.host().never::<view::methods::Query<Hierarchy>>();
     the_move_applies(&mut cx);
-    assert_eq!(drawn(&cx), ["Alpha", "Gamma", "Beta"], "not read since");
-    *filed.borrow_mut() = vec![3, 2];
+    assert_eq!(drawn(&cx), ["page 1", "page 3", "page 2"], "not read since");
+    refile(&filed, vec![3, 2]);
     workspace_answers(&cx, &filed);
     cx.host().answer_held::<view::methods::Query<Hierarchy>>();
     cx.run_until_parked();
-    assert_eq!(drawn(&cx), ["Alpha", "Gamma", "Beta"]);
+    assert_eq!(drawn(&cx), ["page 1", "page 3", "page 2"]);
     assert!(pages.read(|pages| pages.moved.is_empty()));
-    *filed.borrow_mut() = vec![2, 3];
+    refile(&filed, vec![2, 3]);
     node.moved();
     cx.run_until_parked();
     assert_eq!(
         drawn(&cx),
-        ["Alpha", "Beta", "Gamma"],
+        ["page 1", "page 2", "page 3"],
         "the workspace alone says where it is from then on"
     );
 }
@@ -193,20 +146,20 @@ fn a_page_let_go_stays_there_until_the_workspace_is_read_again_after_its_answer(
 #[test]
 fn a_page_let_go_under_one_folded_since_is_where_the_workspace_says_once_answered() {
     let mut cx = TestAppContext::new();
-    let filed: Filed = Rc::new(RefCell::new(vec![2, 3]));
-    let (_pages, node) = gamma_carried_over_beta(&mut cx, &filed);
+    let filed = under_the_first(vec![2, 3]);
+    let (_pages, node) = the_third_carried_above_the_second(&mut cx, &filed);
     cx.simulate_click("pages-tree-fold-1");
     cx.run_until_parked();
-    *filed.borrow_mut() = vec![3, 2];
+    refile(&filed, vec![3, 2]);
     node.moved();
     the_move_applies(&mut cx);
-    *filed.borrow_mut() = vec![2, 3];
+    refile(&filed, vec![2, 3]);
     node.moved();
     cx.simulate_click("pages-tree-fold-1");
     cx.run_until_parked();
     assert_eq!(
         drawn(&cx),
-        ["Alpha", "Beta", "Gamma"],
+        ["page 1", "page 2", "page 3"],
         "someone else moved it after"
     );
 }
@@ -214,20 +167,20 @@ fn a_page_let_go_under_one_folded_since_is_where_the_workspace_says_once_answere
 #[test]
 fn a_page_let_go_off_the_tree_moves_nothing_and_is_back_where_it_was() {
     let mut cx = TestAppContext::new();
-    let filed: Filed = Rc::new(RefCell::new(vec![2]));
-    let _opened = the_tree_unfolded(&mut cx, &filed);
+    let filed = under_the_first(vec![2]);
+    let _opened = the_tree_drawn(&mut cx, &filed);
     for off in [(600., 32.), (100., 600.)] {
         carry(&mut cx, ("pages-tree-3", 75.), "pages-tree-2", off);
         assert!(cx.host().requests::<Submit<Hierarchy>>().is_empty());
-        assert_eq!(drawn(&cx), ["Alpha", "Beta", "Gamma"]);
+        assert_eq!(drawn(&cx), ["page 1", "page 2", "page 3"]);
     }
 }
 
 #[test]
 fn a_page_whose_move_is_refused_goes_back_and_says_why() {
     let mut cx = TestAppContext::new();
-    let filed: Filed = Rc::new(RefCell::new(vec![2]));
-    let (pages, _node) = gamma_carried_over_beta(&mut cx, &filed);
+    let filed = under_the_first(vec![2]);
+    let (pages, _node) = the_third_carried_above_the_second(&mut cx, &filed);
     cx.host().handle::<Submit<Hierarchy>>(|_| {
         Ok(Submitted::Refused {
             frame: FRAME,
@@ -237,6 +190,25 @@ fn a_page_whose_move_is_refused_goes_back_and_says_why() {
     });
     cx.host().answer_held::<Submit<Hierarchy>>();
     cx.run_until_parked();
-    assert_eq!(drawn(&cx), ["Alpha", "Beta", "Gamma"]);
+    assert_eq!(drawn(&cx), ["page 1", "page 2", "page 3"]);
     assert!(shown(&mut cx, &pages).0.is_some());
+}
+
+#[test]
+fn a_page_let_go_inside_one_that_held_none_shows_under_it_from_then_on() {
+    let mut cx = TestAppContext::new();
+    let filed = Filed::default();
+    let (pages, _node) = the_tree_drawn(&mut cx, &filed);
+    carry(&mut cx, ("pages-tree-3", 75.), "pages-tree-1", (100., 15.));
+    let under_the_first = ["page 1", "page 3", "page 2"];
+    assert_eq!(drawn(&cx), under_the_first, "before the answer");
+    cx.host().never::<view::methods::Query<Hierarchy>>();
+    the_move_applies(&mut cx);
+    assert_eq!(drawn(&cx), under_the_first, "not read since");
+    refile(&filed, vec![3]);
+    workspace_answers(&cx, &filed);
+    cx.host().answer_held::<view::methods::Query<Hierarchy>>();
+    cx.run_until_parked();
+    assert_eq!(drawn(&cx), under_the_first);
+    assert!(pages.read(|pages| pages.moved.is_empty()));
 }

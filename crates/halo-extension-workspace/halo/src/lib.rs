@@ -6,6 +6,7 @@ mod ask;
 mod desktop;
 mod files;
 mod hosted;
+mod long;
 mod runs;
 mod search;
 
@@ -90,7 +91,7 @@ async fn routed(
             offset,
             limit,
             pages,
-        } => files::read(ctx, shell, path, offset, limit, pages).await,
+        } => files::read(ctx, shell, kept.call, path, (offset, limit), pages).await,
         Tool::Write { path, content } => files::write(ctx, shell, path, content).await,
         Tool::Edit {
             path,
@@ -120,9 +121,9 @@ async fn routed(
                 context,
                 multiline: multiline.unwrap_or(false),
             };
-            search::grep(ctx, shell, asked).await
+            search::grep(ctx, shell, kept.call, asked).await
         }
-        Tool::Glob { pattern, path } => search::glob(ctx, shell, pattern, path).await,
+        Tool::Glob { pattern, path } => search::glob(ctx, shell, kept.call, pattern, path).await,
         Tool::Screenshot { longest } => {
             return match desktop::screenshot(ctx, longest, bound).await {
                 Ok(shown) => {

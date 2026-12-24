@@ -31,12 +31,13 @@ cannot name its chain, so the address carries none, and a view turns it into a l
 another spelling (a full `duck://` link, an empty segment, a needless escape) is refused, so one
 resource is never filed twice under two spellings. What the rest of the path means is the named
 program's; the workspace keeps it as written and reads nothing from that program. An entry is keyed
-by its program and the rest of its path, so a program's rename finds its entries by that key.
-An address whose program the programs role has renamed is read under the id it runs as now (its
-`Renames`) in every op and query, before any rule sees it, so an address written with the former
-id after the rename lands on the key the rename moved that program's entries to; `where`, `holds`
-and `trails` answer each address as it was asked. A registration's address and `under`, the
-addresses `end` and `moved` name, and the program `sweep` and `ungrouped` name are read the same way.
+by its program and the rest of its path. The program in that key, and in every address a row keeps,
+is the id the program had when it was first named here, so a program's rename moves no row (A
+program's rename, below). An op or a query names a program by any id it has had: `src/names.rs` is
+the one place an address crosses, reading it to the kept id before any rule sees it and showing it
+under the id the program runs as now in every answer and refusal. `where`, `holds` and `trails`
+answer each address as it was asked. A registration's address and `under`, the addresses `end` and
+`moved` name, and the program `sweep` and `ungrouped` name are read the same way.
 
 ## Ops
 
@@ -195,12 +196,10 @@ Every other query leaves out what sits within another account's kept folder (Kep
 
 ## A program's rename
 
-When the roster renames a program, the kernel calls `renamed(from, to)`: every entry whose address
-names `from` takes the same path under `to`, keeping its place, and every entry under an entry that names
-`from` moves under its new address, whether that entry is filed or not: a level keys its rows'
-holder entry by program and rest of path, so one prefix scan finds them all. Each moved entry keeps
-its arrival number under its new address. Its registrations move the same way, and a program that
-registered all still does under its new name. Its keep hooks move to its new name too.
+When the roster renames a program, the kernel calls `renamed(from, to)` and the workspace writes two
+rows of `program-name/` (`store::Renamed`) and nothing else, however many entries, registrations and
+levels name the program: each stays under the id it is kept by, holds its place and its arrival
+number, and is read and changed under the program's new id. Its former ids go on naming it.
 
 ## Levels kept before the one order
 
@@ -219,4 +218,5 @@ arrival number taken, `a/` each arrival's address by number, `r/` each filed ent
 number by program and rest of path, `g/` registrations by program and rest of path, `registered`
 the last registration number, `u/` Ungrouped by program and rest of path, `p/` each member's
 resources by account and newest number, `s/` the programs that register every resource, `k/` each kept folder's owner by folder number, `h/` each program's keep hooks by its id,
-`x/` whom each resource that ended in a kept folder is still kept for, by program and rest of path.
+`x/` whom each resource that ended in a kept folder is still kept for, by program and rest of path,
+and `program-name/` which id each renamed program is kept under and runs as.

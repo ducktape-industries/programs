@@ -10,7 +10,7 @@ use crate::{Call, announced_as};
 const PROGRESS: &str = "progress";
 
 fn room(ctx: &QueryCtx, channel: &str) -> Result<Option<String>, Error> {
-    let chat = subscriptions_contract::current_name(ctx, chat_contract::PROGRAM)?;
+    let chat = ctx.runs_as(chat_contract::PROGRAM)?;
     let room = Address::of(Resource::new(&chat, chat_contract::ROOM, channel));
     let tail = conversations_contract::link::path(&room, None);
     let tail: Vec<&str> = tail.iter().map(String::as_str).collect();

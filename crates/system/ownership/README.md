@@ -56,9 +56,12 @@ An owner, and each party a `Listed` policy names, is an account, a program (whic
 account), a foreign account, a group or the validators' vote.
 
 A program an op or query names, as the program whose key it is, an owner, a party, a scope, or
-the giver or taker of a hand-over, is read as the id that program runs under now by the programs
-role's renames: an id a rename moved away from reaches the records, policies and defaults kept
-at the new one, and an id listed again is itself.
+the giver or taker of a hand-over, is read as the id that program runs under now, which the
+programs role answers for one id at a time: an id a rename moved away from reaches what the program
+keeps now, and an id listed again is itself. A rename is the same work whatever number of rows name
+the program: a policy, a default, an offer and a watcher stay where they were kept and are read
+through `NAMES` (`store::Renamed`), and a record through `FOLLOWS` and `MOVED`, moving at its next
+write.
 
 - **Group** (`Party::Group(id)`): a named set of accounts with a manager. Any account it lists
   acts for it: writes the rows it owns, edits, relinks and transfers them and its policies, and
@@ -95,6 +98,9 @@ next number. `Revision { policy }` answers the largest stamp on the policy, on e
 switches lead to, and on each group those name as owner or writer. A program that keeps the
 revision it last acted at (files, for a folder's read policy) sees any change of who that policy
 names by one query. Rows written before the sequence read stamp 0.
+
+`SwitchedInto { policy, page }` answers the retired policies switched into one, so a reader
+that lists what a policy covers asks it for the policy and for each one found, in turn.
 
 Tiers are presets made of groups, not fixed kinds. A network that wants owners and members
 makes `owners` managed by the vote and `members` managed by `owners`; a row owned by `owners`

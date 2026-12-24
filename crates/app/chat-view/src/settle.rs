@@ -80,7 +80,7 @@ impl Chat {
         if at(M::CHANNELS | M::NAMES) {
             self.settle_inbox(cx);
         }
-        if at(M::PLACE | M::NAMES | M::SESSION) {
+        if at(M::PLACE | M::SESSION) {
             self.settle_choices(cx);
         }
         if at(M::PLACE | M::CHANNELS) {

@@ -179,6 +179,10 @@ pub enum Op {
     } = 21,
     /// The next page of the moves an upgrade starts; halo books each itself. Anyone.
     CarryOn = 22,
+    /// Moves the next page of a renamed program's slots to the id it runs under; halo books it.
+    Follow {
+        program: String,
+    } = 23,
 }
 
 /// One slot's terms: the labels a want names it by, whether it takes only wants naming one of
@@ -477,6 +481,7 @@ fn op_variants_only_append() {
             "Hears",
             "Lacks",
             "CarryOn",
+            "Follow"
         ]
     );
 }

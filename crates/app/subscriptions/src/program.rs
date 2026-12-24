@@ -6,6 +6,7 @@ use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
 use crate::rules::{
     announce, newest, replied, seed, subscribe, subscribers, undelivered, unsubscribe,
 };
+use crate::state::NAMES;
 use crate::{Op, PROGRAM, Query, Reply};
 
 pub struct Subscriptions;
@@ -40,6 +41,10 @@ impl Program for Subscriptions {
 
     fn reply(ctx: &ExecCtx, id: &MessageId, outcome: &Outcome) -> Result<(), Error> {
         replied(ctx, id, outcome)
+    }
+
+    fn renamed(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> {
+        NAMES.follow(ctx, from, to)
     }
 
     fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {

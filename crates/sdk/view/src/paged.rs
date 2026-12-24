@@ -15,6 +15,7 @@ type Ask<T> =
     Rc<dyn Fn(&Reading, Option<Vec<u8>>) -> LocalBoxFuture<'static, Result<Page<T>, Error>>>;
 type At<T, V> = Rc<dyn Fn(&mut V) -> Option<&mut Paged<T, V>>>;
 type Moved<V> = Rc<dyn Fn(&mut V, &mut Context<V>)>;
+type Told<V> = Box<dyn FnOnce(&mut V, &mut Context<V>)>;
 
 /// A cursored listing held a page at a time in a slot of the view `V` that shows it, which `at`
 /// finds: it reads into that slot, notifies the view when its rows move, and replacing or
@@ -26,6 +27,7 @@ pub struct Paged<T, V> {
     ask: Ask<T>,
     at: At<T, V>,
     moved: Option<Moved<V>>,
+    awaited: Vec<Told<V>>,
     asks: Asks,
     rows: Vec<T>,
     held: Vec<Held>,
@@ -103,6 +105,7 @@ impl<T: PartialEq + 'static, V: 'static> Paged<T, V> {
             ask: Rc::new(move |reading, after| ask(reading, after).boxed_local()),
             at: Rc::new(at),
             moved: None,
+            awaited: Vec::new(),
             asks: Asks::new(cx),
             rows: Vec::new(),
             held: Vec::new(),
@@ -213,6 +216,16 @@ impl<T: PartialEq + 'static, V: 'static> Paged<T, V> {
         self.asks.let_go();
     }
 
+    pub fn read_anew(
+        &mut self,
+        then: impl FnOnce(&mut V, &mut Context<V>) + 'static,
+        cx: &mut Context<V>,
+    ) {
+        self.awaited.push(Box::new(then));
+        self.asks.forget();
+        self.reread(cx);
+    }
+
     fn wanted(&self) -> usize {
         let reading = self.reading.as_ref().map_or(0, |(pages, _)| *pages);
         let refused = self.refused.as_ref().map_or(0, |(pages, _)| *pages);
@@ -231,9 +244,17 @@ impl<T: PartialEq + 'static, V: 'static> Paged<T, V> {
             let walked = walk(&view, cx, &at, &ask, &asks.reading(), (pages, anew)).await;
             let _ = view.update(cx, |view, cx| {
                 let Some(paged) = at(view) else { return };
+                let was_read = walked.is_ok();
                 let landed = paged.land(walked, cx);
+                let awaited = match was_read {
+                    true => std::mem::take(&mut paged.awaited),
+                    false => Vec::new(),
+                };
                 if landed {
                     told(view, &at, cx);
+                }
+                for then in awaited {
+                    then(view, cx);
                 }
             });
         });
@@ -399,6 +420,8 @@ mod tests {
         rows: Option<Paged<u64, History>>,
         #[serde(skip)]
         moved: usize,
+        #[serde(skip)]
+        told: usize,
     }
     impl History {
         fn read(&mut self, cx: &mut Context<Self>) {
@@ -699,6 +722,36 @@ mod tests {
             assert_eq!((rows.rows().len(), rows.count()), (128, 129));
             assert!(rows.refused().is_none());
         });
+    }
+
+    #[test]
+    fn a_listing_read_anew_asks_each_page_held_and_tells_once_it_is_read() {
+        let mut cx = TestAppContext::new();
+        let listing = serve(&cx, 500);
+        let view = cx.open::<History>();
+        cx.simulate_range("history", 50..64);
+        let before = asked(&cx).len();
+        let read_anew = |cx: &mut TestAppContext| {
+            cx.update(&view, |history, _, cx| {
+                let told = |history: &mut History, _: &mut Context<History>| history.told += 1;
+                history.listing().read_anew(told, cx);
+            });
+            cx.run_until_parked();
+        };
+        cx.host()
+            .refuse::<Query<Numbers>>("unreachable", "the link is down");
+        read_anew(&mut cx);
+        view.read(|history| assert_eq!(history.told, 0, "a refused read reads nothing"));
+        cx.host()
+            .handle::<Query<Numbers>>(move |after| listing.page(after));
+        let refused = asked(&cx).len();
+        read_anew(&mut cx);
+        assert!(before < refused);
+        assert_eq!(asked(&cx)[refused..], [None, Some(64)]);
+        view.read(|history| assert_eq!(history.told, 2, "no row moved"));
+        reread(&mut cx, &view);
+        cx.run_until_parked();
+        view.read(|history| assert_eq!(history.told, 2, "each is told once"));
     }
 
     #[test]

@@ -11,6 +11,7 @@ use view::prelude::*;
 use view::{Div, Stateful};
 
 use crate::decode::{grouped, plural};
+use crate::state::landed;
 use crate::words::{self, unindexed};
 use crate::{Cx, Explorer, Route, TxList};
 
@@ -133,10 +134,7 @@ fn figures(view: &Explorer) -> Vec<Fact> {
         Fact {
             key: "accounts",
             label: "Accounts",
-            value: view
-                .accounts
-                .ready()
-                .map_or_else(dash, |accounts| grouped(accounts.list.len() as u64)),
+            value: view.counts.all().map_or_else(dash, grouped),
             caption: None,
         },
     ]
@@ -222,26 +220,26 @@ pub(super) fn transactions(view: &Explorer, program: Option<&str>, cx: Cx, k: &L
 }
 
 fn accounts(view: &Explorer, cx: Cx, k: &Look) -> AnyElement {
-    let listed = match &*view.accounts {
-        Loadable::Ready(listed) | Loadable::Reloading(listed, _) => listed,
-        Loadable::Failed(refusal) => return refused(&design::sentence(refusal), cx, k),
-        Loadable::Idle | Loadable::Loading(_) => {
+    let listed = match landed(view.listed.as_ref()) {
+        Ok(listed) => listed,
+        Err(Some(refusal)) => return refused(&design::sentence(&refusal), cx, k),
+        Err(None) => {
             return super::parts::waiting("explorer-accounts-loading", words::READING_ACCOUNTS, k);
         }
     };
-    let count = words::tx_recorded(listed.list.len() as u64);
+    let counted = view.counts.all().map(words::tx_recorded).map(aside);
     let look = *k;
     let rows = uniform_list(
         "explorer-accounts-list",
-        listed.list.len(),
+        listed.rows().len() + usize::from(listed.goes_on()),
         cx.processor(move |view: &mut Explorer, range: Range<usize>, _, cx| {
-            let Some(listed) = view.accounts.ready() else {
-                return Vec::new();
+            view.reach(range.clone(), cx);
+            let row = |index| match view.listed(index) {
+                Some(account) => account_line(view, account, cx, &look),
+                None => list_row("explorer-accounts-more", &look)
+                    .child(caption(words::READING_ACCOUNTS, &look)),
             };
-            range
-                .filter_map(|index| listed.list.get(index))
-                .map(|account| account_line(view, account, cx, &look))
-                .collect()
+            range.map(row).collect::<Vec<_>>()
         }),
     )
     .flex_1()
@@ -253,12 +251,7 @@ fn accounts(view: &Explorer, cx: Cx, k: &Look) -> AnyElement {
         .min_h_0()
         .flex()
         .flex_col()
-        .child(section(
-            "explorer-accounts-heading",
-            "Accounts",
-            Some(aside(count)),
-            k,
-        ))
+        .child(section("explorer-accounts-heading", "Accounts", counted, k))
         .child(rows)
         .into_any_element()
 }

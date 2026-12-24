@@ -6,7 +6,7 @@ use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use crate::read_contract::*;
 pub use crate::review_contract::*;
 pub use ::program::Principal;
-pub use store::{PageRequest, PageResponse};
+pub use store::{PageRequest, PageResponse, PageRows};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Bounds {
@@ -183,7 +183,7 @@ pub enum Op {
         payload: Vec<u8>,
         at: Revision,
     },
-    #[tool_op(description = "Rewrite the program ids forge stores by the programs role's Renames at height: each renamed watcher hears forge's events under its new id (a watch set there already is kept), over the watchers first..=last (each a program id; null: from the first, or to the last). Anyone: it reads the renames from the programs role, never from its sender, so running it again changes nothing.", example = crate::examples::migrate)]
+    #[tool_op(description = "Refused: forge follows each program rename as the programs role lands it, so there is nothing to migrate.", example = crate::examples::migrate)]
     Migrate {
         height: u64,
         first: Option<::program::ProgramId>,
@@ -697,6 +697,26 @@ pub enum Query {
         path: Vec<u8>,
         page: PageRequest,
     },
+    #[ask(Reply::ChangesListed(PageRows<ChangeSummary>))]
+    #[tool_query(description = "A repository's changes from the newest opened to the oldest, filtered as Changes filters them. A page reads no more changes than its limit, so one that few match may answer fewer, even none, and still name a next: go on with it.", example = crate::examples::changes_listed)]
+    ChangesListed {
+        repo: String,
+        filter: ChangeFilter,
+        page: PageRequest,
+    },
+    #[ask(Reply::RepoCard(RepoCard))]
+    #[tool_query(description = "One repository as RepoCards shows it: its record, its branches, tags and open changes counted, and the commit its head points at with its checks.", example = crate::examples::repo_card)]
+    RepoCard { repo: String },
+    #[ask(Reply::RefsUnder(PageRows<RefInfo>))]
+    #[tool_query(description = "A repository's refs whose name starts with the bytes prefix, in byte-name order, each name as bytes with its target oid. refs/heads/ lists its branches and refs/tags/ its tags.", example = crate::examples::refs_under)]
+    RefsUnder {
+        repo: String,
+        prefix: Vec<u8>,
+        page: PageRequest,
+    },
+    #[ask(Reply::RefsNamed(Vec<RefInfo>))]
+    #[tool_query(description = "The refs of a repository that bear one of the full names asked, as bytes, in the order asked; a name no ref bears is left out.", example = crate::examples::refs_named)]
+    RefsNamed { repo: String, names: Vec<Vec<u8>> },
 }
 
 impl Query {
@@ -730,6 +750,8 @@ impl Query {
             | Query::ArchivedRepos { page }
             | Query::MergeLine { page, .. }
             | Query::Folder { page, .. }
+            | Query::ChangesListed { page, .. }
+            | Query::RefsUnder { page, .. }
             | Query::Lines { page, .. }
             | Query::OwnedRepos { page, .. } => Some(page),
             Query::LinkPreviews(ask) => Some(&ask.page),
@@ -764,6 +786,8 @@ impl Query {
             | Query::RepoCount
             | Query::FileLimit
             | Query::Words { .. }
+            | Query::RepoCard { .. }
+            | Query::RefsNamed { .. }
             | Query::Commits { .. } => None,
         }
     }
@@ -788,6 +812,8 @@ impl Query {
             | Query::ArchivedRepos { page }
             | Query::MergeLine { page, .. }
             | Query::Folder { page, .. }
+            | Query::ChangesListed { page, .. }
+            | Query::RefsUnder { page, .. }
             | Query::Lines { page, .. }
             | Query::OwnedRepos { page, .. } => Some(page),
             Query::LinkPreviews(ask) => Some(&mut ask.page),
@@ -822,6 +848,8 @@ impl Query {
             | Query::RepoCount
             | Query::FileLimit
             | Query::Words { .. }
+            | Query::RepoCard { .. }
+            | Query::RefsNamed { .. }
             | Query::Commits { .. } => None,
         }
     }
@@ -1063,6 +1091,10 @@ pub enum Reply {
         height: u64,
         page: PageResponse<Open<FolderFile>>,
     },
+    ChangesListed(PageRows<ChangeSummary>),
+    RepoCard(RepoCard),
+    RefsUnder(PageRows<RefInfo>),
+    RefsNamed(Vec<RefInfo>),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]

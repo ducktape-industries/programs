@@ -3,8 +3,9 @@
 mod common;
 use common::story::*;
 use common::*;
+use forge::tables::{CHANGES_BY_AUTHOR, CHANGES_BY_STATE, REVIEWS_ASKED};
 use forge::{ChangeFilter, ChangeState, ChangeSummary, OpReply};
-use store::PageResponse;
+use store::{PageResponse, PageRows};
 
 fn story() -> (Rig, Story) {
     let mut rig = Rig::start(bounds(), HashKind::Sha1);
@@ -279,4 +280,114 @@ fn a_change_page_keeps_the_founded_bound_and_can_resume_with_a_different_limit()
     );
     assert_eq!(numbers(&last_page), [third]);
     assert_eq!(last_page.next, None);
+}
+
+fn newest(rig: &Rig, filter: ChangeFilter, page: PageRequest) -> PageRows<ChangeSummary> {
+    let asked = Query::ChangesListed {
+        repo: REPO.into(),
+        filter,
+        page,
+    };
+    let Reply::ChangesListed(rows) = abi::decode(&rig.query(&asked).unwrap()).unwrap() else {
+        panic!("the changes, newest first")
+    };
+    rows
+}
+
+fn listed(rig: &Rig, filter: &ChangeFilter) -> Vec<Vec<u64>> {
+    let mut pages = Vec::new();
+    let mut after = None;
+    loop {
+        let page = newest(rig, filter.clone(), PageRequest::resume(after, 2));
+        pages.push(page.items.iter().map(|change| change.n).collect());
+        after = page.next;
+        if after.is_none() {
+            return pages;
+        }
+    }
+}
+
+fn filters(author: &forge::Principal, reviewer: &forge::Principal) -> [ChangeFilter; 4] {
+    let authored = ChangeFilter {
+        author: Some(author.clone()),
+        ..Default::default()
+    };
+    let involving = ChangeFilter {
+        involves: Some(reviewer.clone()),
+        state: Some(ChangeState::Open),
+        ..Default::default()
+    };
+    [open_filter(), authored, involving, ChangeFilter::default()]
+}
+
+#[test]
+fn a_list_from_the_newest_reads_only_the_changes_it_can_hold() {
+    let (mut rig, story) = story();
+    let reviewer = rig.principal(b"reviewer");
+    let author = rig.principal(TESTER);
+    let opened: Vec<u64> = (0..7)
+        .map(|at| open(&mut rig, &story, &format!("Change {at}")))
+        .collect();
+    for n in &opened[2..6] {
+        close(&mut rig, *n);
+    }
+    let newest_first = |numbers: &[u64]| -> Vec<u64> { numbers.iter().rev().copied().collect() };
+    let every = newest_first(&opened);
+    let still_open = newest_first(&[opened[0], opened[1], opened[6]]);
+
+    let [open, authored, involving, all] = filters(&author, &reviewer);
+    let paged =
+        |numbers: &[u64]| -> Vec<Vec<u64>> { numbers.chunks(2).map(<[u64]>::to_vec).collect() };
+    assert_eq!(listed(&rig, &open), paged(&still_open));
+    assert_eq!(listed(&rig, &authored), paged(&every));
+    assert_eq!(listed(&rig, &all), paged(&every));
+    assert_eq!(listed(&rig, &involving).concat(), still_open);
+}
+
+#[test]
+fn changes_from_before_the_lists_are_read_out_of_the_changes_themselves() {
+    let (mut rig, story) = story();
+    let reviewer = rig.principal(b"reviewer");
+    let author = rig.principal(TESTER);
+    for at in 0..5 {
+        let n = open(&mut rig, &story, &format!("Change {at}"));
+        if at % 2 == 0 {
+            close(&mut rig, n);
+        }
+    }
+    let filters = filters(&author, &reviewer);
+    let read = |rig: &Rig| -> Vec<Vec<u64>> {
+        let newest = filters.iter().map(|filter| listed(rig, filter).concat());
+        let page = |filter: &ChangeFilter| page(rig, filter.clone(), PageRequest::first(20));
+        let ordered = filters.iter().map(|filter| numbers(&page(filter)));
+        newest
+            .chain(ordered)
+            .chain([asked_of(rig, &reviewer)])
+            .collect()
+    };
+    let now = read(&rig);
+    let lists = [
+        CHANGES_BY_STATE.prefix().as_bytes().to_vec(),
+        CHANGES_BY_AUTHOR.prefix().as_bytes().to_vec(),
+        REVIEWS_ASKED.prefix().as_bytes().to_vec(),
+        b"changes-listed".to_vec(),
+    ];
+    let in_a_list = |key: &Vec<u8>| lists.iter().any(|list| key.starts_with(list));
+    rig.sandbox
+        .forge
+        .borrow_mut()
+        .state
+        .retain(|key, _| !in_a_list(key));
+    assert_eq!(read(&rig), now);
+}
+
+fn asked_of(rig: &Rig, reviewer: &forge::Principal) -> Vec<u64> {
+    let asked = Query::ReviewRequests {
+        principal: reviewer.clone(),
+        page: PageRequest::first(20),
+    };
+    match abi::decode(&rig.query(&asked).unwrap()).unwrap() {
+        Reply::ReviewRequests { page, .. } => numbers(&page),
+        other => panic!("{other:?}"),
+    }
 }

@@ -295,6 +295,40 @@ fn cards_hold_each_agents_card_and_its_conversations() {
 }
 
 #[test]
+fn agents_page_those_harness_runs_and_then_those_it_only_keeps_conversations_for() {
+    let world = world();
+    let chain = &world.chain;
+    let create = identity::Op::CreateAgent {
+        name: "Second".into(),
+    };
+    let second = number(identity_op(chain, ADA, create).unwrap());
+    scripted(chain, second, CONFIG);
+    for (signer, agent) in [(BO, world.bo), (ADA, second)] {
+        let open = Op::OpenExternal {
+            agent,
+            place: String::new(),
+            topic: String::new(),
+        };
+        chain.submit(signed(signer), PROGRAM, &open).unwrap();
+    }
+    let mut pages = Vec::new();
+    let mut after = None;
+    loop {
+        let page = PageRequest::resume(after, 1);
+        let Reply::Agents(listed) = chain.query(PROGRAM, &Query::Agents { page }).unwrap() else {
+            panic!("the agents answer as a page")
+        };
+        pages.push(listed.items);
+        after = listed.next;
+        if after.is_none() {
+            break;
+        }
+    }
+    assert_eq!(pages.concat(), [world.agent, second, world.bo]);
+    assert!(pages.iter().all(|page| page.len() <= 1), "{pages:?}");
+}
+
+#[test]
 fn a_changed_system_prompt_is_told_as_the_lines_that_changed() {
     let sent = vec!["One.\nTwo.".to_owned(), "Three.".to_owned()];
     let fresh = vec![

@@ -15,11 +15,11 @@ use view::prelude::*;
 
 use super::envelope::Keys;
 use super::{Row, Seat};
-use crate::contents::Link;
+use crate::contents::{Link, Walked};
 use crate::crypt::{self, Folder, Secret};
 use crate::delivery::{ReceivingKey, deliver};
 use crate::personal::Key;
-use crate::{FilesHost, PAGE, fault};
+use crate::{FilesHost, fault};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Device {
@@ -368,8 +368,13 @@ async fn preceding(
     device: &Device,
     state: State,
     secret: Secret,
+    before: Option<&Keys>,
 ) -> Result<Keys, Error> {
     let mut keys = BTreeMap::from([(state.personal.epoch, secret)]);
+    let same = |before: &&Keys| {
+        (&before.network, &before.state.folder) == (&device.network, &state.folder)
+    };
+    let walked = Walked::new(before.filter(same).map(|before| &before.keys));
     let folder = Folder {
         network: &device.network,
         path: &state.folder,
@@ -377,10 +382,15 @@ async fn preceding(
     let mut epoch = state.personal.epoch;
     let mut key = secret;
     while epoch > 0 {
-        let limit = u64::from(PAGE).min(epoch);
+        if let Some(below) = walked.below(epoch, &key) {
+            keys.extend(below);
+            break;
+        }
+        let from = walked.links_from(epoch);
+        let limit = epoch - from + 1;
         let asked = ask::Chain {
             path: state.folder.clone(),
-            from: epoch - limit + 1,
+            from,
             limit: limit as u32,
         };
         let links = host.query(asked).await?;
@@ -432,23 +442,33 @@ pub async fn held(
         },
     };
     match secret {
-        Some(secret) => Ok(Some(preceding(host, device, state, secret).await?)),
+        Some(secret) => Ok(Some(preceding(host, device, state, secret, None).await?)),
         None => Ok(None),
     }
 }
 
-pub async fn hold(host: &Host, device: &Device, program: &str) -> Result<Custody, Error> {
+pub async fn hold(
+    host: &Host,
+    device: &Device,
+    program: &str,
+    before: Option<&Keys>,
+) -> Result<Custody, Error> {
     if let Some(state) = folder(host, device, program).await? {
-        return hold_folder(host, device, state).await;
+        return hold_folder(host, device, state, before).await;
     }
     found(host, device, program).await?;
     match folder(host, device, program).await? {
-        Some(state) => hold_folder(host, device, state).await,
+        Some(state) => hold_folder(host, device, state, before).await,
         None => Ok(Custody::Founded),
     }
 }
 
-pub async fn hold_folder(host: &Host, device: &Device, state: State) -> Result<Custody, Error> {
+pub async fn hold_folder(
+    host: &Host,
+    device: &Device,
+    state: State,
+    before: Option<&Keys>,
+) -> Result<Custody, Error> {
     if state.personal.account != device.account {
         return Err(fault("not this account's personal folder"));
     }
@@ -477,6 +497,6 @@ pub async fn hold_folder(host: &Host, device: &Device, state: State) -> Result<C
         return Ok(Custody::Rotated(state));
     }
     let passed = hand_over(host, device, &state, &secret).await?;
-    let keys = preceding(host, device, state, secret).await?;
+    let keys = preceding(host, device, state, secret, before).await?;
     Ok(Custody::Held(keys, passed))
 }

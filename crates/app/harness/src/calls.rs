@@ -5,12 +5,13 @@ use ::program::{
     BlobId, Cause, Ctx, Error, ExecCtx, HashKind, QueryCtx, Ticket, unauthorized, wrong_state,
 };
 use abi::role::reads;
-use programs_contract::renames::ReadRenames as _;
 use serde_json::Value;
 
 use crate::agents::{running, thread};
 use crate::let_go::{self, Holder, OWN, Waiter};
-use crate::state::{AWAITED, CALL_POSITIONS, CALLS, LIVE, Live, SHOWN, THREADS, WITH_OPEN_CALLS};
+use crate::state::{
+    AWAITED, CALL_POSITIONS, CALLS, LIVE, Live, RELAYING, SHOWN, THREADS, WITH_OPEN_CALLS,
+};
 use crate::tools::{self, Resolved, Run, Seat, Show, Undo, Write};
 use crate::turns::{append, converse, say_with};
 use crate::watches;
@@ -117,7 +118,7 @@ pub(crate) fn place(
             problem,
         };
         if new_call {
-            CALLS.put(
+            keep(
                 ctx,
                 &key,
                 &CallRow {
@@ -131,7 +132,7 @@ pub(crate) fn place(
                         failed: true,
                     },
                 },
-            );
+            )?;
         }
         return Ok(Placed::Refused(refused));
     }
@@ -154,8 +155,34 @@ pub(crate) fn place(
             }
         }
     };
-    CALLS.put(ctx, &key, &row);
+    keep(ctx, &key, &row)?;
     Ok(Placed::Relaying)
+}
+
+fn keep(ctx: &ExecCtx, key: &(u64, String), row: &CallRow) -> Result<(), Error> {
+    let mut calls = relaying(ctx, key.0)?;
+    let waits = row.state == CallState::Relaying;
+    if calls.contains(&key.1) != waits {
+        match waits {
+            true => calls.push(key.1.clone()),
+            false => calls.retain(|call| *call != key.1),
+        }
+        RELAYING.put(ctx, &key.0, &calls);
+    }
+    CALLS.put(ctx, key, row);
+    Ok(())
+}
+
+fn relaying(ctx: &QueryCtx, id: u64) -> Result<Vec<String>, Error> {
+    if let Some(calls) = RELAYING.get(ctx, &id)? {
+        return Ok(calls);
+    }
+    if !WITH_OPEN_CALLS.has(ctx, &id) {
+        return Ok(Vec::new());
+    }
+    let calls = CALLS.scan(ctx, CALLS.prefix_of(&id))?.into_iter();
+    let calls = calls.filter(|(_, row)| row.state == CallState::Relaying);
+    Ok(calls.map(|((_, call), _)| call).collect())
 }
 
 fn mark(ctx: &ExecCtx, id: u64, call: &str, state: CallState) -> Result<(), Error> {
@@ -165,7 +192,7 @@ fn mark(ctx: &ExecCtx, id: u64, call: &str, state: CallState) -> Result<(), Erro
             ran(&mut row);
         }
         row.state = state;
-        CALLS.put(ctx, &key, &row);
+        keep(ctx, &key, &row)?;
     }
     Ok(())
 }
@@ -210,10 +237,10 @@ pub(crate) async fn sent_for(
     target: String,
     payload: Vec<u8>,
 ) -> Result<Vec<u8>, Error> {
-    let env = ctx.env();
-    let renames = ctx.renames(env.height)?;
-    let egress = env.roles.get(abi::role::EGRESS);
-    let named = let_go::named(&renames, egress, &target, &payload, waiter.name());
+    let named = let_go::asked(ctx, &target)?.and_then(|holder| {
+        let named = let_go::named(holder, &payload, waiter.name())?;
+        Some((holder, named))
+    });
     let Some((holder, payload)) = named else {
         return ctx.carry_raw_as(agent, target, payload).await;
     };
@@ -328,6 +355,7 @@ fn one_more_open(ctx: &ExecCtx, owner: &mut ThreadRow) {
     owner.open_calls += 1;
     if owner.open_calls == 1 {
         WITH_OPEN_CALLS.insert(ctx, &owner.id);
+        RELAYING.put(ctx, &owner.id, &Vec::new());
     }
 }
 
@@ -335,6 +363,7 @@ fn one_fewer_open(ctx: &ExecCtx, owner: &mut ThreadRow) {
     owner.open_calls = owner.open_calls.saturating_sub(1);
     if owner.open_calls == 0 {
         WITH_OPEN_CALLS.remove(ctx, &owner.id);
+        RELAYING.remove(ctx, &owner.id);
     }
 }
 
@@ -359,11 +388,11 @@ pub(crate) fn unrelayed(
 ) -> Result<crate::turns::Calls, Error> {
     let height = ctx.env().height;
     let mut cut = Vec::new();
-    for (key, row) in CALLS.scan(ctx, CALLS.prefix_of(&id))? {
-        if row.state != CallState::Relaying {
+    for call in relaying(ctx, id)? {
+        let key = (id, call.clone());
+        let Some(row) = CALLS.get(ctx, &key)? else {
             continue;
-        }
-        let call = row.id.clone();
+        };
         let switched = since.is_some_and(|since| row.made < since);
         let its_run_passed = height > row.made.saturating_add(1);
         let undone = its_run_passed && !is_read(ctx, id, &call)?;
@@ -577,7 +606,7 @@ fn opened_showing(
         made: ctx.env().height,
         state: CallState::Showing,
     };
-    CALLS.put(ctx, &(id, call.to_owned()), &row);
+    keep(ctx, &(id, call.to_owned()), &row)?;
     CALL_POSITIONS.put(ctx, &(id, call.to_owned()), &(owner.frames + 1, index));
     crate::public_activity::called(ctx, id, call, tool.doing, tool.kind)?;
     let live = Live {
@@ -1300,7 +1329,7 @@ async fn finished(
         failed,
     };
     ran(&mut row);
-    CALLS.put(ctx, &key, &row);
+    keep(ctx, &key, &row)?;
     let mut owner = thread(ctx, id)?;
     crate::usage::tools::finished(ctx, &owner, call, &row.tool, failed)?;
     one_fewer_open(ctx, &mut owner);

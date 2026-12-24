@@ -229,32 +229,31 @@ fn quiet_methods(cx: &mut TestAppContext) {
 
 fn knowing(cx: &TestAppContext, roster: impl IntoIterator<Item = identity::Account>) {
     let roster: Vec<identity::Account> = roster.into_iter().collect();
-    cx.host().handle::<Ask<Identity>>(move |query| match query {
-        identity::Query::List { .. } => Ok(accounts(roster.clone())),
-        identity::Query::Get { number } => Ok(identity::Reply::Account(
-            roster
-                .iter()
-                .find(|account| account.number == number)
-                .cloned(),
-        )),
-        identity::Query::Profile { number } => {
-            let account = roster.iter().find(|account| account.number == number);
-            Ok(identity::Reply::Profile(
-                account.map(identity::Account::profile),
-            ))
+    cx.host()
+        .handle::<Ask<Identity>>(move |query| known(&roster, query));
+}
+
+fn known(
+    accounts: &[identity::Account],
+    query: identity::Query,
+) -> Result<identity::Reply, view::host::Error> {
+    if let Some(reply) = identity::mock::held(accounts, &query) {
+        return Ok(reply);
+    }
+    Ok(match query {
+        identity::Query::Answers { .. } => identity::Reply::Answers(None),
+        identity::Query::Device { .. } => identity::Reply::Device(None),
+        identity::Query::Devices { .. } => identity::Reply::Devices(page(Vec::new())),
+        identity::Query::DeviceEntry { .. } => identity::Reply::Device(None),
+        identity::Query::DeviceEntries { .. } => identity::Reply::Devices(page(Vec::new())),
+        identity::Query::Generation { .. } => {
+            return Err(view::host::Error::new(
+                "unsupported",
+                "this network keeps no device generations",
+            ));
         }
-        identity::Query::Answers { .. } => Ok(identity::Reply::Answers(None)),
-        identity::Query::Narrowed { .. } => Ok(none_narrowed()),
-        identity::Query::Device { .. } => Ok(identity::Reply::Device(None)),
-        identity::Query::Devices { .. } => Ok(identity::Reply::Devices(page(Vec::new()))),
-        identity::Query::DeviceEntry { .. } => Ok(identity::Reply::Device(None)),
-        identity::Query::DeviceEntries { .. } => Ok(identity::Reply::Devices(page(Vec::new()))),
-        identity::Query::Generation { .. } => Err(view::host::Error::new(
-            "unsupported",
-            "this network keeps no device generations",
-        )),
         query => panic!("unexpected identity query: {query:?}"),
-    });
+    })
 }
 
 fn roster() -> Vec<identity::Account> {
@@ -277,14 +276,6 @@ fn roster() -> Vec<identity::Account> {
     ]
     .map(account)
     .to_vec()
-}
-
-fn accounts(roster: Vec<identity::Account>) -> identity::Reply {
-    identity::Reply::Accounts(identity::PageResponse {
-        height: 1,
-        items: roster,
-        next: None,
-    })
 }
 
 pub(crate) fn account(profile: chat::Profile) -> identity::Account {
@@ -331,14 +322,6 @@ fn revoked_user(number: u64, name: &str) -> identity::Account {
         control: identity::Control::User { keys: Vec::new() },
         ..account(person(number, name))
     }
-}
-
-fn none_narrowed() -> identity::Reply {
-    identity::Reply::Narrowed(identity::PageResponse {
-        height: 1,
-        items: Vec::new(),
-        next: None,
-    })
 }
 
 fn configure(cx: &mut TestAppContext) {
@@ -408,44 +391,26 @@ fn owned(
                 ownership::Reply::Policy((id == policy.id).then(|| policy.clone()))
             }
             ownership::Query::Linked { .. } => ownership::Reply::Linked(page(Vec::new())),
+            ownership::Query::SwitchedInto { .. } => {
+                ownership::Reply::SwitchedInto(ownership::PageRows {
+                    items: Vec::new(),
+                    next: None,
+                })
+            }
             ownership::Query::Group { .. } => ownership::Reply::Group(None),
             query => panic!("unexpected ownership query: {query:?}"),
         })
     });
-    cx.host().handle::<Ask<Identity>>(|query| {
-        Ok(match query {
-            identity::Query::Profile { number } => {
-                let name = match number {
-                    7 => "eddy",
-                    8 => "reviewer",
-                    9 => "forge",
-                    11 => "gone",
-                    _ => "ada",
-                };
-                let kind = match number {
-                    11 => identity::Kind::Program {
-                        script: None,
-                        manager: 7,
-                        category: identity::Category::Agent,
-                        standing: identity::Standing::Revoked,
-                    },
-                    _ => identity::Kind::User,
-                };
-                identity::Reply::Profile(Some(identity::Profile {
-                    number,
-                    name: name.into(),
-                    kind,
-                }))
-            }
-            identity::Query::List { .. } => accounts(roster()),
-            identity::Query::Narrowed { .. } => none_narrowed(),
-            identity::Query::Device { .. } => identity::Reply::Device(None),
-            identity::Query::Devices { .. } => identity::Reply::Devices(page(Vec::new())),
-            identity::Query::DeviceEntry { .. } => identity::Reply::Device(None),
-            identity::Query::DeviceEntries { .. } => identity::Reply::Devices(page(Vec::new())),
-            query => panic!("unexpected identity query: {query:?}"),
-        })
+    let gone = account(chat::Profile {
+        kind: chat::Kind::Program {
+            script: None,
+            manager: 7,
+            category: chat::Category::Agent,
+            standing: chat::Standing::Revoked,
+        },
+        ..person(11, "gone")
     });
+    knowing(cx, roster().into_iter().chain([gone]));
     cx.host()
         .handle::<Submit<ownership::Ownership>>(|_| Ok(view::testing::applied(Vec::new())));
 }
@@ -582,7 +547,7 @@ fn chat_reply(query: Asked) -> Answer {
                 notices: None,
             })
         }
-        Asked::Talk(conversations::Query::Thread { .. }) => {
+        Asked::Talk(conversations::Query::RepliesBetween { .. }) => {
             Answer::Talk(conversations::Reply::Thread {
                 root: None,
                 replies: page(Vec::new()),
@@ -735,21 +700,26 @@ fn answer_threads(
                     next: None,
                 }))
             }
-            Asked::Talk(conversations::Query::Thread { root_seq, page, .. }) => {
-                let after = page.after.as_deref().map_or(root_seq, cursor_seq);
-                let mut replies = (after + 1..=head)
+            Asked::Talk(conversations::Query::RepliesBetween {
+                root_seq,
+                from,
+                before,
+                page,
+                ..
+            }) => {
+                let newest = before.map_or(head, |before| before - 1);
+                let mut replies = (from.max(root_seq + 1)..=newest)
+                    .rev()
                     .map(&message)
                     .filter(|row| row.thread == Some(root_seq));
                 let items: Vec<MsgRow> = replies.by_ref().take(page.limit() as usize).collect();
                 let more = replies.next().is_some();
-                let next = items.last().filter(|_| more);
-                let next = next.map(|row| row.seq.to_be_bytes().to_vec());
                 Answer::Talk(conversations::Reply::Thread {
                     root: Some(message(root_seq)),
                     replies: ::chat::PageResponse {
                         height: 1,
                         items,
-                        next,
+                        next: more.then(Vec::new),
                     },
                 })
             }
@@ -762,11 +732,6 @@ fn answer_threads(
             query => chat_reply(query),
         })
     });
-}
-
-fn cursor_seq(after: &[u8]) -> u64 {
-    let tail: [u8; 8] = after[after.len() - 8..].try_into().expect("a chat cursor");
-    u64::from_be_bytes(tail)
 }
 
 fn session() -> Session {

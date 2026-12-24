@@ -1,6 +1,6 @@
 //! A working value of each huddle op and query, as `#[tool_op]` and `#[tool_query]` name them:
 //! what an agent edits rather than build one from the schema.
-use crate::{Op, PageRequest, Place, Query};
+use crate::{Op, PageRequest, Place, Query, Which};
 
 const CALL: &str = "call-7f3a";
 
@@ -110,6 +110,32 @@ pub(crate) fn knocks() -> Query {
 
 pub(crate) fn doors() -> Query {
     Query::Doors { account: 18 }
+}
+
+pub(crate) fn calls_of() -> Query {
+    Query::CallsOf {
+        account: 18,
+        which: Which::Ringing,
+        page: PageRequest::default(),
+    }
+}
+
+pub(crate) fn doors_of() -> Query {
+    Query::DoorsOf {
+        account: 18,
+        page: PageRequest::default(),
+    }
+}
+
+pub(crate) fn at_door() -> Query {
+    Query::AtDoor { call: call() }
+}
+
+pub(crate) fn knock_of() -> Query {
+    Query::KnockOf {
+        call: call(),
+        account: 18,
+    }
 }
 
 pub(crate) fn let_in() -> Query {

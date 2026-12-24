@@ -1,5 +1,6 @@
-//! What pages tells the program filling the hierarchy role: a made page registered for everyone, or
-//! filed under its parent for its maker in the same act, a removed page ended, and the pages made before registered a page at a time, then registers_all.
+//! What pages tells the program filling the hierarchy role: a made page registered for everyone or
+//! filed under its parent for its maker in the same act, a removed page ended, and the pages made
+//! before a page at a time, then registers_all; landing beside that program, from the block after.
 use ::program::{Env, Error, MockHost, Program};
 use store::PageRequest;
 
@@ -179,4 +180,21 @@ fn the_pages_made_before_are_registered_a_page_at_a_time_then_pages_registers_al
             hierarchy::Op::RegistersAll
         ]
     );
+}
+
+#[test]
+fn pages_landing_in_the_block_that_fills_the_hierarchy_role_tells_it_from_the_block_after() {
+    let host = host();
+    Pages::init(&host.exec(MockHost::env(PROGRAM)), &[]).unwrap();
+    let sent = host.take_emitted();
+    let sent_to = |to: &str| (sent.iter().filter(|sent| sent.message.target == to)).count();
+    assert_eq!((sent_to(WORKSPACE), sent_to("scheduler")), (0, 1));
+    let mut heard = Vec::new();
+    for _ in crate::upgrade::MOVES {
+        send(&host, Op::CarryOn).unwrap();
+        heard.extend(told(&host));
+    }
+    let keeps = |op: &hierarchy::Op| matches!(op, hierarchy::Op::Keep { .. });
+    assert!(heard.iter().any(keeps));
+    assert!(heard.contains(&hierarchy::Op::RegistersAll));
 }

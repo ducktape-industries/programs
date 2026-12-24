@@ -5,9 +5,10 @@ use std::sync::Arc;
 
 use files_contract::{Change, DiffEntry, DiffKind, EntryRow, NodeRow, Principal, SnapshotRow};
 use view::Image;
+use view::accounts::Names;
 use view::design::{byte_size, date, grouped, plural};
 
-use crate::state::{Names, NoHome, Note, Opened, PREVIEW, Place, name_of};
+use crate::state::{NoHome, Note, Opened, PREVIEW, Place, name_of};
 use crate::write::{ListChoice, Naming, Write};
 use view::file_preview::Preview;
 
@@ -63,7 +64,8 @@ pub const EMPTY_WRITABLE: &str = "Make a folder or a text file here, or upload f
 pub const EMPTY_READ_ONLY: &str = "Its writers have put nothing here.";
 pub const NO_SNAPSHOTS: &str = "No snapshot yet";
 pub const NO_SNAPSHOTS_DETAIL: &str = "The first commit to files makes one.";
-pub const OLDER: &str = "Older snapshots are not shown.";
+pub const OLDER: &str = "Show older snapshots";
+pub const MORE: &str = "Show more";
 pub const NO_SUCH_SNAPSHOT: &str =
     "Files names no such snapshot: choose a snapshot from the history list";
 pub const FIRST_SNAPSHOT: &str = "The first snapshot: everything in it is new.";
@@ -114,26 +116,20 @@ pub const AUTHOR: &str = "By";
 pub const TIME: &str = "Time";
 pub const BLOCK: &str = "Block";
 
-/// An account by its name, else its number.
-pub fn account(number: u64, name: Option<&str>) -> String {
-    match name {
-        Some(name) => name.to_owned(),
-        None => format!("account {number}"),
-    }
-}
-
-/// Who made a snapshot: an account's name (once `names` is
-/// read), else its number; the chain itself.
-pub fn author(principal: &Principal, names: Option<&Names>) -> String {
+pub fn author(principal: &Principal, names: &Names) -> String {
     match principal {
-        Principal::Account(number) => account(*number, names.and_then(|names| names.of(*number))),
+        Principal::Account(_) => names.member(principal),
         Principal::Root => CHAIN.into(),
     }
 }
 
 /// Who made a snapshot, and when.
 pub fn byline(author: String, time_ms: u64) -> String {
-    format!("{author} · {}", date(time_ms))
+    let made = date(time_ms);
+    match author.is_empty() {
+        true => made,
+        false => format!("{author} · {made}"),
+    }
 }
 
 pub fn list_choice(choice: ListChoice) -> &'static str {
@@ -430,11 +426,9 @@ pub fn found(hits: usize) -> String {
     format!("{hits} found")
 }
 
-pub fn found_on(hits: usize, on_node: bool) -> String {
-    match on_node {
-        true => format!("{hits} found by your company's node"),
-        false => found(hits),
-    }
+pub fn found_on(hits: usize, goes_on: bool) -> String {
+    let more = if goes_on { "+" } else { "" };
+    format!("{hits}{more} found by your company's node")
 }
 
 pub fn nothing_matches(asked: &str) -> String {

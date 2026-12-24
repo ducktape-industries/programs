@@ -19,6 +19,9 @@ view = { path = "../../sdk/view" }
 serde.workspace = true
 borsh.workspace = true
 pages-contract = { path = "../pages/contract" }
+program = { path = "../../sdk/program" }
+# the question every program answers for its links' titles
+store = { path = "../../sdk/store" }
 files-contract = { path = "../files/contract" }
 file-reads = { path = "../../lib/file-reads" }
 # whether an embed names a canvas, which a page opens at first

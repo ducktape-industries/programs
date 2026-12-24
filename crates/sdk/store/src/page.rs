@@ -170,9 +170,19 @@ impl Listing {
 
     /// Consume ordered rows, retaining one lookahead to detect the final page.
     pub fn reply<T>(&self, rows: impl IntoIterator<Item = (Vec<u8>, T)>) -> PageResponse<T> {
-        let mut rows = rows
-            .into_iter()
-            .filter(|(key, _)| self.after.as_ref().is_none_or(|after| key > after));
+        let rows = rows.into_iter();
+        self.taken(rows.filter(|(key, _)| self.after.as_ref().is_none_or(|after| key > after)))
+    }
+
+    pub fn reply_descending<T>(
+        &self,
+        rows: impl IntoIterator<Item = (Vec<u8>, T)>,
+    ) -> PageResponse<T> {
+        let rows = rows.into_iter();
+        self.taken(rows.filter(|(key, _)| self.after.as_ref().is_none_or(|after| key < after)))
+    }
+
+    fn taken<T>(&self, mut rows: impl Iterator<Item = (Vec<u8>, T)>) -> PageResponse<T> {
         let mut items = Vec::new();
         let mut last = None;
         for (key, item) in rows.by_ref().take(self.limit as usize) {
@@ -410,6 +420,23 @@ mod tests {
             assert_eq!(all.len(), total);
         }
         assert_eq!(listing(&PageRequest::default()).reply::<u8>([]).next, None);
+    }
+
+    #[test]
+    fn pages_from_the_newest_back_reach_the_oldest_each_row_once() {
+        let mut after = None;
+        let mut read = Vec::new();
+        loop {
+            let page = PageRequest::resume(after, 2);
+            let rows = [5u8, 4, 3, 2, 1].map(|n| (vec![n], n));
+            let reply = listing(&page).reply_descending(rows);
+            read.push(reply.items);
+            after = reply.next;
+            if after.is_none() {
+                break;
+            }
+        }
+        assert_eq!(read, [vec![5, 4], vec![3, 2], vec![1]]);
     }
 
     #[test]

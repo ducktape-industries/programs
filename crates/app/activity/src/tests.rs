@@ -1,8 +1,7 @@
 // The program natively over `program::MockHost`, told of frames as the kernel tells a hook.
 
-use ::program::{Env, MockHost, Program, code, hook};
+use ::program::{Env, MockHost, Program, Work, code, hook};
 
-use programs_contract::mock::Renamer;
 use store::PageRequest;
 
 use crate::{Activity, Day, Frame, Op, PROGRAM, Query, Reply, Used};
@@ -135,6 +134,15 @@ fn each_account_counts_its_frames_by_program_and_the_count_pages() {
     let (first, next) = used(PageRequest::first(2));
     assert_eq!(first, all[..2]);
     assert_eq!(used(PageRequest::resume(next, 2)).0, all[2..]);
+    let of = |accounts: &[u64]| {
+        let accounts = accounts.to_vec();
+        match ask(&host, Query::UsedBy { accounts }) {
+            Reply::UsedBy(used) => used,
+            other => panic!("{other:?}"),
+        }
+    };
+    assert_eq!(of(&[8, 3]), all[2..]);
+    assert_eq!(of(&[5]), all[..2]);
 }
 
 #[test]
@@ -159,32 +167,6 @@ fn only_the_kernel_tells_it_of_a_frame_and_an_empty_op_is_refused() {
     assert_eq!(op.code, code::INVALID_INPUT);
 }
 
-fn renamed(host: &MockHost, renames: &[(&str, &str)]) {
-    let renamer = MockHost::default();
-    host.sibling::<Renamer>(MockHost::role(::program::abi::role::PROGRAMS), &renamer);
-    let renames = renames
-        .iter()
-        .map(|(from, to)| ((*from).to_owned(), (*to).to_owned()))
-        .collect();
-    Renamer::execute(&renamer.exec(MockHost::env("programs")), renames).unwrap();
-}
-
-fn migrate(host: &MockHost, first: Option<(u64, &str)>, last: Option<(u64, &str)>) {
-    let bound =
-        |bound: Option<(u64, &str)>| bound.map(|(account, program)| (account, program.to_owned()));
-    let op = Op::Migrate {
-        height: 7,
-        first: bound(first),
-        last: bound(last),
-    };
-    let anyone = Env {
-        height: 7,
-        origin: ::program::Origin::Signed(STRANGER.to_vec()),
-        ..MockHost::env(PROGRAM)
-    };
-    Activity::execute(&host.exec(anyone), op).unwrap();
-}
-
 fn counts(host: &MockHost) -> Vec<(u64, String, u64)> {
     match ask(
         host,
@@ -201,15 +183,18 @@ fn counts(host: &MockHost) -> Vec<(u64, String, u64)> {
     }
 }
 
+fn rename(host: &MockHost, from: &str, to: &str) {
+    Activity::renamed(&host.exec(MockHost::env(PROGRAM)), from, to).unwrap();
+}
+
 #[test]
-fn migrate_moves_a_renamed_programs_counts_to_its_new_id_and_keeps_each_frames_target() {
+fn a_renamed_programs_counts_go_on_under_its_new_id_and_each_frame_keeps_the_id_it_called() {
     let (host, records) = told();
-    renamed(&host, &[("chat", "o/chat")]);
+    rename(&host, "chat", "o/chat");
     tell(&host, &record(10, 0, ADA, Some(5), "o/chat"));
-    migrate(&host, None, None);
     assert_eq!(
         counts(&host),
-        [(5, "forge".to_owned(), 1), (5, "o/chat".to_owned(), 4)]
+        [(5, "o/chat".to_owned(), 4), (5, "forge".to_owned(), 1)]
     );
     let (acted, _) = frames(ask(
         &host,
@@ -218,59 +203,27 @@ fn migrate_moves_a_renamed_programs_counts_to_its_new_id_and_keeps_each_frames_t
             page: PageRequest::default(),
         },
     ));
-    assert_eq!(
-        acted.last(),
-        Some(&frame(&records[0])),
-        "a frame keeps the id it called"
-    );
-    host.borrow_mut().touched.clear();
-    migrate(&host, None, None);
-    assert!(
-        host.borrow().touched.is_empty(),
-        "a second run writes nothing"
-    );
-}
-
-#[test]
-fn migrate_moves_only_the_counts_inside_its_range() {
-    let (host, _) = told();
-    tell(&host, &record(10, 0, b"\x04", Some(8), "chat"));
-    renamed(&host, &[("chat", "o/chat")]);
-    migrate(&host, Some((8, "chat")), None);
+    assert_eq!(acted.last(), Some(&frame(&records[0])));
+    rename(&host, "o/chat", "chat");
+    tell(&host, &record(11, 0, ADA, Some(5), "chat"));
     assert_eq!(
         counts(&host),
-        [
-            (5, "chat".to_owned(), 3),
-            (5, "forge".to_owned(), 1),
-            (8, "o/chat".to_owned(), 1),
-        ]
+        [(5, "chat".to_owned(), 5), (5, "forge".to_owned(), 1)]
     );
 }
 
 #[test]
-fn a_rename_moves_only_the_counts_of_the_old_id_once_every_count_is_indexed() {
-    let (host, _) = told();
-    let step = || Activity::renamed(&host.exec(MockHost::env(PROGRAM)), "chat", "o/chat");
-    let early = host.refused(step);
-    assert_eq!(early.code, code::WRONG_STATE);
-    loop {
-        Activity::execute(&host.exec(MockHost::env(PROGRAM)), Op::Index { limit: 1 }).unwrap();
-        let done: bool = ::program::abi::decode(&host.take_output()).unwrap();
-        if done {
-            break;
+fn a_rename_is_the_same_work_however_many_accounts_sent_to_the_program() {
+    let work = |accounts: u64| {
+        let host = MockHost::default();
+        for account in 0..accounts {
+            tell(&host, &record(account, 0, b"\x04", Some(account), "chat"));
         }
-    }
-    step().unwrap();
-    assert_eq!(
-        counts(&host),
-        [(5, "forge".to_owned(), 1), (5, "o/chat".to_owned(), 3)]
-    );
-    tell(&host, &record(10, 0, ADA, Some(5), "o/chat"));
-    Activity::renamed(&host.exec(MockHost::env(PROGRAM)), "o/chat", "p/chat").unwrap();
-    assert_eq!(
-        counts(&host),
-        [(5, "forge".to_owned(), 1), (5, "p/chat".to_owned(), 4)]
-    );
+        host.borrow_mut().work = Work::default();
+        rename(&host, "chat", "o/chat");
+        host.borrow().work
+    };
+    assert_eq!(work(1), work(200));
 }
 
 const DAY: u64 = 86_400_000;

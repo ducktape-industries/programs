@@ -3,19 +3,12 @@
 
 use ::program::{Error, ExecCtx, Need, Party, Program, QueryCtx, Resource};
 use abi::{carrier, kernel};
-use programs_contract::renames::{ReadRenames as _, Renames};
 
-use crate::reads::{readable, readers, set_readers};
-use crate::rules::{
-    check, index, judged, list, lists, migrate, moved, resource_of, set, writers_of,
-};
+use crate::reads::{readable, readers, renamed, set_readers};
+use crate::rules::{check, judged, list, lists, moved, resource_of, set, writers_of};
 use crate::{Op, PROGRAM, Query, Reply};
 
 pub struct Access;
-
-fn now(ctx: &QueryCtx) -> Result<Renames, Error> {
-    ctx.renames(ctx.env().height)
-}
 
 impl Program for Access {
     const NAME: &'static str = PROGRAM;
@@ -35,7 +28,7 @@ impl Program for Access {
 
     fn init(ctx: &ExecCtx, _: &[u8]) -> Result<(), Error> {
         moves::founded(ctx, crate::upgrade::MOVES);
-        crate::rules::init(ctx)
+        Ok(())
     }
 
     fn upgraded(ctx: &ExecCtx, _from: ::program::BlobId) -> Result<(), Error> {
@@ -45,19 +38,14 @@ impl Program for Access {
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
         match op {
             Op::Set { program, key, list } => {
-                let now = now(ctx)?;
-                let list = list.map(|list| now.ownership(&list));
-                set(ctx, now.id(&program), key, list)
+                let list = list.map(|list| ctx.ownership_runs_as(list)).transpose()?;
+                set(ctx, ctx.runs_as(&program)?, key, list)
             }
-            Op::Move { program, from, to } => moved(ctx, now(ctx)?.id(&program), &from, &to),
-            Op::Migrate {
-                height,
-                first,
-                last,
-            } => migrate(ctx, height, first, last),
+            Op::Move { program, from, to } => moved(ctx, ctx.runs_as(&program)?, &from, &to),
+            Op::Migrate { .. } => store::Renamed::migrate(),
             Op::CarryOn => crate::upgrade::carry_on(ctx),
-            Op::Index { limit } => index(ctx, limit),
-            Op::SetReaders { program, policy } => set_readers(ctx, now(ctx)?.id(&program), policy),
+            Op::Index { .. } => store::Renamed::index(ctx),
+            Op::SetReaders { program, policy } => set_readers(ctx, ctx.runs_as(&program)?, policy),
         }
     }
 
@@ -70,8 +58,7 @@ impl Program for Access {
     }
 
     fn renamed(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> {
-        crate::rules::renamed(ctx, from, to)?;
-        crate::reads::renamed(ctx, from, to)
+        renamed(ctx, from, to)
     }
 
     fn kernel(ctx: &ExecCtx, ask: kernel::Ask) -> Result<(), Error> {
@@ -96,15 +83,15 @@ impl Program for Access {
 
     fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
         Ok(match query {
-            Query::List { program, key } => Reply::List(list(ctx, &now(ctx)?.id(&program), &key)?),
+            Query::List { program, key } => Reply::List(list(ctx, &ctx.runs_as(&program)?, &key)?),
             Query::Resource { program, key } => {
-                Reply::Resource(resource_of(ctx, &now(ctx)?.id(&program), &key)?)
+                Reply::Resource(resource_of(ctx, &ctx.runs_as(&program)?, &key)?)
             }
             Query::Writers { program, key } => {
-                Reply::Writers(writers_of(ctx, &now(ctx)?.id(&program), &key)?)
+                Reply::Writers(writers_of(ctx, &ctx.runs_as(&program)?, &key)?)
             }
             Query::Lists { program, page } => {
-                Reply::Lists(lists(ctx, &now(ctx)?.id(&program), &page)?)
+                Reply::Lists(lists(ctx, &ctx.runs_as(&program)?, &page)?)
             }
             Query::Readable { reader } => Reply::Readable(readable(ctx, &reader)?),
             Query::Readers { page } => Reply::Readers(readers(ctx, &page)?),
@@ -113,9 +100,9 @@ impl Program for Access {
                 actor,
                 needs,
             } => {
-                let now = now(ctx)?;
-                let actor: Vec<Party> = actor.iter().map(|party| now.party(party)).collect();
-                Reply::Judged(judged(ctx, &now.id(&program), &actor, &needs)?)
+                let actor = actor.into_iter().map(|party| ctx.party_runs_as(party));
+                let actor = actor.collect::<Result<Vec<Party>, _>>()?;
+                Reply::Judged(judged(ctx, &ctx.runs_as(&program)?, &actor, &needs)?)
             }
         })
     }

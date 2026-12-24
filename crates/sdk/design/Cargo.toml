@@ -9,4 +9,5 @@ publish = false
 [dependencies]
 identity-contract = { path = "../../system/identity/contract" }
 abi = { workspace = true }
+program = { path = "../program" }
 sha2 = { workspace = true }

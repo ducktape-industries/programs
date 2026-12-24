@@ -1,5 +1,10 @@
-//! What the search field suggests as it is typed: the loaded accounts, programs and view-only
-//! entries whose names hold the text, the closest first, and the row the field's arrows are on.
+//! What the search field suggests as it is typed: the accounts identity finds by name, the programs
+//! and view-only entries whose names hold the text, the closest first, and the row the field's
+//! arrows are on.
+use std::ops::Range;
+
+use identity_contract::{Face, name};
+use view::accounts::{Found, Principal, Read};
 use view::prelude::{Context, ScrollStrategy};
 
 use crate::{Explorer, Route};
@@ -47,21 +52,67 @@ fn closeness(name: &str, text: &str) -> Option<Closeness> {
     name.contains(text).then_some(Closeness::Holds)
 }
 
+fn account(face: &Face) -> Suggestion {
+    Suggestion {
+        kind: Kind::Account,
+        name: face.name.clone(),
+        route: Route::Account(face.number),
+    }
+}
+
+fn numbered(text: &str) -> Option<u64> {
+    text.strip_prefix('#')?.trim().parse().ok()
+}
+
 impl Explorer {
+    pub(crate) fn look(&mut self, cx: &mut Context<Self>) {
+        let text = self.search.text().trim().to_owned();
+        match text.is_empty() {
+            true => self.found.close(),
+            false => Found::look(
+                self,
+                &text,
+                cx,
+                |view| &mut view.found,
+                |view| &mut view.accounts,
+            ),
+        }
+        let to_open = self.entered.is_some() && !self.is_looking();
+        if !to_open {
+            return;
+        }
+        if self.entered.take() == Some(text) {
+            self.search(cx);
+        }
+    }
+
+    pub(crate) fn is_looking(&self) -> bool {
+        let text = self.search.text();
+        let text = text.trim();
+        let names = self.accounts.names();
+        let coming = numbered(text).is_some_and(|number| names.read(number) == Read::Coming);
+        coming || !self.found.is_of(text)
+    }
+
+    pub(crate) fn reach_suggestions(&mut self, rows: Range<usize>, cx: &mut Context<Self>) {
+        let at_the_end = rows.end >= self.suggestions().len();
+        let more = at_the_end && self.found.goes_on() && !self.is_looking();
+        if more {
+            Found::show_more(self, cx, |view| &mut view.found, |view| &mut view.accounts);
+        }
+    }
+
     pub(crate) fn suggestions(&self) -> Vec<Suggestion> {
         let text = self.search.text().trim().to_lowercase();
         if text.is_empty() {
             return Vec::new();
         }
         let mut found: Vec<(Closeness, Suggestion)> = Vec::new();
-        for account in self.account_list() {
-            if let Some(near) = closeness(&account.card.name, &text) {
-                let suggestion = Suggestion {
-                    kind: Kind::Account,
-                    name: account.card.name.clone(),
-                    route: Route::Account(account.number),
-                };
-                found.push((near, suggestion));
+        let starts = name::key(&text);
+        for face in self.found.faces() {
+            if name::has_a_word(&name::key(&face.name), &starts) {
+                let near = closeness(&face.name, &text).unwrap_or(Closeness::Holds);
+                found.push((near, account(face)));
             }
         }
         let network = self.network.ready();
@@ -84,15 +135,9 @@ impl Explorer {
             }
         }
         found.sort_by_key(|(near, suggestion)| (*near, suggestion.kind));
-        let numbered = text
-            .strip_prefix('#')
-            .and_then(|number| number.trim().parse::<u64>().ok())
-            .and_then(|number| self.account(number))
-            .map(|account| Suggestion {
-                kind: Kind::Account,
-                name: account.card.name.clone(),
-                route: Route::Account(account.number),
-            });
+        let names = self.accounts.names();
+        let numbered = numbered(&text).map(Principal::Account);
+        let numbered = numbered.and_then(|number| names.face(&number)).map(account);
         let mut suggestions: Vec<Suggestion> = numbered.into_iter().collect();
         let rest: Vec<Suggestion> = found
             .into_iter()

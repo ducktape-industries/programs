@@ -1,13 +1,13 @@
-//! Everything attribution keeps: each object's current relations, every change and its indexes, the
-//! programs changes are handed to, who words each reporter's notices and draws them, the programs with
-//! panels to show, and how far each account has read, sealed.
+//! Everything attribution keeps: each object's current relations and the change that added each, every
+//! change and its indexes, the programs changes are handed to, who words each reporter's notices and
+//! draws them, the programs with panels to show, and how far each account has read, sealed.
 use abi::open::Later;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use store::{Item, Map, Set};
 
 use notifications_contract::{KeptRead, PanelsAsk, WordsAsk};
 
-use crate::{AccountNumber, ProgramId, Relations};
+use crate::{AccountNumber, ProgramId, Reason, Relations};
 
 pub use notifications_contract::tables::{CHANGES, SEQ};
 
@@ -20,6 +20,7 @@ pub enum Walk {
 }
 
 pub const OBJECTS: Map<ObjectKey, Relations> = Map::new("object/");
+pub const ADDED: Map<ObjectKey, Vec<(AccountNumber, Reason, u64)>> = Map::new("added/");
 pub const OF: Set<(ProgramId, String, String, u64)> = Set::new("of/");
 pub const TO: Set<(AccountNumber, u64)> = Set::new("to/");
 pub const LIVE: Set<(AccountNumber, u64)> = Set::new("live/");

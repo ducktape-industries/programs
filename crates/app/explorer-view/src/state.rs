@@ -1,7 +1,11 @@
 //! The state Explorer keeps: where it is, and what it read. Rows are the
 //! programs' own types, worded only when drawn (`ui/`).
+use std::ops::Range;
+
+use identity_contract::Account;
 use serde::{Deserialize, Serialize};
 use view::Paged;
+use view::accounts::{Accounts, Counts, Found, Holder, Principal};
 use view::borsh_bytes;
 use view::design::Pages;
 use view::faces::Wearer;
@@ -134,9 +138,9 @@ pub(crate) fn acted_listing(
 
 /// A listing once its first page has landed; until then its refusal, or
 /// `None` while it is on its way.
-pub(crate) fn landed(
-    listing: Option<&Paged<activity_contract::Frame, Explorer>>,
-) -> Result<&Paged<activity_contract::Frame, Explorer>, Option<Error>> {
+pub(crate) fn landed<T>(
+    listing: Option<&Paged<T, Explorer>>,
+) -> Result<&Paged<T, Explorer>, Option<Error>> {
     let listing = listing.ok_or(None)?;
     if let Some(refusal) = listing.failed().cloned() {
         return Err(Some(refusal));
@@ -147,18 +151,18 @@ pub(crate) fn landed(
     Ok(listing)
 }
 
-#[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
-pub struct Accounts {
-    #[serde(with = "borsh_bytes")]
-    pub list: Vec<identity_contract::Account>,
-    #[serde(default, with = "borsh_bytes")]
-    pub hidden: Vec<identity_contract::Account>,
+/// One account as identity holds it: its number and, if there is one, all of it.
+#[derive(Clone, PartialEq)]
+pub struct Whole {
+    pub(crate) number: u64,
+    pub(crate) account: Option<Account>,
 }
 
-#[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
+/// How many transactions activity counts for each of some accounts.
+#[derive(Clone, PartialEq)]
 pub struct Used {
-    #[serde(with = "borsh_bytes")]
-    pub list: Vec<activity_contract::Used>,
+    pub(crate) of: Vec<u64>,
+    pub(crate) list: Vec<activity_contract::Used>,
 }
 
 /// What the programs role runs, lists and will change, and who may change it,
@@ -243,9 +247,23 @@ pub struct Explorer {
     pub(crate) session_chain: String,
     pub(crate) status: Loadable<NodeStatus>,
     pub(crate) chain: Chain,
-    pub(crate) accounts: Reread<Accounts>,
+    #[serde(skip)]
+    pub(crate) accounts: Accounts,
+    #[serde(skip)]
+    pub(crate) counts: Counts,
+    #[serde(skip)]
+    pub(crate) found: Found,
+    #[serde(skip)]
+    pub(crate) entered: Option<String>,
+    #[serde(skip)]
+    pub(crate) listed: Option<Paged<Account, Explorer>>,
+    #[serde(skip)]
+    pub(crate) reached: Range<usize>,
+    #[serde(skip)]
+    pub(crate) whole: Reread<Whole>,
     pub(crate) validators: Reread<Vec<Vec<u8>>>,
     pub(crate) network: Reread<Network>,
+    #[serde(skip)]
     pub(crate) used: Reread<Used>,
     /// what the account page on screen did, newest first, a page at a
     /// time (`read_acted`), and whose it is
@@ -321,9 +339,6 @@ pub struct Explorer {
     pub(crate) sends: u64,
     #[serde(skip)]
     pub(crate) chat: view::Running,
-    // each account's picture, read by its blob id as a face first draws it
-    #[serde(skip)]
-    pub(crate) portraits: Option<Entity<view::faces::Portraits>>,
 }
 
 /// A sheet the phone opens over the Programs page (Expo `programs.tsx`);
@@ -407,46 +422,60 @@ impl Explorer {
         }
     }
 
-    /// Every account identity listed, or none yet.
-    pub(crate) fn account_list(&self) -> &[identity_contract::Account] {
-        self.accounts
-            .ready()
-            .map_or(&[][..], |accounts| accounts.list.as_slice())
+    fn subject(&self) -> Option<u64> {
+        match *self.pages.top() {
+            Route::Account(number) => Some(number),
+            Route::Tx { height, position } => self.holder(&self.tx_at(height, position)?.signer),
+            _ => None,
+        }
     }
 
-    pub(crate) fn wearer(
-        &self,
-        account: &identity_contract::Account,
-        cx: &mut Context<Explorer>,
-    ) -> Wearer {
-        Wearer::of(account, self.portraits.as_ref(), cx)
+    pub(crate) fn read_whole(&mut self, cx: &mut Context<Self>) {
+        let Some(number) = self.subject() else {
+            return;
+        };
+        cx.stand(
+            self,
+            |view| &mut view.whole,
+            identity_contract::ask::Get { number },
+            move |account| Whole { number, account },
+            |_, _| {},
+        );
+    }
+
+    pub(crate) fn whole(&self, number: u64) -> Option<&Account> {
+        let account = self.whole.ready()?.account.as_ref();
+        account.filter(|account| account.number == number)
+    }
+
+    pub(crate) fn has_none(&self, number: u64) -> bool {
+        let whole = self.whole.ready();
+        whole.is_some_and(|whole| whole.number == number && whole.account.is_none())
+    }
+
+    pub(crate) fn listed(&self, index: usize) -> Option<&Account> {
+        self.listed.as_ref()?.rows().get(index)
+    }
+
+    pub(crate) fn wearer(&self, account: &Account, cx: &mut Context<Explorer>) -> Wearer {
+        self.accounts.faces().wearing(&account.face(), cx)
     }
 
     pub(crate) fn signer(&self, key: &[u8], cx: &mut Context<Explorer>) -> Wearer {
         let holder = self.holder(key);
-        holder.map_or_else(Wearer::unknown, |(account, _)| self.wearer(account, cx))
+        holder.map_or_else(Wearer::unknown, |number| {
+            self.accounts.faces().of(number, cx)
+        })
     }
 
-    fn every_account(&self) -> impl Iterator<Item = &identity_contract::Account> {
-        let hidden = self
-            .accounts
-            .ready()
-            .map_or(&[][..], |accounts| accounts.hidden.as_slice());
-        self.account_list().iter().chain(hidden)
+    pub(crate) fn spoken(&self, number: u64) -> String {
+        let account = Principal::Account(number);
+        self.accounts.names().spoken(&account)
     }
 
-    pub(crate) fn account(&self, number: u64) -> Option<&identity_contract::Account> {
-        self.every_account()
-            .find(|account| account.number == number)
-    }
-
-    /// An account's name, or `account 7` where identity lists no such
-    /// account.
     pub(crate) fn name_of(&self, number: u64) -> String {
-        self.account(number).map_or_else(
-            || format!("account {number}"),
-            |account| account.card.name.clone(),
-        )
+        let account = Principal::Account(number);
+        self.accounts.names().member(&account)
     }
 
     /// The network's label: the session's chain id before its salt
@@ -467,32 +496,27 @@ impl Explorer {
         Some(closes.saturating_sub(status.height))
     }
 
-    // What `account` is, its manager named from the list: "User", "Agent ·
-    // managed by Dev · suspended", "Program · forge" (identity's own wording,
-    // `view::design::kind`, over `design::badge` and `design::note`).
-    pub(crate) fn kind_of(&self, account: &identity_contract::Account) -> String {
+    pub(crate) fn kind_of(&self, account: &Account) -> String {
         view::design::kind(&account.kind(), |manager| {
-            self.account(manager)
-                .map(|manager| manager.card.name.clone())
+            let manager = Principal::Account(manager);
+            self.accounts.names().name(&manager).map(str::to_owned)
         })
     }
 
-    /// The account holding `key`, and which of its keys it is.
-    pub(crate) fn holder(&self, key: &[u8]) -> Option<(&identity_contract::Account, usize)> {
-        self.every_account().find_map(|account| {
-            let at = account.keys().iter().position(|held| held.key == key)?;
-            Some((account, at))
-        })
+    pub(crate) fn holder(&self, key: &[u8]) -> Option<u64> {
+        match self.accounts.names().holder(key) {
+            Holder::Account(number) => Some(number),
+            Holder::Coming | Holder::Nobody => None,
+        }
     }
 
     pub(crate) fn used_by(&self, number: u64) -> Option<Vec<&activity_contract::Used>> {
         let used = self.used.ready()?;
-        Some(
-            used.list
-                .iter()
-                .filter(|used| used.account == number)
-                .collect(),
-        )
+        if !used.of.contains(&number) {
+            return None;
+        }
+        let its = |used: &&activity_contract::Used| used.account == number;
+        Some(used.list.iter().filter(its).collect())
     }
 
     /// The transactions activity recorded for account `number`, once read.

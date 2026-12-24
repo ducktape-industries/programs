@@ -4,9 +4,8 @@ use crate::ChannelInfo;
 use crate::delivered::Outcome;
 use chat_contract::{LinkId, MemberRow, PageRequest, Principal, ask};
 use conversations_contract::MsgRow;
-use conversations_contract::view::Names;
-use identity_contract::Ownership;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
+use view::accounts::Names;
 use view::prelude::*;
 
 fn page(after: Option<Vec<u8>>, limit: usize) -> PageRequest {
@@ -36,30 +35,10 @@ pub(crate) async fn channels(
     Ok(crate::listed::rooms(listed.await?))
 }
 
-pub(crate) async fn accounts(host: Host) -> Result<Vec<identity_contract::Account>, Error> {
-    host.query_all(|after| identity_contract::ask::List {
-        page: identity_contract::PageRequest {
-            after,
-            ..identity_contract::PageRequest::every()
-        },
-    })
-    .await
-}
-
-pub(crate) async fn narrowed(host: Host) -> Result<Vec<(u64, Ownership)>, Error> {
-    host.query_all(|after| identity_contract::ask::Narrowed {
-        page: identity_contract::PageRequest {
-            after,
-            ..identity_contract::PageRequest::every()
-        },
-    })
-    .await
-}
-
 pub(crate) async fn link_names(
     host: Host,
-    links: std::collections::BTreeSet<::conversations_contract::LinkId>,
-) -> Result<BTreeMap<::conversations_contract::LinkId, String>, Error> {
+    links: BTreeSet<LinkId>,
+) -> Result<BTreeMap<LinkId, String>, Error> {
     let mut named = BTreeMap::new();
     for link in links {
         if let Some(row) = host.query(crosspond_contract::ask::Link { link }).await? {
@@ -69,17 +48,57 @@ pub(crate) async fn link_names(
     Ok(named)
 }
 
+/// Whom direct rooms are with: accounts here, and users of linked networks.
 #[derive(Clone, Default, PartialEq)]
-pub(crate) struct Accounts {
-    pub(crate) accounts: Vec<identity_contract::Account>,
-    pub(crate) linked: BTreeMap<::conversations_contract::LinkId, String>,
+pub(crate) struct Peers {
+    here: BTreeSet<u64>,
+    afar: BTreeSet<(LinkId, u64)>,
 }
 
-pub(crate) async fn named_accounts(host: Host) -> Result<Accounts, Error> {
-    let accounts = accounts(host.clone()).await?;
-    let links = Names::from_accounts(accounts.iter().cloned()).links();
-    let linked = link_names(host, links).await?;
-    Ok(Accounts { accounts, linked })
+impl Peers {
+    pub(crate) fn of<'a>(mine: u64, rooms: impl IntoIterator<Item = &'a ChannelInfo>) -> Peers {
+        let mut peers = Peers::default();
+        for info in rooms {
+            let room = info.channel.id.as_str();
+            peers.here.extend(crate::names::dm_peer_of(mine, room));
+            let afar = chat_contract::foreign_dm_peers(room);
+            let afar = afar.filter(|(account, _, _)| *account == mine);
+            peers
+                .afar
+                .extend(afar.map(|(_, link, theirs)| (link, theirs)));
+        }
+        peers
+    }
+
+    pub(crate) async fn names(self, host: Host) -> Result<Names, Error> {
+        let mut peers = self.here;
+        for (link, account) in self.afar {
+            let asked = identity_contract::ask::OfForeign { link, account };
+            peers.extend(host.query(asked).await?);
+        }
+        view::accounts::named(&host, peers).await
+    }
+}
+
+pub(crate) async fn managed(host: Host, by: u64) -> Result<Vec<u64>, Error> {
+    let managed = host.query_all(|after| identity_contract::ask::Managed {
+        by,
+        page: identity_contract::PageRequest {
+            after,
+            ..identity_contract::PageRequest::every()
+        },
+    });
+    let acts = |account: &identity_contract::Account| {
+        matches!(
+            account.kind(),
+            identity_contract::Kind::Program {
+                standing: identity_contract::Standing::Active,
+                ..
+            }
+        )
+    };
+    let managed = managed.await?.into_iter().filter(acts);
+    Ok(managed.map(|account| account.number).collect())
 }
 
 pub(crate) fn spoken_by_room(

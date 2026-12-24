@@ -28,6 +28,7 @@ use conversations_contract::frame::{
 };
 use serde::{Deserialize, Serialize};
 use view::Paged;
+use view::accounts::{Accounts, Principal};
 use view::methods::{
     ChainHeads, FrameAnswer, FrameAnswering, HostRoute, HostSession, HostShowing, HostTitle,
     LinkWindow, Session,
@@ -104,9 +105,7 @@ pub struct Tasks {
     #[serde(skip)]
     chain: Option<String>,
     #[serde(skip)]
-    faces: view::faces::Faces,
-    #[serde(skip)]
-    naming: HashMap<u64, view::Task<()>>,
+    accounts: Accounts,
     #[serde(skip)]
     title: Option<String>,
     #[serde(skip)]
@@ -301,7 +300,7 @@ impl View for Tasks {
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(320.);
 
     fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
-        self.faces = view::faces::Faces::new(cx);
+        self.accounts = Accounts::follow(cx, |view| &mut view.accounts);
         cx.follow::<HostRoute>((), |view, route, cx| match route {
             Ok(route) => {
                 view.visits.routed();
@@ -672,31 +671,12 @@ impl Tasks {
         }
     }
 
-    pub(crate) fn who(&mut self, account: Option<u64>, cx: &mut Context<Self>) -> String {
-        let Some(account) = account else {
-            return "no one".to_owned();
-        };
-        if let Some(name) = self.faces.name(account) {
-            return name.to_string();
-        }
-        if let std::collections::hash_map::Entry::Vacant(slot) = self.naming.entry(account) {
-            let host = cx.host();
-            slot.insert(cx.spawn(async move |this, cx| {
-                let read = host
-                    .query(identity_contract::ask::Get { number: account })
-                    .await;
-                let Ok(Some(account)) = read else { return };
-                let _ = this.update(cx, |view, cx| {
-                    view.faces.meet(&account);
-                    cx.notify();
-                });
-            }));
-        }
-        format!("account {account}")
+    pub(crate) fn who(&self, account: Option<u64>) -> String {
+        let named = |number| self.accounts.names().member(&Principal::Account(number));
+        account.map_or_else(|| "no one".to_owned(), named)
     }
 
-    pub(crate) fn face(&mut self, account: u64, cx: &mut Context<Self>) -> view::faces::Wearer {
-        self.who(Some(account), cx);
-        self.faces.of(account, cx)
+    pub(crate) fn face(&self, account: u64, cx: &mut Context<Self>) -> view::faces::Wearer {
+        self.accounts.faces().of(account, cx)
     }
 }

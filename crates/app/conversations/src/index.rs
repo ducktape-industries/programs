@@ -1,14 +1,14 @@
 //! The word index search reads: each word of a message's text and each of its `#tags`, kept as
 //! the message is written, chat-wide and room by room, so a search reads the messages holding its
 //! words and no others.
-pub(crate) use conversations_contract::Place;
+pub(crate) use conversations_contract::{Place, SearchAt};
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet, BinaryHeap};
 
 use ::program::{Error, ExecCtx, QueryCtx, Range, corrupt};
 
-use store::KeyCodec;
-use words::{Lists, fold, pieces};
+use store::{KeyCodec, starting};
+use words::{Lists, fold, pieces, starts_before};
 
 use crate::reader::Reader;
 use crate::sealed::is_sealed;
@@ -112,43 +112,56 @@ impl Scope {
     }
 }
 
+/// Some of the messages a search finds, and where it goes on.
+pub(crate) struct Hits {
+    pub(crate) rows: Vec<Stored>,
+    pub(crate) next: Option<SearchAt>,
+}
+
 pub(crate) fn joined(
     ctx: &QueryCtx,
     reader: &Reader,
     lists: Lists,
     root_key: Option<&str>,
-    after: Option<&Place>,
-    want: usize,
+    at: SearchAt,
+    most: usize,
     keep: impl Fn(&Stored) -> bool,
-) -> Result<Vec<Stored>, Error> {
+) -> Result<Hits, Error> {
+    let SearchAt { mut place, word } = at;
+    let mut from = [place.key_bytes(), vec![0]].concat();
     let scope = Scope::of(root_key);
-    let mut from = match after {
-        Some(after) => [after.key_bytes(), vec![0]].concat(),
-        None => Vec::new(),
+    let start = match &lists {
+        Lists::Starting(start) => Some(start.clone()),
+        Lists::Words(_) => None,
     };
-    let mut streams: Vec<Stream> = match lists {
-        Lists::Words(words) => (words.into_iter())
-            .map(|word| Stream::of(ctx, &scope, vec![word], &from))
-            .collect(),
-        Lists::Starting(starts) => {
-            let mut streams = Vec::new();
-            for start in starts {
-                let words = starting(ctx, &scope, &start)?;
-                streams.push(Stream::of(ctx, &scope, words, &from));
-            }
-            streams
+    let (lists, next) = match lists {
+        Lists::Words(words) => (words.into_iter().map(|word| vec![word]).collect(), None),
+        Lists::Starting(start) => {
+            let found = starting(ctx, &scope.table(), &start, &word)?;
+            (vec![found.words], found.next)
         }
     };
+    let next = next.map(|word| SearchAt {
+        place: Place::default(),
+        word,
+    });
+    let is_told = |row: &Stored| {
+        let start = start.as_deref().filter(|_| !word.is_empty());
+        start.is_some_and(|start| starts_before(&fold(&plain_text(&row.blocks)), start, &word))
+    };
+    let mut streams: Vec<Stream> = (lists.into_iter())
+        .map(|words: Vec<String>| Stream::of(ctx, &scope, words, &from))
+        .collect();
     let mut readable: BTreeMap<String, bool> = BTreeMap::new();
-    let mut found = Vec::new();
-    while found.len() < want {
+    let mut rows = Vec::new();
+    loop {
         for stream in &mut streams {
             stream.seek(ctx, &scope, &from);
         }
         let fronts: Option<Vec<&[u8]>> = streams.iter().map(Stream::front).collect();
         let furthest = fronts.as_ref().and_then(|fronts| fronts.iter().max());
         let Some(furthest) = furthest.map(|at| at.to_vec()) else {
-            return Ok(found);
+            return Ok(Hits { rows, next });
         };
         let agreed = fronts.iter().flatten().all(|at| *at == furthest.as_slice());
         from = furthest;
@@ -156,8 +169,10 @@ pub(crate) fn joined(
             continue;
         }
         let unread = || corrupt(WORDS.prefix(), &from, "a place does not decode");
-        let (_, seq, channel) = Place::decode_key(&mut from.as_slice()).ok_or_else(unread)?;
+        let here = Place::decode_key(&mut from.as_slice()).ok_or_else(unread)?;
         from.push(0);
+        let passed = std::mem::replace(&mut place, here.clone());
+        let (_, seq, channel) = here;
         if root_key.is_some_and(|id| id != channel) {
             continue;
         }
@@ -173,9 +188,18 @@ pub(crate) fn joined(
             continue;
         }
         let row = stored(ctx, &(channel, newest_first(seq)))?;
-        found.extend(row.filter(|row| keep(row)));
+        let Some(row) = row.filter(|row| keep(row) && !is_told(row)) else {
+            continue;
+        };
+        if rows.len() >= most {
+            let next = Some(SearchAt {
+                place: passed,
+                word,
+            });
+            return Ok(Hits { rows, next });
+        }
+        rows.push(row);
     }
-    Ok(found)
 }
 
 struct Stream {
@@ -215,26 +239,4 @@ fn first(ctx: &QueryCtx, scope: &Scope, word: &str, from: &[u8]) -> Option<Vec<u
     let range = Range::new(start, abi::prefix_end(&head)).limit(1);
     let found = ctx.scan(range).into_iter().next()?;
     found.key.get(head.len()..).map(|at| scope.outward(at))
-}
-
-fn starting(ctx: &QueryCtx, scope: &Scope, start: &str) -> Result<Vec<String>, Error> {
-    let table = scope.table();
-    let mut from = [table.as_slice(), start.as_bytes()].concat();
-    let end = abi::prefix_end(&from);
-    let mut found = Vec::new();
-    loop {
-        let range = Range::new(from.clone(), end.clone()).limit(1);
-        let Some(entry) = ctx.scan(range).into_iter().next() else {
-            return Ok(found);
-        };
-        let mut rest = entry.key.get(table.len()..).unwrap_or_default();
-        let unread = || corrupt(WORDS.prefix(), &entry.key, "a word does not decode");
-        let word = String::decode_key(&mut rest).ok_or_else(unread)?;
-        let past = abi::prefix_end(&scope.head(&word));
-        found.push(word);
-        let Some(past) = past else {
-            return Ok(found);
-        };
-        from = past;
-    }
 }

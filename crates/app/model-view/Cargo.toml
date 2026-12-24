@@ -18,7 +18,6 @@ model-contract = { package = "halo-extension-model-contract", path = "../../halo
 halo-contract = { path = "../../system/halo/contract" }
 # which of those nodes is the one this app is on
 hosting-view = { path = "../../sdk/hosting-view" }
-identity-contract = { path = "../../system/identity/contract" }
 ownership-contract = { path = "../../system/ownership/contract" }
 program = { path = "../../sdk/program" }
 programs-contract = { path = "../../system/programs/contract" }

@@ -219,6 +219,7 @@ fn pending(view: &Nodes, cx: &mut Context<Nodes>, theme: &Theme, ladder: &Ladder
 
 fn scheduled(view: &Nodes, cx: &mut Context<Nodes>, theme: &Theme, ladder: &Ladder) -> Div {
     let voting = &view.voting;
+    let names = view.accounts.names();
     let status = view.status.ready();
     let entries = voting.entries();
     let lines: Vec<AnyElement> = match &*voting.scheduled {
@@ -231,7 +232,7 @@ fn scheduled(view: &Nodes, cx: &mut Context<Nodes>, theme: &Theme, ladder: &Ladd
                     .into_iter()
                     .enumerate()
                     .map(|(index, change)| {
-                        let caption = words::scheduled_caption(change, schedule, status);
+                        let caption = words::scheduled_caption(change, schedule, names, status);
                         let row = line(
                             ElementId::Name(format!("nodes-scheduled-{index}").into()),
                             voting::scheduled_words(change.height, &change.change, entries),

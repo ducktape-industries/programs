@@ -33,7 +33,7 @@ impl Program for Task {
 
     const REQUIRES: Requires = Requires {
         programs: &[conversations_contract::PROGRAM, harness_contract::PROGRAM],
-        roles: &[hierarchy_contract::ROLE],
+        roles: &[hierarchy_contract::ROLE, subscriptions_contract::ROLE],
         halo: None,
     };
     const TABLES: &'static [::program::schema::Table] = crate::state::TABLES;
@@ -49,12 +49,14 @@ impl Program for Task {
     fn init(ctx: &ExecCtx, params: &[u8]) -> Result<(), Error> {
         number_from(ctx, first_number(params)?)?;
         register(ctx);
-        subscribe(ctx);
         crate::state::KEEPERS.founded(ctx);
-        crate::kept::keep(ctx);
-        crate::filed::registers_all(ctx);
-        moves::founded(ctx, crate::upgrade::MOVES);
-        Ok(())
+        moves::land(ctx, crate::upgrade::ASKS, &Op::CarryOn, |ctx| {
+            subscribe(ctx);
+            crate::kept::keep(ctx);
+            crate::filed::registers_all(ctx);
+            moves::founded(ctx, crate::upgrade::MOVES);
+            Ok(())
+        })
     }
 
     fn upgraded(ctx: &ExecCtx, _from: BlobId) -> Result<(), Error> {

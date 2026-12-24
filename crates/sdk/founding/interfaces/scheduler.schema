@@ -65,46 +65,6 @@
       }
     ],
     [
-      "MentionsWalk",
-      {
-        "enum": {
-          "tag_width": 1,
-          "variants": [
-            [
-              0,
-              "After",
-              "MentionsWalk__After"
-            ],
-            [
-              1,
-              "Done",
-              "MentionsWalk__Done"
-            ]
-          ]
-        }
-      }
-    ],
-    [
-      "MentionsWalk__After",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "Vec<u8>"
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "MentionsWalk__Done",
-      {
-        "struct": {
-          "fields": "empty"
-        }
-      }
-    ],
-    [
       "MoveReached",
       {
         "enum": {
@@ -141,6 +101,50 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Name",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "StoredAs",
+              "Name__StoredAs"
+            ],
+            [
+              1,
+              "Now",
+              "Name__Now"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Name__Now",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Name__StoredAs",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
         }
       }
     ],
@@ -750,14 +754,6 @@
                 "u64"
               ],
               [
-                "named/",
-                "()"
-              ],
-              [
-                "named-walk",
-                "MentionsWalk"
-              ],
-              [
                 "told/",
                 "Vec<u8>"
               ],
@@ -768,6 +764,10 @@
               [
                 "start",
                 "Start"
+              ],
+              [
+                "program-name/",
+                "Name"
               ],
               [
                 "moves/",

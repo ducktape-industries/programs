@@ -5,8 +5,8 @@ use view::prelude::*;
 use working_view::{Hold, Names, SaysWaits, Waits};
 
 use crate::Agents;
-use crate::read::{Card, Roster, Transcript};
-use crate::words::place_label;
+use crate::read::{Card, Transcript};
+use crate::words::{Called, place_label};
 
 impl SaysWaits for Agents {
     fn waits(&mut self) -> &mut Waits {
@@ -35,25 +35,22 @@ impl Agents {
     }
 }
 
-pub(crate) fn held_by(hold: &Hold, agent: u64, roster: Option<&Roster>, waits: &Waits) -> String {
+pub(crate) fn held_by(hold: &Hold, agent: u64, called: Called, waits: &Waits) -> String {
     let mut names = Names {
-        account: &mut |account| match roster {
-            Some(roster) => roster.name(account),
-            None => format!("account {account}"),
-        },
+        account: &mut |account| called.name(account),
         place: &|channel| {
             let place = Place::at(channel, None).ok()?;
-            Some(place_label(agent, &place, roster))
+            Some(place_label(agent, &place, called))
         },
         waits,
     };
     hold.said(&mut names)
 }
 
-pub(crate) fn newest_words(card: &Card, roster: &Roster, waits: &Waits) -> Option<String> {
+pub(crate) fn newest_words(card: &Card, called: Called, waits: &Waits) -> Option<String> {
     let newest = card.waits.newest.as_ref()?;
     let hold = Hold::of(&newest.event, waits.chain());
-    let held = held_by(&hold, card.setup.agent, Some(roster), waits);
+    let held = held_by(&hold, card.setup.agent, called, waits);
     Some(match card.waits.count.saturating_sub(1) {
         0 => format!("waits {held}"),
         more => {
@@ -63,11 +60,7 @@ pub(crate) fn newest_words(card: &Card, roster: &Roster, waits: &Waits) -> Optio
     })
 }
 
-pub(crate) fn armed_words(
-    shown: &Transcript,
-    roster: Option<&Roster>,
-    waits: &Waits,
-) -> Option<String> {
+pub(crate) fn armed_words(shown: &Transcript, called: Called, waits: &Waits) -> Option<String> {
     let waits_for_nothing = shown.thread.closed || shown.armed.is_empty();
     if waits_for_nothing {
         return None;
@@ -75,7 +68,7 @@ pub(crate) fn armed_words(
     let each: Vec<String> = (shown.armed.iter())
         .map(|row| {
             let hold = Hold::of(&row.event, waits.chain());
-            held_by(&hold, row.agent, roster, waits)
+            held_by(&hold, row.agent, called, waits)
         })
         .collect();
     Some(format!("Waits {}", each.join(" · ")))

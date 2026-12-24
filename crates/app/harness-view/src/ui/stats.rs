@@ -497,9 +497,8 @@ fn failing_row(
     ladder: &Ladder,
 ) -> Stateful<Div> {
     let thread = failing.error.thread;
-    let roster = view.roster.ready();
     let place = match failing.place() {
-        Some(place) => place_label(failing.agent, &place, roster),
+        Some(place) => place_label(failing.agent, &place, view.called()),
         None => "its agent's inbox".to_owned(),
     };
     let title = format!(

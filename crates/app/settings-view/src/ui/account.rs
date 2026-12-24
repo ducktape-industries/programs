@@ -541,7 +541,7 @@ fn answers(
                 theme,
             ))
         });
-    let people = specific.then(|| people(agent, answering, busy, cx, theme));
+    let people = specific.then(|| people(view, agent, answering, busy, cx, theme));
     let refused = answering.and_then(|answering| {
         problem(
             &format!("agents/{number}/answers"),
@@ -571,6 +571,7 @@ fn answers(
 }
 
 fn people(
+    view: &Settings,
     agent: &Agent,
     answering: Option<&Answering>,
     busy: bool,
@@ -586,7 +587,7 @@ fn people(
         )
     })
     .map(|(row_id, party)| {
-        let name = agent.party_name(party);
+        let name = words::party_name(party, view.accounts.names());
         let id = words::party_id(party);
         let removed = party.clone();
         let remove = cx.listener(move |v: &mut Settings, _: &ClickEvent, _, cx| {

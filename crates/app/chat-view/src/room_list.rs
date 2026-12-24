@@ -4,11 +4,11 @@ use std::collections::{BTreeMap, HashMap};
 
 use crate::ChannelInfo;
 use chat_contract::Principal;
+use view::accounts::Found;
 use view::prelude::*;
 
 use crate::Chat;
 use crate::filed::Place;
-use crate::names::NO_NAMES;
 use crate::rooms::held;
 pub(crate) use crate::rooms::{DmEntry, RoomList};
 
@@ -57,14 +57,6 @@ pub(crate) struct DmChoice {
     pub peer: Principal,
     pub name: String,
     pub agent: bool,
-}
-
-impl DmChoice {
-    fn matches(&self, query: &str) -> bool {
-        query.is_empty()
-            || self.name.to_lowercase().contains(query)
-            || crate::names::peer_key(&self.peer).contains(query)
-    }
 }
 
 impl Chat {
@@ -173,13 +165,12 @@ impl Chat {
     }
 
     fn held_rooms(&self) -> RoomList<'_> {
-        let names = self.names.ready().unwrap_or(&NO_NAMES);
         let channels = self.channels.ready().into_iter().flatten();
         held(
             channels,
             |info| self.listed_for_me(info),
             self.my_account(),
-            names,
+            self.names(),
         )
     }
 
@@ -204,29 +195,60 @@ impl Chat {
         );
     }
 
+    fn sought(&self) -> Option<String> {
+        if let Some(pick) = &self.dm_pick {
+            return Some(pick.query.text().trim().to_owned());
+        }
+        if let Some(create) = &self.create {
+            let text = create.invite_query.text().trim().to_owned();
+            return Some(text).filter(|text| !text.is_empty());
+        }
+        let details = self.details.as_ref()?;
+        let adding = details.sheet == Some(crate::state::DetailsSheet::Add);
+        adding.then(|| details.member_draft.text().trim().to_owned())
+    }
+
+    pub(crate) fn look_for_people(&mut self, cx: &mut Context<Self>) {
+        let Some(text) = self.sought() else {
+            self.people.close();
+            return;
+        };
+        Found::look(
+            self,
+            &text,
+            cx,
+            |chat| &mut chat.people,
+            |chat| &mut chat.accounts,
+        );
+        let Some(pick) = &mut self.dm_pick else {
+            return;
+        };
+        pick.entered.take_if(|entered| *entered != text);
+        let found = pick.entered.is_some() & self.people.is_of(&text);
+        if found {
+            self.open_first_dm(cx);
+        }
+    }
+
+    pub(crate) fn show_more_people(&mut self, cx: &mut Context<Self>) {
+        Found::show_more(self, cx, |chat| &mut chat.people, |chat| &mut chat.accounts);
+    }
+
     pub(crate) fn dm_choices(&self, query: &str) -> Vec<DmChoice> {
-        let (Some(mine), Some(names)) = (self.my_account(), self.names.ready()) else {
+        let Some(mine) = self.my_account() else {
             return Vec::new();
         };
-        let query = query.trim().to_lowercase();
-        let accounts = (names.people())
-            .filter(|peer| *peer != mine)
-            .map(Principal::Account);
-        let foreigners = names.foreigners().map(Principal::Account);
-        let peers = view::keyed(accounts.chain(foreigners), crate::names::peer_key);
-        let mut choices: Vec<DmChoice> = peers
-            .map(|(_, peer)| DmChoice {
-                name: names.member(&peer),
-                agent: crate::names::agent(names, &peer),
-                peer,
-            })
-            .filter(|choice| choice.matches(&query))
-            .collect();
-        choices.sort_by_key(|choice| {
-            let key = crate::names::peer_key(&choice.peer);
-            (choice.name.to_lowercase(), key)
-        });
-        choices
+        let names = self.names();
+        let found = self.people.finds(query, names).into_iter();
+        let others = found.filter(|face| face.number != mine);
+        let choice = |peer: Principal| DmChoice {
+            name: names.spoken(&peer),
+            agent: crate::names::agent(names, &peer),
+            peer,
+        };
+        others
+            .map(|face| choice(Principal::Account(face.number)))
+            .collect()
     }
 
     pub(crate) fn begin_dm(&mut self) {
@@ -234,25 +256,27 @@ impl Chat {
     }
 
     pub(crate) fn open_dm(&mut self, peer: Principal, cx: &mut Context<Self>) {
-        let names = self.names.ready().unwrap_or(&NO_NAMES);
         let (Some(mine), Some(account)) = (self.my_account(), peer.account()) else {
             return;
         };
-        let room = chat_contract::direct_channel_id(mine, account, names.afar(account));
+        let room = chat_contract::direct_channel_id(mine, account, self.names().afar(account));
         self.dm_pick = None;
         self.choose(room, cx);
     }
 
     pub(crate) fn open_first_dm(&mut self, cx: &mut Context<Self>) {
-        let first = self
-            .dm_pick
-            .as_ref()
-            .map(|pick| self.dm_choices(&pick.query.text()))
-            .and_then(|choices| choices.first().map(|choice| choice.peer.clone()));
-        let Some(peer) = first else {
+        let Some(pick) = &mut self.dm_pick else {
             return;
         };
-        self.open_dm(peer, cx);
+        let text = pick.query.text().trim().to_owned();
+        if !self.people.is_of(&text) {
+            pick.entered = Some(text);
+            return;
+        }
+        pick.entered = None;
+        if let Some(first) = self.dm_choices(&text).into_iter().next() {
+            self.open_dm(first.peer, cx);
+        }
     }
 
     /// The row the room list's arrows are on: where they were left, else

@@ -27,9 +27,10 @@ fn serve_crosspond(cx: &TestAppContext, newest_owed: std::rc::Rc<std::cell::Cell
         .handle::<Query<crosspond::Crosspond>>(move |query| {
             Ok(match query {
                 crosspond::Query::Holder => crosspond::Reply::Holder(crosspond::Holder::Vote),
-                crosspond::Query::Ports => crosspond::Reply::Ports(
-                    [("chat".to_owned(), vec![SEALPOND])].into_iter().collect(),
-                ),
+                crosspond::Query::Ported { .. } => crosspond::Reply::Ported {
+                    ports: vec![("chat".to_owned(), vec![SEALPOND])],
+                    next: None,
+                },
                 crosspond::Query::Link { .. } => crosspond::Reply::Link(Some(crosspond::Link {
                     network: [0x30; 32],
                     peer: Some(1),
@@ -52,7 +53,10 @@ fn serve_crosspond(cx: &TestAppContext, newest_owed: std::rc::Rc<std::cell::Cell
                         next,
                     }
                 }
-                crosspond::Query::Receipts { .. } => crosspond::Reply::Receipts(Vec::new()),
+                crosspond::Query::Receipted { .. } => crosspond::Reply::Receipted {
+                    receipts: Vec::new(),
+                    next: None,
+                },
                 crosspond::Query::Status { .. } => {
                     crosspond::Reply::Status(Some(crosspond::Status::Pending))
                 }

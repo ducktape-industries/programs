@@ -14,7 +14,7 @@ use view::methods::Submitted;
 use view::prelude::*;
 
 use crate::Nodes;
-use crate::queries::{self, Motions, Names, Node, Schedule};
+use crate::queries::{self, Motions, Node, Schedule};
 use crate::web::{self, Web};
 
 #[derive(Default)]
@@ -89,7 +89,6 @@ impl Voting {
 
 impl Nodes {
     pub(crate) fn session_changed(&mut self, session: Session, cx: &mut Context<Self>) {
-        self.read_reader(session.account, cx);
         let chain = Some(session.chain_id).filter(|chain| !chain.is_empty());
         if self.chain != chain {
             self.chain = chain;
@@ -102,24 +101,6 @@ impl Nodes {
             self.voting.signer = signer;
             self.read_voices(cx);
         }
-    }
-
-    fn read_reader(&mut self, account: Option<u64>, cx: &mut Context<Self>) {
-        if account == self.reader_account {
-            return;
-        }
-        self.reader_account = account;
-        self.reader.clear();
-        self.reading_reader = account.map(|number| {
-            let ask = queries::name(cx.host(), number);
-            cx.land(ask, |view, answer, cx| {
-                match answer {
-                    Ok(name) => view.reader = name.unwrap_or_default(),
-                    Err(refusal) => cx.log_refused("the reader's name", &refusal),
-                }
-                cx.notify();
-            })
-        });
     }
 
     pub(crate) fn read_voices(&mut self, cx: &mut Context<Self>) {
@@ -316,13 +297,6 @@ pub(crate) fn code_words(code: &abi::BlobId) -> String {
 
 fn key_words(key: &[u8]) -> String {
     design::short_hex(&hex(key))
-}
-
-pub(crate) fn named(names: &Names, account: u64) -> String {
-    names
-        .get(&account)
-        .cloned()
-        .unwrap_or_else(|| format!("account {account}"))
 }
 
 pub(crate) fn words(motion: &Motion) -> String {

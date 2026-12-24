@@ -57,8 +57,11 @@ pub(crate) fn replies(
     let shared = crate::ui::message::Shared::of(chat);
     for (at, reply) in replies.iter().enumerate() {
         let set = (at + 1, count);
-        let row = super::message::row(chat, reply, pane, set, &shared, cx, (theme, ladder));
-        rows.push(row);
+        let look = (theme, ladder);
+        let row = super::message::row(chat, reply, pane, set, &shared, cx, look);
+        rows.push(crate::listing::edged(
+            chat, pane, at, &reply.id, row, cx, look,
+        ));
     }
     div()
         .w_full()

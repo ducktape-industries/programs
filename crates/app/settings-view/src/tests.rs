@@ -101,12 +101,7 @@ fn scout_is(cx: &TestAppContext, life: identity::Life) {
                     next: None,
                 })
             }
-            identity::Query::Narrowed { .. } => identity::Reply::Narrowed(identity::PageResponse {
-                height: 42,
-                items: vec![(12, identity::Ownership::Owner)],
-                next: None,
-            }),
-            q => ungoverned(q),
+            q => known(&[(12, identity::Ownership::Owner)], q),
         })
     });
 }
@@ -128,16 +123,6 @@ fn respond(cx: &TestAppContext) {
             identity::Query::Profile { number: 9 } => {
                 identity::Reply::Profile(Some(policies::ada()))
             }
-            identity::Query::Resolve { references }
-                if references == [identity::Reference::Account(9)] =>
-            {
-                identity::Reply::Resolved(vec![Some(9)])
-            }
-            identity::Query::Narrowed { .. } => identity::Reply::Narrowed(identity::PageResponse {
-                height: 42,
-                items: vec![(12, identity::Ownership::Owner)],
-                next: None,
-            }),
             identity::Query::Invites { maker: 7, .. } => {
                 identity::Reply::Invites(identity::PageResponse {
                     height: 42,
@@ -145,22 +130,21 @@ fn respond(cx: &TestAppContext) {
                     next: None,
                 })
             }
-            q => ungoverned(q),
+            q => known(&[(12, identity::Ownership::Owner)], q),
         })
     });
     policies::owning(cx);
     cx.host().handle::<Query<Valset>>(|q| {
         Ok(match q {
-            valset::Query::Memberships { .. } => valset::Reply::Memberships(valset::PageResponse {
-                height: 42,
-                items: vec![valset::Membership {
-                    key: vec![0xab, 0xcd],
+            valset::Query::Membership { key } => {
+                let validates = key == [0xab, 0xcd];
+                valset::Reply::Membership(validates.then(|| valset::Membership {
+                    key,
                     address: Some("127.0.0.1:19001".into()),
                     halo: "node.example.org:9100".into(),
                     role: valset::Role::Validator,
-                }],
-                next: None,
-            }),
+                }))
+            }
             q => panic!("unexpected query: {q:?}"),
         })
     });
@@ -205,12 +189,7 @@ fn scout_seated(cx: &TestAppContext) {
                     next: None,
                 })
             }
-            identity::Query::Narrowed { .. } => identity::Reply::Narrowed(identity::PageResponse {
-                height: 42,
-                items: vec![(13, identity::Ownership::Owner)],
-                next: None,
-            }),
-            q => ungoverned(q),
+            q => known(&[(13, identity::Ownership::Owner)], q),
         })
     });
 }
@@ -454,12 +433,7 @@ fn an_invite_made_before_is_listed_from_identity_and_withdrawn_by_its_key() {
                 items: vec![],
                 next: None,
             }),
-            identity::Query::Narrowed { .. } => identity::Reply::Narrowed(identity::PageResponse {
-                height: 43,
-                items: vec![],
-                next: None,
-            }),
-            q => ungoverned(q),
+            q => known(&[], q),
         })
     });
     cx.simulate_click("settings/nav/account");
@@ -741,11 +715,7 @@ fn long_host_key_is_truncated_and_non_validator_standing_is_quiet() {
     let long_hex = abi::hex(&long_key);
     cx.host().handle::<Query<Valset>>(|q| {
         Ok(match q {
-            valset::Query::Memberships { .. } => valset::Reply::Memberships(valset::PageResponse {
-                height: 1,
-                items: Vec::new(),
-                next: None,
-            }),
+            valset::Query::Membership { .. } => valset::Reply::Membership(None),
             q => panic!("unexpected query: {q:?}"),
         })
     });
@@ -873,12 +843,7 @@ fn with_scout_on(state: &str, agent: identity::Account, harness_now: &str) -> Te
                     next: None,
                 })
             }
-            identity::Query::Narrowed { .. } => identity::Reply::Narrowed(identity::PageResponse {
-                height: 42,
-                items: vec![(12, identity::Ownership::Owner)],
-                next: None,
-            }),
-            q => ungoverned(q),
+            q => known(&[(12, identity::Ownership::Owner)], q),
         })
     });
     props.send(Session {
@@ -1032,14 +997,14 @@ fn picking_another_agent_drops_the_key_request_for_the_last() {
 }
 
 #[test]
-fn every_key_is_judged_by_one_membership_read() {
+fn a_key_is_judged_by_its_own_membership_alone() {
     let cx = fixture("ready", false);
     let asked = cx.host().requests::<Query<Valset>>();
     assert!(!asked.is_empty());
     assert!(
         asked
             .iter()
-            .all(|q| matches!(q, valset::Query::Memberships { .. })),
+            .all(|q| matches!(q, valset::Query::Membership { .. })),
         "{asked:?}"
     );
     assert!(cx.has_text("Validator"), "{:?}", cx.texts());
@@ -1178,12 +1143,7 @@ fn an_account_that_moves_is_shown_as_it_now_stands() {
                     next: None,
                 })
             }
-            identity::Query::Narrowed { .. } => identity::Reply::Narrowed(identity::PageResponse {
-                height: 42,
-                items: vec![(12, identity::Ownership::Owner)],
-                next: None,
-            }),
-            q => ungoverned(q),
+            q => known(&[(12, identity::Ownership::Owner)], q),
         })
     });
     cx.host().stand::<Identity>().moved();
@@ -1210,47 +1170,35 @@ fn person(number: u64, name: &str) -> identity::Profile {
     profile(number, name, identity::Kind::User)
 }
 
-type Answers = std::rc::Rc<std::cell::RefCell<identity::Ownership>>;
-
-fn listing(profiles: &[identity::Profile]) -> identity::Reply {
-    let control = |kind: &identity::Kind| match kind {
-        identity::Kind::System(program) => identity::Control::System {
-            program: program.clone(),
-        },
-        identity::Kind::Program {
-            manager,
-            category,
-            standing: identity::Standing::Revoked,
-            script,
-        } => identity::Control::Program {
-            manager: *manager,
-            category: *category,
-            life: identity::Life::Revoked,
-            script: script.clone(),
-        },
-        identity::Kind::Foreign { link, account } => identity::Control::Foreign {
-            link: *link,
-            account: *account,
-        },
-        identity::Kind::User | identity::Kind::Program { .. } => identity::Control::User {
-            keys: vec![identity::Key {
-                scheme: abi::Scheme::Ed25519,
-                key: vec![0xab, 0xcd],
-                label: None,
-                added_at: 1,
-            }],
-        },
+fn knows(
+    others: &[identity::Profile],
+    answers: &[(u64, identity::Ownership)],
+    asked: identity::Query,
+) -> identity::Reply {
+    let agent = |number: u64| {
+        let kind = identity::Kind::Program {
+            script: None,
+            manager: 7,
+            category: identity::Category::Agent,
+            standing: identity::Standing::Active,
+        };
+        profile(number, "An agent", kind)
     };
-    let items = profiles
-        .iter()
-        .map(|profile| account(profile.number, &profile.name, control(&profile.kind)))
-        .collect();
-    identity::Reply::Accounts(identity::PageResponse {
-        height: 42,
-        items,
-        next: None,
-    })
+    let answering = answers.iter().map(|(number, answers)| identity::Face {
+        answers: Some(answers.clone()),
+        ..agent(*number).into()
+    });
+    let others = others.iter().cloned().chain([policies::ada()]);
+    let faces: Vec<identity::Face> = answering.chain(others.map(Into::into)).collect();
+    let answer = identity::mock::found(&faces, &asked);
+    answer.unwrap_or_else(|| ungoverned(asked))
 }
+
+fn known(answers: &[(u64, identity::Ownership)], asked: identity::Query) -> identity::Reply {
+    knows(&[], answers, asked)
+}
+
+type Answers = std::rc::Rc<std::cell::RefCell<identity::Ownership>>;
 
 fn listed(numbers: &[u64]) -> identity::Ownership {
     identity::Ownership::Listed(
@@ -1299,30 +1247,7 @@ fn answering(ownership: identity::Ownership) -> (TestAppContext, Answers) {
             identity::Query::Profile { number } => {
                 identity::Reply::Profile(directory.iter().find(|p| p.number == number).cloned())
             }
-            identity::Query::List { .. } => listing(&directory),
-            identity::Query::Resolve { references } => identity::Reply::Resolved(
-                references
-                    .iter()
-                    .map(|reference| match reference {
-                        identity::Reference::Account(n) => {
-                            directory.iter().any(|p| p.number == *n).then_some(*n)
-                        }
-                        identity::Reference::Key(_) => None,
-                    })
-                    .collect(),
-            ),
-            identity::Query::Narrowed { .. } => {
-                let items = match read.borrow().clone() {
-                    identity::Ownership::Anyone => Vec::new(),
-                    narrowed => vec![(12, narrowed)],
-                };
-                identity::Reply::Narrowed(identity::PageResponse {
-                    height: 42,
-                    items,
-                    next: None,
-                })
-            }
-            q => ungoverned(q),
+            q => knows(&directory, &[(12, read.borrow().clone())], q),
         })
     });
     let landed = answers.clone();
@@ -1408,7 +1333,7 @@ fn an_agent_reads_as_answering_its_manager_some_people_or_anyone() {
 }
 
 #[test]
-fn the_people_every_agent_answers_are_named_by_one_read() {
+fn the_people_agents_answer_are_named_without_reading_everyone() {
     let mut cx = fixture("ready", false);
     let relay = account(
         13,
@@ -1420,31 +1345,23 @@ fn the_people_every_agent_answers_are_named_by_one_read() {
             life: identity::Life::Active { keys: Vec::new() },
         },
     );
-    let asked = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
-    let log = asked.clone();
     cx.host().handle::<Query<Identity>>(move |q| {
         Ok(match q {
             identity::Query::Get { number } => {
                 identity::Reply::Account(Some(maya(number, "Laptop key")))
             }
             identity::Query::Managed { by: 7, .. } => {
-                log.borrow_mut().push("managed");
                 identity::Reply::Accounts(identity::PageResponse {
                     height: 42,
                     items: vec![scout(), relay.clone()],
                     next: None,
                 })
             }
-            identity::Query::Narrowed { .. } => identity::Reply::Narrowed(identity::PageResponse {
-                height: 42,
-                items: vec![(12, listed(&[8])), (13, listed(&[8, 9]))],
-                next: None,
-            }),
-            identity::Query::List { .. } => {
-                log.borrow_mut().push("list");
-                listing(&[person(8, "Bob"), person(9, "Eve")])
-            }
-            q => ungoverned(q),
+            q => knows(
+                &[person(8, "Bob")],
+                &[(12, listed(&[8])), (13, listed(&[8, 9]))],
+                q,
+            ),
         })
     });
     cx.host().stand::<Identity>().moved();
@@ -1453,15 +1370,17 @@ fn the_people_every_agent_answers_are_named_by_one_read() {
     assert!(cx.has_text("Bob"), "{:?}", cx.texts());
     cx.simulate_click("settings/agents/13/row");
     cx.run_until_parked();
-    for text in ["Eve", "account 9"] {
+    for text in ["Ada", "account 9"] {
         assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
     }
-    let asked = asked.borrow();
-    assert!(!asked.is_empty());
-    assert!(
-        asked.chunks(2).all(|read| read == ["managed", "list"]),
-        "each read of two agents names their people in one List: {asked:?}"
-    );
+    let asked = cx.host().requests::<Query<Identity>>();
+    let everyone = |query: &identity::Query| {
+        matches!(
+            query,
+            identity::Query::List { .. } | identity::Query::Narrowed { .. }
+        )
+    };
+    assert!(!asked.iter().any(everyone), "{asked:?}");
 }
 
 #[test]

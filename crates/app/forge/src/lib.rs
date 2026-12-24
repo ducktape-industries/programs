@@ -22,6 +22,7 @@ mod admits;
 mod adopt;
 mod announced;
 mod change_heads;
+mod change_lists;
 mod change_queries;
 mod changes;
 mod checks;

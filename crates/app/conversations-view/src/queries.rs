@@ -2,10 +2,8 @@
 //! `PageResponse`; `next` is the cursor of the page after it.
 use chat_contract::{PageRequest, Principal};
 use conversations_contract::reread::RowsHeld;
-use conversations_contract::view::Names;
-use conversations_contract::{MsgRow, RowHeld, RowNow, Rows};
-use identity_contract::Ownership;
-use std::collections::{BTreeMap, BTreeSet};
+use conversations_contract::{MsgRow, RowHeld, RowNow, Rows, SomeReactors};
+use std::collections::BTreeSet;
 use std::rc::Rc;
 use view::prelude::*;
 
@@ -61,38 +59,29 @@ impl Held {
     }
 }
 
-pub(crate) async fn read(
-    host: Host,
-    mut read: Rows,
-    held: Rc<Held>,
-    pages: usize,
-) -> Result<Page<RowNow>, Error> {
-    let mut whole = Page {
-        root: None,
-        rows: Vec::new(),
-        next: None,
-    };
-    let mut left = pages;
-    while left > 0 {
+pub(crate) async fn read(host: Host, read: Rows, held: Rc<Held>) -> Result<Page<RowNow>, Error> {
+    let mut read = read;
+    loop {
         let asked = conversations_contract::ask::Reread {
             read: read.clone(),
             held: held.named.clone(),
         };
         let (root, page) = host.query(asked).await?;
-        let shows_some = !page.items.is_empty();
-        left -= usize::from(shows_some);
-        whole.root = root;
-        whole.rows.extend(page.items);
-        whole.next = page.next;
-        let Some(next) = whole.next.clone().and_then(|next| after(read, next)) else {
-            break;
-        };
-        read = next;
+        let shows_none = page.items.is_empty();
+        let further = page.next.clone().filter(|_| shows_none);
+        match further.and_then(|next| after(read, next)) {
+            Some(next) => read = next,
+            None => {
+                return Ok(Page {
+                    root,
+                    rows: page.items,
+                    next: page.next,
+                });
+            }
+        }
     }
-    Ok(whole)
 }
 
-// The page past `next`. A page may show nothing and go on, where a reader blocks everyone in it.
 fn after(read: Rows, next: Vec<u8>) -> Option<Rows> {
     match read {
         Rows::Thread {
@@ -127,13 +116,61 @@ fn after(read: Rows, next: Vec<u8>) -> Option<Rows> {
                 ..page
             },
         }),
+        Rows::Replies {
+            resource,
+            root_seq,
+            viewer,
+            from,
+            before,
+            page,
+        } => Some(Rows::Replies {
+            resource,
+            root_seq,
+            viewer,
+            from,
+            before,
+            page: PageRequest {
+                after: Some(next),
+                ..page
+            },
+        }),
         Rows::Around { .. } => None,
     }
 }
 
 pub(crate) async fn once(host: Host, asked: Rows, held: RowsHeld) -> Result<Page<MsgRow>, Error> {
     let held = Rc::new(Held::from(held));
-    held.put(read(host, asked, held.clone(), 1).await?)
+    held.put(read(host, asked, held.clone()).await?)
+}
+
+pub(crate) async fn opened_thread(
+    host: Host,
+    (channel_id, root): (String, u64),
+    viewer: Vec<Principal>,
+    (target, screenful): (u64, usize),
+    held: RowsHeld,
+) -> Result<Page<MsgRow>, Error> {
+    let held = Rc::new(Held::from(held));
+    let mut opened = Page {
+        root: None,
+        rows: Vec::new(),
+        next: None,
+    };
+    let mut before = None;
+    loop {
+        let range = (0, before);
+        let asked = replies((&channel_id, root), viewer.clone(), range, screenful);
+        let page = held.put(read(host.clone(), asked, held.clone()).await?)?;
+        opened.root = page.root;
+        opened.next = page.next;
+        opened.rows.splice(0..0, page.rows);
+        before = opened.rows.first().map(|row| row.seq);
+        let holds_the_target = target == 0 || before.is_none_or(|oldest| oldest <= target);
+        let read = holds_the_target || opened.next.is_none();
+        if read {
+            return Ok(opened);
+        }
+    }
 }
 
 pub(crate) fn timeline(
@@ -165,17 +202,34 @@ pub(crate) fn span(channel_id: &str, viewer: Vec<Principal>, (first, last): (u64
     around(channel_id, first.midpoint(last), viewer, width)
 }
 
+pub(crate) fn replies(
+    (channel_id, root_seq): (&str, u64),
+    viewer: Vec<Principal>,
+    (from, before): (u64, Option<u64>),
+    limit: usize,
+) -> Rows {
+    Rows::Replies {
+        resource: crate::place::resource(channel_id),
+        root_seq,
+        viewer,
+        from,
+        before,
+        page: page(None, limit),
+    }
+}
+
 pub(crate) fn thread_page(
     channel_id: &str,
     root_seq: u64,
     viewer: Vec<Principal>,
     after: Option<Vec<u8>>,
+    limit: usize,
 ) -> Rows {
     Rows::Thread {
         resource: crate::place::resource(channel_id),
         root_seq,
         viewer,
-        page: every(after),
+        page: page(after, limit),
     }
 }
 
@@ -243,67 +297,32 @@ pub(crate) async fn stored(host: Host) -> Result<conversations_contract::view::S
     Ok(conversations_contract::view::Stored::of(names))
 }
 
-pub(crate) const KEPT_ROSTER: &str = "roster";
+pub(crate) const REACTORS_NAMED: u64 = 20;
 
-/// Every account identity lists, and what each is called here.
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) struct Roster {
-    pub(crate) accounts: Vec<identity_contract::Account>,
-    pub(crate) names: Names,
-}
-
-pub(crate) async fn roster(host: Host) -> Result<Roster, Error> {
-    let accounts = host
-        .query_all(|after| identity_contract::ask::List {
-            page: identity_contract::PageRequest {
-                after,
-                ..identity_contract::PageRequest::every()
-            },
-        })
-        .await?;
-    let links = host.clone();
-    let names =
-        ::conversations_contract::view::named(accounts.clone(), move |ask| links.query(ask))
-            .await?;
-    let names = mention_view::pictured(names, |ask| host.query(ask)).await;
-    Ok(Roster { accounts, names })
-}
-
-pub(crate) async fn ownerships(host: Host) -> Result<BTreeMap<u64, Ownership>, Error> {
-    let narrowed = host
-        .query_all(|after| identity_contract::ask::Narrowed {
-            page: identity_contract::PageRequest {
-                after,
-                ..identity_contract::PageRequest::every()
-            },
-        })
-        .await?;
-    Ok(narrowed.into_iter().collect())
-}
-
-pub(crate) async fn statuses(host: Host) -> Result<BTreeMap<u64, String>, Error> {
-    let standing = host
-        .query_all(|after| identity_contract::ask::Statuses {
-            page: identity_contract::PageRequest {
-                after,
-                ..identity_contract::PageRequest::every()
-            },
-        })
-        .await?;
-    let said = |stated: identity_contract::Stated| (stated.account, stated.status.text);
-    let stated = standing.into_iter().filter_map(|stated| stated.read());
-    Ok(stated.map(said).collect())
-}
-
-pub(crate) fn reactors_of(chosen: Vec<conversations_contract::ReactedBy>) -> Reactors {
+pub(crate) fn some_reactors(chosen: Vec<SomeReactors>) -> Reactors {
     let mut reactors = Reactors::new();
-    for chosen in chosen {
-        reactors
-            .entry(chosen.seq)
-            .or_default()
-            .insert(chosen.emoji, chosen.by);
+    for some in chosen {
+        let on = reactors.entry(some.seq).or_default();
+        on.insert(some.emoji.clone(), some);
     }
     reactors
+}
+
+pub(crate) async fn reactors_page(
+    host: Host,
+    resource: conversations_contract::Resource,
+    seq: u64,
+    emoji: String,
+    after: Option<Vec<u8>>,
+) -> Result<(Vec<Principal>, Option<Vec<u8>>), Error> {
+    let asked = conversations_contract::ask::ReactorsOf {
+        resource,
+        seq,
+        emoji,
+        page: page(after, REACTORS_NAMED as usize),
+    };
+    let found = host.query(asked).await?;
+    Ok((found.items, found.next))
 }
 
 pub(crate) async fn in_timeline(

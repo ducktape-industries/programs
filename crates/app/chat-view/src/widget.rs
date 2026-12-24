@@ -7,9 +7,9 @@ mod schema;
 use std::collections::BTreeMap;
 
 use chat_contract::Principal;
-use conversations_contract::view::Names;
 use serde::Deserialize;
 use serde_json::Value;
+use view::accounts::{Names, unnamed};
 use view::{Hsla, Theme};
 
 pub(crate) use live::{Shown, Text, Widgets};
@@ -302,7 +302,7 @@ fn placeholder(inside: &str, value: &Value, scope: &Scope) -> String {
             .map(|now| view::design::ago(now, then))
             .unwrap_or_default(),
         (Some("name"), Some(number), Some(names)) => names.member(&Principal::Account(number)),
-        (Some("name"), Some(number), None) => Names::empty().member(&Principal::Account(number)),
+        (Some("name"), Some(number), None) => unnamed(&Principal::Account(number)),
         _ => text(found),
     }
 }

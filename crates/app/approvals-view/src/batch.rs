@@ -1,5 +1,6 @@
 //! What one press of Approve or Decline over many requests sends: each chosen request on its own,
 //! oldest first, and how each stood. One refused leaves the others standing.
+use view::accounts::Names;
 use view::prelude::*;
 
 use crate::alike::{self, Group};
@@ -40,8 +41,8 @@ pub(crate) struct Batch {
 }
 
 impl Batch {
-    fn of(chosen: Vec<Asked>, verb: Verb) -> Batch {
-        let mut groups = alike::requests(&chosen);
+    fn of(names: &Names, chosen: Vec<Asked>, verb: Verb) -> Batch {
+        let mut groups = alike::requests(names, &chosen);
         groups.sort_by_key(|group| !group.is_alone());
         let each = chosen.into_iter().map(|asked| Each {
             asked,
@@ -121,7 +122,7 @@ impl Requests {
         let ticked = |asked: &&Asked| self.ticked.contains(&asked.n);
         let chosen: Vec<Asked> = waiting.asked.iter().filter(ticked).cloned().collect();
         let turns = (0..chosen.len()).collect();
-        self.batch = Some(Batch::of(chosen, verb));
+        self.batch = Some(Batch::of(self.names(), chosen, verb));
         self.send_each(turns, cx);
     }
 

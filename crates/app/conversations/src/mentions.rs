@@ -4,10 +4,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use ::program::{Error, QueryCtx};
-use unicode_normalization::UnicodeNormalization;
+use identity_contract::name::key as name_key;
 
-use crate::origin::roster;
-use crate::{AccountNumber, Block, Mark, Principal, Profile, RoomMention, Span};
+use crate::origin::holders;
+use crate::{AccountNumber, Block, Mark, Principal, RoomMention, Span};
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum Typed {
@@ -171,10 +171,7 @@ fn resolved_here(
             Typed::Foreign { .. } => {}
         }
     }
-    let holding = match locals.is_empty() {
-        true => BTreeMap::new(),
-        false => holders(roster(ctx)?, &locals),
-    };
+    let holding = holders(ctx, locals)?;
     let mut resolved = BTreeMap::new();
     for typed in wanted {
         let mention = match typed {
@@ -221,36 +218,12 @@ pub(crate) fn typed_names(blocks: &[Block]) -> BTreeSet<Typed> {
     wanted
 }
 
-pub(crate) fn holders(
-    profiles: Vec<Profile>,
-    wanted: &BTreeSet<String>,
-) -> BTreeMap<String, AccountNumber> {
-    let mut holding: BTreeMap<String, Vec<AccountNumber>> = BTreeMap::new();
-    for profile in profiles {
-        let name = name_key(&profile.name);
-        if wanted.contains(&name) && !crate::is_foreign(profile.number) {
-            holding.entry(name).or_default().push(profile.number);
-        }
-    }
-    holding
-        .into_iter()
-        .filter_map(|(name, numbers)| match numbers.as_slice() {
-            [number] => Some((name, *number)),
-            _ => None,
-        })
-        .collect()
-}
-
 fn resolve(blocks: Vec<Block>, resolved: &BTreeMap<Typed, Mention>) -> Vec<Block> {
     let holder = |typed: &Typed| resolved.get(typed).cloned();
     blocks
         .into_iter()
         .map(|block| block.respanned(&mut |spans| typed_spans(&spans, holder)))
         .collect()
-}
-
-pub(crate) fn name_key(name: &str) -> String {
-    name.nfc().collect::<String>().to_lowercase()
 }
 
 fn name_char(c: char) -> bool {

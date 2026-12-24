@@ -432,6 +432,8 @@ pub mod op {
             description = "The next page of what harness' rows from earlier builds need. An upgrade starts it and harness books each next page itself, so nobody has to send it; sent while a page is booked, it moves one more. Writes nothing once every move is done. Anyone."
         )]
         CarryOn,
+        #[tool_op(description = "From harness's own scheduled run only, which new harness code books at its first run, at block since: wakes the next page of the conversations whose turn, tool call or stream the old code left under way, and books the page after it a block later until every one is woken.", example = examples::pick_up)]
+        PickUp { since: u64 },
     }
 }
 
@@ -2012,6 +2014,18 @@ pub enum Query {
     #[ask(Reply::Drafts(Vec<Open<Draft>>))]
     #[tool_query(description = "The post each conversation asked is writing, as Working shows it, without the part of its text the reader holds: in conversation order, the place it answers, the id of the message it becomes once posted, and its text from byte from on. Name the message and how many bytes of its text are held: from is that many when the post is still the one held, and 0 when it is another or nothing is held. A conversation writing no post is left out. Anyone may.", example = examples::drafts)]
     Drafts { held: Vec<DraftHeld> },
+    #[ask(Reply::HeldInputs(PageRows<Body>))]
+    #[tool_query(description = "The inputs a conversation holds behind its running loop, in the order they came, a page at a time.", example = examples::held_inputs)]
+    HeldInputs { thread: u64, page: PageRequest },
+    #[ask(Reply::WithheldFrames(PageRows<WithheldFrame>))]
+    #[tool_query(description = "The inputs left out of a conversation's model view because the request was too long, by frame, a page at a time.", example = examples::withheld_frames)]
+    WithheldFrames { thread: u64, page: PageRequest },
+    #[ask(Reply::WokenBy(PageRows<Wake>))]
+    #[tool_query(description = "What will wake a conversation again, as Wakes says it, a page at a time: an empty first page says nothing will.", example = examples::woken_by)]
+    WokenBy { thread: u64, page: PageRequest },
+    #[ask(Reply::FinalError(Option<FinalError>))]
+    #[tool_query(description = "One conversation's row of FinalErrors: why its model asks go unanswered, and null while they are answered.", example = examples::final_error)]
+    FinalError { thread: u64 },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -2094,6 +2108,10 @@ pub enum Reply {
     UsageNames(UsageNames),
     TurnsNow(Vec<Open<TurnNow>>),
     Drafts(Vec<Open<Draft>>),
+    HeldInputs(PageRows<Body>),
+    WithheldFrames(PageRows<WithheldFrame>),
+    WokenBy(PageRows<Wake>),
+    FinalError(Option<FinalError>),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -2120,33 +2138,21 @@ pub fn streamed_as(thread: u64) -> Vec<u8> {
     deliver
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Awaited {
-    Reply { thread: u64 },
-    Window { name: String },
-    Summary,
+pub fn deliveries(thread: u64) -> [model_contract::Delivery; 2] {
+    use model_contract::Delivery;
+    [
+        Delivery::Events {
+            deliver: streamed_as(thread),
+        },
+        Delivery::Batches {
+            deliver: streamed_batch_as(thread),
+        },
+    ]
 }
 
-pub fn awaited(
-    head: &abi::role::halo::http::Head,
-    delivery: &model_contract::Delivery,
-) -> Option<Awaited> {
-    use model_contract::Delivery;
-    match delivery {
-        Delivery::Events { deliver } | Delivery::Batches { deliver } => {
-            let bytes: [u8; 8] = deliver.get(1..)?.try_into().ok()?;
-            let thread = u64::from_le_bytes(bytes);
-            let expected = match delivery {
-                Delivery::Batches { .. } => streamed_batch_as(thread),
-                _ => streamed_as(thread),
-            };
-            if expected != *deliver {
-                return None;
-            }
-            wire::harness::awaited(head).or(Some(Awaited::Reply { thread }))
-        }
-        Delivery::Whole | Delivery::Named { .. } => wire::awaited_whole(head),
-    }
+pub fn metadata_as(thread: u64) -> model_contract::Delivery {
+    let name = abi::encode(&("metadata", thread));
+    model_contract::Delivery::Named { name }
 }
 
 #[test]
@@ -2258,6 +2264,7 @@ fn op_variants_only_append() {
             "Unran",
             "EndReadCustody",
             "CarryOn",
+            "PickUp",
         ]
     );
 }
@@ -2374,6 +2381,10 @@ fn query_variants_only_append() {
             "UsageNames",
             "TurnsNow",
             "Drafts",
+            "HeldInputs",
+            "WithheldFrames",
+            "WokenBy",
+            "FinalError",
         ]
     );
 }

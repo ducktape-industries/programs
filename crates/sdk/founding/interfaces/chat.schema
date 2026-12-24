@@ -3613,6 +3613,25 @@
       }
     ],
     [
+      "PageRows<RoomName>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "items",
+                "Vec<RoomName>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Peer",
       {
         "struct": {
@@ -4341,6 +4360,16 @@
               72,
               "Untaken",
               "Query__Untaken"
+            ],
+            [
+              73,
+              "RoomsNamed",
+              "Query__RoomsNamed"
+            ],
+            [
+              74,
+              "RoomsUnder",
+              "Query__RoomsUnder"
             ]
           ]
         }
@@ -4757,6 +4786,25 @@
       }
     ],
     [
+      "Query__RoomsNamed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "starts",
+                "String"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__RoomsOf",
       {
         "struct": {
@@ -4769,6 +4817,25 @@
               [
                 "ids",
                 "Vec<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__RoomsUnder",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "starts",
+                "String"
+              ],
+              [
+                "page",
+                "PageRequest"
               ]
             ]
           }
@@ -4808,6 +4875,46 @@
                 "page",
                 "PageRequest"
               ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reached",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Through",
+              "Reached__Through"
+            ],
+            [
+              1,
+              "All",
+              "Reached__All"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Reached__All",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Reached__Through",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<u8>"
             ]
           }
         }
@@ -5025,6 +5132,11 @@
               71,
               "Untaken",
               "Reply__Untaken"
+            ],
+            [
+              72,
+              "RoomNames",
+              "Reply__RoomNames"
             ]
           ]
         }
@@ -5283,6 +5395,18 @@
       }
     ],
     [
+      "Reply__RoomNames",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageRows<RoomName>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__Rooms",
       {
         "struct": {
@@ -5486,6 +5610,25 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "RoomName",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "id",
+                "String"
+              ],
+              [
+                "name",
+                "String"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -5938,6 +6081,14 @@
               [
                 "open-noted",
                 "JoinWalk"
+              ],
+              [
+                "by-name/",
+                "()"
+              ],
+              [
+                "by-name-noted",
+                "Reached"
               ],
               [
                 "channel-meta/",
@@ -6471,6 +6622,19 @@
       {
         "sequence": {
           "elements": "Room",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<RoomName>",
+      {
+        "sequence": {
+          "elements": "RoomName",
           "length_range": {
             "end": 4294967295,
             "start": 0

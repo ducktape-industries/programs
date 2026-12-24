@@ -150,6 +150,10 @@ pub fn describe(op: &Op) -> describe::Description {
                 .collect(),
         ),
         Op::CarryOn => ("Move halo's older rows on by a page".to_owned(), Vec::new()),
+        Op::Follow { program } => (
+            "Move a renamed program's slots to its id now".to_owned(),
+            vec![field("program", Value::Program(program.clone()))],
+        ),
     };
     describe::Description { title, fields }
 }

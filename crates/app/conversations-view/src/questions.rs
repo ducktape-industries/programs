@@ -15,13 +15,16 @@ pub(crate) struct Followed<Covers> {
     _read: view::Task<()>,
 }
 
+/// Every row from `from` on, over a list whose last row was `newest`.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) struct Tail {
+    pub(crate) from: u64,
+    pub(crate) newest: u64,
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Covers {
-    /// Every row from `from` on, over a window whose last row was `newest`.
-    Tail {
-        from: u64,
-        newest: u64,
-    },
+    Tail(Tail),
     Span(u64, u64),
     /// Rows a first read refused, watched for the answer that can be shown.
     Refused,
@@ -29,8 +32,23 @@ pub(crate) enum Covers {
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum ThreadCovers {
-    Pages(usize),
+    Tail(Tail),
     Refused,
+}
+
+impl Tail {
+    fn over(rows: &[MsgRow], has_older: bool, stands: Option<Tail>, spare: usize) -> Option<Tail> {
+        let oldest = rows.first().map(|row| row.seq);
+        let from = oldest.filter(|_| has_older).unwrap_or(0);
+        let holds = stands.is_some_and(|stands| {
+            let since = (rows.iter().rev()).take_while(|row| row.seq > stands.newest);
+            stands.from <= from && since.count() <= spare
+        });
+        (!holds).then_some(Tail {
+            from,
+            newest: rows.last().map_or(0, |row| row.seq),
+        })
+    }
 }
 
 impl Conversation {
@@ -45,6 +63,7 @@ impl Conversation {
             self.follow_thread(root, cx);
         }
         self.follow_reactors(cx);
+        self.follow_statuses(cx);
     }
 
     pub(crate) fn unfollow_room(&mut self) {
@@ -77,7 +96,7 @@ impl Conversation {
         };
         let id = room.id.clone();
         let read = match (covers, room.target) {
-            (Covers::Tail { from, .. }, _) => {
+            (Covers::Tail(Tail { from, .. }), _) => {
                 let held = room.messages.ready().map_or(0, |rows| rows.len());
                 queries::timeline(&id, viewer, (from, None), held + spare)
             }
@@ -86,7 +105,7 @@ impl Conversation {
             (Covers::Refused, target) => queries::around(&id, target, viewer, 2 * spare),
         };
         let held = Rc::new(Held::from(room.rows_held()));
-        let read = follow(cx, (read, held, 1), "the room", move |chat, page, cx| {
+        let read = follow(cx, (read, held), "the room", move |chat, page, cx| {
             if chat.room_id() == id {
                 chat.rows_answered(covers, page, cx);
             }
@@ -101,8 +120,8 @@ impl Conversation {
         let screenful = crate::room::screenful(cx);
         let Some(room) = &mut self.room else { return };
         match covers {
-            Covers::Tail { .. } if !room.landed => {
-                room.tail_landed(page.rows, page.next.is_some(), screenful, cx);
+            Covers::Tail(tail) if !room.landed => {
+                room.tail_landed(tail, page, screenful, cx);
             }
             Covers::Span(first, last) if room.landed => {
                 room.span_landed((first, last), page.rows, cx);
@@ -111,13 +130,14 @@ impl Conversation {
                 room.readable = true;
                 cx.notify();
             }
-            Covers::Tail { .. } | Covers::Span(..) | Covers::Refused => {}
+            Covers::Tail(_) | Covers::Span(..) | Covers::Refused => {}
         }
     }
 
     fn follow_thread(&mut self, root: u64, cx: &mut Context<Self>) {
         let viewer = self.viewer();
         let Some(room) = &mut self.room else { return };
+        let spare = *room.spare.get_or_insert_with(|| crate::room::screenful(cx));
         let id = room.id.clone();
         let Some(thread) = room.threads.get_mut(&root) else {
             return;
@@ -125,25 +145,24 @@ impl Conversation {
         if std::mem::take(&mut thread.readable) {
             return self.retry_read(Pane::Thread(root), cx);
         }
-        let Some(covers) = thread.unfollowed() else {
+        let Some(covers) = thread.unfollowed(spare) else {
             return;
         };
-        let pages = match covers {
-            ThreadCovers::Pages(pages) => pages,
-            ThreadCovers::Refused => 1,
+        let (range, limit) = match (covers, thread.target) {
+            (ThreadCovers::Tail(Tail { from, .. }), _) => {
+                let held = thread.replies.ready().map_or(0, |rows| rows.len());
+                ((from, None), held + spare)
+            }
+            (ThreadCovers::Refused, 0) => ((0, None), spare),
+            (ThreadCovers::Refused, target) => ((target, Some(target + 1)), 1),
         };
-        let read = queries::thread_page(&id, root, viewer, None);
+        let read = queries::replies((&id, root), viewer, range, limit);
         let held = Rc::new(Held::from(thread.rows_held()));
-        let read = follow(
-            cx,
-            (read, held, pages),
-            "the thread",
-            move |chat, page, cx| {
-                if chat.room_id() == id {
-                    chat.thread_answered(root, covers, page, cx);
-                }
-            },
-        );
+        let read = follow(cx, (read, held), "the thread", move |chat, page, cx| {
+            if chat.room_id() == id {
+                chat.thread_answered(root, covers, page, cx);
+            }
+        });
         if let Some(thread) = room_of(self).threads.get_mut(&root) {
             thread.followed = Some(Followed {
                 covers,
@@ -163,21 +182,16 @@ impl Conversation {
         let Some(thread) = room.threads.get_mut(&root) else {
             return;
         };
-        if covers == ThreadCovers::Refused {
-            thread.readable = page.shows(thread.target);
-            cx.notify();
-            return;
+        match covers {
+            ThreadCovers::Refused => {
+                thread.readable = page.shows(thread.target);
+                cx.notify();
+            }
+            ThreadCovers::Tail(tail) => {
+                let moved = thread.tail_landed(tail, page);
+                room.rows_moved(moved, cx);
+            }
         }
-        let more = page.next.is_some();
-        let replies_moved = thread.replies.ready().map(|held| &**held) != Some(&page.rows);
-        let moved = replies_moved || thread.has_more != more;
-        if moved {
-            thread.replies = Loadable::Ready(page.rows.into());
-            thread.has_more = more;
-        }
-        thread.next = page.next;
-        let root_moved = thread.answered(page.root);
-        room.rows_moved(moved || root_moved, cx);
     }
 
     fn follow_reactors(&mut self, cx: &mut Context<Self>) {
@@ -189,9 +203,10 @@ impl Conversation {
             return;
         }
         let id = room.id.clone();
-        let asked = || conversations_contract::ask::Reactors {
+        let asked = || conversations_contract::ask::SomeReactors {
             resource: crate::place::resource(&id),
             seqs: seqs.clone(),
+            each: queries::REACTORS_NAMED,
         };
         let stands = (room.reactors_followed.as_ref()).is_some_and(|held| held.asks(asked()));
         if stands {
@@ -200,7 +215,7 @@ impl Conversation {
         let watched = id.clone();
         let standing = cx.watch(asked(), move |chat, chosen, cx| {
             let chosen = match chosen {
-                Ok(chosen) => queries::reactors_of(chosen),
+                Ok(chosen) => queries::some_reactors(chosen),
                 Err(refusal) => return cx.log_refused("who reacted", &refusal),
             };
             let Some(room) = chat.room.as_mut().filter(|room| room.id == watched) else {
@@ -217,13 +232,13 @@ impl Conversation {
 
 fn follow(
     cx: &mut Context<Conversation>,
-    (read, held, pages): (Rows, Rc<Held>, usize),
+    (read, held): (Rows, Rc<Held>),
     what: &'static str,
     land: impl Fn(&mut Conversation, Page<MsgRow>, &mut Context<Conversation>) + 'static,
 ) -> view::Task<()> {
     let rows = held.clone();
     cx.keep(
-        move |_, reading| queries::read(reading.host(), read.clone(), held.clone(), pages),
+        move |_, reading| queries::read(reading.host(), read.clone(), held.clone()),
         move |chat, page: Result<Page<RowNow>, Error>, cx| match page
             .and_then(|page| rows.put(page))
         {
@@ -254,29 +269,25 @@ impl Room {
             let span = Covers::Span(first?, last?);
             return (stands != Some(span)).then_some(span);
         }
-        let from = first.filter(|_| self.has_older).unwrap_or(0);
-        let holds = match stands {
-            Some(Covers::Tail { from: held, newest }) => {
-                let since = rows.iter().rev().take_while(|row| row.seq > newest);
-                held <= from && since.count() <= spare
-            }
-            _ => false,
+        let stands = match stands {
+            Some(Covers::Tail(tail)) => Some(tail),
+            _ => None,
         };
-        (!holds).then_some(Covers::Tail {
-            from,
-            newest: last.unwrap_or(0),
-        })
+        Tail::over(rows, self.has_older, stands, spare).map(Covers::Tail)
     }
 }
 
 impl Thread {
-    fn unfollowed(&self) -> Option<ThreadCovers> {
+    fn unfollowed(&self, spare: usize) -> Option<ThreadCovers> {
         let stands = self.followed.as_ref().map(|followed| followed.covers);
-        let covers = match (self.replies.ready(), self.replies.failed()) {
-            (Some(_), _) => ThreadCovers::Pages(self.pages.max(1)),
-            (None, Some(_)) => ThreadCovers::Refused,
-            (None, None) => return None,
+        let Some(rows) = self.replies.ready() else {
+            let refused = self.replies.failed().is_some() && stands != Some(ThreadCovers::Refused);
+            return refused.then_some(ThreadCovers::Refused);
         };
-        (stands != Some(covers)).then_some(covers)
+        let stands = match stands {
+            Some(ThreadCovers::Tail(tail)) => Some(tail),
+            Some(ThreadCovers::Refused) | None => None,
+        };
+        Tail::over(rows, self.has_older, stands, spare).map(ThreadCovers::Tail)
     }
 }

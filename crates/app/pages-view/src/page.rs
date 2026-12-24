@@ -1,13 +1,14 @@
 //! The open page against the pages program: follows the session, links and the program; lists each
 //! place's pages, opens, makes and removes them. What is typed in them is `unsent.rs`.
-use pages_contract::{PageId, Place, Titled};
+use pages_contract::{PageId, Place};
+use view::accounts::Accounts;
 use view::methods::Submitted;
 use view::prelude::*;
 
 use crate::doc::Doc;
 use crate::edit::{Landing, Target};
 use crate::focus::Focus;
-use crate::store::{self, Found};
+use crate::store;
 use crate::{Pages, words};
 
 impl Pages {
@@ -50,7 +51,11 @@ impl Pages {
     }
 
     fn session_changed(&mut self, session: Session, cx: &mut Context<Self>) {
-        self.chain = session.chain_id;
+        let left = std::mem::replace(&mut self.chain, session.chain_id);
+        let leaves_one = !left.is_empty() && left != self.chain;
+        if leaves_one {
+            self.follow_accounts(cx);
+        }
         if session.account == self.me {
             return cx.notify();
         }
@@ -58,9 +63,7 @@ impl Pages {
         self.present.leaves_page();
         let kept = self.me.map(|me| format!("reader/{me}/fences-settled"));
         self.fences.screens().keep_at(kept, cx);
-        self.places.home = Reread::default();
-        self.mine = Loadable::Idle;
-        self.read_tree(cx);
+        self.places.home = None;
         self.reseat(cx);
         self.read_discussion(cx);
         self.read_cursor(cx);
@@ -71,102 +74,12 @@ impl Pages {
         self.me.map(Place::Home)
     }
 
-    pub(crate) fn read_tree(&mut self, cx: &mut Context<Self>) {
-        self.read_shared(cx);
-        self.read_home(cx);
-    }
-
-    fn read_shared(&mut self, cx: &mut Context<Self>) {
-        cx.reread_then(
-            self,
-            |view| &mut view.places.shared,
-            |_, reading| crate::places::titled(reading.host(), Place::Shared),
-            Self::read_shared,
-            Self::places_moved,
+    pub(crate) fn follow_accounts(&mut self, cx: &mut Context<Self>) {
+        self.accounts = Accounts::follow_then(
+            cx,
+            |view| &mut view.accounts,
+            |view, cx| view.fences.screens().wear(view.accounts.faces(), cx),
         );
-    }
-
-    fn read_home(&mut self, cx: &mut Context<Self>) {
-        let Some(home) = self.home() else {
-            return;
-        };
-        cx.reread_then(
-            self,
-            |view| &mut view.places.home,
-            |_, reading| crate::places::titled(reading.host(), home),
-            Self::read_home,
-            Self::places_moved,
-        );
-    }
-
-    fn places_moved(&mut self, cx: &mut Context<Self>) {
-        self.settle_filed(cx);
-        self.tree_moved(cx);
-    }
-
-    pub(crate) fn tree_moved(&mut self, cx: &mut Context<Self>) {
-        self.moves_read();
-        let shared = self.tree_of(&self.places.shared);
-        let mine = self.tree_of(&self.places.home);
-        let mut draws = shared.is_some_and(|tree| self.shared.arrived(tree));
-        draws |= mine.is_some_and(|tree| self.mine.arrived(tree));
-        let unfolding = self.unfolding;
-        self.unfold_pending();
-        draws |= self.unfolding != unfolding;
-        self.settle_orders(cx);
-        if draws {
-            cx.notify();
-        }
-    }
-
-    fn tree_of(&self, place: &Reread<Vec<Titled>>) -> Option<Result<Vec<Found>, Error>> {
-        if let Some(refusal) = place.failed() {
-            return Some(Err(refusal.clone()));
-        }
-        Some(Ok(store::in_reading_order(
-            place.ready()?,
-            |page| self.parent_of(page),
-            |page| self.order_of(page),
-        )))
-    }
-
-    pub(crate) fn read_names(&mut self, cx: &mut Context<Self>) {
-        let kept = store::kept_names(cx.host());
-        cx.land(kept, |view, kept, cx| {
-            let Ok(Some((accounts, roster))) = kept else {
-                return;
-            };
-            if !view.roster.heard() {
-                view.take_names(&accounts, roster, cx);
-            }
-        })
-        .detach();
-        let read = store::names(cx.host());
-        cx.land(read, |view, names, cx| {
-            if let Ok((accounts, roster)) = names {
-                view.take_names(&accounts, roster, cx);
-            }
-        })
-        .detach();
-    }
-
-    fn take_names(
-        &mut self,
-        accounts: &[identity_contract::Account],
-        roster: conversations_contract::view::Names,
-        cx: &mut Context<Self>,
-    ) {
-        self.names = store::shown(accounts);
-        self.faces.list(accounts);
-        self.roster = roster;
-        cx.notify();
-    }
-
-    pub(crate) fn found(&self) -> Vec<Found> {
-        let listed = |tree: &Loadable<Vec<Found>>| tree.ready().cloned().unwrap_or_default();
-        let mut found = listed(&self.shared);
-        found.extend(listed(&self.mine));
-        found
     }
 
     fn open_link(&mut self, route: &str, cx: &mut Context<Self>) {
@@ -249,8 +162,7 @@ impl Pages {
     }
 
     pub(crate) fn title_of(&self, page: PageId) -> Option<String> {
-        let found = self.found().into_iter().find(|found| found.page == page)?;
-        Some(found.title)
+        self.places.title_of(page).map(str::to_owned)
     }
 
     pub(crate) fn link(&self, page: PageId) -> Option<String> {
@@ -501,6 +413,7 @@ mod tests {
     use crate::{Pages, Side, words};
 
     mod another_page;
+    mod beside;
     mod carried;
     mod left;
     mod message_links;
@@ -550,6 +463,7 @@ mod tests {
         host.never::<view::methods::Query<chat::Chat>>();
         host.never::<view::methods::Query<conversations::Conversations>>();
         host.never::<view::methods::Query<harness::Harness>>();
+        host.never::<view::methods::Query<hierarchy::Hierarchy>>();
         host.handle::<HostRandom>(|_| Ok(vec![14, 0, 0, 0, 0, 0, 0, 0]));
         host.handle::<Submit<pages::Pages>>(|_| {
             Ok(Submitted::Applied {
@@ -1005,10 +919,13 @@ mod tests {
                         next: None,
                     }))
                 }
-                conversations::Query::Roots { .. } => {
-                    Ok(conversations::Reply::Roots(conversations::PageResponse {
-                        height: 1,
-                        items: Vec::new(),
+                conversations::Query::Writers { .. } => {
+                    let writer = |account, first| conversations::Writer {
+                        who: conversations::Principal::Account(account),
+                        first,
+                    };
+                    Ok(conversations::Reply::Writers(conversations::PageRows {
+                        items: vec![writer(15, 4), writer(18, 1)],
                         next: None,
                     }))
                 }
@@ -1030,15 +947,17 @@ mod tests {
         let asked = cx
             .host()
             .requests::<view::methods::Query<conversations::Conversations>>();
-        let roots_read = |block| {
+        let writers_read = |block| {
             let at = pages::discussed::block_address(3, block);
             let of_block = |query: &&conversations::Query| match query {
-                conversations::Query::Roots { at: held, .. } => *held == at,
+                conversations::Query::Writers { at: held, .. } => *held == at,
                 _ => false,
             };
             asked.iter().filter(of_block).count()
         };
-        assert_eq!((roots_read(5), roots_read(6)), (2, 1));
+        assert_eq!((writers_read(5), writers_read(6)), (2, 1));
+        let by = pages.read(|view| view.talk.commenters[&5].by.clone());
+        assert_eq!(by, [18, 15], "who wrote first comes first");
     }
 
     fn link_to(page: PageId) -> String {

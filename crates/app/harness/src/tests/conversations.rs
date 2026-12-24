@@ -1,5 +1,5 @@
 use super::*;
-use crate::state::{CURRENT, OPEN_BY_AGENT, THREADS, newest_first};
+use crate::state::{OPEN_BY_AGENT, newest_first};
 
 fn answered(world: &World, id: &str, text: &str) -> u64 {
     let thread = world.opened(id, text, Some(WINDOW));
@@ -529,47 +529,6 @@ fn a_fork_of_a_conversation_whose_turn_ended_on_its_post_has_nothing_to_ask_agai
     assert!(called(chain).is_empty());
 }
 
-#[test]
-fn after_a_swap_the_agents_most_recently_active_open_idle_thread_becomes_current() {
-    let world = world();
-    let chain = &world.chain;
-    let general = answered(&world, "m1", "from general");
-    let release = renewed(chain, ADA, &Op::NewThread { agent: world.agent }).unwrap();
-    let dead = renewed(chain, ADA, &Op::NewThread { agent: world.agent }).unwrap();
-    let (release_before, dead_before) = (frames(chain, release), frames(chain, dead));
-    let host = chain.host(PROGRAM);
-    let ctx = host.exec(chain.env(PROGRAM));
-    let reopen = |id: u64, asking: Asking, last_height: u64| {
-        let mut row = THREADS.get(&ctx, &id).unwrap().unwrap();
-        row.closed = false;
-        row.asking = asking;
-        row.last_height = last_height;
-        THREADS.put(&ctx, &id, &row);
-    };
-    reopen(general, Asking::Idle, 50);
-    reopen(release, Asking::Idle, 40);
-    reopen(dead, Asking::Asked { upto: 0 }, 60);
-    CURRENT.remove(&ctx, &world.agent);
-
-    assert_eq!(current(chain, world.agent), Some(general));
-    let before = frames(chain, general).len();
-    world.mention("m2", "after the swap");
-    assert_eq!(current(chain, world.agent), Some(general));
-    let bodies = frames(chain, general);
-    assert_eq!(bodies.len(), before + 1);
-    let Some(text) = bodies.last().map(Body::text) else {
-        panic!("{bodies:?}");
-    };
-    assert!(text.ends_with("after the swap"), "{text}");
-    assert_eq!(
-        frames(chain, release),
-        release_before,
-        "the other thread stays as it was"
-    );
-    assert!(!thread_row(chain, release).closed);
-    assert_eq!(frames(chain, dead), dead_before);
-}
-
 fn topic(chain: &MockChain, thread: u64) -> Option<String> {
     let Reply::Topic(topic) = chain.query(PROGRAM, &Query::Topic { thread }).unwrap() else {
         panic!()
@@ -1068,27 +1027,6 @@ fn anyone_opens_a_conversation_once_at_a_place_that_exists() {
         code::NOT_FOUND
     );
     assert_eq!(bound(chain, world.agent), [a]);
-}
-
-#[test]
-fn a_bound_conversation_never_becomes_the_canonical_one_after_a_swap() {
-    let world = world();
-    let chain = &world.chain;
-    let canonical = answered(&world, "m1", "hello");
-    room(&world, "j-a");
-    let a = bind(&world, ADA, in_room("j-a")).unwrap();
-    say_in(&world, "j-a", "a1", "work");
-    chain.at(4, 0);
-    let done = reply(says("Done."), "end_turn", 10);
-    answer(chain, &asked_for(chain, a), Answer::Output(done));
-    let row = thread_row(chain, a);
-    assert_eq!((row.asking, row.closed), (Asking::Idle, false));
-    assert!(row.last_height > thread_row(chain, canonical).last_height);
-
-    let host = chain.host(PROGRAM);
-    let ctx = host.exec(chain.env(PROGRAM));
-    CURRENT.remove(&ctx, &world.agent);
-    assert_eq!(current(chain, world.agent), Some(canonical));
 }
 
 #[test]
@@ -1655,7 +1593,8 @@ fn a_renewed_conversation_is_no_longer_listed_as_open() {
     let host = chain.host(PROGRAM);
     let host = host.borrow();
     let state = &host.state;
-    let open = |id: u64| state.contains_key(&OPEN_BY_AGENT.key(&(world.agent, newest_first(id))));
+    let open =
+        |id: u64| state.contains_key(&OPEN_BY_AGENT.pairs().key(&(world.agent, newest_first(id))));
     assert!(open(b), "the heir is indexed as open");
     assert!(
         !open(a),

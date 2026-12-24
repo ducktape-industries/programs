@@ -1,7 +1,7 @@
 //! The Stats tab's reads: each agent's usage over the tab's day or week, the hours over (`UsageByAgent`)
 //! and the current one (`UsageSums`), the conversations whose model asks go unanswered now with their
 //! rooms (`AllFinalErrors`), and the columns its table is read and ordered by.
-use crate::read::{Rooms, name_rooms, page};
+use crate::read::{RoomNames, Rooms, name_rooms, page};
 use crate::tokens::{HOUR, Range, window};
 use crate::usage::{Interval, Span, Tab, sum};
 use crate::{Agents, Screen};
@@ -33,6 +33,7 @@ pub(crate) struct Stats {
     pub agents: Vec<AgentUsageStat>,
     pub complete: bool,
     pub failing: Vec<Failing>,
+    pub rooms: RoomNames,
 }
 
 impl Stats {
@@ -122,8 +123,10 @@ async fn load(host: Host, rooms: Rooms, (from, to): (u64, u64)) -> Result<Stats,
     let ((mut agents, complete), listed, failing) = futures::try_join!(
         by_agent(&host, from, current.from),
         host.query_all(|after| harness_contract::ask::Agents { page: page(after) }),
-        failing_now(&host, &rooms),
+        failing_now(&host),
     )?;
+    let places = failing.iter().filter_map(Failing::place);
+    let rooms = name_rooms(&host, &rooms, places).await?;
     for agent in listed {
         agents.entry(agent).or_default();
     }
@@ -144,21 +147,18 @@ async fn load(host: Host, rooms: Rooms, (from, to): (u64, u64)) -> Result<Stats,
         agents,
         complete,
         failing,
+        rooms,
     })
 }
 
-pub(crate) async fn failing_now(host: &Host, rooms: &Rooms) -> Result<Vec<Failing>, Error> {
+pub(crate) async fn failing_now(host: &Host) -> Result<Vec<Failing>, Error> {
     let errors = host
         .query_all(|after| harness_contract::ask::AllFinalErrors { page: page(after) })
         .await?;
-    placed(host, rooms, errors).await
+    placed(host, errors).await
 }
 
-async fn placed(
-    host: &Host,
-    rooms: &Rooms,
-    errors: Vec<FinalError>,
-) -> Result<Vec<Failing>, Error> {
+async fn placed(host: &Host, errors: Vec<FinalError>) -> Result<Vec<Failing>, Error> {
     let conversations: Vec<u64> = errors.iter().map(|error| error.thread).collect();
     let places = match conversations.is_empty() {
         true => Vec::new(),
@@ -170,10 +170,6 @@ async fn placed(
             .await?
         }
     };
-    let bound = places
-        .iter()
-        .filter_map(|place| Place::at(place.channel.as_deref()?, None).ok());
-    name_rooms(host, rooms, bound).await?;
     Ok(errors
         .into_iter()
         .filter_map(|error| {

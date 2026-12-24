@@ -36,13 +36,15 @@ fn rooms_renamed(params: Vec<u8>, renames: Vec<(String, String)>) -> Chat {
     chat.store.borrow_mut().siblings.insert(
         MockHost::role(abi::role::PROGRAMS),
         Box::new(move |_: Env, asked: &[u8]| match abi::decode(asked) {
-            Ok(programs::Query::Renames(_)) => {
-                Ok(abi::encode(&programs::Reply::Renames(renames.clone())))
-            }
-            _ => {
-                let entry = Some(entry.clone());
+            Ok(programs::Query::Program(asked)) => {
+                let renamed = renames.iter().find(|(from, _)| *from == asked);
+                let entry = Some(programs::Entry {
+                    program: renamed.map_or(asked, |(_, to)| to.clone()),
+                    ..entry.clone()
+                });
                 Ok(abi::encode(&programs::Reply::Program { height: 0, entry }))
             }
+            _ => Err(::program::invalid("the programs stand-in answers Program")),
         }),
     );
     let dm = Op::CreateDmChannel {

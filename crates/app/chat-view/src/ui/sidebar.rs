@@ -242,15 +242,15 @@ fn drawn(chat: &Chat, cx: &mut Context<Chat>) -> Drawn {
         }
     });
     let lines = lines.collect();
-    let names = chat.names.ready();
+    let names = chat.names();
     let mut dms = Vec::new();
     for (index, dm) in room_list.dms.iter().enumerate() {
         let peer = dm.peer.clone();
-        let face = chat.faces.by(&peer, cx);
+        let face = chat.faces().by(&peer, cx);
         dms.push(DrawnDm {
             room: drawn_room(chat, dm.info, open, &came),
-            name: names.map_or_else(|| crate::names::unnamed(&peer), |n| n.member(&peer)),
-            agent: names.is_some_and(|n| crate::names::agent(n, &peer)),
+            name: names.member(&peer),
+            agent: crate::names::agent(names, &peer),
             peer,
             face,
             active: plain.len() + index == at,
@@ -335,7 +335,7 @@ fn rooms_list(
         new_dm(cx, theme),
         theme,
     ));
-    let names = std::rc::Rc::new(chat.names.ready().cloned());
+    let names = chat.names().clone();
     for crate::room_list::DmEntry { info, peer } in room_list.dms {
         let selected = open == Some(info.channel.id.as_str());
         let room = &info.channel.id;
@@ -349,7 +349,7 @@ fn rooms_list(
             chat.unread_count(info),
             super::room_menu::waits(chat, room),
         );
-        let face = chat.faces.by(&peer, cx);
+        let face = chat.faces().by(&peer, cx);
         let key = crate::names::peer_key(&peer);
         let deps = (
             info.clone(),
@@ -717,9 +717,9 @@ fn dm_button(
     theme: &Theme,
     ladder: &Ladder,
 ) -> impl IntoElement {
-    let names = chat.names.ready();
-    let name = names.map_or_else(|| crate::names::unnamed(peer), |n| n.member(peer));
-    let agent = names.is_some_and(|n| crate::names::agent(n, peer));
+    let name = chat.names().member(peer);
+    let spoken = chat.names().spoken(peer);
+    let agent = crate::names::agent(chat.names(), peer);
     let key = crate::names::peer_key(peer);
     let unread = chat.unread(info) && !selected;
     let room = info.channel.id.clone();
@@ -728,7 +728,7 @@ fn dm_button(
     let mut row = design::sidebar_row(row_id, raised, ladder, theme)
         .motion(at.motion())
         .cursor_pointer()
-        .aria_label(name.clone())
+        .aria_label(spoken)
         .when(agent, |row| row.aria_description(words::AGENT))
         .aria_selected(selected)
         .child(

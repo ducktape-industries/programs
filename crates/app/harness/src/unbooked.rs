@@ -24,6 +24,7 @@ pub(crate) async fn book(ctx: &Ctx) -> Result<(), Error> {
             WAKES.remove(ctx, &id);
         }
     }
+    crate::cut_off::unbooked(ctx).await?;
     let one = REPORTS.prefix_of(&()).limit(1);
     for manager in REPORTS.scan(ctx, one)? {
         REPORTS.remove(ctx, &manager);

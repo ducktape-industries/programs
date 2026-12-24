@@ -161,22 +161,12 @@ fn answer(query: &Query, mode: &str) -> Reply {
         Query::RepoCards { .. } if mode == "empty" => reply("repo-cards-empty"),
         Query::RepoCards { .. } if mode == "many" => many_cards(),
         Query::RepoCards { .. } => reply("repo-cards"),
+        Query::Repo { .. } if mode == "unborn" => unborn(),
         Query::Repo { .. } => reply("repo"),
+        Query::RepoCard { .. } => Reply::RepoCard(card(mode)),
+        Query::RefsUnder { .. } | Query::RefsNamed { .. } => of_refs(refs(mode), query),
         Query::Archived { .. } if mode == "archived" => reply("archived"),
         Query::Archived { .. } => reply("unarchived"),
-        Query::Refs {
-            page: PageRequest { after: None, .. },
-            ..
-        } if mode == "unborn" => reply("refs-empty"),
-        Query::Refs {
-            page: PageRequest { after: None, .. },
-            ..
-        } if mode == "many-refs" => many_refs(),
-        Query::Refs {
-            page: PageRequest { after: None, .. },
-            ..
-        } => reply("refs"),
-        Query::Refs { .. } => reply("refs-next"),
         Query::Tree {
             page: PageRequest { after: None, .. },
             path,
@@ -203,17 +193,9 @@ fn answer(query: &Query, mode: &str) -> Reply {
         Query::Compare { .. } if mode == "diverged" => reply("compare-diverged"),
         Query::Compare { .. } => reply("compare"),
         Query::Compares { .. } => reply("compares"),
-        Query::Changes {
-            filter:
-                ChangeFilter {
-                    state: Some(ChangeState::Closed),
-                    ..
-                },
-            ..
-        } => reply("changes-filtered"),
-        Query::Changes { .. } if mode == "many-changes" => many_changes(),
-        Query::Changes { .. } if mode == "empty" => reply("changes-empty"),
-        Query::Changes { .. } => reply("changes"),
+        Query::ChangesListed { filter, page, .. } => {
+            Reply::ChangesListed(paged(changes(filter, mode), page))
+        }
         Query::Change {
             page: PageRequest { after: None, .. },
             ..
@@ -239,33 +221,116 @@ fn answer(query: &Query, mode: &str) -> Reply {
     }
 }
 
-/// The changes of a repository with a long past: the first one listed,
-/// 300 times over, numbered 1 to 300.
-fn many_changes() -> Reply {
-    let mut changes = reply("changes");
-    if let Reply::Changes { page, .. } = &mut changes {
-        let first = page.items[0].clone();
-        page.items = (1..=300)
+const ROWS: usize = 100;
+
+pub(crate) fn paged<T: Clone>(rows: Vec<T>, page: &PageRequest) -> forge::PageRows<T> {
+    let before = page.after.as_ref().map_or(0, |after| {
+        let at: [u8; 8] = after
+            .as_slice()
+            .try_into()
+            .expect("a cursor of this fake's");
+        u64::from_be_bytes(at) as usize
+    });
+    let end = rows.len().min(before + ROWS);
+    forge::PageRows {
+        items: rows[before..end].to_vec(),
+        next: (end < rows.len()).then(|| (end as u64).to_be_bytes().to_vec()),
+    }
+}
+
+fn changes(filter: &ChangeFilter, mode: &str) -> Vec<forge::ChangeSummary> {
+    let closed = filter.state == Some(ChangeState::Closed);
+    let name = match (closed, mode) {
+        (true, _) => "changes-filtered",
+        (false, "empty") => "changes-empty",
+        (false, _) => "changes",
+    };
+    let Reply::Changes { page, .. } = reply(name) else {
+        panic!("{name} is a page of changes");
+    };
+    let mut changes = page.items;
+    let many = !closed && mode == "many-changes";
+    if many {
+        let first = changes[0].clone();
+        changes = (1..=300)
             .map(|n| forge::ChangeSummary {
                 n,
                 title: format!("{} ({n})", first.title),
                 ..first.clone()
             })
             .collect();
-        page.next = None;
     }
+    changes.reverse();
     changes
 }
 
-fn many_refs() -> Reply {
-    let mut refs = reply("refs");
-    if let Reply::Refs { page, .. } = &mut refs {
-        page.items.extend((0..120).map(|n| forge::RefInfo {
-            name: format!("refs/heads/feature/many-{n:03}").into_bytes(),
-            target: format!("{n:040x}"),
-        }));
+fn refs_in(name: &str) -> Vec<forge::RefInfo> {
+    match reply(name) {
+        Reply::Refs { page, .. } => page.items,
+        _ => panic!("{name} is a page of refs"),
     }
+}
+
+fn refs(mode: &str) -> Vec<forge::RefInfo> {
+    let many = match mode {
+        "unborn" => return Vec::new(),
+        "many-refs" => 120,
+        _ => 0,
+    };
+    let many = (0..many).map(|n| forge::RefInfo {
+        name: format!("refs/heads/feature/many-{n:03}").into_bytes(),
+        target: format!("{n:040x}"),
+    });
+    let mut refs: Vec<_> = refs_in("refs")
+        .into_iter()
+        .chain(refs_in("refs-next"))
+        .collect();
+    refs.extend(many);
     refs
+}
+
+pub(crate) fn of_refs(mut refs: Vec<forge::RefInfo>, query: &Query) -> Reply {
+    refs.sort_by(|a, b| a.name.cmp(&b.name));
+    match query {
+        Query::RefsUnder { prefix, page, .. } => {
+            refs.retain(|info| info.name.starts_with(prefix));
+            Reply::RefsUnder(paged(refs, page))
+        }
+        Query::RefsNamed { names, .. } => {
+            refs.retain(|info| names.contains(&info.name));
+            Reply::RefsNamed(refs)
+        }
+        other => panic!("not a question about refs: {other:?}"),
+    }
+}
+
+fn card(mode: &str) -> forge::RepoCard {
+    let Reply::RepoCards { page, .. } = reply("repo-cards") else {
+        panic!("a page of cards");
+    };
+    let open = ChangeFilter {
+        state: Some(ChangeState::Open),
+        ..ChangeFilter::default()
+    };
+    let refs = refs(mode);
+    let under = |prefix: &[u8]| {
+        let refs = refs.iter().filter(|info| info.name.starts_with(prefix));
+        refs.count() as u64
+    };
+    forge::RepoCard {
+        branches: under(b"refs/heads/"),
+        tags: under(b"refs/tags/"),
+        open_changes: changes(&open, mode).len() as u64,
+        ..page.items[0].clone()
+    }
+}
+
+fn unborn() -> Reply {
+    let mut answered = reply("repo");
+    if let Reply::Repo { repo, .. } = &mut answered {
+        repo.repo.refs_count = 0;
+    }
+    answered
 }
 
 fn release_diff(files: u64, lines: u64) -> Reply {
@@ -414,14 +479,14 @@ fn change_root(n: u64) -> String {
     forge::change_conversation(forge::PROGRAM, "project", n).key()
 }
 
-/// Chat's answers: the roster, and each change channel's rows.
 fn chat_answer(query: conversations::Query) -> conversations::Reply {
     match query {
         conversations::Query::Roots { at, .. } => conversations::Reply::Roots(PageResponse {
             height: 1,
             items: match at.resource.id.as_str() {
-                "project:1" => forge_lines(),
+                "project:1" => forge_lines().into_iter().rev().collect(),
                 "project:2" => (1..=2)
+                    .rev()
                     .map(|seq| conversations::MsgRow {
                         root_key: at.resource.key(),
                         message_id: format!("forge:{seq:016x}"),
@@ -519,7 +584,7 @@ pub(crate) fn configure(cx: &mut TestAppContext, mode: &'static str) {
     });
     cx.host().handle::<view::methods::CodeClose>(|_| Ok(()));
     cx.host()
-        .handle::<ProgramQuery<Identity>>(|_| Ok(roster_accounts()));
+        .handle::<ProgramQuery<Identity>>(|query| Ok(known(&query)));
 }
 
 fn project_writers(key: &[u8]) -> Option<ownership::Policy> {
@@ -534,12 +599,9 @@ fn project_writers(key: &[u8]) -> Option<ownership::Policy> {
     })
 }
 
-pub(crate) fn roster_accounts() -> identity::Reply {
-    identity::Reply::Accounts(identity::PageResponse {
-        height: 1,
-        items: accounts(),
-        next: None,
-    })
+pub(crate) fn known(query: &identity::Query) -> identity::Reply {
+    let answered = identity::mock::held(&accounts(), query);
+    answered.unwrap_or_else(|| panic!("unexpected identity query: {query:?}"))
 }
 
 fn seat(key: &[u8], account: Option<u64>) -> Session {
@@ -700,10 +762,10 @@ fn a_refused_conversation_is_answered_once_it_moves() {
 }
 
 #[test]
-fn a_reader_change_shows_the_conversation_being_read_until_the_names_land() {
-    use view::methods::Method;
+fn a_conversation_is_being_read_until_it_is_known_whose_lines_it_holds() {
     let mut cx = TestAppContext::new();
     configure(&mut cx, "default");
+    cx.host().never::<ProgramQuery<Identity>>();
     let props = cx.host().stream::<HostSession>();
     let view = cx.open::<Forge>();
     props.send(seat(b"reviewer", Some(2)));
@@ -714,39 +776,10 @@ fn a_reader_change_shows_the_conversation_being_read_until_the_names_land() {
     cx.run_until_parked();
     cx.simulate_click("forge-change-1");
     cx.run_until_parked();
-    assert!(cx.has_text("Reading it now"), "{:?}", cx.texts());
-
-    cx.host()
-        .never::<ProgramQuery<::conversations::Conversations>>();
-    cx.host().never::<ProgramQuery<Identity>>();
-    props.send(seat(b"another", Some(2)));
-    let mut conversation = None;
-    for _ in 0..50 {
-        cx.tick(Vec::new());
-        conversation = cx.last_frame().requests.iter().find_map(|request| {
-            let asked =
-                ProgramQuery::<::conversations::Conversations>::decode_request(&request.payload);
-            matches!(asked, Ok(conversations::Query::Roots { .. })).then_some(request.id)
-        });
-        if conversation.is_some() {
-            break;
-        }
-    }
-    let id = conversation.expect("the conversation is read again for the new reader");
-    let rows = chat_answer(conversations::Query::Roots {
-        at: conversations::Address::of(forge::change_conversation(forge::PROGRAM, "project", 1)),
-        viewer: Vec::new(),
-        page: chat::PageRequest::default(),
+    view.read(|forge| {
+        let lines = forge.talk_lines().expect("the change's conversation");
+        assert!(!lines.rows().is_empty(), "its lines are read");
     });
-    let standing =
-        view::methods::Watch::<::conversations::Conversations>::encode_reply(&Some(rows));
-    cx.tick(vec![wire::Event::Response {
-        id,
-        result: Ok(standing),
-        done: false,
-    }]);
-    cx.run_until_parked();
-    view.read(|forge| assert!(forge.roster.is_loading(), "{:?}", forge.roster));
     assert!(cx.has_text("Reading the conversation"), "{:?}", cx.texts());
     assert!(!cx.has_text("Reading it now"), "{:?}", cx.texts());
 }
@@ -833,7 +866,7 @@ fn a_second_device_key_reads_as_the_same_person() {
     cx.simulate_click("forge-filter-authored");
     cx.run_until_parked();
     let authored = cx.host().requests::<Ask>().into_iter().any(|query| {
-        matches!(query, Query::Changes { filter, .. }
+        matches!(query, Query::ChangesListed { filter, .. }
             if filter.author == Some(forge::Principal::Account(1)))
     });
     assert!(authored, "my changes are my account's");
@@ -965,7 +998,7 @@ fn a_refused_read_keeps_its_reason_and_offers_one_retry() {
     cx.host()
         .handle::<Ask>(|_| Err(refusal("refused-object-not-held")));
     cx.host()
-        .handle::<ProgramQuery<Identity>>(|_| Ok(roster_accounts()));
+        .handle::<ProgramQuery<Identity>>(|query| Ok(known(&query)));
     cx.open::<Forge>();
     cx.run_until_parked();
     let sentence = "object ffffffffffffffffffffffffffffffffffffffff is not held by this node";
@@ -1198,6 +1231,7 @@ fn the_about_panel_docks_what_the_repo_record_carries() {
 fn a_repo_opens_on_its_readme_and_code_holds_the_tree() {
     let (mut cx, view) = opened("default");
     cx.simulate_click("forge-ref-picker");
+    cx.run_until_parked();
     cx.simulate_click("forge-ref-refs/heads/clean");
     cx.run_until_parked();
     view.read(|forge| {
@@ -1299,6 +1333,7 @@ fn a_readme_and_a_change_draw_their_fences_as_their_pictures() {
 fn a_relative_link_opens_its_file_in_the_code_tab() {
     let (mut cx, view) = opened("default");
     cx.simulate_click("forge-ref-picker");
+    cx.run_until_parked();
     cx.simulate_click("forge-ref-refs/heads/clean");
     cx.run_until_parked();
     let follow = |cx: &mut TestAppContext, dir: &[u8], dest: &str| {
@@ -1345,6 +1380,7 @@ fn a_relative_link_opens_its_file_in_the_code_tab() {
 fn an_open_file_is_handed_to_the_host_once_and_let_go_once_it_closes() {
     let (mut cx, view) = opened("default");
     cx.simulate_click("forge-ref-picker");
+    cx.run_until_parked();
     cx.simulate_click("forge-ref-refs/heads/clean");
     cx.run_until_parked();
     cx.update(&view, |forge, _, cx| {
@@ -1388,6 +1424,7 @@ fn an_open_file_is_handed_to_the_host_once_and_let_go_once_it_closes() {
 fn a_folder_opens_its_children_inline_and_keeps_its_state() {
     let (mut cx, view) = opened("default");
     cx.simulate_click("forge-ref-picker");
+    cx.run_until_parked();
     cx.simulate_click("forge-ref-refs/heads/clean");
     cx.simulate_click("forge-tab-code");
     cx.run_until_parked();
@@ -1432,6 +1469,7 @@ fn a_folder_opens_its_children_inline_and_keeps_its_state() {
 fn a_folder_row_is_named_without_its_glyph() {
     let (mut cx, _) = opened("default");
     cx.simulate_click("forge-ref-picker");
+    cx.run_until_parked();
     cx.simulate_click("forge-ref-refs/heads/clean");
     cx.simulate_click("forge-tab-code");
     cx.run_until_parked();
@@ -1458,6 +1496,7 @@ fn the_tree_walks_by_keyboard() {
     use crate::tree::Key;
     let (mut cx, view) = opened("default");
     cx.simulate_click("forge-ref-picker");
+    cx.run_until_parked();
     cx.simulate_click("forge-ref-refs/heads/clean");
     cx.simulate_click("forge-tab-code");
     cx.run_until_parked();
@@ -1501,6 +1540,7 @@ fn the_tree_walks_by_keyboard() {
 fn an_oversize_blob_is_a_header_not_a_body() {
     let (mut cx, view) = opened("default");
     cx.simulate_click("forge-ref-picker");
+    cx.run_until_parked();
     cx.simulate_click("forge-ref-refs/heads/clean");
     cx.simulate_click("forge-tab-code");
     cx.run_until_parked();
@@ -1531,6 +1571,7 @@ fn an_oversize_blob_is_a_header_not_a_body() {
 fn an_edit_holds_its_tab_and_a_moved_branch_turns_its_commit_to_a_new_branch() {
     let (mut cx, view) = opened("default");
     cx.simulate_click("forge-ref-picker");
+    cx.run_until_parked();
     cx.simulate_click("forge-ref-refs/heads/clean");
     cx.simulate_click("forge-tab-code");
     cx.run_until_parked();
@@ -1585,6 +1626,7 @@ fn an_edited_file_outlives_the_app_that_held_it_and_stands_in_its_own_repository
     let on_the_file = |cx: &mut TestAppContext, view: &Entity<Forge>| {
         cx.simulate_click("forge-repo-project-open");
         cx.simulate_click("forge-ref-picker");
+        cx.run_until_parked();
         cx.simulate_click("forge-ref-refs/heads/clean");
         cx.simulate_click("forge-tab-code");
         cx.run_until_parked();
@@ -2545,6 +2587,7 @@ fn a_dropdown_leaves_the_window_where_it_was() {
 fn the_tree_claims_a_row_on_entry_and_end_reaches_the_last() {
     let (mut cx, view) = opened("default");
     cx.simulate_click("forge-ref-picker");
+    cx.run_until_parked();
     cx.simulate_click("forge-ref-refs/heads/clean");
     cx.simulate_click("forge-tab-code");
     cx.run_until_parked();
@@ -2773,29 +2816,73 @@ fn a_long_change_list_draws_the_changes_on_screen_and_opens_one_by_keyboard() {
     else {
         panic!("the changes are a virtual list");
     };
-    assert_eq!(*count, 300, "every change is listed");
+    assert_eq!(*count, ROWS + 1, "a page of changes, and that more come");
     assert!(
         children.len() < 64,
         "{} of 300 changes drawn",
         children.len()
     );
     assert!(
-        cx.style("forge-change-1").size.width.is_some(),
+        cx.style("forge-change-300").size.width.is_some(),
         "a row is as wide as the list: its counts on the right, its rule across"
     );
     cx.simulate_focus("forge-changes-list");
-    for _ in 0..250 {
+    for _ in 0..50 {
         cx.simulate_key_down("forge-changes-list", "down");
     }
     cx.run_until_parked();
     cx.simulate_viewport(12);
     assert!(
-        cx.interactivity("forge-change-251").aria.active_descendant,
+        cx.interactivity("forge-change-250").aria.active_descendant,
         "the change walked to is drawn and claimed"
     );
     cx.simulate_key_down("forge-changes-list", "enter");
     cx.run_until_parked();
-    view.read(|forge| assert_eq!(forge.nav().change, Some(251)));
+    view.read(|forge| assert_eq!(forge.nav().change, Some(250)));
+}
+
+#[test]
+fn a_long_change_list_is_read_a_page_at_a_time_as_its_end_comes_into_view() {
+    let (mut cx, _) = opened("many-changes");
+    cx.simulate_click("forge-tab-changes");
+    cx.run_until_parked();
+    let count = |cx: &TestAppContext| match cx.find("forge-changes-rows") {
+        Some(wire::Node::UniformList { count, .. }) => *count,
+        _ => panic!("the changes are a virtual list"),
+    };
+    assert_eq!(count(&cx), ROWS + 1);
+    cx.simulate_range("forge-changes-rows", 85..ROWS + 1);
+    cx.run_until_parked();
+    assert_eq!(
+        count(&cx),
+        2 * ROWS + 1,
+        "the next page, and that more come"
+    );
+}
+
+#[test]
+fn a_title_searched_is_found_past_the_changes_read() {
+    let (mut cx, _) = opened("many-changes");
+    cx.simulate_click("forge-tab-changes");
+    cx.run_until_parked();
+    assert!(cx.find("forge-change-7").is_none());
+    cx.simulate_input("forge-changes-search", "(7)");
+    cx.run_until_parked();
+    assert!(cx.find("forge-change-7").is_some(), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_repository_opens_without_reading_its_refs_or_its_changes() {
+    let (cx, _) = opened("many-refs");
+    let asked = cx.host().requests::<Ask>();
+    let count = |kind: fn(&Query) -> bool| asked.iter().filter(|query| kind(query)).count();
+    let listings = count(|query| {
+        let changes = matches!(query, Query::Changes { .. } | Query::ChangesListed { .. });
+        let refs = matches!(query, Query::Refs { .. } | Query::RefsUnder { .. });
+        changes | refs
+    });
+    assert_eq!(listings, 0, "{asked:?}");
+    assert_eq!(count(|query| matches!(query, Query::RepoCard { .. })), 1);
 }
 
 #[test]
@@ -2825,17 +2912,16 @@ fn a_long_ref_list_draws_the_refs_on_screen_and_picks_one_by_keyboard() {
     let (mut cx, view) = opened("many-refs");
     cx.simulate_click("forge-tab-refs");
     cx.run_until_parked();
-    let total = view.read(|forge| forge.refs().map_or(0, <[_]>::len));
-    assert!(total > 120, "{total} refs");
+    assert_eq!(refs_read(&view), ROWS, "a page of 126 refs is read");
     let drawn = ref_rows(&cx).len();
-    assert!(drawn > 0 && drawn < 64, "{drawn} of {total} refs drawn");
+    assert!(drawn > 0 && drawn < 64, "{drawn} refs drawn");
     cx.simulate_focus("forge-refs-list");
-    for _ in 0..110 {
+    for _ in 0..90 {
         cx.simulate_key_down("forge-refs-list", "down");
     }
     cx.run_until_parked();
     cx.simulate_viewport(20);
-    let name = view.read(|forge| forge.refs().unwrap()[110].name.clone());
+    let name = view.read(|forge| forge.refs[&forge.refs_query()].rows()[90].name.clone());
     let label = crate::ui::components::ref_label(&name);
     assert!(
         cx.interactivity(&format!("forge-ref-row-{label}-open"))
@@ -2847,6 +2933,10 @@ fn a_long_ref_list_draws_the_refs_on_screen_and_picks_one_by_keyboard() {
     cx.run_until_parked();
     view.read(|forge| assert_eq!(forge.head_name(), name));
     assert!(ref_rows(&cx).len() < 64);
+}
+
+fn refs_read(view: &Entity<Forge>) -> usize {
+    view.read(|forge| forge.refs[&forge.refs_query()].rows().len())
 }
 
 fn ref_rows(cx: &TestAppContext) -> Vec<String> {
@@ -3045,7 +3135,7 @@ fn the_ref_picker_filters_its_branches_and_tags() {
     cx.simulate_input("forge-ref-picker-filter", "CON");
     cx.run_until_parked();
     assert_eq!(picker_items(&cx), [branch("conflict")]);
-    assert!(cx.has_text("Branches 1") && cx.has_text("Tags 0"));
+    assert!(cx.has_text("Branches") && cx.has_text("Tags"));
     cx.simulate_input("forge-ref-picker-filter", "zzz");
     cx.run_until_parked();
     assert!(picker_items(&cx).is_empty());
@@ -3142,7 +3232,7 @@ fn a_long_ref_list_keeps_the_picker_in_the_window() {
         Some((4, wire::list::UniformListScrollStrategy::Center)),
         "scrolled to unrelated, the last, with its neighbours"
     );
-    view.read(|forge| assert_eq!(forge.menu_cursor, 4));
+    view.read(|forge| assert_eq!(forge.menu_cursor, Some(4)));
 }
 
 #[test]
@@ -3189,15 +3279,12 @@ fn an_archived_repository_wears_its_badge_and_a_live_one_none() {
     assert!(cx.find("forge-repo-archived").is_none());
 }
 
-// The Refs tab of a repository with more than 120 branches reads every branch's standing in one
-// Compares, and asks no Compare.
 #[test]
-fn the_refs_tab_reads_every_branch_standing_in_one_ask() {
+fn the_refs_tab_reads_the_standing_of_the_branches_it_lists_in_one_ask() {
     let (mut cx, view) = opened("many-refs");
     cx.simulate_click("forge-tab-refs");
     cx.run_until_parked();
-    let branches = view.read(|forge| forge.branches().len());
-    assert!(branches > 120, "{branches} branches");
+    assert_eq!(refs_read(&view), ROWS);
     let asked = cx.host().requests::<Ask>();
     let count = |kind: fn(&Query) -> bool| asked.iter().filter(|query| kind(query)).count();
     let compares = count(|query| matches!(query, Query::Compares { .. }));
@@ -3261,9 +3348,8 @@ fn review_bodies_and_replies_render_markdown_on_both_designs() {
                 .iter()
                 .map(|review| format!("forge-review-body-{}", review.id))
                 .collect();
-            let rows = forge.conversation().expect("loaded replies");
+            let mut rows = forge.conversation().expect("loaded replies");
             let reply = rows
-                .iter()
                 .find(|row| row.blocks == conversations::parse_message(REPLY))
                 .expect("reply fixture");
             (reviews, format!("forge-message-body-{}", reply.message_id))

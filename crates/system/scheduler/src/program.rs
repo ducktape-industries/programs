@@ -4,9 +4,8 @@ use ::program::tools::Tools;
 use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
 use abi::kernel;
 
-use crate::rules::{
-    cancel, due, entry, index, migrate, owed, ran, renamed, schedule, schedule_at, schedule_told,
-};
+use crate::rules::{cancel, due, entry, owed, ran, schedule, schedule_at, schedule_told};
+use crate::state::NAMES;
 use crate::{Op, PROGRAM, Query, Reply};
 
 pub struct Scheduler;
@@ -29,7 +28,8 @@ impl Program for Scheduler {
 
     fn init(ctx: &ExecCtx, _: &[u8]) -> Result<(), Error> {
         moves::founded(ctx, crate::upgrade::MOVES);
-        crate::rules::init(ctx)
+        crate::rules::init(ctx);
+        Ok(())
     }
 
     fn upgraded(ctx: &ExecCtx, _from: ::program::BlobId) -> Result<(), Error> {
@@ -44,13 +44,9 @@ impl Program for Scheduler {
                 payload,
             } => schedule(ctx, height, target, payload).map(drop),
             Op::Cancel { entry: id } => cancel(ctx, id),
-            Op::Migrate {
-                height,
-                first,
-                last,
-            } => migrate(ctx, height, first, last),
+            Op::Migrate { .. } => store::Renamed::migrate(),
             Op::CarryOn => crate::upgrade::carry_on(ctx),
-            Op::Index { limit } => index(ctx, limit),
+            Op::Index { .. } => store::Renamed::index(ctx),
             Op::ScheduleAt {
                 time,
                 target,
@@ -71,7 +67,7 @@ impl Program for Scheduler {
     }
 
     fn renamed(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> {
-        renamed(ctx, from, to)
+        NAMES.follow(ctx, from, to)
     }
 
     fn kernel(ctx: &ExecCtx, ask: kernel::Ask) -> Result<(), Error> {

@@ -2,6 +2,7 @@
 //! folder closed is sealed again under a group of its own.
 use files::Layout;
 use mls_groups::generation_of;
+use view::methods::Query as Ask;
 
 use super::*;
 use crate::Held;
@@ -181,6 +182,68 @@ fn what_is_written_moved_and_removed_below_a_sealed_folder_reads_back_opened() {
         changes
     });
     assert_eq!(finance.shown(&[]), []);
+}
+
+impl Finance {
+    fn searched(&mut self, asked: &'static str) -> (Vec<Vec<String>>, usize) {
+        let folders_read = |finance: &Finance| {
+            let asked = finance.laptop.cx.host().requests::<Ask<files::Files>>();
+            let read = |query: &&files::Query| matches!(query, files::Query::Folder { .. });
+            asked.iter().filter(read).count()
+        };
+        let before = folders_read(self);
+        let held = self.held.clone();
+        let hits = self
+            .laptop
+            .run(async move |host| {
+                let sealed = state(&host, FOLDER).await?.expect("the folder is sealed");
+                let opened = opened(&host, &held, &sealed).await?.expect("a member");
+                let mut index = index::load(&host, &held, FOLDER).await?;
+                if index.bring_up(&host, &opened).await? {
+                    index::keep(&host, &held, FOLDER, &index).await?;
+                }
+                Ok(index.find(asked))
+            })
+            .unwrap();
+        let named = hits.into_iter().map(|hit| hit.names).collect();
+        (named, folders_read(self) - before)
+    }
+}
+
+#[test]
+fn a_search_reads_again_only_the_folders_that_changed_since_the_last() {
+    let net = network();
+    let policy = guard(&net);
+    let mut finance = Finance::new(&net);
+    finance.seal(policy);
+    let (old, new) = (["old".to_owned()], ["new".to_owned()]);
+    finance.write(async move |host, opened| {
+        let mut changes = opened.mkdir(host, &[], "old").await.unwrap();
+        changes.extend(opened.mkdir(host, &[], "new").await.unwrap());
+        let plan = opened.put(host, &old, "plan.md", &text("a budget")).await;
+        let note = opened.put(host, &new, "note.md", &text("a budget")).await;
+        changes.extend([plan.unwrap(), note.unwrap()]);
+        changes
+    });
+    let named = |names: &[&str]| names.iter().map(|name| (*name).to_owned()).collect();
+    let (plan, note): (Vec<String>, _) = (named(&["old", "plan.md"]), named(&["new", "note.md"]));
+    assert_eq!(finance.searched("budget"), (vec![note.clone(), plan], 3));
+    assert_eq!(finance.searched("budget").1, 0, "nothing changed");
+
+    let new = ["new".to_owned()];
+    finance.write(async move |host, opened| {
+        let more = opened.put(host, &new, "more.md", &text("a budget")).await;
+        let mut changes = vec![more.unwrap()];
+        changes.extend(opened.remove(&[], "old", true).unwrap());
+        changes
+    });
+    let more: Vec<String> = named(&["new", "more.md"]);
+    let (found, read) = finance.searched("budget");
+    assert_eq!(found, [more, note]);
+    assert_eq!(
+        read, 2,
+        "the folder itself and the one below it that changed"
+    );
 }
 
 #[test]

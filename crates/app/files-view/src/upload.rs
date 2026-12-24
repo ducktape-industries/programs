@@ -152,7 +152,31 @@ impl Files {
             return;
         };
         let base = listed.base;
-        let uploads = uploads(&folder, picked, &listed.entries);
-        self.open_upload(Write::Upload { folder }, base, uploads, cx);
+        if !listed.goes_on {
+            let uploads = uploads(&folder, picked, &listed.entries);
+            return self.open_upload(Write::Upload { folder }, base, uploads, cx);
+        }
+        self.picking = true;
+        let paths = picked
+            .iter()
+            .filter_map(|file| path_in(&folder, &file.name).ok());
+        let paths = paths.collect();
+        let ask = cx.host().query(files_contract::ask::Entries { paths });
+        cx.land(ask, move |view, stand, cx| {
+            view.picking = false;
+            match stand {
+                Ok(stand) => {
+                    let stand: Vec<EntryRow> = stand.into_iter().flatten().collect();
+                    let uploads = uploads(&folder, picked, &stand);
+                    view.open_upload(Write::Upload { folder }, base, uploads, cx);
+                }
+                Err(refusal) => {
+                    release(picked.iter().map(|picked| picked.file).collect(), cx);
+                    view.note = Some(Note::Refused(design::sentence(&refusal)));
+                    cx.notify();
+                }
+            }
+        })
+        .detach();
     }
 }

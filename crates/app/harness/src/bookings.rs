@@ -12,7 +12,7 @@ use store::{PageRequest, PageResponse};
 
 use crate::calls::{refusal, relayable};
 use crate::conversations::{current, heir};
-use crate::state::{BOOKED, BOOKINGS, THREADS};
+use crate::state::{AHEAD, AHEAD_KEPT, BOOKED, BOOKINGS, THREADS};
 use crate::tools::interface::answered;
 use crate::turns::{append, continue_turn, converse};
 use crate::{Body, Booking, HarnessNotice, OwnRun, Ran, ThreadRow};
@@ -40,6 +40,35 @@ fn kept(ctx: &QueryCtx, entry: u64) -> Result<Booking, Error> {
     BOOKINGS
         .get(ctx, &entry)?
         .ok_or_else(|| not_found(format!("no booked run {entry}")))
+}
+
+pub(crate) fn ahead(ctx: &QueryCtx, agent: AccountNumber) -> Result<Vec<u64>, Error> {
+    if AHEAD_KEPT.has(ctx, &agent) {
+        let ahead = AHEAD.scan(ctx, AHEAD.prefix_of(&agent))?;
+        return Ok(ahead.into_iter().map(|(_, entry)| entry).collect());
+    }
+    let mut ahead = Vec::new();
+    for (_, entry) in BOOKED.scan(ctx, BOOKED.prefix_of(&agent))? {
+        if booked(ctx, entry)?.ran.is_none() {
+            ahead.push(entry);
+        }
+    }
+    Ok(ahead)
+}
+
+fn keep_ahead(ctx: &ExecCtx, booking: &Booking, holds: bool) -> Result<(), Error> {
+    if !AHEAD_KEPT.has(ctx, &booking.agent) {
+        for entry in ahead(ctx, booking.agent)? {
+            AHEAD.insert(ctx, &(booking.agent, entry));
+        }
+        AHEAD_KEPT.insert(ctx, &booking.agent);
+    }
+    let key = (booking.agent, booking.entry);
+    match holds {
+        true => AHEAD.insert(ctx, &key),
+        false => AHEAD.remove(ctx, &key),
+    }
+    Ok(())
 }
 
 fn unran(booking: &Booking) -> Result<(), Error> {
@@ -82,6 +111,7 @@ pub(crate) async fn book(
         payload,
         ran: None,
     };
+    keep_ahead(ctx, &booking, true)?;
     BOOKINGS.put(ctx, &entry, &booking);
     BOOKED.insert(ctx, &(agent, entry));
     ctx.set_return_data(abi::encode(&entry));
@@ -101,6 +131,7 @@ pub(crate) async fn unbook(ctx: &Ctx, entry: u64) -> Result<(), Error> {
     let cancel = scheduler::Op::Cancel { entry };
     ctx.call_raw(bound_scheduler(ctx)?, abi::encode(&cancel))
         .await?;
+    keep_ahead(ctx, &booking, false)?;
     BOOKINGS.remove(ctx, &entry);
     BOOKED.remove(ctx, &(booking.agent, entry));
     Ok(())
@@ -160,6 +191,7 @@ pub(crate) async fn refused(ctx: &Ctx, entry: u64, why: String) -> Result<(), Er
 
 async fn ended(ctx: &Ctx, mut booking: Booking, ran: Ran) -> Result<(), Error> {
     let notice = report(&booking, &ran);
+    keep_ahead(ctx, &booking, false)?;
     booking.ran = Some(ran);
     BOOKINGS.put(ctx, &booking.entry, &booking);
     tell(ctx, booking.agent, booking.thread, notice).await
@@ -245,11 +277,15 @@ pub(crate) fn bookings(
     agent: AccountNumber,
     page: &PageRequest,
 ) -> Result<PageResponse<Booking>, Error> {
-    BOOKED.range_of(ctx, &agent, page)?.try_map(|(_, entry)| {
-        BOOKINGS
-            .get(ctx, &entry)?
-            .ok_or_else(|| corrupt("booked", &entry.to_be_bytes(), "names a run that is gone"))
-    })
+    BOOKED
+        .range_of(ctx, &agent, page)?
+        .try_map(|(_, entry)| booked(ctx, entry))
+}
+
+fn booked(ctx: &QueryCtx, entry: u64) -> Result<Booking, Error> {
+    BOOKINGS
+        .get(ctx, &entry)?
+        .ok_or_else(|| corrupt("booked", &entry.to_be_bytes(), "names a run that is gone"))
 }
 
 pub(crate) fn newest(
@@ -259,41 +295,30 @@ pub(crate) fn newest(
     limit: u64,
     pending: bool,
 ) -> Result<(Vec<Booking>, Option<u64>), Error> {
-    let whole = BOOKED.prefix_of(&agent);
-    let before = |entry: Option<u64>| match entry {
-        Some(entry) => Some(BOOKED.key(&(agent, entry))),
-        None => whole.end.clone(),
+    let wanted = limit.saturating_add(1);
+    let unkept = pending && !AHEAD_KEPT.has(ctx, &agent);
+    let mut entries: Vec<u64> = match unkept {
+        true => {
+            let ahead = ahead(ctx, agent)?.into_iter().rev();
+            let ahead = ahead.filter(|entry| below.is_none_or(|below| *entry < below));
+            ahead
+                .take(usize::try_from(wanted).unwrap_or(usize::MAX))
+                .collect()
+        }
+        false => {
+            let of = if pending { &AHEAD } else { &BOOKED };
+            let whole = of.prefix_of(&agent);
+            let end = below.map_or(whole.end, |entry| Some(of.key(&(agent, entry))));
+            let scan = Range::new(whole.start, end).reverse().limit(wanted);
+            let entries = of.scan(ctx, scan)?.into_iter();
+            entries.map(|(_, entry)| entry).collect()
+        }
     };
-    let mut found = Vec::new();
-    let mut last = below;
-    loop {
-        let wanted = limit - found.len() as u64;
-        let scan = Range::new(whole.start.clone(), before(last));
-        let keys = BOOKED.scan(ctx, scan.reverse().limit(wanted))?;
-        for (_, entry) in &keys {
-            let booking = BOOKINGS.get(ctx, entry)?.ok_or_else(|| {
-                corrupt("booked", &entry.to_be_bytes(), "names a run that is gone")
-            })?;
-            if !pending || booking.ran.is_none() {
-                found.push(booking);
-            }
-        }
-        let Some((_, read)) = keys.last() else {
-            return Ok((found, None));
-        };
-        last = Some(*read);
-        if (keys.len() as u64) < wanted {
-            return Ok((found, None));
-        }
-        if found.len() as u64 == limit {
-            break;
-        }
-    }
-    let older = Range::new(whole.start.clone(), before(last))
-        .reverse()
-        .limit(1);
-    let more = !BOOKED.scan(ctx, older)?.is_empty();
-    Ok((found, last.filter(|_| more)))
+    let more = entries.len() as u64 > limit;
+    entries.truncate(usize::try_from(limit).unwrap_or(usize::MAX));
+    let last = entries.last().copied().filter(|_| more);
+    let rows = entries.into_iter().map(|entry| booked(ctx, entry));
+    Ok((rows.collect::<Result<Vec<_>, _>>()?, last))
 }
 
 pub(crate) fn booking(ctx: &QueryCtx, entry: u64) -> Result<Option<Booking>, Error> {

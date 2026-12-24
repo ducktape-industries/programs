@@ -240,7 +240,7 @@ impl Chat {
         let title = (self.room.as_ref())
             .and_then(|room| {
                 let name = self.info(&room.id).map(|info| info.channel.name.as_str());
-                crate::names::room_title(self.names.ready(), self.my_account(), &room.id, name)
+                crate::names::room_title(self.names(), self.my_account(), &room.id, name)
             })
             .unwrap_or_default();
         if self.title.as_deref() != Some(title.as_str()) {
@@ -253,16 +253,10 @@ impl Chat {
         self.info(&self.room.as_ref()?.id)
     }
 
-    /// The open room's members, as the roster names them.
     pub(crate) fn roster(&self) -> Vec<(Principal, String)> {
-        let (Some(names), Some(members)) = (
-            self.names.ready(),
-            self.room.as_ref().and_then(|room| room.members.ready()),
-        ) else {
-            return Vec::new();
-        };
-        members
-            .iter()
+        let names = self.names();
+        let members = self.room.as_ref().and_then(|room| room.members.ready());
+        (members.into_iter().flatten())
             .filter(|row| names.listed(&row.principal))
             .map(|row| (row.principal.clone(), names.member(&row.principal)))
             .collect()

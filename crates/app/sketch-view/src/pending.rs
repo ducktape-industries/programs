@@ -470,6 +470,10 @@ impl Paper {
         d.status = Status::Stale;
         true
     }
+    pub fn undrawn(&mut self) {
+        self.scene = Scene::default();
+        self.originals.clear();
+    }
     pub fn read_again(&mut self) {
         for d in &mut self.pending {
             if d.status == Status::Stale {

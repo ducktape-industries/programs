@@ -671,6 +671,11 @@
               22,
               "CarryOn",
               "Op__CarryOn"
+            ],
+            [
+              23,
+              "Follow",
+              "Op__Follow"
             ]
           ]
         }
@@ -761,6 +766,21 @@
               [
                 "list",
                 "Vec<Coordinator>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Follow",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
               ]
             ]
           }
@@ -2529,6 +2549,10 @@
               [
                 "y/",
                 "u64"
+              ],
+              [
+                "following/",
+                "String"
               ],
               [
                 "w/",

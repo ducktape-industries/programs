@@ -8,11 +8,12 @@ use ::program::{
 use crate::address::{self, Address};
 use crate::keep::{self, Reader, begins_again, keeper, kept, taking_out, tell, writes_in};
 use crate::levels;
+use crate::names::{shown, shown_child};
 use crate::order::between;
-use crate::registered::{self, moved_rest, unplaceable};
+use crate::registered::{moved_rest, unplaceable};
 use crate::state::{
     ARRIVAL, ARRIVED, ENDED_KEPT, ENTRIES, FOLDERS, Holder, KEPT_FOLDERS, LAST_ARRIVAL, LEVELS,
-    NAMED, NEXT, ORDER, REGISTERED, UNGROUPED, beneath, held_by_entries_of,
+    NAMED, NEXT, ORDER, REGISTERED, UNGROUPED, beneath,
 };
 use crate::{
     Arrival, Arrivals, Child, Entry, Filing, Folder, FolderId, PageRequest, PageResponse, Parent,
@@ -99,8 +100,10 @@ fn placed_at(ctx: &QueryCtx, child: &Child) -> Result<(Parent, Vec<u8>), Error> 
             Ok((under(row.parent), row.position))
         }
         Child::Entry(address) => {
-            let row = stored_entry(ctx, &address::read(address)?.key())?
-                .ok_or_else(|| not_found(format!("{address} is not filed")))?;
+            let Some(row) = stored_entry(ctx, &address::read(address)?.key())? else {
+                let address = shown(ctx, address.clone())?;
+                return Err(not_found(format!("{address} is not filed")));
+            };
             Ok((row.parent, row.position))
         }
     }
@@ -115,6 +118,7 @@ fn sibling_here(ctx: &QueryCtx, parent: &Parent, sibling: &Child) -> Result<Vec<
     let (sibling_parent, sibling_position) = placed_at(ctx, sibling)?;
     let is_elsewhere = sibling_parent != *parent;
     if is_elsewhere {
+        let sibling = shown_child(ctx, sibling.clone())?;
         return Err(invalid(format!(
             "{sibling:?} does not sit where this goes, so nothing goes next to it there"
         )));
@@ -400,10 +404,10 @@ fn refusal_there(
                 return Ok(Some(refused));
             }
             let into_itself = entry_holds(ctx, &filing.address, holder)?;
+            let address = shown(ctx, filing.address.clone())?;
             Ok(into_itself.then(|| {
                 invalid(format!(
-                    "{} does not go under itself or an entry it holds",
-                    filing.address
+                    "{address} does not go under itself or an entry it holds"
                 ))
             }))
         }
@@ -591,68 +595,6 @@ pub(crate) fn migrate_order() -> Result<(), Error> {
     ))
 }
 
-fn rename_entries(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> {
-    for ((_, rest), _) in ENTRIES.scan(ctx, ENTRIES.prefix_of(&from.to_owned()))? {
-        let named_before = (from.to_owned(), rest.clone());
-        let Some(row) = stored_entry(ctx, &named_before)? else {
-            continue;
-        };
-        let Some(moved) = address::spelled(to, &rest) else {
-            continue;
-        };
-        ENTRIES.remove(ctx, &named_before);
-        lift(
-            ctx,
-            &row.parent,
-            &row.position,
-            &Child::Entry(row.address.clone()),
-        )?;
-        let in_order = (
-            holder(&row.parent)?,
-            row.position.clone(),
-            Child::Entry(moved.clone()),
-        );
-        levels::insert(ctx, &in_order);
-        let row = Entry {
-            address: moved,
-            ..row
-        };
-        if let Some(number) = ARRIVAL.get(ctx, &named_before)? {
-            ARRIVAL.remove(ctx, &named_before);
-            ARRIVAL.put(ctx, &(to.to_owned(), rest.clone()), &number);
-            ARRIVED.put(ctx, &number, &row.address);
-        }
-        ENTRIES.put(ctx, &(to.to_owned(), rest), &row);
-    }
-    Ok(())
-}
-
-fn rehome_what_entries_hold(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> {
-    let (in_order, apart) = held_by_entries_of(from);
-    for (held_by, position, child) in levels::scan(ctx, in_order, apart)? {
-        let Holder::Entry(_, rest) = &held_by else {
-            continue;
-        };
-        let Some(holder_now) = address::spelled(to, rest) else {
-            continue;
-        };
-        let moved_holder = Holder::Entry(to.to_owned(), rest.clone());
-        levels::remove(ctx, &(held_by.clone(), position.clone(), child.clone()));
-        levels::insert(ctx, &(moved_holder, position.clone(), child.clone()));
-        let Child::Entry(held) = child else {
-            continue;
-        };
-        let key = address::read(&held)?.key();
-        let Some(mut row) = ENTRIES.get(ctx, &key)? else {
-            continue;
-        };
-        row.parent = Parent::Entry(holder_now);
-        row.position = position;
-        ENTRIES.put(ctx, &key, &row);
-    }
-    Ok(())
-}
-
 pub(crate) fn move_entries(
     ctx: &ExecCtx,
     program: &str,
@@ -732,12 +674,6 @@ pub(crate) fn move_entries(
         ENTRIES.put(ctx, &key, &row);
     }
     Ok(())
-}
-
-pub(crate) fn renamed(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> {
-    rename_entries(ctx, from, to)?;
-    rehome_what_entries_hold(ctx, from, to)?;
-    registered::renamed(ctx, from, to)
 }
 
 pub(crate) fn folder(ctx: &QueryCtx, folder: FolderId) -> Result<Option<Folder>, Error> {

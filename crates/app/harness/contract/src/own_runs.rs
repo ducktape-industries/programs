@@ -19,6 +19,9 @@ pub enum OwnRun {
         manager: AccountNumber,
     },
     Booked,
+    PickUp {
+        since: u64,
+    },
 }
 
 impl OwnRun {
@@ -33,6 +36,7 @@ impl OwnRun {
             OwnRun::Wake { thread } => Op::Resume { thread: *thread },
             OwnRun::Report { manager } => Op::Report { manager: *manager },
             OwnRun::Booked => Op::RunBooked,
+            OwnRun::PickUp { since } => Op::PickUp { since: *since },
         }
     }
 }

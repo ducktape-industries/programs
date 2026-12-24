@@ -1,5 +1,5 @@
 //! Turns and tool calls a node restart or a harness update cut off. Nothing here ends on a count of
-//! blocks: new code's first run wakes each turn under way before it, and harness records what
+//! blocks: new code wakes each turn under way before it (`cut_off.rs`), and harness records what
 //! streamed whole, waits again on a call or stream still held, and reruns, fails or asks again.
 use ::program::{BlobId, Cause, Ctx, EntryId, Error, ExecCtx, Principal, QueryCtx, all, code};
 use ::program::{unexpected_reply, wrong_state};
@@ -14,15 +14,15 @@ use crate::conversations::conversation;
 use crate::routes;
 use crate::schema::code_of;
 use crate::state::{
-    ASKED, AWAITED, Awaited, CALLS, CURRENT, CUT_WATCHES, DROPPED, EVERY_THREAD_SWEPT, FLIGHTS,
-    Flight, MODEL_ASKS, MODEL_FAILURES, ModelAsk, OPEN_BY_AGENT, PARTIALS, REPORTING, REPORTS,
-    RETRIES, RUNNING, Retry, STREAMING, Streamed, THREADS, WATCHES, WITH_OPEN_CALLS,
+    ASKED, AWAITED, Awaited, CURRENT, CUT_WATCHES, DROPPED, FLIGHTS, Flight, MODEL_ASKS,
+    MODEL_FAILURES, ModelAsk, PARTIALS, REPORTING, REPORTS, RETRIES, Retry, STREAMING, Streamed,
+    THREADS, WATCHES,
 };
 use crate::turns::{append, conclude, converse, give_up, say, settle};
 use crate::wire;
 use crate::{
-    Asking, Body, CallSaid, CallState, Flow, HarnessNotice, Op, OwnRun, Partial, ThreadRow,
-    own_runs, streamed_as,
+    Asking, Body, CallSaid, Flow, HarnessNotice, Op, OwnRun, Partial, ThreadRow, deliveries,
+    metadata_as, own_runs,
 };
 
 pub(crate) const AUTOMATIC_RETRIES: u32 = 3;
@@ -159,7 +159,7 @@ pub(crate) fn asking(ctx: &ExecCtx, id: u64, config: BlobId) {
     MODEL_ASKS.put(ctx, &id, &ModelAsk { made, config });
 }
 
-fn asked_at(ctx: &QueryCtx, id: u64) -> Result<Option<(u64, Option<BlobId>)>, Error> {
+pub(crate) fn asked_at(ctx: &QueryCtx, id: u64) -> Result<Option<(u64, Option<BlobId>)>, Error> {
     if let Some(asked) = MODEL_ASKS.get(ctx, &id)? {
         return Ok(Some((asked.made, Some(asked.config))));
     }
@@ -480,111 +480,6 @@ async fn woken_early(ctx: &Ctx, id: u64) -> Result<(), Error> {
     }
 }
 
-fn could_be_under_way(ctx: &QueryCtx) -> Result<Vec<u64>, Error> {
-    let open = OPEN_BY_AGENT
-        .all(ctx)?
-        .into_iter()
-        .map(|(_, newest)| u64::MAX - newest);
-    let flying = FLIGHTS.all(ctx)?.into_iter().map(|(id, _)| id);
-    let asking = MODEL_ASKS.all(ctx)?.into_iter().map(|(id, _)| id);
-    let listening = STREAMING.all(ctx)?.into_iter().map(|((id, _), _)| id);
-    let awaiting = AWAITED.all(ctx)?.into_iter().map(|((id, _), _)| id);
-    let calling = WITH_OPEN_CALLS.all(ctx)?.into_iter();
-    let threads: std::collections::BTreeSet<u64> = open
-        .chain(flying)
-        .chain(asking)
-        .chain(listening)
-        .chain(awaiting)
-        .chain(calling)
-        .collect();
-    Ok(threads.into_iter().collect())
-}
-
-async fn switched(ctx: &Ctx) -> Result<Option<u64>, Error> {
-    let Ok(code) = code_of(ctx, &ctx.env().program) else {
-        return Ok(None);
-    };
-    if let Some((running, since)) = RUNNING.get(ctx)?
-        && running == code
-    {
-        return Ok(Some(since));
-    }
-    let since = ctx.env().height;
-    crate::providers::forget_unreported(ctx)?;
-    let every_thread_swept = EVERY_THREAD_SWEPT.get(ctx)?.unwrap_or(false);
-    let threads: Vec<u64> = match every_thread_swept {
-        true => could_be_under_way(ctx)?,
-        false => THREADS.all(ctx)?.into_iter().map(|(id, _)| id).collect(),
-    };
-    let mut fronts = crate::kept::Fronts::default();
-    let mut wakes = Vec::new();
-    for id in threads {
-        if crate::external::is_external(ctx, id) {
-            continue;
-        }
-        let mut row = thread(ctx, id)?;
-        if !every_thread_swept {
-            row.open_calls = CALLS
-                .scan(ctx, CALLS.prefix_of(&id))?
-                .into_iter()
-                .filter(|(_, call)| {
-                    matches!(
-                        call.state,
-                        CallState::Showing | CallState::Relaying | CallState::Writing
-                    )
-                })
-                .count()
-                .try_into()
-                .unwrap_or(u32::MAX);
-            match row.open_calls {
-                0 => WITH_OPEN_CALLS.remove(ctx, &id),
-                _ => WITH_OPEN_CALLS.insert(ctx, &id),
-            }
-            THREADS.put(ctx, &id, &row);
-        }
-        crate::kept::switched(ctx, &mut fronts, &row)?;
-        crate::sessions::switched(ctx, &row)?;
-        let before = asked_at(ctx, id)?.is_none_or(|(made, _)| made < since);
-        let listened = !STREAMING.scan(ctx, STREAMING.prefix_of(&id))?.is_empty();
-        let unfinished = row.open_calls > 0;
-        let looking = crate::state::LOOKING.get(ctx, &id)?.is_some();
-        let woken = (row.asking != Asking::Idle && before) || listened || unfinished || looking;
-        if woken {
-            wakes.push(id);
-        }
-    }
-    EVERY_THREAD_SWEPT.put(ctx, &true);
-    RUNNING.put(ctx, &(code, since));
-    let next = since.saturating_add(1);
-    let booked = all((wakes.iter()).map(|id| {
-        let wake = OwnRun::Wake { thread: *id };
-        own_runs::book(ctx, When::Height(next), wake)
-    }))
-    .await;
-    for (id, booked) in wakes.into_iter().zip(booked) {
-        if booked.is_err() {
-            crate::unbooked::WAKES.insert(ctx, &id);
-        }
-    }
-    Ok(Some(since))
-}
-
-pub(crate) fn deliveries(id: u64) -> [model_contract::Delivery; 2] {
-    [
-        model_contract::Delivery::Events {
-            deliver: streamed_as(id),
-        },
-        model_contract::Delivery::Batches {
-            deliver: crate::streamed_batch_as(id),
-        },
-    ]
-}
-
-pub(crate) fn metadata_as(id: u64) -> model_contract::Delivery {
-    let name = abi::encode(&("metadata", id));
-    model_contract::Delivery::Named { name }
-}
-
 pub(crate) async fn withdraw(ctx: &Ctx, id: u64) -> Result<bool, Error> {
     let mut withdrew = false;
     for delivery in deliveries(id).into_iter().chain([metadata_as(id)]) {
@@ -657,7 +552,7 @@ pub(crate) async fn recover(
     ctx: &Ctx,
     id: u64,
 ) -> Result<(crate::turns::Calls, Vec<Rejoin>), Error> {
-    let since = switched(ctx).await?;
+    let since = crate::cut_off::switched(ctx).await?;
     lost_writes(ctx, id).await?;
     let mut rejoins = lost_streams(ctx, id, since).await?;
     let mut calls = crate::calls::unrelayed(ctx, id, since)?;

@@ -82,6 +82,27 @@ fn direct_messages_hold_only_the_rooms_the_reader_has() {
 }
 
 #[test]
+fn a_direct_room_whose_peer_has_no_name_yet_is_called_by_their_number() {
+    for (narrow, row) in [(false, "chat-sidebar-dm-10"), (true, "chat-rooms-dm-10")] {
+        let (mut cx, _) = match narrow {
+            true => hand(held(), Vec::new()),
+            false => desk(held(), Vec::new()),
+        };
+        cx.host().never::<Ask<Identity>>();
+        answer(&cx, three_dms(), Vec::new());
+        cx.host().stand::<::chat::Chat>().moved();
+        cx.run_until_parked();
+        let called = |cx: &TestAppContext| cx.interactivity(row).aria.label.clone();
+        assert_eq!(called(&cx).as_deref(), Some("account 10"));
+        assert!(!cx.has_text("account 10"), "{:?}", cx.texts());
+        knowing(&cx, roster());
+        cx.host().answer_held::<Ask<Identity>>();
+        cx.run_until_parked();
+        assert_eq!(called(&cx).as_deref(), Some("ada"));
+    }
+}
+
+#[test]
 fn direct_messages_go_newest_first() {
     let (mut cx, view) = desk(three_dms(), vec![(8, 300), (11, 900)]);
     assert_eq!(
@@ -167,6 +188,26 @@ fn choosing_someone_opens_their_room() {
     home(&mut cx, &view);
     assert!(cx.find("chat-sidebar-dm-10").is_none(), "no message yet");
     cx.simulate_click("chat-sidebar-new-dm");
+    cx.simulate_input("chat-dm-pick-search", "review");
+    cx.simulate_submit("chat-dm-pick-search");
+    cx.run_until_parked();
+    view.read(|chat| assert_eq!(chat.room.as_ref().unwrap().id, dm_id(8)));
+}
+
+#[test]
+fn enter_before_people_are_found_opens_only_whom_it_was_pressed_for() {
+    let (mut cx, view) = opened();
+    home(&mut cx, &view);
+    cx.simulate_click("chat-sidebar-new-dm");
+    cx.host().never::<Ask<Identity>>();
+    cx.simulate_input("chat-dm-pick-search", "review");
+    cx.simulate_submit("chat-dm-pick-search");
+    cx.simulate_input("chat-dm-pick-search", "ad");
+    knowing(&cx, roster());
+    cx.host().answer_held::<Ask<Identity>>();
+    cx.run_until_parked();
+    assert!(cx.find("chat-dm-pick-10").is_some(), "ada is found");
+    view.read(|chat| assert!(chat.dm_pick.is_some(), "and not opened"));
     cx.simulate_input("chat-dm-pick-search", "review");
     cx.simulate_submit("chat-dm-pick-search");
     cx.run_until_parked();

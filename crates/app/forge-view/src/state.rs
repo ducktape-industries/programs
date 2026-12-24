@@ -6,28 +6,20 @@ use std::rc::Rc;
 
 use serde::{Deserialize, Serialize};
 use view::Paged;
+use view::accounts::{Accounts, Found};
 use view::prelude::*;
 
 use crate::drafts::{DraftKey, Thing};
-use forge_contract::{CommitInfo, LineComment, Query, Reply, ReviewDraft, Revision, Side, Verdict};
+use conversations_contract::MsgRow;
+use forge_contract::{
+    ChangeSummary, CommitInfo, LineComment, Query, RefInfo, Reply, RepoCard, ReviewDraft, Revision,
+    Side, Verdict,
+};
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) struct Talk {
     pub(crate) repo: String,
     pub(crate) n: u64,
-}
-
-/// A change's conversation: where conversations keeps it, and its lines.
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) struct Conversation {
-    pub(crate) at: conversations_contract::Address,
-    pub(crate) rows: Vec<conversations_contract::MsgRow>,
-}
-
-#[derive(Debug, PartialEq)]
-pub(crate) struct Roster {
-    pub(crate) accounts: Vec<identity_contract::Account>,
-    pub(crate) names: conversations_contract::view::Names,
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -72,14 +64,19 @@ pub struct Forge {
     #[serde(skip)]
     pub(crate) logs: BTreeMap<Query, Paged<CommitInfo, Forge>>,
     #[serde(skip)]
-    pub(crate) roster: Reread<Roster>,
+    pub(crate) cards: BTreeMap<Query, Paged<RepoCard, Forge>>,
     #[serde(skip)]
-    pub(crate) faces: view::faces::Faces,
+    pub(crate) refs: BTreeMap<Query, Paged<RefInfo, Forge>>,
+    #[serde(skip)]
+    pub(crate) changes: BTreeMap<Query, Paged<ChangeSummary, Forge>>,
+    #[serde(skip)]
+    pub(crate) accounts: Accounts,
+    #[serde(skip)]
+    pub(crate) people: Found,
     #[serde(skip)]
     pub(crate) writers: BTreeMap<String, Reread<Option<identity_contract::Ownership>>>,
     #[serde(skip)]
-    // each change conversation's rows, by where it is read
-    pub(crate) messages: BTreeMap<Talk, Reread<Conversation>>,
+    pub(crate) messages: BTreeMap<Talk, Paged<MsgRow, Forge>>,
     #[serde(skip)]
     pub(crate) pending: Vec<Pending>,
     #[serde(skip)]
@@ -135,7 +132,7 @@ pub struct Forge {
     #[serde(skip)]
     pub(crate) menu_at: (f32, f32),
     #[serde(skip)]
-    pub(crate) menu_cursor: usize,
+    pub(crate) menu_cursor: Option<usize>,
     #[serde(skip)]
     pub(crate) menu_search: TextField,
     #[serde(skip)]
@@ -691,6 +688,15 @@ pub(crate) struct SettingsForm {
     pub allow_force: bool,
     pub allow_delete: bool,
     pub grant: TextField,
+}
+
+impl SettingsForm {
+    pub(crate) fn sought(&self) -> Option<String> {
+        let typed = self.grant.text();
+        let typed = typed.trim();
+        let named = !typed.is_empty() && forge_contract::Principal::parse(typed).is_none();
+        named.then(|| typed.to_owned())
+    }
 }
 
 #[derive(Clone, Debug)]

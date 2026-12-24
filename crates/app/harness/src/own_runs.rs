@@ -1,5 +1,5 @@
-//! The runs harness books: a tool call's, a stream's, a conversation's wake, a manager's report and
-//! the one that sends an agent's booked op. One refused whole (it trapped, or ran out of fuel) kept nothing, so the scheduler tells it
+//! The runs harness books: a tool call's, a stream's, a conversation's wake, a manager's report, the
+//! one that sends an agent's booked op and the next page of what new code picks up. One refused whole (it trapped, or ran out of fuel) kept nothing, so the scheduler tells it
 //! (`Op::Unran`), and what waited on it ends with why.
 use ::program::{Ctx, EntryId, Error};
 pub(crate) use harness_contract::OwnRun;
@@ -37,5 +37,6 @@ pub(crate) async fn refused(ctx: &Ctx, run: OwnRun, refused: RunRefused) -> Resu
             Ok(())
         }
         OwnRun::Booked => crate::bookings::refused(ctx, entry, why).await,
+        OwnRun::PickUp { since } => crate::cut_off::refused(ctx, since, why).await,
     }
 }

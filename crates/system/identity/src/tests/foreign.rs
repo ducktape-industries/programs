@@ -522,24 +522,11 @@ fn pictures_set_before_identity_held_them() -> (MockHost, BlobId, BlobId) {
 
 #[test]
 fn an_upgrade_holds_the_pictures_set_before_identity_held_them() {
-    let (store, face, _) = pictures_set_before_identity_held_them();
+    let (store, face, gone) = pictures_set_before_identity_held_them();
     moves::walked(
         || store.exec(MockHost::env(crate::PROGRAM)),
         crate::upgrade::MOVES,
     );
-    assert_eq!(picture_on_line(&store, 1), Some(face));
-    assert_eq!(picture_on_line(&store, 2), None);
-}
-
-#[test]
-fn migrate_holds_the_pictures_set_before_identity_held_them() {
-    let (store, face, gone) = pictures_set_before_identity_held_them();
-    let walk = Op::Migrate {
-        height: 7,
-        first: None,
-        last: None,
-    };
-    run(&store, &signed(&store, ALICE), walk).unwrap();
     assert_eq!(picture_on_line(&store, 1), Some(face));
     assert_eq!(picture_on_line(&store, 2), None);
     assert_eq!(get(&store, 2).card.avatar, Some(gone));

@@ -10,8 +10,8 @@ pub(crate) mod standing;
 
 use ::program::Principal;
 use ::program::{
-    Ctx, Error, ExecCtx, MessageId, Origin, Outcome, QueryCtx, Reply as Wanted, already_exists,
-    code, invalid, not_found, stale, unauthorized, unexpected_reply, wrong_state,
+    Ctx, Error, ExecCtx, MessageId, Origin, Outcome, QueryCtx, Range, Reply as Wanted,
+    already_exists, code, invalid, not_found, stale, unauthorized, unexpected_reply, wrong_state,
 };
 use abi::Refusal;
 use abi::open::Open;
@@ -27,9 +27,9 @@ use crate::light::{self, Checked};
 use crate::queries::home;
 use crate::state::{
     AWAITED, CARDS, DOOR, GENESIS, HALOS, HOLDER, HOME, JOINED, LATER, LETTERS, LINKED, LINKS,
-    LOWS, LinkRow, NAMED, NEXT_LINK, OFFERED, OPENED, OUTBOX, PAIRED, PEOPLE, PERIODS, PORTS,
-    PRUNED, Parked, READS, RECEIPTS, RELAYS, REPLIES, SENT, SETTLED, SETTLED_AT, SINCE, STATUSES,
-    STOOD, Step, TAKEN, TO, TOLD, Trusted, UNTOLD, WRITTEN_AT, written_now,
+    LOWS, LinkRow, NAMED, NEXT_LINK, OFFERED, OPEN_NOTED, OPEN_TO, OPENED, OUTBOX, PAIRED, PEOPLE,
+    PERIODS, PORTS, PRUNED, Parked, READS, RECEIPTS, RELAYS, REPLIES, SENT, SETTLED, SETTLED_AT,
+    SINCE, STATUSES, STOOD, Step, TAKEN, TO, TOLD, Trusted, UNTOLD, WRITTEN_AT, written_now,
 };
 use crate::{
     AccountNumber, Anchor, BORSH_LENGTH, CertificateKind, Changed, Crossing, Delivery, Door,
@@ -39,6 +39,7 @@ use crate::{
 
 pub(crate) fn init(ctx: &ExecCtx, params: &[u8]) -> Result<(), Error> {
     halo_contract::open_lane(ctx, RELAY_LANE, halo_contract::Class::Client)?;
+    OPEN_NOTED.begun(ctx);
     match ctx.env().height {
         0 => found(ctx, params),
         _ => published(ctx, params),
@@ -137,7 +138,20 @@ pub(crate) fn open_offered(ctx: &ExecCtx, network: NetworkId) -> Result<(), Erro
     Ok(())
 }
 
+pub(crate) fn note_open_links(ctx: &ExecCtx, limit: u64) -> Result<bool, Error> {
+    OPEN_NOTED.page(ctx, &LINKS, limit, |id, row| {
+        if !row.closed {
+            OPEN_TO.insert(ctx, &(row.network, id));
+        }
+        Ok(())
+    })
+}
+
 fn open_to(ctx: &QueryCtx, network: NetworkId) -> Result<Option<LinkId>, Error> {
+    if OPEN_NOTED.whole(ctx)? {
+        let open = OPEN_TO.scan(ctx, OPEN_TO.prefix_of(&network).limit(1))?;
+        return Ok(open.first().map(|(_, link)| *link));
+    }
     for (_, link) in TO.scan(ctx, TO.prefix_of(&network))? {
         if LINKS.get(ctx, &link)?.is_some_and(|row| !row.closed) {
             return Ok(Some(link));
@@ -345,6 +359,7 @@ fn keep(ctx: &ExecCtx, id: LinkId, row: &LinkRow, since: u64) -> Result<(), Erro
     introduction::finish(ctx, row.network)?;
     LINKED.insert(ctx, &(row.name.clone(), id));
     TO.insert(ctx, &(row.network, id));
+    OPEN_TO.insert(ctx, &(row.network, id));
     put_link(ctx, id, row)?;
     SINCE.put(ctx, &id, &since);
     pin(ctx, id, row)
@@ -809,7 +824,7 @@ fn proving_root(
 
 fn lowered(ctx: &ExecCtx, id: LinkId, next_out: u64) -> Result<(), Error> {
     let lowest = OUTBOX
-        .scan(ctx, OUTBOX.prefix_of(&id))?
+        .scan(ctx, OUTBOX.prefix_of(&id).limit(1))?
         .first()
         .map_or(next_out, |((_, seq), _)| *seq);
     let kept = LOWS.scan(ctx, LOWS.prefix_of(&id))?;
@@ -1010,10 +1025,8 @@ fn prune(ctx: &ExecCtx, id: LinkId, n: u64) -> Result<(), Error> {
     if n <= mark {
         return Ok(());
     }
-    for (key, taken) in RECEIPTS.scan(ctx, RECEIPTS.prefix_of(&id))? {
-        if key.1 >= n {
-            break;
-        }
+    let below = Range::new(RECEIPTS.key(&(id, 0_u64)), Some(RECEIPTS.key(&(id, n))));
+    for (key, taken) in RECEIPTS.scan(ctx, below)? {
         if taken.is_none() {
             continue;
         }

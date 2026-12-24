@@ -168,6 +168,22 @@ fn a_choice_follows_its_renamed_program() {
 }
 
 #[test]
+fn a_rename_is_the_same_work_however_many_choices_are_open() {
+    let work = |choices: u64| {
+        let chain = voting();
+        for choice in 0..choices {
+            from_probe(&chain, &asked_choice(&choice.to_string())).unwrap();
+        }
+        let host = chain.host(PROGRAM);
+        host.borrow_mut().work = Work::default();
+        let ctx = host.exec(chain.env(PROGRAM));
+        <Approvals as ::program::Program>::renamed(&ctx, "probe", "o/probe").unwrap();
+        host.borrow().work
+    };
+    assert_eq!(work(1), work(50));
+}
+
+#[test]
 fn a_choice_of_a_program_that_no_longer_runs_can_be_declined() {
     let chain = voting();
     let n: u64 = abi::decode(&from_probe(&chain, &asked_choice("7")).unwrap()).unwrap();

@@ -31,10 +31,10 @@ pub(crate) struct Projection {
 }
 
 fn ranges(chat: &Conversation, pane: Pane, messages: &[ChatMessage]) -> Vec<Range<usize>> {
-    let names = chat.names.ready();
+    let names = chat.names();
     let program = |message: &ChatMessage| {
         let available = !message.deleted && !message.pending;
-        available.then(|| names?.program(&message.from)).flatten()
+        available.then(|| names.program(&message.from)).flatten()
     };
     let boundary = (pane == Pane::Timeline).then_some(chat.reads.boundary);
     let unread = unread_seq(messages, boundary);

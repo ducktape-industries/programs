@@ -2478,6 +2478,25 @@
       }
     ],
     [
+      "PageRows<DiffEntry>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "items",
+                "Vec<DiffEntry>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PageRows<EntryRow>",
       {
         "struct": {
@@ -3161,6 +3180,21 @@
               46,
               "PersonalContents",
               "Query__PersonalContents"
+            ],
+            [
+              47,
+              "Changes",
+              "Query__Changes"
+            ],
+            [
+              48,
+              "LastChanges",
+              "Query__LastChanges"
+            ],
+            [
+              49,
+              "Listing",
+              "Query__Listing"
             ]
           ]
         }
@@ -3202,6 +3236,33 @@
               [
                 "snapshot",
                 "BlobId"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Changes",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "from",
+                "BlobId"
+              ],
+              [
+                "to",
+                "BlobId"
+              ],
+              [
+                "prefix",
+                "String"
+              ],
+              [
+                "page",
+                "PageRequest"
               ]
             ]
           }
@@ -3652,6 +3713,21 @@
       }
     ],
     [
+      "Query__LastChanges",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "paths",
+                "Vec<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__LinkPreview",
       {
         "struct": {
@@ -3695,6 +3771,25 @@
               [
                 "at",
                 "Option<BlobId>"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Listing",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "path",
+                "String"
               ],
               [
                 "page",
@@ -4245,6 +4340,16 @@
               41,
               "PersonalContents",
               "Reply__PersonalContents"
+            ],
+            [
+              42,
+              "Changes",
+              "Reply__Changes"
+            ],
+            [
+              43,
+              "LastChanges",
+              "Reply__LastChanges"
             ]
           ]
         }
@@ -4269,6 +4374,18 @@
           "fields": {
             "unnamed_fields": [
               "Option<SnapshotRow>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Changes",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageRows<DiffEntry>"
             ]
           }
         }
@@ -4511,6 +4628,18 @@
           "fields": {
             "unnamed_fields": [
               "Option<SnapshotRow>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__LastChanges",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<Option<BlobId>>"
             ]
           }
         }
@@ -5521,6 +5650,19 @@
       {
         "sequence": {
           "elements": "Open<State>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Option<BlobId>>",
+      {
+        "sequence": {
+          "elements": "Option<BlobId>",
           "length_range": {
             "end": 4294967295,
             "start": 0

@@ -78,7 +78,10 @@ pub(crate) fn mark(
     let mark = crate::ui::accessory::hinted(mark, lock.said.to_owned(), theme);
     match lock.opens {
         true => mark.cursor_pointer(),
-        false => mark.role(Role::Status),
+        false => mark
+            .role(Role::Status)
+            .aria_live(view::accesskit::Live::Polite)
+            .aria_value(lock.said),
     }
 }
 
@@ -136,6 +139,7 @@ fn facts(
         .items_center()
         .gap(design::space::SM)
         .role(Role::Heading)
+        .aria_level(2)
         .text_type(ladder.title)
         .child(design::icon("lock", ladder.icon))
         .child(words::ENCRYPTED);
@@ -192,7 +196,9 @@ fn about(said: impl Into<SharedString>, theme: &Theme, ladder: &Ladder) -> Div {
 
 fn remark(said: impl Into<SharedString>, theme: &Theme, ladder: &Ladder) -> Stateful<Div> {
     let said = about(said, theme, ladder);
-    said.id("chat-proof-remark").role(Role::Status)
+    said.id("chat-proof-remark")
+        .role(Role::Status)
+        .aria_live(view::accesskit::Live::Polite)
 }
 
 fn bytes(
@@ -251,7 +257,7 @@ fn bytes(
 }
 
 fn keys(chat: &Conversation, held: &Held, theme: &Theme, ladder: &Ladder) -> Div {
-    let names = chat.names.ready().cloned().unwrap_or_default();
+    let names = chat.names();
     let mut keys = held.keys.clone();
     keys.sort();
     let named = keys.iter().enumerate().map(|(at, (account, key))| {
@@ -259,9 +265,12 @@ fn keys(chat: &Conversation, held: &Held, theme: &Theme, ladder: &Ladder) -> Div
         let name = is_first.then(|| names.author(&chat_contract::Principal::Account(*account)));
         let whole = grouped(key, 2);
         let (head, tail) = (grouped(&key[..6], 2), grouped(&key[30..], 2));
-        div()
+        let key = data(format!("{head} … {tail}"), ladder)
             .id(format!("chat-proof-key-{at}"))
+            .role(Role::Label)
             .aria_label(whole)
+            .flex_none();
+        div()
             .flex()
             .items_center()
             .justify_between()
@@ -273,7 +282,7 @@ fn keys(chat: &Conversation, held: &Held, theme: &Theme, ladder: &Ladder) -> Div
                     .text_type(ladder.body)
                     .children(name),
             )
-            .child(data(format!("{head} … {tail}"), ladder).flex_none())
+            .child(key)
     });
     section()
         .pt(design::space::LG)

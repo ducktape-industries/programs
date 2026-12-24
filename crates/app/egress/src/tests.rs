@@ -1333,39 +1333,17 @@ fn heard_by(chain: &MockChain, program: &str) -> Vec<Event> {
 }
 
 #[test]
-fn migrate_moves_an_open_requests_requester_and_its_events_reach_the_new_id() {
+fn an_open_requests_events_reach_its_requester_under_the_id_a_rename_gave_it() {
     let mut chain = chain();
     chain.seat_awaiting::<Asker>("o/asker");
     runs_egress(&chain, ADA);
     for _ in 0..2 {
         stream(&chain, http_request(HTTP, MESSAGES, Vec::new()), None);
     }
-    chain.seat::<programs_contract::mock::Renamer>("programs");
-    let renames = vec![(ASKER.to_owned(), "o/asker".to_owned())];
-    chain
-        .submit(Origin::Signed(STRANGER.to_vec()), "programs", &renames)
-        .unwrap();
-    chain.at(3, 0);
-    let migrate = |first, last| Op::Migrate {
-        height: 3,
-        first,
-        last,
-    };
-    submit(&chain, &STRANGER, &migrate(Some(2), Some(2))).unwrap();
-    let requester = |id| request_row(&chain, id).unwrap().requester;
-    assert_eq!(
-        (requester(1), requester(2)),
-        (ASKER.into(), "o/asker".into())
-    );
-    submit(&chain, &STRANGER, &migrate(None, None)).unwrap();
-    assert_eq!(requester(1), "o/asker");
-    let before = chain.host(PROGRAM).borrow().state.clone();
-    submit(&chain, &STRANGER, &migrate(None, None)).unwrap();
-    assert_eq!(
-        chain.host(PROGRAM).borrow().state,
-        before,
-        "a second run writes nothing"
-    );
+    chain.rename(ASKER, "o/asker").unwrap();
+    for id in [1, 2] {
+        assert_eq!(request_row(&chain, id).unwrap().requester, "o/asker");
+    }
     let event = Event {
         id: 1,
         seq: 0,
@@ -1374,6 +1352,21 @@ fn migrate_moves_an_open_requests_requester_and_its_events_reach_the_new_id() {
     submit(&chain, &ADA, &Op::Events(vec![event.clone()])).unwrap();
     assert_eq!(heard_by(&chain, "o/asker"), [event]);
     assert!(heard(&chain).is_empty());
+}
+
+#[test]
+fn a_rename_is_the_same_work_however_many_requests_its_program_has_open() {
+    let rename_with = |requests| {
+        let chain = chain();
+        runs_egress(&chain, ADA);
+        for _ in 0..requests {
+            stream(&chain, http_request(HTTP, MESSAGES, Vec::new()), None);
+        }
+        chain.host(PROGRAM).borrow_mut().work = ::program::Work::default();
+        chain.rename(ASKER, "o/asker").unwrap();
+        chain.host(PROGRAM).borrow().work
+    };
+    assert_eq!(rename_with(1), rename_with(20));
 }
 
 struct HoldsEveryBlobAsCode;

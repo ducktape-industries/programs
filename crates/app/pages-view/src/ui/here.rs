@@ -5,7 +5,7 @@ use view::design::{self, Face};
 use view::prelude::*;
 use view::{Div, Rems, Stateful};
 
-use super::blocks::{name_of, tipped};
+use super::blocks::tipped;
 use crate::page_lines::Beside;
 use crate::present::Person;
 use crate::{Cx, Kit, Pages, words};
@@ -121,7 +121,7 @@ pub(super) fn beside(
 
 fn face(view: &Pages, person: Person, room: Room, cx: Cx, k: &Kit) -> Stateful<Div> {
     let account = person.account;
-    let name = name_of(view, account);
+    let name = view.name_of(account);
     let said = match person.editing {
         true => words::editing(&name),
         false => words::reading(&name),
@@ -145,7 +145,7 @@ fn face(view: &Pages, person: Person, room: Room, cx: Cx, k: &Kit) -> Stateful<D
         .aria_label(said.clone())
         .motion(design::carried(name))
         .child(design::face(
-            view.faces.of(account, cx),
+            view.faces().of(account, cx),
             Face::of(room.side as f32),
             &k.theme,
         ))
@@ -155,7 +155,7 @@ fn face(view: &Pages, person: Person, room: Room, cx: Cx, k: &Kit) -> Stateful<D
 
 fn rest(view: &Pages, at: Beside, more: &[Person], room: Room, k: &Kit) -> Stateful<Div> {
     let names: Vec<String> = (more.iter())
-        .map(|person| name_of(view, person.account))
+        .map(|person| view.name_of(person.account))
         .collect();
     let said = words::also_here(&names);
     let count = div()
@@ -179,9 +179,9 @@ fn tag(view: &Pages, at: Beside, people: &[Person], room: Room) -> Option<Statef
     let mut editors = people.iter().filter(|person| person.editing);
     let first = editors.next()?;
     let others = editors.count();
-    let name = name_of(view, first.account);
-    let goes_by = view.faces.name(first.account).cloned();
-    let goes_by = goes_by.unwrap_or_else(|| name.clone().into());
+    let name = view.name_of(first.account);
+    let goes_by = view.faces().name(first.account).unwrap_or(&name);
+    let goes_by: SharedString = goes_by.to_owned().into();
     let shown = match others {
         0 => name,
         others => format!("{name} +{others}"),

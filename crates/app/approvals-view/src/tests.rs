@@ -9,8 +9,8 @@ use std::rc::Rc;
 use abi::BlobId;
 use abi::bulk::{Bulk, Step};
 use approvals::{
-    Answer, Answered, AnsweredRequest, Approval, LinkAction, LinkOp, LinkStatus, ProgramOp, Query,
-    Reply, State, Target, Tone,
+    Answer, Answered, AnsweredRequest, Approval, LinkAction, LinkOp, LinkStatus, OpenRequest,
+    ProgramOp, Query, Reply, State, Target, Tone,
 };
 use view::methods::{
     BlobSection, BulkStep, Bulked, Call, ChainFacts, Description, Facts, FactsPage, Field, Haptic,
@@ -224,9 +224,15 @@ impl Book {
                     false => Vec::new(),
                 })
             }
-            Query::Waiting { signer, .. } => {
+            Query::WaitingFor { signer, .. } => {
                 let waits = requests.iter().filter(|it| waits_for(it, signer));
-                Reply::Approvals(page(waits.cloned().collect()))
+                let rows = waits.map(|it| OpenRequest {
+                    n: it.n,
+                    asker: it.asker,
+                    why: it.why.clone(),
+                    height: it.height,
+                });
+                Reply::Requests(page(rows.collect()).into())
             }
             Query::History { signer, .. } => {
                 let mut rows: Vec<AnsweredRequest> = Vec::new();
@@ -310,7 +316,14 @@ fn account(number: u64) -> Option<identity::Account> {
         category: identity::Category::Agent,
         life: identity::Life::Active { keys: Vec::new() },
     };
-    let person = identity::Control::User { keys: Vec::new() };
+    let person = identity::Control::User {
+        keys: vec![identity::Key {
+            scheme: abi::Scheme::Ed25519,
+            key: number.to_be_bytes().to_vec(),
+            label: None,
+            added_at: 0,
+        }],
+    };
     let (name, control) = match number {
         TECH => ("tech", agent),
         CHIEF => ("chief", agent),
@@ -339,7 +352,11 @@ fn hosting(book: &Book) -> TestAppContext {
         .handle::<Asks<approvals::Approvals>>(move |query| read.answer(query));
     cx.host()
         .handle::<Asks<identity::Identity>>(|query| match query {
-            identity::Query::Get { number } => Ok(identity::Reply::Account(account(number))),
+            identity::Query::Faces { accounts } => Ok(identity::Reply::Faces(
+                (accounts.into_iter())
+                    .map(|number| account(number).map(|account| account.face().into()))
+                    .collect(),
+            )),
             other => panic!("unexpected identity query: {other:?}"),
         });
     cx.host()

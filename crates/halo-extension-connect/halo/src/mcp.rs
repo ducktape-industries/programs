@@ -6,6 +6,7 @@ use borsh_json::tools::Described;
 use borsh_json::{Interface, spoken};
 use connect::{Op, Query, Reply};
 use program::Ctx;
+use programs_contract::Section;
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -191,63 +192,75 @@ struct Code {
     guide: Option<Vec<u8>>,
 }
 
-fn read(body: &[u8]) -> Code {
-    let interface = program::section::find(body, borsh_json::SECTION)
-        .ok_or_else(|| "its code carries no schema section".to_owned())
-        .and_then(|section| {
-            Interface::read(section).map_err(|why| format!("its schema section {why}"))
-        });
-    let told = program::section::find(body, program::tools::SECTION)
-        .ok_or_else(|| "its code carries no tools section".to_owned())
-        .and_then(borsh_json::tools::read);
-    let guide = program::section::find(body, program::tools::GUIDE_SECTION).map(<[u8]>::to_vec);
-    Code {
-        interface,
-        told,
-        guide,
+fn described(tools: Section) -> Result<Described, String> {
+    let tools = held(tools)?.ok_or_else(|| "its code carries no tools section".to_owned())?;
+    borsh_json::tools::read(&tools)
+}
+
+fn held(section: Section) -> Result<Option<Vec<u8>>, String> {
+    match section {
+        Section::Read(section) => Ok(Some(section)),
+        Section::Absent => Ok(None),
+        Section::Unread(why) => Err(why),
     }
 }
 
-fn programs(ctx: &Ctx) -> Result<String, String> {
-    ctx.env().role(abi::role::PROGRAMS).cloned().map_err(said)
+fn shaped(schema: Section) -> Result<Interface, String> {
+    let schema = held(schema)?.ok_or_else(|| "its code carries no schema section".to_owned())?;
+    Interface::read(&schema).map_err(|why| format!("its schema section {why}"))
+}
+
+async fn programs(
+    ctx: &Ctx,
+    asked: &programs_contract::Query,
+) -> Result<programs_contract::Reply, String> {
+    let programs = (ctx.env().role(abi::role::PROGRAMS).cloned()).map_err(said)?;
+    hosted::read(ctx, &programs, asked).await.map_err(said)
 }
 
 async fn one(ctx: &Ctx, program: &str) -> Result<Code, String> {
-    let asked = programs_contract::Query::Program(program.to_owned());
-    let reply: programs_contract::Reply = hosted::read(ctx, &programs(ctx)?, &asked)
-        .await
-        .map_err(said)?;
-    let programs_contract::Reply::Program {
-        entry: Some(entry), ..
-    } = reply
-    else {
-        return Err(format!("no program named {program} runs on this network"));
+    let sections = [
+        borsh_json::SECTION,
+        program::tools::SECTION,
+        program::tools::GUIDE_SECTION,
+    ];
+    let asked = programs_contract::Query::CarriedBy {
+        program: program.to_owned(),
+        sections: sections.map(str::to_owned).to_vec(),
     };
-    let body = hosted::code(ctx, entry.code)
-        .await
-        .map_err(said)?
-        .ok_or_else(|| format!("program {program}'s code is not held on this node"))?;
-    Ok(read(&body))
+    let programs_contract::Reply::CarriedBy(carried) = programs(ctx, &asked).await? else {
+        return Err("programs answered CarriedBy with another reply".to_owned());
+    };
+    let carried =
+        carried.ok_or_else(|| format!("no program named {program} runs on this network"))?;
+    let [schema, tools, guide]: [Section; 3] = carried
+        .try_into()
+        .map_err(|_| "programs answered other sections than were asked".to_owned())?;
+    Ok(Code {
+        interface: shaped(schema),
+        told: described(tools),
+        guide: held(guide)?,
+    })
 }
 
 async fn roster(ctx: &Ctx) -> Result<Value, String> {
-    let reply: programs_contract::Reply =
-        hosted::read(ctx, &programs(ctx)?, &programs_contract::Query::Roster)
-            .await
-            .map_err(said)?;
-    let programs_contract::Reply::Roster { programs, .. } = reply else {
-        return Err("programs answered Roster with another reply".to_owned());
-    };
     let mut told = Vec::new();
-    for entry in programs {
-        let described = match hosted::code(ctx, entry.code).await {
-            Ok(Some(body)) => read(&body).told,
-            Ok(None) => Err("its code is not held on this node".to_owned()),
-            Err(error) => Err(said(error)),
+    let mut page = programs_contract::PageRequest::default();
+    loop {
+        let asked = programs_contract::Query::Carried {
+            section: program::tools::SECTION.to_owned(),
+            page: page.clone(),
         };
-        told.push((entry.program, described));
+        let programs_contract::Reply::Carried(carried) = programs(ctx, &asked).await? else {
+            return Err("programs answered Carried with another reply".to_owned());
+        };
+        let running = carried.items.into_iter();
+        told.extend(running.map(|one| (one.program, described(one.section))));
+        if carried.next.is_none() {
+            return Ok(discover::roster(told));
+        }
+        page.after = carried.next;
     }
-    Ok(discover::roster(told))
 }
 
 #[derive(Deserialize)]

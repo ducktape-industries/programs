@@ -3,7 +3,6 @@
 //! chain alone writes: one folder per account (`homes.rs`), or one program's, by its id now.
 use ::program::{Error, QueryCtx, invalid, unauthorized, unexpected_reply};
 use borsh::{BorshDeserialize, BorshSerialize};
-use programs_contract::renames::{ReadRenames as _, Renames};
 use unicode_normalization::UnicodeNormalization;
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
@@ -54,19 +53,22 @@ impl Roots {
                 },
                 other => return Err(unexpected_reply(&role, "Program", &other)),
             };
-        Ok(named.followed(&ctx.renames(ctx.env().height)?))
+        named.owned_now(ctx)
     }
 
-    pub fn followed(self, renamed: &Renames) -> Roots {
-        let follow = |owner: Owner| match owner {
-            Owner::Program(program) => Owner::Program(renamed.id(&program)),
-            Owner::EachAccount => Owner::EachAccount,
+    pub fn owned_now(self, ctx: &QueryCtx) -> Result<Roots, Error> {
+        let now = |root: Root| {
+            let owner = match root.owner {
+                Some(Owner::Program(program)) if program != ctx.env().program => {
+                    Some(Owner::Program(ctx.runs_as(&program)?))
+                }
+                other => other,
+            };
+            Ok(Root { owner, ..root })
         };
-        let roots = self.0.into_iter().map(|root| Root {
-            owner: root.owner.map(follow),
-            ..root
-        });
-        Roots(roots.collect())
+        Ok(Roots(
+            self.0.into_iter().map(now).collect::<Result<_, _>>()?,
+        ))
     }
 
     fn root(&self, segments: &[String]) -> Option<(&Root, usize)> {

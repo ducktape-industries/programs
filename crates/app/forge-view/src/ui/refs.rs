@@ -1,17 +1,19 @@
 //! Refs: branches and tags, how far each one is from the default head, and
 //! the Change a comparison can become.
+use std::ops::Range;
 use std::rc::Rc;
 
 use view::prelude::*;
 
 use crate::Forge;
+use crate::ui::commits::reading_on;
 use crate::ui::components::{
     badge, button, empty_state, id, name_cell, quiet, ref_label, row, short_hex, whole_name,
 };
 use crate::ui::diff::Route;
-use crate::ui::{pending, staged};
+use crate::ui::{landed, pending};
 use crate::words;
-use forge_contract::{RefInfo, Reply};
+use forge_contract::RefInfo;
 use view::design::Ladder;
 
 pub(crate) fn render(
@@ -31,22 +33,20 @@ pub(crate) fn render(
     if let Some(form) = forge.change_form() {
         column = column.child(crate::ui::changes::form(form, forge, cx, theme, &ladder));
     }
-    let reply = match staged(
+    let query = forge.refs_query();
+    let listed = match landed(
         forge,
-        &forge.refs_query(),
-        "forge-refs-list",
-        words::READING_REFS,
+        |forge| &forge.refs,
+        &query,
+        ("forge-refs-list", words::READING_REFS),
         cx,
         theme,
         &ladder,
     ) {
-        Ok(reply) => reply,
+        Ok(listed) => listed,
         Err(state) => return column.child(state).into_any_element(),
     };
-    let Reply::Refs { page, .. } = reply else {
-        return column.into_any_element();
-    };
-    if page.items.is_empty() {
+    if listed.rows().is_empty() {
         return column
             .child(empty_state(
                 id("forge-refs-empty"),
@@ -63,10 +63,8 @@ pub(crate) fn render(
             design::waiting(id("forge-refs-comparing"), words::COMPARING_BRANCHES, theme);
         column = column.child(comparing.px_2());
     }
-    let Some(shared) = forge.shared(&forge.refs_query()) else {
-        return column.into_any_element();
-    };
-    let names: Vec<Vec<u8>> = page.items.iter().map(|info| info.name.clone()).collect();
+    let names: Vec<Vec<u8>> = listed.rows().iter().map(|info| info.name.clone()).collect();
+    let rows = listed.count();
     let count = names.len();
     let (at, cell) = crate::ui::components::cursor(forge, "forge-refs-list");
     let at = at.min(count.saturating_sub(1));
@@ -101,17 +99,19 @@ pub(crate) fn render(
     }));
     let forbidden = forge.forbids();
     let theme = *theme;
-    let rows = crate::ui::components::rows(
+    let rows = crate::ui::components::window(
         "forge-refs-rows",
-        count + usize::from(forbidden.is_some()),
+        rows + usize::from(forbidden.is_some()),
         None,
         Some(&forge.refs_scroll),
-        move |index| {
-            let Reply::Refs { page, .. } = &*shared else {
-                return div().into_any_element();
+        cx.processor(move |forge: &mut Forge, range: Range<usize>, _, cx| {
+            let Some(listed) = forge.refs.get_mut(&query) else {
+                return Vec::new();
             };
-            match page.items.get(index) {
+            listed.show(range.start..range.end.min(rows), cx);
+            let row = |index: usize| match listed.rows().get(index) {
                 Some(info) => ref_row(info, index, &marks, &items, &start, &theme, &ladder),
+                None if index < rows => reading_on("forge-refs-more", words::READING_REFS, &theme),
                 None => div()
                     .id(id("forge-refs-forbidden"))
                     .min_h(design::size::CONTROL)
@@ -119,8 +119,9 @@ pub(crate) fn render(
                     .items_center()
                     .child(quiet(forbidden.clone().unwrap_or_default(), &theme))
                     .into_any_element(),
-            }
-        },
+            };
+            range.map(row).collect::<Vec<AnyElement>>()
+        }),
     );
     column.child(list.child(rows)).into_any_element()
 }
@@ -184,7 +185,7 @@ fn ref_row(
                 .text_color(theme.muted)
                 .child(short_hex(&info.target)),
         )
-        .cell(match &marks.standings[index] {
+        .cell(match marks.standings.get(index).and_then(Option::as_ref) {
             Some(standing) => quiet(standing.clone(), theme),
             None => div().into_any_element(),
         })

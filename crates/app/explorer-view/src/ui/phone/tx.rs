@@ -15,8 +15,8 @@ use crate::{Cx, Explorer, Note, Route, TxRow};
 
 use super::Look;
 use super::parts::{
-    Tone, copy_link, data, empty, gone, key_value, linked, over, refused, scroller, section,
-    time_and_age, title_of,
+    Tone, copy_link, data, empty, gone, key_value, linked, linked_as, over, refused, scroller,
+    section, time_and_age, title_of,
 };
 
 const NEST_STEP: Pixels = px(16.);
@@ -208,11 +208,15 @@ fn nested(runs: &[Receipt], depth: usize, at: &str, k: &Look, lines: &mut Vec<An
 }
 
 fn from(view: &Explorer, tx: &TxRow, cx: Cx, k: &Look) -> Div {
-    let Some((account, at)) = view.holder(&tx.signer) else {
+    let Some(number) = view.holder(&tx.signer) else {
         return data(abi::hex(&tx.signer));
     };
-    let which = words::key_line(account, at, &tx.signer);
-    let face = design::face(view.wearer(account, cx), k.ladder.avatar_inline, &k.theme);
+    let which = words::key_line(number, view.whole(number), &tx.signer);
+    let face = design::face(
+        view.signer(&tx.signer, cx),
+        k.ladder.avatar_inline,
+        &k.theme,
+    );
     div()
         .flex()
         .items_center()
@@ -225,10 +229,11 @@ fn from(view: &Explorer, tx: &TxRow, cx: Cx, k: &Look) -> Div {
                 .flex()
                 .flex_col()
                 .items_start()
-                .child(linked(
+                .child(linked_as(
                     "explorer-from",
-                    account.card.name.clone(),
-                    Route::Account(account.number),
+                    view.name_of(number),
+                    view.spoken(number),
+                    Route::Account(number),
                     cx,
                     k,
                 ))
@@ -284,7 +289,7 @@ pub(super) fn value(view: &Explorer, shown: &Value, at: &str, cx: Cx, k: &Look) 
         Value::Text(text) => div().child(clip(text)).into_any_element(),
         Value::Account(number) => account_value(view, *number, at, cx, k),
         Value::Key(key) => match view.holder(key) {
-            Some((holder, _)) => account_value(view, holder.number, at, cx, k),
+            Some(holder) => account_value(view, holder, at, cx, k),
             None => data(short(key)).into_any_element(),
         },
         Value::Program(name) => match view.runs(name) {
@@ -319,18 +324,18 @@ pub(super) fn value(view: &Explorer, shown: &Value, at: &str, cx: Cx, k: &Look) 
 }
 
 fn account_value(view: &Explorer, number: u64, at: &str, cx: Cx, k: &Look) -> AnyElement {
-    let face = view
-        .account(number)
-        .map(|account| design::face(view.wearer(account, cx), k.ladder.avatar_inline, &k.theme));
+    let wearer = view.accounts.faces().of(number, cx);
+    let face = design::face(wearer, k.ladder.avatar_inline, &k.theme);
     let shown = view.name_of(number);
     div()
         .flex()
         .items_center()
         .gap(space::XS)
-        .children(face)
-        .child(linked(
+        .child(face)
+        .child(linked_as(
             format!("explorer-value-{at}"),
             shown,
+            view.spoken(number),
             Route::Account(number),
             cx,
             k,

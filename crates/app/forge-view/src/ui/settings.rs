@@ -76,7 +76,7 @@ pub(crate) fn render(
         .child(access_row(
             "owner",
             forge.principal_name(&repo.repo.owner),
-            forge.faces.by(&repo.repo.owner, cx),
+            forge.faces().by(&repo.repo.owner, cx),
             "Owner",
             None,
             theme,
@@ -215,26 +215,14 @@ fn grant_field(
     ladder: &Ladder,
 ) -> Stateful<Div> {
     let grant = cx.listener(|forge, _: &ClickEvent, _, cx| forge.grant(cx));
-    let typed = form.grant.text();
-    let needle = typed.trim();
-    let searching = !needle.is_empty() && forge_contract::Principal::parse(needle).is_none();
-    let matches = match searching {
+    let matches = match form.sought().is_some() {
         true => {
             let fill = |forge: &mut Forge, person: forge_contract::Principal| {
                 if let (Some(form), Some(number)) = (&mut forge.repo_settings, person.account()) {
                     form.grant.reset(number.to_string());
                 }
             };
-            people_picker(
-                forge,
-                "forge-grant-pick",
-                needle,
-                |_| false,
-                fill,
-                cx,
-                theme,
-                ladder,
-            )
+            people_picker(forge, "forge-grant-pick", &[], fill, cx, theme, ladder)
         }
         false => Vec::new(),
     };

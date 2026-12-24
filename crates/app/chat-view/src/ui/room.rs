@@ -112,7 +112,7 @@ pub(crate) fn strip(
 }
 
 fn names_unread(chat: &Chat, theme: &Theme) -> Option<impl IntoElement> {
-    let refusal = chat.roster.failed()?;
+    let refusal = chat.accounts.refused()?;
     Some(
         div()
             .id("chat-names-unread")
@@ -297,7 +297,7 @@ fn header(
         .and_then(|me| crate::names::dm_peer_of(me, &room.id))
         .map(chat_contract::Principal::Account)
         .and_then(|peer| {
-            let name = chat.names.ready()?.member(&peer);
+            let name = chat.names().member(&peer);
             let why = chat.unanswered(&peer)?;
             Some(format!("{name} answers {why}. Messages here get no reply."))
         })
@@ -538,19 +538,20 @@ fn hit_list(
 }
 
 fn hit(chat: &Chat, row: &MsgRow, cx: &mut Context<Chat>, theme: &Theme) -> AnyElement {
-    let names = chat.names.ready();
+    let names = chat.names();
     let at = crate::place::of(row);
     let room = match chat_contract::is_direct(&at) {
-        true => names.zip(chat.my_account()).and_then(|(names, me)| {
-            let peer = crate::names::direct_peer_of(names, me, &at)?;
-            Some(names.member(&peer))
-        }),
+        true => chat
+            .my_account()
+            .and_then(|me| crate::names::direct_peer_of(names, me, &at))
+            .map(|peer| names.member(&peer)),
         false => chat.info(&at).map(|info| format!("#{}", info.channel.name)),
     };
-    let author = names.map(|names| names.member(&row.author));
+    let author = Some(names.member(&row.author));
     let place = [room, author]
         .into_iter()
         .flatten()
+        .filter(|words| !words.is_empty())
         .collect::<Vec<_>>()
         .join(" · ");
     let seq = row.seq;

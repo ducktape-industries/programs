@@ -1,5 +1,6 @@
 //! What chat tells the program filling the hierarchy role: a room registered for everyone, a direct
-//! room for its two seats alone, and the rooms made before registered a page at a time.
+//! room for its two seats alone, the rooms made before registered a page at a time, and chat landing
+//! beside that program telling it from the block after.
 use ::program::{Env, ExecCtx};
 
 use super::*;
@@ -94,6 +95,19 @@ fn the_rooms_made_before_are_registered_a_page_at_a_time_then_chat_registers_all
         chat.told_the_workspace(),
         [registered(&[("general", &[])]), hierarchy::Op::RegistersAll]
     );
+}
+
+#[test]
+fn chat_landing_in_the_block_that_fills_the_hierarchy_role_tells_it_from_the_block_after() {
+    let mut chat = Chat::default();
+    let landing = chat.next(&Principal::Root);
+    <crate::Chat as ::program::Program>::init(&landing, &[]).unwrap();
+    let sent = chat.store.take_emitted();
+    let sent_to = |to: &str| (sent.iter().filter(|sent| sent.message.target == to)).count();
+    assert_eq!((sent_to(WORKSPACE), sent_to("scheduler")), (0, 1));
+    let ctx = chat.beside_a_workspace(&CY);
+    crate::Chat::execute(&ctx, Op::CarryOn).unwrap();
+    assert_eq!(chat.told_the_workspace(), [hierarchy::Op::RegistersAll]);
 }
 
 #[test]

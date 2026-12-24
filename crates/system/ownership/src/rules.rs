@@ -2,8 +2,8 @@
 //! program's tables (the ownership program is never guarded).
 use ::program::kernel::error_from;
 use ::program::{
-    AccountNumber, Error, ExecCtx, Principal, ProgramId, QueryCtx, Range, Reply, already_exists,
-    corrupt, invalid, not_found, unauthorized, wrong_state,
+    AccountNumber, Error, ExecCtx, Principal, ProgramId, QueryCtx, Reply, already_exists, corrupt,
+    invalid, not_found, unauthorized, wrong_state,
 };
 pub(crate) use ownership_contract::acting_account;
 
@@ -11,14 +11,12 @@ use abi::role;
 use identity_contract as identity;
 use identity_contract::account_of;
 use ownership_contract::Guard;
-use programs_contract::renames::ReadRenames as _;
-use programs_contract::renames::Renames;
-use store::{Item, Map, Mentions, PageRequest, PageResponse, Set};
+use store::{Indexed, Item, Map, PageRequest, PageResponse, PageRows, Renamed, Set};
 
 use crate::{
     Adopted, DEFAULTS, GROUP_STAMPS, GROUPS, Group, GroupId, KeyEvent, LINKED, Linked, MEMBERS,
     ONLY_ME, ONLY_ME_POLICIES, OPEN, OPEN_POLICY, OWNED, POLICIES, POLICY_STAMPS, Party, Policy,
-    PolicyId, RECORDS, Record, Rows, Rule, Scope, ScopeDefault, Writers,
+    PolicyId, RECORDS, Record, Rule, Scope, ScopeDefault, Writers,
 };
 
 pub(crate) const NEXT: Item<PolicyId> = Item::new("next");
@@ -31,40 +29,28 @@ pub(crate) const EDITS: Item<u64> = Item::new("edits");
 pub(crate) const OWNERS: Item<GroupId> = Item::new("owners");
 // the programs told when a key of theirs is handed over, each with the bytes its messages open with
 pub(crate) const WATCHERS: Map<ProgramId, Vec<u8>> = Map::new("watcher/");
-// the policies a program owns or lists, and the defaults scoped to a program
-pub(crate) const POLICY_NAMING: Mentions<PolicyId> =
-    Mentions::new("named-policy/", "named-policy-walk");
-pub(crate) const DEFAULT_NAMING: Mentions<(Vec<u8>, Vec<u8>)> =
-    Mentions::new("named-default/", "named-default-walk");
-
-fn policy_names(policy: &Policy) -> Vec<ProgramId> {
-    let listed = match &policy.write {
-        Writers::Listed(parties) => parties.as_slice(),
-        Writers::Anyone | Writers::Owner => &[],
-    };
-    std::iter::once(&policy.owner)
-        .chain(listed)
-        .filter_map(|party| match party {
-            Party::Program(program) => Some(program.clone()),
-            Party::Account(_) | Party::Group(_) | Party::Vote => None,
-        })
-        .collect()
-}
-
-fn default_names(scope: &[u8]) -> Result<Vec<ProgramId>, Error> {
-    Ok(match abi::decode::<Scope>(scope).map_err(error_from)? {
-        Scope::Program(program) => vec![program],
-        Scope::Kind(_) | Scope::Global => Vec::new(),
-    })
-}
+pub(crate) const NAMES: Renamed = Renamed::new("program-name/");
+pub(crate) const SWITCHED: Set<(PolicyId, PolicyId)> = Set::new("switched/");
+pub(crate) const SWITCHES_NOTED: Indexed = Indexed::new("switched-noted");
 
 fn keep_policy(ctx: &ExecCtx, policy: &Policy) -> Result<(), Error> {
-    for program in policy_names(policy) {
-        POLICY_NAMING.note(ctx, &program, &policy.id);
-    }
     POLICIES.put(ctx, &policy.id, policy);
+    note_switch(ctx, policy);
     POLICY_STAMPS.put(ctx, &policy.id, &next_edit(ctx)?);
     Ok(())
+}
+
+fn note_switch(ctx: &ExecCtx, policy: &Policy) {
+    if let Some(to) = policy.switched_to {
+        SWITCHED.insert(ctx, &(to, policy.id));
+    }
+}
+
+pub(crate) fn note_switches(ctx: &ExecCtx, limit: u64) -> Result<bool, Error> {
+    SWITCHES_NOTED.page(ctx, &POLICIES, limit, |_, policy| {
+        note_switch(ctx, &policy);
+        Ok(())
+    })
 }
 
 fn next_edit(ctx: &ExecCtx) -> Result<u64, Error> {
@@ -104,40 +90,43 @@ fn stamped(ctx: &QueryCtx, policy: &Policy) -> Result<u64, Error> {
     Ok(stamp)
 }
 
-fn keep_default(ctx: &ExecCtx, at: &(Vec<u8>, Vec<u8>), id: PolicyId) -> Result<(), Error> {
-    for program in default_names(&at.1)? {
-        DEFAULT_NAMING.note(ctx, &program, at);
+fn renamed_party(ctx: &QueryCtx, party: Party) -> Result<Party, Error> {
+    match party {
+        Party::Program(program) => Ok(Party::Program(NAMES.now(ctx, &program)?)),
+        Party::Account(_) | Party::Group(_) | Party::Vote => Ok(party),
     }
-    DEFAULTS.put(ctx, at, &id);
-    Ok(())
 }
 
-pub(crate) fn init(ctx: &ExecCtx) -> Result<(), Error> {
-    walk(ctx, u64::MAX)?;
-    Ok(())
+pub(crate) fn policy_of(ctx: &QueryCtx, id: PolicyId) -> Result<Option<Policy>, Error> {
+    let Some(policy) = POLICIES.get(ctx, &id)? else {
+        return Ok(None);
+    };
+    let write = match policy.write {
+        Writers::Listed(parties) => {
+            let now = parties.into_iter().map(|party| renamed_party(ctx, party));
+            Writers::Listed(now.collect::<Result<_, _>>()?)
+        }
+        Writers::Anyone | Writers::Owner => policy.write,
+    };
+    Ok(Some(Policy {
+        owner: renamed_party(ctx, policy.owner)?,
+        write,
+        ..policy
+    }))
 }
 
-pub(crate) fn index_page(ctx: &ExecCtx, limit: u64) -> Result<bool, Error> {
-    walk(ctx, limit)
+fn key(ctx: &QueryCtx, party: &Party) -> Result<Vec<u8>, Error> {
+    Ok(match party {
+        Party::Program(program) => abi::encode(&Party::Program(NAMES.stored(ctx, program)?)),
+        Party::Account(_) | Party::Group(_) | Party::Vote => abi::encode(party),
+    })
 }
 
-pub(crate) fn index(ctx: &ExecCtx, limit: u64) -> Result<(), Error> {
-    let answered = index_page(ctx, limit)?;
-    ctx.set_return_data(abi::encode(&answered));
-    Ok(())
-}
-
-fn walk(ctx: &ExecCtx, limit: u64) -> Result<bool, Error> {
-    let policies =
-        POLICY_NAMING.walk(ctx, &POLICIES, limit, |_, policy| Ok(policy_names(policy)))?;
-    if !policies {
-        return Ok(false);
-    }
-    DEFAULT_NAMING.walk(ctx, &DEFAULTS, limit, |(_, scope), _| default_names(scope))
-}
-
-fn key(party: &Party) -> Vec<u8> {
-    abi::encode(party)
+fn scope_key(ctx: &QueryCtx, scope: &Scope) -> Result<Vec<u8>, Error> {
+    Ok(match scope {
+        Scope::Program(program) => abi::encode(&Scope::Program(NAMES.stored(ctx, program)?)),
+        Scope::Kind(_) | Scope::Global => abi::encode(scope),
+    })
 }
 
 // Q5: the actor is the account the frame acts as; a run that acts as no account is its program's.
@@ -226,9 +215,7 @@ fn effective(ctx: &QueryCtx, id: PolicyId) -> Result<Policy, Error> {
 }
 
 fn policy(ctx: &QueryCtx, id: PolicyId) -> Result<Policy, Error> {
-    POLICIES
-        .get(ctx, &id)?
-        .ok_or_else(|| not_found(format!("no policy #{id}")))
+    policy_of(ctx, id)?.ok_or_else(|| not_found(format!("no policy #{id}")))
 }
 
 fn admits(ctx: &QueryCtx, policy: &Policy, owner: &Party, actor: &Party) -> Result<bool, Error> {
@@ -293,8 +280,9 @@ fn default_for(
         .map(|kind| Scope::Kind(kind.to_owned()))
         .into_iter()
         .chain([Scope::Program(program.clone()), Scope::Global]);
+    let owner_key = key(ctx, owner)?;
     for scope in scopes {
-        if let Some(id) = DEFAULTS.get(ctx, &(key(owner), abi::encode(&scope)))? {
+        if let Some(id) = DEFAULTS.get(ctx, &(owner_key.clone(), scope_key(ctx, &scope)?))? {
             return Ok(id);
         }
     }
@@ -303,11 +291,12 @@ fn default_for(
 
 // The owner's open policy, made the first time it is needed (Q2: never edited or retired).
 fn open_of(ctx: &ExecCtx, owner: &Party) -> Result<PolicyId, Error> {
-    if let Some(id) = OPEN.get(ctx, &key(owner))? {
+    let owner_key = key(ctx, owner)?;
+    if let Some(id) = OPEN.get(ctx, &owner_key)? {
         return Ok(id);
     }
     let id = made(ctx, owner, OPEN_POLICY.into(), Writers::Anyone)?;
-    OPEN.put(ctx, &key(owner), &id);
+    OPEN.put(ctx, &owner_key, &id);
     Ok(id)
 }
 
@@ -322,12 +311,12 @@ fn made(ctx: &ExecCtx, owner: &Party, name: String, write: Writers) -> Result<Po
         switched_to: None,
     };
     keep_policy(ctx, &policy)?;
-    OWNED.insert(ctx, &(key(owner), id));
+    OWNED.insert(ctx, &(key(ctx, owner)?, id));
     Ok(id)
 }
 
 fn is_built_in(ctx: &QueryCtx, policy: &Policy) -> Result<bool, Error> {
-    let owner = key(&policy.owner);
+    let owner = key(ctx, &policy.owner)?;
     Ok(OPEN.get(ctx, &owner)? == Some(policy.id)
         || ONLY_ME_POLICIES.get(ctx, &owner)? == Some(policy.id))
 }
@@ -403,7 +392,7 @@ pub(crate) fn switch(ctx: &ExecCtx, from: PolicyId, to: PolicyId) -> Result<(), 
 
 // Retires `policy` (and points it at `to`), dropping every default of its owner that names it.
 fn retired(ctx: &ExecCtx, policy: Policy, to: Option<PolicyId>) -> Result<(), Error> {
-    let owner = key(&policy.owner);
+    let owner = key(ctx, &policy.owner)?;
     for ((holder, scope), id) in DEFAULTS.scan(ctx, DEFAULTS.prefix_of(&owner))? {
         if id == policy.id {
             DEFAULTS.remove(ctx, &(holder, scope));
@@ -433,7 +422,7 @@ fn current(ctx: &QueryCtx, program: &ProgramId) -> Result<ProgramId, Error> {
 }
 
 pub(crate) fn id_now(ctx: &QueryCtx, program: &ProgramId) -> Result<ProgramId, Error> {
-    Ok(ctx.renames(ctx.env().height)?.id(program))
+    ctx.runs_as(program)
 }
 
 pub(crate) fn party_now(ctx: &QueryCtx, party: Party) -> Result<Party, Error> {
@@ -581,7 +570,7 @@ pub(crate) fn transfer(
 }
 
 fn tell(ctx: &ExecCtx, program: ProgramId, event: &KeyEvent) -> Result<(), Error> {
-    let Some(mut payload) = WATCHERS.get(ctx, &program)? else {
+    let Some(mut payload) = watching(ctx, &program)? else {
         return Ok(());
     };
     payload.extend(abi::encode(event));
@@ -591,15 +580,16 @@ fn tell(ctx: &ExecCtx, program: ProgramId, event: &KeyEvent) -> Result<(), Error
 
 pub(crate) fn watch(ctx: &ExecCtx, deliver: Vec<u8>) -> Result<(), Error> {
     let program = itself(ctx)?;
+    let watcher = NAMES.stored(ctx, &program)?;
     match deliver.is_empty() {
-        true => WATCHERS.remove(ctx, &program),
-        false => WATCHERS.put(ctx, &program, &deliver),
+        true => WATCHERS.remove(ctx, &watcher),
+        false => WATCHERS.put(ctx, &watcher, &deliver),
     }
     Ok(())
 }
 
 pub(crate) fn watching(ctx: &QueryCtx, program: &ProgramId) -> Result<Option<Vec<u8>>, Error> {
-    WATCHERS.get(ctx, program)
+    WATCHERS.get(ctx, &NAMES.stored(ctx, program)?)
 }
 
 fn rekey(ctx: &ExecCtx, record: &Record, from: &At, to: &At) {
@@ -650,14 +640,18 @@ pub(crate) fn offer(ctx: &ExecCtx, to: ProgramId) -> Result<(), Error> {
     if account_of(ctx, &to)?.is_none() {
         return Err(not_found(format!("there is no program {to}")));
     }
-    OFFERS.insert(ctx, &(from, to));
+    OFFERS.insert(ctx, &offer_key(ctx, &from, &to)?);
     Ok(())
 }
 
 pub(crate) fn withdraw(ctx: &ExecCtx, to: ProgramId) -> Result<(), Error> {
     let from = itself(ctx)?;
-    OFFERS.remove(ctx, &(from, to));
+    OFFERS.remove(ctx, &offer_key(ctx, &from, &to)?);
     Ok(())
+}
+
+fn offer_key(ctx: &QueryCtx, from: &str, to: &str) -> Result<(ProgramId, ProgramId), Error> {
+    Ok((NAMES.stored(ctx, from)?, NAMES.stored(ctx, to)?))
 }
 
 pub(crate) fn take(
@@ -666,7 +660,7 @@ pub(crate) fn take(
     keys: Vec<(Vec<u8>, Vec<u8>)>,
 ) -> Result<(), Error> {
     let to = itself(ctx)?;
-    let offered = OFFERS.has(ctx, &(from.clone(), to.clone()));
+    let offered = OFFERS.has(ctx, &offer_key(ctx, &from, &to)?);
     for (from_key, to_key) in keys {
         let given = (from.clone(), from_key);
         let Some(record) = kept_at(ctx, &given)? else {
@@ -691,7 +685,7 @@ pub(crate) fn take(
 
 pub(crate) fn set_default(ctx: &ExecCtx, scope: Scope, id: Option<PolicyId>) -> Result<(), Error> {
     let me = me(ctx)?;
-    let at = (key(&me), abi::encode(&scope));
+    let at = (key(ctx, &me)?, scope_key(ctx, &scope)?);
     let Some(id) = id else {
         DEFAULTS.remove(ctx, &at);
         return Ok(());
@@ -700,179 +694,14 @@ pub(crate) fn set_default(ctx: &ExecCtx, scope: Scope, id: Option<PolicyId>) -> 
     if policy.retired {
         return Err(wrong_state(format!("#{id} is retired")));
     }
-    keep_default(ctx, &at, id)
+    DEFAULTS.put(ctx, &at, &id);
+    Ok(())
 }
 
 pub(crate) fn renamed(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> {
     FOLLOWS.put(ctx, &to.to_owned(), &from.to_owned());
     MOVED.put(ctx, &from.to_owned(), &to.to_owned());
-    if let Some(deliver) = WATCHERS.get(ctx, &from.to_owned())? {
-        WATCHERS.remove(ctx, &from.to_owned());
-        WATCHERS.put(ctx, &to.to_owned(), &deliver);
-    }
-    let renamed = Renames::of(from, to);
-    for id in POLICY_NAMING.naming(ctx, from)? {
-        let at = Some(POLICIES.key(&id));
-        policies_renamed(
-            ctx,
-            &renamed,
-            within(POLICIES.prefix_of(&()), at.clone(), at),
-        )?;
-        POLICY_NAMING.forget(ctx, from, &id);
-    }
-    for row in DEFAULT_NAMING.naming(ctx, from)? {
-        let at = Some(DEFAULTS.key(&row));
-        defaults_renamed(
-            ctx,
-            &renamed,
-            within(DEFAULTS.prefix_of(&()), at.clone(), at),
-        )?;
-        DEFAULT_NAMING.forget(ctx, from, &row);
-    }
-    converted_renamed(ctx, &renamed, CONVERTED.prefix_of(&from.to_owned()))
-}
-
-pub(crate) fn migrate(ctx: &ExecCtx, height: u64, rows: Rows) -> Result<(), Error> {
-    let renamed = ctx.renames(height)?;
-    match rows {
-        Rows::Records { first, last } => {
-            let at = |at: (ProgramId, Vec<u8>)| RECORDS.key(&at);
-            let range = within(RECORDS.prefix_of(&()), first.map(at), last.map(at));
-            records_renamed(ctx, &renamed, range)
-        }
-        Rows::Policies { first, last } => {
-            let at = |id: PolicyId| POLICIES.key(&id);
-            let range = within(POLICIES.prefix_of(&()), first.map(at), last.map(at));
-            policies_renamed(ctx, &renamed, range)
-        }
-        Rows::Defaults { first, last } => {
-            let at =
-                |(owner, scope): (Party, Scope)| DEFAULTS.key(&(key(&owner), abi::encode(&scope)));
-            let range = within(DEFAULTS.prefix_of(&()), first.map(at), last.map(at));
-            defaults_renamed(ctx, &renamed, range)
-        }
-        Rows::Converted { first, last } => {
-            let at = |at: (ProgramId, String)| CONVERTED.key(&at);
-            let range = within(CONVERTED.prefix_of(&()), first.map(at), last.map(at));
-            converted_renamed(ctx, &renamed, range)
-        }
-    }
-}
-
-fn within(mut range: Range, first: Option<Vec<u8>>, last: Option<Vec<u8>>) -> Range {
-    if let Some(first) = first {
-        range.start = first;
-    }
-    if let Some(last) = last {
-        range.end = Some([last, vec![0]].concat());
-    }
-    range
-}
-
-fn followed(renamed: &Renames, party: &Party) -> Party {
-    match party {
-        Party::Program(program) => Party::Program(renamed.id(program)),
-        Party::Account(_) | Party::Group(_) | Party::Vote => party.clone(),
-    }
-}
-
-fn records_renamed(ctx: &ExecCtx, renamed: &Renames, range: Range) -> Result<(), Error> {
-    for ((program, item), record) in RECORDS.scan(ctx, range)? {
-        let owner = followed(renamed, &record.owner);
-        let to = renamed.id(&program);
-        let unmoved = to == program && owner == record.owner;
-        if unmoved {
-            continue;
-        }
-        let policy = record.policy;
-        let record = Record { owner, ..record };
-        if to == program {
-            RECORDS.put(ctx, &(program, item), &record);
-            continue;
-        }
-        LINKED.remove(ctx, &(policy, program.clone(), item.clone()));
-        RECORDS.remove(ctx, &(program, item.clone()));
-        let at = (to, item);
-        if let Some(claimed) = RECORDS.get(ctx, &at)? {
-            LINKED.remove(ctx, &(claimed.policy, at.0.clone(), at.1.clone()));
-        }
-        LINKED.insert(ctx, &(policy, at.0.clone(), at.1.clone()));
-        RECORDS.put(ctx, &at, &record);
-    }
-    Ok(())
-}
-
-fn policies_renamed(ctx: &ExecCtx, renamed: &Renames, range: Range) -> Result<(), Error> {
-    for (id, policy) in POLICIES.scan(ctx, range)? {
-        let owner = followed(renamed, &policy.owner);
-        let write = match &policy.write {
-            Writers::Listed(parties) => Writers::Listed(
-                parties
-                    .iter()
-                    .map(|party| followed(renamed, party))
-                    .collect(),
-            ),
-            Writers::Anyone | Writers::Owner => policy.write.clone(),
-        };
-        let unmoved = owner == policy.owner && write == policy.write;
-        if unmoved {
-            continue;
-        }
-        if owner != policy.owner {
-            let (from, to) = (key(&policy.owner), key(&owner));
-            OWNED.remove(ctx, &(from.clone(), id));
-            OWNED.insert(ctx, &(to.clone(), id));
-            for built_in in [OPEN, ONLY_ME_POLICIES] {
-                if built_in.get(ctx, &from)? == Some(id) {
-                    built_in.remove(ctx, &from);
-                    if !built_in.has(ctx, &to) {
-                        built_in.put(ctx, &to, &id);
-                    }
-                }
-            }
-        }
-        keep_policy(
-            ctx,
-            &Policy {
-                owner,
-                write,
-                ..policy
-            },
-        )?;
-    }
-    Ok(())
-}
-
-fn defaults_renamed(ctx: &ExecCtx, renamed: &Renames, range: Range) -> Result<(), Error> {
-    for ((owner, scope), id) in DEFAULTS.scan(ctx, range)? {
-        let Scope::Program(program) = abi::decode::<Scope>(&scope).map_err(error_from)? else {
-            continue;
-        };
-        let Some(to) = renamed.moved(&program) else {
-            continue;
-        };
-        DEFAULTS.remove(ctx, &(owner.clone(), scope.clone()));
-        DEFAULT_NAMING.forget(ctx, &program, &(owner.clone(), scope));
-        let at = (owner, abi::encode(&Scope::Program(to.clone())));
-        if !DEFAULTS.has(ctx, &at) {
-            keep_default(ctx, &at, id)?;
-        }
-    }
-    Ok(())
-}
-
-fn converted_renamed(ctx: &ExecCtx, renamed: &Renames, range: Range) -> Result<(), Error> {
-    for ((program, list), id) in CONVERTED.scan(ctx, range)? {
-        let Some(to) = renamed.moved(&program) else {
-            continue;
-        };
-        CONVERTED.remove(ctx, &(program, list.clone()));
-        let row = (to.clone(), list);
-        if !CONVERTED.has(ctx, &row) {
-            CONVERTED.put(ctx, &row, &id);
-        }
-    }
-    Ok(())
+    NAMES.follow(ctx, from, to)
 }
 
 pub(crate) fn record(
@@ -893,23 +722,43 @@ pub(crate) fn effective_of(
         .transpose()
 }
 
-pub(crate) fn policy_of(ctx: &QueryCtx, id: PolicyId) -> Result<Option<Policy>, Error> {
-    POLICIES.get(ctx, &id)
-}
-
 pub(crate) fn policies(
     ctx: &QueryCtx,
     owner: &Party,
     page: &PageRequest,
 ) -> Result<PageResponse<Policy>, Error> {
-    OWNED.range_of(ctx, &key(owner), page)?.try_map(|(_, id)| {
-        POLICIES.get(ctx, &id)?.ok_or_else(|| {
+    let owned = OWNED.range_of(ctx, &key(ctx, owner)?, page)?;
+    owned.try_map(|(_, id)| {
+        policy_of(ctx, id)?.ok_or_else(|| {
             corrupt(
                 POLICIES.prefix(),
                 &POLICIES.key(&id),
                 "an owner lists a policy that is not kept",
             )
         })
+    })
+}
+
+pub(crate) fn switched_into(
+    ctx: &QueryCtx,
+    id: PolicyId,
+    page: &PageRequest,
+) -> Result<PageRows<PolicyId>, Error> {
+    if SWITCHES_NOTED.whole(ctx)? {
+        let switched = SWITCHED.range_of(ctx, &id, page)?;
+        return Ok(PageRows {
+            items: switched.items.into_iter().map(|(_, from)| from).collect(),
+            next: switched.next,
+        });
+    }
+    let owned = policies(ctx, &policy(ctx, id)?.owner, page)?;
+    let switched = owned
+        .items
+        .into_iter()
+        .filter(|from| from.switched_to == Some(id));
+    Ok(PageRows {
+        items: switched.map(|from| from.id).collect(),
+        next: owned.next,
     })
 }
 
@@ -932,19 +781,22 @@ pub(crate) fn defaults(
     page: &PageRequest,
 ) -> Result<PageResponse<ScopeDefault>, Error> {
     DEFAULTS
-        .range_of(ctx, &key(owner), page)?
+        .range_of(ctx, &key(ctx, owner)?, page)?
         .try_map(|((_, scope), policy)| {
-            let scope = abi::decode(&scope).map_err(error_from)?;
+            let scope = match abi::decode(&scope).map_err(error_from)? {
+                Scope::Program(program) => Scope::Program(NAMES.now(ctx, &program)?),
+                scope @ (Scope::Kind(_) | Scope::Global) => scope,
+            };
             Ok(ScopeDefault { scope, policy })
         })
 }
 
 pub(crate) fn open(ctx: &QueryCtx, owner: &Party) -> Result<Option<PolicyId>, Error> {
-    OPEN.get(ctx, &key(owner))
+    OPEN.get(ctx, &key(ctx, owner)?)
 }
 
 pub(crate) fn only_me_of(ctx: &QueryCtx, owner: &Party) -> Result<Option<PolicyId>, Error> {
-    ONLY_ME_POLICIES.get(ctx, &key(owner))
+    ONLY_ME_POLICIES.get(ctx, &key(ctx, owner)?)
 }
 
 pub(crate) fn adopt(ctx: &ExecCtx, items: Vec<Adopted>) -> Result<(), Error> {
@@ -996,16 +848,16 @@ fn adopts_again(
     if is(ctx, itself, &record.owner)? {
         return Ok(true);
     }
-    let left_open = OPEN.get(ctx, &key(&record.owner))? == Some(record.policy);
+    let left_open = OPEN.get(ctx, &key(ctx, &record.owner)?)? == Some(record.policy);
     Ok(left_open && record.owner == *owner)
 }
 
 fn only_me(ctx: &ExecCtx, owner: &Party) -> Result<PolicyId, Error> {
-    if let Some(id) = ONLY_ME_POLICIES.get(ctx, &key(owner))? {
+    if let Some(id) = only_me_of(ctx, owner)? {
         return Ok(id);
     }
     let id = made(ctx, owner, ONLY_ME.into(), Writers::Owner)?;
-    ONLY_ME_POLICIES.put(ctx, &key(owner), &id);
+    ONLY_ME_POLICIES.put(ctx, &key(ctx, owner)?, &id);
     Ok(id)
 }
 
@@ -1016,7 +868,7 @@ fn converted(
     write: Writers,
     by: &Party,
 ) -> Result<PolicyId, Error> {
-    let row = (program.clone(), at);
+    let row = (NAMES.stored(ctx, program)?, at);
     if let Some(id) = CONVERTED.get(ctx, &row)? {
         return Ok(id);
     }

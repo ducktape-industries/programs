@@ -73,46 +73,6 @@
       }
     ],
     [
-      "MentionsWalk",
-      {
-        "enum": {
-          "tag_width": 1,
-          "variants": [
-            [
-              0,
-              "After",
-              "MentionsWalk__After"
-            ],
-            [
-              1,
-              "Done",
-              "MentionsWalk__Done"
-            ]
-          ]
-        }
-      }
-    ],
-    [
-      "MentionsWalk__After",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "Vec<u8>"
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "MentionsWalk__Done",
-      {
-        "struct": {
-          "fields": "empty"
-        }
-      }
-    ],
-    [
       "MoveReached",
       {
         "enum": {
@@ -149,6 +109,50 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Name",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "StoredAs",
+              "Name__StoredAs"
+            ],
+            [
+              1,
+              "Now",
+              "Name__Now"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Name__Now",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Name__StoredAs",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
         }
       }
     ],
@@ -429,6 +433,11 @@
               4,
               "Days",
               "Query__Days"
+            ],
+            [
+              5,
+              "UsedBy",
+              "Query__UsedBy"
             ]
           ]
         }
@@ -503,6 +512,21 @@
       }
     ],
     [
+      "Query__UsedBy",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "accounts",
+                "Vec<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply",
       {
         "enum": {
@@ -522,6 +546,11 @@
               2,
               "Days",
               "Reply__Days"
+            ],
+            [
+              3,
+              "UsedBy",
+              "Reply__UsedBy"
             ]
           ]
         }
@@ -558,6 +587,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<Used>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__UsedBy",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<Used>"
             ]
           }
         }
@@ -657,12 +698,8 @@
                 "Option<Vec<u8>>"
               ],
               [
-                "n/",
-                "()"
-              ],
-              [
-                "named-walk",
-                "MentionsWalk"
+                "program-name/",
+                "Name"
               ],
               [
                 "moves/",
@@ -731,6 +768,19 @@
       {
         "sequence": {
           "elements": "Used",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<u64>",
+      {
+        "sequence": {
+          "elements": "u64",
           "length_range": {
             "end": 4294967295,
             "start": 0

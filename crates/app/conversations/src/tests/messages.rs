@@ -113,6 +113,41 @@ fn a_reply_joins_its_root_and_the_authors_attention() {
 }
 
 #[test]
+fn a_threads_replies_are_read_newest_first_a_page_at_a_time_and_from_the_oldest_held() {
+    let mut chat = Talk::with_room(Posting::Anyone);
+    chat.post(&ADA, "m1", "question", None);
+    for n in 2..=30 {
+        chat.post(&BO, &format!("m{n}"), "answer", Some(1));
+    }
+    chat.post(&CY, "m31", "elsewhere", None);
+    chat.post(&CY, "m32", "late", Some(1));
+    let read = |chat: &Talk, from: u64, before: Option<u64>| {
+        let asked = Query::RepliesBetween {
+            resource: room("general"),
+            root_seq: 1,
+            viewer: vec![],
+            from,
+            before,
+            page: PageRequest::first(2),
+        };
+        let Reply::Thread { root, replies } = chat.ask(asked) else {
+            panic!("a thread answers a thread");
+        };
+        assert_eq!(root.expect("the root").seq, 1);
+        (seqs(&replies.items), replies.next.is_some())
+    };
+    chat.store.borrow_mut().work = ::program::Work::default();
+    assert_eq!(read(&chat, 0, None), (vec![32, 30], true));
+    assert!(
+        chat.store.borrow().work.scanned <= 3,
+        "the page, not the thread"
+    );
+    assert_eq!(read(&chat, 0, Some(30)), (vec![29, 28], true));
+    assert_eq!(read(&chat, 30, None), (vec![32, 30], false));
+    assert_eq!(read(&chat, 0, Some(3)), (vec![2], false));
+}
+
+#[test]
 fn a_reply_to_a_reply_lands_under_its_root_and_counts_there_once() {
     let mut chat = Talk::with_room(Posting::Anyone);
     chat.post(&ADA, "m1", "question", None);
@@ -395,7 +430,22 @@ fn a_text_search_resumes_after_any_hit_it_answered() {
             panic!("a text search answers a page of hits");
         };
         for (kept, hit) in all.items.iter().enumerate() {
-            let after = crate::text_search_after("SHIP", channel.map(key).as_deref(), hit);
+            let root_key = channel.map(key);
+            let asked = PageRequest::default();
+            let after = crate::text_search_after("SHIP", root_key.as_deref(), &asked, hit).unwrap();
+            let kept_before_words = abi::encode(&store::Cursor {
+                pin: 0,
+                scope: PageRequest::scope_of(&(vec!["ship".to_owned()], &root_key)),
+                after: store::KeyCodec::key_bytes(&crate::index::place(
+                    hit.time,
+                    hit.seq,
+                    &hit.root_key,
+                )),
+            });
+            assert_eq!(
+                after, kept_before_words,
+                "one kept by an older reader goes on too"
+            );
             let resumed = text_search("SHIP", channel, PageRequest::resume(Some(after), 10));
             let Reply::TextHits(rest) = chat.ask(resumed) else {
                 panic!("a text search answers a page of hits");

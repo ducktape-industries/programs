@@ -121,14 +121,19 @@ the numbers in it and one question for each row drawn:
 
 - The list asks `Agents`, then each agent's `Card`, `Conversing`, `ConversationsOpened` and
   `WaitsNotOver`, and `SessionRows` for each conversation the row names, and one `UsageSums` for the
-  lines of every row. Whether a node serves it is model's to say (`Ready` of its provider).
+  lines of every row. Whether a node serves it is model's to say (`Ready` of its provider). The
+  agents' names are read with the list, which is grouped and noted by them.
+- Every other name is asked for by account as it is drawn (`view::accounts`), a room's by its id with
+  what names it (`read::name_rooms`), and the Setup's room finder asks chat for the rooms a typed
+  word begins (`RoomsNamed`), a page at a time: no screen reads every account or every room.
 - An agent's conversations are `SessionNumbers` and one `SessionRows` for each. More asks for more
   numbers, so every row shown is followed.
 - An open conversation asks its own parts (`read::parts`) and the reply forming from after the pieces
-  it holds (`PartialSince`). Model's open calls are read once as it moves and never stood: that
-  answer holds every agent's calls and moves at each. As words of the answer itself come, not its
-  thinking or a tool's input, the view sends `Haptic::Murmur`, which only a reader who turned it on
-  feels; what was written before the conversation was opened sends none.
+  it holds (`PartialSince`). It lists the first page of the input waiting behind the loop and counts
+  the rest. The model calls it waits on are those model holds open for its own deliveries
+  (`DeliveringCalls`), read once as it moves. As words of the answer itself come, not its thinking or
+  a tool's input, the view sends `Haptic::Murmur`, which only a reader who turned it on feels; what
+  was written before the conversation was opened sends none.
 - Usage of the hours that are over and of the hour being spent are two questions. A table is the
   first rows of the hours that are over and, for each name `UsageNames` says is used now, one
   `UsageSums` (`usage::ranked`): a name in neither cannot rank above those rows. Only the open tab is

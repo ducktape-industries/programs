@@ -7,7 +7,6 @@ use super::{Item, Press};
 use crate::ui::badge;
 use crate::{Conversation, Menu, Pane};
 use chat_contract::Principal;
-use conversations_contract::view::Names;
 use view::design::Ladder;
 
 pub(crate) const SEND_MESSAGE: &str = "chat-card-send-message";
@@ -79,8 +78,7 @@ pub(crate) fn who(
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    let empty = Names::empty();
-    let names = chat.names.ready().unwrap_or(&empty);
+    let names = chat.names();
     let name = names.member(author);
     let agent = crate::message::agent(names, author);
     let mut who = div().flex().flex_col().items_start().gap_1().child(
@@ -104,11 +102,10 @@ pub(crate) fn who(
         ));
     }
     let anyone = identity_contract::Ownership::Anyone;
-    let answers = (chat.ownerships.ready())
+    let answers = names
+        .face(author)
         .filter(|_| agent)
-        .map(|ownerships| {
-            crate::names::answers(names, ownerships.get(&account).unwrap_or(&anyone))
-        });
+        .map(|face| crate::names::answers(names, face.answers.as_ref().unwrap_or(&anyone)));
     let answers = answers.map(|line| {
         div()
             .id("chat-card-answers")
@@ -116,7 +113,7 @@ pub(crate) fn who(
             .text_color(theme.muted)
             .child(line)
     });
-    let wearer = chat.faces.of(account, cx);
+    let wearer = chat.faces().of(account, cx);
     let pictured = matches!(wearer.picture, view::faces::Picture::Drawn(_));
     let face = design::face(wearer, design::size::AVATAR_LG, theme).id("chat-card-avatar");
     let face = match pictured {

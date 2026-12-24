@@ -25,13 +25,14 @@ fn listing(conversations: &MockHost, proxies: &[&str]) {
     conversations.borrow_mut().siblings.insert(
         MockHost::role(abi::role::PROGRAMS),
         Box::new(move |_: Env, asked: &[u8]| match abi::decode(asked) {
-            Ok(programs::Query::Renames(_)) => {
-                Ok(abi::encode(&programs::Reply::Renames(Vec::new())))
-            }
-            _ => {
-                let entry = Some(entry.clone());
+            Ok(programs::Query::Program(program)) => {
+                let entry = Some(programs::Entry {
+                    program,
+                    ..entry.clone()
+                });
                 Ok(abi::encode(&programs::Reply::Program { height: 0, entry }))
             }
+            _ => Err(::program::invalid("the programs stand-in answers Program")),
         }),
     );
 }

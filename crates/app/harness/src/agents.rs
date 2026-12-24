@@ -7,6 +7,7 @@ use ::program::{
 };
 use identity_contract::{AccountNumber, Category, Kind, Profile, Standing};
 use notifications_contract::{Actor, Change, Kind as Changed, Reason, Source};
+use store::PageRequest;
 
 use crate::config::Pin;
 use crate::conversations::{binding, bound_for, conversation, current, or_canonical};
@@ -39,23 +40,48 @@ pub(crate) fn profile(ctx: &QueryCtx, number: AccountNumber) -> Result<Option<Pr
 }
 
 pub(crate) fn harnessed(profile: &Profile, me: &str) -> Option<(Agent, Standing)> {
+    let Kind::Program { script, .. } = &profile.kind else {
+        return None;
+    };
+    let calls_harness = script.as_ref().is_some_and(|script| script.calls == me);
+    match calls_harness {
+        true => scripted(profile.number, profile.name.clone(), profile.kind.clone()),
+        false => None,
+    }
+}
+
+fn scripted(number: AccountNumber, name: String, kind: Kind) -> Option<(Agent, Standing)> {
     let Kind::Program {
         manager,
         category: Category::Agent,
         standing,
         script: Some(script),
-    } = &profile.kind
+    } = kind
     else {
         return None;
     };
-    let calls_harness = script.calls == me;
     let agent = Agent {
-        number: profile.number,
-        name: profile.name.clone(),
-        manager: *manager,
-        path: script.config.clone(),
+        number,
+        name,
+        manager,
+        path: script.config,
     };
-    calls_harness.then_some((agent, *standing))
+    Some((agent, standing))
+}
+
+pub(crate) type Harnessed = (Vec<(Agent, Standing)>, Option<Vec<u8>>);
+
+pub(crate) fn every_harnessed(ctx: &QueryCtx, page: PageRequest) -> Result<Harnessed, Error> {
+    use identity_contract::{Query, Reply};
+    let identity = &ctx.env().role(abi::role::IDENTITY)?.clone();
+    let program = ctx.env().program.clone();
+    let found = match ctx.query(identity, &Query::RunBy { program, page })? {
+        Reply::Found(found) => found,
+        other => return Err(unexpected_reply(identity, "RunBy", &other)),
+    };
+    let faces = found.items.iter().filter_map(|face| face.read());
+    let agents = faces.filter_map(|face| scripted(face.number, face.name, face.kind));
+    Ok((agents.collect(), found.next))
 }
 
 pub(crate) fn runs_here(profile: &Profile, me: &str) -> Option<Agent> {

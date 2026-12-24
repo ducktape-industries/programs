@@ -82,6 +82,7 @@ impl View for Chat {
 
     fn attach(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.take_touch(window);
+        self.follow_accounts(cx);
         view::unsent::Records::follow(cx);
         self.room_menu = None;
         self.watch(cx);
@@ -93,8 +94,6 @@ impl View for Chat {
         })
         .detach();
         self.seat_inbox(window, cx);
-        self.faces = view::faces::Faces::new(cx);
-        self.seed_names(cx);
         self.begin_reads(cx);
         if let Some(room) = &self.room {
             let (id, thread) = (room.id.clone(), room.thread);
@@ -119,6 +118,7 @@ impl Render for Chat {
         }
         self.frames_stand();
         self.settle_unsaved(cx);
+        self.look_for_people(cx);
         if window.touch() {
             ui::phone::render(self, cx)
         } else {

@@ -10,6 +10,7 @@ use crate::state::verdict_verb;
 use crate::ui::components::{badge, button, check_mark, empty_state, id, quiet, waiting};
 use crate::ui::{scroller, segments};
 use crate::words;
+use conversations_contract::MsgRow;
 use forge_contract::{CheckState, CommitStatus, Reply};
 use view::design::{Ladder, UNDER_NAME, timeline_head};
 use view::faces::Wearer;
@@ -58,12 +59,9 @@ pub(crate) fn render(
     }
     // Until chat answers, the reviews stand on their own; once it has, each
     // sits in the timeline where forge posted its line.
-    let placed = |review: &forge_contract::Review| match forge.talk_rows() {
-        Some(Loadable::Ready(talked) | Loadable::Reloading(talked, _)) => talked
-            .rows
-            .iter()
-            .any(|row| crate::select::review_told_by(row) == Some(review.id)),
-        _ => false,
+    let placed = |review: &forge_contract::Review| {
+        let mut lines = forge.conversation().into_iter().flatten();
+        lines.any(|row| crate::select::review_told_by(row) == Some(review.id))
     };
     for review in reviews.items.iter().filter(|review| !placed(review)) {
         column = column.child(review_card(forge, review, cx, theme, ladder));
@@ -91,7 +89,7 @@ fn review_card(
 ) -> AnyElement {
     let author = forge.principal_name(&review.author);
     let outdated = forge.outdated(&review.draft.commit_oid);
-    let wearer = forge.faces.by(&review.author, cx);
+    let wearer = forge.faces().by(&review.author, cx);
     let mut head = timeline_head(
         design::face(wearer, design::size::AVATAR, theme),
         Some(author),
@@ -167,7 +165,7 @@ fn forge_line(
         ChangeEvent::Closed { by } => (by, words::CLOSED_IT.to_owned()),
     };
     let who = by.map(|by| forge.principal_name(by));
-    let wearer = by.map_or_else(Wearer::unknown, |by| forge.faces.by(by, cx));
+    let wearer = by.map_or_else(Wearer::unknown, |by| forge.faces().by(by, cx));
     let line = design::timeline_event(
         id(format!("forge-event-{key}")),
         design::face(wearer, design::size::AVATAR, theme),
@@ -184,81 +182,88 @@ fn messages(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladd
     if forge.change().is_none() {
         return div().into_any_element();
     }
-    // forge's own lines are told by their author, whom the roster names
-    let naming = forge.roster.is_idle() || forge.roster.is_loading();
-    match forge.talk_rows() {
-        None | Some(Loadable::Idle) | Some(Loadable::Loading(_)) => {
-            waiting(words::READING_CONVERSATION, theme)
-        }
-        Some(Loadable::Ready(_) | Loadable::Reloading(_, _)) if naming => {
-            waiting(words::READING_CONVERSATION, theme)
-        }
-        Some(Loadable::Failed(refusal)) => div()
+    let Some(lines) = forge.talk_lines().filter(|lines| !lines.is_loading()) else {
+        return waiting(words::READING_CONVERSATION, theme);
+    };
+    if let Some(refusal) = lines.failed() {
+        return div()
             .id(id("forge-conversation-refused"))
             .p_2()
             .bg(theme.danger_soft)
             .text_size(design::text::SECONDARY)
             .child(design::sentence(refusal))
-            .into_any_element(),
-        Some(Loadable::Ready(talk) | Loadable::Reloading(talk, _)) if talk.rows.is_empty() => {
-            empty_state(
-                id("forge-conversation-empty"),
-                "message-square",
-                "No replies yet",
-                "This change's channel is quiet.",
-                ladder,
-                theme,
-            )
-            .into_any_element()
+            .into_any_element();
+    }
+    if lines.rows().is_empty() {
+        return empty_state(
+            id("forge-conversation-empty"),
+            "message-square",
+            "No replies yet",
+            "This change's channel is quiet.",
+            ladder,
+            theme,
+        )
+        .into_any_element();
+    }
+    let unknown = |line: &MsgRow| forge.is_forge_line(line).is_none();
+    if lines.rows().iter().all(unknown) {
+        return waiting(words::READING_CONVERSATION, theme);
+    }
+    let earlier = cx.listener(|forge, _: &ClickEvent, _, cx| forge.show_earlier_lines(cx));
+    let earlier = lines.goes_on().then(|| {
+        div().self_start().child(button(
+            id("forge-conversation-earlier"),
+            words::EARLIER_LINES,
+            ladder,
+            theme,
+            earlier,
+        ))
+    });
+    let mut column = div()
+        .id(id("forge-conversation-messages"))
+        .flex()
+        .flex_col()
+        .gap(design::space::BLOCK)
+        .children(earlier);
+    let rows = view::keyed(lines.rows().iter().rev(), |message| {
+        format!("forge-message-{}", message.message_id)
+    });
+    for (_, message) in rows {
+        match forge.change_event(message) {
+            Some(ChangeEvent::Reply) => {}
+            Some(what) => {
+                column = column.children(forge_line(forge, message, what, cx, theme, ladder));
+                continue;
+            }
+            None => continue,
         }
-        Some(Loadable::Ready(talk) | Loadable::Reloading(talk, _)) => {
-            let mut column = div()
-                .id(id("forge-conversation-messages"))
+        let author = forge.principal_name(&message.author);
+        let wearer = forge.faces().by(&message.author, cx);
+        let part = format!("message-{}", message.message_id);
+        let drawn_as = format!("forge-message-body-{}", message.message_id);
+        column = column.child(
+            div()
+                .id(id(format!("forge-message-{}", message.message_id)))
                 .flex()
                 .flex_col()
-                .gap(design::space::BLOCK);
-            let rows = view::keyed(&talk.rows, |message| {
-                format!("forge-message-{}", message.message_id)
-            });
-            for (_, message) in rows {
-                match forge.change_event(message) {
-                    Some(ChangeEvent::Reply) => {}
-                    Some(what) => {
-                        column =
-                            column.children(forge_line(forge, message, what, cx, theme, ladder));
-                        continue;
-                    }
-                    None => continue,
-                }
-                let author = forge.principal_name(&message.author);
-                let wearer = forge.faces.by(&message.author, cx);
-                let part = format!("message-{}", message.message_id);
-                let drawn_as = format!("forge-message-body-{}", message.message_id);
-                column = column.child(
-                    div()
-                        .id(id(format!("forge-message-{}", message.message_id)))
-                        .flex()
-                        .flex_col()
-                        .gap(design::space::XS)
-                        .child(timeline_head(
-                            design::face(wearer, design::size::AVATAR, theme),
-                            Some(author),
-                            "replied",
-                            words::block(message.height),
-                            theme,
-                        ))
-                        .child(div().pl(UNDER_NAME).child(markdown::desktop::render_blocks(
-                            &drawn_as,
-                            &forge.labelled(&forge.said(message)),
-                            theme,
-                            &crate::markdown::links(Vec::new(), cx),
-                            &mut forge.fences_of_the_change(&part, &drawn_as, ladder, theme, cx),
-                        ))),
-                );
-            }
-            column.into_any_element()
-        }
+                .gap(design::space::XS)
+                .child(timeline_head(
+                    design::face(wearer, design::size::AVATAR, theme),
+                    Some(author),
+                    "replied",
+                    words::block(message.height),
+                    theme,
+                ))
+                .child(div().pl(UNDER_NAME).child(markdown::desktop::render_blocks(
+                    &drawn_as,
+                    &forge.labelled(&forge.said(message)),
+                    theme,
+                    &crate::markdown::links(Vec::new(), cx),
+                    &mut forge.fences_of_the_change(&part, &drawn_as, ladder, theme, cx),
+                ))),
+        );
     }
+    column.into_any_element()
 }
 
 fn composer(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladder) -> AnyElement {

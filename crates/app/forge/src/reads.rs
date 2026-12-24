@@ -484,7 +484,7 @@ pub fn owned_repos(
     crate::listing::owned(ctx, owner, listing)?.try_map(|name| repo_card(ctx, bounds, name))
 }
 
-fn repo_card(ctx: &QueryCtx, bounds: &Bounds, name: String) -> Result<RepoCard, Error> {
+pub(crate) fn repo_card(ctx: &QueryCtx, bounds: &Bounds, name: String) -> Result<RepoCard, Error> {
     let repo = load_repo(ctx, &name)?;
     let counts = crate::listing::counts(ctx, &name)?;
     let head = REFS

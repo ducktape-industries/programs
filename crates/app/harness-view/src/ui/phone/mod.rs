@@ -54,7 +54,7 @@ pub(crate) fn render(view: &Agents, cx: &mut Context<Agents>) -> AnyElement {
 
 fn nav(view: &Agents, cx: &mut Context<Agents>) -> Nav {
     match (view.depth(), view.me) {
-        (0, Some(me)) => Nav::root(view.faces.of(me, cx)),
+        (0, Some(me)) => Nav::root(view.faces().of(me, cx)),
         (0, None) => Nav::Child,
         (depth, _) => Nav::back(
             depth,

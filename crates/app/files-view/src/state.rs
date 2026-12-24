@@ -1,12 +1,13 @@
 //! The state Files keeps: where the reader is (a stack of pages), who reads,
 //! and what each page read. Rows are the program's own types, worded only
 //! where they are drawn (`words.rs`, `ui/`).
-use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use files_contract::paths::Roots;
 use files_contract::{BlobId, DiffEntry, EntryRow, NodeRow, Party, SnapshotRow};
 use serde::{Deserialize, Serialize};
+use view::Paged;
+use view::accounts::Accounts;
 use view::borsh_bytes;
 use view::design::Pages;
 use view::file_preview::{Preview, Shows};
@@ -178,6 +179,7 @@ pub struct Folder {
     pub base: Option<BlobId>,
     /// folders first, then files and links, each by name
     pub entries: Arc<Vec<EntryRow>>,
+    pub goes_on: bool,
     /// who writes the folder itself; `None` for `/`, which no change names
     pub guard: Option<Guard>,
     pub sealed: Option<crate::sealing::Seal>,
@@ -331,19 +333,8 @@ impl Opened {
     }
 }
 
-/// The newest snapshots.
-#[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
-pub struct History {
-    /// newest first, at most [`HISTORY_PAGE`]
-    #[serde(with = "borsh_bytes")]
-    pub snapshots: Vec<SnapshotRow>,
-    /// the history holds older snapshots than these
-    pub older: bool,
-}
-
-/// How many snapshots the history reads, newest first.
-// ponytail: one page and no more. Page with `PageRequest::after` when histories outgrow it.
 pub const HISTORY_PAGE: u64 = 100;
+pub const FOLDER_PAGE: u64 = 100;
 
 /// One snapshot, and what it changed against its parent (`Diff`).
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
@@ -357,17 +348,6 @@ pub struct Snapshot {
     /// what it changed; empty for the first, whose whole tree is new
     #[serde(with = "borsh_bytes")]
     pub changes: Vec<DiffEntry>,
-}
-
-/// Every account's name, by number, as identity lists them: who made a
-/// snapshot.
-#[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
-pub struct Names(pub BTreeMap<u64, String>);
-
-impl Names {
-    pub fn of(&self, account: u64) -> Option<&str> {
-        self.0.get(&account).map(String::as_str)
-    }
 }
 
 /// The line over the page: what the last write or copy did, or, with no
@@ -401,9 +381,7 @@ pub enum Sheet {
 struct Kept {
     pages: Pages<Route>,
     reader: Reader,
-    history: Reread<History>,
     snapshot: Loadable<Snapshot>,
-    names: Reread<Names>,
     chain: String,
 }
 
@@ -411,9 +389,7 @@ struct Kept {
 struct Keeps<'a> {
     pages: Pages<Route>,
     reader: &'a Reader,
-    history: &'a Reread<History>,
     snapshot: &'a Loadable<Snapshot>,
-    names: &'a Reread<Names>,
     chain: &'a String,
 }
 
@@ -422,9 +398,7 @@ impl Serialize for Files {
         let keeps = Keeps {
             pages: self.pages_in_the_open(),
             reader: &self.reader,
-            history: &self.history,
             snapshot: &self.snapshot,
-            names: &self.names,
             chain: &self.chain,
         };
         keeps.serialize(serializer)
@@ -436,9 +410,7 @@ impl From<Kept> for Files {
         Self {
             pages: kept.pages,
             reader: kept.reader,
-            history: kept.history,
             snapshot: kept.snapshot,
-            names: kept.names,
             chain: kept.chain,
             ..Self::default()
         }
@@ -451,12 +423,11 @@ pub struct Files {
     pub(crate) pages: Pages<Route>,
     pub(crate) reader: Reader,
     pub(crate) folder: Reread<Folder>,
+    pub(crate) listed: (String, usize),
     pub(crate) file: Reread<Opened>,
-    pub(crate) history: Reread<History>,
+    pub(crate) history: Option<Paged<SnapshotRow, Files>>,
     pub(crate) snapshot: Loadable<Snapshot>,
-    pub(crate) names: Reread<Names>,
-    pub(crate) card: Reread<Option<identity_contract::Account>>,
-    pub(crate) portraits: Option<view::Entity<view::faces::Portraits>>,
+    pub(crate) accounts: Accounts,
     pub(crate) roots: Reread<Roots>,
     pub(crate) chain: String,
     pub(crate) note: Option<Note>,
@@ -495,12 +466,11 @@ impl Default for Files {
             pages: Pages::root(Route::Places),
             reader: Reader::default(),
             folder: Reread::default(),
+            listed: (String::new(), 1),
             file: Reread::default(),
-            history: Reread::default(),
+            history: None,
             snapshot: Loadable::Idle,
-            names: Reread::default(),
-            card: Reread::default(),
-            portraits: None,
+            accounts: Accounts::default(),
             roots: Reread::default(),
             chain: String::new(),
             note: None,
@@ -602,6 +572,15 @@ impl Files {
 
     pub(crate) fn file_at(&self, path: &str) -> Option<&Opened> {
         self.file.ready().filter(|file| file.path == path)
+    }
+
+    pub(crate) fn entry_at(&self, path: &str) -> Option<&EntryRow> {
+        let folder = self.folder_at(parent_of(path));
+        let listed = folder.and_then(|folder| folder.entries.iter().find(|row| row.path == path));
+        listed.or_else(|| {
+            let opened = self.file_at(path)?.entry.as_ref();
+            opened.filter(|row| row.path == path)
+        })
     }
 
     pub(crate) fn snapshot_at(&self, id: BlobId) -> Option<&Snapshot> {

@@ -22,7 +22,7 @@ use crate::tree::{self, Slot};
 use crate::ui::branch::Place;
 use crate::words::{self, ref_label};
 use crate::{Forge, Stage};
-use forge_contract::{BlobView, ChangeSummary, CommitInfo, Content, Query, Reply};
+use forge_contract::{BlobView, ChangeSummary, Content, Query, RefInfo, Reply, RepoCard};
 use markdown::phone as document;
 
 pub(super) fn render(
@@ -67,9 +67,9 @@ fn unresolved(forge: &Forge, ladder: &Ladder, theme: &Theme) -> Option<AnyElemen
     if forge.head_oid().is_some() {
         return None;
     }
-    Some(match forge.refs() {
-        Some(_) => no_commits(forge, ladder, theme),
-        None => parts::quiet(
+    Some(match forge.resolves() {
+        true => no_commits(forge, ladder, theme),
+        false => parts::quiet(
             id("forge-ref-resolving"),
             words::RESOLVING_REF,
             ladder,
@@ -413,7 +413,14 @@ pub(super) fn log(
     ladder: &Ladder,
     theme: &Theme,
 ) -> AnyElement {
-    let log = match landed(forge, query, element_id, cx, ladder, theme) {
+    let log = match parts::landed(
+        forge,
+        |forge| &forge.logs,
+        query,
+        (element_id, words::READING_HISTORY),
+        cx,
+        (ladder, theme),
+    ) {
         Ok(log) => log,
         Err(state) => return state,
     };
@@ -455,37 +462,6 @@ pub(super) fn log(
     .into_any_element()
 }
 
-fn landed<'a>(
-    forge: &'a Forge,
-    query: &Query,
-    element_id: &str,
-    cx: &mut Context<Forge>,
-    ladder: &Ladder,
-    theme: &Theme,
-) -> Result<&'a Paged<CommitInfo, Forge>, AnyElement> {
-    let log = forge.logs.get(query);
-    let refusal = log.and_then(|log| log.failed().cloned());
-    match (log, refusal) {
-        (_, Some(refusal)) => {
-            let query = query.clone();
-            let retry =
-                cx.listener(move |forge, _: &ClickEvent, _, cx| forge.retry(query.clone(), cx));
-            Err(
-                design::refused(element_id, design::sentence(&refusal), ladder, theme, retry)
-                    .into_any_element(),
-            )
-        }
-        (Some(log), None) if !log.is_loading() => Ok(log),
-        _ => Err(parts::waiting(
-            id(format!("{element_id}-loading")),
-            words::READING_HISTORY,
-            ladder,
-            theme,
-        )
-        .into_any_element()),
-    }
-}
-
 fn log_rows(
     query: Query,
     list_id: &'static str,
@@ -515,11 +491,7 @@ fn log_rows(
                             .press(&ladder, &theme);
                         parts::option(&items, index, row, walked && index == at).into_any_element()
                     }
-                    None => {
-                        parts::waiting(id(more.clone()), words::READING_HISTORY, &ladder, &theme)
-                            .min_h(ladder.row_tall)
-                            .into_any_element()
-                    }
+                    None => parts::reading_on(&more, words::READING_HISTORY, &ladder, &theme),
                 })
                 .collect()
         },
@@ -585,28 +557,47 @@ fn changes(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &Them
             ))
             .into_any_element();
     };
-    let listed = match parts::stage(
-        forge,
-        &query,
-        "forge-changes-list",
-        words::READING_CHANGES,
-        cx,
-        (ladder, theme),
-    ) {
-        Ok(reply) => listed(reply, &repo),
-        Err(state) => return page.child(state).into_any_element(),
+    let words = ("forge-changes-list", words::READING_CHANGES);
+    let asked = matches!(query, Query::ReviewRequests { .. });
+    let state = match asked {
+        true => parts::stage(forge, &query, words.0, words.1, cx, (ladder, theme)).map(drop),
+        false => parts::landed(
+            forge,
+            |forge| &forge.changes,
+            &query,
+            words,
+            cx,
+            (ladder, theme),
+        )
+        .map(drop),
     };
+    if let Err(state) = state {
+        return page.child(state).into_any_element();
+    }
     let needle = forge.change_search.text().trim().to_lowercase();
-    let shown: Vec<(&ChangeSummary, bool)> = listed
-        .into_iter()
-        .filter(|(summary, _)| needle.is_empty() || summary.title.to_lowercase().contains(&needle))
+    let listed = forge.listed_changes(&query).iter();
+    let shown: Vec<&ChangeSummary> = listed
+        .filter(|summary| !asked || summary.repo == repo)
+        .filter(|summary| summary.title.to_lowercase().contains(&needle))
         .collect();
-    if shown.is_empty() {
+    let goes_on = forge.changes_go_on(&query);
+    let none = shown.is_empty() && !goes_on;
+    if none {
         return page
             .child(no_changes(forge.filter, ladder, theme))
             .into_any_element();
     }
-    page.child(change_list(&shown, forge, cx, ladder, theme))
+    let more = goes_on.then(|| {
+        let press = cx.listener(move |forge, _: &ClickEvent, _, cx| forge.read_on(&query, cx));
+        parts::more(
+            "forge-changes-more",
+            words::MORE_CHANGES,
+            ladder,
+            theme,
+            press,
+        )
+    });
+    page.child(change_list(&shown, asked, more, forge, cx, (ladder, theme)))
         .into_any_element()
 }
 
@@ -633,19 +624,6 @@ fn filter_chips(
     parts::chips("forge-filters", chips, chosen, ladder, theme, pick)
 }
 
-fn listed<'a>(reply: &'a Reply, repo: &str) -> Vec<(&'a ChangeSummary, bool)> {
-    match reply {
-        Reply::Changes { page, .. } => page.items.iter().map(|summary| (summary, false)).collect(),
-        Reply::ReviewRequests { page, .. } => page
-            .items
-            .iter()
-            .filter(|summary| summary.repo == repo)
-            .map(|summary| (summary, true))
-            .collect(),
-        _ => Vec::new(),
-    }
-}
-
 fn no_changes(filter: Filter, ladder: &Ladder, theme: &Theme) -> AnyElement {
     let (title, said) = match filter {
         Filter::Judgment => (words::NOTHING_WAITS, words::NOTHING_ASKED),
@@ -663,20 +641,19 @@ fn no_changes(filter: Filter, ladder: &Ladder, theme: &Theme) -> AnyElement {
 }
 
 fn change_list(
-    shown: &[(&ChangeSummary, bool)],
+    shown: &[&ChangeSummary],
+    asked: bool,
+    more: Option<AnyElement>,
     forge: &Forge,
     cx: &mut Context<Forge>,
-    ladder: &Ladder,
-    theme: &Theme,
+    (ladder, theme): (&Ladder, &Theme),
 ) -> Stateful<Div> {
-    let numbers: Vec<u64> = shown.iter().map(|(summary, _)| summary.n).collect();
+    let numbers: Vec<u64> = shown.iter().map(|summary| summary.n).collect();
     let rows = shown
         .iter()
-        .map(|(summary, asked)| {
-            parts::change_row(summary, *asked, parts::Listed::Repo, forge, ladder, theme)
-        })
+        .map(|summary| parts::change_row(summary, asked, parts::Listed::Repo, forge, ladder, theme))
         .collect();
-    parts::rows_list(
+    let list = parts::rows_list(
         "forge-change-list",
         "Changes",
         rows,
@@ -684,34 +661,35 @@ fn change_list(
         forge,
         cx,
         (ladder, theme),
-    )
-    .flex_1()
-    .min_h(px(0.))
-    .overflow_y_scroll()
+    );
+    div()
+        .id(id("forge-change-rows"))
+        .flex_1()
+        .min_h(px(0.))
+        .overflow_y_scroll()
+        .flex()
+        .flex_col()
+        .child(list)
+        .children(more)
 }
 
 fn refs(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &Theme) -> AnyElement {
-    let all = forge.refs().unwrap_or_default();
-    let count = |prefix: &[u8]| {
-        all.iter()
-            .filter(|info| info.name.starts_with(prefix))
-            .count()
-    };
+    let card = forge.card();
+    let count = |refs: fn(&RepoCard) -> u64| card.map(|card| refs(card) as usize);
     let chips = vec![
         Chip {
             id: id("forge-refs-branches"),
             label: "Branches",
-            count: Some(count(b"refs/heads/")),
+            count: count(|card| card.branches),
         },
         Chip {
             id: id("forge-refs-tags"),
             label: "Tags",
-            count: Some(count(b"refs/tags/")),
+            count: count(|card| card.tags),
         },
     ];
     let pick = cx.processor(|forge, index: usize, _, cx| {
-        forge.refs_tags = index == 1;
-        cx.notify();
+        forge.list_refs(index == 1, cx);
     });
     let page = body("forge-refs")
         .child(parts::chips(
@@ -726,38 +704,34 @@ fn refs(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &Theme) 
         .children(forge.forbids().map(|said| {
             parts::quiet(id("forge-refs-forbidden"), said, ladder, theme).into_any_element()
         }));
-    if let Err(state) = parts::stage(
+    let query = forge.refs_query();
+    let listed = match parts::landed(
         forge,
-        &forge.refs_query(),
-        "forge-refs-list",
-        words::READING_REFS,
+        |forge| &forge.refs,
+        &query,
+        ("forge-refs-list", words::READING_REFS),
         cx,
         (ladder, theme),
     ) {
-        return page.child(state).into_any_element();
-    }
-    if all.is_empty() {
+        Ok(listed) => listed,
+        Err(state) => return page.child(state).into_any_element(),
+    };
+    if listed.count() == 0 {
+        let (title, said) = match forge.refs_tags {
+            true => (words::NO_TAGS, words::PUSH_A_TAG),
+            false => (words::NO_REFS, words::UNBORN),
+        };
         return page
             .child(design::empty_state(
                 id("forge-refs-empty"),
                 "git-branch",
-                words::NO_REFS,
-                words::UNBORN,
+                title,
+                said,
                 ladder,
                 theme,
             ))
             .into_any_element();
     }
-    let prefix: &[u8] = if forge.refs_tags {
-        b"refs/tags/"
-    } else {
-        b"refs/heads/"
-    };
-    let names: Vec<Vec<u8>> = all
-        .iter()
-        .filter(|info| info.name.starts_with(prefix))
-        .map(|info| info.name.clone())
-        .collect();
     page.when(!forge.refs_tags && forge.comparing_refs(), |page| {
         page.child(parts::waiting(
             id("forge-refs-comparing"),
@@ -766,45 +740,69 @@ fn refs(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &Theme) 
             theme,
         ))
     })
-    .child(ref_list(forge, names, cx, ladder, theme))
+    .child(ref_list(forge, listed, query, cx, ladder, theme))
     .into_any_element()
 }
 
 fn ref_list(
     forge: &Forge,
-    names: Vec<Vec<u8>>,
+    listed: &Paged<RefInfo, Forge>,
+    query: Query,
     cx: &mut Context<Forge>,
     ladder: &Ladder,
     theme: &Theme,
 ) -> Stateful<Div> {
-    let lines: Rc<Vec<RefLine>> =
-        Rc::new(names.iter().map(|name| RefLine::of(forge, name)).collect());
+    const LIST: &str = "forge-refs-list";
+    let lines: Rc<Vec<RefLine>> = Rc::new(
+        listed
+            .rows()
+            .iter()
+            .map(|info| RefLine::of(forge, info))
+            .collect(),
+    );
     let routes = RefRoutes {
         compare: Rc::new(
             cx.processor(|forge, name: Vec<u8>, window, cx| forge.start_change(name, window, cx)),
         ),
         may_compare: forge.writes_repo(),
     };
+    let at = list::cursor(forge, LIST)
+        .0
+        .min(lines.len().saturating_sub(1));
+    let walked = list::walked(forge, LIST);
     let (ladder, theme) = (*ladder, *theme);
-    let painted = lines.clone();
-    let paint = move |index: usize, active: bool, items: &design::Items| {
-        ref_row(
-            &painted[index],
-            &routes,
-            (items, index, active),
-            &ladder,
-            &theme,
-        )
-    };
-    parts::virtual_list(
-        ("forge-refs-list", "Refs"),
+    let pressed = lines.clone();
+    let (list, items) = list::list(
+        LIST,
+        "Refs",
         lines.len(),
-        &forge.refs_scroll,
-        move |forge, index, _, cx| forge.pick_ref(lines[index].name.clone(), cx),
-        paint,
+        Some(&forge.refs_scroll),
         forge,
         cx,
-    )
+        move |forge, index, _, cx| forge.pick_ref(pressed[index].name.clone(), cx),
+    );
+    let paint = cx.processor(
+        move |forge: &mut Forge, range: std::ops::Range<usize>, _, cx| {
+            if let Some(listed) = forge.refs.get_mut(&query) {
+                listed.show(range.clone(), cx);
+            }
+            let row = |index: usize| match lines.get(index) {
+                Some(line) => {
+                    let active = walked && index == at;
+                    ref_row(line, &routes, (&items, index, active), &ladder, &theme)
+                }
+                None => parts::reading_on("forge-refs-more", words::READING_REFS, &ladder, &theme),
+            };
+            range.map(row).collect::<Vec<AnyElement>>()
+        },
+    );
+    list.child(list::window(
+        "forge-refs-list-rows",
+        listed.count(),
+        None,
+        Some(&forge.refs_scroll),
+        paint,
+    ))
 }
 
 struct RefLine {
@@ -817,13 +815,9 @@ struct RefLine {
 }
 
 impl RefLine {
-    fn of(forge: &Forge, name: &[u8]) -> RefLine {
-        let target = forge
-            .refs()
-            .and_then(|refs| refs.iter().find(|info| info.name == name))
-            .map(|info| design::short_hex(&info.target));
-        let facts = target
-            .into_iter()
+    fn of(forge: &Forge, info: &RefInfo) -> RefLine {
+        let name = info.name.as_slice();
+        let facts = std::iter::once(design::short_hex(&info.target))
             .chain(forge.standing(name))
             .collect::<Vec<_>>()
             .join(" · ");

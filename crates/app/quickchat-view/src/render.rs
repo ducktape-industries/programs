@@ -350,7 +350,7 @@ impl Quickchats {
                 .border_color(theme.border)
                 .child(self.name_field(ladder, theme, cx))
         });
-        let agent = self.agent(shown.agent, cx);
+        let agent = self.agent(shown.agent);
         design::page(
             "quickchat-open",
             shown.title().to_owned(),
@@ -458,7 +458,7 @@ impl Quickchats {
         theme: &Theme,
         cx: &mut Context<Self>,
     ) -> Div {
-        let agent = self.agent(shown.agent, cx);
+        let agent = self.agent(shown.agent);
         let title = match self.renaming {
             true => self.name_field(ladder, theme, cx).into_any_element(),
             false => {

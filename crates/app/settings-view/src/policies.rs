@@ -2,9 +2,9 @@
 //! policy for its Remove and Move sheets), its sheets, and each op it sends the ownership program.
 //! A refusal lands on the sheet it came from.
 use ownership_contract::{Party, Scope, Writers};
+use policy_view::item::{Found, find};
 use view::prelude::*;
 
-use crate::queries::{self, Found};
 use crate::state::{Choice, Form, PolicyForm, PolicySheet, Problem, Section};
 use crate::{Settings, words};
 
@@ -63,12 +63,8 @@ impl Settings {
         let Some(holdings) = self.holdings.ready() else {
             return PolicyForm::default();
         };
-        let names = holdings.names.clone();
         let Some(policy) = id.and_then(|id| holdings.policy(id)) else {
-            return PolicyForm {
-                names,
-                ..PolicyForm::default()
-            };
+            return PolicyForm::default();
         };
         let (grant, listed) = match &policy.write {
             Writers::Anyone => (Choice::Anyone, Vec::new()),
@@ -82,7 +78,6 @@ impl Settings {
             },
             grant,
             listed,
-            names,
             person: Form::default(),
         }
     }
@@ -131,20 +126,12 @@ impl Settings {
         person.busy = true;
         person.problem = None;
         cx.notify();
-        let find = queries::find(cx.host(), typed.clone());
-        cx.land(find, move |view, found, cx| {
+        cx.land(find(cx.host(), typed), move |view, found, cx| {
             let form = &mut view.policy_form;
             form.person.busy = false;
             form.person.problem = match found {
-                Ok(Found::Party(identity_contract::Party::Account(number))) => {
-                    if typed.trim_start_matches('#').parse::<u64>().is_err() {
-                        form.names.insert(number, typed);
-                    }
-                    form.listed(Party::Account(number));
-                    None
-                }
-                Ok(Found::Party(identity_contract::Party::Program(program))) => {
-                    form.listed(Party::Program(program));
+                Ok(Found::Party(party, _)) => {
+                    form.listed(party);
                     None
                 }
                 Ok(Found::Nobody) => Some(Problem::NoSuchAccount),

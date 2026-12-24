@@ -4,12 +4,17 @@ use ::program::{Error, ExecCtx};
 use moves::Move;
 
 use crate::Op;
-use crate::rules::index_page;
 
-pub(crate) const MOVES: &[Move] = &[Move {
-    name: "lists by program named",
-    page: |ctx, _| Ok(moves::more(!index_page(ctx, 500)?)),
-}];
+pub(crate) const MOVES: &[Move] = &[
+    Move {
+        name: "index of programs named let go",
+        page: |ctx, _| Ok(moves::clear(ctx, "n/", 200)),
+    },
+    Move {
+        name: "walk of that index let go",
+        page: |ctx, _| Ok(moves::clear(ctx, "named-walk", 200)),
+    },
+];
 
 pub(crate) fn carry_on(ctx: &ExecCtx) -> Result<(), Error> {
     moves::carry_on(ctx, MOVES, &Op::CarryOn)

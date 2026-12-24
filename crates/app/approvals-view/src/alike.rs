@@ -3,6 +3,7 @@
 //! read, stands alone, so nothing different hides among similar ones.
 use approvals_contract::Answered;
 use serde_json::Value as Json;
+use view::accounts::Names;
 
 use crate::describe::{Asks, Said};
 use crate::read::{Asked, Given};
@@ -32,13 +33,13 @@ impl Group {
     }
 }
 
-pub(crate) fn requests(asked: &[Asked]) -> Vec<Group> {
+pub(crate) fn requests(names: &Names, asked: &[Asked]) -> Vec<Group> {
     let mut groups: Vec<Group> = Vec::new();
     for (at, request) in asked.iter().enumerate() {
         let joined = groups
             .iter()
             .enumerate()
-            .find_map(|(held, group)| Some((held, joined(asked, group, at)?)));
+            .find_map(|(held, group)| Some((held, joined(names, asked, group, at)?)));
         match joined {
             Some((held, group)) => groups[held] = group,
             None => groups.push(Group::alone(at, &request.why)),
@@ -47,7 +48,11 @@ pub(crate) fn requests(asked: &[Asked]) -> Vec<Group> {
     groups
 }
 
-pub(crate) fn answers(given: &[Given], day: impl Fn(&Given) -> Option<String>) -> Vec<Group> {
+pub(crate) fn answers(
+    names: &Names,
+    given: &[Given],
+    day: impl Fn(&Given) -> Option<String>,
+) -> Vec<Group> {
     let asked: Vec<Asked> = given.iter().map(|given| given.asked.clone()).collect();
     let mut groups: Vec<Group> = Vec::new();
     for (at, answer) in given.iter().enumerate() {
@@ -56,7 +61,7 @@ pub(crate) fn answers(given: &[Given], day: impl Fn(&Given) -> Option<String>) -
             let same_answer = same_kind(&above.answered, &answer.answered);
             same_answer && day(above) == day(answer)
         });
-        match above.and_then(|group| joined(&asked, group, at)) {
+        match above.and_then(|group| joined(names, &asked, group, at)) {
             Some(group) => {
                 groups.pop();
                 groups.push(group);
@@ -99,7 +104,7 @@ fn with(group: &Group, at: usize) -> Vec<usize> {
     members
 }
 
-fn joined(asked: &[Asked], group: &Group, at: usize) -> Option<Group> {
+fn joined(names: &Names, asked: &[Asked], group: &Group, at: usize) -> Option<Group> {
     let first = &asked[group.first()];
     if first.asker != asked[at].asker {
         return None;
@@ -115,13 +120,17 @@ fn joined(asked: &[Asked], group: &Group, at: usize) -> Option<Group> {
     let varies = varies(&said)?;
     let whys = members.iter().zip(&said).map(|(member, said)| {
         let value = match said {
-            Said::Described(told) => told.facts[varies].value.as_str(),
-            Said::Unread(_) => "",
+            Said::Described(told) => told.facts[varies].text(names),
+            Said::Unread(_) => String::new(),
         };
         (asked[*member].why.as_str(), value)
     });
+    let whys: Vec<(&str, String)> = whys.collect();
+    let whys: Vec<(&str, &str)> = (whys.iter())
+        .map(|(why, value)| (*why, value.as_str()))
+        .collect();
     Some(Group {
-        why: one_sentence(&whys.collect::<Vec<_>>())?,
+        why: one_sentence(&whys)?,
         members,
         varies: Some(varies),
     })

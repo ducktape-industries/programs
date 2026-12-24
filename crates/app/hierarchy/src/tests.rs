@@ -1,7 +1,7 @@
 //! The workspace over a MockHost: folders and entries in their order, filing and moving, where each
 //! address is filed, what deleting a folder leaves, who may write, a program's rename, and the
 //! order entries arrive in, and an address under its program's former id.
-use ::program::{Env, Error, MockHost, Program};
+use ::program::{Env, Error, MockHost, Program, Work};
 use programs_contract::mock::Renamer;
 
 use crate::*;
@@ -389,7 +389,7 @@ fn an_account_of_a_linked_network_changes_nothing() {
 }
 
 #[test]
-fn a_programs_rename_moves_its_entries_and_what_they_hold() {
+fn a_renamed_programs_entries_and_what_they_hold_are_read_under_its_new_id_and_its_former() {
     let host = host();
     let tf = make(&host, "tf", None, Spot::Last);
     file(&host, PAGE, Parent::Folder(tf), Spot::Last).unwrap();
@@ -399,17 +399,35 @@ fn a_programs_rename_moves_its_entries_and_what_they_hold() {
         .unwrap();
     let page = "pages/1796975457";
     let sub_page = "pages/1796975458";
-    assert_eq!(filed(&host, PAGE), None);
+    assert_eq!(filed(&host, PAGE), Some(Parent::Folder(tf)));
     assert_eq!(filed(&host, page), Some(Parent::Folder(tf)));
     assert_eq!(filed(&host, sub_page), Some(Parent::Entry(page.into())));
     assert_eq!(filed(&host, ROOM), Some(Parent::Entry(page.into())));
     assert_eq!(level(&host, Parent::Folder(tf)), [page]);
     assert_eq!(level(&host, Parent::Entry(page.into())), [sub_page, ROOM]);
-    assert!(level(&host, Parent::Entry(PAGE.into())).is_empty());
+    assert_eq!(level(&host, Parent::Entry(PAGE.into())), [sub_page, ROOM]);
+    file(&host, page, Parent::Top, Spot::After(Child::Folder(tf))).unwrap();
+    assert_eq!(filed(&host, sub_page), Some(Parent::Entry(page.into())));
+    assert!(level(&host, Parent::Folder(tf)).is_empty());
 }
 
 #[test]
-fn a_programs_rename_moves_what_sits_under_its_entries_filed_or_not() {
+fn a_programs_rename_is_the_same_work_however_many_entries_name_it() {
+    let work = |entries: u64| {
+        let host = host();
+        for entry in 0..entries {
+            let page = format!("@ducktape-industries/pages/{entry}");
+            file(&host, &page, Parent::Top, Spot::Last).unwrap();
+        }
+        host.borrow_mut().work = Work::default();
+        Hierarchy::renamed(&host.exec(env()), "ducktape-industries/pages", "pages").unwrap();
+        host.borrow().work
+    };
+    assert_eq!(work(1), work(100));
+}
+
+#[test]
+fn what_sits_under_a_renamed_programs_entries_is_read_there_filed_or_not() {
     let host = host();
     file(&host, SUB_PAGE, Parent::Entry(PAGE.into()), Spot::Last).unwrap();
     file(&host, ROOM, Parent::Entry(PAGE.into()), Spot::First).unwrap();
@@ -422,7 +440,6 @@ fn a_programs_rename_moves_what_sits_under_its_entries_filed_or_not() {
     assert_eq!(filed(&host, sub_page), Some(Parent::Entry(page.into())));
     assert_eq!(filed(&host, ROOM), Some(Parent::Entry(page.into())));
     assert_eq!(level(&host, Parent::Entry(page.into())), [ROOM, sub_page]);
-    assert!(level(&host, Parent::Entry(PAGE.into())).is_empty());
 }
 
 #[test]

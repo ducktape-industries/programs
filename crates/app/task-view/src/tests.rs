@@ -273,7 +273,7 @@ fn account(number: u64) -> Option<identity::Account> {
         bio: None,
         updated_at: 0,
     };
-    let control = identity::Control::User { keys: Vec::new() };
+    let control = identity::mock::user(number);
     Some(identity::Account {
         number,
         card,
@@ -286,17 +286,16 @@ fn named(cx: &TestAppContext) {
 }
 
 fn pictured(cx: &TestAppContext, avatar: Option<harness::BlobId>) {
-    cx.host()
-        .handle::<Asked<identity::Identity>>(move |query| match query {
-            identity::Query::Get { number } => {
-                let mut account = account(number);
-                if let Some(account) = &mut account {
-                    account.card.avatar = avatar;
-                }
-                Ok(identity::Reply::Account(account))
-            }
-            _ => Ok(identity::Reply::Account(None)),
+    cx.host().handle::<Asked<identity::Identity>>(move |query| {
+        let accounts = [15, 17, 18, 21, 56].into_iter().filter_map(account);
+        let faces = accounts.map(|account| identity::Face {
+            avatar,
+            ..account.face()
         });
+        let faces: Vec<identity::Face> = faces.collect();
+        let found = identity::mock::found(&faces, &query);
+        Ok(found.unwrap_or(identity::Reply::Account(None)))
+    });
 }
 
 fn hosted(empty: bool) -> TestAppContext {

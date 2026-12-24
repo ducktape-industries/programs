@@ -1,17 +1,19 @@
-//! What each account says it is up to, as identity keeps it, said beside its name over its posts. A
-//! line that changes while it is on screen rolls up out of the way of the next.
-use std::collections::BTreeMap;
+//! What the writers of the messages held say they are up to, as identity keeps it, said beside each
+//! name over its posts. A line that changes while it is on screen rolls up out of the way of the next.
+use std::collections::{BTreeMap, BTreeSet};
 
+use identity_contract::AccountNumber;
 use view::prelude::*;
-use view::{Div, Stateful};
+use view::{Div, Standing, Stateful};
 
+use crate::Conversation;
 use crate::message::ChatMessage;
 use crate::state::Pane;
-use crate::{Conversation, queries};
 
 #[derive(Default)]
 pub(crate) struct Statuses {
-    read: Reread<BTreeMap<u64, String>>,
+    asked: BTreeMap<AccountNumber, Standing>,
+    says: BTreeMap<AccountNumber, Option<String>>,
     moves: design::Moves<(Pane, String), Option<String>>,
 }
 
@@ -22,24 +24,46 @@ pub(crate) struct Status {
     moved: Option<design::Moved<Option<String>>>,
 }
 
+impl Statuses {
+    pub(crate) fn ask_again(&mut self) {
+        self.asked
+            .retain(|writer, _| self.says.contains_key(writer));
+    }
+}
+
 impl Conversation {
-    pub(crate) fn read_statuses(&mut self, cx: &mut Context<Self>) {
-        cx.reread(
-            self,
-            |chat| &mut chat.statuses.read,
-            |_, reading| queries::statuses(reading.host()),
-            Self::read_statuses,
-        );
+    pub(crate) fn follow_statuses(&mut self, cx: &mut Context<Self>) {
+        let held = self.room.iter().flat_map(|room| room.held_rows());
+        let writers: BTreeSet<AccountNumber> =
+            held.filter_map(|row| row.author.account()).collect();
+        let statuses = &mut self.statuses;
+        statuses.asked.retain(|writer, _| writers.contains(writer));
+        statuses.says.retain(|writer, _| writers.contains(writer));
+        for account in writers {
+            if self.statuses.asked.contains_key(&account) {
+                continue;
+            }
+            let asked = identity_contract::ask::Status { account };
+            let standing = cx.watch(asked, move |chat, status, cx| {
+                let says = match status {
+                    Ok(status) => status.map(|status| status.text),
+                    Err(refusal) => return cx.log_refused("what an account is up to", &refusal),
+                };
+                let was = chat.statuses.says.insert(account, says.clone());
+                if was != Some(says) {
+                    cx.notify();
+                }
+            });
+            self.statuses.asked.insert(account, standing);
+        }
     }
 
     pub(crate) fn status(&self, pane: Pane, message: &ChatMessage, cx: &App) -> Status {
-        let read = self.statuses.read.ready();
-        let Some(says) = read.filter(|_| message.show_author) else {
+        let writer = (message.from.account()).filter(|_| message.show_author);
+        let Some(now) = writer.and_then(|writer| self.statuses.says.get(&writer)) else {
             return Status::default();
         };
-        let now = (message.from.account())
-            .and_then(|account| says.get(&account))
-            .cloned();
+        let now = now.clone();
         let row = (pane, message.id.clone());
         let moved = self.statuses.moves.row(row, now.clone(), cx);
         Status { now, moved }

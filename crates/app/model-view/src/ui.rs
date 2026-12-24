@@ -1,6 +1,7 @@
 //! Models drawn: one row an account, in fixed columns under a pointer and stacked under a finger:
 //! its name and login, one standing word, its usage and its registrant's acts; moving and removing
 //! sit in a menu, and the forms open as sheets. Both layouts take their words from `words`.
+use view::accounts::Principal;
 use view::design::{Ladder, Nav, space, width};
 use view::prelude::*;
 use view::{Div, FontWeight, Stateful};
@@ -49,9 +50,7 @@ pub(crate) fn picker_id(picked: Picked) -> &'static str {
 fn node_words(view: &Models, placed: &ModelNodes, node: &[u8]) -> (String, Option<String>) {
     let owner = placed.owners.get(node).copied();
     let mine = owner.is_some_and(|owner| view.me == Some(owner));
-    let named = owner
-        .and_then(|owner| view.names.get(&owner))
-        .map(String::as_str);
+    let named = owner.and_then(|owner| view.owners.names().name(&Principal::Account(owner)));
     let here = view.accounts.here() == Some(node);
     words::node(node, named, mine, here)
 }
@@ -136,7 +135,7 @@ fn identity(
     let shown = view.login_of(&account).filter(|_| names_login);
     let who = match shown {
         Some(shown) => login::words(shown),
-        None => words::added_by(told, view.me, &view.names),
+        None => words::added_by(told, view.me, view.owners.names()),
     };
     let line = std::iter::once(who).chain(words::key_name(told).map(str::to_owned));
     let colour = match shown {

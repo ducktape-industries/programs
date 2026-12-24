@@ -22,6 +22,13 @@ pub(crate) const MOVES: &[Move] = &[
         name: "cancelled runs that waited for their node",
         page: |ctx, _| Ok(moves::more(crate::migrate::cancelled_page(ctx, PAGE)?)),
     },
+    Move {
+        name: "offers by toolchain",
+        page: |ctx, _| {
+            let whole = crate::note_offerings(ctx, u64::from(PAGE))?;
+            Ok(moves::more(!whole))
+        },
+    },
 ];
 
 pub(crate) fn carry_on(ctx: &ExecCtx) -> Result<(), Error> {

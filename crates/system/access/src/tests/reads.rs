@@ -162,19 +162,20 @@ fn a_program_reads_for_an_account_by_its_number() {
 #[test]
 fn a_renamed_name_keeps_its_read_list_and_one_set_at_the_new_name_stays() {
     let chain = reading_chain();
-    chain
-        .submit(signed(ADA), PROGRAM, &Op::Index { limit: 100 })
-        .unwrap();
+    let list = |program: &str, policy| ReadList {
+        program: program.into(),
+        policy,
+    };
     set_readers(&chain, by_the_vote(), "compute", Some(ADA_ALONE)).unwrap();
     chain.rename("compute", "pods").unwrap();
-    let moved = ReadList {
-        program: "pods".into(),
-        policy: ADA_ALONE,
-    };
-    assert_eq!(readers(&chain), vec![moved.clone()]);
-    set_readers(&chain, by_the_vote(), "jobs", Some(ADA_ALONE + 1)).unwrap();
-    chain.rename("jobs", "pods").unwrap();
-    assert_eq!(readers(&chain), vec![moved]);
+    assert_eq!(readers(&chain), vec![list("pods", ADA_ALONE)]);
+    let cy = readable(&chain, Reader::Account(CY));
+    assert_eq!(cy.unread, names(&["pods"]));
+    set_readers(&chain, by_the_vote(), "o/pods", Some(ADA_ALONE + 1)).unwrap();
+    chain.rename("pods", "o/pods").unwrap();
+    assert_eq!(readers(&chain), vec![list("o/pods", ADA_ALONE + 1)]);
+    set_readers(&chain, by_the_vote(), "o/pods", None).unwrap();
+    assert_eq!(readers(&chain), vec![]);
 }
 
 #[test]

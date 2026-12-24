@@ -1,16 +1,15 @@
 //! Who reads: the session the host hands over (the seated key and the
 //! account it holds), and what that lets them do in the open room.
-use chat_contract::{Kind, Principal, Standing};
-use conversations_contract::view::Names;
+use chat_contract::Principal;
+use view::accounts::Accounts;
 use view::faces::Wearer;
 use view::methods::KeyState;
 use view::prelude::*;
 
 use crate::Chat;
 use crate::choices::{Choice, choices};
-use crate::queries::{named_accounts, narrowed};
-
-const KEPT_ROSTER: &str = "roster";
+use crate::queries::managed;
+use crate::settle::Moved;
 
 /// Why the reader may not write in the open room.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -49,16 +48,20 @@ impl Chat {
         let network_changed = self.session.chain_id != prev.chain_id;
         let reader_changed =
             (&self.session.signer, self.session.account) != (&prev.signer, prev.account);
-        if network_changed {
-            self.roster = Reread::default();
-            self.ownerships = Reread::default();
+        let left_a_network = network_changed && !prev.chain_id.is_empty();
+        if left_a_network {
+            self.follow_accounts(cx);
+        }
+        let connected = self.session.connected && !prev.connected;
+        if connected {
+            self.accounts.ask_again();
         }
         if network_changed || reader_changed {
             self.reader_replaced();
             self.rooms_moved(cx);
         }
         self.begin_reads(cx);
-        self.settle(crate::settle::Moved::SESSION, cx);
+        self.settle(Moved::SESSION, cx);
     }
 
     fn reader_replaced(&mut self) {
@@ -70,6 +73,7 @@ impl Chat {
         self.channels = Reread::default();
         self.spoken = Reread::default();
         self.choices = Reread::default();
+        self.managed = Reread::default();
         self.managed_choices = Reread::default();
         self.reads.boundary = 0;
         self.reads.entering = self.reads.visible;
@@ -80,10 +84,6 @@ impl Chat {
     pub(crate) fn begin_reads(&mut self, cx: &mut Context<Self>) {
         if !self.session.connected {
             return;
-        }
-        if self.roster.rests() {
-            self.read_roster(cx);
-            self.read_narrowed(cx);
         }
         if self.channels.rests() {
             self.follow_device(cx);
@@ -102,84 +102,33 @@ impl Chat {
         }
         self.reads.visible = visible;
         self.reads.entering = visible;
-        self.settle(crate::settle::Moved::PLACE, cx);
+        self.settle(Moved::PLACE, cx);
     }
 
-    pub(crate) fn seed_names(&mut self, cx: &mut Context<Self>) {
-        if self.names.ready().is_some() {
-            return;
-        }
-        let kept = view::store::get::<Vec<identity_contract::Account>>(&cx.host(), KEPT_ROSTER);
-        cx.land(kept, |chat, kept, cx| {
-            let Ok(Some(accounts)) = kept else {
-                return;
-            };
-            if chat.names.ready().is_some() {
-                return;
-            }
-            chat.faces.list(&accounts);
-            chat.names = Loadable::Ready(Names::from_accounts(accounts));
-            cx.notify();
-            chat.settle(crate::settle::Moved::NAMES, cx);
-        })
-        .detach();
-    }
-
-    pub(crate) fn read_roster(&mut self, cx: &mut Context<Self>) {
-        cx.reread_then(
-            self,
-            |chat| &mut chat.roster,
-            |_, reading| named_accounts(reading.host()),
-            Self::read_roster,
-            Self::roster_landed,
-        );
-    }
-
-    fn read_narrowed(&mut self, cx: &mut Context<Self>) {
-        cx.reread(
-            self,
-            |chat| &mut chat.ownerships,
-            |_, reading| {
-                let rows = narrowed(reading.host());
-                async move { Ok(rows.await?.into_iter().collect()) }
+    pub(crate) fn follow_accounts(&mut self, cx: &mut Context<Self>) {
+        self.accounts = Accounts::follow_then(
+            cx,
+            |chat| &mut chat.accounts,
+            |chat, cx| {
+                chat.fences.screens().wear(chat.accounts.faces(), cx);
+                chat.settle(Moved::NAMES, cx);
             },
-            Self::read_narrowed,
         );
-    }
-
-    fn roster_landed(&mut self, cx: &mut Context<Self>) {
-        if let Some(refusal) = self.roster.refused().or(self.roster.failed()) {
-            cx.log_refused("the names", refusal);
-        }
-        let Some(roster) = self.roster.ready() else {
-            return;
-        };
-        let names =
-            Names::from_accounts(roster.accounts.iter().cloned()).with_links(&roster.linked);
-        if self.faces.list(&roster.accounts) {
-            cx.notify();
-        }
-        if self.names.ready() != Some(&names) {
-            view::store::set(&cx.host(), KEPT_ROSTER, Some(&roster.accounts));
-            self.names = Loadable::Ready(names);
-            cx.notify();
-            self.settle(crate::settle::Moved::NAMES, cx);
-        }
     }
 
     // The open direct room's other person's face.
     pub(crate) fn dm_peer_face(&self, cx: &mut Context<Self>) -> Wearer {
         let peer = || {
-            let names = self.names.ready()?;
+            let names = self.names();
             crate::names::direct_peer_of(names, self.my_account()?, &self.room.as_ref()?.id)
         };
-        peer().map_or_else(Wearer::unknown, |peer| self.faces.by(&peer, cx))
+        peer().map_or_else(Wearer::unknown, |peer| self.faces().by(&peer, cx))
     }
 
     // The reader's own face, on the phone's first page.
     pub(crate) fn reader_face(&self, cx: &mut Context<Self>) -> Wearer {
         self.my_account()
-            .map_or_else(Wearer::unknown, |me| self.faces.of(me, cx))
+            .map_or_else(Wearer::unknown, |me| self.faces().of(me, cx))
     }
 
     fn read_choices(&mut self, cx: &mut Context<Self>) {
@@ -194,14 +143,27 @@ impl Chat {
         );
     }
 
-    fn read_managed_choices(&mut self, me: u64, cx: &mut Context<Self>) {
-        let Some(names) = self.names.ready() else {
+    fn read_managed(&mut self, cx: &mut Context<Self>) {
+        let Some(me) = self.my_account() else {
+            return;
+        };
+        cx.reread_then(
+            self,
+            |chat| &mut chat.managed,
+            move |_, reading| managed(reading.host(), me),
+            Self::read_managed,
+            Self::read_managed_choices,
+        );
+    }
+
+    fn read_managed_choices(&mut self, cx: &mut Context<Self>) {
+        let Some(agents) = self.managed.ready() else {
             return;
         };
         let room = self.room_id();
         let accounts = match room.is_empty() || chat_contract::is_direct(&room) {
             true => Vec::new(),
-            false => managed_by(names, me),
+            false => agents.clone(),
         };
         if accounts.is_empty() {
             self.managed_choices = Reread::from(Loadable::Ready(Vec::new()));
@@ -225,15 +187,20 @@ impl Chat {
     }
 
     pub(crate) fn settle_choices(&mut self, cx: &mut Context<Self>) {
-        let Some(me) = self.my_account().filter(|_| self.details.is_some()) else {
+        let reads = self.my_account().is_some() && self.details.is_some();
+        if !reads {
             self.choices.rest();
+            self.managed.rest();
             self.managed_choices.rest();
             return;
-        };
+        }
         if self.choices.rests() {
             self.read_choices(cx);
         }
-        self.read_managed_choices(me, cx);
+        match self.managed.rests() {
+            true => self.read_managed(cx),
+            false => self.read_managed_choices(cx),
+        }
     }
 
     pub(crate) fn load_channels(&mut self, cx: &mut Context<Self>) {
@@ -263,7 +230,7 @@ impl Chat {
     /// empty until the session and the roster both say who the reader is.
     pub(crate) fn reader_name(&self) -> String {
         let me = self.me();
-        me.and_then(|me| self.names.ready()?.name(&me).map(str::to_owned))
+        me.and_then(|me| self.names().name(&me).map(str::to_owned))
             .unwrap_or_default()
     }
 
@@ -299,20 +266,8 @@ impl Chat {
         (!info.channel.admits(&me, seated)).then_some(Gate::NotMember)
     }
 
-    // why the agent `principal` would give the reader no answer (`crate::names::unanswered`)
     pub(crate) fn unanswered(&self, principal: &Principal) -> Option<&'static str> {
-        let names = self.names.ready()?;
-        let ownerships = self.ownerships.ready()?;
-        crate::names::unanswered(names, ownerships, principal, self.my_account()?)
+        let face = self.names().face(principal)?;
+        mention_view::roster::unanswered(face, self.my_account()?)
     }
-}
-
-fn managed_by(names: &Names, reader: u64) -> Vec<u64> {
-    let managed = |number: &u64| {
-        matches!(
-            names.kind(&Principal::Account(*number)),
-            Some(Kind::Program { manager, standing: Standing::Active, .. }) if *manager == reader
-        )
-    };
-    names.people().filter(managed).collect()
 }

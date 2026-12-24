@@ -14,7 +14,6 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 view = { path = "../../sdk/view" }
 secrets-contract = { path = "../secrets/contract" }
-identity-contract = { path = "../../system/identity/contract" }
 # a value sealed to the vault's node, and one delivered to this device opened
 delivery = { workspace = true }
 abi = { workspace = true }

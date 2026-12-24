@@ -129,6 +129,15 @@ pub fn diff() -> Query {
     }
 }
 
+pub fn changes() -> Query {
+    Query::Changes {
+        from: id(),
+        to: id(),
+        prefix: "/docs/".into(),
+        page: every(),
+    }
+}
+
 pub fn lost() -> Query {
     Query::Lost { page: every() }
 }
@@ -394,6 +403,12 @@ pub fn last_change() -> Query {
     }
 }
 
+pub fn last_changes() -> Query {
+    Query::LastChanges {
+        paths: vec![README.into(), "/docs".into()],
+    }
+}
+
 pub fn changed_since() -> Query {
     Query::ChangedSince {
         path: README.into(),
@@ -488,6 +503,13 @@ pub fn spans() -> Query {
 
 pub fn folder() -> Query {
     Query::Folder {
+        path: "/shared".into(),
+        page: every(),
+    }
+}
+
+pub fn listing() -> Query {
+    Query::Listing {
         path: "/shared".into(),
         page: every(),
     }

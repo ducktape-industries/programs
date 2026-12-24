@@ -7,7 +7,6 @@ license.workspace = true
 # One queue of requests a program's halo placements answer, linked by each extension's chain side.
 [dependencies]
 awaits-contract = { path = "../../system/awaits/contract" }
-programs-contract = { path = "../../system/programs/contract" }
 egress-contract = { path = "../../app/egress/contract" }
 scheduler-contract = { path = "../../system/scheduler/contract" }
 abi = { workspace = true }
@@ -18,6 +17,7 @@ program = { path = "../../sdk/program" }
 store = { path = "../../sdk/store" }
 
 [dev-dependencies]
+programs-contract = { path = "../../system/programs/contract" }
 halo-program = { package = "halo", path = "../../system/halo" }
 blob = { workspace = true }
 awaits = { path = "../../system/awaits" }

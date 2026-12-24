@@ -6,3 +6,17 @@
 # again fails until it is said.
 # No table takes a prefix named here: a network may still hold the old rows under it, and a read of
 # the new table whole refuses at the first of them.
+access n/ which rows name each program, asked by nobody since a rename moves no row: cleared by the walk "index of programs named let go"
+access named-walk how far the walk that filled n/ had come: cleared by the walk "walk of that index let go"
+activity n/ which rows name each program, asked by nobody since a rename moves no row: cleared by the walk "index of programs named let go"
+activity named-walk how far the walk that filled n/ had come: cleared by the walk "walk of that index let go"
+blobs indexed how far the walk over bundles by putter had come: cleared by the walk "walk of bundles by putter let go"
+conversations posted/ the newest post of each writer, which wrote/ answers: cleared by the walk "newest post of each writer let go"
+identity named/ which rows name each program, asked by nobody since a rename moves no row: cleared by the walk "index of programs named let go"
+identity named-walk how far the walk that filled named/ had come: cleared by the walk "walk of that index let go"
+ownership named-policy/ which policies name each program, asked by nobody since a rename moves no row: cleared by the walk "index of programs policies name let go"
+ownership named-policy-walk how far the walk that filled named-policy/ had come: cleared by the walk "walk of that index let go"
+ownership named-default/ which defaults name each program, asked by nobody since a rename moves no row: cleared by the walk "index of programs defaults name let go"
+ownership named-default-walk how far the walk that filled named-default/ had come: cleared by the walk "walk of defaults let go"
+scheduler named/ which rows name each program, asked by nobody since a rename moves no row: cleared by the walk "index of programs named let go"
+scheduler named-walk how far the walk that filled named/ had come: cleared by the walk "walk of that index let go"

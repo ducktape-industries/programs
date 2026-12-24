@@ -94,11 +94,7 @@ fn ink(tone: Tone, theme: &Theme) -> Hsla {
 
 fn name(chat: &Conversation, account: u64) -> String {
     let principal = chat_contract::Principal::Account(account);
-    let not_heard_yet = conversations_contract::view::Names::empty();
-    chat.names
-        .ready()
-        .unwrap_or(&not_heard_yet)
-        .member(&principal)
+    chat.names().member(&principal)
 }
 
 pub(crate) fn piece(

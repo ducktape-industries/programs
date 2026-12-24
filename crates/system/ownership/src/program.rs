@@ -31,7 +31,8 @@ impl Program for Ownership {
 
     fn init(ctx: &ExecCtx, _: &[u8]) -> Result<(), Error> {
         moves::founded(ctx, crate::upgrade::MOVES);
-        rules::init(ctx)
+        rules::SWITCHES_NOTED.begun(ctx);
+        Ok(())
     }
 
     fn upgraded(ctx: &ExecCtx, _from: ::program::BlobId) -> Result<(), Error> {
@@ -59,9 +60,9 @@ impl Program for Ownership {
             Op::SetDefault { scope, policy } => set_default(ctx, scope_now(ctx, scope)?, policy),
             Op::Adopt { items } => rules::adopt(ctx, adopted_now(ctx, items)?),
             Op::Moved { from_key, to_key } => rules::moved(ctx, from_key, to_key),
-            Op::Migrate { height, rows } => rules::migrate(ctx, height, rows),
+            Op::Migrate { .. } => store::Renamed::migrate(),
             Op::CarryOn => crate::upgrade::carry_on(ctx),
-            Op::Index { limit } => rules::index(ctx, limit),
+            Op::Index { .. } => store::Renamed::index(ctx),
             Op::CreateGroup {
                 name,
                 manager,
@@ -113,6 +114,9 @@ impl Program for Ownership {
             Query::Policy { id } => Reply::Policy(rules::policy_of(ctx, id)?),
             Query::Policies { owner, page } => {
                 Reply::Policies(rules::policies(ctx, &party_now(ctx, owner)?, &page)?)
+            }
+            Query::SwitchedInto { policy, page } => {
+                Reply::SwitchedInto(rules::switched_into(ctx, policy, &page)?)
             }
             Query::Linked { policy, page } => Reply::Linked(rules::linked(ctx, policy, &page)?),
             Query::Defaults { owner, page } => {

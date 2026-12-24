@@ -33,7 +33,7 @@ fn answers(cx: &mut TestAppContext, stands: Stands) -> Rc<RefCell<Stands>> {
                     false => Standing::Active,
                 })])
             }
-            _ => unmoderated(&query).unwrap_or_else(listed),
+            _ => knows(everyone())(query.clone())?,
         })
     });
     let write = stands.clone();

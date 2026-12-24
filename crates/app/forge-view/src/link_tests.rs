@@ -12,30 +12,25 @@ const V1_BRANCH: &str = "0000000000000000000000000000000000000007";
 
 fn with_refs(cx: &mut TestAppContext) {
     cx.host().handle::<Ask>(|query| {
-        let mut reply = answer(&query, "default");
-        let first = matches!(
-            query,
-            Query::Refs {
-                page: PageRequest { after: None, .. },
-                ..
-            }
-        );
-        if let (true, Reply::Refs { page, .. }) = (first, &mut reply) {
-            for (name, target) in [
-                ("refs/heads/j-177/manual", MANUAL),
-                ("refs/tags/j-177", TAGGED),
-                ("refs/heads/feature", FEATURE),
-                ("refs/heads/feature/src", FEATURE_SRC),
-                ("refs/tags/v1", V1_TAG),
-                ("refs/heads/v1", V1_BRANCH),
-            ] {
-                page.items.push(forge::RefInfo {
-                    name: name.as_bytes().to_vec(),
-                    target: target.into(),
-                });
-            }
-        }
-        Ok(reply)
+        let more = [
+            ("refs/heads/j-177/manual", MANUAL),
+            ("refs/tags/j-177", TAGGED),
+            ("refs/heads/feature", FEATURE),
+            ("refs/heads/feature/src", FEATURE_SRC),
+            ("refs/tags/v1", V1_TAG),
+            ("refs/heads/v1", V1_BRANCH),
+        ];
+        let more = more.map(|(name, target)| forge::RefInfo {
+            name: name.as_bytes().to_vec(),
+            target: target.into(),
+        });
+        let mut held = refs("default");
+        held.retain(|info| more.iter().all(|new| new.name != info.name));
+        held.extend(more);
+        Ok(match &query {
+            Query::RefsUnder { .. } | Query::RefsNamed { .. } => of_refs(held, &query),
+            _ => answer(&query, "default"),
+        })
     });
 }
 
@@ -178,6 +173,16 @@ fn a_copied_link_that_would_name_another_ref_names_the_commit() {
             forge.blob_route("empty.txt"),
             ["blob", "feature", "empty.txt"]
         );
+    });
+    cx.update(&view, |forge, _, cx| {
+        forge.open_file(
+            b"src/lib.rs".to_vec(),
+            "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391".into(),
+            cx,
+        )
+    });
+    cx.run_until_parked();
+    view.read(|forge| {
         assert_eq!(
             forge.blob_route("src/lib.rs"),
             ["blob", FEATURE, "src", "lib.rs"],
@@ -190,7 +195,8 @@ fn a_copied_link_that_would_name_another_ref_names_the_commit() {
         assert_eq!(forge.blob_route("empty.txt"), ["blob", "v1", "empty.txt"]);
     });
     cx.update(&view, |forge, _, cx| {
-        forge.pick_ref(b"refs/tags/v1".to_vec(), cx)
+        forge.pick_ref(b"refs/tags/v1".to_vec(), cx);
+        forge.open_path(b"empty.txt".to_vec(), cx);
     });
     cx.run_until_parked();
     view.read(|forge| {

@@ -53,8 +53,8 @@ account takes none over (`SetManager`), so an account always stopped when its ma
 A manager's own `Suspend` of an account it manages is that account's pause (`Life::Suspended`), a
 fact apart: the manager lifts it and no operator does, and an account paused and suspended acts once
 both are lifted. `Standings { accounts }` says of any account whether it acts, and every answer that tells a
-program account's standing (`Get`, `List`, `Managed`, `Profile`, `Profiles`, `Crossing`, `HomeCard`)
-says suspended for either.
+program account's standing (`Get`, `List`, `Managed`, `Profile`, `Profiles`, `Faces` and the pages of
+faces, `Crossing`, `HomeCard`) says suspended for either.
 
 ## Pictures
 
@@ -123,8 +123,9 @@ and editable check as `SetProfile`: the account's existing profile stewards may
 act, and revoked accounts cannot be edited. The setter parties come from the
 execution environment, never caller-supplied provenance. `Status { account }`
 answers the text and setter parties to anyone, or null when unset, and
-`Statuses { page }` the same for every account that has one, in number order: one
-question for whatever shows a status beside many names. It does not
+`Statuses { page }` the same for every account that has one, in number order. What
+shows a status beside a name asks `Status` for that account, so an account that
+changes its own is heard only where it is shown. A status does not
 assert connection presence, observed activity or execution. Existing account,
 card and identity-role profile encodings are unchanged.
 
@@ -317,11 +318,34 @@ that suspended itself never makes halo's call refuse. With halo as
 manager, only a key already on the account adds another, by its own consent. It answers the
 account halo manages for the key, or null.
 
+## Showing a name and finding one
+
+A screen asks for the accounts it shows, by number: `Faces { accounts }` answers each one's name,
+picture, kind, standing and what it is, without its keys. A person who types part of a name is
+answered by `Named { starts, programs, page }`, the accounts a word of whose name starts so, a page
+at a time, by that word, programs' own accounts only where `programs` asks for them; a revoked
+account is found by no name. A program that must know whom a typed
+name means asks `Resolve` with a `Name`: the one account of this network that goes by it, or null
+where several do. The program accounts whose script calls a program are `RunBy { program, page }`,
+under any id the program had. A list of a network's people, of its agents, of its programs'
+accounts or of the linked networks' users seen here pages through `Among { sort, page }`, and
+`Count { sort }` says how many it holds. None of these reads an account it does not answer, so
+nothing walks `List` or `Profiles` to show a name, to count or to look one up: those two are for
+the reader that must have every account, such as a program that seats everyone, and for a list of
+all of them read a page at a time as it is scrolled.
+
+The rows an account is found by (`by-name/`, what is left of its name from each of its words on,
+`run-by/`, the program its script calls, and `among/`, its sort) are written with the account
+(`finding::keep`, the one writer of an account). A network whose accounts are older than those rows
+lists them as it is upgraded, a page a block; until the last page the finds answer the same by
+reading every account.
+
 ## Hearing that an account changed
 
-A reader lets its question stand (`Get`, `List`, `Profile`, `Answers`, `Narrowed`, `Being`,
-`Status`, `Statuses`, `HomeCard`, `Crossing`, `Departed`, `Asking`) and hears each answer that
-moved. The contract's `tables` are for this program's own crates: no other names them.
+A reader lets its question stand (`Faces`, `Named`, `RunBy`, `Among`, `Count`, `Get`, `Profile`,
+`Answers`, `Being`, `Status`, `Statuses`, `HomeCard`, `Crossing`, `Departed`, `Asking`) and hears
+each answer that moved. The contract's `tables` are for this program's own crates: no other names
+them.
 
 Another network can ask nothing here, so identity has the change brought to it: whenever the
 `Crossing` of one of this network's own accounts comes to say something else (its name, its picture

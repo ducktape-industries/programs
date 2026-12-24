@@ -1655,6 +1655,26 @@
       }
     ],
     [
+      "Option<Standing>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Standing"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<String>",
       {
         "enum": {
@@ -1855,6 +1875,44 @@
               [
                 "items",
                 "Vec<PublicRoom>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageRows<Door>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "items",
+                "Vec<Door>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageRows<Listed>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "items",
+                "Vec<Listed>"
               ],
               [
                 "next",
@@ -2111,8 +2169,43 @@
               15,
               "LinkProgress",
               "Query__LinkProgress"
+            ],
+            [
+              16,
+              "CallsOf",
+              "Query__CallsOf"
+            ],
+            [
+              17,
+              "DoorsOf",
+              "Query__DoorsOf"
+            ],
+            [
+              18,
+              "AtDoor",
+              "Query__AtDoor"
+            ],
+            [
+              19,
+              "KnockOf",
+              "Query__KnockOf"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Query__AtDoor",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "call",
+                "String"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -2125,6 +2218,29 @@
               [
                 "id",
                 "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__CallsOf",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "which",
+                "Which"
+              ],
+              [
+                "page",
+                "PageRequest"
               ]
             ]
           }
@@ -2159,6 +2275,25 @@
               [
                 "account",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__DoorsOf",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "page",
+                "PageRequest"
               ]
             ]
           }
@@ -2204,6 +2339,25 @@
               [
                 "place",
                 "Place"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__KnockOf",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "call",
+                "String"
+              ],
+              [
+                "account",
+                "u64"
               ]
             ]
           }
@@ -2473,8 +2627,40 @@
               13,
               "LinkProgress",
               "Reply__LinkProgress"
+            ],
+            [
+              14,
+              "CallsOf",
+              "Reply__CallsOf"
+            ],
+            [
+              15,
+              "DoorsOf",
+              "Reply__DoorsOf"
+            ],
+            [
+              16,
+              "AtDoor",
+              "Reply__AtDoor"
+            ],
+            [
+              17,
+              "KnockOf",
+              "Reply__KnockOf"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Reply__AtDoor",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<Knocker>"
+            ]
+          }
         }
       }
     ],
@@ -2497,6 +2683,18 @@
           "fields": {
             "unnamed_fields": [
               "Vec<Listed>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__CallsOf",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageRows<Listed>"
             ]
           }
         }
@@ -2527,12 +2725,36 @@
       }
     ],
     [
+      "Reply__DoorsOf",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageRows<Door>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__HeldAt",
       {
         "struct": {
           "fields": {
             "unnamed_fields": [
               "Option<Place>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__KnockOf",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Standing>"
             ]
           }
         }
@@ -3065,6 +3287,55 @@
             "start": 0
           },
           "length_width": 4
+        }
+      }
+    ],
+    [
+      "Which",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Open",
+              "Which__Open"
+            ],
+            [
+              1,
+              "Ringing",
+              "Which__Ringing"
+            ],
+            [
+              2,
+              "LetIn",
+              "Which__LetIn"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Which__LetIn",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Which__Open",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Which__Ringing",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],

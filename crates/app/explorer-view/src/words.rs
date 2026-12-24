@@ -289,15 +289,24 @@ pub(crate) fn validator_key(key: &[u8]) -> String {
     format!("ed25519 {}", short(key))
 }
 
-pub(crate) fn key_line(account: &identity_contract::Account, at: usize, signer: &[u8]) -> String {
-    let key = &account.keys()[at];
+pub(crate) fn key_line(
+    number: u64,
+    account: Option<&identity_contract::Account>,
+    signer: &[u8],
+) -> String {
+    let mut keys = account
+        .iter()
+        .flat_map(|account| account.keys())
+        .enumerate();
+    let Some((at, key)) = keys.find(|(_, key)| key.key == signer) else {
+        return format!("#{number} · {}", short(signer));
+    };
     let label = key
         .label
         .clone()
         .unwrap_or_else(|| device(at).to_lowercase());
     format!(
-        "#{} {label} · {} {}",
-        account.number,
+        "#{number} {label} · {} {}",
         scheme(key.scheme),
         short(signer)
     )

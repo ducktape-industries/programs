@@ -8,17 +8,34 @@ use view::design::{date, grouped};
 use view::{Div, Stateful};
 
 use super::*;
-use crate::state::{History, SNAPSHOT_GLYPH, Snapshot};
+use crate::state::{SNAPSHOT_GLYPH, Snapshot};
+use view::Paged;
+
+pub(super) fn read_history<'a>(
+    view: &'a Files,
+    waiting: &'static str,
+    cx: Cx,
+    k: &Kit,
+) -> Result<&'a Paged<SnapshotRow, Files>, AnyElement> {
+    let history = view
+        .history
+        .as_ref()
+        .filter(|history| !history.is_loading());
+    let Some(history) = history else {
+        return Err(reading(waiting, words::READING_HISTORY, k));
+    };
+    match history.failed() {
+        Some(refusal) => Err(refused("files-history", refusal, cx, k)),
+        None => Ok(history),
+    }
+}
 
 pub(super) fn history(view: &Files, marked: Option<BlobId>, cx: Cx, k: &Kit) -> AnyElement {
-    let history = match &*view.history {
-        Loadable::Ready(history) | Loadable::Reloading(history, _) => history,
-        Loadable::Failed(refusal) => return refused("files-history", refusal, cx, k),
-        Loadable::Idle | Loadable::Loading(_) => {
-            return reading("files-history-reading", words::READING_HISTORY, k);
-        }
+    let history = match read_history(view, "files-history-reading", cx, k) {
+        Ok(history) => history,
+        Err(waiting) => return waiting,
     };
-    let refusal = view.history.refused();
+    let refusal = history.refused();
     let again = refusal.map(|why| refused("files-history", why, cx, k));
     div()
         .id("files-history")
@@ -31,12 +48,12 @@ pub(super) fn history(view: &Files, marked: Option<BlobId>, cx: Cx, k: &Kit) -> 
 
 fn snapshots(
     view: &Files,
-    history: &History,
+    history: &Paged<SnapshotRow, Files>,
     marked: Option<BlobId>,
     cx: Cx,
     k: &Kit,
 ) -> AnyElement {
-    if history.snapshots.is_empty() {
+    if history.rows().is_empty() {
         return design::empty_state(
             "files-no-snapshots",
             "history",
@@ -47,22 +64,22 @@ fn snapshots(
         )
         .into_any_element();
     }
-    let older = history.older.then(|| {
-        design::quiet(words::OLDER, &k.theme)
-            .id("files-older")
-            .px_5()
-            .py_3()
-    });
+    let older = history.goes_on().then(|| older(cx, k));
     div()
         .flex()
         .flex_col()
         .child(heading("files/snapshots-head", words::HISTORY, None, k))
-        .children(snapshot_ids(&history.snapshots).map(|(id, snapshot)| {
+        .children(snapshot_ids(history.rows()).map(|(id, snapshot)| {
             let row = snapshot_row(view, id, snapshot, cx, k);
             mark(row, marked == Some(snapshot.id), k)
         }))
         .children(older)
         .into_any_element()
+}
+
+pub(super) fn older(cx: Cx, k: &Kit) -> AnyElement {
+    let press = cx.listener(|view: &mut Files, _: &ClickEvent, _, cx| view.older_snapshots(cx));
+    design::button("files-older", words::OLDER, &k.ladder, &k.theme, press).into_any_element()
 }
 
 pub(super) fn snapshot_ids(
@@ -84,7 +101,7 @@ pub(super) fn snapshot_row(
     let open = cx.listener(move |view: &mut Files, _: &ClickEvent, _, cx| {
         view.open(Route::Snapshot(id), cx)
     });
-    let author = words::author(&snapshot.author, view.names.ready());
+    let author = words::author(&snapshot.author, view.accounts.names());
     let aside = words::byline(author, snapshot.time);
     row(
         row_id,
@@ -125,7 +142,7 @@ pub(super) fn snapshot(view: &Files, id: BlobId, cx: Cx, k: &Kit) -> AnyElement 
         design::section(&k.theme)
             .child(line(
                 words::AUTHOR,
-                words::author(&row.author, view.names.ready()),
+                words::author(&row.author, view.accounts.names()),
                 k,
             ))
             .child(line(words::TIME, date(row.time), k))

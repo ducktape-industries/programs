@@ -450,12 +450,44 @@ pub(crate) fn receipts(ctx: &QueryCtx, from: LinkId, after: u64) -> Result<Vec<R
         .collect())
 }
 
+pub(crate) fn receipted(
+    ctx: &QueryCtx,
+    from: LinkId,
+    after: u64,
+    limit: Option<u32>,
+) -> Result<(Vec<Receipt>, Option<u64>), Error> {
+    let after = RECEIPTS
+        .prefix_of(&from)
+        .after(RECEIPTS.key(&(from, after)));
+    let rows = RECEIPTS.scan(ctx, after.limit(page(limit)))?;
+    let next = (rows.last())
+        .filter(|_| rows.len() as u64 == page(limit))
+        .map(|((_, seq), _)| *seq);
+    let kept = |((_, seq), result)| Receipt { seq, result };
+    Ok((rows.into_iter().map(kept).collect(), next))
+}
+
 pub(crate) fn status(ctx: &QueryCtx, to: LinkId, seq: u64) -> Result<Option<Status>, Error> {
     STATUSES.get(ctx, &(to, seq))
 }
 
 pub(crate) fn ports(ctx: &QueryCtx) -> Result<BTreeMap<String, Vec<LinkId>>, Error> {
     Ok(PORTS.all(ctx)?.into_iter().collect())
+}
+
+type Ported = (Vec<(String, Vec<LinkId>)>, Option<String>);
+
+pub(crate) fn ported(
+    ctx: &QueryCtx,
+    after: Option<String>,
+    limit: Option<u32>,
+) -> Result<Ported, Error> {
+    let after = after.map(|role| PORTS.key(&role));
+    let batch = PORTS.batch(ctx, after.as_deref(), page(limit))?;
+    let next = (batch.next.as_ref())
+        .and_then(|_| batch.rows.last())
+        .map(|(role, _)| role.clone());
+    Ok((batch.rows, next))
 }
 
 pub(crate) fn relays(

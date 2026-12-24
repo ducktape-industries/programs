@@ -240,7 +240,8 @@ mention, a reply in a thread they are in, or a room set to All) is sidebar's: it
 reader's attribution changes, which conversations writes as each message is posted
 (`crates/app/sidebar-view`, `notifier.rs`), and names the sender and the message's first line; a
 message with no readable text (a sealed one) shows the sender and why it reached the reader. The
-notifier keeps the names and rooms as their standing questions answer them, and from them answers the sidebar's `notify.lists`,
+notifier keeps the rooms as their standing questions answer them, and the names of those its direct
+rooms are with, asked again only when that set moves, and from them answers the sidebar's `notify.lists`,
 `notify.folder_lists` and `notify.titles` (`notifier/lists.rs`): the session account's seated
 rooms (`listed.rs`, as the view holds them) in chat's order, then its direct rooms newest first, as one level with no folders, since
 where a room sits is the workspace's (`ducktape-industries/hierarchy`). It answers `notify.endings`

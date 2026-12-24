@@ -257,23 +257,27 @@ fn nested(
 }
 
 fn from(view: &Explorer, tx: &TxRow, cx: Cx, theme: &Theme) -> Div {
-    let Some((account, at)) = view.holder(&tx.signer) else {
+    let Some(number) = view.holder(&tx.signer) else {
         return div().child(mono(abi::hex(&tx.signer)));
     };
-    let face = design::face(view.wearer(account, cx), design::size::AVATAR, theme);
+    let face = design::face(view.signer(&tx.signer, cx), design::size::AVATAR, theme);
+    let key = words::key_line(number, view.whole(number), &tx.signer);
     div()
         .flex()
         .items_center()
         .gap_2()
         .child(face)
-        .child(link(
-            "explorer-from".into(),
-            account.card.name.clone(),
-            Route::Account(account.number),
-            cx,
-            theme,
-        ))
-        .child(mono(words::key_line(account, at, &tx.signer)).text_color(theme.faint))
+        .child(
+            link(
+                "explorer-from".into(),
+                view.name_of(number),
+                Route::Account(number),
+                cx,
+                theme,
+            )
+            .aria_label(view.spoken(number)),
+        )
+        .child(mono(key).text_color(theme.faint))
 }
 
 fn operation(view: &Explorer, tx: &TxRow, cx: Cx, theme: &Theme) -> impl IntoElement {
@@ -323,7 +327,7 @@ pub(super) fn value(view: &Explorer, shown: &Value, at: &str, cx: Cx, theme: &Th
         Value::Text(text) => div().child(clip(text)).into_any_element(),
         Value::Account(number) => account(view, *number, at, cx, theme),
         Value::Key(key) => match view.holder(key) {
-            Some((holder, _)) => account(view, holder.number, at, cx, theme),
+            Some(holder) => account(view, holder, at, cx, theme),
             None => mono(short(key)).into_any_element(),
         },
         Value::Program(name) => match view.runs(name) {
@@ -358,22 +362,24 @@ pub(super) fn value(view: &Explorer, shown: &Value, at: &str, cx: Cx, theme: &Th
 }
 
 fn account(view: &Explorer, number: u64, at: &str, cx: Cx, theme: &Theme) -> AnyElement {
-    let face = view
-        .account(number)
-        .map(|account| design::face(view.wearer(account, cx), design::size::AVATAR_SM, theme));
+    let wearer = view.accounts.faces().of(number, cx);
+    let face = design::face(wearer, design::size::AVATAR_SM, theme);
     let shown = view.name_of(number);
     div()
         .flex()
         .items_center()
         .gap_2()
-        .children(face)
-        .child(link(
-            format!("explorer-value-{at}"),
-            shown,
-            Route::Account(number),
-            cx,
-            theme,
-        ))
+        .child(face)
+        .child(
+            link(
+                format!("explorer-value-{at}"),
+                shown,
+                Route::Account(number),
+                cx,
+                theme,
+            )
+            .aria_label(view.spoken(number)),
+        )
         .child(mono(format!("#{number}")).text_color(theme.faint))
         .into_any_element()
 }

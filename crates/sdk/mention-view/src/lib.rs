@@ -1,7 +1,6 @@
 //! The @ picker every view shares: the names a field may mention and which a name being typed
 //! matches, the menu drawn at the field and its picked row, and the token a pick puts in the field.
 mod highlight;
-mod logos;
 mod menu;
 pub mod roster;
 #[cfg(test)]
@@ -13,7 +12,6 @@ use serde::{Deserialize, Serialize};
 use view::{ElementId, TextField, design, wire};
 
 pub use highlight::{Highlight, Step};
-pub use logos::pictured;
 pub use menu::{
     Click, Head, Item, MENU_ROWS, MenuRow, Pick, drawn, height, mention_style, menu, menu_claims,
     menu_row_of, menu_rows, picture, popup,

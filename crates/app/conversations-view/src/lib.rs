@@ -109,6 +109,7 @@ impl View for Conversation {
         // in hand from the first tick: a room read before any frame is sized by it
         self.layout.rem = window.rem_size().into();
 
+        self.follow_accounts(cx);
         self.follow_records(cx);
         for draft in self.drafts.values_mut() {
             draft.adopt_in_flight();
@@ -126,8 +127,6 @@ impl View for Conversation {
         self.follow_held(cx);
         self.check_deliveries(cx);
         self.learn_hosted(cx);
-        self.faces = view::faces::Faces::new(cx);
-        self.seed_names(cx);
         self.begin_reads(cx);
         if let Some(room) = &self.room {
             let id = room.id.clone();

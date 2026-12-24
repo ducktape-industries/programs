@@ -7,7 +7,7 @@ use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
 use crate::queries;
 use crate::rules::{
     admit, decline, end, invite, join, knock, leave, migrate, run_out, start, start_in,
-    start_public, take_out, turn_away,
+    start_public, take_out, turn_away, waiting,
 };
 use crate::{Ask, Op, PROGRAM, Query, Reply, seconds};
 
@@ -95,6 +95,18 @@ impl Program for Huddle {
             Query::Knocks { call } => Reply::Knocks(queries::knocks_at(ctx, &call)?),
             Query::Doors { account } => Reply::Doors(queries::doors(ctx, account)?),
             Query::LetIn { account } => Reply::Calls(queries::let_in(ctx, account)?),
+            Query::CallsOf {
+                account,
+                which,
+                page,
+            } => Reply::CallsOf(queries::calls_of(ctx, account, which, &page)?),
+            Query::DoorsOf { account, page } => {
+                Reply::DoorsOf(queries::doors_of(ctx, account, &page)?)
+            }
+            Query::AtDoor { call } => Reply::AtDoor(waiting(ctx, &call)?),
+            Query::KnockOf { call, account } => {
+                Reply::KnockOf(queries::knock_of(ctx, &call, account)?)
+            }
             Query::InPlace { place } => Reply::Placed(queries::in_place(ctx, &place)?),
             Query::InChannels { channels } => {
                 Reply::LiveChannels(queries::in_channels(ctx, channels)?)

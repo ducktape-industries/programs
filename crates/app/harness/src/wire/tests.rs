@@ -233,29 +233,6 @@ fn an_event_without_data_lines_changes_nothing() {
     assert_eq!(partial, Partial::new(Wire::AnthropicMessages));
 }
 
-#[test]
-fn each_request_harness_makes_reads_back_as_what_it_waits_for() {
-    use crate::{Awaited, Wire, attributed_as, awaited, streamed_as};
-    use model::Delivery;
-    let wire = Wire::Harness;
-    let events = Delivery::Events {
-        deliver: streamed_as(7),
-    };
-    let turn = super::turn_head(wire);
-    assert_eq!(awaited(&turn, &events), Some(Awaited::Reply { thread: 7 }));
-    let window = super::model_head(wire, "claude-sonnet-5");
-    let name = "claude-sonnet-5".to_owned();
-    let learning = Some(Awaited::Window { name });
-    assert_eq!(awaited(&window, &Delivery::Whole), learning);
-    let summary = super::summary_head(wire);
-    assert_eq!(awaited(&summary, &Delivery::Whole), Some(Awaited::Summary));
-    assert_eq!(awaited(&summary, &events), Some(Awaited::Summary));
-    let attributed = Delivery::Events {
-        deliver: attributed_as(),
-    };
-    assert_eq!(awaited(&turn, &attributed), None);
-}
-
 fn streamed_call(tool: &str, pieces: &[&str]) -> Value {
     let started = json!({
         "type": "message_start",

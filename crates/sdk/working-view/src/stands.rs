@@ -97,13 +97,17 @@ impl Hold {
         }
     }
 
-    pub fn is_on(&self, account: u64) -> bool {
+    pub fn accounts(&self) -> Vec<u64> {
         match self {
-            Hold::Account(held_by) => *held_by == account,
-            Hold::Accounts(held_by) => held_by.contains(&account),
-            Hold::Message { from, .. } => *from == Some(account),
-            Hold::Block(_) | Hold::Link(_) | Hold::Words(_) => false,
+            Hold::Account(account) => vec![*account],
+            Hold::Accounts(accounts) => accounts.clone(),
+            Hold::Message { from, .. } => from.iter().copied().collect(),
+            Hold::Block(_) | Hold::Link(_) | Hold::Words(_) => Vec::new(),
         }
+    }
+
+    pub fn is_on(&self, account: u64) -> bool {
+        self.accounts().contains(&account)
     }
 
     pub fn said(&self, names: &mut Names) -> String {

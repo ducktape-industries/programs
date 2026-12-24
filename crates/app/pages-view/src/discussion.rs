@@ -2,16 +2,17 @@
 //! (`pages_contract::discussed`), each drawn by conversations-view: a block's in a box under the block, the
 //! page's in the side panel; each block's count from `Parts`; `@name` marks.
 use std::collections::BTreeMap;
+use std::ops::Range;
 
 use identity_contract::Being;
 use mention_view::MentionChoice;
 use pages_contract::{BlockId, Marked, PageId, Style, TITLE};
-use view::faces::Known;
+use view::accounts::Principal;
+use view::faces::{Faces, Known};
 use view::prelude::*;
 
 use crate::Pages;
 use crate::focus::Focus;
-use crate::inline::Names;
 
 /// Who commented on one block, newest head of its conversation asked, oldest commenter first.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -63,34 +64,41 @@ fn name_ends(byte: u8) -> bool {
     !(byte.is_ascii_alphanumeric() | matches!(byte, b'-' | b'_' | b'.'))
 }
 
-pub(crate) fn marked(text: &str, names: &Names) -> Vec<Marked> {
-    let mut marks = Vec::new();
-    let bytes = text.as_bytes();
+fn called(text: &str) -> Vec<(Range<usize>, &str)> {
+    let mut called = Vec::new();
     let mut at = 0;
     while let Some(found) = text[at..].find('@') {
-        let start = at + found;
-        let rest = &bytes[start + 1..];
-        let len = rest
-            .iter()
-            .position(|byte| name_ends(*byte))
-            .unwrap_or(rest.len());
-        let name = text[start + 1..start + 1 + len].trim_end_matches('.');
-        let end = start + 1 + name.len();
-        at = end.max(start + 1);
-        if name.is_empty() {
-            continue;
+        let start = at + found + 1;
+        let rest = &text[start..];
+        let len = rest.bytes().position(name_ends).unwrap_or(rest.len());
+        let name = rest[..len].trim_end_matches('.');
+        at = start + name.len();
+        if !name.is_empty() {
+            called.push((start - 1..at, name));
         }
-        let mut named = names.iter().filter(|(_, held)| held.as_str() == name);
-        let (Some((number, _)), None) = (named.next(), named.next()) else {
-            continue;
-        };
-        marks.push(Marked {
-            start: start as u32,
-            end: end as u32,
-            style: Style::Mention(format!("<@{number}>")),
-        });
     }
-    marks
+    called
+}
+
+pub(crate) async fn marked(host: &Host, text: &str) -> Result<Vec<Marked>, Error> {
+    let called = called(text);
+    if called.is_empty() {
+        return Ok(Vec::new());
+    }
+    let names = called.iter().map(|(_, name)| (*name).to_owned());
+    let references = names.map(identity_contract::Reference::Name).collect();
+    let accounts = host
+        .query(identity_contract::ask::Resolve { references })
+        .await?;
+    let marks = called.into_iter().zip(accounts);
+    let marks = marks.filter_map(|((at, _), account)| {
+        Some(Marked {
+            start: at.start as u32,
+            end: at.end as u32,
+            style: Style::Mention(format!("<@{}>", account?)),
+        })
+    });
+    Ok(marks.collect())
 }
 
 async fn stored(host: Host) -> Result<conversations_contract::view::Stored, Error> {
@@ -124,40 +132,14 @@ async fn parts(
 }
 
 async fn commenters(host: Host, page: PageId, block: BlockId) -> Result<Vec<u64>, Error> {
-    let at = pages_contract::discussed::block_address(page, block);
-    let roots: Vec<conversations_contract::MsgRow> = host
-        .query_all(|after| conversations_contract::ask::Roots {
-            at: at.clone(),
-            viewer: Vec::new(),
-            page: conversations_contract::PageRequest {
-                after,
-                ..conversations_contract::PageRequest::every()
-            },
-        })
-        .await?;
-    let threaded: Vec<u64> = (roots.iter())
-        .filter(|row| row.reply_count > 0)
-        .map(|row| row.seq)
-        .collect();
-    let replies = match threaded.is_empty() {
-        true => Vec::new(),
-        false => {
-            host.query(conversations_contract::ask::Repliers {
-                resource: pages_contract::discussed::resource(page),
-                roots: threaded,
-            })
-            .await?
-        }
+    let asked = conversations_contract::ask::Writers {
+        at: pages_contract::discussed::block_address(page, block),
+        page: conversations_contract::PageRequest::default(),
     };
-    let rows = (roots.iter().rev()).chain(replies.iter().flat_map(|(_, rows)| rows.iter()));
-    let authors = (rows.filter(|row| !row.deleted)).filter_map(|row| row.author.account());
-    let mut by = Vec::new();
-    for author in authors {
-        if !by.contains(&author) {
-            by.push(author);
-        }
-    }
-    Ok(by)
+    let mut writers = host.query(asked).await?.items;
+    writers.sort_by_key(|writer| writer.first);
+    let by = writers.iter().filter_map(|writer| writer.who.account());
+    Ok(by.collect())
 }
 
 async fn editing(host: Host, page: Option<PageId>) -> Result<Vec<pages_contract::Editor>, Error> {
@@ -278,7 +260,7 @@ impl Pages {
     pub(crate) fn agents_editing(&self, cx: &mut Context<Self>) -> Vec<pages_contract::Editor> {
         let open = self.editing.ready().map(Vec::as_slice).unwrap_or_default();
         let acts_unseen = |by: u64, cx: &mut Context<Self>| {
-            let being = self.faces.of(by, cx).being;
+            let being = self.faces().of(by, cx).being;
             matches!(being, Known::Is(Being::Agent { .. } | Being::Program))
         };
         (open.iter())
@@ -414,10 +396,16 @@ impl Pages {
     }
 
     pub(crate) fn people(&self) -> Vec<MentionChoice> {
-        mention_view::roster::mention_choices(&self.roster, &[])
-            .iter()
-            .map(|person| person.menu_choice())
-            .collect()
+        mention_view::roster::mention_choices(self.accounts.names(), &[], None)
+    }
+
+    pub(crate) fn name_of(&self, account: u64) -> String {
+        let account = Principal::Account(account);
+        self.accounts.names().member(&account)
+    }
+
+    pub(crate) fn faces(&self) -> &Faces {
+        self.accounts.faces()
     }
 
     pub(crate) fn drag_comments(&mut self, dy: f32) {
@@ -429,38 +417,14 @@ impl Pages {
 mod tests {
     use super::*;
 
-    fn names() -> Names {
-        Names::from([
-            (21, "tech".to_owned()),
-            (17, "chief".to_owned()),
-            (5, "twin".to_owned()),
-            (6, "twin".to_owned()),
-        ])
-    }
-
     #[test]
-    fn an_at_name_of_one_account_is_a_mention_and_anything_else_stays_words() {
-        let text = "@tech look, ask @chief. @twin @nobody a@";
-        let marks = marked(text, &names());
-        let found: Vec<(&str, String)> = marks
-            .iter()
-            .map(|marked| {
-                let Style::Mention(id) = &marked.style else {
-                    panic!()
-                };
-                (
-                    &text[marked.start as usize..marked.end as usize],
-                    id.clone(),
-                )
-            })
+    fn an_at_and_the_name_after_it_stand_apart_from_the_words_around_them() {
+        let text = "@tech look, ask @chief. @twin a@";
+        let found: Vec<(&str, &str)> = (called(text).into_iter())
+            .map(|(at, name)| (&text[at], name))
             .collect();
-        assert_eq!(
-            found,
-            vec![
-                ("@tech", "<@21>".to_owned()),
-                ("@chief", "<@17>".to_owned())
-            ]
-        );
+        let named = [("@tech", "tech"), ("@chief", "chief"), ("@twin", "twin")];
+        assert_eq!(found, named);
     }
 
     #[test]

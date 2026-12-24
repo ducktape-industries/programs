@@ -16,8 +16,9 @@ mod watch;
 mod words;
 
 pub use chain::{BlockRow, Chain, Shown, TxList, TxRow};
-pub use state::{Accounts, Explorer, Network, Note, Route};
+pub use state::{Explorer, Network, Note, Route};
 
+use view::accounts::{Accounts, Counts};
 use view::prelude::*;
 
 pub const WINDOW: usize = 1_000;
@@ -44,9 +45,8 @@ impl View for Explorer {
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(640.);
 
     fn attach(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
-        if self.portraits.is_none() {
-            self.portraits = Some(cx.new(|_| view::faces::Portraits::default()));
-        }
+        self.accounts = Accounts::follow(cx, |view| &mut view.accounts);
+        self.counts = Counts::follow(cx, |view| &mut view.counts);
         self.watch(cx);
         cx.follow_running(
             self,
@@ -66,6 +66,10 @@ impl Render for Explorer {
         self.days.keep_midnights();
         self.read_manifest(cx);
         self.read_latest(cx);
+        self.read_listed(cx);
+        self.read_whole(cx);
+        self.read_used(cx);
+        self.look(cx);
         if self.touch {
             self.read_rows(cx);
             ui::phone::render(self, cx)

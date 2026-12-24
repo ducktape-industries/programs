@@ -6,9 +6,10 @@ use std::rc::Rc;
 use chat_contract::Principal;
 use conversations_contract::document::{self, Mentions};
 use conversations_contract::message::Attachment;
-use conversations_contract::view::{Names, Stored};
+use conversations_contract::view::Stored;
 use conversations_contract::{Block, Mark};
 use markdown::OnLink;
+use view::accounts::Names;
 use view::file_preview::{Preview, Shows, of_type};
 use view::prelude::*;
 
@@ -82,8 +83,7 @@ pub(crate) fn embedded_in(
     blocks: &[Block],
     author: Option<&Principal>,
 ) -> Vec<String> {
-    let empty = Names::empty();
-    let names = chat.names.ready().unwrap_or(&empty);
+    let names = chat.names();
     let sites = |file: &Attachment| chat.holds_a_site(file);
     let chain = &chat.session.chain_id;
     let shows = chat.shows.unwrap_or_default();

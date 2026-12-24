@@ -99,17 +99,15 @@ fn answer(query: Query, more: bool, offers: bool) -> Result<Reply, Error> {
 }
 
 fn named(cx: &TestAppContext) {
-    cx.host()
-        .handle::<Asked<identity::Identity>>(|query| match query {
-            identity::Query::Profile { number: 21 } => {
-                Ok(identity::Reply::Profile(Some(identity::Profile {
-                    number: 21,
-                    name: "tech".into(),
-                    kind: identity::Kind::User,
-                })))
-            }
-            _ => Ok(identity::Reply::Profile(None)),
-        });
+    cx.host().handle::<Asked<identity::Identity>>(|query| {
+        let tech = identity::Profile {
+            number: 21,
+            name: "tech".into(),
+            kind: identity::Kind::User,
+        };
+        let answer = identity::mock::found(&[tech.into()], &query);
+        Ok(answer.unwrap_or_else(|| panic!("unexpected identity query: {query:?}")))
+    });
 }
 
 fn opened_with(more: bool, offers: bool, touch: bool) -> TestAppContext {

@@ -74,7 +74,9 @@ whole when no other agent answers there. Each registration replaces the program'
 `Unchosen`, `Mentions` or `Off`), its own choice over that default, and
 `Query::Hearers { resource, page }` lists who hears the resource's top level a page at a time:
 those hearing every top-level post first (`listening`: the owner hearing it whole, then each
-listener in the order it chose), then each account following it, each with what it hears.
+listener in the order it chose), then each account following it, each with what it hears. A page
+past the listeners reads only its own followers, so a place's cost does not grow with who follows
+it, and a reader that wants the listeners alone stops at the first that is not listening.
 
 A program may also say who takes part in its resources with `RegisterMembers { members }`, sent as
 itself: the tags of its query asked with a resource's kind and id and a list of accounts,
@@ -223,10 +225,23 @@ opaque cursors traverse the batch. The source set is part of the cursor scope. T
 be anyone; each source read follows the same Reader rules as other message reads, including
 trusted `As` proxies. References never grant access, and quote composition never creates a thread.
 
+## Asking for a few
+
+A place can hold any number of people and messages, so what a screen shows of them is asked a few
+at a time. `SomeReactors { resource, seqs, each }` names at most `each` of those who chose each
+emoji and says whether more did, and `ReactorsOf` pages through one emoji's. `Writers { at, page }`
+answers who wrote at a place, threads counted, reading one row a writer (`WROTE`, a row for every
+message that stands); until the messages kept before that table are noted in it, it reads the
+place's messages instead. `RepliesBetween { resource, root_seq, from, before, page }` answers a
+thread's replies newest first, as `RootsBetween` answers a timeline: the newest page, the page before
+the oldest one held, or everything from it on. `Reactors` and `Repliers`
+answer everyone at once and stay for clients built before these.
+
 ## Who reads
 
 A direct room (`dm-<a>-<b>`) reads only for its two peers:
 `MessageById`, `ThreadAttention`, `Roots`, `MessagesAround`, `MessagesAroundAt`, `Thread`, `Members`, `Reactors`,
+`SomeReactors`, `ReactorsOf`, `Writers`, `RepliesBetween`,
 `Clients`, `InTimeline`, `InTimelineAt`, `Repliers`, `Wraps` and `Sealed` naming such a room are refused `unauthorized` for anyone else,
 and `TextSearch` and `TagSearch` leave out every room their reader can't read (naming one is
 refused). Every other room reads for anyone, a members-only one included: its post policy says
@@ -382,6 +397,9 @@ before that rule to its live replies, and walks on by itself a run a block until
 
 `Query::TextSearch { text, viewer, resource, page }` answers one page of the messages holding
 every whitespace-separated term of `text`, newest first, in one channel or all; `next` resumes it.
+Where the text is the start of a word alone, a page reads some of the words that begin so, in
+order, and `next` goes on to the others (`store::starting`), so what a page reads does not grow
+with the words the network holds, and a page may hold fewer than its limit and still go on.
 Text is NFC and case folded, and a word is a run of letters and digits, or one character that is
 no letter, digit, whitespace or ASCII punctuation (an emoji, a symbol). Each word of a term is a
 whole word of the message, but the last word of the last term may be the start of one (`fer` finds
@@ -405,22 +423,15 @@ edited or deleted, so a search reads the places its words are at and the message
 chat's other messages, and a search in one room never reads another room's. A search reads no
 sealed room and no room its viewer may not read, as the walk does. Several words are
 joined by moving each word to the furthest place any of them is at, so a common word costs what the
-rarest one holds. A search with only the start of a word reads each word that starts so: `f` costs
-more than `fer`.
-
-A chat that kept messages before it kept the index walks every message for a search, as before,
-until `Op::IndexText { after, limit }` has indexed them: a run indexes the next `limit` messages
-after `after` (null: the first), returns where the next run starts and books it for the next
-block, until the last, which marks the index built (`index-built`). Anyone may send it; once the index
-is built it does nothing. It writes
-each message's words as the message stands, so posts, edits and deletes meanwhile, and two walks at
-once, leave the index as it would be had chat always kept it. A chat that starts empty keeps its
-index from its first message.
+rarest one holds.
 
 Harness's `chat_search` tool reads `TextSearch` and shows each hit through `search_terms`, `sentences_holding` (the sentences of
 its text that hold a term, a sentence ending at `.`, `?` or `!` before whitespace) and
 `around_matches` (the bytes on each side of each match, overlapping windows joined), so a search
-answers what it found rather than whole messages.
+answers what it found rather than whole messages. Where its answer fills before the page it read
+ends, it goes on from the last hit it showed with `text_search_after`, which takes the request that
+page answered: a cursor holds the last message passed and, for a half-typed word, the word its page
+started from.
 
 ## Public answers and explicit holds
 

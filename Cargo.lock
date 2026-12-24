@@ -74,7 +74,6 @@ dependencies = [
  "describe",
  "moves",
  "program",
- "programs-contract",
  "store",
 ]
 
@@ -734,7 +733,6 @@ dependencies = [
  "moves",
  "notifications-contract",
  "program",
- "programs-contract",
  "store",
 ]
 
@@ -1006,6 +1004,7 @@ dependencies = [
  "describe",
  "moves",
  "program",
+ "store",
  "valset",
  "valset-contract",
 ]
@@ -1969,7 +1968,6 @@ dependencies = [
  "compute",
  "halo-extension-compute-contract",
  "identity",
- "identity-contract",
  "serde",
  "serde_json",
  "view",
@@ -2191,7 +2189,6 @@ dependencies = [
  "sha2 0.10.9",
  "store",
  "subscriptions-contract",
- "unicode-normalization",
  "words",
 ]
 
@@ -2650,6 +2647,7 @@ dependencies = [
  "identity-contract",
  "keyscheme",
  "light",
+ "moves",
  "node",
  "program",
  "programs-contract",
@@ -2714,7 +2712,6 @@ version = "0.1.0"
 dependencies = [
  "crosspond",
  "crosspond-contract",
- "identity-contract",
  "serde",
  "view",
 ]
@@ -2953,6 +2950,7 @@ version = "0.1.0"
 dependencies = [
  "abi",
  "identity-contract",
+ "program",
  "sha2 0.10.9",
 ]
 
@@ -5439,6 +5437,7 @@ dependencies = [
  "abi",
  "access",
  "access-contract",
+ "borsh",
  "conformance",
  "crosspond-contract",
  "describe",
@@ -5461,6 +5460,7 @@ dependencies = [
  "describe",
  "program",
  "store",
+ "unicode-normalization",
 ]
 
 [[package]]
@@ -6337,10 +6337,8 @@ dependencies = [
 name = "mention-view"
 version = "0.1.0"
 dependencies = [
- "abi",
- "conversations-contract",
- "profile-contract",
- "program",
+ "futures",
+ "identity-contract",
  "rig",
  "serde",
  "view",
@@ -6573,7 +6571,6 @@ dependencies = [
  "halo-extension-model-contract",
  "hosting-view",
  "identity",
- "identity-contract",
  "model",
  "ownership-contract",
  "program",
@@ -6614,6 +6611,7 @@ dependencies = [
  "abi",
  "borsh",
  "program",
+ "programs-contract",
  "scheduler-contract",
  "store",
 ]
@@ -7306,9 +7304,11 @@ dependencies = [
  "mention-view",
  "pages",
  "pages-contract",
+ "program",
  "rig",
  "serde",
  "serde_json",
+ "store",
  "view",
  "words",
  "working-view",
@@ -8204,7 +8204,6 @@ dependencies = [
  "harness",
  "harness-contract",
  "identity",
- "identity-contract",
  "quickchat",
  "quickchat-ask",
  "quickchat-contract",
@@ -8885,7 +8884,6 @@ dependencies = [
  "describe",
  "moves",
  "program",
- "programs-contract",
  "scheduler-contract",
  "store",
 ]
@@ -9030,6 +9028,7 @@ dependencies = [
  "notifications-contract",
  "ownership-contract",
  "program",
+ "scheduler-contract",
  "secrets-contract",
  "store",
 ]
@@ -9071,7 +9070,6 @@ dependencies = [
  "delivery",
  "ed25519-dalek",
  "identity",
- "identity-contract",
  "secrets",
  "secrets-contract",
  "serde",
@@ -9311,6 +9309,7 @@ dependencies = [
  "abi",
  "conversations-contract",
  "ducklink",
+ "futures",
  "identity",
  "identity-contract",
  "image",
@@ -9486,7 +9485,6 @@ dependencies = [
  "hierarchy",
  "hierarchy-contract",
  "identity",
- "identity-contract",
  "newest-view",
  "notifications-contract",
  "ownership",
@@ -10171,7 +10169,6 @@ dependencies = [
  "harness",
  "harness-contract",
  "identity",
- "identity-contract",
  "programs-contract",
  "scene-view",
  "serde",
@@ -10583,6 +10580,7 @@ dependencies = [
  "ownership-contract",
  "serde",
  "serde_json",
+ "store",
  "town",
  "town-contract",
  "town-session-client",
@@ -10930,11 +10928,13 @@ dependencies = [
  "abi",
  "borsh",
  "borsh-json",
+ "crosspond-contract",
  "design",
  "ducklink",
  "error",
  "futures",
  "identity-contract",
+ "profile-contract",
  "program",
  "programs-contract",
  "serde",

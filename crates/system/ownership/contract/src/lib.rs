@@ -13,7 +13,7 @@ use program::{AccountNumber, Error, ProgramId, QueryCtx, code, unexpected_reply}
 pub use rules::acting_account;
 use std::fmt;
 use store::{Map, Set};
-pub use store::{PageRequest, PageResponse};
+pub use store::{PageRequest, PageResponse, PageRows};
 
 pub const PROGRAM: &str = "ownership";
 
@@ -155,9 +155,9 @@ pub enum Op {
     Adopt { items: Vec<Adopted> },
     #[tool_op(description = "From a program, in its own message as its own account: move the record of one of its owned keys to a key that has none.", example = crate::examples::moved)]
     Moved { from_key: Vec<u8>, to_key: Vec<u8> },
-    #[tool_op(description = "Rewrite the program ids ownership stores by the programs role's Renames at height, over one table's rows from first to last (null: from the first, or to the last), a call each: Records (each [program, key]) moves a renamed program's records and their links to its new id, a record kept there already staying, and follows a renamed owner; Policies (each an id) follows a renamed owner, with its list of policies and its built-ins, and each renamed program a policy lists; Defaults (each [owner, scope]) moves a default for a renamed program's scope; Converted (each [program, list]) moves the policies a renamed program's lists were converted to. Anyone: it reads the renames from the programs role, never from its sender, so running it again changes nothing.", example = crate::examples::migrate)]
+    #[tool_op(description = "Refused: ownership follows each program rename as the programs role lands it. A renamed program's records, policies, built-ins, defaults, offers and watcher are found under every id it had, and each program a policy or a scope names is read as the id it runs under now, so there is nothing to migrate.", example = crate::examples::migrate)]
     Migrate { height: u64, rows: Rows },
-    #[tool_op(description = "Index the policies and defaults kept before ownership indexed which programs each names (a policy's owner and the parties it lists, a default's program scope), limit of each table's rows after the last this walk reached. Returns whether the walk is done: until it is, a program's rename holds. Anyone; running it again after the end changes nothing.", returns = bool, example = crate::examples::index)]
+    #[tool_op(description = "Does nothing and returns true: a program's rename needs no index of the policies and defaults that name it. Anyone.", returns = bool, example = crate::examples::index)]
     Index { limit: u64 },
     #[tool_op(description = "Make a group: a name, its manager (an account, a group or the validators' vote, which the sender acts as) and the accounts it starts with, each one that exists. Returns its id. A group owns items and policies and stands in a Listed policy: any account it lists acts for it.", returns = GroupId, example = crate::examples::create_group)]
     CreateGroup {
@@ -292,6 +292,9 @@ pub enum Query {
     #[ask(Reply::Owners(Option<GroupId>))]
     #[tool_query(description = "The group whose members own this network, as the validators' vote named it (NameOwners); null while none is named.", example = crate::examples::owners)]
     Owners,
+    #[ask(Reply::SwitchedInto(PageRows<PolicyId>))]
+    #[tool_query(description = "A page of the policies whose items were switched straight to a policy, in id order; the ones switched to those are asked of each in turn.", example = crate::examples::switched_into)]
+    SwitchedInto { policy: PolicyId, page: PageRequest },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -310,6 +313,7 @@ pub enum Reply {
     Revision(Option<u64>),
     Watching(Option<Vec<u8>>),
     Owners(Option<GroupId>),
+    SwitchedInto(PageRows<PolicyId>),
 }
 
 pub fn network_owners(ctx: &QueryCtx) -> Result<Option<GroupId>, Error> {

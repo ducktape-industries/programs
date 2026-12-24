@@ -4,6 +4,7 @@
 use std::ops::Range;
 use std::rc::Rc;
 
+use view::accounts::Principal;
 use view::prelude::*;
 use view::wire::TextChange;
 use view::{Div, FontWeight, Paged, Stateful};
@@ -442,10 +443,10 @@ impl Rows {
 }
 
 fn signer(view: &Explorer, key: &[u8], cx: Cx, theme: &Theme) -> impl IntoElement {
-    let (name, number) = match view.holder(key) {
-        Some((account, _)) => (account.card.name.clone(), Some(account.number)),
-        None => (short(key), None),
-    };
+    let number = view.holder(key);
+    let account = number.map(Principal::Account);
+    let name = account.and_then(|account| view.accounts.names().name(&account));
+    let name = name.map_or_else(|| short(key), str::to_owned);
     div()
         .flex()
         .items_center()

@@ -116,9 +116,7 @@ pub(super) fn head(view: &Nodes, node: &Node, ladder: &Ladder, theme: &Theme) ->
         (_, Some(signed)) if this => caption.push(format!("signed {}", design::grouped(signed))),
         _ => {}
     }
-    if let Some(operator) = &node.operator {
-        caption.push(operator.clone());
-    }
+    caption.extend(view.operator(node));
     design::status_line(
         design::row_title(design::short_hex(&abi::hex(&node.key)), ladder, theme)
             .font_family(design::fonts::FAMILY_MONO),

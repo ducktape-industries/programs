@@ -1,19 +1,19 @@
-//! Typed reads. Every forge list is cursored, so one read follows `next`
-//! until the program stops offering one and hands the screen a single
-//! reply. A typed refusal becomes an `Error`, so
-//! the four states of a `Loadable` slot stay honest. A log is the one list
-//! read a page at a time ([`log_page`]): a history is as long as the
-//! repository is old, and its list shows a screenful.
+//! Typed reads. Most of forge's lists are read whole: one read follows `next` until the program
+//! stops offering one and hands the screen a single reply. A list that grows with a repository or
+//! the network (its history, its refs, its changes, the repositories, a change's conversation) is
+//! read a page at a time as it is scrolled ([`page`]). A typed refusal becomes an `Error`, so the
+//! four states of a `Loadable` slot stay honest.
 use std::rc::Rc;
 use view::host::{Page, all_pages, malformed};
 use view::prelude::*;
 
 use crate::api::Ask as Forge;
-use crate::state::{Conversation, Roster, Talk};
-use forge_contract::{CommitInfo, PageRequest, PageResponse, Query, Reply};
+use crate::state::Talk;
+use forge_contract::{PageRequest, PageResponse, Query, Reply};
 use identity_contract::Ownership;
 
 pub(crate) const PAGE: PageRequest = PageRequest::every();
+const LINES: u64 = 50;
 
 /// One read of forge, `next` followed: the pages after the first fold into
 /// it. A cursor refused `stale` (an op landed between two pages) starts the
@@ -46,21 +46,17 @@ pub(crate) async fn fetch(host: Host, query: Query) -> Result<Rc<Reply>, Error> 
         .ok_or_else(|| malformed("forge answered no page".into()))
 }
 
-/// One page of the log `query` asks, as a
-/// [`Paged`](view::Paged) reads it: the page after `after`,
-/// its commits and the cursor of the one after.
-pub(crate) async fn log_page(
+pub(crate) async fn page<T>(
     host: Host,
     mut query: Query,
     after: Option<Vec<u8>>,
-) -> Result<Page<CommitInfo>, Error> {
+    rows: fn(Reply) -> Option<Page<T>>,
+) -> Result<Page<T>, Error> {
     if let Some(page) = query.page_mut() {
         page.after = after;
     }
-    match host.ask::<Forge>(query).await? {
-        Reply::Log { page, .. } => Ok((page.items, page.next)),
-        other => Err(malformed(format!("a log answered {other:?}"))),
-    }
+    let reply = host.ask::<Forge>(query).await?;
+    rows(reply).ok_or_else(|| malformed("forge answered another listing".into()))
 }
 
 fn next_cursor(reply: &Reply) -> Option<&Vec<u8>> {
@@ -68,12 +64,9 @@ fn next_cursor(reply: &Reply) -> Option<&Vec<u8>> {
         Reply::LinkPreviews(page) => page.next.as_ref(),
         Reply::LinkStandings(page) => page.next.as_ref(),
         Reply::Repos { page, .. } => page.next.as_ref(),
-        Reply::RepoCards { page, .. } => page.next.as_ref(),
         Reply::OwnedRepos { page, .. } => page.next.as_ref(),
-        Reply::Refs { page, .. } => page.next.as_ref(),
         Reply::Tree { page, .. } => page.next.as_ref(),
         Reply::Diff { page, .. } => page.next.as_ref(),
-        Reply::Changes { page, .. } => page.next.as_ref(),
         Reply::Change { reviews, .. } => reviews.next.as_ref(),
         Reply::Protected { page, .. } => page.next.as_ref(),
         Reply::RefNames { page, .. } => page.next.as_ref(),
@@ -85,8 +78,14 @@ fn next_cursor(reply: &Reply) -> Option<&Vec<u8>> {
         Reply::StatusRequired { page, .. } => page.next.as_ref(),
         Reply::MergeLine { page, .. } => page.next.as_ref(),
         Reply::Folder { page, .. } => page.next.as_ref(),
-        // a log is never read whole: `log_page`
         Reply::Log { .. }
+        | Reply::RepoCards { .. }
+        | Reply::ChangesListed(_)
+        | Reply::RefsUnder(_)
+        | Reply::Refs { .. }
+        | Reply::Changes { .. }
+        | Reply::RepoCard(_)
+        | Reply::RefsNamed(_)
         | Reply::Repo { .. }
         | Reply::Compare { .. }
         | Reply::Blob { .. }
@@ -135,17 +134,14 @@ fn extend(into: &mut Reply, more: Reply) {
         (Reply::LinkPreviews(page), Reply::LinkPreviews(more)) => absorb(page, more),
         (Reply::LinkStandings(page), Reply::LinkStandings(more)) => absorb(page, more),
         (Reply::Repos { page, .. }, Reply::Repos { page: more, .. }) => absorb(page, more),
-        (Reply::RepoCards { page, .. }, Reply::RepoCards { page: more, .. }) => absorb(page, more),
         (Reply::OwnedRepos { page, .. }, Reply::OwnedRepos { page: more, .. }) => {
             absorb(page, more)
         }
-        (Reply::Refs { page, .. }, Reply::Refs { page: more, .. }) => absorb(page, more),
         (Reply::Tree { page, .. }, Reply::Tree { page: more, .. }) => absorb(page, more),
         (Reply::Diff { page, .. }, Reply::Diff { page: more, .. }) => {
             forge_contract::join_diff_pages(&mut page.items, more.items);
             page.next = more.next;
         }
-        (Reply::Changes { page, .. }, Reply::Changes { page: more, .. }) => absorb(page, more),
         (Reply::Change { reviews, .. }, Reply::Change { reviews: more, .. }) => {
             absorb(reviews, more)
         }
@@ -179,35 +175,19 @@ pub(crate) async fn writers(host: Host, repo: String) -> Result<Option<Ownership
 
 pub(crate) async fn conversation(
     host: Host,
-    talk: Talk,
+    at: conversations_contract::Address,
     viewer: Vec<forge_contract::Principal>,
-) -> Result<Conversation, Error> {
-    let at = change_conversation(&talk);
-    let roots = move |ask| host.query(ask);
-    let (rows, _) =
-        conversations_contract::view::roots(roots, at.clone(), viewer, None, usize::MAX, u64::MAX)
-            .await?;
-    Ok(Conversation { at, rows })
+    after: Option<Vec<u8>>,
+) -> Result<Page<conversations_contract::MsgRow>, Error> {
+    let page = conversations_contract::PageRequest::resume(after, LINES);
+    let asked = conversations_contract::ask::Roots { at, viewer, page };
+    let page = host.query(asked).await?;
+    Ok((page.items, page.next))
 }
 
 pub(crate) fn change_conversation(talk: &Talk) -> conversations_contract::Address {
     let resource = forge_contract::change_conversation(forge_contract::PROGRAM, &talk.repo, talk.n);
     conversations_contract::Address::of(resource)
-}
-
-/// Every account identity lists, and what each is called.
-pub(crate) async fn roster(host: Host) -> Result<Roster, Error> {
-    let accounts = host
-        .query_all(|after| identity_contract::ask::List {
-            page: identity_contract::PageRequest {
-                after,
-                ..identity_contract::PageRequest::every()
-            },
-        })
-        .await?;
-    let named = conversations_contract::view::named(accounts.clone(), |ask| host.query(ask));
-    let names = named.await?;
-    Ok(Roster { accounts, names })
 }
 
 #[cfg(test)]

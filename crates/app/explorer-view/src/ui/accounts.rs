@@ -9,29 +9,34 @@ const DAY_SIDE: f32 = 21.;
 const DAYS_PADDING: Rems = design::rem(20.);
 
 pub(super) fn accounts(view: &Explorer, cx: Cx, theme: &Theme, ladder: &Ladder) -> AnyElement {
-    let listed = match &*view.accounts {
-        Loadable::Ready(listed) | Loadable::Reloading(listed, _) => listed,
-        Loadable::Failed(refusal) => return failed(&design::sentence(refusal), cx, theme, ladder),
-        Loadable::Idle | Loadable::Loading(_) => {
-            return waiting("explorer-accounts-loading", words::READING_ACCOUNTS, theme);
-        }
+    let listed = match landed(view.listed.as_ref()) {
+        Ok(listed) => listed,
+        Err(Some(refusal)) => return failed(&design::sentence(&refusal), cx, theme, ladder),
+        Err(None) => return waiting("explorer-accounts-loading", words::READING_ACCOUNTS, theme),
     };
-    let list = rows("explorer-accounts-list", "Accounts", view);
-    let routes = listed
-        .list
-        .iter()
-        .map(|account| Route::Account(account.number))
-        .collect();
-    let list = list.shown(routes, |view, range, cx, theme| {
-        let Some(listed) = view.accounts.ready() else {
-            return Vec::new();
-        };
-        range
-            .filter_map(|index| listed.list.get(index))
-            .map(|account| account_row(view, account, cx, theme))
-            .collect()
-    });
-    let caption_text = words::tx_recorded(listed.list.len() as u64);
+    let count = listed.rows().len() + usize::from(listed.goes_on());
+    let list = rows("explorer-accounts-list", "Accounts", view).ranged(
+        count,
+        |view, index| {
+            view.listed(index)
+                .map(|account| Route::Account(account.number))
+        },
+        |view, range, cx| view.reach(range, cx),
+        |view, range, cx, theme| {
+            let row = |index| match view.listed(index) {
+                Some(account) => account_row(view, account, cx, theme),
+                None => row(
+                    "explorer-accounts-more".into(),
+                    words::READING_ACCOUNTS.into(),
+                    theme,
+                )
+                .child(div().text_color(theme.faint).child(words::READING_ACCOUNTS)),
+            };
+            range.map(row).collect()
+        },
+    );
+    let counted = view.counts.all();
+    let counted = counted.map(|count| caption(words::tx_recorded(count), theme));
     div()
         .id("explorer-accounts")
         .flex_1()
@@ -39,13 +44,8 @@ pub(super) fn accounts(view: &Explorer, cx: Cx, theme: &Theme, ladder: &Ladder) 
         .flex()
         .flex_col()
         .child(
-            heading(
-                "explorer-accounts-heading",
-                "Accounts",
-                Some(caption(caption_text, theme)),
-                theme,
-            )
-            .mr(design::size::SCROLLBAR),
+            heading("explorer-accounts-heading", "Accounts", counted, theme)
+                .mr(design::size::SCROLLBAR),
         )
         .child(list.build(cx))
         .into_any_element()
@@ -134,22 +134,22 @@ pub(super) fn account(
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    let Some(account) = view.account(number) else {
-        return match &*view.accounts {
-            Loadable::Ready(_) | Loadable::Reloading(_, _) => empty_state(
-                "explorer-no-account",
-                "user-x",
-                words::no_account(number),
-                words::NO_ACCOUNT_HERE,
-                ladder,
-                theme,
-            )
-            .into_any_element(),
-            Loadable::Failed(refusal) => failed(&design::sentence(refusal), cx, theme, ladder),
-            Loadable::Idle | Loadable::Loading(_) => {
-                waiting("explorer-account-loading", words::READING_ACCOUNT, theme)
-            }
-        };
+    let Some(account) = view.whole(number) else {
+        if let Loadable::Failed(refusal) = &*view.whole {
+            return failed(&design::sentence(refusal), cx, theme, ladder);
+        }
+        if !view.has_none(number) {
+            return waiting("explorer-account-loading", words::READING_ACCOUNT, theme);
+        }
+        return empty_state(
+            "explorer-no-account",
+            "user-x",
+            words::no_account(number),
+            words::NO_ACCOUNT_HERE,
+            ladder,
+            theme,
+        )
+        .into_any_element();
     };
     let recorded = view
         .sent_by(number)

@@ -5165,6 +5165,44 @@
       }
     ],
     [
+      "PageRows<Principal>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "items",
+                "Vec<Principal>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageRows<Writer>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "items",
+                "Vec<Writer>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Part",
       {
         "struct": {
@@ -5900,6 +5938,26 @@
               97,
               "Started",
               "Query__Started"
+            ],
+            [
+              98,
+              "SomeReactors",
+              "Query__SomeReactors"
+            ],
+            [
+              99,
+              "ReactorsOf",
+              "Query__ReactorsOf"
+            ],
+            [
+              100,
+              "Writers",
+              "Query__Writers"
+            ],
+            [
+              101,
+              "RepliesBetween",
+              "Query__RepliesBetween"
             ]
           ]
         }
@@ -7088,6 +7146,33 @@
       }
     ],
     [
+      "Query__ReactorsOf",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "resource",
+                "Resource"
+              ],
+              [
+                "seq",
+                "u64"
+              ],
+              [
+                "emoji",
+                "String"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Refused",
       {
         "struct": {
@@ -7130,6 +7215,41 @@
               [
                 "roots",
                 "Vec<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__RepliesBetween",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "resource",
+                "Resource"
+              ],
+              [
+                "root_seq",
+                "u64"
+              ],
+              [
+                "viewer",
+                "Vec<Principal>"
+              ],
+              [
+                "from",
+                "u64"
+              ],
+              [
+                "before",
+                "Option<u64>"
+              ],
+              [
+                "page",
+                "PageRequest"
               ]
             ]
           }
@@ -7317,6 +7437,29 @@
               [
                 "resources",
                 "Vec<Resource>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__SomeReactors",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "resource",
+                "Resource"
+              ],
+              [
+                "seqs",
+                "Vec<u64>"
+              ],
+              [
+                "each",
+                "u64"
               ]
             ]
           }
@@ -7631,6 +7774,65 @@
                 "devices",
                 "Vec<[u8; 32]>"
               ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Writers",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "at",
+                "Address"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reached",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Through",
+              "Reached__Through"
+            ],
+            [
+              1,
+              "All",
+              "Reached__All"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Reached__All",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Reached__Through",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<u8>"
             ]
           }
         }
@@ -8148,6 +8350,21 @@
               84,
               "Started",
               "Reply__Started"
+            ],
+            [
+              85,
+              "SomeReactors",
+              "Reply__SomeReactors"
+            ],
+            [
+              86,
+              "ReactorsOf",
+              "Reply__ReactorsOf"
+            ],
+            [
+              87,
+              "Writers",
+              "Reply__Writers"
             ]
           ]
         }
@@ -8768,6 +8985,18 @@
       }
     ],
     [
+      "Reply__ReactorsOf",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageRows<Principal>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__Refused",
       {
         "struct": {
@@ -8901,6 +9130,18 @@
           "fields": {
             "unnamed_fields": [
               "Vec<(Resource, u64)>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__SomeReactors",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<SomeReactors>"
             ]
           }
         }
@@ -9083,6 +9324,18 @@
           "fields": {
             "unnamed_fields": [
               "Vec<WrapRow>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Writers",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageRows<Writer>"
             ]
           }
         }
@@ -9346,6 +9599,11 @@
               3,
               "Between",
               "Rows__Between"
+            ],
+            [
+              4,
+              "Replies",
+              "Rows__Replies"
             ]
           ]
         }
@@ -9403,6 +9661,41 @@
               [
                 "limit",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Rows__Replies",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "resource",
+                "Resource"
+              ],
+              [
+                "root_seq",
+                "u64"
+              ],
+              [
+                "viewer",
+                "Vec<Principal>"
+              ],
+              [
+                "from",
+                "u64"
+              ],
+              [
+                "before",
+                "Option<u64>"
+              ],
+              [
+                "page",
+                "PageRequest"
               ]
             ]
           }
@@ -9526,6 +9819,33 @@
               [
                 "time",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "SomeReactors",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "seq",
+                "u64"
+              ],
+              [
+                "emoji",
+                "String"
+              ],
+              [
+                "by",
+                "Vec<Principal>"
+              ],
+              [
+                "more",
+                "bool"
               ]
             ]
           }
@@ -9880,6 +10200,10 @@
                 "()"
               ],
               [
+                "wrote/",
+                "()"
+              ],
+              [
                 "following/",
                 "()"
               ],
@@ -9909,10 +10233,6 @@
               ],
               [
                 "listener/",
-                "u64"
-              ],
-              [
-                "posted/",
                 "u64"
               ],
               [
@@ -10074,6 +10394,10 @@
               [
                 "thread-links-indexing",
                 "LinksIndexing"
+              ],
+              [
+                "wrote-noted",
+                "Reached"
               ],
               [
                 "asked/",
@@ -10789,6 +11113,19 @@
       }
     ],
     [
+      "Vec<SomeReactors>",
+      {
+        "sequence": {
+          "elements": "SomeReactors",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<Span>",
       {
         "sequence": {
@@ -10871,6 +11208,19 @@
       {
         "sequence": {
           "elements": "WrapRow",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Writer>",
+      {
+        "sequence": {
+          "elements": "Writer",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -10971,6 +11321,25 @@
               [
                 "unopenable",
                 "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Writer",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "who",
+                "Principal"
+              ],
+              [
+                "first",
+                "u64"
               ]
             ]
           }

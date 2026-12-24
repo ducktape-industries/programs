@@ -1,74 +1,14 @@
-//! The reads and writes of pages in the pages program: the pages in each place, a page's blocks
-//! and what landed on it since, an edit's op and its frame, pictures from duckfs, and names.
-use std::collections::{BTreeMap, BTreeSet};
-
-use pages_contract::{BlockEdit, PageId, Place, Titled};
+//! The reads and writes of pages in the pages program: a page's blocks and what landed on it since,
+//! an edit's op and its frame, and pictures from duckfs.
+use pages_contract::{BlockEdit, PageId, Place};
 use view::bulk;
 use view::methods::{BulkStep, Bulked, Submit, Submitted, encode};
 use view::pictures::picture_in_chunks;
 use view::prelude::*;
 
-use crate::inline::Names;
 use crate::sync::{Sync, Tree};
 
 pub(crate) use view::pictures::Picture;
-
-/// One page in a place's tree, in reading order: the page the workspace files it under, how deep
-/// it sits, its title and whether pages sit under it.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Found {
-    pub(crate) page: PageId,
-    pub(crate) parent: Option<PageId>,
-    pub(crate) depth: usize,
-    pub(crate) title: String,
-    pub(crate) has_children: bool,
-}
-
-pub(crate) fn in_reading_order(
-    titled: &[Titled],
-    parent_of: impl Fn(PageId) -> Option<PageId>,
-    order_of: impl Fn(PageId) -> Option<Vec<PageId>>,
-) -> Vec<Found> {
-    let known: BTreeSet<PageId> = titled.iter().map(|titled| titled.page).collect();
-    let parent = |page: PageId| parent_of(page).filter(|parent| known.contains(parent));
-    let mut under: BTreeMap<Option<PageId>, Vec<Titled>> = BTreeMap::new();
-    for titled in titled {
-        under
-            .entry(parent(titled.page))
-            .or_default()
-            .push(titled.clone());
-    }
-    for (above, pages) in under.iter_mut() {
-        let Some(order) = above.and_then(&order_of) else {
-            continue;
-        };
-        pages.sort_by_key(|titled| {
-            let at = order.iter().position(|page| *page == titled.page);
-            (at.unwrap_or(order.len()), titled.page)
-        });
-    }
-    let mut found = Vec::new();
-    let mut stack: Vec<(Titled, usize)> = under
-        .remove(&None)
-        .unwrap_or_default()
-        .into_iter()
-        .rev()
-        .map(|titled| (titled, 0))
-        .collect();
-    while let Some((titled, depth)) = stack.pop() {
-        let children = under.remove(&Some(titled.page)).unwrap_or_default();
-        let has_children = !children.is_empty();
-        stack.extend(children.into_iter().rev().map(|child| (child, depth + 1)));
-        found.push(Found {
-            page: titled.page,
-            parent: parent(titled.page),
-            depth,
-            title: titled.title,
-            has_children,
-        });
-    }
-    found
-}
 
 pub(crate) async fn open(
     host: Host,
@@ -187,41 +127,4 @@ pub(crate) async fn picture(host: Host, path: String) -> Result<Option<Picture>,
         view::file_preview::Shows::default(),
     )
     .await
-}
-
-type Listed = (
-    Vec<identity_contract::Account>,
-    conversations_contract::view::Names,
-);
-
-pub(crate) async fn names(host: Host) -> Result<Listed, Error> {
-    let accounts = host
-        .query_all(|after| identity_contract::ask::List {
-            page: identity_contract::PageRequest {
-                after,
-                ..identity_contract::PageRequest::every()
-            },
-        })
-        .await?;
-    ::view::store::set(&host, KEPT_ROSTER, Some(&accounts));
-    let named = conversations_contract::view::named(accounts.clone(), |ask| host.query(ask));
-    let roster = mention_view::pictured(named.await?, |ask| host.query(ask)).await;
-    Ok((accounts, roster))
-}
-
-pub(crate) const KEPT_ROSTER: &str = "roster";
-
-pub(crate) fn shown(accounts: &[identity_contract::Account]) -> Names {
-    accounts
-        .iter()
-        .map(|account| (account.number, account.card.name.clone()))
-        .collect()
-}
-
-pub(crate) async fn kept_names(host: Host) -> Result<Option<Listed>, Error> {
-    let kept = ::view::store::get::<Vec<identity_contract::Account>>(&host, KEPT_ROSTER).await?;
-    Ok(kept.map(|accounts| {
-        let roster = conversations_contract::view::Names::from_accounts(accounts.clone());
-        (accounts, roster)
-    }))
 }

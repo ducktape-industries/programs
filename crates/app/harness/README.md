@@ -208,9 +208,9 @@ stays valid: when they read differently at a later call, harness adds a post fro
 naming the changed lines (each such post replaces the one before it), and the call after the
 next summary sends them as they read then; a conversation keeps the `model`, `max_tokens`, `thinking`,
 `compact_at` and `provider` of the first configuration harness could read
-for it (read as it opened, or, for a conversation already open when new harness code
-first runs, as that run reads its agent's), so an edit to those reaches only
-conversations opened after it (that first run also forgets each model window a service
+for it (read as it opened, or, for one open since before harness kept them, at its next
+turn), so an edit to those reaches only
+conversations opened after it (new harness code's first run forgets each model window a service
 reported none for, so each is asked once more), and `ForkThread` moves a conversation
 onto the current front, as the fork is a new conversation; `Query::ThreadCard { thread
 }` answers `Card` as that conversation runs it, and `Query::ConversationModels { agent,
@@ -252,13 +252,22 @@ agent defaults. Switching back is another model change, not rollback of external
 `stuck`, asking with input held; `idle`, open and not asking; `closed`; `all`), newest
 first, each with its topic, tally, kept model and that model's window, 20 a page unless
 the page names a limit. Every page holds only conversations of that status: harness
-keeps the open ones apart (`open-by-agent/`, written as one opens, dropped as it closes,
-and filled for those already open as new harness code first runs on a network whose
-conversations it has not yet read whole: `every-thread-swept` marks that read, after which
-new code's first run reads only the open ones and those still asking, listening, awaiting a
-write or holding an open call (`with-open-calls/`)), so a page of open
-ones never reads the closed history. harness-view draws an agent's conversations from
-`SessionRows`, which pages the same rows.
+keeps the open ones apart (`open-by-agent/`, written as one opens, dropped as it closes), so a
+page of open ones never reads the closed history. harness-view draws an agent's conversations from
+`SessionRows`, which pages the same rows. What a reader asks of all an agent's conversations
+at once is kept as one moves and never counted from their rows (`sessions.rs`, `threads.rs`):
+how many it has (`opened-by-agent/`) and has open (`open-count/`), which ask the model
+(`asking-by-agent/`) and when any last moved (`moved-by-agent/`).
+
+New harness code, at its first run, wakes each conversation whose turn, tool call or stream the
+code before it left under way (`cut_off.rs`): it goes through the model asks, the open streams, the
+conversations holding an open call (`with-open-calls/`) or being shown a picture, and those asking,
+twenty a run. What one run does not reach is noted in `picking-up` and goes on a page a block
+(`Op::PickUp`, harness's own scheduled run), so however many are under way no run grows with them.
+A page that is refused is read again one conversation at a time, and one that cannot be woken even so
+hears why as its final error and is passed. A network whose conversations are not all in
+`asking-by-agent/` yet (`asking-kept`) has its open ones read instead of it, that once, and one from
+before `every-thread-swept` has every conversation read, its open calls counted.
 `Query::LastTurn { thread }` answers the block of a conversation's newest turn, its
 model's own output (a heard post, a tool result, a notice or a summary never moves it),
 or null for one with no turn since harness began keeping it, so a reader tells an owner's
@@ -292,7 +301,8 @@ is retired: `RetireUnanswered { limit }` lets at most limit of its rows go a cal
 it is refused as not_found, and `MoveQueued` is refused. `DrainOwed` is refused: harness records
 each answer an agent owes itself. `TakeOverTurns` is refused: it took the turn over from
 conversations once, and harness alone keeps it; `init` subscribes at the subscriptions role to conversations' own
-address for every post (`Announced`), and an upgrade asks again, as `Register` does.
+address for every post (`Announced`), and an upgrade asks again, as `Register` does; where harness comes
+together with the program that fills that role, both ask once that program has landed.
 The marker it left when it finished (`taken-over`, declared in `retired.rs`) stays
 as it was written, read by nothing.
 Each model call goes to program `ducktape-industries/model` as a `Request` for the conversation's provider, naming
@@ -325,7 +335,9 @@ it names, so a commit elsewhere in files moves none of them. Why a call found no
 order a page at a time: each active agent whose script calls harness and that identity says
 hears the account (`Hears`, the rule harness delivers by). It is what a person chooses whom to
 ask from (the app's quickchat agent, in Settings and the quickchat window), so no reader guesses
-it from identity's accounts. It walks identity's `Profiles` from the cursor, as `Cards` does.
+it from identity's accounts. It pages identity's `RunBy` for harness, so an account harness does not
+run is never read; `Cards` and `Agents` page the same agents first, a stopped one too, and then
+the accounts harness only keeps conversations for (`external-agent/`).
 Any account may send `ducktape-industries/model` one `AddMany` with accounts sealed to one node model runs on.
 In input order each is `Added`, `Kept` if the sender already owns that provider and name
 (no change to its credential, node, usage or order), or `Rejected` with its reason. A rejection
@@ -369,7 +381,7 @@ at capacity is. A failure that moves the call and is not a 429 (a 5xx, a broken 
 unreached node) drops the preference as a 429 does, and model hands the next attempt to another
 ready account of the provider. The fourth failure spends the allowance: harness
 keeps the last error in paged `FinalErrors` (one agent's; `AllFinalErrors { page }` reads every
-agent's, by agent then conversation) with its notice/frame provenance, retains the
+agent's, by agent then conversation, and `FinalError { thread }` one conversation's) with its notice/frame provenance, retains the
 conversation's context and pending input, and asks again every 60 seconds (never
 before the model's own wait ends) with no further notice, and at once when a call for its
 provider answers, until the model answers. Each recorded `FinalErrors` entry also sends a
@@ -432,7 +444,8 @@ its init, so what conversations relates an agent to reaches harness. conversatio
 every post at the subscriptions role, which hands it to harness in the post's own block as `Announced`
 (conversations' `Posted` in its event, never its words; `Posted` itself is refused now), and harness alone decides whom a post
 passes its turn to (`turn.rs`), reading the post as its author wrote it. Both
-registrations are made at init and again as harness's code is upgraded; `Register`, which anyone may
+registrations are made at init and again as harness's code is upgraded, later where a role
+harness asks is still to be filled by a program coming with it (`crates/sdk/moves`, `land`), and at each `CarryOn`; `Register`, which anyone may
 send, makes them too. A tag hands it to the
 first agent tagged, whoever wrote it. A person's top-level `@agents` hands it to every agent of the
 place that hears it at all and that the place's program counts as taking part in it (conversations
@@ -959,7 +972,9 @@ range), so neither a left-out input nor what a summary covers is lost to it. A f
 model call is told to the thread as a notice and not repeated until new input arrives.
 `Query::Wakes { thread }` lists what will wake a conversation again (an unseen input harness
 will ask the model with, a turn, open tool calls, a model call in flight, a retry, an explicit gather, an armed wait,
-a streamed tool call, a booked run); none means nothing will. A compute run or a workspace
+a streamed tool call, a booked run); none means nothing will. `WokenBy { thread, page }` answers the
+same a page at a time, as `HeldInputs` and `WithheldFrames` do what `Held` and `Withheld` answer whole:
+those three stay for readers from before the pages. A compute run or a workspace
 call is judged by its own program alone: harness sets it no deadline and never ends it, and
 the run that awaits it hears how it ended (passed, failed, cancelled, expired or its node
 lost). Once a harness update cut that run off, a compute run's events still bring its end, since
@@ -1275,7 +1290,7 @@ beside it.
   runs itself that the model is offered. A name given twice counts once.
 - `listen` (a list of chat room ids; default empty): rooms whose every top-level message the
   agent hears. Harness sets that as the agent's hearing choice in each named room that has none
-  yet (j-* names every open room whose id starts with j-); from then on the choice in chat
+  yet (j-* names every open room whose id starts with j-, which chat's `RoomsUnder` lists); from then on the choice in chat
   stands.
 - `tool_continuation` (`async` or `sync`; default `async`): when the model is asked again while
   tool calls are outstanding. A result that is in before the next model call answers its call in
@@ -1442,7 +1457,7 @@ conversations in harness so a list of agents shows them beside the ones harness 
 account, or else its manager, or whom its claimed conversations row's policy lists, as for
 `NewThread`. `place` is where it happens, written as a thread's place (`chat/<channel>`), or
 empty; `topic` is its line, or empty. Nothing harness hears is routed to it: it is not the
-agent's current conversation, nor bound to its place, nor ever adopted as current.
+agent's current conversation, nor bound to its place.
 `Record { thread, from, bodies, forming }` appends frames in order (posts, turns,
 refusals, results and notices; a summary, receipt, arrival or read names harness's own calls and
 blobs, and a light input is retired, so either refuses the whole op) while the conversation holds `from` frames, counts each turn's usage

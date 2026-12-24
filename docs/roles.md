@@ -33,13 +33,13 @@ that fills it send a message as a user of a linked network, and
 | `programs` | `programs` | at founding, writes its params (`role::programs::Genesis`: every founding program and view, the founding hooks and the role table the founding programs declare, `roles`); at each block, before any frame, asks `At(height)` and admits, swaps or drops programs to match the answer, then asks `Hooks(height)` for the programs it tells of each frame the block carries ("Hooks", below). Before it admits, it asks `Renames(height)` and renames in place each `(from, to)` while `from` runs, `to` does not, and `At` lists `to` and not `from` ("Renaming a program", below). Whenever the roster changes it asks `Roles` and keeps the answer as the network's role table, which every `Env.roles` carries; it refuses an answer that leaves a required role unfilled or names a program that is not running, and keeps the table it had. At a height a scheduled change lands (`Lands(height)` names that height), from `Version::Told` on, it ends by telling the role `Landed { refused, roles, waits }`: each program whose change it refused, by the names that hold after the renames, and each role it refused to the program that was to take it, both with the reason, and each program whose change it takes in at a later block, a role given to it with it; or `Refused` when it could not read `At`, `Roles` or `Renames`. The role keeps the old code of what was refused, goes on naming what waits, and is told again at every block that began with something waiting for room, and, from `abi::version::Version::Prepared` on, at each block that changes what waits for the validators to prepare it. Its refusal of this ask undoes its own writes and nothing else |
 | `validators` | `valset` | at founding, writes its params (`role::validators::Genesis`: the founding validators and the member cap, the most members it admits until a vote moves it, 1 to `MAX_MEMBERS`, then the founding record, and from `abi::version::Version::Limits` on the settings the network founds with, by name); at founding and on the last block of each epoch, asks `Validators` and `Members`: it seats the Validators for the next epoch and tracks the Members (a Resident follows the chain but never votes or proposes). The cap is the program's alone to enforce; an answer of more members than `MAX_MEMBERS` seats no one new. From `Version::Limits` on it also asks `Settings` on that block: a table of names and bytes, what the next epoch runs on as founded or as the vote moved it, of which it puts in force the names it knows (`LIMITS`, what a frame, a run and a block may spend, or none; from `Version::Growth` on `BLOCK_TIME_MS`, the milliseconds between blocks; from `Version::Prepared` on `PREPARATION_MEMORY`, the bytes one preparation of new code may hold) and skips the rest; a name the table leaves out, or a program that refuses the question, changes nothing. `Genesis.queries` is whether the network answers unsigned queries (`QueryPolicy::Signed` or `Open`); each node asks `QueryPolicy` before it answers one, runs it as the empty key (`abi::Origin::unsigned()`), and refuses it unless the answer is `Open`. A network founded before the policy holds no row and answers `Signed`. The node (`ducktape join`, `invite`, `vote`, `halo`, `leave`) signs the role's `Op` with its identity key. A founding validator can start without a direct address (empty `Member.halo` at genesis). Every supplied registration is a host:port other members can dial: genesis, `Enroll` and `SetHalo` refuse unspecified and loopback hosts. `HaloCleared` (tag 7) lists keys without a direct address for node and egress seating, including a founder with no registration and any member that signed `ClearHalo`. Pinning core or setting this program clears no member |
 | `identity` | `identity` | as it admits a program (at founding, and later off the programs role), executes `RegisterProgram { program }` with the `System` origin, and as it renames a program in place ("Renaming a program") first executes `RenameProgram { from, to }`, which moves the program's account to the new id: a refusal leaves the program under its old id for that block; for each signed frame asks `Account(key)`; for each message and reply asks `OfProgram(sender)`, and for a message a program sends as another account asks `Runs { program, account }` |
-| `awaits` | `awaits` | when a frame parks waiting on calls, sends `Park { frame, program, calls }` with the `System` origin, and `Close { frame }` when the frame finishes or the programs role changes its code; the role opens a ticket per call, and a `Resolve { ticket, answer }` from the called program makes it hand the frame its answer through the host's `Resume`; a ticket has no deadline. A refusal of `Park` fails the frame. Its `Migrate { height, first, last }`, anyone's, rewrites each open ticket's caller and target by the programs role's `Renames(height)` ("Renaming a program") |
-| `scheduler` | `scheduler` | at the end of each block, after its frames and hooks and before the epoch step, asks `Due { height }` page by page (the kernel is answered every entry due by that height that has not run, oldest first, then those whose time the block has reached, and with no limit the role cuts its own page; anyone else is answered that one height's entries) and, for each entry still due (`Entry { id }` asked again first, so a run that cancels a later entry of the same block holds), runs `payload` on `target` as the program that scheduled the entry would send a message: `Origin::Program(scheduler)`, that program's account, `Cause::Scheduled { entry }`, the network's per-frame limits; a refused run undoes only its own writes. It then sends `Ran { entry, receipt }` with the `System` origin, and the role keeps the receipt on the entry of a refused run and drops the entry of an applied one; the block does not carry it. A receipt the role refuses is sent again with its outcome alone, from `Version::Told` on. A program sends `Schedule { height, target, payload }` (the SDK's `ctx.schedule`), or `ScheduleAt { time, target, payload }` (`ctx.schedule_at`) for a moment of the block clock in ms, which runs in the first block at or past it whatever a block takes there, or `ScheduleTold { when, target, payload, told }` (`ctx.schedule_told`) for either, which sends it `told` followed by `RunRefused { entry, refusal }` when the run was refused, each answered with the entry id: the role takes the scheduler from the origin, so a program schedules only as itself, and refuses a height not after the current one, so a scheduled run never lands in its own block. Only the scheduling program sends `Cancel { entry }`, before the run. Its `Migrate { height, first, last }`, anyone's, rewrites each due entry's scheduler and target by the programs role's `Renames(height)` ("Renaming a program"); a refused entry keeps the ids it ran with |
+| `awaits` | `awaits` | when a frame parks waiting on calls, sends `Park { frame, program, calls }` with the `System` origin, and `Close { frame }` when the frame finishes or the programs role changes its code; the role opens a ticket per call, and a `Resolve { ticket, answer }` from the called program makes it hand the frame its answer through the host's `Resume`; a ticket has no deadline. A refusal of `Park` fails the frame. An open ticket's caller and target follow a rename ("Renaming a program") |
+| `scheduler` | `scheduler` | at the end of each block, after its frames and hooks and before the epoch step, asks `Due { height }` page by page (the kernel is answered every entry due by that height that has not run, oldest first, then those whose time the block has reached, and with no limit the role cuts its own page; anyone else is answered that one height's entries) and, for each entry still due (`Entry { id }` asked again first, so a run that cancels a later entry of the same block holds), runs `payload` on `target` as the program that scheduled the entry would send a message: `Origin::Program(scheduler)`, that program's account, `Cause::Scheduled { entry }`, the network's per-frame limits; a refused run undoes only its own writes. It then sends `Ran { entry, receipt }` with the `System` origin, and the role keeps the receipt on the entry of a refused run and drops the entry of an applied one; the block does not carry it. A receipt the role refuses is sent again with its outcome alone, from `Version::Told` on. A program sends `Schedule { height, target, payload }` (the SDK's `ctx.schedule`), or `ScheduleAt { time, target, payload }` (`ctx.schedule_at`) for a moment of the block clock in ms, which runs in the first block at or past it whatever a block takes there, or `ScheduleTold { when, target, payload, told }` (`ctx.schedule_told`) for either, which sends it `told` followed by `RunRefused { entry, refusal }` when the run was refused, each answered with the entry id: the role takes the scheduler from the origin, so a program schedules only as itself, and refuses a height not after the current one, so a scheduled run never lands in its own block. Only the scheduling program sends `Cancel { entry }`, before the run. A due entry's scheduler and target follow a rename ("Renaming a program"); a refused entry keeps the ids it ran with |
 | `egress` | `egress` | nothing. Its placed code, on each node halo places it on, follows the requests elected to that node, calls each one's service by the endpoint its owner set, and signs `Answer { id, answer }` (for a request that asks `Delivery::Events` or `Delivery::Batches`, a `text/event-stream` response's events instead, as `Event { id, seq, data }` in frames sent as the events arrive, without waiting for a block to carry the frame before, then `EndStream { id, events, end }`). Which nodes run it is halo's fact, read at each election, and no node says what it serves. A program asks `ServingPage { service, page }` for the nodes that would be elected (those halo runs egress on with every grant the service's endpoint needs, and that its `Servers` or `Assign` admits), and calls the role with `Request { request, delivery, wait }`. An `Events` requester hears each event as its own op, `deliver` followed by the encoded `Event`; a `Batches` requester hears `deliver` followed by an encoded `Vec<Event>` for each nonempty contiguous request group made ready in the delivered frame (including retained events whose gap fills), without waiting for another frame, and its call answers the stream's end: `Complete` as the encoded `http::Response` with the stream's status and headers and an empty body (what a whole `Http` reply answers too, so the call decodes one type either way), a cut as a refusal; each event moves the expiry of a request that named a `wait` that many blocks past it. `seq` counts from 0 per call the node makes, and the requester hears each `seq` once and in order whatever order the frames land in: egress keeps an event that lands before the one due until the gap fills, drops a repeated `seq`, and takes a `seq` back at 0 as the node calling the service again after a restart, which drops what waited and voids what came before. It holds an `EndStream` until the requester has heard every event the end counts. An event the requester refuses is passed over, and the next one is heard. A relay is answered whole, and asking one with `Delivery::Events` is refused. A request that names no `wait` has no expiry: it stays open until its node answers it, its caller withdraws it, or its node loses egress's placement, however many blocks that takes. For one that names a `wait`, the egress program schedules its own `Expire { id }` through the scheduler role that many blocks on and cancels it when the answer comes; no node signs an expiry |
 | `crosspond` | `crosspond` | nothing: it calls no op of the role. A user of a linked network is an account identity issues for the link (`Kind::Foreign`), and identity's `Runs` lets only the program bound to this role act as one. `crates/system/crosspond` keeps the links to other networks, commits the packets its accounts send at `role::crosspond::commitment_key`, which the nodes' relay carries over halo's `ducktape/crosspond` lane, and runs each packet another network delivers, once its light client proves the packet, on the program bound to the packet's port role (its [README](../crates/system/crosspond/README.md)) |
 | `blobs` | `blobs` | when a program reads a blob (`blob_get`) that no program put, and when the programs role admits code, asks `Held { blob }`: the blob is served only once a bundle naming it is held, which it is from the receipt that brings two thirds of the current validators. The node watches the role's writes: it gathers every bundle put, and a validator's node receipts a bundle once it holds every blob |
 | `access` | `access` | while a program fills the role, before every op it executes (`ProgramCall::Execute`; not a reply to a program's message and not a run by the chain itself), asks the target program `ProgramCall::Access(payload)`, which answers what the op needs: `Vec<Need>`, each `Need { key, action }` with `Action::Write` or `Action::Delete`. With any need, it asks the role `access::Ask::Check { program, actor, needs }` as the chain, in the same unit as the op: the check may send no message, and its refusal refuses the op. `actor` is the sender's account and, for a message from a program, that program too (`Party::Account(n)`, `Party::Program(id)`). "Who may write a key", below, has the rules |
-| `ownership` | `ownership` | once a run (an op, a resumed op, a reply) that wrote keys returns, and before anything it emitted runs, asks `ownership::Ask::Guard(Guard { program, origin, sender, writes })` with the `System` origin: the frame's origin and sender, and each key the run created with a claim or changed while the ownership program held a record for it (`Write { key, claimed, existed, kept }`, once each, in key order). A key is shared unless the write that creates it claims it (`HostOp::SetOwned { key, value, kind }`, the SDK's `set_with` and `Map<K, Owned<T>>`); the host knows a key is recorded by reading the ownership program's state at `role::ownership::record_key(program, key)`. A run that claimed no new key and changed no recorded key makes no call; the kernel's own runs, the validators' messages and the ownership program's own runs are never guarded. The guard may send no message, and its refusal undoes the run. `crates/system/ownership` records each claimed key's owner (the account the frame acts as, or the program when it acts as none) and the policy its owner's defaults choose (kind, then program, then everything, then the owner's "Only me", which admits only them; `Query::OnlyMe` names it once made, and the open policy is only what an adopted row that anyone wrote keeps; neither is ever edited, switched or retired), and admits a change or delete only where that policy admits the actor. A program moves a record between two of its own keys with `Op::Moved { from_key, to_key }`, sent in its own message as its own account (files, when a guarded path moves). `Offer { to }` and `Withdraw { to }` from a giver and `Take { from, keys }` from a taker, each sent in its own message as its own account, move records from one program's keys onto another's, owner and policy kept (chat's history to conversations). A program that sends `Watch { deliver }` the same way is told of each `Transfer` of a key of its, as `deliver ++ borsh(KeyEvent)` (forge, which lists repositories by owner). Its `Migrate { height, rows }`, anyone's, rewrites the program ids it stores by the programs role's `Renames(height)` ("Renaming a program"), one table a call over `rows`' own bounds: `Records` moves a renamed program's records and links to its new id and follows a renamed owner, `Policies` follows a renamed owner (its list of policies and its built-ins with it) and each renamed program a policy lists, `Defaults` moves a default for a renamed program's scope, and `Converted` moves the policies a renamed program's lists were converted to; a row kept at the new id already stays. Until `Records` has run, the kernel finds no record for a renamed program's keys |
+| `ownership` | `ownership` | once a run (an op, a resumed op, a reply) that wrote keys returns, and before anything it emitted runs, asks `ownership::Ask::Guard(Guard { program, origin, sender, writes })` with the `System` origin: the frame's origin and sender, and each key the run created with a claim or changed while the ownership program held a record for it (`Write { key, claimed, existed, kept }`, once each, in key order). A key is shared unless the write that creates it claims it (`HostOp::SetOwned { key, value, kind }`, the SDK's `set_with` and `Map<K, Owned<T>>`); the host knows a key is recorded by reading the ownership program's state at `role::ownership::record_key(program, key)`. A run that claimed no new key and changed no recorded key makes no call; the kernel's own runs, the validators' messages and the ownership program's own runs are never guarded. The guard may send no message, and its refusal undoes the run. `crates/system/ownership` records each claimed key's owner (the account the frame acts as, or the program when it acts as none) and the policy its owner's defaults choose (kind, then program, then everything, then the owner's "Only me", which admits only them; `Query::OnlyMe` names it once made, and the open policy is only what an adopted row that anyone wrote keeps; neither is ever edited, switched or retired), and admits a change or delete only where that policy admits the actor. A program moves a record between two of its own keys with `Op::Moved { from_key, to_key }`, sent in its own message as its own account (files, when a guarded path moves). `Offer { to }` and `Withdraw { to }` from a giver and `Take { from, keys }` from a taker, each sent in its own message as its own account, move records from one program's keys onto another's, owner and policy kept (chat's history to conversations). A program that sends `Watch { deliver }` the same way is told of each `Transfer` of a key of its, as `deliver ++ borsh(KeyEvent)` (forge, which lists repositories by owner). A renamed program's records stay where they stand: the kernel and the program read them through `role::ownership::follows_key`, and its policies, defaults, offers and watches follow it too ("Renaming a program") |
 | `halo` | `halo` | at founding, writes its params (`role::halo::Genesis`: the founding lanes, given ids in order from 0, each `Founded { name, cap, pinned }`); at boot and after any block that writes the role's state, the node asks `Lanes` and serves halo's lanes by that table: a lane's name to its wire id, the class its streams are served at most, whether it is served, and whether it is pinned. Only the validators' vote (`Motion::Role { role: "halo", op }`) changes it: `Open` lists a name at the next id, unpinned, `Set` changes its cap or pauses it, `Close` unlists it, and no id is handed out twice. A pinned lane is never paused or closed (`invalid_input`, refused as the vote enacts it): this repo's founding pins `ducktape/blobs`, over which a node fetches the blobs it needs to apply a block, so no vote can cut a node off from the block that would undo it |
 | `forge` | `ducktape-industries/forge` | nothing: the node and the kernel call no op of the role. `ducktape vote` asks it `Repo` and `Compare` before it signs a programs vote that Sets or Publishes a program, to hold the new code to the lineage of the live one, and `git duck create <name>` creates the repository there. Optional: with none bound, the vote alone decides the lineage and `git duck create` takes a repository's whole link |
 
@@ -189,10 +189,10 @@ and a program's own account also as that program (`Party::Program`). It is
 the one rule every runtime that delivers messages to an agent asks, harness
 and agents run off the chain alike. `Narrowed { page }` answers every program
 account that narrowed whom it answers, with its `Answers`, a page at a time,
-so a view reads them all in one paged query; an account it doesn't list
-answers `Anyone`. chat-view (a DM's header), conversations-view (mention hints,
-an agent's card) and settings-view (a manager's agents) read it so; harness-view's page of one
-agent asks `Answers`.
+for whoever wants them all; an account it doesn't list answers `Anyone`. A
+`Face` carries the same `answers`, so a view that draws an agent (a DM's
+header, a mention hint, an agent's card) has it with the agent's name and asks
+nothing more; harness-view's page of one agent asks `Answers`.
 
 ## Who may write a key
 
@@ -238,7 +238,7 @@ ids, never names, so renaming an account changes nothing it allows.
 | `Check { program, actor, needs }` | the kernel alone (`Root`); judges each need and refuses the first it does not allow |
 | `Set { program, key, list }` | the key's owner, or `program` itself for its own keys. `Some(list)` sets the key's list (each listed account and program must exist in identity), `None` clears it |
 | `Move { program, from, to }` | `program` alone: moves every list at and below `from` to the same place under `to`, when a path is renamed |
-| `Migrate { height, first, last }` | anyone: rewrites the program ids it stores by the programs role's `Renames(height)` ("Renaming a program"), over the lists `first..=last` (each a `(program, key)`, either end open; a `height` past the current one is refused): a renamed program's lists move to its new id, a list already set there is kept, and each renamed `Party::Program` a list names follows. Its renames come from the role, never from the sender, so a second run changes nothing |
+| `Migrate { height, first, last }` | no one: a rename is followed as it lands ("Renaming a program"), so it is refused as nothing to migrate. A renamed program's lists, and each renamed `Party::Program` a list names, are read under the new id |
 
 Its queries: `List { program, key }` (the list set on the key, if any),
 `Resource { program, key }` (the program's answer for the key),
@@ -247,10 +247,10 @@ Its queries: `List { program, key }` (the list set on the key, if any),
 `Lists { program, page }` (every list a program's keys carry). Its state is
 one map, `LISTS` (prefix `l/`), from `(program, key)` to `Ownership`.
 Every `program` an op or query names, and each program a list or an actor
-names, is read as the id it runs under now by the programs role's renames,
-so a caller still naming an id a rename moved away from sets and reads the
-same lists; the ownership program reads the programs its ops and queries
-name the same way, by the same renames.
+names, is read as the id it runs under now, which the programs role answers
+for that one program, so a caller still naming an id a rename moved away
+from sets and reads the same lists; the ownership program reads the programs
+its ops and queries name the same way.
 
 What each program asks:
 
@@ -298,7 +298,7 @@ read that program. `Readable { reader }` answers, for a signing key
 (`Reader::Key`) or an account (`Reader::Account`), the account it acts as and
 every listed program it may not read (`unread`); with no list it answers at
 once, asking nothing. `Readers { page }` lists the lists. Its state is one
-map, `READERS` (prefix `r/`), from program to policy; a rename moves it.
+map, `READERS` (prefix `r/`), from program to policy; it follows a rename.
 The programs program answers by the same list: a program its reader may not
 read is left out of every reply that would name it (`Shown`,
 `crates/system/programs/src`), and `Owner` answers null for one.
@@ -362,8 +362,10 @@ exports it. A chain that takes such code before that version is told as the
 version begins: every program that runs is called once then, so the order of the
 vote and the `Set`s does not matter. There a
 program makes the registrations its `init` makes and moves the first page of its
-older rows; it books each next page through the scheduler role itself
-(`crates/sdk/moves`), so nobody sends an op after a `Set`. A refusal undoes the
+older rows. The roles it sees are those of the block before, so what it asks of a role
+that a program landing beside it fills waits until that program has landed (`moves::land`). It
+books each next page through the scheduler role itself (`crates/sdk/moves`), so
+nobody sends an op after a `Set`. A refusal undoes the
 swap whole: the old code goes on over the rows it kept, and the refusal is kept
 with the change that was refused. A refusal as the version begins undoes only what
 that program's call wrote, and its code goes on.
@@ -457,27 +459,29 @@ the rename waits for the next block. A refusal from any other program undoes
 only what that program wrote: the rename lands and the node logs
 `rename_unfollowed`. On a protocol version before core's `Version::Trial`
 any program's refusal undoes the step.
-scheduler, awaits, access, identity, egress, files, forge and activity
-rewrite their rows in place, reading only the rows that name `from`: a row
-kept under `from` by prefix, and a row that names `from` in its value
-through an index of the programs each row names (`store::Mentions`), noted
-with every write. access, identity, activity, ownership and the scheduler
-keep one; `init` indexes what genesis holds, and on a network that ran
-before the index each walks its older rows in as it is upgraded, a page a block
-(`Index { limit }`, anyone's, walks limit more and returns whether the walk is
-done). Until it is done,
-the program refuses to follow a rename, so a rename never rewrites part of a
-table. ownership's records and attribution's objects
-stay under the old id and are read through the rename: the guard, `Record`,
-`Relations` and `ChangesOf` answer under the new id at once, and the next
-write to a row moves it. The `Migrate` that scheduler, awaits, access,
-identity, ownership, egress, files, forge, activity and attribution each
-answer rewrites whatever hasn't moved yet: after a rename the program
-followed it is cleanup, and after one it refused it is the repair.
-conversations and hierarchy have no such op and follow in the step alone.
-Neither refuses by a rule of its own, but a run that fails for another reason
-is a refusal too, and it leaves their rows under the old id. A network that
-binds the program to a role has the rename wait instead.
+
+A program that keeps other programs' ids follows a rename by two rows,
+however many of its rows name the program, so no number of them puts a
+rename off. `store::Renamed` is that table: a row keeps the id its program
+had when the row was written, and the table answers which id that is
+(`stored`) and which id the program runs under now (`now`). An id in a key
+goes through `stored` when it is written and when it is read; an id in a
+value is written as it is and goes through `now` when it is read. Nothing
+is rewritten and nothing is indexed, so there is nothing to migrate: the
+`Migrate` and `Index` ops these programs once took do no work. An id an op
+or a query names is read as the one that runs now by asking the programs
+role for that one program (`ctx.runs_as`, and `party_runs_as`,
+`ownership_runs_as`, `same_program` and `sent_by` over it), never for every
+rename.
+
+scheduler, awaits, access, identity, ownership, activity, approvals,
+hierarchy, subscriptions, conversations and halo's queue keep such a table.
+attribution leaves an object's rows where it stood and follows its own
+chain of ids. halo's placement rows are read by the nodes under the id a
+program runs as, so halo does move them, a page in the rename's block and a
+page a block after it (`Follow { program }`), and answers for the moved and
+the unmoved alike until the last page. A rename that finds a program
+refusing it, for a role program, waits for the next block.
 
 ## Hooks
 
@@ -509,11 +513,10 @@ the block goes on. `activity` (`crates/app/activity`) is the hook this
 repo founds: it keeps the frames each account acted in, newest first, and
 how many each account sent each program and each day, hour by hour. Every
 frame, and every frame by signing key, is the node's to list (`/v1/blocks`,
-`/v1/activity`). Its ops are anyone's: `Migrate { height, first, last }`
-moves each renamed program's counts to its new id by the programs role's
-`Renames(height)` ("Renaming a program"), and each frame's record keeps the
-id it called; `Index` and `CountDays`, each a page at a time, count what was
-kept before the program kept that count.
+`/v1/activity`). Its ops are anyone's:
+`CountDays`, a page at a time, counts what was kept before the program kept
+that count. A renamed program's counts are read under its new id
+("Renaming a program"), and each frame's record keeps the id it called.
 
 Who may schedule or cancel (putting a blob is open to any account):
 

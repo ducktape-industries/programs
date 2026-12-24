@@ -5,6 +5,16 @@ See the [members-view contract](../members-view/README.md) for the shared SDK or
 The Programs page distinguishes a pending vote from a passed one. For a passed role vote it
 reports the result of the change itself, including a refusal and the reason the program gave.
 
+## The accounts
+
+Explorer never reads every account. The Accounts list is identity's `List`, a page
+at a time as it is scrolled; how many there are is its `Count`, one for each sort;
+a typed name asks `Named`; a name, a face or whose key signed is asked for what is
+on screen (`view::accounts`). Only the account a page is about is read whole, for
+its devices. What accounts sent is counted by activity's `UsedBy` for the rows on
+screen, or for the one account whose page is open, so a block that moves nobody
+shown draws nothing.
+
 ## An account's days
 
 Under Activity an account's page draws a square for each day, a column a week

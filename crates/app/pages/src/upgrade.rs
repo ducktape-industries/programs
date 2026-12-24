@@ -18,6 +18,8 @@ fn page(after: Option<Vec<u8>>, limit: u64) -> PageRequest {
 
 pub(crate) const WORD_ROWS_A_PAGE: usize = 500;
 
+pub(crate) const ASKS: &[&str] = &[hierarchy_contract::ROLE];
+
 pub(crate) const MOVES: &[Move] = &[
     Move {
         name: "history by block",
@@ -46,11 +48,15 @@ pub(crate) const MOVES: &[Move] = &[
 ];
 
 pub(crate) fn upgraded(ctx: &ExecCtx) -> Result<(), Error> {
-    crate::kept::keep(ctx);
     crate::discussed::discuss(ctx)?;
-    carry_on(ctx)
+    moves::land(ctx, ASKS, &Op::CarryOn, work)
 }
 
 pub(crate) fn carry_on(ctx: &ExecCtx) -> Result<(), Error> {
+    moves::after_landing(ctx, ASKS, &Op::CarryOn, work)
+}
+
+fn work(ctx: &ExecCtx) -> Result<(), Error> {
+    crate::kept::keep(ctx);
     moves::carry_on(ctx, MOVES, &Op::CarryOn)
 }

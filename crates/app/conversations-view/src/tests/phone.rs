@@ -85,3 +85,39 @@ fn a_thread_framed_alone_on_a_phone_keeps_its_text_and_files_in_the_composers_sh
     super::threads::stage_pictures(&mut cx, &view, &key);
     super::threads::text_and_files_scroll_in_the_composers_share(&cx, &key);
 }
+
+#[test]
+fn a_chip_names_some_who_chose_it_and_its_sheet_pages_through_everyone() {
+    let talk = Talk::new();
+    let liked = "👍".to_owned();
+    talk.rows.borrow_mut()[0].reactions = vec![conversations::Reaction {
+        emoji: liked.clone(),
+        count: 45,
+        reacted_by_me: false,
+    }];
+    *talk.reacted.borrow_mut() = vec![conversations::SomeReactors {
+        seq: 1,
+        emoji: liked.clone(),
+        by: (100..145).map(Principal::Account).collect(),
+        more: false,
+    }];
+    let (mut cx, view, _) = open_on(talk, |cx| {
+        cx.simulate_touch(true);
+        cx.simulate_resize(390., 640.);
+    });
+    let line = view.read(|chat| chat.who_chose(1, &liked, 45));
+    assert!(line.starts_with("account 100, account 101"), "{line}");
+    assert!(line.ends_with("account 119 and 25 more"), "{line}");
+    cx.simulate_aux_click("chat-message-m1-reaction-👍");
+    cx.run_until_parked();
+    let shown = |cx: &TestAppContext| {
+        let rows = (0..50).filter(|at| cx.find(&format!("chat-reactors-{at}")).is_some());
+        (rows.count(), cx.find("chat-reactors-more").is_some())
+    };
+    assert_eq!(shown(&cx), (20, true));
+    for held in [(40, true), (45, false)] {
+        cx.simulate_click("chat-reactors-more");
+        cx.run_until_parked();
+        assert_eq!(shown(&cx), held);
+    }
+}

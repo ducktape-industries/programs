@@ -63,7 +63,7 @@ fn export_deeplink_screens() {
                             "The thread root.",
                         )]))
                     }
-                    Asked::Talk(conversations::Query::Thread { .. }) => {
+                    Asked::Talk(conversations::Query::RepliesBetween { .. }) => {
                         Answer::Talk(conversations::Reply::Thread {
                             root: Some(row(10, 7, "The thread root.")),
                             replies: page(vec![MsgRow {

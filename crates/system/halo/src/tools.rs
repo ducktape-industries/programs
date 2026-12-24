@@ -203,6 +203,13 @@ impl Described for Ops {
                 "The next page of what halo's rows from earlier builds need. An upgrade starts it and halo books each next page itself, so nobody has to send it; sent while a page is booked, it moves one more. Writes nothing once every move is done. Anyone.",
                 Op::CarryOn,
             ),
+            op(
+                "Follow",
+                "Move the next page of a renamed program's slots to the id it runs under, given that id. halo books it itself until every slot has moved, so nobody needs to send it; anyone may, and once they have it does nothing.",
+                Op::Follow {
+                    program: "ducktape-industries/compute".into(),
+                },
+            ),
         ]
     }
 }

@@ -167,6 +167,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "crosspond-contract"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "borsh",
+ "identity-contract",
+ "program",
+]
+
+[[package]]
 name = "crypto-common"
 version = "0.1.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -213,6 +223,7 @@ version = "0.1.0"
 dependencies = [
  "abi",
  "identity-contract",
+ "program",
  "sha2",
 ]
 
@@ -553,6 +564,7 @@ dependencies = [
  "describe",
  "program",
  "store",
+ "unicode-normalization",
 ]
 
 [[package]]
@@ -754,6 +766,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "profile-contract"
+version = "0.1.0"
+dependencies = [
+ "borsh",
+ "crosspond-contract",
+ "ownership-contract",
+ "profile-protocol",
+ "program",
+ "store",
+]
+
+[[package]]
+name = "profile-protocol"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "borsh",
+ "program",
+ "protocol",
+]
+
+[[package]]
 name = "program"
 version = "0.1.0"
 dependencies = [
@@ -788,6 +822,20 @@ dependencies = [
  "ownership-contract",
  "program",
  "store",
+]
+
+[[package]]
+name = "protocol"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "borsh",
+ "borsh-json",
+ "crosspond-contract",
+ "identity-contract",
+ "program",
+ "serde_json",
+ "sha2",
 ]
 
 [[package]]
@@ -1319,11 +1367,13 @@ dependencies = [
  "abi",
  "borsh",
  "borsh-json",
+ "crosspond-contract",
  "design",
  "ducklink",
  "error",
  "futures",
  "identity-contract",
+ "profile-contract",
  "program",
  "programs-contract",
  "serde",

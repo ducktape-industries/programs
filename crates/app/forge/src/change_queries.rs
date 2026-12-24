@@ -1,11 +1,13 @@
-//! The change queries: a repository's changes, one change with its
-//! reviews, and the reviews a person is asked for across every repository.
+//! The change queries: one change with its reviews, and the reviews a person is asked for across
+//! every repository.
 
 use ::program::{Error, QueryCtx};
 use store::Listing;
 
 use crate::ops::require_named;
-use crate::state::{AUTHORED, CHANGES, INVOLVED, REVIEWS, load_change, load_repo, load_review};
+use crate::state::{
+    AUTHORED, CHANGES_LISTED, INVOLVED, REVIEWS, REVIEWS_ASKED, load_change, load_repo, load_review,
+};
 use crate::*;
 
 /// One change, its two heads, and a page of its reviews.
@@ -30,49 +32,17 @@ pub fn change(
     })
 }
 
-pub fn changes(
-    ctx: &QueryCtx,
-    repo: &str,
-    filter: &ChangeFilter,
-    listing: &Listing,
-) -> Result<PageResponse<ChangeSummary>, Error> {
-    load_repo(ctx, repo)?;
-    let mut scan = listing.scan_ahead(&CHANGES.key(&repo.to_owned()));
-    let mut matching = Vec::new();
-    loop {
-        let rows = CHANGES.scan(ctx, scan.clone())?;
-        let Some((last, _)) = rows.last() else {
-            return Ok(listing.reply(matching));
-        };
-        scan = scan.after(CHANGES.key(last));
-        for ((repo, n), change) in rows {
-            let matches_filter = filter.state.is_none_or(|state| change.state == state)
-                && filter
-                    .author
-                    .as_ref()
-                    .is_none_or(|principal| &change.author == principal)
-                && filter.involves.as_ref().is_none_or(|principal| {
-                    INVOLVED.has(ctx, &(principal.clone(), repo.clone(), n))
-                });
-            if !matches_filter {
-                continue;
-            }
-            matching.push((CHANGES.key(&(repo.clone(), n)), summary(&repo, &change)));
-            let has_lookahead = matching.len() as u64 > listing.limit();
-            if has_lookahead {
-                return Ok(listing.reply(matching));
-            }
-        }
-    }
-}
-
 pub fn review_requests(
     ctx: &QueryCtx,
     principal: &Principal,
     listing: &Listing,
 ) -> Result<PageResponse<ChangeSummary>, Error> {
     require_named(principal)?;
-    let page = INVOLVED.page_of(ctx, principal, listing)?;
+    let asked = match CHANGES_LISTED.whole(ctx)? {
+        true => REVIEWS_ASKED,
+        false => INVOLVED,
+    };
+    let page = asked.page_of(ctx, principal, listing)?;
     let mut items = Vec::new();
     for (_, repo, n) in &page.items {
         let change = load_change(ctx, repo, *n)?;
@@ -113,7 +83,7 @@ pub(crate) fn asks_review(
     Ok(!covered)
 }
 
-fn summary(repo: &str, change: &Change) -> ChangeSummary {
+pub(crate) fn summary(repo: &str, change: &Change) -> ChangeSummary {
     ChangeSummary {
         repo: repo.into(),
         n: change.n,

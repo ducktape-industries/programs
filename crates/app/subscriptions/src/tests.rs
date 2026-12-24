@@ -1,6 +1,8 @@
 //! subscriptions on a `MockChain`: what a stand-in forge announces handed, one frame each in the
 //! same block, to every stand-in subscribed to its address, above it or to a related address.
-use ::program::{Error, ExecCtx, MockChain, MockHost, Origin, Program, QueryCtx, Reply as Wanted};
+use ::program::{
+    Error, ExecCtx, MockChain, MockHost, Origin, Program, QueryCtx, Reply as Wanted, Work,
+};
 use borsh::{BorshDeserialize, BorshSerialize};
 use store::Item;
 
@@ -65,24 +67,30 @@ struct Programs;
 impl Program for Programs {
     const NAME: &'static str = "programs";
     type Op = ();
-    type Query = abi::kernel::programs::Read;
-    type Reply = abi::kernel::programs::Reply;
+    type Query = ::program::roster::Read;
+    type Reply = ::program::roster::Reply;
 
     fn execute(_: &ExecCtx, (): ()) -> Result<(), Error> {
         Err(::program::invalid("the programs stand-in takes no op"))
     }
 
     fn query(
-        _: &QueryCtx,
-        query: abi::kernel::programs::Read,
-    ) -> Result<abi::kernel::programs::Reply, Error> {
-        match query {
-            abi::kernel::programs::Read::Renames(_) => {
-                let renamed = vec![(FORGE_ONCE.to_owned(), FORGE.to_owned())];
-                Ok(abi::kernel::programs::Reply::Renames(renamed))
-            }
-            _ => Err(::program::invalid("the programs stand-in answers Renames")),
-        }
+        ctx: &QueryCtx,
+        query: ::program::roster::Read,
+    ) -> Result<::program::roster::Reply, Error> {
+        let ::program::roster::Read::Program(asked) = query;
+        let program = match asked == FORGE_ONCE {
+            true => FORGE.to_owned(),
+            false => asked,
+        };
+        Ok(::program::roster::Reply::Program {
+            height: ctx.env().height,
+            entry: Some(abi::kernel::programs::Entry {
+                program,
+                code: abi::BlobId::Sha256([0; 32]),
+                params: Vec::new(),
+            }),
+        })
     }
 }
 
@@ -192,6 +200,33 @@ fn a_subscription_written_under_a_programs_former_name_hears_it_under_its_curren
     let heard = world.heard(TASK);
     assert_eq!(heard.len(), 1);
     assert_eq!(heard[0].addresses, [CHANGE]);
+}
+
+#[test]
+fn a_subscription_goes_on_when_its_subscriber_or_its_addresss_program_is_renamed() {
+    let mut world = world();
+    world.subscribe(TASK, "forge/programs");
+    world.announce(CHANGE, &[]).unwrap();
+    for (from, to, account) in [(FORGE, "o/forge", 51), (TASK, "o/task", 52)] {
+        world.chain.seat::<Standin>(to);
+        world.chain.register(to, account);
+        world.chain.host(PROGRAM).borrow_mut().work = Work::default();
+        world.chain.rename(from, to).unwrap();
+        assert_eq!(world.chain.host(PROGRAM).borrow().work.scanned, 0);
+    }
+    let now = "@o/forge/programs/change/7";
+    let again = Op::Announce(announced(now, &[]));
+    world.send("o/forge", again).unwrap();
+    let heard = world.heard("o/task");
+    assert_eq!(heard.last().unwrap().addresses, [now]);
+    let asked = Query::Subscribers {
+        address: "@o/forge/programs".into(),
+        page: PageRequest::default(),
+    };
+    let Reply::Subscribers(page) = world.chain.query(PROGRAM, &asked).unwrap() else {
+        panic!("Subscribers answers Subscribers");
+    };
+    assert_eq!(page.items, ["o/task"]);
 }
 
 #[test]

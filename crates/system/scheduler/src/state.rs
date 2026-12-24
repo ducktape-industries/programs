@@ -1,7 +1,7 @@
 //! Everything the scheduler keeps: each entry by its id until it applies or is cancelled, the
 //! entries still due by height or by time and id, whom a refused run is told to, the last run, and
-//! the entries not yet run that name each program.
-use store::{Item, Map, Mentions, Set};
+//! what each program a waiting entry names became.
+use store::{Item, Map, Renamed, Set};
 
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
@@ -15,7 +15,7 @@ pub const TOLD: Map<EntryId, Vec<u8>> = Map::new("told/");
 pub const LAST_RUN: Item<(When, EntryId)> = Item::new("last-run");
 pub const START: Item<Start> = Item::new("start");
 pub const NEXT: Item<EntryId> = Item::new("next");
-pub const NAMING: Mentions<EntryId> = Mentions::new("named/", "named-walk");
+pub const NAMES: Renamed = Renamed::new("program-name/");
 
 /// Where this code began to run missed entries and to drop applied ones: at `height`, with the
 /// entries below `entry` still to look through from `swept`.

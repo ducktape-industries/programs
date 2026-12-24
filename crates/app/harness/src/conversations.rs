@@ -6,21 +6,20 @@ use ::program::{
     unexpected_reply, wrong_state,
 };
 use identity_contract::AccountNumber;
-use programs_contract::renames::ReadRenames as _;
 use store::PageRequest;
 
 use crate::agents::{Agent, agent_named, managed, thread};
 use crate::gate::Act;
 use crate::state::{
-    ALSO, BOUND, BY_AGENT, Binding, CONVERSATIONS, COUNT, CURRENT, Conversations, FRAMES, HEIRS,
-    PLACES, THREADS, TOPICS, VACATED, WITHHELD, WORK,
+    ALSO, BOUND, Binding, CONVERSATIONS, COUNT, CURRENT, Conversations, FRAMES, HEIRS, PLACES,
+    THREADS, TOPICS, VACATED, WITHHELD, WORK,
 };
 use crate::state::{ANSWERED, LANES};
 use crate::{Asking, Body, Context, Frame, Place, Said, ThreadRow};
 
 pub(crate) fn current(ctx: &QueryCtx, agent: AccountNumber) -> Result<Option<ThreadRow>, Error> {
     let Some(id) = CURRENT.get(ctx, &agent)? else {
-        return adopted(ctx, agent);
+        return Ok(None);
     };
     let row = thread(ctx, id)?;
     Ok((!row.closed).then_some(row))
@@ -44,24 +43,6 @@ pub(crate) fn is_bound(ctx: &QueryCtx, row: &ThreadRow) -> Result<bool, Error> {
         }
     }
     Ok(false)
-}
-
-fn adopted(ctx: &QueryCtx, agent: AccountNumber) -> Result<Option<ThreadRow>, Error> {
-    let mut newest: Option<ThreadRow> = None;
-    for (_, key) in BY_AGENT.scan(ctx, BY_AGENT.prefix_of(&agent))? {
-        let row = thread(ctx, u64::MAX - key)?;
-        let canonical = binding(ctx, &row)?.is_none();
-        let open_and_idle = !row.closed && row.asking == Asking::Idle;
-        let later = newest
-            .as_ref()
-            .is_none_or(|newest| row.last_height > newest.last_height);
-        let harness_runs_it = !crate::external::is_external(ctx, row.id);
-        let adoptable = canonical && open_and_idle && later && harness_runs_it;
-        if adoptable {
-            newest = Some(row);
-        }
-    }
-    Ok(newest)
 }
 
 pub(crate) fn conversation(ctx: &ExecCtx, agent: &Agent, place: &str) -> Result<ThreadRow, Error> {
@@ -175,8 +156,7 @@ pub(crate) fn posted_by(ctx: &QueryCtx, message_id: &str, program: &str) -> Resu
     if named(program) {
         return Ok(true);
     }
-    let renames = ctx.renames(ctx.env().height)?;
-    if named(&renames.id(&program.to_owned())) {
+    if named(&ctx.runs_as(program)?) {
         return Ok(true);
     }
     Ok(named(&crate::place_names::kept_as(ctx, program)?))

@@ -1,23 +1,21 @@
 //! What each op checks and writes: an object's relations replaced at a later revision, the
 //! difference recorded as changes, and each change handed to the program its recipient's
 //! script calls, when that recipient is an active program account and the program registered.
-use programs_contract::renames::ReadRenames as _;
 use std::collections::{BTreeMap, BTreeSet};
 
-use ::program::{Error, ExecCtx, QueryCtx, Range, Reply, invalid, stale, unexpected_reply};
+use ::program::{Error, ExecCtx, QueryCtx, Reply, invalid, stale, unexpected_reply};
 
 use identity_contract::{Kind as Account, Moderation as _, Profile, Standing};
 use notifications_contract::tables::{ENDS, NOTICES, RECEIVED, RECEIVED_ON};
-use programs_contract::renames::Renames;
 
 use crate::reader::Reader;
 use crate::state::{
-    CHANGES, FOLLOWS, LIVE, LIVE_NOTICES, LIVE_WALK, NOTICE_WALK, NOTICES_SINCE, OBJECTS, OF,
-    ObjectKey, READ_AT, READ_LAST, READS, REGISTERED, SEQ, TO, Walk, newest_first,
+    ADDED, CHANGES, FOLLOWS, LIVE, LIVE_NOTICES, LIVE_WALK, NOTICE_WALK, NOTICES_SINCE, OBJECTS,
+    OF, ObjectKey, READ_AT, READ_LAST, READS, REGISTERED, SEQ, TO, Walk, newest_first,
 };
 use crate::{
     AccountNumber, Actor, Change, KeptRead, Kind, Notice, PageRequest, PageResponse, ProgramId,
-    Reason, Relation, Relations, Report, Rows, SealedRead, Source, Strength, Transfer,
+    Reason, Relation, Relations, Report, SealedRead, Source, Strength, Transfer,
 };
 
 type Held = BTreeMap<(AccountNumber, Reason), Vec<u8>>;
@@ -47,19 +45,13 @@ fn placed(ctx: &QueryCtx, asked: &ObjectKey) -> Result<ObjectKey, Error> {
     }
 }
 
-fn move_object(ctx: &ExecCtx, at: &ObjectKey, to: &ObjectKey) -> Result<(), Error> {
-    OBJECTS.remove(ctx, at);
-    for (_, _, _, seq) in OF.scan(ctx, OF.prefix_of(at))? {
-        OF.remove(ctx, &(at.0.clone(), at.1.clone(), at.2.clone(), seq));
-        OF.insert(ctx, &(to.0.clone(), to.1.clone(), to.2.clone(), seq));
-    }
-    Ok(())
-}
+type Added = BTreeMap<(AccountNumber, Reason), u64>;
 
-fn added_at(
-    ctx: &QueryCtx,
-    key: &ObjectKey,
-) -> Result<BTreeMap<(AccountNumber, Reason), u64>, Error> {
+fn added_at(ctx: &QueryCtx, key: &ObjectKey) -> Result<Added, Error> {
+    if let Some(kept) = ADDED.get(ctx, key)? {
+        let added = kept.into_iter();
+        return Ok(added.map(|(to, why, seq)| ((to, why), seq)).collect());
+    }
     let mut added = BTreeMap::new();
     for (_, _, _, seq) in OF.scan(ctx, OF.prefix_of(key))? {
         let change = change(ctx, seq)?;
@@ -69,6 +61,11 @@ fn added_at(
         }
     }
     Ok(added)
+}
+
+fn keep_added(ctx: &ExecCtx, key: &ObjectKey, added: Added) {
+    let kept = added.into_iter().map(|((to, why), seq)| (to, why, seq));
+    ADDED.put(ctx, key, &kept.collect());
 }
 
 fn well_formed(report: &Report) -> Result<(), Error> {
@@ -250,9 +247,6 @@ fn report_one(ctx: &ExecCtx, program: &ProgramId, report: Report) -> Result<(), 
     let key = object_key(&source);
     let at = placed(ctx, &key)?;
     let previous = OBJECTS.get(ctx, &at)?;
-    if at != key {
-        move_object(ctx, &at, &key)?;
-    }
     let reported = previous
         .as_ref()
         .is_some_and(|previous| report.revision <= previous.revision);
@@ -269,21 +263,20 @@ fn report_one(ctx: &ExecCtx, program: &ProgramId, report: Report) -> Result<(), 
         .unwrap_or_default();
     let after = held(&relations);
     let kinds = kinds(&before, &after, &report.transfers)?;
-    let blocking = blocking(ctx, &report.actor, &kinds)?;
-    let lets_go = kinds
-        .values()
-        .any(|kind| matches!(kind, Kind::Withdrawn | Kind::TransferredOut { .. }));
-    let added = match lets_go {
-        true => added_at(ctx, &key)?,
-        false => BTreeMap::new(),
+    let changed = !kinds.is_empty();
+    let held_before = !before.is_empty();
+    let mut added = match changed & held_before {
+        true => added_at(ctx, &at)?,
+        false => Added::new(),
     };
+    let blocking = blocking(ctx, &report.actor, &kinds)?;
     relations.sort_by(|a, b| (a.recipient, &a.reason).cmp(&(b.recipient, &b.reason)));
     let row = Relations {
         source: source.clone(),
         revision: report.revision,
         relations,
     };
-    OBJECTS.put(ctx, &key, &row);
+    OBJECTS.put(ctx, &at, &row);
     let mut seq = SEQ.get(ctx)?.unwrap_or(0);
     let notices_since = notices_since(ctx, seq + 1)?;
     for ((recipient, reason), kind) in kinds {
@@ -313,6 +306,7 @@ fn report_one(ctx: &ExecCtx, program: &ProgramId, report: Report) -> Result<(), 
         };
         match change.kind {
             Kind::Added | Kind::TransferredIn { .. } => {
+                added.insert((change.recipient, change.reason.clone()), seq);
                 LIVE.insert(ctx, &(change.recipient, newest_first(seq)));
                 if let Some(strength) = strength {
                     NOTICES.put(ctx, &(change.recipient, seq), strength);
@@ -320,8 +314,8 @@ fn report_one(ctx: &ExecCtx, program: &ProgramId, report: Report) -> Result<(), 
                 }
             }
             Kind::Withdrawn | Kind::TransferredOut { .. } => {
-                let held = added.get(&(change.recipient, change.reason.clone()));
-                if let Some(&since) = held {
+                let held = added.remove(&(change.recipient, change.reason.clone()));
+                if let Some(since) = held {
                     LIVE.remove(ctx, &(change.recipient, newest_first(since)));
                     let ended = strength_ended(ctx, change.recipient, since, notices_since)?;
                     if let Some(strength) = ended {
@@ -332,7 +326,7 @@ fn report_one(ctx: &ExecCtx, program: &ProgramId, report: Report) -> Result<(), 
                 }
             }
         }
-        OF.insert(ctx, &(key.0.clone(), key.1.clone(), key.2.clone(), seq));
+        OF.insert(ctx, &(at.0.clone(), at.1.clone(), at.2.clone(), seq));
         let hand = match blocked {
             true => None,
             false => handed_to(ctx, change.recipient)?,
@@ -340,6 +334,9 @@ fn report_one(ctx: &ExecCtx, program: &ProgramId, report: Report) -> Result<(), 
         if let Some((calls, deliver)) = hand {
             ctx.emit_raw(calls, Change::payload(&deliver, &change), Reply::Wanted);
         }
+    }
+    if changed {
+        keep_added(ctx, &at, added);
     }
     SEQ.put(ctx, &seq);
     Ok(())
@@ -440,83 +437,14 @@ pub(crate) fn register(ctx: &ExecCtx, deliver: Vec<u8>) -> Result<(), Error> {
 }
 
 pub(crate) fn renamed(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> {
-    FOLLOWS.put(ctx, &to.to_owned(), &from.to_owned());
-    crate::words::renamed(ctx, from, to)?;
-    crate::panels::renamed(ctx, from, to)?;
-    let only = Some(REGISTERED.key(&from.to_owned()));
-    let range = within(REGISTERED.prefix_of(&()), only.clone(), only);
-    registered_renamed(ctx, &Renames::of(from, to), range)
-}
-
-pub(crate) fn migrate(ctx: &ExecCtx, height: u64, rows: Rows) -> Result<(), Error> {
-    let renamed = ctx.renames(height)?;
-    match rows {
-        Rows::Objects { first, last } => {
-            let at = |at: ObjectKey| OBJECTS.key(&at);
-            let range = within(OBJECTS.prefix_of(&()), first.map(at), last.map(at));
-            objects_renamed(ctx, &renamed, range)
-        }
-        Rows::Of { first, last } => {
-            let at = |at: (ProgramId, String, String, u64)| OF.key(&at);
-            let range = within(OF.prefix_of(&()), first.map(at), last.map(at));
-            of_renamed(ctx, &renamed, range)
-        }
-        Rows::Registered { first, last } => {
-            let at = |at: ProgramId| REGISTERED.key(&at);
-            let range = within(REGISTERED.prefix_of(&()), first.map(at), last.map(at));
-            registered_renamed(ctx, &renamed, range)
-        }
-    }
-}
-
-fn within(mut range: Range, first: Option<Vec<u8>>, last: Option<Vec<u8>>) -> Range {
-    if let Some(first) = first {
-        range.start = first;
-    }
-    if let Some(last) = last {
-        range.end = Some([last, vec![0]].concat());
-    }
-    range
-}
-
-fn objects_renamed(ctx: &ExecCtx, renamed: &Renames, range: Range) -> Result<(), Error> {
-    for ((program, kind, id), row) in OBJECTS.scan(ctx, range)? {
-        let Some(to) = renamed.moved(&program).cloned() else {
-            continue;
-        };
-        OBJECTS.remove(ctx, &(program, kind.clone(), id.clone()));
-        let at = (to.clone(), kind, id);
-        if OBJECTS.has(ctx, &at) {
-            continue;
-        }
-        let source = Source {
-            program: to,
-            ..row.source
-        };
-        OBJECTS.put(ctx, &at, &Relations { source, ..row });
-    }
-    Ok(())
-}
-
-fn of_renamed(ctx: &ExecCtx, renamed: &Renames, range: Range) -> Result<(), Error> {
-    for (program, kind, id, seq) in OF.scan(ctx, range)? {
-        let Some(to) = renamed.moved(&program).cloned() else {
-            continue;
-        };
-        OF.remove(ctx, &(program, kind.clone(), id.clone(), seq));
-        OF.insert(ctx, &(to, kind, id, seq));
-    }
-    Ok(())
-}
-
-fn registered_renamed(ctx: &ExecCtx, renamed: &Renames, range: Range) -> Result<(), Error> {
-    for (program, deliver) in REGISTERED.scan(ctx, range)? {
-        let Some(to) = renamed.moved(&program) else {
-            continue;
-        };
-        REGISTERED.remove(ctx, &program);
-        if !REGISTERED.has(ctx, to) {
-            REGISTERED.put(ctx, to, &deliver);
+    let (from, to) = (from.to_owned(), to.to_owned());
+    FOLLOWS.put(ctx, &to, &from);
+    crate::words::renamed(ctx, &from, &to)?;
+    crate::panels::renamed(ctx, &from, &to)?;
+    if let Some(deliver) = REGISTERED.get(ctx, &from)? {
+        REGISTERED.remove(ctx, &from);
+        if !REGISTERED.has(ctx, &to) {
+            REGISTERED.put(ctx, &to, &deliver);
         }
     }
     Ok(())

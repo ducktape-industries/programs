@@ -45,9 +45,39 @@ fn a_call_no_node_took_yet_says_it_waits_in_the_queue() {
 }
 
 #[test]
-fn another_threads_reply_is_not_this_ones_wait() {
+fn another_threads_call_is_not_this_ones_wait() {
+    let summary = |thread| harness::deliveries(thread)[1].clone();
     let net = Net {
-        pending: vec![turn_request(41, 9, 9001)],
+        pending: vec![turn_request(41, 9, 9001), requested(42, summary(9), 9001)],
+        ..Net::default()
+    };
+    let (cx, _) = opened(net);
+    assert!(cx.has_text(LOST), "{:?}", cx.texts());
+    let net = Net {
+        pending: vec![requested(41, summary(7), 9001)],
+        ..Net::default()
+    };
+    let (cx, _) = opened(net);
+    assert!(cx.has_text(WAITING), "{:?}", cx.texts());
+}
+
+#[test]
+fn only_the_conversations_own_calls_are_asked_for() {
+    let (cx, _) = opened(Net::default());
+    let asked = cx.host().requests::<Query<model::Model>>();
+    let lists = |query: &&model::Query| {
+        matches!(
+            query,
+            model::Query::Calls { .. } | model::Query::Queued { .. }
+        )
+    };
+    assert_eq!(asked.iter().filter(lists).count(), 0, "{asked:?}");
+}
+
+#[test]
+fn a_network_without_model_shows_the_conversation() {
+    let net = Net {
+        runs_no_model: true,
         ..Net::default()
     };
     let (cx, _) = opened(net);
@@ -94,12 +124,7 @@ fn a_call_asked_under_harnesss_old_or_new_id_is_its_wait_across_the_rename() {
 fn learning_the_window_says_its_request() {
     let mut net = Net::default();
     net.threads[0].asking = Asking::Learning;
-    let head = model::Head {
-        method: abi::role::halo::http::Method::Get,
-        target: "/models/claude-sonnet-5-5".into(),
-        headers: Vec::new(),
-    };
-    net.pending = vec![requested(43, head, model::Delivery::Whole, 9004)];
+    net.pending = vec![requested(43, harness::metadata_as(7), 9004)];
     let (cx, _) = opened(net);
     let words = "Waiting on model call 43 since block 9,004 at node abababab";
     assert!(cx.has_text(words), "{:?}", cx.texts());

@@ -50,6 +50,7 @@ pub struct MockState {
     // `blobs` with no entry here has unknown holders and is never released
     pub holders: BTreeMap<BlobId, BTreeSet<ProgramId>>,
     pub lines: BTreeMap<(ProgramId, Vec<u8>), BlobId>,
+    pub in_custody: BTreeMap<BlobId, Blob>,
     pub puts: Vec<Vec<u8>>,
     /// The last `set_return_data`.
     pub output: Vec<u8>,
@@ -210,11 +211,21 @@ impl MockHost {
         request: &[u8],
     ) -> Result<Vec<u8>, abi::Refusal> {
         let asks_the_programs_role = env.roles.get(role::PROGRAMS) == Some(&program);
-        let read = abi::decode::<abi::kernel::programs::Read>(request);
-        match read {
-            Ok(abi::kernel::programs::Read::Renames(_)) if asks_the_programs_role => {
-                let renames = self.borrow().renames.clone();
-                Ok(abi::encode(&abi::kernel::programs::Reply::Renames(renames)))
+        match abi::decode::<crate::roster::Read>(request) {
+            Ok(crate::roster::Read::Program(asked)) if asks_the_programs_role => {
+                let now = |id: ProgramId, (from, to): &(ProgramId, ProgramId)| {
+                    let moved = *from == id;
+                    if moved { to.clone() } else { id }
+                };
+                let entry = abi::kernel::programs::Entry {
+                    program: self.borrow().renames.iter().fold(asked, now),
+                    code: abi::BlobId::Sha256([0; 32]),
+                    params: Vec::new(),
+                };
+                Ok(abi::encode(&crate::roster::Reply::Program {
+                    height: env.height,
+                    entry: Some(entry),
+                }))
             }
             _ => Err(abi::Refusal::new(code::UNKNOWN_PROGRAM, program)),
         }
@@ -382,6 +393,22 @@ impl MockHost {
         (mock.calls, mock.deferred, mock.resumes) = written.waits;
     }
 
+    fn kept_by_a_bundle(&self, env: &Env, in_op: bool, op: &HostOp) -> Option<Blob> {
+        let (HostOp::BlobGet(id) | HostOp::BlobStat(id) | HostOp::BlobRead { id, .. }) = op else {
+            return None;
+        };
+        let blob = self.borrow().in_custody.get(id).cloned()?;
+        let ask = HostOp::Query {
+            program: env.roles.get(role::BLOBS)?.clone(),
+            request: abi::encode(&blob::contract::Query::Held { blob: *id }),
+        };
+        let HostReply::Query(Ok(answer)) = self.serve(env, in_op, ask) else {
+            return None;
+        };
+        let held = abi::decode::<blob::contract::Reply>(&answer);
+        matches!(held, Ok(blob::contract::Reply::Held(Some(_)))).then_some(blob)
+    }
+
     fn ask<Seat>(
         &self,
         env: &Env,
@@ -445,6 +472,7 @@ impl MockHost {
             self.borrow_mut().puts.push(abi::encode(&op));
             return self.put(env, put);
         }
+        let in_custody = self.kept_by_a_bundle(env, in_op, &op);
         let mut mock = self.borrow_mut();
         match op {
             HostOp::Get(key) | HostOp::CommittedGet(key) => {
@@ -458,18 +486,20 @@ impl MockHost {
             }
             HostOp::BlobGet(id) => {
                 mock.work.blob_gets += 1;
-                HostReply::Blob(mock.blobs.get(&id).cloned())
+                HostReply::Blob(mock.blobs.get(&id).cloned().or(in_custody))
             }
             HostOp::BlobStat(id) => {
                 mock.work.blob_stats += 1;
-                HostReply::BlobHeader(mock.blobs.get(&id).map(|blob| BlobHeader {
+                let blob = mock.blobs.get(&id).or(in_custody.as_ref());
+                HostReply::BlobHeader(blob.map(|blob| BlobHeader {
                     kind: blob.kind.clone(),
                     len: blob.body.len() as u64,
                 }))
             }
             HostOp::BlobRead { id, offset, len } => {
                 mock.work.blob_reads += 1;
-                HostReply::Value(mock.blobs.get(&id).map(|b| {
+                let blob = mock.blobs.get(&id).or(in_custody.as_ref());
+                HostReply::Value(blob.map(|b| {
                     let start = (offset as usize).min(b.body.len());
                     let end = start.saturating_add(len as usize).min(b.body.len());
                     b.body[start..end].to_vec()

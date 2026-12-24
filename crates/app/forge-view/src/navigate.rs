@@ -4,11 +4,14 @@ use view::prelude::*;
 
 use crate::Stage;
 use crate::markdown::Target;
+use crate::select::{BRANCHES, TAGS};
 use crate::state::{
     ChangeTab, Dock, Filter, Forge, Menu, Overlay, Page, RepoTab, SettingsForm, Sheet, change_key,
 };
 use crate::words;
-use forge_contract::Reply;
+use forge_contract::{Query, Reply};
+
+type Lines = (usize, usize);
 
 impl Forge {
     fn moved(&mut self, cx: &mut Context<Self>) {
@@ -143,10 +146,8 @@ impl Forge {
         }
     }
 
-    pub(crate) fn land_link(&mut self, cx: &mut Context<Self>) {
-        let Some(mut segments) = self.nav.linked.clone() else {
-            return;
-        };
+    fn linked_segments(&self) -> Option<(Vec<String>, Option<Lines>)> {
+        let mut segments = self.nav.linked.clone()?;
         let lines = segments
             .last()
             .and_then(|last| forge_contract::line_range(last))
@@ -154,10 +155,37 @@ impl Forge {
         if lines.is_some() {
             segments.pop();
         }
-        let refs = match self.stage(&self.refs_query()) {
+        Some((segments, lines))
+    }
+
+    fn refs_named(&self, segments: &[String]) -> Query {
+        Query::RefsNamed {
+            repo: self.repo_name(),
+            names: (1..=segments.len())
+                .flat_map(|at| names_of(&segments[..at]))
+                .collect(),
+        }
+    }
+
+    pub(crate) fn linked_refs_query(&self) -> Option<Query> {
+        let (segments, _) = self.linked_segments()?;
+        Some(self.refs_named(&segments))
+    }
+
+    pub(crate) fn routed_refs_query(&self) -> Option<Query> {
+        let (_, path) = self.code_path()?;
+        let named = self.named_route(&path)?;
+        Some(self.refs_named(&named))
+    }
+
+    pub(crate) fn land_link(&mut self, cx: &mut Context<Self>) {
+        let Some((segments, lines)) = self.linked_segments() else {
+            return;
+        };
+        let refs = match self.stage(&self.refs_named(&segments)) {
             Stage::Loading => return,
             Stage::Failed(refusal) => Err(design::sentence(refusal)),
-            Stage::Ready(Reply::Refs { page, .. }) => Ok(page.items.clone()),
+            Stage::Ready(Reply::RefsNamed(refs)) => Ok(refs.clone()),
             Stage::Ready(_) => return,
         };
         let hash = match self.stage(&self.repo_query()) {
@@ -213,23 +241,31 @@ impl Forge {
         self.route_at_head("blob", path.split('/').map(str::to_owned).collect())
     }
 
-    fn route_at_head(&self, kind: &str, path: Vec<String>) -> Vec<String> {
+    fn named_route(&self, path: &[String]) -> Option<Vec<String>> {
         let rev = self.head_name();
-        if rev == self.default_head() && !bare_path_reads_otherwise(&path) {
-            return path;
+        let unnamed = rev == self.default_head() && !bare_path_reads_otherwise(path);
+        if unnamed {
+            return None;
         }
-        let named: Vec<String> = words::ref_label(&rev)
-            .split('/')
-            .map(str::to_owned)
-            .collect();
-        let whole: Vec<String> = named.iter().chain(&path).cloned().collect();
-        let refs = self.refs().unwrap_or_default();
+        let label = words::ref_label(&rev);
+        let named = label.split('/').map(str::to_owned);
+        Some(named.chain(path.iter().cloned()).collect())
+    }
+
+    fn route_at_head(&self, kind: &str, path: Vec<String>) -> Vec<String> {
+        let Some(whole) = self.named_route(&path) else {
+            return path;
+        };
+        let rev = self.head_name();
         let hex = self.repo().map_or(40, |(info, _)| oid_hex(info.repo.hash));
-        let back = linked(&whole, refs, hex);
+        let back = match self.ready(&self.refs_named(&whole)) {
+            Some(Reply::RefsNamed(refs)) => linked(&whole, refs, hex),
+            _ => Some((rev.clone(), path.join("/"))),
+        };
         let round = back == Some((rev, path.join("/")));
         let first = match (round, self.head_oid()) {
             (false, Some(oid)) => vec![oid],
-            _ => named,
+            _ => whole[..whole.len() - path.len()].to_vec(),
         };
         std::iter::once(kind.to_owned())
             .chain(first)
@@ -251,27 +287,30 @@ impl Forge {
     }
 
     fn code_route(&self) -> Vec<String> {
+        self.code_path()
+            .map_or_else(Vec::new, |(kind, path)| self.route_at_head(kind, path))
+    }
+
+    fn code_path(&self) -> Option<(&'static str, Vec<String>)> {
+        let parts = |path: &[u8]| -> Vec<String> {
+            let path = String::from_utf8_lossy(path);
+            path.split('/').map(str::to_owned).collect()
+        };
         let off_default = self.head_name() != self.default_head();
         if self.nav.tab == RepoTab::Readme && off_default {
-            return match self.readme() {
-                Some((name, _)) => self.blob_route(&String::from_utf8_lossy(&name)),
-                None => self.route_at_head("tree", Vec::new()),
-            };
+            return Some(match self.readme() {
+                Some((name, _)) => ("blob", parts(&name)),
+                None => ("tree", Vec::new()),
+            });
         }
         if self.nav.tab != RepoTab::Code {
-            return Vec::new();
+            return None;
         }
         if let Some((path, _)) = &self.nav.blob {
-            return self.blob_route(&String::from_utf8_lossy(path));
+            return Some(("blob", parts(path)));
         }
         let folder = self.nav.folder.as_ref().filter(|folder| !folder.is_empty());
-        let path = folder.map_or_else(Vec::new, |folder| {
-            String::from_utf8_lossy(folder)
-                .split('/')
-                .map(str::to_owned)
-                .collect()
-        });
-        self.route_at_head("tree", path)
+        Some(("tree", folder.map_or_else(Vec::new, |folder| parts(folder))))
     }
 
     fn land_path(&mut self, path: String, cx: &mut Context<Self>) {
@@ -327,6 +366,34 @@ impl Forge {
 
     pub(crate) fn open_menu(&mut self, menu: Option<Menu>, cx: &mut Context<Self>) {
         self.menu = menu;
+        self.sync(cx);
+        cx.notify();
+    }
+
+    pub(crate) fn seat_menu(&mut self) {
+        let Some(menu) = self.menu.filter(|_| self.menu_cursor.is_none()) else {
+            return;
+        };
+        let read = self.menu_query().and_then(|query| self.refs.get(&query));
+        if read.is_none_or(|list| list.is_loading()) {
+            return;
+        }
+        let picked = self.menu_picked(menu);
+        let index = self.menu_list(menu).iter().position(|name| *name == picked);
+        self.menu_cursor = Some(index.unwrap_or(0));
+        self.menu_scroll
+            .scroll_to_item(index.unwrap_or(0), ScrollStrategy::Center);
+    }
+
+    pub(crate) fn menu_of(&mut self, tags: bool, cx: &mut Context<Self>) {
+        self.menu_tags = tags;
+        self.sync(cx);
+        self.menu_step(0, cx);
+    }
+
+    pub(crate) fn list_refs(&mut self, tags: bool, cx: &mut Context<Self>) {
+        self.refs_tags = tags;
+        self.sync(cx);
         cx.notify();
     }
 
@@ -342,10 +409,7 @@ impl Forge {
         self.menu_search.reset("");
         let picked = self.menu_picked(menu);
         self.menu_tags = self.menu_offers_tags(menu) && picked.starts_with(b"refs/tags/");
-        let index = self.menu_list(menu).iter().position(|name| *name == picked);
-        self.menu_cursor = index.unwrap_or(0);
-        self.menu_scroll
-            .scroll_to_item(self.menu_cursor, ScrollStrategy::Center);
+        self.menu_cursor = None;
         self.open_menu(Some(menu), cx);
         if !self.touch {
             window.focus(crate::id(format!("{}-filter", menu.key())));
@@ -353,7 +417,7 @@ impl Forge {
     }
 
     pub(crate) fn menu_step(&mut self, index: usize, cx: &mut Context<Self>) {
-        self.menu_cursor = index;
+        self.menu_cursor = Some(index);
         self.menu_scroll
             .scroll_to_item(index, ScrollStrategy::Nearest);
         cx.notify();
@@ -393,9 +457,8 @@ impl Forge {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.menu = None;
+        self.open_menu(None, cx);
         window.focus(crate::id(menu.key().to_owned()));
-        cx.notify();
     }
 
     pub(crate) fn pick_ref(&mut self, name: Vec<u8>, cx: &mut Context<Self>) {
@@ -637,16 +700,19 @@ impl Forge {
     }
 }
 
+fn names_of(label: &[String]) -> [Vec<u8>; 2] {
+    let label = label.join("/");
+    [BRANCHES, TAGS].map(|kind| [kind, label.as_bytes()].concat())
+}
+
 fn linked(
     segments: &[String],
     refs: &[forge_contract::RefInfo],
     hex: usize,
 ) -> Option<(Vec<u8>, String)> {
     let named = (1..=segments.len()).rev().find_map(|at| {
-        let name = segments[..at].join("/");
-        ["refs/heads/", "refs/tags/"]
-            .iter()
-            .map(|kind| format!("{kind}{name}").into_bytes())
+        names_of(&segments[..at])
+            .into_iter()
             .find(|full| refs.iter().any(|info| info.name == *full))
             .map(|full| (full, segments[at..].join("/")))
     });

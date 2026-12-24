@@ -270,7 +270,7 @@ impl Host {
     ///
     /// ```ignore
     /// let page = |after| PageRequest { after, limit: None };
-    /// let accounts = host.query_all(|after| identity_contract::ask::List { page: page(after) }).await?;
+    /// let agents = host.query_all(|after| identity_contract::ask::Managed { by, page: page(after) }).await?;
     /// ```
     ///
     /// It is [`all_pages`] over `host.query`, with the same rule for a

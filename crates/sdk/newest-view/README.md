@@ -6,11 +6,12 @@ every view that shows it. The sidebar's Now shows three of them above Desk, and 
 
 - `page`: one page of `Newest` after a cursor, as subscriptions keeps it, newest first.
 - `worded`: those activities as `Did`s, in their order, as many asked about at once as the view says. An
-  activity is no line where its account is a program's own (`Control::System`: what a program did by itself),
+  activity is no line where its account is a program's own (`Kind::System`: what a program did by itself),
   where its address is no link, or where the program whose thing it is does not name it to this reader. What a
   reader may not see therefore leaves no trace, and a view that counts lines counts only these.
-- `Did`: who, the words, where, the link a press opens, and `at`, the time of its block, which is none for an
-  activity subscriptions kept before it recorded one.
+- `Did`: who, by account (the view that shows it draws the name and the face through `view::accounts`), the
+  words, where, the link a press opens, and `at`, the time of its block, which is none for an activity
+  subscriptions kept before it recorded one.
 - The words come from the thing's own program. A posted message is its first line that says anything, in its room's name
   (`Place::Named`, from conversations). Anything else is what was done to it, where the announced word is a verb
   (`merged` reads "Merged programs #9 · A calmer sidebar"), or how it stands (`link_standings`: "Done: Ship the

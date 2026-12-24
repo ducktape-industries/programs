@@ -195,7 +195,7 @@ impl Conversation {
             Pane::Timeline => {
                 (self.room.as_ref()).is_some_and(|room| !room.landed && room.filter.is_none())
             }
-            Pane::Thread(root) => self.thread(root).is_some_and(|thread| !thread.has_more),
+            Pane::Thread(root) => self.thread(root).is_some(),
         };
         Locks {
             is_sealed_here: self.sealed(&self.room_id()),

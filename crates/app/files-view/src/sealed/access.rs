@@ -20,7 +20,7 @@ pub(crate) type Personal = Rc<Mutex<Option<Rc<UserFiles>>>>;
 
 pub(crate) struct UserFiles {
     history: History,
-    index: Mutex<Index>,
+    index: Rc<Mutex<Index>>,
 }
 
 pub(crate) enum Protection {
@@ -141,15 +141,18 @@ async fn personal<'a>(host: &Host, device: &Device, state: &State) -> Result<Rea
     {
         return Ok(Ready::Personal(files.clone()));
     }
-    *cache = None;
+    let before = cache.take();
     let key = view::store::secret_get::<Contents>(host, &contents::slot(state)).await?;
     let Some(current) = key.filter(|key| key.opens(state)) else {
         return Ok(Ready::Closed(Stands::FolderKey));
     };
-    let history = History::read(host, network, state, current).await?;
+    let before = before.filter(|before| before.history.is_of(&network, &state.folder));
+    let known = before.as_ref().map(|before| &before.history);
+    let history = History::read(host, network, state, current, known).await?;
+    let index = before.map(|before| before.index.clone());
     let files = Rc::new(UserFiles {
         history,
-        index: Mutex::default(),
+        index: index.unwrap_or_default(),
     });
     *cache = Some(files.clone());
     Ok(Ready::Personal(files))

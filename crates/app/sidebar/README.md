@@ -262,8 +262,16 @@ an added value (`Write::Add`), so a row
 another device placed, grouped or starred meanwhile keeps that. The rows this device kept under
 `open/<hex program>.<hex item>` before are offered at each opening (`Write::Offer`): the account's
 first device shares them, and a device that joins later shows the account's Desk as it stands,
-without what it had piled up itself. A row's dot is the centre's: it
-shows while `slot.unread` names the row's item.
+without what it had piled up itself.
+
+A Desk that is not in step with the person's other devices says so above its rows (`notes.rs`), and
+one that is says nothing: it asks for another device to be opened once while it waits for the key, it
+says the Desk is coming while it is read for the first time, and where the last pass was refused it
+says it may be behind, with a press to try again (files-sealed's `Shared::abreast`). A phone that
+waits for its Desk draws no empty Desk under that line. A Desk that started again says so in the same
+place, until the person puts it away.
+
+A row's dot is the centre's: it shows while `slot.unread` names the row's item.
 
 Tidy asks an agent to tidy Desk's unstarred rows. It asks through quickchat, which a network may
 not run, so Desk offers it only while the programs role says quickchat runs (`view::Running`), and
@@ -461,7 +469,7 @@ its program answers for the row's link (`link_preview`, read by the view SDK's `
 its caption and its words or lines. It follows the row the pointer moves to at once, letting the
 read before go, and closes when the pointer leaves the sidebar or a row is opened.
 
-The rows are per device and per network (spec D2). `crates/app/sidebar-view/src/model.rs` holds them as one state machine:
+The rows are the account's, on each network its own. `crates/app/sidebar-view/src/model.rs` holds them as one state machine:
 what the store holds, what each opening, retitle, notice the person was told and placing adds, which section each row
 is in, and the lines they show as. `crates/app/sidebar-view/src/workspace.rs` reads the
 Workspace (each unfolded level, the reader's direct rooms, each unfolded program's Ungrouped, which entries hold something), decides where a held line or folder lands, and
@@ -483,7 +491,7 @@ app's dock.
 - Desk is the same rows and groups as on a computer, All or only the unread. A tap on a group's head
   folds or unfolds it and one on its gear opens the group's menu on a sheet, a tap opens a row, its cross
   takes it off and closes it, and a starred row's star unstars it. Its rows come in and slide as a
-  computer's do, and it says so when Desk started again, until the note is put away.
+  computer's do, and the notes above them say what a computer's say.
   Now stands above them, one row until it is pressed, then three, each as tall as a finger, under a head
   that opens Now's own screen.
 - Workspace is the same tree. A tap opens a line for a look, which puts nothing on Desk.

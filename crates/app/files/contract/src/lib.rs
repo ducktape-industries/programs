@@ -74,7 +74,7 @@ pub enum Op {
     Vacate { paths: Vec<String> },
     #[tool_op(description = "Hold one folder of the head on its lines: the first folder after `after` in path order (the root and the snapshot when null), its tree and each file object and chunk in it, put again with the same bytes, then book the next call a block later. A one-time step for objects put before files held them on lines, which an upgrade walks by itself where no such walk has ended yet; open to anyone at the root, and past it only to files' own booked next call. The call that finds no folder left commits the walk's end, as the network, to /<root>/hold-head in the root files' params give the program (depth 1 or more, which the chain alone writes), naming the height it ended at; a second chain holds nothing new and commits its own end. A file whose object or a chunk the network no longer holds is held as far as it reads and listed by Lost, and the chain goes on past it. Returns the folder it held, or null once none is left.", returns = Option<String>, example = examples::hold_head)]
     HoldHead { after: Option<String> },
-    #[tool_op(description = "Rewrite the program ids files stores by the programs role's Renames at height: each renamed watcher hears of commits under its new id (a watch set there already is kept), over the watchers first..=last (each a program id; null: from the first, or to the last). Anyone: it reads the renames from the programs role, never from its sender, so running it again changes nothing.", example = examples::migrate)]
+    #[tool_op(description = "Refused: files follows each program rename as the programs role lands it, so there is nothing to migrate.", example = examples::migrate)]
     Migrate {
         height: u64,
         first: Option<::program::ProgramId>,
@@ -460,7 +460,7 @@ pub enum Query {
         page: PageRequest,
     },
     #[ask(Reply::Diff(Vec<DiffEntry>))]
-    #[tool_query(description = "The paths under prefix that were added, removed or modified between two snapshots, folded from what each commit recorded: a removed or moved folder is one entry.", example = examples::diff)]
+    #[tool_query(description = "The paths under prefix that were added, removed or modified between two snapshots, folded from what each commit recorded: a removed or moved folder is one entry. It answers whole, and reads every commit between the two: Changes answers snapshots far apart a page at a time.", example = examples::diff)]
     Diff {
         from: BlobId,
         to: BlobId,
@@ -627,6 +627,20 @@ pub enum Query {
         since: u64,
         page: PageRequest,
     },
+    #[ask(Reply::Changes(PageRows<DiffEntry>))]
+    #[tool_query(description = "What Diff answers, however many commits lie between: a page folds the changes of page.limit commits, in the order that leads from one snapshot to the other, so whoever applies the pages in turn ends at the other. A page whose commits changed nothing under prefix is empty and still goes on. A snapshot older than the changes files records is refused as stale.", example = examples::changes)]
+    Changes {
+        from: BlobId,
+        to: BlobId,
+        prefix: String,
+        page: PageRequest,
+    },
+    #[ask(Reply::LastChanges(Vec<Option<BlobId>>))]
+    #[tool_query(description = "The id of the commit LastChange names for each of paths, in the order asked: whoever keeps a folder's entries reads again only the folders whose id moved. null where LastChange answers null.", example = examples::last_changes)]
+    LastChanges { paths: Vec<String> },
+    #[ask(Reply::Rows(PageRows<EntryRow>))]
+    #[tool_query(description = "The entries of a directory at the head as a person reads them: its folders first, then the rest, each by name, a page at a time. Else it is Folder: the answer changes only when what stands right in the directory does, and a page goes on by name, whatever was committed since the page before it.", example = examples::listing)]
+    Listing { path: String, page: PageRequest },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -691,6 +705,8 @@ pub enum Reply {
     FolderBeside(Option<String>),
     PersonalFolders(PageRows<Open<delivery::State>>),
     PersonalContents(PageRows<Open<PersonalContent>>),
+    Changes(PageRows<DiffEntry>),
+    LastChanges(Vec<Option<BlobId>>),
 }
 
 /// files as its callers speak to it.

@@ -369,3 +369,58 @@ fn a_node_reads_a_link_and_the_links_to_a_network_as_carrier_reads() {
         })
     );
 }
+
+#[test]
+fn the_open_ports_are_answered_a_page_at_a_time() {
+    let chain = chain();
+    for role in ["board", "chat", "pages"] {
+        open_port(&chain, role, vec![LINK]);
+    }
+    let page = |after: Option<&str>| {
+        let after = after.map(str::to_owned);
+        let limit = Some(2);
+        ask(
+            &chain,
+            &Query::Ported { after, limit },
+            |reply| match reply {
+                Reply::Ported { ports, next } => Some((ports, next)),
+                _ => None,
+            },
+        )
+    };
+    let (first, next) = page(None);
+    let named: Vec<&str> = first.iter().map(|(role, _)| role.as_str()).collect();
+    assert_eq!(named, ["board", "chat"]);
+    assert_eq!(next.as_deref(), Some("chat"));
+    let (last, next) = page(Some("chat"));
+    assert_eq!(last, [("pages".to_owned(), vec![LINK])]);
+    assert_eq!(next, None);
+}
+
+fn open_rows(chain: &MockChain) -> Vec<Vec<u8>> {
+    let host = chain.host(PROGRAM);
+    let rows = host.query(chain.env(PROGRAM));
+    let rows = rows.scan(::program::Range::prefix("open-to/"));
+    rows.into_iter().map(|row| row.key).collect()
+}
+
+#[test]
+fn a_network_has_a_row_for_each_open_link_to_it_and_older_links_get_theirs_by_the_walk() {
+    use crate::state::OPEN_TO;
+    let chain = chain();
+    let first = open(&chain, &[1]);
+    let row = OPEN_TO.key(&(THERE, first));
+    assert_eq!(open_rows(&chain), std::slice::from_ref(&row));
+    let host = chain.host(PROGRAM);
+    host.attempt(|| {
+        let ctx = host.exec(chain.env(PROGRAM));
+        ctx.delete(row.clone());
+        ctx.delete(b"open-to-noted".to_vec());
+        Ok::<(), Error>(())
+    })
+    .unwrap();
+    moves::walked(|| host.exec(chain.env(PROGRAM)), crate::upgrade::MOVES);
+    assert_eq!(open_rows(&chain), [row]);
+    vote(&chain, &Op::Close { link: first }).unwrap();
+    assert!(open_rows(&chain).is_empty());
+}

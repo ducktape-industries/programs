@@ -3139,13 +3139,6 @@ pub fn setting_row(
         )
 }
 
-/// Another network as its mark draws it: its name, and the picture blob of the logo it shows.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Network<'a> {
-    pub name: &'a str,
-    pub logo: Option<&'a str>,
-}
-
 pub fn network_tile(network: Network<'_>, side: Rems, theme: &Theme) -> Div {
     let Some(logo) = network.logo else {
         return initial_tile(network.name, side, theme);

@@ -24,7 +24,7 @@ use halo_queue::claimed_owner;
 use identity_contract::{self as identity, AccountNumber};
 use serde_json::json;
 use std::collections::BTreeMap;
-use store::{Map, Set};
+use store::{Indexed, Map, Set};
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct OwnersOffer {
@@ -33,6 +33,8 @@ pub struct OwnersOffer {
 }
 
 pub const OFFERS: Map<Vec<u8>, OwnersOffer> = Map::new("offers/");
+pub const OFFERING: Set<(String, Vec<u8>)> = Set::new("offering/");
+pub const OFFERING_NOTED: Indexed = Indexed::new("offering-noted");
 pub const AT_ONCE_SAID: Map<Vec<u8>, OwnersAtOnce> = Map::new("at_once/");
 pub const WAITING: Set<(Vec<u8>, u64)> = Set::new("waiting/");
 pub const AHEAD: Set<(Vec<u8>, u64)> = Set::new("ahead/");
@@ -50,6 +52,8 @@ pub struct Compute;
 
 const OWN: &[Table] = &[
     OFFERS.table(),
+    OFFERING.table(),
+    OFFERING_NOTED.table(),
     migrate::OFFERED.table(),
     migrate::UNREPORTED.table(),
     AT_ONCE_SAID.table(),
@@ -130,6 +134,7 @@ impl Program for Compute {
 
     fn init(ctx: &ExecCtx, _params: &[u8]) -> Result<(), Error> {
         moves::founded(ctx, crate::upgrade::MOVES);
+        OFFERING_NOTED.begun(ctx);
         Ok(())
     }
 
@@ -342,12 +347,35 @@ async fn offered(ctx: &Ctx, node: Vec<u8>, offer: Option<Offer>) -> Result<(), E
         )));
     }
     migrate::OFFERED.remove(ctx, &node);
-    let Some(offer) = offer else {
-        OFFERS.remove(ctx, &node);
+    keep_offer(ctx, &node, offer.map(|offer| OwnersOffer { owner, offer }))
+}
+
+fn keep_offer(ctx: &ExecCtx, node: &Vec<u8>, made: Option<OwnersOffer>) -> Result<(), Error> {
+    if let Some(before) = OFFERS.get(ctx, node)? {
+        for (toolchain, _) in before.offer.toolchains {
+            OFFERING.remove(ctx, &(toolchain, node.clone()));
+        }
+    }
+    let Some(made) = made else {
+        OFFERS.remove(ctx, node);
         return Ok(());
     };
-    OFFERS.put(ctx, &node, &OwnersOffer { owner, offer });
+    note_offering(ctx, node, &made);
+    OFFERS.put(ctx, node, &made);
     Ok(())
+}
+
+fn note_offering(ctx: &ExecCtx, node: &[u8], made: &OwnersOffer) {
+    for (toolchain, _) in &made.offer.toolchains {
+        OFFERING.insert(ctx, &(toolchain.clone(), node.to_vec()));
+    }
+}
+
+pub(crate) fn note_offerings(ctx: &ExecCtx, limit: u64) -> Result<bool, Error> {
+    OFFERING_NOTED.page(ctx, &OFFERS, limit, |node, made| {
+        note_offering(ctx, &node, &made);
+        Ok(())
+    })
 }
 
 fn honoured(ctx: &QueryCtx, node: &[u8]) -> Result<Option<Offer>, Error> {
@@ -631,6 +659,25 @@ fn first_taken_of_each_kind(
 }
 
 fn held_by_an_offer(ctx: &QueryCtx, toolchain: &str) -> Result<bool, Error> {
+    if !OFFERING_NOTED.whole(ctx)? {
+        return held_by_any_offer(ctx, toolchain);
+    }
+    let mut offering = OFFERING.prefix_of(&toolchain.to_owned());
+    loop {
+        let page = OFFERING.scan(ctx, offering.clone().limit(u64::from(MAX_PAGE)))?;
+        let Some(last) = page.last() else {
+            return Ok(false);
+        };
+        offering = offering.after(OFFERING.key(last));
+        for (_, node) in page {
+            if honoured(ctx, &node)?.is_some() {
+                return Ok(true);
+            }
+        }
+    }
+}
+
+fn held_by_any_offer(ctx: &QueryCtx, toolchain: &str) -> Result<bool, Error> {
     let mut offers = OFFERS.prefix_of(&());
     loop {
         let page = OFFERS.scan(ctx, offers.clone().limit(u64::from(MAX_PAGE)))?;

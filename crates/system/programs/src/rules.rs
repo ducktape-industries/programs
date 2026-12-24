@@ -11,13 +11,14 @@ use ::program::{
 };
 use abi::kernel::programs::{Ask, Place, Waiting};
 use abi::version::Version;
-use store::{Item, KeyCodec, LISTED, Map, PageRequest, PageResponse, Set};
+use store::{Item, KeyCodec, LISTED, Map, PageRequest, PageResponse, Renamed, Set};
 
 use crate::announced;
 use crate::{
-    Asked, Built, Change, ChangeEnded, CodeSection, Entry, Founding, Genesis, Holder, Landed,
-    NOTICE, Op, Pending, Preparation, Provenance, Scheduled, SectionLayout, Sectioned, Source,
-    Standing, Unlanded, View, Why, as_handed, held_code, holds, role_bound, settled,
+    Asked, Built, Carried, Change, ChangeEnded, CodeSection, Entry, Founding, Genesis, Holder,
+    Landed, NOTICE, Op, Pending, Preparation, Provenance, Running, Scheduled, Section,
+    SectionLayout, Sectioned, Source, Standing, Unlanded, View, Why, as_handed, held_code, holds,
+    role_bound, settled,
 };
 use programs_contract::{tables::ROLES, the_votes_alone};
 use scheduler_contract::run_apart;
@@ -34,9 +35,13 @@ pub(crate) const NAMESPACES: Map<String, Holder> = Map::new("ns/");
 pub(crate) const UPDATERS: Map<AccountNumber, bool> = Map::new("may/");
 type At = (u64, ProgramId);
 pub(crate) const SCHEDULE: Map<At, Change> = Map::new("s/");
+pub(crate) const TOUCHING: Set<(ProgramId, u64, ProgramId)> = Set::new("touching/");
 pub(crate) const FOLDED: Item<u64> = Item::new("folded");
 pub(crate) const BY: Map<At, AccountNumber> = Map::new("b/");
 pub(crate) const RENAMED: Map<At, ProgramId> = Map::new("n/");
+pub(crate) const NAMES: Renamed = Renamed::new("program-name/");
+pub(crate) const CALLED: Set<(ProgramId, ProgramId)> = Set::new("called/");
+pub(crate) const INDEXED: Item<bool> = Item::new("names-indexed");
 pub(crate) const ASKED: Map<At, Asked> = Map::new("a/");
 pub(crate) const LANDED: Map<(u64, ProgramId), Landed> = Map::new("l/");
 pub(crate) const UNLANDED: Map<u64, Unlanded> = Map::new("u/");
@@ -97,6 +102,7 @@ pub(crate) fn init(ctx: &ExecCtx, genesis: Genesis) -> Result<(), Error> {
         NAMESPACES.put(ctx, &namespace, &holder);
     }
     FOLDED.put(ctx, &0);
+    INDEXED.put(ctx, &true);
     WAITING_KEPT.put(ctx, &true);
     Ok(())
 }
@@ -133,8 +139,7 @@ fn kept_by_the_vote(name: &str) -> String {
 }
 
 fn renamed_away(ctx: &QueryCtx, id: &str) -> Result<bool, Error> {
-    let landed = RENAMED.all(ctx)?.into_iter();
-    Ok(landed.map(|((_, from), _)| from).any(|from| from == id))
+    Ok(named_now(ctx, id)? != id)
 }
 
 fn retired(id: &str) -> Error {
@@ -461,12 +466,11 @@ fn by_account(ctx: &QueryCtx, scheduled: &Scheduled, account: AccountNumber) -> 
 }
 
 fn pending_vote_height(ctx: &QueryCtx, name: &str) -> Result<Option<u64>, Error> {
-    Ok(SCHEDULE
-        .all(ctx)?
-        .into_iter()
-        .map(|(key, _)| key)
-        .find(|key| key.1 == name && !BY.has(ctx, key))
-        .map(|key| key.0))
+    let changes = touching(ctx, name)?.into_iter().map(|(at, _)| at);
+    Ok(changes
+        .filter(|at| at.1 == name)
+        .find(|at| !BY.has(ctx, at))
+        .map(|at| at.0))
 }
 
 fn schedule(ctx: &ExecCtx, scheduled: Scheduled) -> Result<(), Error> {
@@ -624,6 +628,9 @@ fn schedule(ctx: &ExecCtx, scheduled: Scheduled) -> Result<(), Error> {
 
 fn waits(ctx: &ExecCtx, at: &At, change: &Change, since: u64) {
     SCHEDULE.put(ctx, at, change);
+    for name in touched(at, change) {
+        TOUCHING.insert(ctx, &(name, at.0, at.1.clone()));
+    }
     if let Some(code) = code_brought(change) {
         BRINGS.put(ctx, &(abi::encode(&code), at.clone()), &since);
         WAITING.insert(ctx, &(since, at.clone()));
@@ -634,6 +641,9 @@ fn waits(ctx: &ExecCtx, at: &At, change: &Change, since: u64) {
 fn left(ctx: &ExecCtx, at: &At) -> Result<Option<Change>, Error> {
     let change = SCHEDULE.get(ctx, at)?;
     SCHEDULE.remove(ctx, at);
+    for name in change.iter().flat_map(|change| touched(at, change)) {
+        TOUCHING.remove(ctx, &(name, at.0, at.1.clone()));
+    }
     if let Some(code) = change.as_ref().and_then(code_brought) {
         let row = (abi::encode(&code), at.clone());
         if let Some(since) = BRINGS.get(ctx, &row)? {
@@ -796,11 +806,9 @@ pub(crate) fn found_under(
         Some(_) => Vec::new(),
         None => overruled(ctx, name)?,
     };
-    let before = code_under(&roster(ctx, scheduled.height, &overruled)?, name);
-    let mut waiting: Schedule = SCHEDULE.all(ctx)?.into_iter().collect();
-    waiting.retain(|at, _| !overruled.contains(at));
-    let last = with(stored(ctx)?, &waiting);
-    Ok([before, code_under(&last, name)])
+    let before = roster_of(ctx, name, scheduled.height, &overruled)?;
+    let last = roster_of(ctx, name, u64::MAX, &overruled)?;
+    Ok([code_under(&before, name), code_under(&last, name)])
 }
 
 pub(crate) fn schedule_over(
@@ -865,12 +873,114 @@ pub(crate) fn schedule_told(
 }
 
 fn overruled(ctx: &QueryCtx, name: &str) -> Result<Vec<At>, Error> {
-    Ok(BY
-        .all(ctx)?
-        .into_iter()
-        .map(|(at, _)| at)
+    let changes = touching(ctx, name)?.into_iter().map(|(at, _)| at);
+    Ok(changes
         .filter(|at| at.1 == name)
+        .filter(|at| BY.has(ctx, at))
         .collect())
+}
+
+fn touched(at: &At, change: &Change) -> BTreeSet<ProgramId> {
+    let lands = change.lands().map(str::to_owned);
+    lands.into_iter().chain([at.1.clone()]).collect()
+}
+
+fn touching(ctx: &QueryCtx, name: &str) -> Result<Vec<(At, Change)>, Error> {
+    if INDEXED.get(ctx)?.is_none() {
+        let changes = SCHEDULE.all(ctx)?.into_iter();
+        return Ok(changes
+            .filter(|(at, change)| touched(at, change).contains(name))
+            .collect());
+    }
+    let mut changes = Vec::new();
+    for (_, height, under) in TOUCHING.scan(ctx, TOUCHING.prefix_of(&name.to_owned()))? {
+        let at = (height, under);
+        if let Some(change) = SCHEDULE.get(ctx, &at)? {
+            changes.push((at, change));
+        }
+    }
+    Ok(changes)
+}
+
+fn named_now(ctx: &QueryCtx, id: &str) -> Result<ProgramId, Error> {
+    if INDEXED.get(ctx)?.is_some() {
+        return NAMES.now(ctx, id);
+    }
+    let renames = RENAMED.all(ctx)?.into_iter();
+    Ok(
+        renames.fold(id.to_owned(), |now, ((_, from), to)| match from == now {
+            true => to,
+            false => now,
+        }),
+    )
+}
+
+fn follow_name(ctx: &ExecCtx, from: &ProgramId, to: &ProgramId) -> Result<(), Error> {
+    NAMES.follow(ctx, from, to)?;
+    let stored = NAMES.stored(ctx, to)?;
+    for name in [from, to] {
+        CALLED.insert(ctx, &(stored.clone(), name.clone()));
+    }
+    Ok(())
+}
+
+fn landed_names(ctx: &QueryCtx, name: &ProgramId) -> Result<Vec<ProgramId>, Error> {
+    if INDEXED.get(ctx)?.is_some() {
+        let called = CALLED.scan(ctx, CALLED.prefix_of(&NAMES.stored(ctx, name)?))?;
+        return Ok(called.into_iter().map(|(_, name)| name).collect());
+    }
+    let renames = RENAMED.all(ctx)?.into_iter();
+    let touching = renames.filter(|((_, from), to)| [from, to].contains(&name));
+    Ok(touching.flat_map(|((_, from), to)| [from, to]).collect())
+}
+
+fn names_of(ctx: &QueryCtx, height: u64, runs_as: &ProgramId) -> Result<Vec<ProgramId>, Error> {
+    let first = in_force_from(ctx, height)?;
+    let mut names = vec![runs_as.clone()];
+    let mut read = 0;
+    while let Some(name) = names.get(read).cloned() {
+        read += 1;
+        let changes = touching(ctx, &name)?.into_iter();
+        let in_force = changes.filter(|((at, _), _)| (first..=height).contains(at));
+        let renames = in_force.filter_map(|(_, change)| match change {
+            Change::Rename { from, to } => Some([from, to]),
+            _ => None,
+        });
+        for other in renames.flatten().chain(landed_names(ctx, &name)?) {
+            if !names.contains(&other) {
+                names.push(other);
+            }
+        }
+    }
+    let mut called = Vec::with_capacity(names.len());
+    for name in names {
+        let is_the_same = name == *runs_as || !runs(ctx, &name, height)?;
+        if is_the_same {
+            called.push(name);
+        }
+    }
+    Ok(called)
+}
+
+fn runs(ctx: &QueryCtx, name: &ProgramId, height: u64) -> Result<bool, Error> {
+    let (program, view) = under(ctx, name, height)?;
+    Ok(program.is_some() | view.is_some())
+}
+
+fn index_names(ctx: &ExecCtx) -> Result<(), Error> {
+    if INDEXED.get(ctx)?.is_some() {
+        return Ok(());
+    }
+    for ((_, from), to) in RENAMED.all(ctx)? {
+        follow_name(ctx, &from, &to)?;
+    }
+    for (at, change) in SCHEDULE.all(ctx)? {
+        for name in touched(&at, &change) {
+            TOUCHING.insert(ctx, &(name, at.0, at.1.clone()));
+        }
+    }
+    INDEXED.put(ctx, &true);
+    Ok(())
 }
 
 fn unland(ctx: &ExecCtx, at: &At, why: Why) -> Result<Option<BlobId>, Error> {
@@ -1105,6 +1215,7 @@ fn code_brought(change: &Change) -> Option<BlobId> {
 }
 
 fn take_in(ctx: &ExecCtx, height: u64, told: Option<&Ask>) -> Result<(), Error> {
+    index_names(ctx)?;
     let taken = taken_in(ctx)?;
     let nothing_new = taken >= height;
     if nothing_new {
@@ -1170,7 +1281,10 @@ fn take_in(ctx: &ExecCtx, height: u64, told: Option<&Ask>) -> Result<(), Error> 
     let mut stopped = Vec::new();
     for (at, change) in in_order(&landing) {
         match change {
-            Change::Rename { to, .. } => RENAMED.put(ctx, at, to),
+            Change::Rename { to, .. } => {
+                RENAMED.put(ctx, at, to);
+                follow_name(ctx, &at.1, to)?;
+            }
             Change::Remove(program) => stopped.push(program.clone()),
             _ => {}
         }
@@ -1622,18 +1736,19 @@ pub(crate) fn scheduled_page(
         items,
         next,
     } = to_land(ctx, page)?;
-    let items = items.into_iter().map(|(at, change)| {
-        let by = BY.get(ctx, &at)?;
-        Ok(Pending {
-            height: at.0,
-            change,
-            by,
-        })
-    });
+    let items = items.into_iter().map(|row| pending(ctx, row));
     Ok(PageResponse {
         height,
-        items: items.collect::<Result<_, Error>>()?,
+        items: items.collect::<Result<_, _>>()?,
         next,
+    })
+}
+
+fn pending(ctx: &QueryCtx, (at, change): (At, Change)) -> Result<Pending, Error> {
+    Ok(Pending {
+        height: at.0,
+        by: BY.get(ctx, &at)?,
+        change,
     })
 }
 
@@ -1641,13 +1756,16 @@ fn to_land(ctx: &QueryCtx, page: &PageRequest) -> Result<PageResponse<(At, Chang
     let table = SCHEDULE.key(&());
     let listing = page.listing(ctx, table.clone())?;
     let mut scan = listing.scan_ahead(&table);
-    let first = match some_wait(ctx)? {
-        true => 0,
-        false => ctx.env().height.saturating_add(1),
-    };
-    scan.start = scan.start.max(SCHEDULE.key(&first));
+    scan.start = scan.start.max(SCHEDULE.key(&first_to_land(ctx)?));
     let rows = SCHEDULE.scan(ctx, scan)?;
     Ok(listing.reply(rows.into_iter().map(|row| (SCHEDULE.key(&row.0), row))))
+}
+
+fn first_to_land(ctx: &QueryCtx) -> Result<u64, Error> {
+    Ok(match some_wait(ctx)? {
+        true => 0,
+        false => ctx.env().height.saturating_add(1),
+    })
 }
 
 fn taken_in(ctx: &QueryCtx) -> Result<u64, Error> {
@@ -1667,14 +1785,18 @@ fn scheduled_by(ctx: &QueryCtx, height: u64) -> Result<Schedule, Error> {
     Ok(due.into_iter().collect())
 }
 
-// The changes in force by a height: one still scheduled at a height taken in waits, so it counts
-// only for a height to come.
+fn in_force_from(ctx: &QueryCtx, height: u64) -> Result<u64, Error> {
+    match height > ctx.env().height {
+        true => Ok(0),
+        false => Ok(taken_in(ctx)?.saturating_add(1)),
+    }
+}
+
 fn due(ctx: &QueryCtx, height: u64) -> Result<Schedule, Error> {
     let mut due = scheduled_by(ctx, height)?;
-    let some_may_wait = height <= ctx.env().height && !due.is_empty();
-    if some_may_wait {
-        let taken = taken_in(ctx)?;
-        due.retain(|at, _| at.0 > taken);
+    if !due.is_empty() {
+        let first = in_force_from(ctx, height)?;
+        due.retain(|at, _| at.0 >= first);
     }
     Ok(due)
 }
@@ -1741,6 +1863,25 @@ pub(crate) fn sections(
         items,
         next: entries.next,
     })
+}
+
+pub(crate) fn section_in(ctx: &QueryCtx, code: BlobId, name: &str) -> Section {
+    match ::program::section::read(ctx, code, name) {
+        Ok(Some(section)) => Section::Read(section),
+        Ok(None) => Section::Absent,
+        Err(error) => Section::Unread(error.message),
+    }
+}
+
+pub(crate) fn carried(
+    ctx: &QueryCtx,
+    section: &str,
+    page: &PageRequest,
+) -> Result<PageResponse<Carried>, Error> {
+    Ok(running(ctx, page)?.map(|running| Carried {
+        section: section_in(ctx, running.code, section),
+        program: running.program,
+    }))
 }
 
 fn section_layout(ctx: &QueryCtx, code: BlobId) -> SectionLayout {
@@ -1850,6 +1991,44 @@ pub(crate) fn roster(ctx: &QueryCtx, height: u64, overruled: &[At]) -> Result<Ro
     Ok(with(stored(ctx)?, &due))
 }
 
+fn roster_of(ctx: &QueryCtx, name: &str, height: u64, overruled: &[At]) -> Result<Roster, Error> {
+    let first = in_force_from(ctx, height)?;
+    let mut names = vec![name.to_owned()];
+    let mut due = Schedule::new();
+    let mut read = 0;
+    while let Some(name) = names.get(read).cloned() {
+        read += 1;
+        for (at, change) in touching(ctx, &name)? {
+            let in_force = (first..=height).contains(&at.0) && !overruled.contains(&at);
+            if !in_force {
+                continue;
+            }
+            let renamed = match &change {
+                Change::Rename { from, .. } => Some(from.clone()),
+                _ => None,
+            };
+            let unread = renamed.filter(|from| !names.contains(from));
+            names.extend(unread);
+            due.insert(at, change);
+        }
+    }
+    let mut roster = Roster {
+        programs: BTreeMap::new(),
+        views: BTreeMap::new(),
+        hooks: BTreeSet::new(),
+        roles: BTreeMap::new(),
+    };
+    for name in names {
+        if let Some(entry) = PROGRAMS.get(ctx, &name)? {
+            roster.programs.insert(name.clone(), entry);
+        }
+        if let Some(view) = VIEWS.get(ctx, &name)? {
+            roster.views.insert(name, view);
+        }
+    }
+    Ok(with(roster, &due))
+}
+
 /// The roster at a height: the stored rows as they stand, or with the changes due by then applied.
 pub(crate) enum Listed {
     /// Nothing is due by the height, so each answer reads the rows it names.
@@ -1930,20 +2109,6 @@ impl Listed {
         }
     }
 
-    fn program(&self, ctx: &QueryCtx, id: &ProgramId) -> Result<Option<Entry>, Error> {
-        match self {
-            Listed::Stored => PROGRAMS.get(ctx, id),
-            Listed::Applied { roster, .. } => Ok(roster.programs.get(id).cloned()),
-        }
-    }
-
-    fn view(&self, ctx: &QueryCtx, id: &ProgramId) -> Result<Option<View>, Error> {
-        match self {
-            Listed::Stored => VIEWS.get(ctx, id),
-            Listed::Applied { roster, .. } => Ok(roster.views.get(id).cloned()),
-        }
-    }
-
     fn lists(&self, ctx: &QueryCtx, id: &ProgramId) -> bool {
         match self {
             Listed::Stored => {
@@ -1992,10 +2157,10 @@ fn matching_change_waits(
     overruled: &[At],
     this: fn(&Change) -> bool,
 ) -> Result<bool, Error> {
-    Ok(SCHEDULE
-        .all(ctx)?
+    let mut changes = touching(ctx, name)?
         .into_iter()
-        .any(|(at, change)| at.1 == name && !overruled.contains(&at) && this(&change)))
+        .filter(|(at, _)| at.1 == name);
+    Ok(changes.any(|(at, change)| !overruled.contains(&at) && this(&change)))
 }
 
 fn lists(roster: &Roster, id: &str) -> bool {
@@ -2008,16 +2173,31 @@ fn slug_clash(
     renamed_from: Option<&str>,
     after: &Roster,
 ) -> Result<Option<ProgramId>, Error> {
-    let slug = ::program::slug(id);
-    let listed = after.programs.keys().chain(after.views.keys()).cloned();
-    let waiting = SCHEDULE.all(ctx)?.into_iter();
-    let landing = waiting.filter_map(|(_, change)| change.lands().map(str::to_owned));
-    let held = OWNERS.all(ctx)?.into_iter().map(|(name, _)| name);
-    let itself = |other: &str| other == id || Some(other) == renamed_from;
-    Ok(listed
-        .chain(landing)
-        .chain(held)
-        .find(|other| !itself(other) && ::program::slug(other) == slug))
+    for other in written_as(&::program::slug(id)) {
+        let itself = other == id || Some(other.as_str()) == renamed_from;
+        if itself {
+            continue;
+        }
+        let taken = lists(after, &other) || OWNERS.has(ctx, &other);
+        let taken = taken || lands_on(ctx, &other)?;
+        if taken {
+            return Ok(Some(other));
+        }
+    }
+    Ok(None)
+}
+
+fn lands_on(ctx: &QueryCtx, id: &str) -> Result<bool, Error> {
+    let changes = touching(ctx, id)?;
+    Ok(changes.iter().any(|(_, change)| change.lands() == Some(id)))
+}
+
+fn written_as(slug: &str) -> Vec<ProgramId> {
+    let owned = slug.match_indices('-').map(|(at, _)| {
+        let (owner, name) = (&slug[..at], &slug[at + 1..]);
+        format!("{owner}/{name}")
+    });
+    [slug.to_owned()].into_iter().chain(owned).collect()
 }
 
 pub(crate) fn renames_at(
@@ -2032,31 +2212,32 @@ pub(crate) fn standing(
     names: Vec<ProgramId>,
     height: u64,
 ) -> Result<Vec<Standing>, Error> {
-    let listed = Listed::at(ctx, height)?;
-    let renames = listed.renames(ctx, height)?;
-    let waits = scheduled_page(ctx, &PageRequest::every())?.items;
-    let mut standing = Vec::with_capacity(names.len());
-    for name in names {
-        let moved = renames.iter().rev().find(|(from, _)| *from == name);
-        let runs_as = moved.map_or(name, |(_, to)| to.clone());
-        let ran_by = renames.iter().filter(|(_, to)| *to == runs_as);
-        let ran_by: BTreeSet<ProgramId> = ran_by.map(|(from, _)| from.clone()).collect();
-        let program = listed.program(ctx, &runs_as)?;
-        let view = listed.view(ctx, &runs_as)?;
-        let names: Vec<ProgramId> = [runs_as].into_iter().chain(ran_by).collect();
-        let moves_it = |pending: &&Pending| {
-            let changed = pending.change.names();
-            changed.iter().any(|changed| names.contains(changed))
-        };
-        let waits = waits.iter().filter(moves_it).cloned().collect();
-        standing.push(Standing {
-            names,
-            program,
-            view,
-            waits,
-        });
+    names
+        .into_iter()
+        .map(|name| standing_under(ctx, name, height))
+        .collect()
+}
+
+fn standing_under(ctx: &QueryCtx, name: ProgramId, height: u64) -> Result<Standing, Error> {
+    let runs_as = match runs(ctx, &name, height)? {
+        true => name,
+        false => runs_as(ctx, height, name)?,
+    };
+    let names = names_of(ctx, height, &runs_as)?;
+    let (program, view) = under(ctx, &runs_as, height)?;
+    let first = first_to_land(ctx)?;
+    let mut waits = BTreeMap::new();
+    for name in &names {
+        let changes = touching(ctx, name)?.into_iter();
+        waits.extend(changes.filter(|(at, _)| at.0 >= first));
     }
-    Ok(standing)
+    let waits = waits.into_iter().map(|row| pending(ctx, row));
+    Ok(Standing {
+        names,
+        program,
+        view,
+        waits: waits.collect::<Result<_, _>>()?,
+    })
 }
 
 pub(crate) fn program_at(
@@ -2064,18 +2245,72 @@ pub(crate) fn program_at(
     height: u64,
     asked: ProgramId,
 ) -> Result<Option<Entry>, Error> {
-    let listed = Listed::at(ctx, height)?;
-    if let Some(entry) = listed.program(ctx, &asked)? {
+    let entry_of = |id: &ProgramId| -> Result<Option<Entry>, Error> {
+        Ok(roster_of(ctx, id, height, &[])?.programs.remove(id))
+    };
+    if let Some(entry) = entry_of(&asked)? {
         return Ok(Some(entry));
     }
-    let renames = through_later_hops(&listed.hops(ctx, height)?);
-    let moved = renames
-        .into_iter()
-        .rev()
-        .filter(|(from, _)| *from == asked)
-        .find(|rename| listed.still_holds(ctx, rename));
-    let runs_as = moved.map_or(asked, |(_, to)| to);
-    listed.program(ctx, &runs_as)
+    entry_of(&runs_as(ctx, height, asked)?)
+}
+
+fn runs_as(ctx: &QueryCtx, height: u64, asked: ProgramId) -> Result<ProgramId, Error> {
+    let mut id = named_now(ctx, &asked)?;
+    let first = in_force_from(ctx, height)?;
+    let mut last: Option<At> = None;
+    loop {
+        let changes = touching(ctx, &id)?.into_iter();
+        let mut later = changes
+            .filter(|(at, _)| (first..=height).contains(&at.0) && at.1 == id)
+            .filter(|(at, _)| last.as_ref().is_none_or(|last| at > last));
+        let renamed = later.find_map(|(at, change)| match change {
+            Change::Rename { to, .. } => Some((at, to)),
+            _ => None,
+        });
+        let Some((at, to)) = renamed else {
+            return Ok(id);
+        };
+        (last, id) = (Some(at), to);
+    }
+}
+
+fn under(
+    ctx: &QueryCtx,
+    name: &ProgramId,
+    height: u64,
+) -> Result<(Option<Entry>, Option<View>), Error> {
+    let mut roster = roster_of(ctx, name, height, &[])?;
+    Ok((roster.programs.remove(name), roster.views.remove(name)))
+}
+
+pub(crate) fn running(ctx: &QueryCtx, page: &PageRequest) -> Result<PageResponse<Running>, Error> {
+    let listed = Listed::at(ctx, ctx.env().height)?;
+    let running = |entry: Entry| Running {
+        program: entry.program,
+        code: entry.code,
+    };
+    match listed {
+        Listed::Stored => Ok(PROGRAMS.range(ctx, page)?.map(|(_, entry)| running(entry))),
+        Listed::Applied { roster, .. } => {
+            let listing = page.listing(ctx, PROGRAMS.key(&()))?;
+            let rows = roster.programs.into_iter();
+            Ok(listing.reply(rows.map(|(id, entry)| (PROGRAMS.key(&id), running(entry)))))
+        }
+    }
+}
+
+pub(crate) fn listed_views(
+    ctx: &QueryCtx,
+    page: &PageRequest,
+) -> Result<PageResponse<View>, Error> {
+    match Listed::at(ctx, ctx.env().height)? {
+        Listed::Stored => Ok(VIEWS.range(ctx, page)?.map(|(_, view)| view)),
+        Listed::Applied { roster, .. } => {
+            let listing = page.listing(ctx, VIEWS.key(&()))?;
+            let rows = roster.views.into_iter();
+            Ok(listing.reply(rows.map(|(name, view)| (VIEWS.key(&name), view))))
+        }
+    }
 }
 
 fn through_later_hops(hops: &[(ProgramId, ProgramId)]) -> Vec<(ProgramId, ProgramId)> {

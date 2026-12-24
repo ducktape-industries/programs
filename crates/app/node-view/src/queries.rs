@@ -1,10 +1,8 @@
-//! Typed reads of valset, folded into one row per key; who operates each
-//! node, as identity says; and what the vote needs of the programs role, with
-//! the names of the accounts it shows.
+//! Typed reads of valset, folded into one row per key; and what the vote needs of the programs
+//! role.
 use std::cell::Cell;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
-use identity_contract::{Account, Control, Life};
 use programs_contract::Entry;
 use serde::{Deserialize, Serialize};
 use valset_contract::{Membership, Motion, PageRequest, Role, ask};
@@ -18,9 +16,6 @@ pub struct Node {
     pub address: Option<String>,
     pub validator: bool,
     pub seat: Option<u32>,
-    /// "operated by <manager> (<agent>)" for a key on an agent, or why
-    /// identity would not say
-    pub operator: Option<String>,
 }
 
 impl Node {
@@ -49,7 +44,6 @@ pub fn fold(validators: &[Vec<u8>], members: Vec<Membership>) -> Vec<Node> {
             validator: member.role == Role::Validator,
             key: member.key,
             address: member.address,
-            operator: None,
         });
     }
     for key in validators {
@@ -59,7 +53,6 @@ pub fn fold(validators: &[Vec<u8>], members: Vec<Membership>) -> Vec<Node> {
                 address: None,
                 validator: true,
                 seat: seat(key),
-                operator: None,
             });
         }
     }
@@ -77,51 +70,7 @@ pub(crate) async fn nodes(host: Host) -> Result<Vec<Node>, Error> {
             },
         })
         .await?;
-    let mut nodes = fold(&validators, members);
-    let read = accounts(&host).await;
-    for node in &mut nodes {
-        node.operator = match &read {
-            Ok(accounts) => operator(accounts, &node.key),
-            Err(refusal) => Some(format!(
-                "operator unreadable: {}",
-                design::sentence(refusal)
-            )),
-        };
-    }
-    Ok(nodes)
-}
-
-// every account with the keys that act as it, in one paged read
-async fn accounts(host: &Host) -> Result<Vec<Account>, Error> {
-    host.query_all(|after| identity_contract::ask::List {
-        page: identity_contract::PageRequest {
-            after,
-            ..identity_contract::PageRequest::every()
-        },
-    })
-    .await
-}
-
-// "operated by <manager> (<agent>)" for a key an acting agent holds; a suspended or revoked
-// account operates nothing, as identity's `OfKey` refuses it
-fn operator(accounts: &[Account], key: &[u8]) -> Option<String> {
-    let agent = accounts.iter().find(|account| account.holds(key))?;
-    let Control::Program {
-        manager,
-        life: Life::Active { .. },
-        ..
-    } = &agent.control
-    else {
-        return None;
-    };
-    let manager = accounts
-        .iter()
-        .find(|account| account.number == *manager)
-        .map_or_else(
-            || format!("account {manager}"),
-            |account| account.card.name.clone(),
-        );
-    Some(format!("operated by {manager} ({})", agent.card.name))
+    Ok(fold(&validators, members))
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -138,33 +87,10 @@ pub(crate) struct Waiting {
     pub(crate) voters: Vec<Vec<u8>>,
 }
 
-pub(crate) type Names = BTreeMap<u64, String>;
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Schedule {
     pub(crate) height: u64,
     pub(crate) changes: Vec<programs_contract::Pending>,
-    pub(crate) names: Names,
-}
-
-// the names of `numbers`, from one read of the accounts when there are any
-async fn names(host: &Host, numbers: impl IntoIterator<Item = u64>) -> Result<Names, Error> {
-    let wanted: BTreeSet<u64> = numbers.into_iter().collect();
-    if wanted.is_empty() {
-        return Ok(Names::new());
-    }
-    let named = accounts(host).await?.into_iter();
-    let named = named.filter(|account| wanted.contains(&account.number));
-    Ok(named
-        .map(|account| (account.number, account.card.name))
-        .collect())
-}
-
-pub(crate) async fn name(host: Host, number: u64) -> Result<Option<String>, Error> {
-    let profile = host
-        .query(identity_contract::ask::Profile { number })
-        .await?;
-    Ok(profile.map(|profile| profile.name))
 }
 
 pub(crate) async fn voices(host: Host, key: Vec<u8>) -> Result<Vec<Vec<u8>>, Error> {
@@ -172,17 +98,24 @@ pub(crate) async fn voices(host: Host, key: Vec<u8>) -> Result<Vec<Vec<u8>>, Err
 }
 
 pub(crate) async fn motions(host: Host) -> Result<Motions, Error> {
-    let (needed, page) = host
-        .query(ask::Waiting {
-            page: PageRequest::every(),
-        })
-        .await?;
-    let rows = page.items.iter().filter_map(|row| row.read());
-    let waiting = rows.map(|row| Waiting {
-        motion: row.motion.read(),
-        voters: row.voters,
-    });
-    let waiting: Vec<_> = waiting.collect();
+    let mut waiting = Vec::new();
+    let mut after = None;
+    let needed = loop {
+        let list = PageRequest {
+            after,
+            ..PageRequest::every()
+        };
+        let (needed, page) = host.query(ask::Waiting { page: list }).await?;
+        let rows = page.items.iter().filter_map(|row| row.read());
+        waiting.extend(rows.map(|row| Waiting {
+            motion: row.motion.read(),
+            voters: row.voters,
+        }));
+        after = page.next;
+        if after.is_none() {
+            break needed;
+        }
+    };
     let ops = waiting.iter().filter_map(|row| match &row.motion {
         Some(Motion::Role { role, op }) => Some((role, op)),
         _ => None,
@@ -234,10 +167,8 @@ pub(crate) async fn scheduled(host: Host) -> Result<Schedule, Error> {
         }
     })
     .await?;
-    let names = names(&host, changes.iter().filter_map(|change| change.by)).await?;
     Ok(Schedule {
         height: height.get(),
         changes,
-        names,
     })
 }

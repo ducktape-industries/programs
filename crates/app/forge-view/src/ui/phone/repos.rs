@@ -12,11 +12,11 @@ use view::{Div, Stateful};
 
 use super::parts::{self, Row};
 use crate::id;
-use crate::queries::PAGE;
 use crate::state::{Filter, NewRepo};
+use crate::sync::repos_query;
 use crate::words;
 use crate::{Forge, Stage};
-use forge_contract::{ChangeSummary, Query, Reply, RepoCard};
+use forge_contract::{ChangeSummary, Reply, RepoCard};
 
 pub(super) fn render(
     forge: &Forge,
@@ -143,25 +143,43 @@ fn repositories(
     ladder: &Ladder,
     theme: &Theme,
 ) -> Vec<AnyElement> {
-    let query = Query::RepoCards { page: PAGE };
-    let all = match parts::stage(
+    let cards = match parts::landed(
         forge,
-        &query,
-        "forge-repos-list",
-        words::READING_REPOSITORIES,
+        |forge| &forge.cards,
+        &repos_query(),
+        ("forge-repos-list", words::READING_REPOSITORIES),
         cx,
         (ladder, theme),
     ) {
-        Ok(Reply::RepoCards { page, .. }) => &page.items,
-        Ok(_) => return Vec::new(),
-        Err(state) => return vec![section(0, ladder, theme), state],
+        Ok(cards) => cards,
+        Err(state) => return vec![section(String::new(), ladder, theme), state],
     };
     let needle = forge.search.text().trim().to_lowercase();
-    let shown: Vec<&RepoCard> = all
-        .iter()
-        .filter(|info| needle.is_empty() || info.name.to_lowercase().contains(&needle))
+    let shown = cards.rows().iter();
+    let shown: Vec<&RepoCard> = shown
+        .filter(|card| card.name.to_lowercase().contains(&needle))
         .collect();
-    let body = match (shown.is_empty(), all.is_empty()) {
+    let press = cx.listener(|forge, _: &ClickEvent, _, cx| forge.read_on(&repos_query(), cx));
+    let more = cards.goes_on().then(|| {
+        parts::more(
+            "forge-repos-more",
+            words::MORE_REPOSITORIES,
+            ladder,
+            theme,
+            press,
+        )
+    });
+    let count = match (shown.len(), cards.goes_on()) {
+        (0, _) => String::new(),
+        (count, true) => format!("{count}+"),
+        (count, false) => count.to_string(),
+    };
+    let head = section(count, ladder, theme);
+    let none_yet = shown.is_empty() && cards.goes_on();
+    if none_yet {
+        return std::iter::once(head).chain(more).collect();
+    }
+    let body = match (shown.is_empty(), cards.rows().is_empty()) {
         (true, true) => design::empty_state(
             id("forge-repos-empty"),
             "hammer",
@@ -182,12 +200,12 @@ fn repositories(
         .into_any_element(),
         (false, _) => repo_list(&shown, forge, cx, ladder, theme).into_any_element(),
     };
-    vec![section(shown.len(), ladder, theme), body]
+    [head, body].into_iter().chain(more).collect()
 }
 
-fn section(count: usize, ladder: &Ladder, theme: &Theme) -> AnyElement {
+fn section(count: String, ladder: &Ladder, theme: &Theme) -> AnyElement {
     design::section_head(id("forge-repos-head"), "Repositories", ladder, theme)
-        .children((count > 0).then(|| count.to_string()))
+        .children((!count.is_empty()).then_some(count))
         .into_any_element()
 }
 

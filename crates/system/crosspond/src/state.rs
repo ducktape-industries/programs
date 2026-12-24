@@ -23,7 +23,7 @@
 use abi::open::Open;
 use abi::{BlobId, Refusal};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use store::{Item, Map, Set};
+use store::{Indexed, Item, Map, Set};
 
 use crate::{
     Anchor, Carriage, CertificateKind, Door, Genesis, Holder, LinkId, NetworkId, Opened, Packet,
@@ -95,6 +95,8 @@ pub(crate) const NEXT_LINK: Item<LinkId> = Item::new("next-link");
 pub(crate) const LINKS: Map<LinkId, LinkRow> = Map::new("links/");
 pub(crate) const LINKED: Set<(String, LinkId)> = Set::new("by-name/");
 pub(crate) const TO: Set<(NetworkId, LinkId)> = Set::new("by-network/");
+pub(crate) const OPEN_TO: Set<(NetworkId, LinkId)> = Set::new("open-to/");
+pub(crate) const OPEN_NOTED: Indexed = Indexed::new("open-to-noted");
 pub(crate) const PAIRED: Map<(NetworkId, LinkId, [u8; 32]), LinkId> = Map::new("paired/");
 pub(crate) const OUTBOX: Map<(LinkId, u64), Packet> = Map::new("out/");
 pub(crate) const STATUSES: Map<(LinkId, u64), Status> = Map::new("statuses/");

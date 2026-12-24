@@ -67,6 +67,18 @@
       }
     ],
     [
+      "(u64, Reason, u64)",
+      {
+        "tuple": {
+          "elements": [
+            "u64",
+            "Reason",
+            "u64"
+          ]
+        }
+      }
+    ],
+    [
       "Actor",
       {
         "enum": {
@@ -2865,6 +2877,10 @@
                 "Relations"
               ],
               [
+                "added/",
+                "Vec<(u64, Reason, u64)>"
+              ],
+              [
                 "to/",
                 "()"
               ],
@@ -2988,6 +3004,19 @@
       {
         "sequence": {
           "elements": "(String, Open<Panel>)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<(u64, Reason, u64)>",
+      {
+        "sequence": {
+          "elements": "(u64, Reason, u64)",
           "length_range": {
             "end": 4294967295,
             "start": 0

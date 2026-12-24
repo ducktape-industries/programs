@@ -1,12 +1,12 @@
 //! Approvals on a `MockChain` beside attribution: asking, each signer's answer, what each answer
 //! tells the asker, and what a link shows and offers.
 use ::program::preview::PreviewBody;
-use ::program::{AccountNumber, Error, MockChain, MockHost, Origin, code};
+use ::program::{AccountNumber, Error, MockChain, MockHost, Origin, Work, code};
 use attribution::{Actor, Attribution, Object, Reason, Source};
 
 use crate::{
-    Answered, Approval, Approvals, LinkAction, LinkStatus, Op, PROGRAM, PageRequest, Query, Reply,
-    State, Target, Tone,
+    Answered, Approval, Approvals, LinkAction, LinkStatus, Op, OpenRequest, PROGRAM, PageRequest,
+    Query, Reply, State, Target, Tone,
 };
 
 mod history;
@@ -181,6 +181,32 @@ fn waiting(signer: AccountNumber) -> Query {
         signer,
         page: PageRequest::default(),
     }
+}
+
+fn waiting_for(chain: &MockChain, signer: AccountNumber) -> Vec<OpenRequest> {
+    let page = PageRequest::default();
+    let asked = Query::WaitingFor { signer, page };
+    match chain.query(PROGRAM, &asked).unwrap() {
+        Reply::Requests(page) => page.items,
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn a_list_of_what_waits_is_as_heavy_as_its_words_and_not_as_its_ops() {
+    let chain = chain();
+    let heavy = Target::Op {
+        program: "files".into(),
+        payload: vec![0; 1_000_000],
+    };
+    let n = ask(&chain, heavy, vec![ORTHORY]);
+    let waits = waiting_for(&chain, ORTHORY);
+    assert_eq!(waits.iter().map(|it| it.n).collect::<Vec<_>>(), [n]);
+    assert_eq!(waits[0].asker, ASKER);
+    assert_eq!(waits[0].why, approval(&chain, n).why);
+    assert!(abi::encode(&waits).len() < 1_000);
+    answer(&chain, ORTHORY, Op::Ran { n }).unwrap();
+    assert!(waiting_for(&chain, ORTHORY).is_empty());
 }
 
 #[test]

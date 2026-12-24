@@ -783,6 +783,45 @@
       }
     ],
     [
+      "Face",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "number",
+                "u64"
+              ],
+              [
+                "name",
+                "String"
+              ],
+              [
+                "avatar",
+                "Option<BlobId>"
+              ],
+              [
+                "kind",
+                "Kind"
+              ],
+              [
+                "revoked",
+                "bool"
+              ],
+              [
+                "being",
+                "Option<Being>"
+              ],
+              [
+                "answers",
+                "Option<Ownership>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Group",
       {
         "struct": {
@@ -1100,46 +1139,6 @@
       }
     ],
     [
-      "MentionsWalk",
-      {
-        "enum": {
-          "tag_width": 1,
-          "variants": [
-            [
-              0,
-              "After",
-              "MentionsWalk__After"
-            ],
-            [
-              1,
-              "Done",
-              "MentionsWalk__Done"
-            ]
-          ]
-        }
-      }
-    ],
-    [
-      "MentionsWalk__After",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "Vec<u8>"
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "MentionsWalk__Done",
-      {
-        "struct": {
-          "fields": "empty"
-        }
-      }
-    ],
-    [
       "MoveReached",
       {
         "enum": {
@@ -1176,6 +1175,50 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Name",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "StoredAs",
+              "Name__StoredAs"
+            ],
+            [
+              1,
+              "Now",
+              "Name__Now"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Name__Now",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Name__StoredAs",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
         }
       }
     ],
@@ -2346,6 +2389,19 @@
       }
     ],
     [
+      "Open<Face>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Open<Nature>",
       {
         "sequence": {
@@ -2606,6 +2662,26 @@
               1,
               "Some",
               "Open<Crossing>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Open<Face>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Open<Face>"
             ]
           ]
         }
@@ -3137,6 +3213,25 @@
       }
     ],
     [
+      "PageRows<Open<Face>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "items",
+                "Vec<Open<Face>>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Party",
       {
         "enum": {
@@ -3501,6 +3596,31 @@
               53,
               "Standings",
               "Query__Standings"
+            ],
+            [
+              54,
+              "Faces",
+              "Query__Faces"
+            ],
+            [
+              55,
+              "Named",
+              "Query__Named"
+            ],
+            [
+              56,
+              "RunBy",
+              "Query__RunBy"
+            ],
+            [
+              57,
+              "Among",
+              "Query__Among"
+            ],
+            [
+              58,
+              "Count",
+              "Query__Count"
             ]
           ]
         }
@@ -3542,6 +3662,25 @@
               [
                 "key",
                 "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Among",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "sort",
+                "Sort"
+              ],
+              [
+                "page",
+                "PageRequest"
               ]
             ]
           }
@@ -3644,6 +3783,21 @@
               [
                 "pairs",
                 "Vec<(u64, u64)>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Count",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "sort",
+                "Sort"
               ]
             ]
           }
@@ -3899,6 +4053,21 @@
       }
     ],
     [
+      "Query__Faces",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "accounts",
+                "Vec<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__FirstAccountOf",
       {
         "struct": {
@@ -4109,6 +4278,29 @@
               [
                 "by",
                 "u64"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Named",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "starts",
+                "String"
+              ],
+              [
+                "programs",
+                "bool"
               ],
               [
                 "page",
@@ -4392,6 +4584,25 @@
       }
     ],
     [
+      "Query__RunBy",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Runs",
       {
         "struct": {
@@ -4473,6 +4684,46 @@
                 "page",
                 "PageRequest"
               ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reached",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Through",
+              "Reached__Through"
+            ],
+            [
+              1,
+              "All",
+              "Reached__All"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Reached__All",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Reached__Through",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<u8>"
             ]
           }
         }
@@ -4582,6 +4833,11 @@
               1,
               "Key",
               "Reference__Key"
+            ],
+            [
+              2,
+              "Name",
+              "Reference__Name"
             ]
           ]
         }
@@ -4606,6 +4862,18 @@
           "fields": {
             "unnamed_fields": [
               "Vec<u8>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reference__Name",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
             ]
           }
         }
@@ -4872,6 +5140,21 @@
               41,
               "Standings",
               "Reply__Standings"
+            ],
+            [
+              42,
+              "Faces",
+              "Reply__Faces"
+            ],
+            [
+              43,
+              "Found",
+              "Reply__Found"
+            ],
+            [
+              44,
+              "Count",
+              "Reply__Count"
             ]
           ]
         }
@@ -4998,6 +5281,18 @@
       }
     ],
     [
+      "Reply__Count",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "u64"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__Crossing",
       {
         "struct": {
@@ -5064,6 +5359,30 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<Device>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Faces",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<Option<Open<Face>>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Found",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageRows<Open<Face>>"
             ]
           }
         }
@@ -5587,6 +5906,68 @@
       }
     ],
     [
+      "Sort",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Person",
+              "Sort__Person"
+            ],
+            [
+              1,
+              "Agent",
+              "Sort__Agent"
+            ],
+            [
+              2,
+              "Program",
+              "Sort__Program"
+            ],
+            [
+              3,
+              "Linked",
+              "Sort__Linked"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Sort__Agent",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Sort__Linked",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Sort__Person",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Sort__Program",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "Standing",
       {
         "enum": {
@@ -5884,12 +6265,28 @@
                 "()"
               ],
               [
-                "named/",
+                "program-name/",
+                "Name"
+              ],
+              [
+                "by-name/",
                 "()"
               ],
               [
-                "named-walk",
-                "MentionsWalk"
+                "run-by/",
+                "()"
+              ],
+              [
+                "among/",
+                "()"
+              ],
+              [
+                "among-count/",
+                "u64"
+              ],
+              [
+                "accounts-listed",
+                "Reached"
               ],
               [
                 "mls-group/",
@@ -6088,6 +6485,19 @@
       }
     ],
     [
+      "Vec<Open<Face>>",
+      {
+        "sequence": {
+          "elements": "Open<Face>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<Open<Stated>>",
       {
         "sequence": {
@@ -6131,6 +6541,19 @@
       {
         "sequence": {
           "elements": "Option<Leaf>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Option<Open<Face>>>",
+      {
+        "sequence": {
+          "elements": "Option<Open<Face>>",
           "length_range": {
             "end": 4294967295,
             "start": 0

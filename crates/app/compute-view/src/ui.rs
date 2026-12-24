@@ -33,18 +33,30 @@ fn queued_title(board: &Board) -> String {
     }
 }
 
-fn running_count(board: &Board) -> usize {
-    board.offers.iter().map(|offer| offer.running.len()).sum()
+fn counted(held: usize, more: bool) -> String {
+    let held = design::grouped(held as u64);
+    match more {
+        true => format!("{held}+"),
+        false => held,
+    }
+}
+
+fn running_count(board: &Board) -> String {
+    let held = board.offers.iter().map(|offer| offer.running.len()).sum();
+    let more = board.offers.iter().any(|offer| offer.running_more);
+    counted(held, more | board.more)
+}
+
+fn running_title(offer: &Offer) -> String {
+    let held = counted(offer.running.len(), offer.running_more);
+    format!("Running {held}")
 }
 
 fn caption(board: &Board) -> String {
-    let queued = match board.queued_more {
-        true => format!("{}+", design::grouped(board.queued.len() as u64)),
-        false => design::grouped(board.queued.len() as u64),
-    };
     format!(
-        "{} running · {queued} queued · block {}",
-        design::grouped(running_count(board) as u64),
+        "{} running · {} queued · block {}",
+        running_count(board),
+        counted(board.queued.len(), board.queued_more),
         design::grouped(board.height)
     )
 }
@@ -79,7 +91,7 @@ fn offer_caption(offer: &Offer) -> String {
     };
     format!(
         "{labels} · {} running",
-        design::grouped(offer.running.len() as u64)
+        counted(offer.running.len(), offer.running_more)
     )
 }
 
@@ -284,7 +296,7 @@ fn table_row(
             STATE,
             design::status(format!("{id}-state"), word, tone, theme),
         ))
-        .child(cell(WHO, view.who(run.account, cx)))
+        .child(cell(WHO, view.who(run.account)))
         .child(cell(WHAT, design::mono(what_runs(run))))
         .child(cell(SINCE, design::grouped(run.since)));
     let line = match view.run == Some(run.id) {
@@ -313,7 +325,7 @@ fn phone_row(
         .justify_between()
         .gap(design::space::SM)
         .child(design::row_title(
-            format!("#{} · {}", run.id, view.who(run.account, cx)),
+            format!("#{} · {}", run.id, view.who(run.account)),
             ladder,
             theme,
         ))
@@ -370,19 +382,13 @@ fn runs_section(
     shown
 }
 
-fn run_panel(
-    view: &mut Compute,
-    run: &Run,
-    ladder: &Ladder,
-    theme: &Theme,
-    cx: &mut Context<Compute>,
-) -> Div {
+fn run_panel(view: &mut Compute, run: &Run, ladder: &Ladder, theme: &Theme) -> Div {
     let what = &run.what;
     let (word, _) = placed_word(run);
     let mut panel = design::section(theme)
         .gap(design::space::XXS)
         .child(fact("State", word, ladder, theme))
-        .child(fact("Who asked", view.who(run.account, cx), ladder, theme))
+        .child(fact("Who asked", view.who(run.account), ladder, theme))
         .child(fact("Through", run.requester.clone(), ladder, theme))
         .child(fact("Since", since(run), ladder, theme));
     if let Some(node) = &run.node {
@@ -457,7 +463,7 @@ fn desktop(
         .min_w(px(0.))
         .overflow_y_scroll();
     if let Some(offer) = &chosen {
-        let title = format!("Running {}", design::grouped(offer.running.len() as u64));
+        let title = running_title(offer);
         right = right
             .child(offer_head(offer, ladder, theme))
             .child(runs_section(
@@ -505,7 +511,7 @@ fn desktop(
                 .border_l_1()
                 .border_color(theme.border)
                 .child(head)
-                .child(run_panel(view, &run, ladder, theme, cx)),
+                .child(run_panel(view, &run, ladder, theme)),
         );
     }
     body
@@ -547,10 +553,7 @@ fn phone_offer(
         .child(offer_head(offer, ladder, theme))
         .child(runs_section(
             view,
-            (
-                &format!("Running {}", design::grouped(offer.running.len() as u64)),
-                "This node runs nothing now.",
-            ),
+            (&running_title(offer), "This node runs nothing now."),
             &offer.running,
             true,
             ladder,
@@ -591,7 +594,7 @@ fn phone(
                 .flex_1()
                 .min_h(px(0.))
                 .overflow_y_scroll()
-                .child(run_panel(view, &run, ladder, theme, cx)),
+                .child(run_panel(view, &run, ladder, theme)),
         );
     }
     let chosen = picked(view, board).cloned().filter(|_| view.opened);

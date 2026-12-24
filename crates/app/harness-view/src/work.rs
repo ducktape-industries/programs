@@ -5,13 +5,14 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use harness_contract::{Asking, BoundConversation, PageRequest, Place};
 use store::standings::{On, Stage, Standing, Tone};
+use view::accounts::{Names, Principal};
 use view::labels::Standings;
 use view::prelude::*;
 use working_view::{Hold, Turns};
 
 use crate::day::Past;
 use crate::places::Opening;
-use crate::read::{Card, Rooms, Roster, name_rooms, page, waited_at};
+use crate::read::{Card, Rooms, Roster, name_rooms, page, room_of, waited_at};
 use crate::record::Run;
 use crate::tokens::{HOUR, Range, window};
 use crate::usage::DAY;
@@ -170,6 +171,7 @@ pub(crate) struct Named {
     pub title: Option<String>,
     pub link: Option<String>,
     pub topic: Option<String>,
+    room: Option<String>,
     closed_at: Option<u64>,
 }
 
@@ -313,6 +315,7 @@ async fn named(host: &Host, chain: &str, about: &About, work: &ToName) -> Result
         title: title.filter(|title| !title.trim().is_empty()),
         link,
         topic,
+        room: None,
         closed_at: closed_at.map(|row| row.last_time),
     })
 }
@@ -325,30 +328,37 @@ async fn names(
     mut held: BTreeMap<About, Named>,
 ) -> Result<BTreeMap<About, Named>, Error> {
     let places = works.values().filter_map(|work| work.place.clone());
-    let rooms = name_rooms(&host, &rooms, places);
+    let called = name_rooms(&host, &rooms, places);
     let each = works.iter();
     let each = each.map(|(about, work)| named(&host, &chain, about, work));
-    let (_, each) = futures::join!(rooms, futures::future::join_all(each));
-    let read = works.keys().zip(each).filter_map(|(about, read)| {
+    let (called, each) = futures::join!(called, futures::future::join_all(each));
+    let called = called.unwrap_or_default();
+    let read = works.iter().zip(each).filter_map(|((about, work), read)| {
         let named = read.ok().or_else(|| held.remove(about))?;
-        Some((about.clone(), named))
+        let room = work.place.clone().and_then(room_of);
+        let room = room.and_then(|id| called.get(&id).cloned());
+        Some((about.clone(), Named { room, ..named }))
     });
     Ok(read.collect())
 }
 
-fn holds_a_person(hold: &Hold, roster: &Roster) -> bool {
-    roster.people.iter().any(|person| hold.is_on(*person))
+fn holds_a_person(hold: &Hold, names: &Names) -> bool {
+    let person = |account: u64| {
+        let kind = names.kind(&Principal::Account(account));
+        matches!(kind, Some(identity_contract::Kind::User))
+    };
+    hold.accounts().into_iter().any(person)
 }
 
-pub(crate) fn waits_for_a_person(card: &Card, roster: &Roster, chain: &str) -> bool {
+pub(crate) fn waits_for_a_person(card: &Card, names: &Names, chain: &str) -> bool {
     let newest = card.waits.newest.as_ref();
-    newest.is_some_and(|wait| holds_a_person(&Hold::of(&wait.event, chain), roster))
+    newest.is_some_and(|wait| holds_a_person(&Hold::of(&wait.event, chain), names))
 }
 
-pub(crate) fn shelf(stands: &Stands, roster: &Roster) -> Shelf {
+pub(crate) fn shelf(stands: &Stands, names: &Names) -> Shelf {
     match stands {
         Stands::Failing(_) => Shelf::Failing,
-        Stands::Held(hold) if holds_a_person(hold, roster) => Shelf::Held,
+        Stands::Held(hold) if holds_a_person(hold, names) => Shelf::Held,
         Stands::Working => Shelf::Working,
         Stands::Held(_) | Stands::Stopped | Stands::Said(_, Tone::Quiet) => Shelf::Waiting,
         Stands::Said(..) | Stands::Answered => Shelf::Finished,
@@ -463,7 +473,7 @@ impl State {
 
     fn shelved(
         &self,
-        roster: &Roster,
+        (roster, names): (&Roster, &Names),
         agent: Option<u64>,
         chain: &str,
         now: u64,
@@ -474,7 +484,7 @@ impl State {
         let cards: Vec<&Card> = roster
             .agents
             .iter()
-            .filter(|card| identity_contract::view::standing_listed(card.setup.standing))
+            .filter(|card| card.setup.standing != identity_contract::Standing::Revoked)
             .collect();
         let asking = asking_of(&cards);
         let failing: BTreeMap<u64, String> = cards
@@ -514,7 +524,7 @@ impl State {
                 moved,
             };
             shelves
-                .entry(shelf(&work.stands, roster))
+                .entry(shelf(&work.stands, names))
                 .or_default()
                 .push(work);
         }
@@ -730,7 +740,8 @@ impl Agents {
     fn shelved(&self) -> BTreeMap<Shelf, Vec<Work>> {
         match (self.work_of(), self.look, self.roster.ready()) {
             (Some(agent), Look::Work, Some(roster)) => {
-                self.work.shelved(roster, agent, &self.chain, self.now)
+                let who = (roster, self.accounts.names());
+                self.work.shelved(who, agent, &self.chain, self.now)
             }
             _ => BTreeMap::new(),
         }

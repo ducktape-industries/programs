@@ -345,32 +345,12 @@ fn a_dispatch_at_a_ref_that_is_no_branch_is_refused() {
 }
 
 #[test]
-fn migrate_moves_a_watch_kept_from_before_to_a_renamed_programs_new_id() {
-    let mut sandbox = watched();
-    sandbox
-        .chain
-        .seat::<programs_contract::mock::Renamer>("programs");
-    let renames = vec![(WATCHER.to_owned(), "o/watcher".to_owned())];
-    let anyone = Origin::Signed(STRANGER.to_vec());
-    sandbox.chain.submit(anyone, "programs", &renames).unwrap();
+fn a_rename_moves_the_watch_a_program_kept_from_before() {
+    let sandbox = watched();
     forge::tables::WATCHERS.put(&sandbox.exec(1), &ProgramId::from(WATCHER), &vec![1]);
-    let migrate = |first: Option<&str>, last: Option<&str>| Op::Migrate {
-        height: 1,
-        first: first.map(str::to_owned),
-        last: last.map(str::to_owned),
-    };
-    let watching = |sandbox: &MemorySandbox| -> Vec<String> {
-        let all = forge::tables::WATCHERS.all(&sandbox.reads(1)).unwrap();
-        all.into_iter().map(|(program, _)| program).collect()
-    };
-    act(&sandbox, STRANGER, &migrate(Some("a"), Some("a"))).unwrap();
-    assert_eq!(watching(&sandbox), [WATCHER], "outside the range");
-    act(&sandbox, STRANGER, &migrate(None, None)).unwrap();
-    assert_eq!(watching(&sandbox), ["o/watcher"]);
-    let state = |sandbox: &MemorySandbox| sandbox.chain.host(forge::PROGRAM).borrow().state.clone();
-    let before = state(&sandbox);
-    act(&sandbox, STRANGER, &migrate(None, None)).unwrap();
-    assert_eq!(state(&sandbox), before, "a second run writes nothing");
+    sandbox.chain.rename(WATCHER, "o/watcher").unwrap();
+    let kept = forge::tables::WATCHERS.all(&sandbox.reads(1)).unwrap();
+    assert_eq!(kept, [("o/watcher".to_owned(), vec![1])]);
 }
 
 #[test]

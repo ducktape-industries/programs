@@ -585,6 +585,81 @@
       }
     ],
     [
+      "Among",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Asked",
+              "Among__Asked"
+            ],
+            [
+              1,
+              "Streaming",
+              "Among__Streaming"
+            ],
+            [
+              2,
+              "Calling",
+              "Among__Calling"
+            ],
+            [
+              3,
+              "Looking",
+              "Among__Looking"
+            ],
+            [
+              4,
+              "Asking",
+              "Among__Asking"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Among__Asked",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Among__Asking",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Among__Calling",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Among__Looking",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Among__Streaming",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "Announcement",
       {
         "struct": {
@@ -5437,6 +5512,11 @@
               103,
               "CarryOn",
               "Op__CarryOn"
+            ],
+            [
+              104,
+              "PickUp",
+              "Op__PickUp"
             ]
           ]
         }
@@ -6175,6 +6255,21 @@
               [
                 "handoff",
                 "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__PickUp",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "since",
+                "u64"
               ]
             ]
           }
@@ -8076,6 +8171,11 @@
               4,
               "Booked",
               "OwnRun__Booked"
+            ],
+            [
+              5,
+              "PickUp",
+              "OwnRun__PickUp"
             ]
           ]
         }
@@ -8105,6 +8205,21 @@
               ],
               [
                 "made",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "OwnRun__PickUp",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "since",
                 "u64"
               ]
             ]
@@ -9116,6 +9231,63 @@
       }
     ],
     [
+      "PageRows<Body>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "items",
+                "Vec<Body>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageRows<Wake>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "items",
+                "Vec<Wake>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageRows<WithheldFrame>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "items",
+                "Vec<WithheldFrame>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PageRows<u64>",
       {
         "struct": {
@@ -9318,6 +9490,37 @@
               [
                 "organization",
                 "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PickingUp",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "since",
+                "u64"
+              ],
+              [
+                "among",
+                "Among"
+              ],
+              [
+                "after",
+                "Option<Vec<u8>>"
+              ],
+              [
+                "page",
+                "u64"
+              ],
+              [
+                "booked",
+                "bool"
               ]
             ]
           }
@@ -10421,6 +10624,26 @@
               106,
               "Drafts",
               "Query__Drafts"
+            ],
+            [
+              107,
+              "HeldInputs",
+              "Query__HeldInputs"
+            ],
+            [
+              108,
+              "WithheldFrames",
+              "Query__WithheldFrames"
+            ],
+            [
+              109,
+              "WokenBy",
+              "Query__WokenBy"
+            ],
+            [
+              110,
+              "FinalError",
+              "Query__FinalError"
             ]
           ]
         }
@@ -10935,6 +11158,21 @@
       }
     ],
     [
+      "Query__FinalError",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "thread",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__FinalErrors",
       {
         "struct": {
@@ -11034,6 +11272,25 @@
               [
                 "thread",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__HeldInputs",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "thread",
+                "u64"
+              ],
+              [
+                "page",
+                "PageRequest"
               ]
             ]
           }
@@ -12044,6 +12301,44 @@
       }
     ],
     [
+      "Query__WithheldFrames",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "thread",
+                "u64"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__WokenBy",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "thread",
+                "u64"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Working",
       {
         "struct": {
@@ -12797,6 +13092,26 @@
               90,
               "Drafts",
               "Reply__Drafts"
+            ],
+            [
+              91,
+              "HeldInputs",
+              "Reply__HeldInputs"
+            ],
+            [
+              92,
+              "WithheldFrames",
+              "Reply__WithheldFrames"
+            ],
+            [
+              93,
+              "WokenBy",
+              "Reply__WokenBy"
+            ],
+            [
+              94,
+              "FinalError",
+              "Reply__FinalError"
             ]
           ]
         }
@@ -13091,6 +13406,18 @@
       }
     ],
     [
+      "Reply__FinalError",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<FinalError>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__FinalErrors",
       {
         "struct": {
@@ -13145,6 +13472,18 @@
           "fields": {
             "unnamed_fields": [
               "Vec<Body>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__HeldInputs",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageRows<Body>"
             ]
           }
         }
@@ -13673,6 +14012,30 @@
           "fields": {
             "unnamed_fields": [
               "Vec<WithheldFrame>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__WithheldFrames",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageRows<WithheldFrame>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__WokenBy",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageRows<Wake>"
             ]
           }
         }
@@ -15431,6 +15794,18 @@
                 "ThreadRow"
               ],
               [
+                "asking-by-agent/",
+                "()"
+              ],
+              [
+                "asking-kept",
+                "bool"
+              ],
+              [
+                "moved-by-agent/",
+                "u64"
+              ],
+              [
                 "opened-by-agent/",
                 "u64"
               ],
@@ -15737,6 +16112,10 @@
               [
                 "every-thread-swept",
                 "bool"
+              ],
+              [
+                "picking-up",
+                "PickingUp"
               ],
               [
                 "route/",
@@ -16131,6 +16510,10 @@
                 "()"
               ],
               [
+                "relaying/",
+                "Vec<String>"
+              ],
+              [
                 "seeded/",
                 "()"
               ],
@@ -16179,11 +16562,23 @@
                 "()"
               ],
               [
+                "open-count/",
+                "u64"
+              ],
+              [
                 "withheld/",
                 "()"
               ],
               [
                 "booked/",
+                "()"
+              ],
+              [
+                "booked-ahead/",
+                "()"
+              ],
+              [
+                "booked-ahead-kept/",
                 "()"
               ],
               [
@@ -16197,6 +16592,10 @@
               [
                 "not-over/",
                 "()"
+              ],
+              [
+                "not-over-count/",
+                "u64"
               ]
             ]
           }

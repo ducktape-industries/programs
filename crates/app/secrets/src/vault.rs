@@ -4,16 +4,15 @@
 use ::program::{Error, ExecCtx, QueryCtx, invalid, not_found, unauthorized};
 use halo_contract::{Placement, Query as Halo, Reply as Halos};
 
-use crate::asks::{ask_row, put_ask};
-use crate::chosen;
+use crate::following::value_moved;
 use crate::rules::stored;
 use crate::state::{
-    ASKS_OF_SECRET, DELETING, HELD, HELD_BY, HELD_VALUE, HOLDERS, Key, NEXT_VALUE, Name, STORED,
-    STORED_FOR, STORED_VALUE, UNTAKEN,
+    DELETING, HELD, HELD_BY, HELD_VALUE, HOLDERS, Key, NEXT_VALUE, Name, STORED, STORED_FOR,
+    STORED_VALUE, UNTAKEN,
 };
 use crate::{
-    AskRow, AskState, NodeValue, PageRequest, PageResponse, SecretRef, Stored, StoredRow,
-    UNNUMBERED, Untaken, ValueRef, ValueStanding, WaitingValue,
+    NodeValue, PageRequest, PageResponse, SecretRef, Stored, StoredRow, UNNUMBERED, Untaken,
+    ValueRef, ValueStanding, WaitingValue,
 };
 
 pub const VAULT_LEFT: &str = "the node it was sealed to runs the vault no more";
@@ -155,7 +154,7 @@ fn hold(ctx: &ExecCtx, name: &Name, node: &Key, value: u64) -> Result<(), Error>
     DELETING.remove(ctx, &(node.clone(), name.0, name.1.clone(), value));
     UNTAKEN.remove(ctx, name);
     noted(ctx, node)?;
-    follow_value(ctx, name, true)
+    value_moved(ctx, name, false)
 }
 
 fn unhold(ctx: &ExecCtx, name: &Name) -> Result<(), Error> {
@@ -167,31 +166,6 @@ fn unhold(ctx: &ExecCtx, name: &Name) -> Result<(), Error> {
     HELD_VALUE.remove(ctx, name);
     HELD_BY.remove(ctx, &(node.clone(), name.0, name.1.clone()));
     delete(ctx, name, &node, value)
-}
-
-fn moved(row: &AskRow, held: bool) -> Option<AskState> {
-    match (&row.state, held) {
-        (AskState::Answered { .. } | AskState::Declined | AskState::Failed { .. }, _) => None,
-        (_, false) => Some(AskState::WaitingValue),
-        (AskState::WaitingValue, true) => Some(AskState::WaitingOwner),
-        (state, true) => Some(state.clone()),
-    }
-}
-
-fn follow_value(ctx: &ExecCtx, name: &Name, held: bool) -> Result<(), Error> {
-    for (_, _, id) in ASKS_OF_SECRET.scan(ctx, ASKS_OF_SECRET.prefix_of(name))? {
-        let Some(mut row) = ask_row(ctx, id)? else {
-            continue;
-        };
-        let Some(state) = moved(&row, held) else {
-            continue;
-        };
-        let before = row.clone();
-        row.state = state;
-        put_ask(ctx, id, &row)?;
-        chosen::ask(ctx, id, Some(&before), &row)?;
-    }
-    Ok(())
 }
 
 fn taken(ctx: &ExecCtx, node: &Key, name: &Name, value: u64) -> Result<(), Error> {
@@ -237,7 +211,7 @@ pub(crate) fn held(ctx: &ExecCtx, values: Vec<ValueRef>, from: Option<Key>) -> R
 
 fn lost(ctx: &ExecCtx, name: &Name) -> Result<(), Error> {
     unhold(ctx, name)?;
-    follow_value(ctx, name, false)
+    value_moved(ctx, name, true)
 }
 
 pub(crate) fn dropped(ctx: &ExecCtx, values: Vec<ValueRef>) -> Result<(), Error> {

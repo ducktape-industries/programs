@@ -526,14 +526,14 @@ impl Pages {
             return;
         }
         let note = self.history.note.text().trim().to_owned();
-        let op = Op::Freeze {
-            page: doc.page.id,
-            marks: crate::discussion::marked(&note, &self.names),
-            note,
-        };
+        let page = doc.page.id;
         self.history.freezing = true;
         let host = cx.host();
-        let work = async move { host.ask::<Submit<pages_contract::Contract>>(op).await };
+        let work = async move {
+            let marks = crate::discussion::marked(&host, &note).await?;
+            let op = Op::Freeze { page, marks, note };
+            host.ask::<Submit<pages_contract::Contract>>(op).await
+        };
         cx.land(work, |view, answer, cx| {
             view.history.freezing = false;
             match design::failure(&answer) {

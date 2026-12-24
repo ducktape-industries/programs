@@ -288,8 +288,6 @@ pub(super) fn operators() -> [identity::Profile; 2] {
     [agent, ada]
 }
 
-// Every row's operator comes from one read of the accounts, never an ask per row; a key on a
-// suspended agent operates nothing.
 #[test]
 fn a_row_says_who_operates_a_node_on_an_agent() {
     let mut cx = TestAppContext::new();
@@ -307,7 +305,11 @@ fn a_row_says_who_operates_a_node_on_an_agent() {
     };
     let mut profiles = operators().to_vec();
     profiles.push(parked);
-    let keys = vec![(OTHER.to_vec(), 11), (UNLISTED.to_vec(), 12)];
+    let keys = vec![
+        (OTHER.to_vec(), 11),
+        (UNLISTED.to_vec(), 12),
+        (vec![9; 32], 10),
+    ];
     serve_identity(&cx, keys, profiles);
     cx.open::<Nodes>();
     cx.run_until_parked();
@@ -320,8 +322,8 @@ fn a_row_says_who_operates_a_node_on_an_agent() {
     }
     assert!(shows(&cx, "10.0.0.1:4000"));
     let asked = cx.host().requests::<Query<identity::Identity>>();
-    let listed = |query: &identity::Query| matches!(query, identity::Query::List { .. });
-    assert!(!asked.is_empty() && asked.iter().all(listed), "{asked:?}");
+    let holders = |query: &&identity::Query| matches!(query, identity::Query::Resolve { .. });
+    assert_eq!(asked.iter().filter(holders).count(), 1, "{asked:?}");
 }
 
 #[test]
@@ -330,12 +332,7 @@ fn a_refused_operator_read_marks_every_row_and_keeps_the_list() {
     node(&mut cx);
     respond(&mut cx);
     cx.host()
-        .handle::<Query<identity::Identity>>(|query| match query {
-            identity::Query::List { .. } => {
-                Err(Error::new("unavailable", "identity is restarting"))
-            }
-            other => panic!("unexpected query: {other:?}"),
-        });
+        .refuse::<Query<identity::Identity>>("unavailable", "identity is restarting");
     cx.open::<Nodes>();
     cx.run_until_parked();
     for row in 0..4 {

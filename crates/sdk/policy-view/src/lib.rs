@@ -14,5 +14,5 @@ mod tests;
 pub use item::{Editing, Item, Lens, Sheet, Standing};
 pub use kinds::{KINDS, Kind, PROGRAMS, kind};
 pub use page::PolicyPage;
-pub use reads::{Holdings, holdings, items};
+pub use reads::{Holdings, Items, holdings, items};
 pub use words::{party, scope, writers};

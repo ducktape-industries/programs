@@ -643,6 +643,7 @@ pub enum Op {
         link: LinkId,
         after: Option<AccountNumber>,
     } = 61,
+    CarryOn = 62,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -795,6 +796,17 @@ pub enum Query {
         after: Option<LinkId>,
         limit: Option<u32>,
     } = 38,
+    #[ask(Reply::Receipted { receipts: Vec<Receipt>, next: Option<u64> })]
+    Receipted {
+        from: LinkId,
+        after: u64,
+        limit: Option<u32>,
+    } = 39,
+    #[ask(Reply::Ported { ports: Vec<(String, Vec<LinkId>)>, next: Option<String> })]
+    Ported {
+        after: Option<String>,
+        limit: Option<u32>,
+    } = 40,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -857,6 +869,14 @@ pub enum Reply {
         hosts: Vec<Host>,
         next: Option<Vec<u8>>,
     } = 36,
+    Receipted {
+        receipts: Vec<Receipt>,
+        next: Option<u64>,
+    } = 37,
+    Ported {
+        ports: Vec<(String, Vec<LinkId>)>,
+        next: Option<String>,
+    } = 38,
 }
 
 /// A halo that is named in `Halos`, that runs crosspond, or both: with both it speaks for this

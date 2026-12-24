@@ -301,7 +301,7 @@ impl Conversation {
     }
 
     pub(crate) fn called(&self, account: u64) -> String {
-        let name = (self.names.ready()).and_then(|names| names.name(&Principal::Account(account)));
+        let name = self.names().name(&Principal::Account(account));
         name.map_or_else(|| format!("#{account}"), str::to_owned)
     }
 }

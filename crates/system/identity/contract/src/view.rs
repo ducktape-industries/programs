@@ -1,6 +1,6 @@
 //! What a view shows of an account. Who the reader is comes with the
 //! session (`Session.account`); no view asks identity for it.
-use crate::{Account, Key, RemovalAgreement};
+use crate::{Key, RemovalAgreement};
 use borsh::{BorshDeserialize, BorshSerialize};
 
 /// What pressing Remove on one of an account's keys does, signed by another of its keys.
@@ -50,20 +50,4 @@ pub fn removal(
             needed,
         },
     }
-}
-
-pub fn listed(kind: &crate::Kind) -> bool {
-    match kind {
-        crate::Kind::Program { standing, .. } => standing_listed(*standing),
-        crate::Kind::User | crate::Kind::System(_) => true,
-        crate::Kind::Foreign { .. } => false,
-    }
-}
-
-pub fn account_listed(account: &Account) -> bool {
-    !account.revoked()
-}
-
-pub fn standing_listed(standing: crate::Standing) -> bool {
-    standing != crate::Standing::Revoked
 }

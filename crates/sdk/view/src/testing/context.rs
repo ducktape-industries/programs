@@ -1235,7 +1235,9 @@ impl TestAppContext {
     /// frame this draws, and a replacement hears it before its first tree.
     pub fn simulate_touch(&mut self, touch: bool) {
         self.touch = touch;
-        self.run(vec![Event::Pointer { touch }]);
+        if self.driver.is_some() {
+            self.run(vec![Event::Pointer { touch }]);
+        }
     }
     pub fn simulate_host_without_keys(&mut self) {
         self.keys_unsaid = true;

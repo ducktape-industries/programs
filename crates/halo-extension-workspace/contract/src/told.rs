@@ -40,6 +40,20 @@ pub struct Ran {
     pub stderr: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stderr_hex: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stdout_long: Option<Long>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stderr_long: Option<Long>,
+}
+
+/// An output longer than a call answers: only its end is, and all of it is the file `at`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Long {
+    pub bytes: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unkept: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

@@ -213,19 +213,8 @@ fn seated(accounts: Vec<AccountStatus>) -> (TestAppContext, Sent) {
         })
     });
     cx.host().handle::<Query<identity::Identity>>(|query| {
-        Ok(match query {
-            identity::Query::Get { number } => identity::Reply::Account(Some(identity::Account {
-                number,
-                card: identity::Card {
-                    name: "Mina".into(),
-                    avatar: None,
-                    bio: None,
-                    updated_at: 0,
-                },
-                control: identity::Control::User { keys: Vec::new() },
-            })),
-            other => panic!("unexpected identity query: {other:?}"),
-        })
+        identity::mock::people(|_| "Mina".into(), &query)
+            .ok_or_else(|| panic!("unexpected {query:?}"))
     });
     cx.host().handle::<ChainDoor>(|_| Ok(None));
     cx.open::<Models>();

@@ -20,6 +20,30 @@ fn sealed_talk() -> Talk {
     talk
 }
 
+fn the_dm() -> Address {
+    Address::of(chat::room("dm"))
+}
+
+fn dm_talk(rows: Vec<MsgRow>) -> Talk {
+    let talk = Talk::new();
+    talk.sealing.borrow_mut().push(the_dm().resource);
+    *talk.rows.borrow_mut() = rows.into_iter().map(in_the_dm).collect();
+    talk
+}
+
+fn in_the_dm(row: MsgRow) -> MsgRow {
+    MsgRow {
+        root_key: the_dm().root_key(),
+        ..row
+    }
+}
+
+fn dm_opens(cx: &mut TestAppContext, at: Option<u64>) {
+    let route = conversations::link::path(&the_dm(), at).join("/");
+    cx.host().stream::<HostRoute>().send(route);
+    cx.run_until_parked();
+}
+
 fn words_of(seq: u64) -> String {
     format!("words {seq}")
 }
@@ -229,7 +253,7 @@ fn a_post_to_an_open_conversation_wears_no_lock() {
     assert!(!cx.has_text(words::SENT_ENCRYPTED));
 }
 
-fn holds_bytes(talk: &Talk) -> impl FnOnce(&mut TestAppContext) + use<> {
+fn holds(talk: &Talk, message: Option<Vec<u8>>) -> impl FnOnce(&mut TestAppContext) + use<> {
     let answering = talk.clone();
     move |cx: &mut TestAppContext| {
         opens(cx);
@@ -237,13 +261,15 @@ fn holds_bytes(talk: &Talk) -> impl FnOnce(&mut TestAppContext) + use<> {
             .handle::<Ask<conversations::Conversations>>(move |query| {
                 Ok(match query {
                     conversations::Query::MlsSealed { after, .. } => {
-                        conversations::Reply::MlsSealed(vec![conversations::MlsRow {
+                        let posted = |message| conversations::MlsRow {
                             seq: after + 1,
                             message_id: format!("m{}", after + 1),
                             author: Principal::Account(8),
                             epoch: 1,
-                            message: vec![0xab; 100],
-                        }])
+                            message,
+                        };
+                        let held = message.clone().map(posted);
+                        conversations::Reply::MlsSealed(held.into_iter().collect())
                     }
                     conversations::Query::Group { .. } => {
                         let leaf = |account: u64| conversations::Leaf {
@@ -296,7 +322,7 @@ fn shows_what_the_network_holds(cx: &mut TestAppContext, whose: &str, said: &str
 fn any_sealed_messages_menu_shows_what_the_network_holds_of_it() {
     for touch in [false, true] {
         let talk = sealed_talk();
-        let holds = holds_bytes(&talk);
+        let holds = holds(&talk, Some(vec![0xab; 100]));
         let (mut cx, _, _) = on_a(touch, talk, holds);
         match touch {
             true => {
@@ -321,11 +347,25 @@ fn the_lock_by_the_readers_newest_message_opens_what_the_network_holds_of_it() {
     for touch in [false, true] {
         let talk = sealed_talk();
         talk.rows.borrow_mut().push(sealed(3, 7));
-        let holds = holds_bytes(&talk);
+        let holds = holds(&talk, Some(vec![0xab; 100]));
         let (mut cx, _, _) = on_a(touch, talk, holds);
         cx.simulate_click("chat-message-m3-lock");
         cx.run_until_parked();
         shows_what_the_network_holds(&mut cx, words::YOU_WROTE, &words_of(3));
+    }
+}
+
+#[test]
+fn the_card_says_so_where_the_network_holds_no_bytes_of_the_message() {
+    for touch in [false, true] {
+        let talk = sealed_talk();
+        talk.rows.borrow_mut().push(sealed(3, 7));
+        let holds = holds(&talk, None);
+        let (mut cx, _, _) = on_a(touch, talk, holds);
+        cx.simulate_click("chat-message-m3-lock");
+        cx.run_until_parked();
+        assert!(cx.has_text(words::NETWORK_HOLDS_NONE), "{:?}", cx.texts());
+        assert!(cx.has_text("0808 0808 0808 … 0808"), "{:?}", cx.texts());
     }
 }
 
@@ -339,18 +379,45 @@ fn a_message_the_network_holds_open_offers_no_encryption_details() {
     assert!(cx.find("chat-menu-encryption").is_none());
 }
 
+fn a_page_around(talk: &Talk, query: conversations::Query) -> conversations::Reply {
+    let conversations::Query::MessagesAroundAt { seq, page, .. } = &query else {
+        return talk.answer(query);
+    };
+    let limit = page.limit.expect("a page of rows has a limit");
+    let first = seq.saturating_sub(limit / 2);
+    let mut rows = talk.roots();
+    rows.retain(|row| row.seq >= first);
+    rows.truncate(limit as usize);
+    conversations::Reply::Messages(rows)
+}
+
+fn answers_in_pages(talk: &Talk) -> impl FnOnce(&mut TestAppContext) + use<> {
+    let answering = talk.clone();
+    move |cx: &mut TestAppContext| {
+        opens(cx);
+        cx.host()
+            .handle::<Ask<conversations::Conversations>>(move |query| {
+                Ok(match query {
+                    conversations::Query::Reread { read, held } => {
+                        let whole = a_page_around(&answering, read.into());
+                        conversations::reread::against(whole, &held)
+                    }
+                    query => a_page_around(&answering, query),
+                })
+            });
+    }
+}
+
 #[test]
 fn a_jump_to_the_newest_from_far_back_never_says_the_conversation_is_just_beginning() {
     for touch in [false, true] {
-        let talk = sealed_talk();
-        *talk.rows.borrow_mut() = (1..=400).map(|seq| sealed(seq, 8)).collect();
-        let (mut cx, view, _) = on_a(touch, talk, opens);
+        let talk = dm_talk((1..=400).map(|seq| sealed(seq, 8)).collect());
+        let in_pages = answers_in_pages(&talk);
+        let (mut cx, view, _) = on_a(touch, talk, in_pages);
         let intro = "This is the very beginning";
-        cx.update(&view, |chat, _, cx| {
-            chat.intro = Some(intro.into());
-            chat.open_at(place(), 5, cx);
-        });
-        cx.run_until_parked();
+        cx.update(&view, |chat, _, _| chat.intro = Some(intro.into()));
+        dm_opens(&mut cx, Some(5));
+        assert!(cx.has_text(intro), "{:?}", cx.texts());
         assert!(cx.has_text(&words_of(5)), "{:?}", cx.texts());
         cx.host().never::<FrameAsk>();
         cx.simulate_click("chat-jump-latest-button");
@@ -365,14 +432,17 @@ fn a_jump_to_the_newest_from_far_back_never_says_the_conversation_is_just_beginn
 
 #[test]
 fn a_first_message_arriving_leaves_the_empty_conversation_as_it_is_until_its_words_are_here() {
-    let talk = sealed_talk();
-    talk.rows.borrow_mut().clear();
-    let (mut cx, view, talk) = on_a(false, talk, opens);
-    assert!(cx.has_text(words::NO_MESSAGES), "{:?}", cx.texts());
-    cx.host().never::<FrameAsk>();
-    lands_sealed(&mut cx, &talk, sealed(1, 8));
-    view.read(|chat| assert!(!chat.opens_first(crate::Pane::Timeline)));
-    never_says_sealed(&cx);
-    answers_held(&mut cx);
-    assert!(cx.has_text(&words_of(1)), "{:?}", cx.texts());
+    for touch in [false, true] {
+        let (mut cx, view, talk) = on_a(touch, dm_talk(Vec::new()), opens);
+        dm_opens(&mut cx, None);
+        assert!(cx.has_text(words::NO_MESSAGES), "{:?}", cx.texts());
+        cx.host().never::<FrameAsk>();
+        lands_sealed(&mut cx, &talk, in_the_dm(sealed(1, 8)));
+        view.read(|chat| assert!(!chat.opens_first(crate::Pane::Timeline)));
+        assert!(cx.has_text(words::NO_MESSAGES), "{:?}", cx.texts());
+        never_says_sealed(&cx);
+        answers_held(&mut cx);
+        assert!(cx.has_text(&words_of(1)), "{:?}", cx.texts());
+        assert!(!cx.has_text(words::NO_MESSAGES), "{:?}", cx.texts());
+    }
 }

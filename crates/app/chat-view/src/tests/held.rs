@@ -29,7 +29,8 @@ fn a_link_that_drops_and_a_node_that_never_answers_leave_the_rooms_and_the_open_
     view.read(|chat| {
         assert_eq!(chat.room_id(), "general");
         assert!(chat.room_info().is_some());
-        assert!(chat.names.ready().is_some());
+        let reviewer = Principal::Account(8);
+        assert_eq!(chat.names().name(&reviewer), Some("reviewer"));
     });
     home(&mut cx, &view);
     assert!(cx.find("chat-sidebar-channel-general").is_some());

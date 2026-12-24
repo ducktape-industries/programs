@@ -1105,6 +1105,46 @@
       }
     ],
     [
+      "MoveReached",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Cursor",
+              "MoveReached__Cursor"
+            ],
+            [
+              1,
+              "End",
+              "MoveReached__End"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "MoveReached__Cursor",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<u8>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "MoveReached__End",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "Nature",
       {
         "enum": {
@@ -1485,6 +1525,11 @@
               61,
               "BringCards",
               "Op__BringCards"
+            ],
+            [
+              62,
+              "CarryOn",
+              "Op__CarryOn"
             ]
           ]
         }
@@ -1559,6 +1604,14 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Op__CarryOn",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -3709,6 +3762,16 @@
               38,
               "Takes",
               "Query__Takes"
+            ],
+            [
+              39,
+              "Receipted",
+              "Query__Receipted"
+            ],
+            [
+              40,
+              "Ported",
+              "Query__Ported"
             ]
           ]
         }
@@ -4094,10 +4157,52 @@
       }
     ],
     [
+      "Query__Ported",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "after",
+                "Option<String>"
+              ],
+              [
+                "limit",
+                "Option<u32>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Ports",
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Query__Receipted",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "from",
+                "u64"
+              ],
+              [
+                "after",
+                "u64"
+              ],
+              [
+                "limit",
+                "Option<u32>"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -4286,6 +4391,46 @@
                 "limit",
                 "Option<u32>"
               ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reached",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Through",
+              "Reached__Through"
+            ],
+            [
+              1,
+              "All",
+              "Reached__All"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Reached__All",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Reached__Through",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<u8>"
             ]
           }
         }
@@ -4498,6 +4643,16 @@
               36,
               "Hosts",
               "Reply__Hosts"
+            ],
+            [
+              37,
+              "Receipted",
+              "Reply__Receipted"
+            ],
+            [
+              38,
+              "Ported",
+              "Reply__Ported"
             ]
           ]
         }
@@ -4805,12 +4960,50 @@
       }
     ],
     [
+      "Reply__Ported",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "ports",
+                "Vec<(String, Vec<u64>)>"
+              ],
+              [
+                "next",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__Ports",
       {
         "struct": {
           "fields": {
             "unnamed_fields": [
               "BTreeMap<String, Vec<u64>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Receipted",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "receipts",
+                "Vec<Receipt>"
+              ],
+              [
+                "next",
+                "Option<u64>"
+              ]
             ]
           }
         }
@@ -5494,6 +5687,14 @@
                 "()"
               ],
               [
+                "open-to/",
+                "()"
+              ],
+              [
+                "open-to-noted",
+                "Reached"
+              ],
+              [
                 "paired/",
                 "u64"
               ],
@@ -5768,6 +5969,14 @@
               [
                 "servings/",
                 "()"
+              ],
+              [
+                "moves/",
+                "MoveReached"
+              ],
+              [
+                "moves_booked",
+                "u64"
               ]
             ]
           }
@@ -5869,6 +6078,19 @@
       {
         "sequence": {
           "elements": "(String, Hears)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<(String, Vec<u64>)>",
+      {
+        "sequence": {
+          "elements": "(String, Vec<u64>)",
           "length_range": {
             "end": 4294967295,
             "start": 0

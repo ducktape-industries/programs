@@ -233,7 +233,11 @@ pub(super) fn knocks(
             .shadow_md()
             .role(Role::Alert)
             .aria_live(view::accesskit::Live::Polite)
-            .child(design::face(view.faces.of(who, cx), px(28.), theme))
+            .child(design::face(
+                view.accounts.faces().of(who, cx),
+                px(28.),
+                theme,
+            ))
             .child(
                 div()
                     .flex_1()
@@ -322,7 +326,7 @@ pub(super) fn rings(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> O
                     .items_center()
                     .gap(design::space::SM)
                     .child(design::face(
-                        view.faces.of(listed.call.caller, cx),
+                        view.accounts.faces().of(listed.call.caller, cx),
                         px(28.),
                         theme,
                     ))

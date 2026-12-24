@@ -3,19 +3,36 @@
 //! the screens decide where they go.
 use access_contract::Writers;
 use conversations_contract::view::called;
-use harness_contract::Awaited;
 use harness_contract::{
     AgentSetup, Asking, Body, Configured, Flow, Frame, Partial, Place, ServerTool, Spoken, Stop,
     Thinking, ThreadRow, Usage, Window,
 };
 use identity_contract::{Ownership, Party};
+use view::accounts::{Names, Principal};
 use view::prelude::*;
 use working_view::Waits;
 
 use crate::places::Opening;
-use crate::read::{Card, Detail, Roster, Transcript, Wait};
+use crate::read::{Card, Detail, Rooms, Transcript, Wait};
 use crate::waits::newest_words;
 use crate::{Agents, State, agent_state, thread_state};
+
+/// What accounts and chat's rooms are called, as a screen draws them.
+#[derive(Clone, Copy)]
+pub(crate) struct Called<'a> {
+    pub names: &'a Names,
+    pub rooms: &'a Rooms,
+}
+
+impl Called<'_> {
+    pub fn name(self, account: u64) -> String {
+        self.names.member(&Principal::Account(account))
+    }
+
+    pub fn room(self, channel: &str) -> Option<String> {
+        self.rooms.borrow().get(channel).cloned()
+    }
+}
 
 pub(crate) fn asking(asking: Asking) -> String {
     match asking {
@@ -58,54 +75,54 @@ pub(crate) fn stop_words(stop: Stop) -> &'static str {
     }
 }
 
-pub(crate) fn conversation_label(thread: &ThreadRow, roster: Option<&Roster>) -> String {
+pub(crate) fn conversation_label(thread: &ThreadRow, called: Called) -> String {
     match Place::of_key(&thread.place) {
         None => format!("Conversation {}", thread.id),
         Some(place) => {
-            let place = place_label(thread.agent, &place, roster);
+            let place = place_label(thread.agent, &place, called);
             format!("{} · {}", upper_first(&place), thread.id)
         }
     }
 }
 
-fn conversation_place(thread: &ThreadRow, roster: &Roster) -> String {
+fn conversation_place(thread: &ThreadRow, called: Called) -> String {
     match Place::of_key(&thread.place) {
-        None => conversation_label(thread, Some(roster)),
-        Some(place) => place_label(thread.agent, &place, Some(roster)),
+        None => conversation_label(thread, called),
+        Some(place) => place_label(thread.agent, &place, called),
     }
 }
 
-pub(crate) fn place_label(agent: u64, place: &Place, roster: Option<&Roster>) -> String {
+pub(crate) fn place_label(agent: u64, place: &Place, names: Called) -> String {
     match place {
         Place::Channel { channel } | Place::Thread { channel, .. } => {
-            room_label(agent, channel, roster)
+            room_label(agent, channel, names)
         }
         Place::Resource { .. } | Place::Part { .. } => called(&place.resource()),
     }
 }
 
-fn room_label(agent: u64, channel: &str, roster: Option<&Roster>) -> String {
+fn room_label(agent: u64, channel: &str, called: Called) -> String {
     match chat_contract::dm_peers(channel) {
         Some((a, b)) => {
             let other = if a == agent { b } else { a };
-            let name = roster.map_or_else(|| format!("account {other}"), |r| r.name(other));
+            let name = called.name(other);
             format!("DM · {name}")
         }
-        None => roster
-            .and_then(|roster| roster.rooms.borrow().get(channel).cloned())
+        None => called
+            .room(channel)
             .map_or_else(|| "a chat room".to_owned(), |name| format!("#{name}")),
     }
 }
 
-pub(crate) fn agent_sentence(card: &Card, roster: &Roster, waits: &Waits) -> String {
-    sentence(card, roster, waits, false)
+pub(crate) fn agent_sentence(card: &Card, called: Called, waits: &Waits) -> String {
+    sentence(card, called, waits, false)
 }
 
-pub(crate) fn agent_sentence_topic(card: &Card, roster: &Roster, waits: &Waits) -> String {
-    sentence(card, roster, waits, true)
+pub(crate) fn agent_sentence_topic(card: &Card, called: Called, waits: &Waits) -> String {
+    sentence(card, called, waits, true)
 }
 
-fn sentence(card: &Card, roster: &Roster, waits: &Waits, with_topic: bool) -> String {
+fn sentence(card: &Card, called: Called, waits: &Waits, with_topic: bool) -> String {
     let configured = &card.setup.configured;
     let (doing, reason) = match (agent_state(card), configured.reached()) {
         (State::Unconfigured, _) => {
@@ -117,43 +134,43 @@ fn sentence(card: &Card, roster: &Roster, waits: &Waits, with_topic: bool) -> St
         (State::NoNode, None) => return "No node holds a ready account of its model".to_owned(),
         (State::Stuck, _) => match card.failing.first() {
             Some(failing) => (
-                stuck_words(failing, roster),
+                stuck_words(failing, called),
                 Some(failing.error.text.clone()),
             ),
-            None => (doing_words(card, roster), None),
+            None => (doing_words(card, called), None),
         },
-        (State::Working | State::Idle, _) => (doing_words(card, roster), None),
+        (State::Working | State::Idle, _) => (doing_words(card, called), None),
     };
     let topic = spoken_of(card)
         .and_then(|said| said.topic.as_deref())
         .filter(|_| with_topic)
         .map(quoted);
-    let waiting = newest_words(card, roster, waits);
+    let waiting = newest_words(card, called, waits);
     let parts = [Some(doing), topic, waiting, reason];
     let parts: Vec<String> = parts.into_iter().flatten().collect();
     parts.join(" · ")
 }
 
-fn doing_words(card: &Card, roster: &Roster) -> String {
+fn doing_words(card: &Card, called: Called) -> String {
     if let Some(said) = busiest(card) {
         let thread = &said.thread;
         return format!(
             "in {} · {} since {}",
-            conversation_place(thread, roster),
+            conversation_place(thread, called),
             asking_lower(thread.asking),
             design::clock(thread.last_time)
         );
     }
     match card.newest.as_ref() {
-        Some(newest) => format!("last in {}", conversation_place(&newest.thread, roster)),
+        Some(newest) => format!("last in {}", conversation_place(&newest.thread, called)),
         None => "no conversation yet".to_owned(),
     }
 }
 
-fn stuck_words(failing: &crate::stats::Failing, roster: &Roster) -> String {
+fn stuck_words(failing: &crate::stats::Failing, called: Called) -> String {
     match failing.place() {
         Some(place) => {
-            let label = place_label(failing.agent, &place, Some(roster));
+            let label = place_label(failing.agent, &place, called);
             format!("stuck in {label}")
         }
         None => format!("stuck in conversation {}", failing.error.thread),
@@ -185,7 +202,7 @@ pub(crate) fn ago(now: u64, then: u64) -> String {
     format!("{} ago", design::ago(now, then))
 }
 
-pub(crate) fn mentions(text: &str, roster: Option<&Roster>) -> String {
+pub(crate) fn mentions(text: &str, called: Called) -> String {
     let mut read = String::with_capacity(text.len());
     let mut rest = text;
     while let Some(at) = rest.find("<@") {
@@ -196,7 +213,7 @@ pub(crate) fn mentions(text: &str, roster: Option<&Roster>) -> String {
             .and_then(|end| Some((tail[..end].parse::<u64>().ok()?, end)));
         match number {
             Some((number, end)) => {
-                let name = roster.map_or_else(|| format!("account {number}"), |r| r.name(number));
+                let name = called.name(number);
                 read.push('@');
                 read.push_str(&name);
                 rest = &tail[end + 1..];
@@ -211,8 +228,8 @@ pub(crate) fn mentions(text: &str, roster: Option<&Roster>) -> String {
     read
 }
 
-pub(crate) fn in_a_line(text: &str, roster: Option<&Roster>) -> String {
-    let words = mentions(text, roster).replace("**", "").replace('`', "");
+pub(crate) fn in_a_line(text: &str, called: Called) -> String {
+    let words = mentions(text, called).replace("**", "").replace('`', "");
     let words = words.split_whitespace().filter(|word| {
         let shapes_only = word.chars().all(|c| matches!(c, '#' | '-' | '>' | '|'));
         !shapes_only
@@ -336,11 +353,16 @@ pub(crate) fn reach(view: &Agents, detail: &Detail, agent: u64) -> Reach {
     }
 }
 
-pub(crate) fn about(setup: &AgentSetup, detail: &Detail, roster: &Roster) -> String {
+pub(crate) fn about(
+    setup: &AgentSetup,
+    detail: &Detail,
+    card: Option<&Card>,
+    called: Called,
+) -> String {
     let mut about = format!(
         "account {} · managed by {}",
         setup.agent,
-        roster.name(setup.manager)
+        called.name(setup.manager)
     );
     if let Some((_, config)) = setup.configured.config() {
         about.push_str(&format!(" · {}", config.model));
@@ -349,7 +371,7 @@ pub(crate) fn about(setup: &AgentSetup, detail: &Detail, roster: &Roster) -> Str
         " · {}",
         design::plural(detail.tools.len() as u64, "tool", "tools")
     ));
-    if let Some(note) = roster.card(setup.agent).and_then(|card| card.note) {
+    if let Some(note) = card.and_then(|card| card.note) {
         about.push_str(&format!(" · {note}"));
     }
     about
@@ -375,12 +397,9 @@ pub(crate) fn read_at(configured: &Configured) -> String {
     }
 }
 
-pub(crate) fn model_more(setup: &AgentSetup, roster: &Roster) -> Option<String> {
+pub(crate) fn model_more(setup: &AgentSetup, card: Option<&Card>) -> Option<String> {
     let reached = setup.configured.reached()?;
-    let serving = roster
-        .card(setup.agent)
-        .and_then(|card| card.serving)
-        .unwrap_or_default();
+    let serving = card.and_then(|card| card.serving).unwrap_or_default();
     let ready = design::plural(serving as u64, "account", "accounts");
     Some(format!(" · {} · {ready} ready", reached.provider))
 }
@@ -408,14 +427,12 @@ pub(crate) fn server_tools_words(tools: &[ServerTool]) -> String {
     }
 }
 
-pub(crate) fn listen_words(listen: &[String], roster: &Roster) -> String {
+pub(crate) fn listen_words(listen: &[String], called: Called) -> String {
     let rooms: Vec<String> = listen
         .iter()
         .map(|id| {
-            roster
-                .rooms
-                .borrow()
-                .get(id)
+            called
+                .room(id)
                 .map_or_else(|| id.clone(), |name| format!("#{name}"))
         })
         .collect();
@@ -472,32 +489,32 @@ pub(crate) fn no_sessions(closed: bool) -> &'static str {
     }
 }
 
-pub(crate) fn answers(ownership: &Ownership, roster: &Roster) -> String {
+pub(crate) fn answers(ownership: &Ownership, called: Called) -> String {
     match ownership {
         Ownership::Owner => "Its manager only".into(),
         Ownership::Anyone => "Anyone".into(),
-        Ownership::Listed(parties) => format!("Its manager, {}", named_parties(parties, roster)),
+        Ownership::Listed(parties) => format!("Its manager, {}", named_parties(parties, called)),
     }
 }
 
-pub(crate) fn named_parties(parties: &[Party], roster: &Roster) -> String {
+pub(crate) fn named_parties(parties: &[Party], called: Called) -> String {
     let names: Vec<String> = parties
         .iter()
-        .map(|party| party_name(party, roster))
+        .map(|party| party_name(party, called))
         .collect();
     names.join(", ")
 }
 
-fn party_name(party: &Party, roster: &Roster) -> String {
+fn party_name(party: &Party, called: Called) -> String {
     match party {
-        Party::Account(number) => roster.name(*number),
+        Party::Account(number) => called.name(*number),
         Party::Program(program) => format!("the {program} program"),
     }
 }
 
-pub(crate) fn may_change(writers: &Writers, config: &str, roster: &Roster) -> String {
+pub(crate) fn may_change(writers: &Writers, config: &str, called: Called) -> String {
     let named = |owner: &Option<Party>| match owner {
-        Some(owner) => party_name(owner, roster),
+        Some(owner) => party_name(owner, called),
         None => "no account".into(),
     };
     match writers {
@@ -505,7 +522,7 @@ pub(crate) fn may_change(writers: &Writers, config: &str, roster: &Roster) -> St
             let who = match list {
                 Ownership::Owner => format!("only {}", named(owner)),
                 Ownership::Listed(parties) => {
-                    format!("{}, {}", named(owner), named_parties(parties, roster))
+                    format!("{}, {}", named(owner), named_parties(parties, called))
                 }
                 Ownership::Anyone => "anyone".into(),
             };
@@ -642,11 +659,8 @@ fn idle_words(shown: &Transcript) -> String {
     )
 }
 
-pub(crate) fn opened_words(shown: &Transcript, roster: Option<&Roster>) -> String {
-    let agent = roster.map_or_else(
-        || format!("account {}", shown.thread.agent),
-        |roster| roster.name(shown.thread.agent),
-    );
+pub(crate) fn opened_words(shown: &Transcript, called: Called) -> String {
+    let agent = called.name(shown.thread.agent);
     let day = shown
         .first
         .map(|time| format!(" {}", design::day(time)))
@@ -661,19 +675,22 @@ pub(crate) fn opened_words(shown: &Transcript, roster: Option<&Roster>) -> Strin
     )
 }
 
-pub(crate) fn author(author: &harness_contract::Principal, roster: Option<&Roster>) -> String {
+pub(crate) fn author(author: &harness_contract::Principal, called: Called) -> String {
     match author {
-        harness_contract::Principal::Account(number) => {
-            roster.map_or_else(|| format!("account {number}"), |r| r.name(*number))
-        }
+        harness_contract::Principal::Account(number) => called.name(*number),
         harness_contract::Principal::Root => "the chain".to_owned(),
     }
 }
 
-pub(crate) fn held_author(body: &Body, roster: Option<&Roster>) -> String {
+pub(crate) fn held_rest(shown: &Transcript) -> Option<String> {
+    let rest = shown.thread.held.saturating_sub(shown.held.len() as u64);
+    (rest > 0).then(|| format!("and {rest} more"))
+}
+
+pub(crate) fn held_author(body: &Body, called: Called) -> String {
     match body {
         #[allow(deprecated)]
-        Body::Post { author: who, .. } | Body::Light { author: who, .. } => author(who, roster),
+        Body::Post { author: who, .. } | Body::Light { author: who, .. } => author(who, called),
         Body::Notice { .. } => "Notice".to_owned(),
         _ => "harness".to_owned(),
     }
@@ -789,28 +806,14 @@ pub(crate) fn waiting_words(shown: &Transcript) -> Option<(String, bool)> {
         return None;
     }
     let waits = shown.waits.as_ref()?;
-    let name = shown.reach().map(|reached| reached.name);
-    let open: Vec<&Wait> = waits
-        .iter()
-        .filter(|wait| match (&wait.on, row.asking) {
-            (Awaited::Reply { thread }, Asking::Asked { .. }) => *thread == row.id,
-            (Awaited::Window { name: asked }, Asking::Learning) => Some(asked.as_str()) == name,
-            (Awaited::Summary, Asking::Compacting { .. }) => true,
-            _ => false,
-        })
-        .collect();
-    Some(match &open[..] {
-        [] => (
+    Some(match waits.first() {
+        Some(wait) => (format!("Waiting on {}", request_words(wait)), false),
+        None => (
             format!(
                 "No model call is open for it · it last moved at block {}",
                 design::grouped(row.last_height)
             ),
             true,
-        ),
-        [wait] => (format!("Waiting on {}", request_words(wait)), false),
-        some => (
-            format!("Waiting on one of {} model calls like it", some.len()),
-            false,
         ),
     })
 }

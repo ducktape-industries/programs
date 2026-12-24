@@ -5,15 +5,21 @@
 //! takes `&QueryCtx`, so an `&ExecCtx` serves it too; a write takes
 //! `&ExecCtx`.
 
+mod counted;
+mod indexed;
 mod key;
 pub mod labels;
-mod mentions;
 mod page;
 pub mod progress;
+mod renamed;
 pub mod standings;
+mod starting;
 mod table;
 
+pub use counted::Counted;
+pub use indexed::Indexed;
 pub use key::KeyCodec;
-pub use mentions::Mentions;
 pub use page::{Cursor, LISTED, Listing, Page, PageRequest, PageResponse, PageRows};
+pub use renamed::{Name, Renamed};
+pub use starting::{Starting, starting};
 pub use table::{Batch, Item, Kind, Map, Owned, Row, Set, Shrunk, placed_row};

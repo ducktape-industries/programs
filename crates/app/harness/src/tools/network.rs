@@ -5,6 +5,7 @@ use egress_contract::{self as egress, http};
 use identity_contract::{self as role, Category, Kind, Profile, Standing};
 use serde::Deserialize;
 use serde_json::{Value, json};
+use store::PageRequest;
 
 use super::service::whole;
 use super::{LISTED, Run, Seat, Tool, cursor_schema, next, object, page, unexpected};
@@ -48,8 +49,12 @@ fn kind(kind: &Kind) -> Value {
     }
 }
 
+fn account(number: AccountNumber, name: &str, of: &Kind) -> Value {
+    json!({ "number": number, "name": name, "kind": kind(of) })
+}
+
 fn profile(profile: &Profile) -> Value {
-    json!({ "number": profile.number, "name": profile.name, "kind": kind(&profile.kind) })
+    account(profile.number, &profile.name, &profile.kind)
 }
 
 fn ask(ctx: &ExecCtx, agent: AccountNumber, query: role::Query) -> Result<role::Reply, Error> {
@@ -59,21 +64,37 @@ fn ask(ctx: &ExecCtx, agent: AccountNumber, query: role::Query) -> Result<role::
 
 #[derive(Deserialize)]
 pub(crate) struct AccountsArgs {
+    name: Option<String>,
     cursor: Option<String>,
+    limit: Option<u32>,
 }
 
 pub(crate) struct Accounts;
 
 impl Tool for Accounts {
     const NAME: &'static str = "network_accounts";
-    const DESCRIPTION: &'static str = "List the network's accounts in number order: each one's name and whether it is a user, a program account or a system account.";
+    const DESCRIPTION: &'static str = "List the network's accounts in number order, or with name find those whose name starts with it or has a word that does: each one's number, its name and whether it is a user, a program account or a system account. A page holds limit accounts (20 if omitted), and `next` reads on.";
     type Args = AccountsArgs;
 
     fn schema() -> Value {
-        object(json!({ "cursor": cursor_schema() }), &[])
+        object(
+            json!({
+                "name": { "type": "string", "description": "what the name, or a word of it, starts with, in any case; every account in number order if omitted" },
+                "cursor": cursor_schema(),
+                "limit": { "type": "integer", "minimum": 1, "description": "at most this many accounts; 20 if omitted" },
+            }),
+            &[],
+        )
     }
 
     fn run(ctx: &ExecCtx, seat: &Seat, args: AccountsArgs) -> Result<Run, Error> {
+        if let Some(starts) = args.name {
+            let page = PageRequest {
+                limit: args.limit.map(u64::from),
+                ..page(&args.cursor)?
+            };
+            return named(ctx, seat.agent, starts, page);
+        }
         let after = args
             .cursor
             .map(|cursor| cursor.parse::<u64>())
@@ -81,7 +102,7 @@ impl Tool for Accounts {
             .map_err(|_| invalid("an accounts cursor is the account number to list after: use the next account number returned by the listing"))?;
         let asked = role::Query::Profiles {
             after,
-            limit: u32::MAX,
+            limit: args.limit.unwrap_or(LISTED as u32),
         };
         match ask(ctx, seat.agent, asked)? {
             role::Reply::Profiles { profiles, next } => Ok(Run::Done(json!({
@@ -91,6 +112,32 @@ impl Tool for Accounts {
             other => Err(unexpected("identity", "Profiles", &other)),
         }
     }
+}
+
+fn named(
+    ctx: &ExecCtx,
+    agent: AccountNumber,
+    starts: String,
+    page: PageRequest,
+) -> Result<Run, Error> {
+    let found = match ask(
+        ctx,
+        agent,
+        role::Query::Named {
+            starts,
+            programs: true,
+            page,
+        },
+    )? {
+        role::Reply::Found(found) => found,
+        other => return Err(unexpected("identity", "Named", &other)),
+    };
+    let faces = found.items.iter().filter_map(|face| face.read());
+    let accounts = faces.map(|face| account(face.number, &face.name, &face.kind));
+    Ok(Run::Done(json!({
+        "accounts": accounts.collect::<Vec<_>>(),
+        "next": next(&found.next),
+    })))
 }
 
 #[derive(Deserialize)]

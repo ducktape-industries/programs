@@ -1,7 +1,6 @@
 //! Who stands in the village and where each may be found, read from public queries alone.
-use std::cmp::Reverse;
-use std::collections::BTreeSet;
-
+use harness_contract::{SessionStatus, SessionsOf};
+use identity_contract::Sort;
 use view::Host;
 use view::prelude::Error;
 
@@ -14,54 +13,57 @@ pub struct Agent {
 /// An open conversation bound to a place: its number and the place's key.
 pub type Bound = (u64, String);
 
-fn page(after: Option<Vec<u8>>) -> identity_contract::PageRequest {
-    identity_contract::PageRequest {
-        after,
-        ..identity_contract::PageRequest::every()
-    }
-}
-
 pub async fn agents(host: Host) -> Result<Vec<Agent>, Error> {
-    let run: BTreeSet<u64> = host
-        .query_all(|after| harness_contract::ask::Agents { page: page(after) })
-        .await?
-        .into_iter()
-        .collect();
-    let accounts = host
-        .query_all(|after| identity_contract::ask::List { page: page(after) })
+    let run = host
+        .query_all(|after| harness_contract::ask::Agents {
+            page: identity_contract::PageRequest {
+                after,
+                ..identity_contract::PageRequest::every()
+            },
+        })
         .await?;
-    let mut agents: Vec<Agent> = accounts
-        .into_iter()
-        .filter(|account| account.number != 0 && run.contains(&account.number))
-        .filter(identity_contract::view::account_listed)
-        .filter(|account| is_agent(&account.control))
-        .map(|account| Agent {
-            account: account.number,
-            name: account.card.name,
+    let names = view::accounts::named(&host, run).await?;
+    let mut agents: Vec<Agent> = names
+        .faces()
+        .filter(|face| face.number != 0 && !face.revoked)
+        .filter(|face| Sort::of(&face.kind) == Sort::Agent)
+        .map(|face| Agent {
+            account: face.number,
+            name: face.name.clone(),
         })
         .collect();
     agents.sort_by_key(|agent| agent.account);
     Ok(agents)
 }
 
-fn is_agent(control: &identity_contract::Control) -> bool {
-    matches!(
-        control,
-        identity_contract::Control::Program {
-            category: identity_contract::Category::Agent,
-            ..
+pub async fn bound(
+    host: Host,
+    agent: u64,
+    most: usize,
+    leads: impl Fn(&str) -> bool,
+) -> Result<Vec<Bound>, Error> {
+    let mut found = Vec::new();
+    let mut after = None;
+    loop {
+        let page = host
+            .query(harness_contract::ask::SessionRows {
+                of: SessionsOf::Listed {
+                    agent,
+                    status: SessionStatus::Live,
+                },
+                page: harness_contract::PageRequest::resume(after, store::LISTED),
+            })
+            .await?;
+        let open = page.items.into_iter().map(|row| row.session.row);
+        let open = open.filter(|row| leads(&row.place));
+        found.extend(open.map(|row| (row.id, row.place)));
+        after = page.next;
+        if found.len() >= most {
+            found.truncate(most);
+            return Ok(found);
         }
-    )
-}
-
-pub async fn bound(host: Host, agent: u64) -> Result<Vec<Bound>, Error> {
-    let mut open = host
-        .query_all(|after| harness_contract::ask::Bound {
-            agent,
-            page: page(after),
-        })
-        .await?;
-    open.retain(|row| !row.closed);
-    open.sort_by_key(|row| Reverse((row.last_height, row.id)));
-    Ok(open.into_iter().map(|row| (row.id, row.place)).collect())
+        if after.is_none() {
+            return Ok(found);
+        }
+    }
 }

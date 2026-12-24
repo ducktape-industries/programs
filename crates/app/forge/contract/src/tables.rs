@@ -6,7 +6,7 @@ use crate::{
 use ::program::{BlobId, ProgramId};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use ownership_contract::Party;
-use store::{Item, Kind, Map, Owned, Set, Shrunk};
+use store::{Indexed, Item, Kind, Map, Owned, Set, Shrunk};
 
 /// The bounds forge was founded with.
 pub const BOUNDS: Item<Bounds> = Item::new("bounds");
@@ -57,6 +57,10 @@ pub const SETTINGS_CUSTODY: Map<String, Owned<SettingsCustody>> = Map::new("f/")
 pub const AUTHORED: Set<(String, u64, Principal, u64)> = Set::new("u/");
 /// Index: the changes a principal authored, is asked to review, or reviewed.
 pub const INVOLVED: Set<(Principal, String, u64)> = Set::new("i/");
+pub const CHANGES_BY_STATE: Set<(String, u8, u64)> = Set::new("changes-by-state/");
+pub const CHANGES_BY_AUTHOR: Set<(String, Principal, u64)> = Set::new("changes-by-author/");
+pub const REVIEWS_ASKED: Set<(Principal, String, u64)> = Set::new("reviews-asked/");
+pub const CHANGES_LISTED: Indexed = Indexed::new("changes-listed");
 pub const OPEN_CHANGES_BY_SOURCE: Set<(String, Vec<u8>, u64)> = Set::new("j/");
 pub const REPOS_WITH_OPEN_CHANGES_INDEXED: Set<String> = Set::new("t/");
 pub const OPEN_CHANGES_BY_TARGET: Set<(String, Vec<u8>, u64)> = Set::new("open-targets/");

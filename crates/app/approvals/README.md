@@ -36,7 +36,8 @@ program refuses leaves the request open. `Ran` and `Decline` are refused on a ch
 asker's. Both are total for a key with no open choice: it is already settled or taken back, so
 they write nothing and answer Ok. The asking program's own state then never waits on a row of
 approvals, even after the role is filled by another program or a choice closed by a path the
-program did not take. When that program is renamed its open choices follow it (`Program::renamed`),
+program did not take. When that program is renamed its choices follow it, two rows written
+however many are open (`store::Renamed`),
 and when it no longer runs a signer may `Decline`, since nobody is left to settle the choice.
 
 A request is `Open` until its answers are in, then `Closed`, or `Withdrawn` by its asker. A
@@ -125,6 +126,8 @@ that:
 - `Approval { n }`: the request, or null.
 - `Waiting { signer, page }`: a page of the open requests a signer has not answered, oldest
   first, from an index kept as answers come in.
+- `WaitingFor { signer, page }`: the same requests as `OpenRequest { n, asker, why, height }`,
+  without their ops, so a list of them weighs the same whatever anyone asks in one.
 - `Asked { by, page }`: a page of the requests an account asked, oldest first.
 - `History { signer, page }`: a page of the answers an account gave, newest first by the block
   of the answer and then by the greater request number, each as
@@ -162,7 +165,7 @@ that:
 ## View
 
 `crates/app/approvals-view`, opened by itself, lists the requests that wait for the reader
-(`Waiting`), alike ones as one row, and the answers the reader gave (`History`), and approves or
+(`WaitingFor`), alike ones as one row, and the answers the reader gave (`History`), and approves or
 declines several at once. It draws
 a request wherever its link opens: in a pane, unfolded in a page's embed, or embedded in a chat
 message and chat's link preview. Where it fills a phone's screen it is under a title row with

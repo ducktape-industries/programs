@@ -6,7 +6,7 @@ use ::abi::bulk;
 pub use ::program::preview::{LinkAction, LinkOp, LinkStatus, Preview, Tone};
 pub use ::program::{AccountNumber, ProgramId};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-pub use store::{PageRequest, PageResponse};
+pub use store::{PageRequest, PageResponse, PageRows};
 
 pub const PROGRAM: &str = "ducktape-industries/approvals";
 
@@ -141,6 +141,15 @@ pub struct AnsweredRequest {
     pub answered: Answered,
 }
 
+/// An open request as a list says it, without its op: `Approval` reads that.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct OpenRequest {
+    pub n: u64,
+    pub asker: AccountNumber,
+    pub why: String,
+    pub height: u64,
+}
+
 #[derive(
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
@@ -201,7 +210,7 @@ pub enum Query {
     #[tool_query(description = "One request: its asker, target op or ops, why, signers, state and every answer; null for none.", example = crate::examples::approval)]
     Approval { n: u64 },
     #[ask(Reply::Approvals(PageResponse<Approval>))]
-    #[tool_query(description = "A page of the open requests a signer has not answered, oldest first.", example = crate::examples::waiting)]
+    #[tool_query(description = "A page of the open requests a signer has not answered, oldest first, each whole with its op's bytes; waiting_for lists them without.", example = crate::examples::waiting)]
     Waiting {
         signer: AccountNumber,
         page: PageRequest,
@@ -241,6 +250,12 @@ pub enum Query {
     Words {
         change: Box<notifications_contract::Reported>,
     },
+    #[ask(Reply::Requests(PageRows<OpenRequest>))]
+    #[tool_query(description = "A page of the open requests a signer has not answered, oldest first: each one's number, asker, why and block. It carries no op, which approval reads for one request.", example = crate::examples::waiting_for)]
+    WaitingFor {
+        signer: AccountNumber,
+        page: PageRequest,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -254,6 +269,7 @@ pub enum Reply {
     History(PageResponse<AnsweredRequest>),
     LinkStandings(::store::standings::Standings),
     Words(Option<Box<notifications_contract::Words>>),
+    Requests(PageRows<OpenRequest>),
 }
 
 pub struct Contract;

@@ -1,4 +1,5 @@
-use programs_contract::renames::Renames;
+use ::program::{MockHost, Program as _};
+use programs_contract::mock::Renamer;
 
 use super::*;
 
@@ -131,7 +132,12 @@ fn a_root_whose_keeper_was_renamed_is_kept_by_its_id_now() {
         depth: 1,
         owner: Some(Owner::Program("forge".into())),
     }]);
-    let roots = named.followed(&Renames::of("forge", "o/forge"));
+    let (host, renamer) = (MockHost::default(), MockHost::default());
+    host.sibling::<Renamer>("programs", &renamer);
+    let renames = vec![("forge".to_owned(), "o/forge".to_owned())];
+    Renamer::execute(&renamer.exec(MockHost::env("programs")), renames).unwrap();
+    let ctx = host.exec(MockHost::env(crate::PROGRAM));
+    let roots = named.owned_now(&ctx).unwrap();
     assert_eq!(
         roots.keeper(&at("/srv/site")),
         Some(Keeper::Program("o/forge"))

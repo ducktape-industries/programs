@@ -8,7 +8,7 @@ use view::prelude::*;
 use view::wire::Timing;
 use view::{Div, Stateful};
 
-use crate::read::{Card, Roster, page};
+use crate::read::{Card, page};
 use crate::tokens::HOUR;
 use crate::ui::{face_at_rest, face_at_work};
 use crate::{Agents, Screen, State as Doing, agent_state};
@@ -61,6 +61,10 @@ async fn load(host: Host, from: u64, agents: Vec<u64>) -> Result<Calls, Error> {
     Ok(agents.into_iter().zip(days).collect())
 }
 
+fn stands(card: &Card) -> bool {
+    card.setup.standing != identity_contract::Standing::Revoked
+}
+
 impl Agents {
     fn lists_the_agents(&self) -> bool {
         match self.active_screen() {
@@ -80,7 +84,7 @@ impl Agents {
             return;
         };
         let agents = (roster.agents.iter())
-            .filter(|card| identity_contract::view::standing_listed(card.setup.standing))
+            .filter(|card| stands(card))
             .map(|card| card.setup.agent);
         let asked = Some((from, agents.collect()));
         if self.lately.asked == asked {
@@ -114,13 +118,11 @@ impl Agents {
         card: &'a Card,
         place: usize,
         size: impl Into<design::Face>,
-        roster: &Roster,
         theme: &Theme,
         cx: &mut Context<Self>,
     ) -> Listed<'a> {
-        let stands = identity_contract::view::standing_listed(card.setup.standing);
-        let face = match stands {
-            true => face_at_work(self, (place, card), size, roster, cx, theme),
+        let face = match stands(card) {
+            true => face_at_work(self, (place, card), size, cx, theme),
             false => face_at_rest(self, card, size, cx, theme),
         };
         Listed {
@@ -138,12 +140,11 @@ impl Agents {
         cx: &App,
     ) -> Option<Stateful<Div>> {
         let agent = card.setup.agent;
-        let stands = identity_contract::view::standing_listed(card.setup.standing);
         let id = SharedString::from(format!("agent-{agent}-lately"));
         let read = (self.lately.data.ready()).and_then(|calls| calls.get(&agent));
         let Some(calls) = read else {
             let reads = "Reading its last days";
-            return stands.then(|| design::spark(id, reads, &[], theme.faint, None));
+            return stands(card).then(|| design::spark(id, reads, &[], theme.faint, None));
         };
         let tone = match agent_state(card) {
             Doing::Working => theme.agent,

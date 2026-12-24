@@ -97,14 +97,13 @@ fn place_row(
 }
 
 fn history_caption(view: &Files) -> String {
-    match &*view.history {
-        Loadable::Ready(history) | Loadable::Reloading(history, _) => {
-            match history.snapshots.first() {
-                Some(newest) => words::message_or_none(&newest.message).to_owned(),
-                None => words::NO_SNAPSHOTS.to_owned(),
-            }
-        }
-        Loadable::Failed(refusal) => design::sentence(refusal),
-        Loadable::Idle | Loadable::Loading(_) => words::READING_HISTORY.to_owned(),
+    let Some(history) = &view.history else {
+        return words::READING_HISTORY.to_owned();
+    };
+    match (history.failed(), history.rows().first()) {
+        (Some(refusal), _) => design::sentence(refusal),
+        (None, Some(newest)) => words::message_or_none(&newest.message).to_owned(),
+        (None, None) if history.is_loading() => words::READING_HISTORY.to_owned(),
+        (None, None) => words::NO_SNAPSHOTS.to_owned(),
     }
 }

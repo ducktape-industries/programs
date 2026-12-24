@@ -8,10 +8,8 @@ publish = false
 [dependencies]
 view = { path = "../view" }
 serde.workspace = true
-conversations-contract = { path = "../../app/conversations/contract" }
-profile-contract = { path = "../../app/profile/contract" }
-program = { path = "../program" }
-abi.workspace = true
+identity-contract = { path = "../../system/identity/contract" }
 
 [dev-dependencies]
+futures.workspace = true
 rig = { path = "../rig" }

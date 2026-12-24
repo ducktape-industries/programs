@@ -1,7 +1,7 @@
 //! The hearing rule: a resource program's hearing hook makes its owner hear every top-level post
 //! at the resource and its parts, until it chooses otherwise there; a poster hears by mentions.
 use super::*;
-use crate::{Hearer, Hears, Level, Notices, PageRequest};
+use crate::{Hearer, Hears, Level, Notices, PageRequest, PageResponse};
 
 fn block(id: &str) -> Address {
     Address::at(room(GENERAL), vec![Part::new("block", id)])
@@ -218,6 +218,39 @@ fn hearers_answer_the_owner_hearing_whole_then_each_listener_a_page_at_a_time() 
     };
     assert_eq!(second.items, vec![listener]);
     assert_eq!(second.next, None);
+}
+
+#[test]
+fn a_page_of_hearers_reads_its_own_followers_however_many_follow() {
+    let talk = hearing_by_default();
+    {
+        let ctx = talk.store.exec(MockHost::env(crate::PROGRAM));
+        for account in 100..200 {
+            crate::state::FOLLOWING.insert(&ctx, &(room(GENERAL).key(), account));
+        }
+    }
+    talk.store.borrow_mut().work = ::program::Work::default();
+    let asked = |after| Query::Hearers {
+        resource: room(GENERAL),
+        page: PageRequest {
+            after,
+            limit: Some(3),
+        },
+    };
+    let Reply::Hearers(first) = talk.ask(asked(None)) else {
+        panic!("hearers answer Hearers");
+    };
+    let heard = |page: &PageResponse<Hearer>| -> Vec<(u64, bool)> {
+        let each = page.items.iter();
+        each.map(|hearer| (hearer.account, hearer.listening))
+            .collect()
+    };
+    assert_eq!(heard(&first), [(1, true), (100, false), (101, false)]);
+    assert!(talk.store.borrow().work.scanned < 10);
+    let Reply::Hearers(second) = talk.ask(asked(first.next)) else {
+        panic!("hearers answer Hearers");
+    };
+    assert_eq!(heard(&second), [(102, false), (103, false), (104, false)]);
 }
 
 #[test]

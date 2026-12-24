@@ -7,9 +7,8 @@ use working_view::Waits;
 
 use super::parts::{badged, glyph, opening_row, scroller, section};
 use crate::lately::Listed;
-use crate::read::Roster;
 use crate::ui::{Groups, REVOKED, fold, groups, opened, state_badge, waiting};
-use crate::words::{agent_sentence_topic, last_moved, network};
+use crate::words::{Called, agent_sentence_topic, last_moved, network};
 use crate::{Agents, Look, Screen, agent_state};
 
 const PAGE: &str = "agents-page";
@@ -178,8 +177,8 @@ fn rows(view: &Agents, cx: &mut Context<Agents>, theme: &Theme, ladder: &Ladder)
             .child(section("agents-mine", "My agents", count, theme, ladder))
             .children(mine.iter().enumerate().map(|(place, card)| {
                 row(
-                    view.listed(card, place, ladder.avatar, roster, theme, cx),
-                    roster,
+                    view.listed(card, place, ladder.avatar, theme, cx),
+                    (roster.now, view.called()),
                     &view.waits,
                     cx,
                     theme,
@@ -196,8 +195,8 @@ fn rows(view: &Agents, cx: &mut Context<Agents>, theme: &Theme, ladder: &Ladder)
             .child(section("agents-others", label, others.len(), theme, ladder))
             .children(others.iter().zip(mine.len()..).map(|(card, place)| {
                 row(
-                    view.listed(card, place, ladder.avatar, roster, theme, cx),
-                    roster,
+                    view.listed(card, place, ladder.avatar, theme, cx),
+                    (roster.now, view.called()),
                     &view.waits,
                     cx,
                     theme,
@@ -222,8 +221,8 @@ fn rows(view: &Agents, cx: &mut Context<Agents>, theme: &Theme, ladder: &Ladder)
         if open {
             list = list.children(revoked.iter().zip(standing..).map(|(card, place)| {
                 row(
-                    view.listed(card, place, ladder.avatar, roster, theme, cx),
-                    roster,
+                    view.listed(card, place, ladder.avatar, theme, cx),
+                    (roster.now, view.called()),
                     &view.waits,
                     cx,
                     theme,
@@ -246,7 +245,7 @@ fn rows(view: &Agents, cx: &mut Context<Agents>, theme: &Theme, ladder: &Ladder)
 
 fn row(
     listed: Listed<'_>,
-    roster: &Roster,
+    (now, called): (u64, Called),
     waits: &Waits,
     cx: &mut Context<Agents>,
     theme: &Theme,
@@ -266,7 +265,7 @@ fn row(
     let words = badged(
         design::row_title(card.name.clone(), ladder, theme),
         Some(badge),
-        Some(agent_sentence_topic(card, roster, waits)),
+        Some(agent_sentence_topic(card, called, waits)),
         theme,
         ladder,
     );
@@ -278,7 +277,7 @@ fn row(
         .gap(design::space::SM)
         .child(words)
         .children(lately);
-    let moved = last_moved(card).map(|time| design::ago(roster.now, time));
+    let moved = last_moved(card).map(|time| design::ago(now, time));
     opening_row(
         crate::ui::agent_row_id(card),
         face,

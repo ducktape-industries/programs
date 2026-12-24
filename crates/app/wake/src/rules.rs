@@ -1524,7 +1524,7 @@ fn subscription(ctx: &ExecCtx, address: Option<String>, subscribed: bool) {
 }
 
 fn place_address(ctx: &QueryCtx, (channel_id, thread): &Place) -> Result<Option<String>, Error> {
-    let named = subscriptions_contract::current_name(ctx, chat_contract::PROGRAM)?;
+    let named = ctx.runs_as(chat_contract::PROGRAM)?;
     let room = conversations_contract::Resource::new(&named, chat_contract::ROOM, channel_id);
     let tail =
         conversations_contract::link::path(&conversations_contract::Address::of(room), *thread);

@@ -99,3 +99,54 @@ fn reactors_name_who_chose_each_emoji() {
         ]
     );
 }
+
+fn chose(seq: u64, emoji: &str, by: Vec<Principal>, more: bool) -> crate::SomeReactors {
+    crate::SomeReactors {
+        seq,
+        emoji: emoji.into(),
+        by,
+        more,
+    }
+}
+
+#[test]
+fn a_message_names_some_of_those_who_chose_each_emoji_and_the_rest_come_a_page_at_a_time() {
+    let mut chat = Talk::with_room(Posting::Anyone);
+    chat.post(&BO, "m1", "ship it", None);
+    chat.post(&BO, "m2", "and this", None);
+    for who in [&ADA, &BO, &CY] {
+        chat.ok(who, react(1, "👍", true));
+    }
+    chat.ok(&CY, react(1, "🎉", true));
+    chat.ok(&ADA, react(2, "👀", true));
+    let Reply::SomeReactors(some) = chat.ask(Query::SomeReactors {
+        resource: room("general"),
+        seqs: vec![2, 1],
+        each: 2,
+    }) else {
+        panic!("some reactors answer SomeReactors");
+    };
+    let expected = [
+        chose(1, "🎉", vec![CY], false),
+        chose(1, "👍", vec![ADA, BO], true),
+        chose(2, "👀", vec![ADA], false),
+    ];
+    assert_eq!(some, expected);
+    let page = |after| Query::ReactorsOf {
+        resource: room("general"),
+        seq: 1,
+        emoji: "👍".into(),
+        page: PageRequest {
+            after,
+            limit: Some(2),
+        },
+    };
+    let Reply::ReactorsOf(first) = chat.ask(page(None)) else {
+        panic!("an emoji's reactors answer ReactorsOf");
+    };
+    assert_eq!(first.items, [ADA, BO]);
+    let Reply::ReactorsOf(second) = chat.ask(page(first.next)) else {
+        panic!("an emoji's reactors answer ReactorsOf");
+    };
+    assert_eq!((second.items, second.next), (vec![CY], None));
+}

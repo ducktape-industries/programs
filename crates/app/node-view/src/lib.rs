@@ -1,6 +1,8 @@
 //! Nodes: the connected network, its members and the validators' vote, laid out as Compute is.
+use identity_contract::{Kind, Standing};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
+use view::accounts::{Accounts, Holder, Principal};
 use view::methods;
 use view::prelude::*;
 
@@ -43,11 +45,7 @@ pub struct Nodes {
     #[serde(skip)]
     pub(crate) asking: Asking,
     #[serde(skip)]
-    pub(crate) reader: String,
-    #[serde(skip)]
-    pub(crate) reader_account: Option<u64>,
-    #[serde(skip)]
-    pub(crate) reading_reader: Option<Task<()>>,
+    pub(crate) accounts: Accounts,
     #[serde(skip)]
     pub(crate) voting: Voting,
     #[serde(skip)]
@@ -109,6 +107,7 @@ impl View for Nodes {
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(480.);
 
     fn attach(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
+        self.accounts = Accounts::follow(cx, |view| &mut view.accounts);
         cx.follow::<HostSession>((), |view, session, cx| match session {
             Ok(session) => view.session_changed(session, cx),
             Err(refusal) => cx.log_refused("the session", &refusal),
@@ -314,6 +313,26 @@ impl Nodes {
     pub(crate) fn shows_this(&self) -> bool {
         let this = self.status.ready().map(|status| &status.identity);
         matches!(&self.pick, Pick::Member(key) if Some(key) == this)
+    }
+
+    pub(crate) fn operator(&self, node: &Node) -> Option<String> {
+        let names = self.accounts.names();
+        let agent = match names.holder(&node.key) {
+            Holder::Account(agent) => names.face(&Principal::Account(agent))?,
+            Holder::Nobody => return None,
+            Holder::Coming => return self.accounts.refused().map(words::operator_unread),
+        };
+        let Kind::Program {
+            manager,
+            standing: Standing::Active,
+            ..
+        } = agent.kind
+        else {
+            return None;
+        };
+        let manager = names.member(&Principal::Account(manager));
+        let named = !manager.is_empty();
+        named.then(|| format!("operated by {manager} ({})", agent.name))
     }
 
     // What the chain passed since the schedule was read has landed or waits, and only the next read

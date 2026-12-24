@@ -20,9 +20,10 @@ pub(crate) mod repos;
 pub(crate) mod segments;
 pub(crate) mod settings;
 
-use view::Rems;
+use std::collections::BTreeMap;
+
 use view::prelude::*;
-use view::{Div, FontWeight, Stateful};
+use view::{Div, FontWeight, Paged, Rems, Stateful};
 
 use crate::Forge;
 use crate::select::Writer;
@@ -334,9 +335,9 @@ pub(crate) fn block_link(
 
 fn ref_picker(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme) -> AnyElement {
     let head = forge.head_name();
-    let label = match forge.refs() {
-        Some([]) => words::NO_REFS_YET.to_owned(),
-        _ => components::ref_label(&head),
+    let label = match forge.is_unborn() {
+        true => words::NO_REFS_YET.to_owned(),
+        false => components::ref_label(&head),
     };
     components::dropdown(
         Menu::Ref.key(),
@@ -535,6 +536,25 @@ pub(crate) fn staged<'a>(
         crate::Stage::Failed(refusal) => {
             Err(refused(query, element_id, refusal, cx, theme, ladder))
         }
+    }
+}
+
+pub(crate) fn landed<'a, T>(
+    forge: &'a Forge,
+    lists: fn(&Forge) -> &BTreeMap<forge_contract::Query, Paged<T, Forge>>,
+    query: &forge_contract::Query,
+    (element_id, loading_text): (&str, &str),
+    cx: &mut Context<Forge>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Result<&'a Paged<T, Forge>, AnyElement> {
+    let list = lists(forge).get(query).filter(|list| !list.is_loading());
+    let Some(list) = list else {
+        return Err(reading(element_id, loading_text, theme));
+    };
+    match list.failed() {
+        Some(refusal) => Err(refused(query, element_id, refusal, cx, theme, ladder)),
+        None => Ok(list),
     }
 }
 

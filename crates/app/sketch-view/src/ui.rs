@@ -201,7 +201,9 @@ impl Sketches {
         if self.session.route.board.is_none() {
             return root.child(self.shelf(&k, cx));
         }
-        if self.editor.head.is_none() {
+        let unopened = self.editor.head.is_none();
+        let nothing_drawn = self.editor.paper.scene.objects.is_empty();
+        if unopened & nothing_drawn {
             let name = if self.editor.missing {
                 "Board not found"
             } else {

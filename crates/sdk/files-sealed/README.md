@@ -105,6 +105,14 @@ generic methods (`store`, `store.secret`, `program.query`, `program.watch`, `op.
   (`Shared::settled`, false again at each `Shared::open`); a node that did not answer settles nothing.
   Such a pass is made again at the blocks a node then tells (`view::AskAgain`), until one is answered,
   so a view that follows shared settings declares `Capability::Chain`.
+- **Saying so.** `Shared::abreast` says how far this device is with the account's others, for a view
+  to show: `InStep`, which is also what a device that heard nothing yet says; `Receiving` while the
+  first reading of the folder is midway, or a refused pass is made again; `WaitsForAKey` until another
+  device opens and hands the key on; and `Refused`, where Files or this device refused the last pass
+  and nothing has started another. The reason goes to the log, not to the person: they can press for
+  another pass (`Shared::try_again`). A pass no node answered is not one of these, since the app says
+  itself that the network is away, and neither is one whose folder's key moved while it read, which
+  goes on by itself (`stale`).
 - **Trust.** The boundary is the account: Files checks that a registration of the account
   asks, not which view. Folders apart per program follow from `store.secret` being apart per
   program; they do not isolate views from each other.

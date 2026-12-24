@@ -13,6 +13,7 @@ use crate::{
 };
 
 mod heard;
+mod lists;
 mod places;
 mod public;
 mod told;

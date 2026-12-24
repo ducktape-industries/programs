@@ -72,13 +72,14 @@ fn detail(
     let Some(setup) = detail.setup.clone() else {
         return agent_gone(agent, theme, ladder).into_any_element();
     };
-    let name = roster.name(agent);
+    let called = view.called();
+    let name = called.name(agent);
     let manages = view.me == Some(setup.manager);
     let card = roster.card(agent);
     let state = card.map_or(State::Idle, agent_state);
-    let sentence = card.map(|card| upper_first(&agent_sentence(card, roster, &view.waits)));
+    let sentence = card.map(|card| upper_first(&agent_sentence(card, called, &view.waits)));
     let reach = reach(view, detail, agent);
-    let edit_name = name.clone();
+    let edit_name = card.map_or_else(|| name.clone(), |card| card.name.clone());
     let edit =
         cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| view.edit(&edit_name, cx));
     let acts = setup.standing != identity_contract::Standing::Revoked;
@@ -99,7 +100,7 @@ fn detail(
         .flex_wrap()
         .items_start()
         .gap(space::LG)
-        .child(design::face(view.faces.of(agent, cx), px(40.), theme))
+        .child(design::face(view.faces().of(agent, cx), px(40.), theme))
         .child(
             div()
                 .flex_1()
@@ -117,7 +118,7 @@ fn detail(
                 )
                 .children(sentence.map(|sentence| div().id("agent-sentence").child(sentence)))
                 .child(caption(
-                    format!("agent · {}", about(&setup, detail, roster)),
+                    format!("agent · {}", about(&setup, detail, card, called)),
                     theme,
                 )),
         )
@@ -213,6 +214,7 @@ fn setup_fold(
     theme: &Theme,
     ladder: &Ladder,
 ) -> impl IntoElement + use<> {
+    let called = view.called();
     let manages = view.me == Some(setup.manager);
     let open = opened(view, "setup", manages);
     let label = div()
@@ -237,7 +239,7 @@ fn setup_fold(
                 "Model",
                 div()
                     .child(config.model.clone())
-                    .children(model_more(setup, roster).map(muted)),
+                    .children(model_more(setup, roster.card(setup.agent)).map(muted)),
                 &theme,
             )
             .w(px(240.)),
@@ -260,13 +262,13 @@ fn setup_fold(
                 )
                 .w(FACT),
             )
-            .child(fact("Listens to", listen_words(&config.listen, roster), &theme).w(px(240.)));
+            .child(fact("Listens to", listen_words(&config.listen, called), &theme).w(px(240.)));
     }
     facts =
         facts.child(fact("Configured", configured_words(&setup.configured), &theme).w(px(300.)));
     facts = facts
         .child(fact("Tools", tools_words(detail, name), &theme).w(FACT))
-        .child(fact("Answers", answers(&detail.ownership, roster), &theme).w(FACT));
+        .child(fact("Answers", answers(&detail.ownership, called), &theme).w(FACT));
     let file = match file_link(&view.chain, &setup.path) {
         Some(link) => {
             design::link("agent-file", setup.path.clone(), link, ladder, &theme).into_any_element()
@@ -276,7 +278,7 @@ fn setup_fold(
     let writers = detail
         .config_writers
         .as_ref()
-        .map(|writers| format!(" · {}", may_change(writers, &setup.path, roster)));
+        .map(|writers| format!(" · {}", may_change(writers, &setup.path, called)));
     let has_file = runs_here(&setup.configured);
     facts = facts.when(has_file, |facts| {
         facts.child(
@@ -695,7 +697,7 @@ fn threads(
                                     .when(!thread.closed, |label| {
                                         label.font_weight(FontWeight::MEDIUM)
                                     })
-                                    .child(conversation_label(thread, Some(roster))),
+                                    .child(conversation_label(thread, view.called())),
                             )
                             .when(current == Some(id), |label| {
                                 label.child(current_badge(

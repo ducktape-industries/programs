@@ -16,6 +16,8 @@ moves = { path = "../../sdk/moves" }
 program = { path = "../../sdk/program" }
 store = { path = "../../sdk/store" }
 # the renames the programs role holds, to read each address under its program's id now
-programs-contract = { path = "../../system/programs/contract" }
 # whom a query is read for, so what sits in a kept folder is shown to its owner alone
 identity-contract = { path = "../../system/identity/contract" }
+
+[dev-dependencies]
+programs-contract = { path = "../../system/programs/contract" }

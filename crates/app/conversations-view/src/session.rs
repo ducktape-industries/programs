@@ -1,10 +1,11 @@
 //! Who reads: the session the host hands over (the seated key and the
 //! account it holds), and what that lets them do in the open room.
 use chat_contract::Principal;
+use view::accounts::{Accounts, Found};
 use view::methods::KeyState;
 use view::prelude::*;
 
-use crate::queries::{self, KEPT_ROSTER};
+use crate::queries;
 use crate::{Conversation, Pane};
 
 /// Why the reader may not write in the open room.
@@ -50,14 +51,18 @@ impl Conversation {
         let prev = std::mem::replace(&mut self.session, next);
         self.previews.forget_refused();
         let network_changed = self.session.chain_id != prev.chain_id;
+        let left_a_network = network_changed && !prev.chain_id.is_empty();
+        if left_a_network {
+            self.follow_accounts(cx);
+        }
         let reader_replaced = network_changed
             || (&self.session.signer, self.session.account) != (&prev.signer, prev.account);
         if network_changed {
-            self.roster = Reread::default();
-            self.ownerships = Reread::default();
+            self.stored_followed = None;
             self.statuses = Default::default();
             self.titles = Default::default();
             self.fences = Default::default();
+            self.dress_screens(cx);
             self.away = None;
         }
         if reader_replaced {
@@ -94,8 +99,7 @@ impl Conversation {
         if !self.session.connected {
             return;
         }
-        if self.roster.rests() {
-            self.load_names(cx);
+        if self.stored_followed.is_none() {
             self.follow_emojis(cx);
             self.follow_stored(cx);
         }
@@ -121,6 +125,8 @@ impl Conversation {
     }
 
     fn retry_refused(&mut self, cx: &mut Context<Self>) {
+        self.accounts.ask_again();
+        self.statuses.ask_again();
         self.retry_reads(|_| true, cx);
         self.retry_files();
         self.check_deliveries(cx);
@@ -146,73 +152,17 @@ impl Conversation {
         }
     }
 
-    pub(crate) fn load_names(&mut self, cx: &mut Context<Self>) {
-        if self.names.failed().is_some() {
-            self.names = Loadable::Idle;
-        }
-        self.read_roster(cx);
-        self.read_ownerships(cx);
-        self.read_statuses(cx);
-    }
-
-    pub(crate) fn seed_names(&mut self, cx: &mut Context<Self>) {
-        if self.names.ready().is_some() {
-            return;
-        }
-        let kept = view::store::get::<Vec<identity_contract::Account>>(&cx.host(), KEPT_ROSTER);
-        cx.land(kept, |chat, kept, cx| {
-            let Ok(Some(accounts)) = kept else {
-                return;
-            };
-            if chat.names.ready().is_none() {
-                chat.faces.list(&accounts);
-                chat.names =
-                    Loadable::Ready(conversations_contract::view::Names::from_accounts(accounts));
-                cx.notify();
-            }
-        })
-        .detach();
-    }
-
-    fn read_roster(&mut self, cx: &mut Context<Self>) {
-        cx.reread_then(
-            self,
-            |chat| &mut chat.roster,
-            |_, reading| queries::roster(reading.host()),
-            Self::read_roster,
-            Self::roster_landed,
+    pub(crate) fn follow_accounts(&mut self, cx: &mut Context<Self>) {
+        self.accounts = Accounts::follow_then(
+            cx,
+            |chat| &mut chat.accounts,
+            |chat, cx| chat.dress_screens(cx),
         );
+        self.people = Found::who_answer();
     }
 
-    fn roster_landed(&mut self, cx: &mut Context<Self>) {
-        let refused = self.roster.refused().or(self.roster.failed()).cloned();
-        if let Some(refusal) = refused {
-            cx.log_refused("the names", &refusal);
-            if self.names.ready().is_none() {
-                self.names = Loadable::Failed(refusal);
-                cx.notify();
-            }
-        }
-        let Some(roster) = self.roster.ready() else {
-            return;
-        };
-        if self.faces.list(&roster.accounts) {
-            cx.notify();
-        }
-        if self.names.ready() != Some(&roster.names) {
-            view::store::set(&cx.host(), KEPT_ROSTER, Some(&roster.accounts));
-            self.names = Loadable::Ready(roster.names.clone());
-            cx.notify();
-        }
-    }
-
-    fn read_ownerships(&mut self, cx: &mut Context<Self>) {
-        cx.reread(
-            self,
-            |chat| &mut chat.ownerships,
-            |_, reading| queries::ownerships(reading.host()),
-            Self::read_ownerships,
-        );
+    fn dress_screens(&self, cx: &mut Context<Self>) {
+        self.fences.screens().wear(self.accounts.faces(), cx);
     }
 
     pub(crate) fn follow_stored(&mut self, cx: &mut Context<Self>) {
@@ -271,12 +221,5 @@ impl Conversation {
 
     pub(crate) fn may_write(&self) -> bool {
         self.write_gate().is_none()
-    }
-
-    // why the agent `principal` would give the reader no answer (`crate::names::unanswered`)
-    pub(crate) fn unanswered(&self, principal: &Principal) -> Option<&'static str> {
-        let names = self.names.ready()?;
-        let ownerships = self.ownerships.ready()?;
-        crate::names::unanswered(names, ownerships, principal, self.my_account()?)
     }
 }

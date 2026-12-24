@@ -4,12 +4,12 @@ use futures::StreamExt as _;
 use futures::future::join_all;
 use newest_view::{Did, Place};
 use serde::{Deserialize, Serialize};
-use view::faces::Portraits;
+use view::Paged;
+use view::accounts::Accounts;
 use view::host::Page;
 use view::methods::{BlobManifest, ChainHeads, HostSession, HostShowing, HostTitle, Session};
 use view::pictures::blob_get_id;
 use view::prelude::*;
-use view::{Entity, Paged};
 
 #[cfg(test)]
 mod tests;
@@ -32,7 +32,7 @@ pub struct Now {
     #[serde(skip)]
     now: Option<u64>,
     #[serde(skip)]
-    portraits: Option<Entity<Portraits>>,
+    accounts: Accounts,
     #[serde(skip)]
     came: design::Arrivals<u64>,
     #[serde(skip)]
@@ -56,7 +56,7 @@ impl View for Now {
     const MIN_WINDOW_WIDTH: view::Rems = design::rem(320.);
 
     fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
-        self.portraits = Some(cx.new(|_| Portraits::default()));
+        self.accounts = Accounts::follow(cx, |view| &mut view.accounts);
         cx.host().notify::<HostTitle>(Self::NAME.to_owned());
         cx.host().notify::<HostShowing>(SHOWING.to_owned());
         cx.follow::<HostSession>((), |view, session, cx| match session {

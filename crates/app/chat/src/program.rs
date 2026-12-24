@@ -51,10 +51,12 @@ impl Program for Chat {
 
     fn init(ctx: &ExecCtx, _params: &[u8]) -> Result<(), Error> {
         crate::discussed::register(ctx)?;
-        crate::workspace::registers_all(ctx);
         crate::opened::noted_from_the_start(ctx);
-        moves::founded(ctx, crate::upgrade::MOVES);
-        Ok(())
+        moves::land(ctx, crate::upgrade::ASKS, &Op::CarryOn, |ctx| {
+            crate::workspace::registers_all(ctx);
+            moves::founded(ctx, crate::upgrade::MOVES);
+            Ok(())
+        })
     }
 
     fn upgraded(ctx: &ExecCtx, _from: ::program::BlobId) -> Result<(), Error> {
@@ -292,6 +294,12 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
         Query::Untaken { channel_id, page } => {
             reader.room(ctx, &channel_id)?;
             Reply::Untaken(crate::delivery::untaken(ctx, &channel_id, &page)?)
+        }
+        Query::RoomsNamed { starts, page } => {
+            Reply::RoomNames(crate::finding::named(ctx, &starts, &page)?.into())
+        }
+        Query::RoomsUnder { starts, page } => {
+            Reply::RoomNames(crate::finding::under(ctx, &starts, &page)?.into())
         }
         Query::MemberCounts { channel_ids } => {
             let mut counts = Vec::new();

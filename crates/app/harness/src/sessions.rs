@@ -1,6 +1,6 @@
-//! An agent's conversations of one status, a page at a time: `OPEN_BY_AGENT` keeps the open ones
-//! apart, newest first, so no page reads closed ones. `rows` answers them, or those named by number;
-//! `numbers`, `conversing` and `opened_by` say which they are, which ask and how many there were.
+//! An agent's conversations of one status, a page at a time, the open ones apart (`OPEN_BY_AGENT`)
+//! so no page reads closed ones; and each fact of all of them, answered from what is kept as one
+//! moves, never from their rows.
 use ::program::{Error, ExecCtx, QueryCtx, Range, corrupt};
 
 use identity_contract::AccountNumber;
@@ -10,6 +10,7 @@ use crate::state::{
     BY_AGENT, FINAL_ERRORS, MODEL_KEPT, OPEN_BY_AGENT, OPENED, TALLIES, THREADS, TOPICS,
     newest_first,
 };
+use crate::threads::{ASKING, MOVED, asking_kept};
 
 use crate::tools::LISTED;
 use crate::{
@@ -20,20 +21,19 @@ pub(crate) fn opened(ctx: &ExecCtx, agent: AccountNumber, id: u64) -> Result<(),
     let before = opened_by(ctx, agent)?;
     OPENED.put(ctx, &agent, &(before + 1));
     BY_AGENT.insert(ctx, &(agent, newest_first(id)));
-    OPEN_BY_AGENT.insert(ctx, &(agent, newest_first(id)));
-    Ok(())
+    OPEN_BY_AGENT.keep(ctx, &(agent, newest_first(id)), true)
 }
 
 pub(crate) fn closed(ctx: &ExecCtx, row: &ThreadRow) -> Result<(), Error> {
-    OPEN_BY_AGENT.remove(ctx, &(row.agent, newest_first(row.id)));
+    OPEN_BY_AGENT.keep(ctx, &(row.agent, newest_first(row.id)), false)?;
     crate::channels::closed(ctx, row.id)
 }
 
-pub(crate) fn switched(ctx: &ExecCtx, row: &ThreadRow) -> Result<(), Error> {
+pub(crate) fn listed(ctx: &ExecCtx, row: &ThreadRow) -> Result<(), Error> {
     let key = (row.agent, newest_first(row.id));
-    let open_and_unlisted = !row.closed && !OPEN_BY_AGENT.has(ctx, &key);
+    let open_and_unlisted = !row.closed && !OPEN_BY_AGENT.pairs().has(ctx, &key);
     if open_and_unlisted {
-        OPEN_BY_AGENT.insert(ctx, &key);
+        OPEN_BY_AGENT.keep(ctx, &key, true)?;
         crate::channels::reopened(ctx, row)?;
     }
     Ok(())
@@ -57,7 +57,7 @@ pub(crate) fn numbers(
     let page = PageRequest::resume(page.after.clone(), page.limit.unwrap_or(LISTED));
     let listing = page.listing(ctx, PageRequest::scope_of(&(agent, status)))?;
     let index: &Set<(AccountNumber, u64)> = match status.open_only() {
-        true => &OPEN_BY_AGENT,
+        true => OPEN_BY_AGENT.pairs(),
         false => &BY_AGENT,
     };
     let prefix = index.key(&agent);
@@ -91,7 +91,7 @@ fn admits(
 ) -> Result<bool, Error> {
     Ok(match status {
         SessionStatus::Live | SessionStatus::All => true,
-        SessionStatus::Closed => !OPEN_BY_AGENT.has(ctx, key),
+        SessionStatus::Closed => !OPEN_BY_AGENT.pairs().has(ctx, key),
         SessionStatus::Running | SessionStatus::Stuck | SessionStatus::Idle => {
             status.admits(&named(ctx, u64::MAX - key.1)?)
         }
@@ -99,20 +99,61 @@ fn admits(
 }
 
 pub(crate) fn conversing(ctx: &QueryCtx, agent: AccountNumber) -> Result<Conversing, Error> {
-    let open = OPEN_BY_AGENT.scan(ctx, OPEN_BY_AGENT.prefix_of(&agent))?;
-    let open = open.into_iter().map(|(_, key)| named(ctx, u64::MAX - key));
-    let open = open.collect::<Result<Vec<_>, _>>()?;
+    let newest = newest(ctx, agent)?;
+    Ok(Conversing {
+        open: open(ctx, agent)?,
+        asking: asking(ctx, agent)?.iter().map(|row| row.id).collect(),
+        last_time: moved(ctx, agent)?,
+        newest: newest.map(|row| row.id),
+    })
+}
+
+pub(crate) fn open(ctx: &QueryCtx, agent: AccountNumber) -> Result<u64, Error> {
+    OPEN_BY_AGENT.count(ctx, &agent)
+}
+
+pub(crate) fn asking(ctx: &QueryCtx, agent: AccountNumber) -> Result<Vec<ThreadRow>, Error> {
+    let among = match asking_kept(ctx)? {
+        true => &ASKING,
+        false => OPEN_BY_AGENT.pairs(),
+    };
+    let mut asking = Vec::new();
+    for (_, key) in among.scan(ctx, among.prefix_of(&agent))? {
+        let row = named(ctx, u64::MAX - key)?;
+        let open_and_asking = !row.closed && row.asking != Asking::Idle;
+        if open_and_asking {
+            asking.push(row);
+        }
+    }
+    Ok(asking)
+}
+
+pub(crate) fn moved(ctx: &QueryCtx, agent: AccountNumber) -> Result<Option<u64>, Error> {
+    match MOVED.get(ctx, &agent)? {
+        Some(moved) => Ok(Some(moved)),
+        None => Ok(newest(ctx, agent)?.map(|row| row.last_time)),
+    }
+}
+
+pub(crate) fn moved_page(
+    ctx: &ExecCtx,
+    after: Option<Vec<u8>>,
+    limit: u64,
+) -> Result<Option<Vec<u8>>, Error> {
+    let batch = BY_AGENT.batch(ctx, after.as_deref(), limit)?;
+    for ((agent, key), ()) in batch.rows {
+        let last = named(ctx, u64::MAX - key)?.last_time;
+        if MOVED.get(ctx, &agent)?.is_none_or(|moved| moved < last) {
+            MOVED.put(ctx, &agent, &last);
+        }
+    }
+    Ok(batch.next)
+}
+
+pub(crate) fn newest(ctx: &QueryCtx, agent: AccountNumber) -> Result<Option<ThreadRow>, Error> {
     let newest = BY_AGENT.scan(ctx, BY_AGENT.prefix_of(&agent).limit(1))?;
     let newest = newest.first().map(|(_, key)| named(ctx, u64::MAX - key));
-    let newest = newest.transpose()?;
-    let moved = open.iter().chain(&newest).map(|row| row.last_time);
-    let asking = open.iter().filter(|row| row.asking != Asking::Idle);
-    Ok(Conversing {
-        open: open.len() as u64,
-        asking: asking.map(|row| row.id).collect(),
-        last_time: moved.max(),
-        newest: newest.as_ref().map(|row| row.id),
-    })
+    newest.transpose()
 }
 
 pub(crate) fn opened_by(ctx: &QueryCtx, agent: AccountNumber) -> Result<u64, Error> {

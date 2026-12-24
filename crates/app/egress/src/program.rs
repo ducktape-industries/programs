@@ -5,9 +5,9 @@ use ::program::{Awaiting, Ctx, Error, ExecCtx, MessageId, Outcome, Program, Quer
 use abi::role::halo::Capability;
 
 use crate::rules::{
-    answer, assign, assigned, coded, end_stream, endpoint, events, expire, hear, lost, migrate,
-    open_web, register, request, request_row, sender, servers, service, services, serving,
-    set_endpoint, set_servers, unregister,
+    answer, assign, assigned, coded, end_stream, endpoint, events, expire, hear, lost, open_web,
+    register, request, request_row, sender, servers, service, services, serving, set_endpoint,
+    set_servers, unregister,
 };
 use crate::{Op, PROGRAM, Query, Reply};
 
@@ -65,7 +65,7 @@ impl Program for Egress {
     }
 
     fn renamed(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> {
-        crate::rules::renamed(ctx, from, to)
+        halo_queue::renamed(ctx, from, to)
     }
 
     fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
@@ -105,11 +105,7 @@ impl Awaiting for Egress {
             Op::EndStream { id, events, end } => end_stream(&ctx, id, events, end).await,
             Op::Expire { id } => expire(&ctx, id),
             Op::Unregister { service: name } => unregister(&ctx, name),
-            Op::Migrate {
-                height,
-                first,
-                last,
-            } => migrate(&ctx, height, first, last),
+            Op::Migrate { .. } => store::Renamed::migrate(),
             Op::Endpoint {
                 service: name,
                 endpoint: set,

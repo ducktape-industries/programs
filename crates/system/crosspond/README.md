@@ -24,6 +24,7 @@ Every `Open` and every `Join` makes a new link, numbered from 1 in the order the
 | `Header { link, header }` | anyone: the checks below decide |
 | `Rows { link, rows }` | anyone: each row's proof decides (Rows, below) |
 | `ServeRows { link, fetcher, rows }` | the halo whose stream asked, for a carriage it proves; the rest as `Rows` |
+| `CarryOn` | anyone: the next page of what an upgrade began (`crates/sdk/moves`), here noting which links are open to which network |
 | `DeliverProven { link, height, header, low, packets }` | anyone: each packet's proof and the low-water mark's decide |
 | `DeliverCarded { link, height, header, low, packets }` | anyone: as `DeliverProven`, each packet with its cards and their proof (Cards, below) |
 | `PeerReads { link, height, header, level, proof }` | anyone: the proof of the other end's `reads` row decides (Cards, below) |
@@ -162,9 +163,11 @@ A close ends everything the link holds, and each program that waited is told: ev
 |---|---|
 | `Link { link }` | the link's row, or none: the other network's id, its peer, its name, epoch length, trusted epoch, the height its header proves, `next_in`, `next_out`, `refused` (why letters over the link do not get through, answered from the rows each time: no halo speaks for this network, with the op that ends that and who sends it, or no halo that speaks for it writes them, or the last one read was not taken whole; none while they do), whether it is closed, and `validators`, the keys of the set it trusts |
 | `Outbound { to, after, limit }` | the packets owed over link `to` after sequence number `after`, in order, at most `limit` (64 if omitted or larger), and `next`, the `after` to go on from while more are owed |
-| `Receipts { from, after }` | the receipts kept for link `from` after a sequence number, in order; a receipt whose run has not replied holds no result |
+| `Receipts { from, after }` | the receipts kept for link `from` after a sequence number, in order; a receipt whose run has not replied holds no result; every one of them |
+| `Receipted { from, after, limit }` | the same receipts a page of at most `limit` (64 if omitted or larger), and `next`, the `after` to go on from while more are kept |
 | `Status { to, seq }` | a sent packet's status: `Pending`, `Refused`, `Done` with the other network's result, or `Closed` when its link closed before its ack came back. An account keeps the status of every packet still owed and of its last `MAX_PAGE` (64) ended ones on each link; an older one answers null |
-| `Ports` | each open port and the links it takes |
+| `Ports` | each open port and the links it takes; every one of them |
+| `Ported { after, limit }` | the open ports by role after `after`, a page of at most `limit` (64 if omitted or larger) with the role to go on after |
 | `Home` | this network's id |
 | `Linked { name, after, limit }` | the ids of the links whose `Open` or `Join` named the other network so, closed ones too, a page at a time |
 | `To { network, after, limit }` | the ids of the links to a network, closed ones too, a page at a time |

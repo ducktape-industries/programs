@@ -924,7 +924,7 @@ fn a_filter_chip_reads_its_changes() {
     press(&mut cx, "forge-filter-closed");
     assert!(cx.host().requests::<Ask>().iter().any(|query| matches!(
         query,
-        Query::Changes {
+        Query::ChangesListed {
             filter: ChangeFilter {
                 state: Some(ChangeState::Closed),
                 ..
@@ -1234,7 +1234,7 @@ fn a_refused_tree_history_refs_or_diff_says_why_and_retries() {
     press(&mut cx, "forge-repo-project");
     press(&mut cx, "forge-tab-commits");
     assert!(cx.find("forge-log-refused").is_some(), "{:?}", cx.texts());
-    let mut cx = refused(|query| matches!(query, Query::Refs { .. }));
+    let mut cx = refused(|query| matches!(query, Query::RefsUnder { .. }));
     press(&mut cx, "forge-repo-project");
     press(&mut cx, "forge-tab-refs");
     assert!(

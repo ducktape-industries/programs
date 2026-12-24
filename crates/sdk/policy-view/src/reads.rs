@@ -1,10 +1,11 @@
 //! One owner's side of the ownership program, read whole: their policies, their open policy and
 //! their defaults, with the names of every account those policies list; and how many items are on
-//! one policy, which only a read of every one of them says.
-use std::collections::{BTreeMap, BTreeSet};
+//! one policy.
+use std::collections::BTreeSet;
 
 use ownership_contract::{PageRequest, Party, Policy, PolicyId, Scope, ScopeDefault, Writers};
 use serde::{Deserialize, Serialize};
+use view::accounts::Names;
 use view::host::Error;
 use view::prelude::*;
 
@@ -22,7 +23,8 @@ pub struct Holdings {
     #[serde(with = "view::borsh_bytes")]
     pub defaults: Vec<ScopeDefault>,
     // every account a policy lists, by its number
-    pub names: BTreeMap<u64, String>,
+    #[serde(skip)]
+    pub names: Names,
 }
 
 impl Holdings {
@@ -89,15 +91,7 @@ pub async fn holdings(host: Host, owner: Party) -> Result<Holdings, Error> {
             page: page(after),
         })
         .await?;
-    let mut names = BTreeMap::new();
-    for number in listed_accounts_once(&policies) {
-        if let Some(profile) = host
-            .query(identity_contract::ask::Profile { number })
-            .await?
-        {
-            names.insert(number, view::design::named(&profile.name, &profile.kind));
-        }
-    }
+    let names = view::accounts::named(&host, listed_accounts_once(&policies)).await?;
     Ok(Holdings {
         owner,
         open,
@@ -108,15 +102,33 @@ pub async fn holdings(host: Host, owner: Party) -> Result<Holdings, Error> {
     })
 }
 
-// How many items are on policy `id`: ownership keeps no count, so every page of them is read.
-pub async fn items(host: Host, id: PolicyId) -> Result<usize, Error> {
+/// How many items are on a policy, counted no further than one page of them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Items {
+    pub counted: usize,
+    pub more: bool,
+}
+
+impl Items {
+    pub fn said(&self) -> String {
+        match self.more {
+            true => format!("{}+ items", self.counted),
+            false => design::plural(self.counted as u64, "item", "items"),
+        }
+    }
+}
+
+pub async fn items(host: Host, id: PolicyId) -> Result<Items, Error> {
     let linked = host
-        .query_all(|after| ownership_contract::ask::Linked {
+        .query(ownership_contract::ask::Linked {
             policy: id,
-            page: page(after),
+            page: PageRequest::first(store::LISTED),
         })
         .await?;
-    Ok(linked.len())
+    Ok(Items {
+        counted: linked.items.len(),
+        more: linked.next.is_some(),
+    })
 }
 
 fn page(after: Option<Vec<u8>>) -> PageRequest {

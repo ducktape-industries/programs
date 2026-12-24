@@ -1,12 +1,11 @@
-//! What the queue keeps: each open request with its ticket and wait, each queued request no node
-//! has claimed yet, the requests assigned to each node, the last id, each events request's stream
-//! with the events that came early, the expiry a moving stream rescheduled, apart from its row,
-//! and each open request that streams, under its requester and delivery prefix.
+//! What the queue keeps of each open request: its ticket and wait, its node or that none claimed
+//! it, its stream and early events, a moved expiry, its requester's delivery prefix, and what each
+//! renamed requester became.
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use program::Ticket;
 use program::schema::Table;
 use scheduler_contract::EntryId;
-use store::{Item, Map, Set};
+use store::{Item, Map, Renamed, Set};
 
 use crate::{Call, End, Queued, Row};
 
@@ -47,6 +46,7 @@ pub(crate) const EARLY: Map<(u64, u64), Vec<u8>> = Map::new("queue/early/");
 pub(crate) const EXPIRIES: Map<u64, u64> = Map::new("queue/expiry/");
 pub(crate) const DELIVERING: Set<(Vec<u8>, u64)> = Set::new("queue/delivering/");
 pub(crate) const CALLS: Map<u64, HeldCall> = Map::new("queue/call/");
+pub(crate) const NAMES: Renamed = Renamed::new("queue/program-name/");
 
 // What a program whose requests this queue keeps names beside its own tables.
 pub const TABLES: &[Table] = &[
@@ -58,5 +58,6 @@ pub const TABLES: &[Table] = &[
     EARLY.table(),
     EXPIRIES.table(),
     DELIVERING.table(),
+    NAMES.table(),
     CALLS.table(),
 ];

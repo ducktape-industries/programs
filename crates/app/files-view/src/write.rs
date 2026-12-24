@@ -295,7 +295,7 @@ impl Files {
         let Some(listed) = self.folder_at(parent_of(path)) else {
             return Vec::new();
         };
-        let Some(entry) = listed.entries.iter().find(|entry| entry.path == path) else {
+        let Some(entry) = self.entry_at(path) else {
             return Vec::new();
         };
         match self.reader.writes(&listed.children()) && !self.is_root(path) {

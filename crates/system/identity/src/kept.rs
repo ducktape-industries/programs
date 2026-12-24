@@ -2,11 +2,12 @@
 
 use crate::asking::{ASKING, ASKING_ANSWERS, ASKING_AT, NEXT_REQUEST};
 use crate::devices::{DEVICES_OF, REMOVAL_HEAD, REMOVALS, STOPPED};
+use crate::finding::{AMONG, BY_NAME, LISTED, RUN_BY};
 use crate::groups::SHARES;
 use crate::invites::INVITES_OF;
 use crate::recovery::{KEYS, SEALS};
 use crate::rules::{
-    FIRST_ACCOUNT, FOREIGN_NAMED, FOUNDER, GENERATION, MANAGED, NAMING, NEXT, NEXT_FOREIGN,
+    FIRST_ACCOUNT, FOREIGN_NAMED, FOUNDER, GENERATION, MANAGED, NAMES, NEXT, NEXT_FOREIGN,
     OF_FOREIGN, OF_PROGRAM, READER_KEYS, READER_KEYS_BY, READER_KEYS_OF, REMOVAL_AGREEMENTS,
     STATUSES, SUSPENDED,
 };
@@ -60,6 +61,10 @@ const OWN: &[Table] = &[
     READER_KEYS.table(),
     READER_KEYS_OF.table(),
     READER_KEYS_BY.table(),
-    NAMING.rows_table(),
-    NAMING.walk_table(),
+    NAMES.table(),
+    BY_NAME.table(),
+    RUN_BY.table(),
+    AMONG.pairs_table(),
+    AMONG.counts_table(),
+    LISTED.table(),
 ];

@@ -6,7 +6,7 @@ use view::prelude::*;
 use view::{Div, FontWeight, Stateful};
 
 use super::{copy_chip, flow, fold, opened};
-use crate::read::{Roster, Transcript};
+use crate::read::Transcript;
 use crate::timeline;
 use crate::words::{
     author, flow_failed, flow_words, frame_meta, mentions, size_words, stop_words, usage_words,
@@ -98,8 +98,7 @@ fn row(
     let Some(frame) = shown.frames.iter().find(|frame| frame.seq == seq) else {
         return div().into_any_element();
     };
-    let roster = view.roster.ready();
-    entry_row(view, frame, shown, roster, &agent, cx, theme, ladder)
+    entry_row(view, frame, shown, &agent, cx, theme, ladder)
 }
 
 fn reading(seq: u64, theme: &Theme, ladder: &Ladder) -> AnyElement {
@@ -197,7 +196,6 @@ fn entry_row(
     view: &Agents,
     frame: &Frame,
     shown: &Transcript,
-    roster: Option<&Roster>,
     agent: &str,
     cx: &mut Context<Agents>,
     theme: &Theme,
@@ -216,6 +214,7 @@ fn entry_row(
             .into_any_element()
         })
     };
+    let called = view.called();
     match &frame.body {
         #[allow(deprecated)]
         Body::Post { .. } | Body::Light { .. } => {
@@ -224,7 +223,7 @@ fn entry_row(
             else {
                 return div().into_any_element();
             };
-            let name = author(who, roster);
+            let name = author(who, called);
             let meta = meta(frame.seq, frame_meta(frame), cx);
             let role = match who {
                 program::Principal::Root => "System",
@@ -235,32 +234,32 @@ fn entry_row(
                 .min_w_0()
                 .w_full()
                 .whitespace_normal()
-                .child(mentions(text, roster));
+                .child(mentions(text, called));
             entry(frame.seq, head, meta, text, cx, theme, ladder).into_any_element()
         }
         Body::Heard { items } => {
             let who = items.first().map_or(program::Principal::Root, |told| {
                 told.envelope.author.clone()
             });
-            let name = author(&who, roster);
+            let name = author(&who, called);
             let meta = meta(frame.seq, frame_meta(frame), cx);
             let head = said_by(name, "User".into(), frame.time, theme, ladder);
             let text = div()
                 .min_w_0()
                 .w_full()
                 .whitespace_normal()
-                .child(mentions(&frame.body.text(), roster));
+                .child(mentions(&frame.body.text(), called));
             entry(frame.seq, head, meta, text, cx, theme, ladder).into_any_element()
         }
         Body::Harness { .. } => {
-            let name = author(&program::Principal::Root, roster);
+            let name = author(&program::Principal::Root, called);
             let meta = meta(frame.seq, frame_meta(frame), cx);
             let head = said_by(name, "System".into(), frame.time, theme, ladder);
             let text = div()
                 .min_w_0()
                 .w_full()
                 .whitespace_normal()
-                .child(mentions(&frame.body.text(), roster));
+                .child(mentions(&frame.body.text(), called));
             entry(frame.seq, head, meta, text, cx, theme, ladder).into_any_element()
         }
         Body::Turn { .. } => {

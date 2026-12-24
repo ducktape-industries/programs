@@ -13,8 +13,8 @@ use crate::worn::Worn;
 use crate::{Control, Conversation, Mode, Pane};
 use chat_contract::Principal;
 use conversations_contract::frame::Slot;
-use conversations_contract::view::Names;
-use conversations_contract::{Block, MsgRow, Span};
+use conversations_contract::{Block, MsgRow, SomeReactors, Span};
+use view::accounts::Names;
 mod controls;
 pub(crate) mod rich;
 use crate::copy_picture::Holder;
@@ -47,7 +47,7 @@ pub(crate) struct Seen {
     pointed: crate::state::Pointed,
     ranged: bool,
     saved: bool,
-    reactors: Option<std::collections::BTreeMap<String, Vec<Principal>>>,
+    reactors: Option<std::collections::BTreeMap<String, SomeReactors>>,
     files: Vec<FileSeen>,
     answering: Vec<String>,
     proposal: Option<crate::proposals::Card>,
@@ -220,7 +220,7 @@ fn answering_under(chat: &Conversation, pane: Pane, seq: u64) -> Vec<String> {
 #[derive(PartialEq)]
 pub(crate) struct Shared {
     debug: crate::post_debug::PostDebug,
-    names: Option<Names>,
+    names: Names,
     writable: bool,
     takes_thread_replies: bool,
     chain: String,
@@ -233,7 +233,7 @@ impl Shared {
     pub(crate) fn of(chat: &Conversation) -> std::rc::Rc<Self> {
         std::rc::Rc::new(Self {
             debug: chat.post_debug,
-            names: chat.names.ready().cloned(),
+            names: chat.names().clone(),
             writable: chat.may_write(),
             takes_thread_replies: chat.takes_thread_replies(),
             chain: chat.session.chain_id.clone(),
@@ -593,8 +593,8 @@ pub(super) fn still_face(
     cx: &mut Context<Conversation>,
     theme: &Theme,
 ) -> AnyElement {
-    let face = design::face(chat.faces.by(author, cx), corners(), theme);
-    let network = (chat.names.ready()).and_then(|names| crate::names::home(names, author));
+    let face = design::face(chat.faces().by(author, cx), corners(), theme);
+    let network = chat.names().network(author);
     design::network_badge(face, network, FACE, theme).into_any_element()
 }
 
@@ -971,8 +971,7 @@ fn found_drawn(
     cx: &mut Context<Conversation>,
     theme: &Theme,
 ) -> Vec<(bool, AnyElement)> {
-    let empty = Names::empty();
-    let names = chat.names.ready().unwrap_or(&empty);
+    let names = chat.names();
     let sites = |file: &conversations_contract::message::Attachment| chat.holds_a_site(file);
     let depths = conversations_contract::list_depths(blocks);
     let chain = &chat.session.chain_id;
@@ -1342,9 +1341,6 @@ fn reactions(
 ) -> AnyElement {
     let (seq, rev) = (message.seq, message.rev);
     let reacts = chat.offered(pane, seq).react;
-    let reactors = chat.room.as_ref().and_then(|room| room.reactors.get(&seq));
-    let empty = Names::empty();
-    let names = chat.names.ready().unwrap_or(&empty);
     let mut reactions = div()
         .id(format!("chat-message-{}-reactions", message.id))
         .flex()
@@ -1357,18 +1353,12 @@ fn reactions(
         };
         let active = reacts && cells.push(control.clone());
         let id = format!("chat-message-{}-reaction-{}", message.id, reaction.emoji);
-        let who = reactors
-            .and_then(|reactors| reactors.get(&reaction.emoji))
-            .into_iter()
-            .flatten()
-            .map(|principal| names.author(principal))
-            .collect::<Vec<_>>();
         let text = design::Type::size(design::text::SECONDARY);
         let face = Face::Emoji {
             glyph: chat.custom.glyph(&reaction.emoji, text),
             emoji: &reaction.emoji,
             count: reaction.count,
-            who: who.join(", "),
+            who: chat.who_chose(seq, &reaction.emoji, reaction.count),
         };
         let click = acts(pane, seq, rev, control, cx);
         let chip = reaction_button(
@@ -1406,8 +1396,7 @@ fn block_view(
     cx: &mut Context<Conversation>,
     theme: &Theme,
 ) -> AnyElement {
-    let empty = Names::empty();
-    let names = chat.names.ready().unwrap_or(&empty);
+    let names = chat.names();
     let id = ElementId::from(key.clone());
     match block {
         Block::Citations(citations) => {

@@ -1,6 +1,6 @@
 //! What the search field found: the text asked and, for each place, the hits pages' Search answered
 //! and the cursor to the rest, read a page at a time; a newer text's reads replace and so cancel
-//! the older ones.
+//! the older ones. A `[[` menu finds the pages it links the same way, by their titles.
 use std::ops::Range;
 
 use pages_contract::{BlockId, Hit, PageId, PageRequest, PageResponse, Place};
@@ -146,6 +146,75 @@ impl Pages {
             }
             _ => Loadable::Loading(task),
         };
+    }
+}
+
+/// The pages a `[[` menu lists: the first found by the words typed in it, and which words those were.
+#[derive(Default)]
+pub(crate) struct Linkable {
+    typed: Option<String>,
+    landed: Option<String>,
+    found: Vec<(PageId, String)>,
+    reading: Option<Task<()>>,
+}
+
+impl Linkable {
+    pub(crate) fn choices(&self, typed: &str) -> impl Iterator<Item = &(PageId, String)> {
+        let is_answered = self.landed.as_deref() == Some(typed);
+        let fits = move |title: &str| is_answered || title.to_lowercase().contains(typed);
+        self.found.iter().filter(move |(_, title)| fits(title))
+    }
+
+    pub(crate) fn is_looking(&self) -> bool {
+        self.typed != self.landed
+    }
+}
+
+async fn linkable(
+    host: Host,
+    places: Vec<Place>,
+    typed: String,
+) -> Result<Vec<(PageId, String)>, Error> {
+    let nothing_typed = ::words::search_terms(&typed).is_empty();
+    let list = PageRequest::default();
+    let mut found = Vec::new();
+    for place in places {
+        let list = list.clone();
+        if nothing_typed {
+            let first = host.query(pages_contract::ask::Titles { place, list });
+            let titled = first.await?.items.into_iter();
+            let holds = |title: &str| title.to_lowercase().contains(&typed);
+            let titled = titled.filter(|titled| holds(&titled.title));
+            found.extend(titled.map(|titled| (titled.page, titled.title)));
+            continue;
+        }
+        let text = typed.clone();
+        let hits = host.query(pages_contract::ask::Search { place, text, list });
+        let titled = hits.await?.items.into_iter().filter(|hit| hit.in_title);
+        found.extend(titled.map(|hit| (hit.page.id, hit.title)));
+    }
+    Ok(found)
+}
+
+impl Pages {
+    pub(crate) fn look_for_pages(&mut self, typed: Option<String>, cx: Cx) {
+        let Some(typed) = typed else {
+            self.linkable = Linkable::default();
+            return;
+        };
+        if self.linkable.typed.as_deref() == Some(typed.as_str()) {
+            return;
+        }
+        let places = [Some(Place::Shared), self.home()];
+        let places = places.into_iter().flatten().collect();
+        let read = linkable(cx.host(), places, typed.clone());
+        self.linkable.typed = Some(typed);
+        self.linkable.reading = Some(cx.land(read, |view, found, cx| {
+            let linkable = &mut view.linkable;
+            linkable.landed = linkable.typed.clone();
+            linkable.found = found.unwrap_or_default();
+            cx.notify();
+        }));
     }
 }
 

@@ -52,6 +52,23 @@ fn every_kernel_ask_is_the_bytes_its_role_interface_carried() {
         );
     }
     assert_eq!(
+        abi::encode(&program::roster::Read::Program("o/p".into())),
+        abi::encode(&programs_contract::Query::Program("o/p".into()))
+    );
+    let entry = Some(programs::Entry {
+        program: "o/p".into(),
+        code: abi::BlobId::Sha256([3; 32]),
+        params: vec![7],
+    });
+    let answered = program::roster::Reply::Program {
+        height: 9,
+        entry: entry.clone(),
+    };
+    assert_eq!(
+        abi::encode(&answered),
+        abi::encode(&programs_contract::Reply::Program { height: 9, entry })
+    );
+    assert_eq!(
         abi::encode(&programs::Read::Roles),
         abi::encode(&programs_contract::Query::Roles)
     );

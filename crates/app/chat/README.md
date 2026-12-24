@@ -28,6 +28,9 @@ it still holds, so no new post takes one before it moves. While chat holds older
 each message id's and custom emoji's record as it takes the row, so its owner and policy go
 with it (the emoji in the first pages, since conversations adds none until the stream ends); `Handed` with an empty `through` withdraws the offer.
 
+The program filling the hierarchy role is told of chat's rooms as chat is founded and as its code is
+upgraded, or once that program has landed where both come together.
+
 `DeleteMessage { channel_id, seq }` is a moderator's delete of another's message: the
 room's ownership policy judges it (its owner, or whom the owner lists) and chat has conversations delete it. An author
 deletes their own message with conversations' `Delete`.
@@ -101,6 +104,16 @@ row (`opened.rs`), so the archive costs `Rooms` nothing. The rooms of a network 
 noted by `NoteOpened { limit }` (anyone): it notes `limit` rooms a run, from where the last run
 stopped, a run a block, and then marks itself done (`open-noted`). An upgrade walks it by itself. Until it has, `Rooms` reads
 every room's row and answers the same.
+
+## Finding a room
+
+Every use of a search is choosing a room to go to or to put something in, so an archived room is
+in neither of these, and each answers a page of ids and names. `Query::RoomsNamed { starts, page }`
+finds a shared room by the start of any word of its name (`finding.rs`): `by-name/` holds a row for
+each word of each open shared room's name, kept by the same function in `opened.rs`. Until it holds
+the rooms from before it too (`by-name-noted`), the rooms' own rows are read instead. A direct
+room's name is its two people, whom identity's `Named` finds, so it is not in it.
+`Query::RoomsUnder { starts, page }` finds the rooms whose id starts so.
 
 ## Room names
 

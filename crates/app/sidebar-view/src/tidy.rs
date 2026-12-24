@@ -345,8 +345,6 @@ pub(crate) struct Tidy {
     reading: Option<(Awaited, Task<()>)>,
     pub(crate) in_doubt: bool,
     pub(crate) undoable: bool,
-    names: BTreeMap<u64, String>,
-    naming: BTreeMap<u64, Task<()>>,
 }
 
 impl Sidebar {
@@ -391,7 +389,8 @@ impl Sidebar {
     }
 
     pub(crate) fn agent_name(&self, agent: u64) -> String {
-        (self.tidy.names.get(&agent).cloned()).unwrap_or_else(|| format!("Agent {agent}"))
+        let name = self.accounts.faces().name(agent);
+        name.map_or_else(|| format!("Agent {agent}"), str::to_owned)
     }
 
     pub(crate) fn press_tidy(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -440,18 +439,16 @@ impl Sidebar {
     }
 
     pub(crate) fn tidy_shared(&mut self, cx: &mut Context<Self>) {
-        if let Some(tidied) = self.tidied() {
+        if self.tidied().is_some() {
             self.tidy.refused = None;
-            self.name_agent(tidied.agent, cx);
         }
         match self.tidying() {
             None => {
                 self.tidy.reading = None;
                 self.tidy.in_doubt = false;
             }
-            Some(tidying) => {
+            Some(_) => {
                 self.tidy.refused = None;
-                self.name_agent(tidying.agent, cx);
                 self.read_tidy(cx);
             }
         }
@@ -481,12 +478,7 @@ impl Sidebar {
         self.tidy.reading_agents = Some(cx.land(read, |view, read, cx| {
             view.tidy.reading_agents = None;
             match read {
-                Ok(agents) => {
-                    for agent in &agents {
-                        view.tidy.names.insert(agent.agent, agent.name.clone());
-                    }
-                    view.tidy.agents = agents;
-                }
+                Ok(agents) => view.tidy.agents = agents,
                 Err(refusal) => cx.log_refused("the agents that may tidy Desk", &refusal),
             }
             cx.notify();
@@ -683,7 +675,6 @@ impl Sidebar {
     }
 
     fn refuse_tidy(&mut self, agent: u64, why: String, cx: &mut Context<Self>) {
-        self.name_agent(agent, cx);
         self.keep_tidying(None, cx);
         self.tidy.refused = Some((agent, why));
     }
@@ -714,23 +705,5 @@ impl Sidebar {
         if let Err(refusal) = Shared::edit(self, Write::Edit, items, cx) {
             cx.log_refused("keeping Tidy", &refusal);
         }
-    }
-
-    fn name_agent(&mut self, agent: u64, cx: &mut Context<Self>) {
-        let known = self.tidy.names.contains_key(&agent) | self.tidy.naming.contains_key(&agent);
-        if known {
-            return;
-        }
-        let read = cx
-            .host()
-            .query(identity_contract::ask::Profile { number: agent });
-        let landing = cx.land(read, move |view, profile, cx| {
-            view.tidy.naming.remove(&agent);
-            if let Some(profile) = profile.ok().flatten() {
-                view.tidy.names.insert(agent, profile.name);
-            }
-            cx.notify();
-        });
-        self.tidy.naming.insert(agent, landing);
     }
 }

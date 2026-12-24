@@ -6,7 +6,7 @@ use awaits_contract::{Op, Query, Reply, Ticket, TicketRow};
 use borsh::{BorshDeserialize, BorshSerialize};
 use program::{
     Awaiting, Ctx, Error, ExecCtx, MessageId, MockChain, OpenRead, Origin, Outcome, Program,
-    QueryCtx, code,
+    QueryCtx, Work, code,
 };
 
 use crate::{Awaits, PROGRAM};
@@ -569,60 +569,59 @@ fn a_program_that_stopped_has_what_it_owed_refused_and_one_that_runs_answers_its
     assert_eq!(answers(&chain, "asker"), vec![Err(heard)]);
 }
 
-#[test]
-fn migrate_moves_open_tickets_to_renamed_ids_and_the_new_target_resolves_them() {
-    let mut chain = chain();
-    chain.seat::<Teller>("o/teller");
-    chain.seat::<programs_contract::mock::Renamer>("programs");
-    for _ in 0..2 {
+fn chain_owing(tickets: usize) -> MockChain {
+    let chain = chain();
+    for _ in 0..tickets {
         chain
             .submit(ada(), "asker", &plan("teller", vec![Tell::Later], false))
             .unwrap();
     }
-    let renames = vec![
-        ("asker".to_owned(), "o/asker".to_owned()),
-        ("teller".to_owned(), "o/teller".to_owned()),
-    ];
-    chain.submit(ada(), "programs", &renames).unwrap();
-    chain.at(3, 30);
-    let migrate = |first, last| crate::Op::Migrate {
-        height: 3,
-        first,
-        last,
-    };
     chain
-        .submit(ada(), PROGRAM, &migrate(Some(1), Some(1)))
-        .unwrap();
-    let ids = |at| {
-        let row = ticket(&chain, at).unwrap();
-        (row.caller, row.target)
+}
+
+#[test]
+fn a_rename_is_the_same_work_however_many_tickets_are_open() {
+    let rename_with = |tickets| {
+        let chain = chain_owing(tickets);
+        chain.host(PROGRAM).borrow_mut().work = Work::default();
+        chain.rename("teller", "o/teller").unwrap();
+        chain.host(PROGRAM).borrow().work
     };
-    assert_eq!(ids(0), ("asker".into(), "teller".into()));
-    assert_eq!(ids(1), ("o/asker".into(), "o/teller".into()));
-    chain.submit(ada(), PROGRAM, &migrate(None, None)).unwrap();
-    assert_eq!(ids(0), ("o/asker".into(), "o/teller".into()));
-    let owed = |target: &str| {
+    assert_eq!(rename_with(1), rename_with(200));
+}
+
+#[test]
+fn open_tickets_read_as_the_renamed_ids_and_the_new_target_resolves_them() {
+    let mut chain = chain_owing(2);
+    chain.seat::<Teller>("o/teller");
+    chain.rename("teller", "o/teller").unwrap();
+    chain
+        .submit(ada(), "asker", &plan("o/teller", vec![Tell::Later], false))
+        .unwrap();
+    for at in 0..3 {
+        let row = ticket(&chain, at).unwrap();
+        assert_eq!(
+            (row.caller, row.target),
+            ("asker".into(), "o/teller".into())
+        );
+    }
+    let owed = |target: &str, after| {
         let asked = Query::Owed {
             target: target.into(),
-            after: None,
+            after,
             limit: 9,
         };
         tickets(&chain, asked)
     };
-    assert_eq!((owed("teller"), owed("o/teller")), (vec![], vec![0, 1]));
-    let before = chain.host(PROGRAM).borrow().state.clone();
-    chain.submit(ada(), PROGRAM, &migrate(None, None)).unwrap();
-    assert_eq!(
-        chain.host(PROGRAM).borrow().state,
-        before,
-        "a second run writes nothing"
-    );
+    assert_eq!(owed("o/teller", None), vec![0, 1, 2]);
+    assert_eq!(owed("o/teller", Some(0)), vec![1, 2]);
     let by_new_id = Tell::Answer {
         ticket: 0,
         bytes: b"A".to_vec(),
     };
     chain.submit(ada(), "o/teller", &by_new_id).unwrap();
     assert_eq!(answers(&chain, "asker"), vec![Ok(b"A".to_vec())]);
+    assert_eq!(owed("o/teller", None), vec![1, 2]);
 }
 
 fn read_plan(query: Vec<u8>) -> Plan {

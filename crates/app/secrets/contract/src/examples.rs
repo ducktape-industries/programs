@@ -197,6 +197,18 @@ pub(crate) fn asks() -> Query {
     }
 }
 
+pub(crate) fn follow() -> Op {
+    let (owner, name) = github();
+    Op::Follow { owner, name }
+}
+
+pub(crate) fn open_asks() -> Query {
+    Query::OpenAsks {
+        owner: 15,
+        page: first_page(),
+    }
+}
+
 pub(crate) fn asks_of() -> Query {
     Query::AsksOf {
         key: node(),

@@ -2,7 +2,8 @@
 //! `test.note`, a shared `c/` counter), and `bot` sends `notes` the same op as its own account.
 
 use ::program::{
-    Error, ExecCtx, MockChain, MockHost, Origin, Program, QueryCtx, Reply as Wanted, Roles, code,
+    Error, ExecCtx, MockChain, MockHost, Origin, Program, QueryCtx, Reply as Wanted, Roles, Work,
+    code,
 };
 use identity_contract::mock::Profiles as _;
 
@@ -127,6 +128,14 @@ fn effective(chain: &MockChain, key: &str) -> Option<Policy> {
         panic!("Effective answers a policy")
     };
     policy
+}
+
+fn switched_into(chain: &MockChain, policy: PolicyId) -> Vec<PolicyId> {
+    let page = PageRequest::default();
+    let Reply::SwitchedInto(switched) = ask(chain, Query::SwitchedInto { policy, page }) else {
+        panic!("SwitchedInto answers policies")
+    };
+    switched.items
 }
 
 fn default(chain: &MockChain, who: &str, scope: Scope, policy: Option<PolicyId>) {
@@ -314,11 +323,31 @@ fn a_retired_policy_still_protects_until_its_items_are_switched() {
     );
     act(&chain, "ada", &switch).unwrap();
     assert_eq!(effective(&chain, "n/e").unwrap().id, loose);
+    assert_eq!(switched_into(&chain, loose), [strict]);
+    assert!(switched_into(&chain, strict).is_empty());
     note(&chain, "bob", "n/e", Some("his")).unwrap();
     assert_eq!(
         act(&chain, "ada", &switch).unwrap_err().code,
         code::WRONG_STATE
     );
+}
+
+#[test]
+fn the_switches_made_before_they_were_noted_are_answered_until_and_after_they_are() {
+    let chain = chain();
+    let kept = made(&chain, "ada", "kept", Writers::Owner);
+    let old = made(&chain, "ada", "old", Writers::Owner);
+    let older = made(&chain, "ada", "older", Writers::Owner);
+    for from in [old, older] {
+        act(&chain, "ada", &Op::Switch { from, to: kept }).unwrap();
+    }
+    let ctx = chain.host(PROGRAM).exec(MockHost::env(PROGRAM));
+    crate::rules::SWITCHED.remove(&ctx, &(kept, old));
+    crate::rules::SWITCHED.remove(&ctx, &(kept, older));
+    ctx.delete(b"switched-noted");
+    assert_eq!(switched_into(&chain, kept), [old, older]);
+    while !crate::rules::note_switches(&ctx, 1).unwrap() {}
+    assert_eq!(switched_into(&chain, kept), [old, older]);
 }
 
 #[test]
@@ -706,10 +735,9 @@ fn renamed(chain: &mut MockChain, renames: &[(&str, &str)]) {
         .map(|(from, to)| ((*from).to_owned(), (*to).to_owned()))
         .collect();
     chain.submit(by("ada"), "programs", &renames).unwrap();
-}
-
-fn migrate(chain: &MockChain, rows: Rows) {
-    act(chain, "bob", &Op::Migrate { height: 1, rows }).unwrap();
+    for (from, to) in &renames {
+        chain.rename(from, to).unwrap();
+    }
 }
 
 fn record_of(chain: &MockChain, program: &str, key: &str) -> Option<Record> {
@@ -798,7 +826,6 @@ fn an_owner_names_a_renamed_program_by_either_id_and_reaches_what_it_keeps_now()
         .borrow_mut()
         .state
         .insert(b"n/a".to_vec(), b"hers".to_vec());
-    chain.rename("notes", "o/notes").unwrap();
     renamed(&mut chain, &[("notes", "o/notes")]);
     let notes = || Party::Program("notes".into());
     let o_notes = || Party::Program("o/notes".into());
@@ -829,221 +856,100 @@ fn an_owner_names_a_renamed_program_by_either_id_and_reaches_what_it_keeps_now()
 }
 
 #[test]
-fn migrate_moves_a_renamed_programs_records_and_the_kernel_guards_them_at_its_new_id() {
-    let mut chain = chain();
-    for key in ["n/a", "n/b"] {
-        note(&chain, "ada", key, Some("hers")).unwrap();
-    }
-    let only = record(&chain, "n/a").unwrap().policy;
-    chain.seat::<Notes>("o/notes");
-    chain.register("o/notes", 104);
-    for key in ["n/a", "n/b"] {
-        let kept = (key.as_bytes().to_vec(), b"hers".to_vec());
-        chain
-            .host("o/notes")
-            .borrow_mut()
-            .state
-            .insert(kept.0, kept.1);
-    }
-    renamed(&mut chain, &[("notes", "o/notes")]);
-    let in_the_window = |value: Option<&str>| {
-        let writes: Writes = vec![("n/a".into(), value.map(str::to_owned))];
-        chain.submit(by("bob"), "o/notes", &writes).unwrap();
+fn a_rename_is_the_same_work_however_many_policies_and_defaults_name_the_program() {
+    let rename_with = |policies: usize| {
+        let chain = adopting();
+        for at in 0..policies {
+            let named = Writers::Listed(vec![Party::Program("adopter".into()), BOB]);
+            let key = format!("n/{at}");
+            let list = Rule::List {
+                at: key.clone(),
+                write: named,
+                by: ADA,
+            };
+            send(&chain, &Adopting::Adopt(vec![item(&key, ADA, list)])).unwrap();
+        }
+        chain.host(PROGRAM).borrow_mut().work = Work::default();
+        chain.rename("adopter", "o/adopter").unwrap();
+        chain.host(PROGRAM).borrow().work
     };
-    in_the_window(None);
-    in_the_window(Some("his"));
-    let his = record_of(&chain, "o/notes", "n/a").unwrap();
-    assert_eq!(his.owner, BOB, "the guard took his write as a fresh claim");
-    let at = |key: &str| Some(("notes".to_owned(), key.as_bytes().to_vec()));
-    let only_b = Rows::Records {
-        first: at("n/b"),
-        last: at("n/b"),
-    };
-    migrate(&chain, only_b);
-    let owner = record_of(&chain, "o/notes", "n/b").map(|kept| kept.owner);
-    assert_eq!(owner, Some(ADA));
-    assert!(
-        kept_under(&chain, "notes", "n/a"),
-        "n/a is outside the range"
-    );
-    let every = || Rows::Records {
-        first: None,
-        last: None,
-    };
-    migrate(&chain, every());
-    let hers = Record {
-        owner: ADA,
-        policy: only,
-        kind: Some("test.note".into()),
-    };
-    assert!(!kept_under(&chain, "notes", "n/a"));
-    assert_eq!(
-        record_of(&chain, "o/notes", "n/a"),
-        Some(hers),
-        "the record from before the rename wins over a claim made since"
-    );
-    let page = PageRequest::default();
-    let Reply::Linked(claimed) = ask(
-        &chain,
-        Query::Linked {
-            policy: his.policy,
-            page,
-        },
-    ) else {
-        panic!("Linked answers its items")
-    };
-    assert!(claimed.items.is_empty(), "the claim's link goes with it");
-    let page = PageRequest::default();
-    let Reply::Linked(linked) = ask(&chain, Query::Linked { policy: only, page }) else {
-        panic!("Linked answers its items")
-    };
-    let moved = ["n/a", "n/b"].map(|key| Linked {
-        program: "o/notes".into(),
-        key: key.as_bytes().to_vec(),
-    });
-    assert_eq!(linked.items, moved);
-    let before = chain.host(PROGRAM).borrow().state.clone();
-    migrate(&chain, every());
-    assert_eq!(
-        chain.host(PROGRAM).borrow().state,
-        before,
-        "a second run writes nothing"
-    );
-    let writes: Writes = vec![("n/a".into(), Some("his".into()))];
-    let refused = chain.submit(by("bob"), "o/notes", &writes).unwrap_err();
-    assert_eq!(refused.code, code::UNAUTHORIZED);
+    assert_eq!(rename_with(1), rename_with(40));
 }
 
 #[test]
-fn migrate_moves_a_renamed_programs_policies_and_built_ins_and_follows_it_where_it_is_listed() {
+fn a_renamed_program_keeps_its_policies_and_built_ins_and_is_listed_as_its_id_now() {
     let mut chain = adopting();
-    let bot = || Party::Program("bot".into());
-    let o_bot = || Party::Program("o/bot".into());
+    let bot = |id: &str| Party::Program(id.to_owned());
     let items = vec![
-        item("n/only", bot(), Rule::OwnerOnly),
-        item("n/open", bot(), Rule::Open),
+        item("n/only", bot("bot"), Rule::OwnerOnly),
+        item("n/open", bot("bot"), Rule::Open),
     ];
     send(&chain, &Adopting::Adopt(items)).unwrap();
-    let team = made(&chain, "ada", "team", Writers::Listed(vec![bot(), BOB]));
-    let (Some(only), Some(open)) = built_ins(&chain, bot()) else {
+    let named = Writers::Listed(vec![bot("bot"), BOB]);
+    let team = made(&chain, "ada", "team", named);
+    let (Some(only), Some(open)) = built_ins(&chain, bot("bot")) else {
         panic!("adopting makes bot's built-ins")
     };
-    renamed(&mut chain, &[("bot", "o/bot")]);
-    let only_one = Rows::Policies {
-        first: Some(only),
-        last: Some(only),
-    };
-    migrate(&chain, only_one);
-    assert_eq!(built_ins(&chain, o_bot()), (Some(only), None));
-    let every = || Rows::Policies {
-        first: None,
-        last: None,
-    };
-    migrate(&chain, every());
-    assert_eq!(built_ins(&chain, o_bot()), (Some(only), Some(open)));
-    assert_eq!(built_ins(&chain, bot()), built_ins(&chain, o_bot()));
-    let policies = |owner| {
+    let policies = |chain: &MockChain, owner| {
         let page = PageRequest::default();
-        let Reply::Policies(policies) = ask(&chain, Query::Policies { owner, page }) else {
+        let Reply::Policies(policies) = ask(chain, Query::Policies { owner, page }) else {
             panic!("Policies answers policies")
         };
+        let policies = policies.items.into_iter();
         policies
-            .items
-            .into_iter()
             .map(|policy| (policy.id, policy.owner))
             .collect::<Vec<_>>()
     };
-    assert_eq!(policies(o_bot()), [(only, o_bot()), (open, o_bot())]);
-    assert_eq!(policies(bot()), policies(o_bot()));
-    let Reply::Policy(Some(listed)) = ask(&chain, Query::Policy { id: team }) else {
-        panic!("team is kept")
-    };
-    assert_eq!(listed.write, Writers::Listed(vec![o_bot(), BOB]));
-    let records = || Rows::Records {
-        first: None,
-        last: None,
-    };
-    migrate(&chain, records());
-    assert_eq!(adopted(&chain, "n/only").0.owner, o_bot());
-    let before = chain.host(PROGRAM).borrow().state.clone();
-    migrate(&chain, every());
-    migrate(&chain, records());
-    assert_eq!(
-        chain.host(PROGRAM).borrow().state,
-        before,
-        "a second run writes nothing"
-    );
+    let renames = [("bot", "o/bot"), ("o/bot", "p/bot")];
+    for (landed, (from, now)) in renames.into_iter().enumerate() {
+        chain.rename(from, now).unwrap();
+        chain.seat::<programs_contract::mock::Renamer>("programs");
+        let told: Vec<(ProgramId, ProgramId)> = renames[..=landed]
+            .iter()
+            .map(|(from, to)| ((*from).to_owned(), (*to).to_owned()))
+            .collect();
+        chain.submit(by("ada"), "programs", &told).unwrap();
+        for id in ["bot", now] {
+            assert_eq!(built_ins(&chain, bot(id)), (Some(only), Some(open)), "{id}");
+            let owned = [(only, bot(now)), (open, bot(now))];
+            assert_eq!(policies(&chain, bot(id)), owned, "{id}");
+        }
+        let Reply::Policy(Some(listed)) = ask(&chain, Query::Policy { id: team }) else {
+            panic!("team is kept")
+        };
+        assert_eq!(listed.write, Writers::Listed(vec![bot(now), BOB]));
+        assert_eq!(adopted(&chain, "n/only").0.owner, bot(now));
+    }
 }
 
 #[test]
-fn migrate_moves_defaults_for_a_renamed_programs_scope_and_its_converted_lists() {
+fn a_renamed_program_keeps_the_defaults_scoped_to_it_and_the_policy_of_each_list_it_had() {
     let mut chain = adopting();
     let [moved, kept] = ["moved", "kept"].map(|name| made(&chain, "ada", name, Writers::Owner));
-    let [old, since] = ["old", "since"].map(|name| made(&chain, "bob", name, Writers::Owner));
-    let adopter = || Scope::Program("adopter".into());
-    let o_adopter = || Scope::Program("o/adopter".into());
-    default(&chain, "ada", adopter(), Some(moved));
+    let scope = |id: &str| Scope::Program(id.to_owned());
+    default(&chain, "ada", scope("adopter"), Some(moved));
     default(&chain, "ada", Scope::Global, Some(kept));
-    default(&chain, "bob", adopter(), Some(old));
-    default(&chain, "bob", o_adopter(), Some(since));
     let room = Rule::List {
         at: "room".into(),
         write: Writers::Listed(vec![BOB]),
         by: ADA,
     };
-    send(
-        &chain,
-        &Adopting::Adopt(vec![item("n/room", ADA, room.clone())]),
-    )
-    .unwrap();
+    let adopt = |key: &str| Adopting::Adopt(vec![item(key, ADA, room.clone())]);
+    send(&chain, &adopt("n/room")).unwrap();
     let converted = adopted(&chain, "n/room").0.policy;
     chain.seat::<Adopter>("o/adopter");
     chain.register("o/adopter", 105);
     renamed(&mut chain, &[("adopter", "o/adopter")]);
-    let hers = Some((ADA, adopter()));
-    let only_hers = Rows::Defaults {
-        first: hers.clone(),
-        last: hers,
-    };
-    migrate(&chain, only_hers);
-    assert_eq!(
-        defaults_of(&chain, ADA),
-        [(o_adopter(), moved), (Scope::Global, kept)]
-    );
-    assert_eq!(
-        defaults_of(&chain, BOB),
-        [(adopter(), old), (o_adopter(), since)]
-    );
-    let defaults = || Rows::Defaults {
-        first: None,
-        last: None,
-    };
-    migrate(&chain, defaults());
-    assert_eq!(
-        defaults_of(&chain, BOB),
-        [(o_adopter(), since)],
-        "a default set at the new id since is kept"
-    );
-    let lists = || Rows::Converted {
-        first: None,
-        last: None,
-    };
-    migrate(&chain, lists());
-    let again = Adopting::Adopt(vec![item("n/room-2", ADA, room)]);
-    chain.submit(by("ada"), "o/adopter", &again).unwrap();
+    let hers = [(scope("o/adopter"), moved), (Scope::Global, kept)];
+    assert_eq!(defaults_of(&chain, ADA), hers);
+    chain
+        .submit(by("ada"), "o/adopter", &adopt("n/room-2"))
+        .unwrap();
     let relisted = record_of(&chain, "o/adopter", "n/room-2").unwrap();
-    assert_eq!(
-        relisted.policy, converted,
-        "one policy per list, renamed or not"
-    );
-    let before = chain.host(PROGRAM).borrow().state.clone();
-    migrate(&chain, defaults());
-    migrate(&chain, lists());
-    assert_eq!(
-        chain.host(PROGRAM).borrow().state,
-        before,
-        "a second run writes nothing"
-    );
+    assert_eq!(relisted.policy, converted, "one policy per list");
+    default(&chain, "ada", scope("adopter"), Some(kept));
+    let set_since = [(scope("o/adopter"), kept), (Scope::Global, kept)];
+    assert_eq!(defaults_of(&chain, ADA), set_since);
 }
 
 #[test]

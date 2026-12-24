@@ -6,6 +6,7 @@ mod desk;
 mod groups;
 mod involved;
 mod model;
+mod notes;
 mod notifier;
 mod now;
 mod phone;
@@ -30,8 +31,8 @@ use files_sealed::settings::Shared;
 use hierarchy_contract::Child;
 use notifications_contract::{Notice, PageRequest, PageResponse};
 use serde::{Deserialize, Serialize};
+use view::accounts::Accounts;
 use view::design;
-use view::faces::Portraits;
 use view::host::unanswered;
 use view::methods::{
     BlobManifest, CloseSlotItem, Creatables, Created, Endings, Findable, FolderAsk, FolderListing,
@@ -159,11 +160,11 @@ pub struct Sidebar {
     #[serde(skip)]
     involved: involved::Involved,
     #[serde(skip)]
+    accounts: Accounts,
+    #[serde(skip)]
     now: now::Now,
     #[serde(skip)]
     tidy: tidy::Tidy,
-    #[serde(skip)]
-    portraits: Option<Entity<Portraits>>,
     #[serde(skip)]
     phone: phone::Phone,
 }
@@ -565,6 +566,7 @@ impl View for Sidebar {
     const PLACES: &'static [view::Place] = phone::PLACES;
 
     fn attach(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
+        self.accounts = Accounts::follow(cx, |view| &mut view.accounts);
         view::acts::Acts::start(cx, |view| &mut view.acts, Self::ran);
         cx.follow::<HostSession>((), |view, session, cx| {
             if let Ok(session) = session {
@@ -605,7 +607,6 @@ impl View for Sidebar {
         .detach();
         self.read_renames(cx);
         self.follow_quickchat(cx);
-        self.portraits = Some(cx.new(|_| Portraits::default()));
         let hosted = cx.host().hosted();
         cx.land(
             async move { Ok::<_, Error>(hosted.await) },

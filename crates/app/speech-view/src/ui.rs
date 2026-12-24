@@ -7,7 +7,7 @@ use view::prelude::*;
 use view::{Div, FontWeight, Input, Stateful};
 
 use crate::talk::{Moment, Row, Step};
-use crate::{Language, Stage, Voice, clock, dollars, other_of};
+use crate::{Language, Stage, Voice, clock, dollars};
 use huddle_contract::words::Line;
 
 const WORKING_LINES: view::Rems = view::design::rem(36.);
@@ -144,32 +144,29 @@ impl Voice {
 
     fn rooms_list(&self, ladder: &Ladder, theme: &Theme, cx: &mut Context<Self>) -> Div {
         let mut list = div().flex().flex_col();
-        let me = self.account.unwrap_or_default();
-        let agents: Vec<(&String, u64)> = self
-            .rooms
-            .iter()
-            .filter_map(|room| Some((room, other_of(room, me)?)))
-            .filter(|(_, other)| self.agents.get(other) == Some(&true))
-            .collect();
         let unread = self
             .unread_row(ladder, theme, cx)
             .map(|row| div().p(design::space::BLOCK).child(row));
-        if agents.is_empty() {
+        let Some(rooms) = self.rooms() else {
+            return list;
+        };
+        if rooms.rows().is_empty() {
             if let Some(unread) = unread {
                 return list.child(unread);
             }
-            return list.child(div().p(design::space::BLOCK).child(design::quiet(
-                "No agents to call yet: write to an agent first, then call them here.",
-                theme,
-            )));
+            let words = match rooms.is_loading() {
+                true => "Reading the agents you can call…",
+                false => "No agents to call yet: write to an agent first, then call them here.",
+            };
+            return list.child(
+                div()
+                    .p(design::space::BLOCK)
+                    .child(design::quiet(words, theme)),
+            );
         }
         list = list.children(unread);
-        for (room, other) in agents {
-            let name = self
-                .names
-                .get(&other)
-                .cloned()
-                .unwrap_or_else(|| format!("Account {other}"));
+        for agent in rooms.rows() {
+            let (room, name) = (agent.room.clone(), agent.name.clone());
             let chosen = room.clone();
             let pick = cx.listener(move |view: &mut Voice, _: &ClickEvent, _, cx| {
                 view.choose(chosen.clone(), cx)
@@ -184,11 +181,17 @@ impl Voice {
                 .child(div().font_weight(FontWeight::MEDIUM).child(name));
             list = list.child(row);
         }
-        list
+        let press = cx.listener(|view: &mut Voice, _: &ClickEvent, _, cx| view.more_rooms(cx));
+        let more = || {
+            let button = design::button("voice-more-agents", "Show more", ladder, theme, press);
+            let button = button.kind(Kind::Outline).small();
+            div().p(design::space::BLOCK).child(button)
+        };
+        list.children(rooms.goes_on().then(more))
     }
 
     fn unread_row(&self, ladder: &Ladder, theme: &Theme, cx: &mut Context<Self>) -> Option<Div> {
-        let problem = self.unread.clone()?;
+        let problem = crate::sentence(self.unread()?);
         let again = cx.listener(|view: &mut Voice, _: &ClickEvent, _, cx| view.read_again(cx));
         let said = format!("Couldn't read who these rooms are with: {problem}");
         Some(
@@ -542,9 +545,7 @@ impl Voice {
             _ => None,
         };
         let mut buttons = div().flex().items_center().gap(design::space::SM);
-        let callable = self
-            .other()
-            .and_then(|other| self.agents.get(&other).copied());
+        let callable = self.other().and_then(|other| self.is_agent(other));
         if idle && callable.is_none() {
             buttons = buttons.children(self.unread_row(ladder, theme, cx));
         }
@@ -552,7 +553,7 @@ impl Voice {
             let name = self.agent_name();
             let person = format!("{name} isn't an agent: Voice calls agents only.");
             buttons = buttons.child(design::quiet(person, theme));
-        } else if let Some(barred) = self.barred.clone().filter(|_| idle) {
+        } else if let Some(barred) = self.barred_words().filter(|_| idle) {
             buttons = buttons.child(design::quiet(barred, theme));
         } else if idle && callable == Some(true) {
             let talk = cx.listener(|view: &mut Voice, _: &ClickEvent, _, cx| view.start(cx));

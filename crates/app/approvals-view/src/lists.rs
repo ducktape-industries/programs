@@ -4,8 +4,8 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use approvals_contract::Answered;
+use view::accounts::{Accounts, Names};
 use view::design::{Ladder, Nav, Page, space};
-use view::faces::Faces;
 use view::prelude::*;
 use view::{Div, FontWeight, Paged, Stateful};
 
@@ -26,6 +26,7 @@ pub(crate) struct History {
     groups: Vec<Group>,
     lines: Vec<Line>,
     drawn: ListState,
+    named: Names,
 }
 
 impl History {
@@ -40,6 +41,7 @@ impl History {
             groups: Vec::new(),
             lines: Vec::new(),
             drawn: ListState::new(0, ListAlignment::Top, px(0.)),
+            named: Names::empty(),
         }
     }
 
@@ -55,10 +57,14 @@ impl History {
         &self.groups
     }
 
-    pub(crate) fn sort(&mut self, now: Option<u64>) {
+    pub(crate) fn is_sorted_by(&self, names: &Names) -> bool {
+        self.named == *names
+    }
+
+    pub(crate) fn sort(&mut self, names: &Names, now: Option<u64>) {
         let given = self.pages.rows();
         let day = |given: &Given| given.at.map(|at| day_of(at, now));
-        self.groups = alike::answers(given, day);
+        self.groups = alike::answers(names, given, day);
         let mut lines = Vec::new();
         let mut shown = None;
         for group in &self.groups {
@@ -75,6 +81,7 @@ impl History {
         self.drawn
             .splice(kept..self.lines.len(), lines.len() - kept);
         self.lines = lines;
+        self.named = names.clone();
     }
 }
 
@@ -276,12 +283,13 @@ fn waiting_row(
     theme: &Theme,
     cx: &mut Context<Requests>,
 ) -> Stateful<Div> {
+    let names = view.names();
     let first = &waiting.asked[group.first()];
     let numbers: Vec<u64> = (group.members.iter())
         .map(|at| waiting.asked[*at].n)
         .collect();
     let alone = group.is_alone();
-    let title = acts(&first.asks, group.varies);
+    let title = acts(names, &first.asks, group.varies);
     let tick = (waiting.asked.len() > 1).then(|| {
         let on = numbers.iter().all(|n| view.ticked.contains(n));
         let label = words::tick(numbers.len(), &title);
@@ -316,7 +324,7 @@ fn waiting_row(
         let id = format!("approval-waiting-refused-{n}");
         Some(ui::refusal(
             id,
-            words::stopped(stop, &first.asks),
+            words::stopped(names, stop, &first.asks),
             ladder,
             theme,
         ))
@@ -338,7 +346,7 @@ fn waiting_row(
             false => view.gather(&numbers, cx),
         },
     );
-    let wearer = view.faces().of(first.asker.number, cx);
+    let wearer = view.accounts.faces().of(first.asker, cx);
     let words = div()
         .id(id)
         .flex_1()
@@ -348,9 +356,9 @@ fn waiting_row(
         .gap(space::XS)
         .py(space::MD)
         .child(why)
-        .children(does(waiting, group, ladder, theme))
+        .children(does(names, waiting, group, ladder, theme))
         .children(stopped)
-        .child(ui::by(&first.asker, wearer, "", ladder, theme));
+        .child(ui::by(wearer, "", ladder, theme));
     let words = design::pressed(words, ladder)
         .role(Role::Button)
         .aria_label(spoken)
@@ -370,14 +378,20 @@ fn waiting_row(
         .child(words)
 }
 
-fn acts(asks: &Asks, but: Option<usize>) -> String {
+fn acts(names: &Names, asks: &Asks, but: Option<usize>) -> String {
     match asks {
-        Asks::One(said) => words::said_line(said, but),
+        Asks::One(said) => words::said_line(names, said, but),
         Asks::Several { ops, .. } => words::operations(ops.len()),
     }
 }
 
-fn does(waiting: &Waiting, group: &Group, ladder: &Ladder, theme: &Theme) -> Vec<Div> {
+fn does(
+    names: &Names,
+    waiting: &Waiting,
+    group: &Group,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Vec<Div> {
     let line = |badge: Option<Stateful<Div>>, said: String| {
         div()
             .flex()
@@ -391,7 +405,7 @@ fn does(waiting: &Waiting, group: &Group, ladder: &Ladder, theme: &Theme) -> Vec
     match (&*first.asks, group.varies) {
         (Asks::One(said), None) => {
             let vote = ui::vote_badge(said, ladder, theme);
-            vec![line(vote, words::said_line(said, None))]
+            vec![line(vote, words::said_line(names, said, None))]
         }
         (Asks::One(said), Some(varies)) => {
             let count = words::alike(group.members.len());
@@ -399,14 +413,14 @@ fn does(waiting: &Waiting, group: &Group, ladder: &Ladder, theme: &Theme) -> Vec
             let each = group
                 .members
                 .iter()
-                .map(|at| value(&waiting.asked[*at].asks, varies));
+                .map(|at| value(names, &waiting.asked[*at].asks, varies));
             let values = div()
                 .text_type(ladder.secondary)
                 .text_color(theme.muted)
                 .line_clamp(2)
                 .child(each.collect::<Vec<_>>().join(", "));
             vec![
-                line(Some(badge), words::said_line(said, Some(varies))),
+                line(Some(badge), words::said_line(names, said, Some(varies))),
                 values,
             ]
         }
@@ -414,7 +428,7 @@ fn does(waiting: &Waiting, group: &Group, ladder: &Ladder, theme: &Theme) -> Vec
             let count = words::operations(ops.len());
             let mut badge = Some(ui::tag("approval-operations", count, ladder, theme));
             let lines = groups.iter().take(OPS_IN_A_ROW).map(|group| {
-                let said = words::said_line(&ops[group.first()], group.varies);
+                let said = words::said_line(names, &ops[group.first()], group.varies);
                 let said = match group.is_alone() {
                     true => said,
                     false => format!("{}: {said}", words::alike(group.members.len())),
@@ -428,9 +442,9 @@ fn does(waiting: &Waiting, group: &Group, ladder: &Ladder, theme: &Theme) -> Vec
 
 const OPS_IN_A_ROW: usize = 2;
 
-fn value(asks: &Asks, varies: usize) -> String {
+fn value(names: &Names, asks: &Asks, varies: usize) -> String {
     match asks {
-        Asks::One(said) => ui::value(said, varies),
+        Asks::One(said) => ui::value(names, said, varies),
         Asks::Several { .. } => String::new(),
     }
 }
@@ -455,7 +469,7 @@ fn history_list(
     let (ladder, theme) = (*ladder, *theme);
     let paint = cx.processor(move |view: &mut Requests, at: usize, _, cx| {
         let screen = view.screen;
-        let faces = view.faces();
+        let accounts = &view.accounts;
         let Some(history) = view.history.as_mut() else {
             return div().into_any_element();
         };
@@ -470,7 +484,7 @@ fn history_list(
                 .into_any_element(),
             Some(Line::Answer(group)) => {
                 let given = history.given();
-                answered_row(given, group, screen, &faces, &ladder, &theme, cx).into_any_element()
+                answered_row(accounts, given, group, screen, &ladder, &theme, cx).into_any_element()
             }
             Some(Line::More) => {
                 let held = history.pages.rows().len();
@@ -488,14 +502,15 @@ fn history_list(
 }
 
 fn answered_row(
+    accounts: &Accounts,
     given: &[Given],
     group: &Group,
     screen: Screen,
-    faces: &Faces,
     ladder: &Ladder,
     theme: &Theme,
     cx: &mut Context<Requests>,
 ) -> Stateful<Div> {
+    let names = accounts.names();
     let first = &given[group.first()];
     let (n, height) = (first.asked.n, first.height);
     let alone = group.is_alone();
@@ -511,10 +526,10 @@ fn answered_row(
             let each = group
                 .members
                 .iter()
-                .map(|at| value(&given[*at].asked.asks, varies));
+                .map(|at| value(names, &given[*at].asked.asks, varies));
             each.collect::<Vec<_>>().join(", ")
         }
-        (asks, _) => acts(asks, None),
+        (asks, _) => acts(names, asks, None),
     };
     let when = match first.at {
         Some(at) => words::answered_when(&design::clock(at)),
@@ -525,7 +540,7 @@ fn answered_row(
         _ => does,
     };
     let press = cx.listener(move |view: &mut Requests, _: &ClickEvent, _, cx| view.go(to, cx));
-    let wearer = faces.of(first.asked.asker.number, cx);
+    let wearer = accounts.faces().of(first.asked.asker, cx);
     let title = div()
         .flex()
         .items_center()
@@ -550,13 +565,7 @@ fn answered_row(
                 .truncate()
                 .child(does),
         )
-        .child(ui::by(
-            &first.asked.asker,
-            wearer,
-            &format!(" · {when}"),
-            ladder,
-            theme,
-        ));
+        .child(ui::by(wearer, &format!(" · {when}"), ladder, theme));
     design::pressed(row, ladder)
         .role(Role::Button)
         .aria_label(words::open_request(n))

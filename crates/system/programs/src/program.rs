@@ -7,10 +7,11 @@ use abi::{carrier, kernel};
 
 use crate::readers::Shown;
 use crate::rules::{
-    Listed, at, cancel, fold, held_namespace, holder_of, hooks_at, init, landed_page, lands,
-    let_update, lets_update, own, own_namespace, preparations, prepared, program_at, renames_at,
-    roles_at, schedule_over, schedule_over_in, schedule_told, scheduled_page, sections, signers,
-    sources, standing, told, unlanded_page, views_at, waiting,
+    Listed, at, cancel, carried, fold, held_namespace, holder_of, hooks_at, init, landed_page,
+    lands, let_update, lets_update, listed_views, own, own_namespace, preparations, prepared,
+    program_at, renames_at, roles_at, running, schedule_over, schedule_over_in, schedule_told,
+    scheduled_page, section_in, sections, signers, sources, standing, told, unlanded_page,
+    views_at, waiting,
 };
 use crate::{Genesis, Op, PROGRAM, Query, Reply};
 
@@ -179,6 +180,17 @@ impl Program for Programs {
             }
             Query::Standing { names, at_height } => {
                 Reply::Standing(standing(ctx, names, at_height)?)
+            }
+            Query::Programs { page } => Reply::Running(running(ctx, &page)?.into()),
+            Query::Views { page } => Reply::ListedViews(listed_views(ctx, &page)?.into()),
+            Query::Carried { section, page } => {
+                Reply::Carried(carried(ctx, &section, &page)?.into())
+            }
+            Query::CarriedBy { program, sections } => {
+                let entry = program_at(ctx, height, program)?;
+                let entry = entry.filter(|entry| shown.reads(&entry.program));
+                let read = |code| sections.iter().map(move |name| section_in(ctx, code, name));
+                Reply::CarriedBy(entry.map(|entry| read(entry.code).collect()))
             }
         };
         Ok(shown.only(reply))

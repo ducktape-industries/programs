@@ -7,9 +7,9 @@ use abi::{carrier, kernel};
 
 use crate::devices::{device, devices_of, publish, removals, retire};
 use crate::rules::{
-    ACCOUNTS, ANSWERS, FOUNDER, MANAGED, OF_FOREIGN, OF_PROGRAM, STATUSES, account, add_key,
-    add_reader_key, answers, create, create_agent, foreign, foreign_named, generation, hears,
-    index, migrate, needs, of_key, profiles, reader_keys, reads_as, register_program,
+    ACCOUNTS, FOUNDER, MANAGED, NAMES, OF_FOREIGN, OF_PROGRAM, STATUSES, account, add_key,
+    add_reader_key, answers, as_now, create, create_agent, foreign, foreign_named, generation,
+    hears, narrowed, needs, of_key, profiles, reader_keys, reads_as, register_program,
     removal_agreements, remove_key, rename_program, resolve, resource, resume, revoke, revoke_many,
     runs, set_manager, set_name, set_ownership, set_profile, set_script, set_status, shown,
     suspend, told,
@@ -64,11 +64,7 @@ impl Program for Identity {
             Op::Revoke { account } => revoke(ctx, account),
             Op::SetOwnership { account, ownership } => set_ownership(ctx, account, ownership),
             Op::SetScript { account, script } => set_script(ctx, account, script),
-            Op::Migrate {
-                height,
-                first,
-                last,
-            } => migrate(ctx, height, first, last),
+            Op::Migrate { .. } => store::Renamed::migrate(),
             Op::SetManager { account, manager } => set_manager(ctx, account, manager),
             Op::SetStatus { account, text } => set_status(ctx, account, text),
             Op::RevokeMany { accounts } => revoke_many(ctx, accounts),
@@ -79,7 +75,7 @@ impl Program for Identity {
                 label,
             } => add_reader_key(ctx, account, scheme, key, label),
             Op::CarryOn => crate::upgrade::carry_on(ctx),
-            Op::Index { limit } => index(ctx, limit),
+            Op::Index { .. } => store::Renamed::index(ctx),
             Op::Foreign {
                 link,
                 account,
@@ -212,7 +208,7 @@ impl Program for Identity {
     }
 
     fn renamed(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> {
-        crate::rules::renamed(ctx, from, to)
+        NAMES.follow(ctx, from, to)
     }
 
     fn kernel(ctx: &ExecCtx, ask: kernel::Ask) -> Result<(), Error> {
@@ -277,7 +273,7 @@ impl Program for Identity {
             ),
             Query::List { page } => {
                 let held = ACCOUNTS.range(ctx, &page)?;
-                Reply::Accounts(held.try_map(|(_, account)| told(ctx, account))?)
+                Reply::Accounts(held.try_map(|(_, account)| told(ctx, as_now(ctx, account)?))?)
             }
             Query::Managed { by, page } => Reply::Accounts(
                 MANAGED
@@ -286,7 +282,7 @@ impl Program for Identity {
             ),
             Query::Answers { account } => Reply::Answers(answers(ctx, account)?),
             Query::Hears { account, from } => Reply::Hears(hears(ctx, account, from)?),
-            Query::Narrowed { page } => Reply::Narrowed(ANSWERS.range(ctx, &page)?),
+            Query::Narrowed { page } => Reply::Narrowed(narrowed(ctx, &page)?),
             Query::Status { account } => Reply::Status(STATUSES.get(ctx, &account)?),
             Query::Statuses { page } => {
                 let stated = |(account, status)| Open::of(&crate::Stated { account, status });
@@ -370,6 +366,19 @@ impl Program for Identity {
             Query::Departed { account } => {
                 Reply::Departed(crate::groups::departed_of(ctx, account)?)
             }
+            Query::Faces { accounts } => Reply::Faces(crate::finding::faces(ctx, &accounts)?),
+            Query::Named {
+                starts,
+                programs,
+                page,
+            } => Reply::Found(crate::finding::named(ctx, &starts, programs, page)?.into()),
+            Query::RunBy { program, page } => {
+                Reply::Found(crate::finding::run_by(ctx, &program, &page)?.into())
+            }
+            Query::Among { sort, page } => {
+                Reply::Found(crate::finding::among(ctx, sort, &page)?.into())
+            }
+            Query::Count { sort } => Reply::Count(crate::finding::count(ctx, sort)?),
             Query::Departures { accounts } => {
                 Reply::Departures(crate::groups::departures(ctx, &accounts)?)
             }

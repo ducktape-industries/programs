@@ -222,6 +222,13 @@ pub(crate) fn linked() -> Query {
     }
 }
 
+pub(crate) fn switched_into() -> Query {
+    Query::SwitchedInto {
+        policy: POLICY,
+        page: PageRequest::default(),
+    }
+}
+
 pub(crate) fn defaults() -> Query {
     Query::Defaults {
         owner: me(),

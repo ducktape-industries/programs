@@ -16,7 +16,7 @@ use crate::{Chat, words};
 fn scope(chat: &Chat, count: Option<usize>) -> Scope<'_> {
     Scope {
         me: chat.my_account(),
-        names: chat.names.ready(),
+        names: Some(chat.names()),
         count,
         now: chat.widgets.now,
         room: chat.room.as_ref().map(|room| room.id.as_str()),
@@ -338,8 +338,7 @@ fn markdown_view(
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    let unnamed = conversations_contract::view::Names::empty();
-    let names = chat.names.ready().unwrap_or(&unnamed);
+    let names = chat.names();
     let parsed = conversations_contract::parse_message(said);
     let mentions = conversations_contract::document::Mentions::NameOnly;
     let document = conversations_contract::document::read(&parsed, names, mentions);

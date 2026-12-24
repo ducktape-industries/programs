@@ -316,9 +316,9 @@ fn dm_row(
     ladder: &Ladder,
 ) -> AnyElement {
     let peer = &entry.peer;
-    let names = chat.names.ready();
-    let name = names.map_or_else(|| crate::names::unnamed(peer), |n| n.member(peer));
-    let agent = names.is_some_and(|names| crate::names::agent(names, peer));
+    let name = chat.names().member(peer);
+    let spoken = chat.names().spoken(peer);
+    let agent = crate::names::agent(chat.names(), peer);
     let id = format!("chat-rooms-dm-{}", crate::names::peer_key(peer));
     let unread = chat.unread(entry.info);
     let tail = div()
@@ -337,8 +337,8 @@ fn dm_row(
         })
         .when(unread, |tail| tail.child(dot(&id, theme)));
     let room = entry.info.channel.id.clone();
-    let face = design::face(chat.faces.by(peer, cx), ladder.avatar, theme);
-    row(&id, name.clone(), room, came, cx, theme, ladder)
+    let face = design::face(chat.faces().by(peer, cx), ladder.avatar, theme);
+    row(&id, spoken, room, came, cx, theme, ladder)
         .when(agent, |row| row.aria_description(words::AGENT))
         .child(design::lead(face))
         .child(title(name, theme, ladder))

@@ -180,13 +180,20 @@ fn programs_answers(_: Env, asked: &[u8]) -> Result<Vec<u8>, Error> {
         };
         return Ok(abi::encode(&reply));
     }
-    let Ok(abi::kernel::programs::Read::Renames(_)) = abi::decode(asked) else {
+    let Ok(programs::Query::Program(asked)) = abi::decode(asked) else {
         return Err(::program::invalid(
-            "this programs answers Owner and Renames alone",
+            "this programs answers Owner and Program alone",
         ));
     };
-    let renames = vec![("forge".to_owned(), forge::PROGRAM.to_owned())];
-    Ok(abi::encode(&abi::kernel::programs::Reply::Renames(renames)))
+    let entry = Some(programs::Entry {
+        program: match asked == "forge" {
+            true => forge::PROGRAM.to_owned(),
+            false => asked,
+        },
+        code: ::program::BlobId::Sha256([0; 32]),
+        params: Vec::new(),
+    });
+    Ok(abi::encode(&programs::Reply::Program { height: 77, entry }))
 }
 
 fn roster() -> identity_contract::mock::Roster {
@@ -3006,6 +3013,41 @@ fn an_upgrade_files_the_tasks_an_earlier_build_kept_and_books_its_own_next_run()
         .into_iter()
         .filter(|sent| sent.target == scheduler);
     assert_eq!(booked.count(), 1);
+}
+
+#[test]
+fn task_landing_in_the_block_that_fills_the_roles_it_asks_tells_them_from_the_block_after() {
+    let host = hosted();
+    let landing = Env {
+        roles: roles_filling_no_workspace(),
+        ..env()
+    };
+    host.attempt(|| Task::init(&host.exec(landing), &[]))
+        .unwrap();
+    let sent = host.take_emitted();
+    let sent_to = |to: &str| (sent.iter().filter(|sent| sent.message.target == to)).count();
+    assert_eq!((sent_to(WORKSPACE), sent_to(SUBSCRIPTIONS)), (0, 0));
+    assert_eq!(sent_to("scheduler"), 1);
+    let mut told = Vec::new();
+    for _ in crate::upgrade::MOVES {
+        send(&host, ORTHORY, Op::CarryOn).unwrap();
+        told.extend(host.take_emitted());
+    }
+    let payloads = |to: &str| -> Vec<Vec<u8>> {
+        let to_it = told.iter().filter(|sent| sent.message.target == to);
+        to_it.map(|sent| sent.message.payload.clone()).collect()
+    };
+    let subscribes = payloads(SUBSCRIPTIONS).iter().any(|payload| {
+        let op = abi::decode::<subscriptions_contract::Op>(payload).unwrap();
+        matches!(op, subscriptions_contract::Op::Subscribe { .. })
+    });
+    assert!(subscribes);
+    let filed: Vec<hierarchy::Op> = (payloads(WORKSPACE).iter())
+        .map(|payload| abi::decode(payload).unwrap())
+        .collect();
+    let keeps = |op: &hierarchy::Op| matches!(op, hierarchy::Op::Keep { .. });
+    assert!(filed.iter().any(keeps));
+    assert!(filed.contains(&hierarchy::Op::RegistersAll));
 }
 
 fn send_in(host: &MockHost, height: u64, account: u64, op: Op) {

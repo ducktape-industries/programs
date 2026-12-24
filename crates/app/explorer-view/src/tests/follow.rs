@@ -16,19 +16,61 @@ fn the_accounts_follow_what_identity_answers() {
             program: "chess".into(),
         },
     );
-    cx.host().handle::<Query<Identity>>(move |_| {
-        Ok(identity::Reply::Accounts(identity::PageResponse {
-            height: 13,
-            items: vec![ada(), scout(), forge(), chess.clone()],
-            next: None,
-        }))
-    });
+    accounts(&cx, vec![ada(), scout(), forge(), chess]);
     cx.host().stand::<Identity>().moved();
     cx.run_until_parked();
     assert!(cx.has_text("Program · chess"), "{:?}", cx.texts());
     assert!(
         cx.has_text("Agent · external · managed by Ada · suspended"),
         "kept"
+    );
+}
+
+#[test]
+fn the_accounts_are_read_a_page_at_a_time_and_counted_where_they_show() {
+    let mut cx = TestAppContext::new();
+    node(&mut cx, Rc::new(RefCell::new(12)));
+    let member = |number: u64| {
+        let name = format!("Member {number}");
+        account(number, &name, identity_contract::mock::user(number))
+    };
+    accounts(&cx, (1..=130).map(member).collect());
+    cx.open::<Explorer>();
+    cx.run_until_parked();
+    let pages = |cx: &TestAppContext| {
+        let asked = cx.host().requests::<Query<Identity>>().into_iter();
+        asked
+            .filter(|asked| matches!(asked, identity::Query::List { .. }))
+            .count()
+    };
+    assert_eq!(pages(&cx), 0, "no page but the list's reads them");
+    assert!(
+        cx.has_text("130"),
+        "the overview counts them: {:?}",
+        cx.texts()
+    );
+    cx.simulate_click("explorer-tab-accounts");
+    cx.run_until_parked();
+    assert_eq!(pages(&cx), 1);
+    assert!(cx.has_text("130 · tx recorded"), "{:?}", cx.texts());
+    cx.simulate_range("explorer-accounts-list", 40..51);
+    cx.run_until_parked();
+    assert_eq!(pages(&cx), 2, "the next page is read as the first ends");
+    cx.simulate_range("explorer-accounts-list", 60..70);
+    cx.run_until_parked();
+    assert_eq!(pages(&cx), 2);
+    cx.simulate_range("explorer-accounts-list", 100..110);
+    cx.run_until_parked();
+    assert_eq!(pages(&cx), 3);
+    let counted = cx.host().requests::<Query<Activity>>().into_iter();
+    let mut counted = counted.filter_map(|asked| match asked {
+        activity::Query::UsedBy { accounts } => Some(accounts),
+        _ => None,
+    });
+    assert_eq!(
+        counted.next_back(),
+        Some((51..=130).collect::<Vec<_>>()),
+        "the page scrolled past is counted no more"
     );
 }
 

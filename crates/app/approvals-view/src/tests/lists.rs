@@ -164,7 +164,7 @@ fn a_requests_link_shows_its_card_alone_and_reads_no_list() {
     assert!(!shows(&cx, "approval-tabs"));
     assert_eq!(cx.back_handler(), None);
     let asked = cx.host().requests::<Asks<approvals::Approvals>>();
-    let listed = |query: &Query| matches!(query, Query::Waiting { .. } | Query::History { .. });
+    let listed = |query: &Query| matches!(query, Query::WaitingFor { .. } | Query::History { .. });
     assert!(!asked.iter().any(listed));
 }
 
@@ -220,7 +220,7 @@ fn a_refused_list_says_why_and_retry_reads_it_again() {
     let unavailable = "approvals is not answering";
     cx.host()
         .handle::<Asks<approvals::Approvals>>(move |query| match query {
-            Query::Waiting { .. } => Err(view::host::Error::new("unavailable", unavailable)),
+            Query::WaitingFor { .. } => Err(view::host::Error::new("unavailable", unavailable)),
             other => read.answer(other),
         });
     cx.open::<Requests>();

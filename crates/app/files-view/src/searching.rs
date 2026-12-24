@@ -27,11 +27,15 @@ pub(crate) struct Found {
     pub(crate) folder: String,
     pub(crate) asked: String,
     pub(crate) hits: Option<Result<Searched, String>>,
+    out: Option<Task<()>>,
 }
 
+/// The hits found so far, and where the company's node goes on from.
 pub(crate) struct Searched {
     hits: Vec<Hit>,
     on_node: bool,
+    next: Option<Vec<String>>,
+    refused: Option<String>,
 }
 
 fn refused(sentence: impl Into<String>) -> Error {
@@ -77,53 +81,44 @@ async fn asked_node(
     device: &Device,
     folder: &str,
     (node, agreement): (Vec<u8>, [u8; 32]),
-    text: String,
-) -> Result<Vec<Hit>, Error> {
+    (text, after): (String, Option<Vec<String>>),
+) -> Result<Page, Error> {
     let me = held.account;
     let to = held.kept.agreement.public;
-    let mut hits = Vec::new();
-    let mut after = None;
-    loop {
-        let asking = Asking {
-            text: text.clone(),
-            after,
-            limit: files_sealed::PAGE,
-        };
-        let query = asking::sealed(&agreement, QUERY, folder, me, &asking)?;
-        let signing = Signing {
-            purpose: PURPOSE.into(),
-            message: asking::signed(&node, folder, &to, &query)?,
-        };
-        let signature = host.ask::<KeySign>(signing).await?;
-        let asked = Request {
-            folder: folder.to_owned(),
-            to,
-            query,
-            key: device.signer.clone(),
-            signature,
-        };
-        let call = LaneCall {
-            node: node.clone(),
-            lane: LANE.into(),
-            meta: Vec::new(),
-            body: borsh::to_vec(&asked).map_err(|_| refused(words::NODE_GARBLED))?,
-        };
-        let answer = host.ask::<CallLane>(call).await.map_err(unreached)?;
-        let sealed = answered(&answer)?;
-        let page: Page = asking::opened(&held.kept.agreement.secret, HITS, folder, me, &sealed)?;
-        hits.extend(page.hits);
-        match page.next {
-            Some(next) => after = Some(next),
-            None => return Ok(hits),
-        }
-    }
+    let asking = Asking {
+        text,
+        after,
+        limit: files_sealed::PAGE,
+    };
+    let query = asking::sealed(&agreement, QUERY, folder, me, &asking)?;
+    let signing = Signing {
+        purpose: PURPOSE.into(),
+        message: asking::signed(&node, folder, &to, &query)?,
+    };
+    let signature = host.ask::<KeySign>(signing).await?;
+    let asked = Request {
+        folder: folder.to_owned(),
+        to,
+        query,
+        key: device.signer.clone(),
+        signature,
+    };
+    let call = LaneCall {
+        node: node.clone(),
+        lane: LANE.into(),
+        meta: Vec::new(),
+        body: borsh::to_vec(&asked).map_err(|_| refused(words::NODE_GARBLED))?,
+    };
+    let answer = host.ask::<CallLane>(call).await.map_err(unreached)?;
+    let sealed = answered(&answer)?;
+    asking::opened(&held.kept.agreement.secret, HITS, folder, me, &sealed)
 }
 
 async fn search(
     host: Host,
     device: Option<Device>,
     folder: String,
-    asked: String,
+    (asked, after): (String, Option<Vec<String>>),
 ) -> Result<Searched, Error> {
     let device = device.ok_or_else(|| Error::new("wrong_state", words::SEALED_SET_UP))?;
     let sealed = Protection::at(&host, Some(device.me), &folder, &folder)
@@ -136,15 +131,19 @@ async fn search(
     {
         let node = node_of(&host, state).await?;
         let node = node.ok_or_else(|| refused(words::NO_NODE))?;
-        let hits = asked_node(&host, held, &device, &folder, node, asked).await?;
+        let page = asked_node(&host, held, &device, &folder, node, (asked, after)).await?;
         return Ok(Searched {
-            hits,
+            hits: page.hits,
             on_node: true,
+            next: page.next,
+            refused: None,
         });
     }
     Ok(Searched {
         hits: ready.search(&host, &asked).await?,
         on_node: false,
+        next: None,
+        refused: None,
     })
 }
 
@@ -157,30 +156,57 @@ impl Files {
             return;
         }
         self.searching.found = Some(Found {
-            folder: folder.clone(),
-            asked: asked.clone(),
+            folder,
+            asked,
             hits: None,
+            out: None,
         });
-        let work = search(cx.host(), self.device(), folder.clone(), asked.clone());
-        cx.land(work, move |view, answer, cx| {
-            view.searched((folder, asked), answer, cx)
-        })
-        .detach();
+        self.look_for(None, cx);
+    }
+
+    pub(crate) fn more_found(&mut self, cx: &mut Context<Self>) {
+        let Some(found) = &self.searching.found else {
+            return;
+        };
+        let Some(Ok(searched)) = &found.hits else {
+            return;
+        };
+        let goes_on = found.out.is_none() && searched.next.is_some();
+        if goes_on {
+            self.look_for(searched.next.clone(), cx);
+        }
+    }
+
+    fn look_for(&mut self, after: Option<Vec<String>>, cx: &mut Context<Self>) {
+        let device = self.device();
+        let Some(found) = &mut self.searching.found else {
+            return;
+        };
+        let from = (found.asked.clone(), after);
+        let work = search(cx.host(), device, found.folder.clone(), from);
+        found.out = Some(cx.land(work, Self::searched));
         cx.notify();
     }
 
-    fn searched(
-        &mut self,
-        (folder, asked): (String, String),
-        answer: Result<Searched, Error>,
-        cx: &mut Context<Self>,
-    ) {
-        let found = (self.searching.found.as_mut())
-            .filter(|found| found.folder == folder && found.asked == asked);
-        let Some(found) = found else {
+    fn searched(&mut self, answer: Result<Searched, Error>, cx: &mut Context<Self>) {
+        let Some(found) = &mut self.searching.found else {
             return;
         };
-        found.hits = Some(answer.map_err(|refusal| design::sentence(&refusal)));
+        found.out = None;
+        let answer = answer.map_err(|refusal| design::sentence(&refusal));
+        found.hits = Some(match (found.hits.take(), answer) {
+            (Some(Ok(mut before)), Ok(more)) => {
+                before.hits.extend(more.hits);
+                before.next = more.next;
+                before.refused = None;
+                Ok(before)
+            }
+            (Some(Ok(before)), Err(refusal)) => Ok(Searched {
+                refused: Some(refusal),
+                ..before
+            }),
+            (_, answer) => answer,
+        });
         cx.notify();
     }
 }
@@ -248,12 +274,25 @@ fn found_rows(found: &Found, cx: Cx, ladder: &Ladder, theme: &Theme) -> AnyEleme
     };
     let hits = &searched.hits;
     let rows = (hits.iter().enumerate()).map(|(n, hit)| hit_row(found, n, hit, cx, ladder, theme));
-    let count = words::found_on(hits.len(), searched.on_node);
+    let rows: Vec<_> = rows.collect();
+    let count = match searched.on_node {
+        true => words::found_on(hits.len(), searched.next.is_some()),
+        false => words::found(hits.len()),
+    };
+    let refusal = searched.refused.clone();
+    let refusal = refusal.map(|why| said("files/found/refused", why, theme));
+    let more = searched.next.is_some().then(|| {
+        let press = cx.listener(|view: &mut Files, _: &ClickEvent, _, cx| view.more_found(cx));
+        design::button("files-found-more", words::MORE, ladder, theme, press)
+            .kind(design::Kind::Quiet)
+    });
     div()
         .flex()
         .flex_col()
         .child(said("files/found/state", count, theme))
         .children(rows)
+        .children(refusal)
+        .children(more)
         .into_any_element()
 }
 

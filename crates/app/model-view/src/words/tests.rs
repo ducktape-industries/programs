@@ -2,6 +2,14 @@ use model::{Observation, Observations, OriginOfReading, UsageWindow};
 
 use super::*;
 
+fn face(number: u64, name: &str) -> identity::Face {
+    identity::Face::from(identity::Profile {
+        number,
+        name: name.into(),
+        kind: identity::Kind::User,
+    })
+}
+
 const NOON: u64 = 1_790_000_000_000;
 const HOUR: u64 = 3_600_000;
 
@@ -47,12 +55,12 @@ fn seen(name: &str, used: u64, revision: u64) -> Observation {
 #[test]
 fn an_account_is_called_what_its_registrant_named_it_and_says_who_added_it_by_name() {
     let mut held = Told::of(status(State::Ready), None, None);
-    let names = BTreeMap::from([(18, "eddy".to_owned())]);
+    let names = Names::of([face(18, "eddy")]);
     assert_eq!(title(&held), "claude-18-1");
     assert_eq!(key_name(&held), None);
     assert_eq!(added_by(&held, Some(18), &names), "Added by you");
     assert_eq!(added_by(&held, Some(15), &names), "Added by eddy");
-    let unread = added_by(&held, Some(15), &BTreeMap::new());
+    let unread = added_by(&held, Some(15), &Names::empty());
     assert_eq!(unread, "Added by another account");
     held.label = Some("Eddy's Max".into());
     assert_eq!(title(&held), "Eddy's Max");

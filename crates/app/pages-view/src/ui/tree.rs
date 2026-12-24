@@ -7,9 +7,9 @@ use pages_contract::{Hit, PageId};
 use view::HighlightStyle;
 use view::design::{self, space};
 use view::prelude::*;
-use view::{Div, Stateful};
+use view::{Div, Rems, Stateful};
 
-use crate::store::Found;
+use crate::tree::{Found, Line};
 use crate::{Cx, Kit, Pages, words};
 
 const SMALLEST_PRESS: Pixels = px(24.);
@@ -18,19 +18,30 @@ pub(crate) fn list(
     view: &Pages,
     id: String,
     named: &'static str,
-    found: &[Found],
+    mine: bool,
     touch: bool,
     cx: Cx,
     k: &Kit,
 ) -> Option<Stateful<Div>> {
-    let rows: Vec<&Found> = crate::tree::shown(found, &view.unfolded);
-    if rows.is_empty() {
+    let lines = view.lines(mine);
+    if lines.is_empty() {
         return None;
     }
-    let drawn: Rc<[PageId]> = rows.iter().map(|row| row.page).collect();
+    let page = |line: &Line| match line {
+        Line::Page(found) => Some(found.page),
+        Line::More { .. } => None,
+    };
+    let drawn: Rc<[PageId]> = lines.iter().filter_map(page).collect();
     let mut carried = design::CarriedRows::new(view, drawn, k.theme.background, &k.theme);
-    for found in rows {
-        carried.row(&found.page, cx, |cx| tree_row(view, found, cx, k));
+    for line in &lines {
+        match line {
+            Line::Page(found) => carried.row(&found.page, cx, |cx| tree_row(view, found, cx, k)),
+            Line::More {
+                under,
+                depth,
+                refused,
+            } => carried.child(rest_row(mine, *under, *depth, refused.as_deref(), cx, k)),
+        }
     }
     let list = div()
         .id(ElementId::Name(id.into()))
@@ -140,11 +151,65 @@ fn hit_row(view: &Pages, hit: &Hit, terms: &[String], cx: Cx, k: &Kit) -> AnyEle
         .into_any_element()
 }
 
+fn indented(depth: usize) -> Rems {
+    design::rem(4. + 16. * depth as f64)
+}
+
+fn rest_row(
+    mine: bool,
+    under: Option<PageId>,
+    depth: usize,
+    refused: Option<&str>,
+    cx: Cx,
+    k: &Kit,
+) -> AnyElement {
+    let theme = k.theme;
+    let id = match (under, mine) {
+        (Some(page), _) => format!("pages-tree-more-{page}"),
+        (None, true) => "pages-tree-more-mine".to_owned(),
+        (None, false) => "pages-tree-more-shared".to_owned(),
+    };
+    let reads_on = cx
+        .listener(move |view: &mut Pages, _: &ClickEvent, _, cx| view.more_pages(mine, under, cx));
+    let refused = refused.map(|refused| {
+        div()
+            .pl(indented(depth))
+            .pr(space::BLOCK)
+            .text_color(theme.muted)
+            .text_size(design::text::SECONDARY)
+            .child(refused.to_owned())
+    });
+    let words = match refused.is_some() {
+        true => words::TRY_AGAIN,
+        false => words::MORE_PAGES,
+    };
+    let more = div()
+        .id(ElementId::Name(id.into()))
+        .min_h(k.ladder.row)
+        .flex()
+        .items_center()
+        .pl(indented(depth))
+        .pr(space::BLOCK)
+        .text_color(theme.muted)
+        .text_size(design::text::SECONDARY)
+        .child(words)
+        .role(Role::Button)
+        .focusable()
+        .cursor_pointer()
+        .hover(move |style| style.bg(theme.surface))
+        .on_click(reads_on);
+    div()
+        .flex()
+        .flex_col()
+        .children(refused)
+        .child(more)
+        .into_any_element()
+}
+
 fn tree_row(view: &Pages, found: &Found, cx: Cx, k: &Kit) -> Stateful<Div> {
     let theme = k.theme;
     let page = found.page;
     let here = view.doc.as_ref().is_some_and(|doc| doc.page.id == page);
-    let depth = found.depth as f64;
     let label = match found.title.is_empty() {
         true => words::UNTITLED.to_owned(),
         false => found.title.clone(),
@@ -186,7 +251,7 @@ fn tree_row(view: &Pages, found: &Found, cx: Cx, k: &Kit) -> Stateful<Div> {
         .flex()
         .items_center()
         .gap(space::SM)
-        .pl(design::rem(4. + 16. * depth))
+        .pl(indented(found.depth))
         .pr(space::BLOCK)
         .when(here, |row| row.bg(theme.accent_soft))
         .child(fold)

@@ -60,6 +60,29 @@ impl Link {
     }
 }
 
+/// The keys a walk down a folder's chain opened before: the next walk ends where it meets them.
+pub(crate) struct Walked<'a>(Option<&'a BTreeMap<u64, Secret>>);
+
+impl<'a> Walked<'a> {
+    pub(crate) fn new(keys: Option<&'a BTreeMap<u64, Secret>>) -> Self {
+        Self(keys)
+    }
+
+    pub(crate) fn links_from(&self, epoch: u64) -> u64 {
+        let newest = self.0.and_then(|keys| keys.last_key_value());
+        let below = newest.map(|(at, _)| *at).filter(|at| *at < epoch);
+        epoch
+            .saturating_sub(u64::from(PAGE))
+            .max(below.unwrap_or(0))
+            + 1
+    }
+
+    pub(crate) fn below(&self, epoch: u64, key: &Secret) -> Option<BTreeMap<u64, Secret>> {
+        let keys = self.0.filter(|keys| keys.get(&epoch) == Some(key))?;
+        Some(keys.range(..epoch).map(|(at, key)| (*at, *key)).collect())
+    }
+}
+
 pub struct History {
     state: State,
     pub(crate) network: Vec<u8>,
@@ -72,6 +95,7 @@ impl History {
         network: Vec<u8>,
         state: &State,
         current: Contents,
+        before: Option<&Self>,
     ) -> Result<Self, Error> {
         if !current.opens(state) {
             return Err(fault("no user files key for this epoch"));
@@ -83,9 +107,15 @@ impl History {
         let mut epoch = current.epoch;
         let mut key = current.key;
         let mut keys = BTreeMap::from([(epoch, key)]);
+        let before = before.filter(|before| before.is_of(&network, &state.folder));
+        let walked = Walked::new(before.map(|before| &before.keys));
         while epoch > 0 {
-            let limit = u64::from(PAGE).min(epoch);
-            let from = epoch - limit + 1;
+            if let Some(below) = walked.below(epoch, &key) {
+                keys.extend(below);
+                break;
+            }
+            let from = walked.links_from(epoch);
+            let limit = epoch - from + 1;
             let links = host
                 .query(files_contract::ask::Chain {
                     path: state.folder.clone(),
@@ -116,6 +146,10 @@ impl History {
         })
     }
 
+    pub fn is_of(&self, network: &[u8], folder: &str) -> bool {
+        (self.network.as_slice(), self.state.folder.as_str()) == (network, folder)
+    }
+
     pub fn matches(&self, network: &[u8], state: &State) -> bool {
         self.network == network && &self.state == state
     }
@@ -143,4 +177,21 @@ impl History {
             names,
         })
     }
+}
+
+#[cfg(test)]
+#[test]
+fn a_walk_down_the_chain_ends_at_the_keys_opened_before() {
+    let page = u64::from(PAGE);
+    let nothing = Walked::new(None);
+    assert_eq!(nothing.links_from(page * 3), page * 2 + 1);
+    assert_eq!(nothing.links_from(5), 1);
+    let opened: BTreeMap<u64, Secret> = (0..=4).map(|at| (at, [at as u8; 32])).collect();
+    let walked = Walked::new(Some(&opened));
+    assert_eq!(walked.links_from(6), 5, "the links above what is opened");
+    assert_eq!(walked.below(6, &[6; 32]), None);
+    let below = walked.below(4, &[4; 32]).unwrap();
+    assert_eq!(below.into_keys().collect::<Vec<_>>(), [0, 1, 2, 3]);
+    assert_eq!(walked.below(4, &[9; 32]), None, "another folder's key");
+    assert_eq!(walked.links_from(4), 1);
 }

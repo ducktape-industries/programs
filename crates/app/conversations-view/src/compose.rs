@@ -1,7 +1,6 @@
 //! The composer's events for one target, run through its draft: the
 //! sends it makes, and which drafts are kept.
 use crate::composer::{Draft, Event, MentionChoice, Outcome, Send, Target};
-use crate::names::mention_token;
 use crate::seals::Seal;
 use crate::{Conversation, Mode};
 use conversations_contract::MsgRow;
@@ -59,51 +58,27 @@ fn whom_it_calls(mention: conversations_contract::RoomMention) -> &'static str {
 }
 
 impl Conversation {
-    // Every name a mention may carry, each marked whether the menu offers
-    // it: after `@` the roster's and those of other networks the place lets a message name, after `#` the rooms.
-    pub(crate) fn mention_choices(&self) -> Vec<MentionChoice> {
+    pub(crate) fn mention_choices(&self, body: &str) -> Vec<MentionChoice> {
         let mut choices = self.custom.choices("", self.skin_tone);
-        if self.names.ready().is_some() {
-            choices.extend(self.people_choices());
-            choices.extend(self.room_choices());
-        }
+        choices.extend(self.people_choices());
+        choices.extend(mention_view::roster::mentioned_in(self.names(), body));
+        choices.extend(self.room_choices());
         choices
     }
 
     // What the menu a name typed after `sigil` opens offers: the rooms after `#`, the people
     // after `@`, the emoji `typed` names after `:`.
     pub(crate) fn naming_choices(&self, sigil: char, typed: &str) -> Vec<MentionChoice> {
-        match (self.names.ready(), sigil) {
-            (_, ':') => self.custom.choices(typed, self.skin_tone),
-            (None, _) => Vec::new(),
-            (Some(_), '#') => self.room_choices(),
-            (Some(_), _) => self.people_choices(),
+        match sigil {
+            ':' => self.custom.choices(typed, self.skin_tone),
+            '#' => self.room_choices(),
+            _ => self.people_choices(),
         }
     }
 
     fn people_choices(&self) -> Vec<MentionChoice> {
-        let Some(names) = self.names.ready() else {
-            return Vec::new();
-        };
-        let afar = (self.room.as_ref())
-            .map(|room| room.afar.clone())
-            .unwrap_or_default();
-        let people = crate::names::mention_choices(names, &afar)
-            .into_iter()
-            .map(|choice| MentionChoice {
-                token: mention_token(&choice.principal),
-                hint: self
-                    .unanswered(&choice.principal)
-                    .map(|why| format!("Answers {why}")),
-                picture: None,
-                label: choice.label,
-                offered: choice.offered,
-                sigil: '@',
-                typed: false,
-                group: None,
-                network: choice.network,
-                logo: choice.logo,
-            });
+        let afar = self.room.as_ref().map_or(&[][..], |room| &room.afar);
+        let people = mention_view::roster::mention_choices(self.names(), afar, self.my_account());
         room_mention_choices().chain(people).collect()
     }
 
@@ -115,10 +90,13 @@ impl Conversation {
         cx: &mut Context<Self>,
     ) {
         let key = target.key();
-        let naming = (self.drafts.get(&key)).and_then(|draft| draft.typed());
+        let held = self.drafts.get(&key);
+        let naming = held.and_then(|draft| draft.typed());
+        let unsent = held.and_then(|draft| draft.failed_send.as_ref());
+        let unsent = unsent.map_or("", |send| &send.body);
         let choices = match (&event, naming) {
             (Event::Action(_), Some((':', typed))) => self.naming_choices(':', &typed),
-            (Event::Action(_), _) => self.mention_choices(),
+            (Event::Action(_), _) => self.mention_choices(unsent),
             (Event::Key(..), Some((sigil, typed))) => self.naming_choices(sigil, &typed),
             _ => Vec::new(),
         };
@@ -147,6 +125,8 @@ impl Conversation {
             cx.notify();
         }
         let words = !draft.body().is_empty();
+        let mentions = draft.typed().filter(|(sigil, _)| *sigil == '@');
+        self.look_for_people(mentions.map(|(_, typed)| typed), cx);
         if let Target::Post { channel, thread } = &target {
             let had = self
                 .typing

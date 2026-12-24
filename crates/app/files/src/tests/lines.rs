@@ -315,6 +315,88 @@ fn a_base_older_than_the_first_recorded_commit_is_stale_and_its_diff_answers_pru
     assert_eq!(old.code, code::NOT_FOUND, "{}", old.message);
 }
 
+fn changes(host: &MockHost, from: BlobId, to: BlobId, limit: u64) -> Vec<Vec<(String, DiffKind)>> {
+    let mut pages = Vec::new();
+    let mut page = PageRequest::first(limit);
+    loop {
+        let asked = Query::Changes {
+            from,
+            to,
+            prefix: "/shared/".into(),
+            page: page.clone(),
+        };
+        let Reply::Changes(found) = ask(host, asked).unwrap() else {
+            panic!("Changes answers Changes")
+        };
+        let named = found
+            .items
+            .into_iter()
+            .map(|entry| (entry.path, entry.kind));
+        pages.push(named.collect());
+        match found.next {
+            Some(next) => page.after = Some(next),
+            None => return pages,
+        }
+    }
+}
+
+#[test]
+fn changes_answer_a_page_of_commits_at_a_time_in_the_order_asked() {
+    let host = host();
+    let mut at = Vec::new();
+    for name in ["a", "b", "c", "d"] {
+        let path = format!("/shared/{name}");
+        let made = commit(
+            &host,
+            ada(),
+            at.last().copied(),
+            vec![put(&host, &path, name)],
+        );
+        at.push(made.unwrap());
+    }
+    let gone = commit(&host, ada(), at.last().copied(), vec![removed("/shared/b")]);
+    at.push(gone.unwrap());
+    let one = |name: &str, kind| (format!("/shared/{name}"), kind);
+    use DiffKind::{Added, Removed};
+    let on = vec![
+        vec![one("b", Added), one("c", Added)],
+        vec![one("b", Removed), one("d", Added)],
+    ];
+    assert_eq!(changes(&host, at[0], at[4], 2), on);
+    let back = vec![
+        vec![one("b", Added), one("d", Removed)],
+        vec![one("b", Removed), one("c", Removed)],
+    ];
+    assert_eq!(changes(&host, at[4], at[0], 2), back);
+    assert_eq!(
+        changes(&host, at[0], at[4], 10),
+        [diffed(&host, at[0], at[4])]
+    );
+    assert_eq!(changes(&host, at[2], at[2], 2), [vec![]]);
+}
+
+#[test]
+fn a_folder_kept_is_read_again_only_when_its_last_change_moved() {
+    let host = host();
+    let both = vec![
+        put(&host, "/shared/a/x", "x"),
+        put(&host, "/shared/b/y", "y"),
+    ];
+    let first = commit(&host, ada(), None, both).unwrap();
+    let paths = vec!["/shared/a".to_owned(), "/shared/b".to_owned()];
+    let asked = Query::LastChanges { paths };
+    let first = Reply::LastChanges(vec![Some(first), Some(first)]);
+    assert_eq!(ask(&host, asked.clone()).unwrap(), first);
+    let second = commit(&host, ada(), None, vec![put(&host, "/shared/b/z", "z")]).unwrap();
+    let Reply::LastChanges(then) = ask(&host, asked).unwrap() else {
+        panic!("LastChanges answers LastChanges")
+    };
+    let Reply::LastChanges(first) = first else {
+        unreachable!()
+    };
+    assert_eq!(then, [first[0], Some(second)]);
+}
+
 #[test]
 fn a_diff_folds_what_each_commit_recorded_both_ways() {
     let host = host();

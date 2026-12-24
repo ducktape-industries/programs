@@ -108,35 +108,23 @@ fn line(touch: bool, dark: bool) -> Line {
         })
     });
     cx.host().handle::<Ask<identity::Identity>>(|query| {
-        let person = |number, name: &str| identity::Profile {
+        let people = [
+            (ADA, "Ada Lovelace"),
+            (BO, "Bo Diddley"),
+            (CY, "Cy Twombly"),
+        ];
+        let accounts = people.map(|(number, name)| identity::Account {
             number,
-            name: name.into(),
-            kind: identity::Kind::User,
-        };
-        let account = |number, name: &str| {
-            let card = identity::Card {
+            card: identity::Card {
                 name: name.into(),
                 avatar: None,
                 bio: None,
                 updated_at: 0,
-            };
-            identity::Reply::Account(Some(identity::Account {
-                number,
-                card,
-                control: identity::Control::User { keys: Vec::new() },
-            }))
-        };
-        Ok(match query {
-            identity::Query::Get { number: ADA } => account(ADA, "Ada Lovelace"),
-            identity::Query::Get { number: BO } => account(BO, "Bo Diddley"),
-            identity::Query::Get { number: CY } => account(CY, "Cy Twombly"),
-            identity::Query::Get { .. } => identity::Reply::Account(None),
-            identity::Query::Profiles { .. } => identity::Reply::Profiles {
-                profiles: vec![person(ADA, "Ada Lovelace"), person(BO, "Bo Diddley")],
-                next: None,
             },
-            query => panic!("unexpected identity query: {query:?}"),
-        })
+            control: identity::mock::user(number),
+        });
+        let held = identity::mock::held(&accounts, &query);
+        Ok(held.unwrap_or_else(|| panic!("unexpected identity query: {query:?}")))
     });
     let sessions = cx.host().stream::<HostSession>();
     let moves = cx.host().stand::<Calls>();

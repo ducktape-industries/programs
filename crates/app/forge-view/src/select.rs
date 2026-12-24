@@ -4,16 +4,28 @@ use std::rc::Rc;
 use view::prelude::*;
 
 use crate::queries::PAGE;
-use crate::state::{self, Anchor, ChangeTab, Forge, Menu, Nav, Progress, Talk};
+use crate::state::{
+    self, Anchor, ChangeTab, Forge, Menu, Nav, Progress, RepoTab, SettingsForm, Sheet, Talk,
+};
 use crate::words::{self, ref_label};
+use conversations_contract::MsgRow;
 use forge_contract::Principal;
 use forge_contract::{
-    Bounds, Change, ChangeState, CheckState, CommitInfo, CommitStatus, Comparison, FileDiff,
-    PageRequest, PageResponse, Query, RefInfo, Reply, RepoInfo, Review, Revision, Side, Tally,
-    Verdict,
+    Bounds, Change, ChangeState, ChangeSummary, CheckState, CommitInfo, CommitStatus, Comparison,
+    FileDiff, PageRequest, PageResponse, Query, Reply, RepoCard, RepoInfo, Review, Revision, Side,
+    Tally, Verdict,
 };
-use identity_contract::{Ownership, Party};
-use view::faces::Wearer;
+use identity_contract::{Kind, Ownership, Party};
+use view::Paged;
+use view::accounts::Names;
+use view::faces::{Faces, Wearer};
+
+pub(crate) const BRANCHES: &[u8] = b"refs/heads/";
+pub(crate) const TAGS: &[u8] = b"refs/tags/";
+
+fn kind(tags: bool) -> &'static [u8] {
+    if tags { TAGS } else { BRANCHES }
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct CheckGroup {
@@ -233,11 +245,51 @@ impl Forge {
         }
     }
 
-    pub(crate) fn refs_query(&self) -> Query {
-        Query::Refs {
+    pub(crate) fn card_query(&self) -> Query {
+        Query::RepoCard {
             repo: self.repo_name(),
+        }
+    }
+
+    pub(crate) fn card(&self) -> Option<&RepoCard> {
+        match self.ready(&self.card_query())? {
+            Reply::RepoCard(card) => Some(card),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn refs_under(&self, prefix: &[u8]) -> Query {
+        Query::RefsUnder {
+            repo: self.repo_name(),
+            prefix: prefix.to_vec(),
             page: PAGE,
         }
+    }
+
+    pub(crate) fn refs_query(&self) -> Query {
+        self.refs_under(match (self.touch, self.refs_tags) {
+            (false, _) => b"refs/",
+            (true, true) => TAGS,
+            (true, false) => BRANCHES,
+        })
+    }
+
+    pub(crate) fn head_query(&self) -> Option<Query> {
+        let name = self.head_name();
+        name.starts_with(b"refs/").then(|| Query::RefsNamed {
+            repo: self.repo_name(),
+            names: vec![name],
+        })
+    }
+
+    pub(crate) fn resolves(&self) -> bool {
+        self.head_query()
+            .is_none_or(|query| self.ready(&query).is_some())
+    }
+
+    pub(crate) fn is_unborn(&self) -> bool {
+        self.repo()
+            .is_some_and(|(info, _)| info.repo.refs_count == 0)
     }
 
     pub(crate) fn repo(&self) -> Option<(&RepoInfo, &Bounds)> {
@@ -295,50 +347,45 @@ impl Forge {
         }
     }
 
-    pub(crate) fn refs(&self) -> Option<&[RefInfo]> {
-        match self.ready(&self.refs_query())? {
-            Reply::Refs { page, .. } => Some(&page.items),
-            _ => None,
-        }
-    }
-
-    pub(crate) fn branches(&self) -> Vec<Vec<u8>> {
-        self.refs()
-            .unwrap_or_default()
-            .iter()
-            .filter(|info| info.name.starts_with(b"refs/heads/"))
-            .map(|info| info.name.clone())
-            .collect()
-    }
-
     /// The branches (or `tags`) a dropdown lists, in its order: the
     /// default branch first, each kept while its name holds what the
     /// dropdown's filter box does, in any case.
-    pub(crate) fn menu_refs(&self, tags: bool) -> Vec<Vec<u8>> {
-        let prefix: &[u8] = if tags { b"refs/tags/" } else { b"refs/heads/" };
-        let needle = self.menu_search.text().trim().to_lowercase();
-        let mut refs: Vec<Vec<u8>> = self
-            .refs()
-            .unwrap_or_default()
-            .iter()
-            .map(|info| info.name.clone())
-            .filter(|name| name.starts_with(prefix))
-            .filter(|name| ref_label(name).to_lowercase().contains(&needle))
-            .collect();
+    fn menu_refs(&self, tags: bool) -> Vec<Vec<u8>> {
+        let listed = self.refs.get(&self.refs_under(kind(tags)));
+        let listed = listed.map_or(&[][..], Paged::rows);
         let default = self.default_head();
-        refs.sort_by_key(|name| (*name != default, name.clone()));
-        refs
+        let stands = self.card().is_some_and(|card| card.head.is_some());
+        let first = (stands && !tags).then_some(&default);
+        let rest = listed.iter().map(|info| &info.name);
+        let rest = rest.filter(|name| first != Some(*name));
+        let needle = self.menu_search.text().trim().to_lowercase();
+        let found = |name: &&Vec<u8>| ref_label(name).to_lowercase().contains(&needle);
+        first
+            .into_iter()
+            .chain(rest)
+            .filter(found)
+            .cloned()
+            .collect()
     }
 
     /// What `menu` lists: its open tab of branches or tags. A default head
     /// is a branch, so its Tags tab lists none (Expo hands its sheet the
     /// branches alone).
     pub(crate) fn menu_list(&self, menu: Menu) -> Vec<Vec<u8>> {
-        let tags = self.menu_offers_tags(menu) && self.menu_tags;
-        if tags && menu == Menu::Head {
-            return Vec::new();
+        match self.menu_lists(menu) {
+            Some(tags) => self.menu_refs(tags),
+            None => Vec::new(),
         }
-        self.menu_refs(tags)
+    }
+
+    fn menu_lists(&self, menu: Menu) -> Option<bool> {
+        let tags = self.menu_offers_tags(menu) && self.menu_tags;
+        (!tags || menu != Menu::Head).then_some(tags)
+    }
+
+    pub(crate) fn menu_query(&self) -> Option<Query> {
+        let tags = self.menu_lists(self.menu?)?;
+        Some(self.refs_under(kind(tags)))
     }
 
     /// Whether `menu` offers tags beside branches: every ref sheet on the
@@ -402,10 +449,10 @@ impl Forge {
         if !name.starts_with(b"refs/") {
             return Some(String::from_utf8_lossy(&name).into_owned());
         }
-        self.refs()?
-            .iter()
-            .find(|info| info.name == name)
-            .map(|info| info.target.clone())
+        match self.ready(&self.head_query()?)? {
+            Reply::RefsNamed(found) => found.first().map(|info| info.target.clone()),
+            _ => None,
+        }
     }
 
     /// The README of the root tree: `README.md` over any other `README*`.
@@ -479,26 +526,22 @@ impl Forge {
         })
     }
 
-    /// How many changes are open here, read for the tab bar on every
-    /// repository screen (a list with more pages to come counts none).
     pub(crate) fn open_changes(&self) -> Option<u64> {
-        match self.ready(&self.open_changes_query()?)? {
-            Reply::Changes { page, .. } if page.next.is_none() => Some(page.items.len() as u64),
-            _ => None,
+        self.card().map(|card| card.open_changes)
+    }
+
+    pub(crate) fn listed_changes(&self, query: &Query) -> &[ChangeSummary] {
+        match query {
+            Query::ReviewRequests { .. } => match self.ready(query) {
+                Some(Reply::ReviewRequests { page, .. }) => &page.items,
+                _ => &[],
+            },
+            _ => self.changes.get(query).map_or(&[], Paged::rows),
         }
     }
 
-    /// The open changes of the repository, the read the tab bar's count
-    /// comes from.
-    pub(crate) fn open_changes_query(&self) -> Option<Query> {
-        Some(Query::Changes {
-            repo: self.nav.repo.clone()?,
-            filter: forge_contract::ChangeFilter {
-                state: Some(forge_contract::ChangeState::Open),
-                ..forge_contract::ChangeFilter::default()
-            },
-            page: PAGE,
-        })
+    pub(crate) fn changes_go_on(&self, query: &Query) -> bool {
+        self.changes.get(query).is_some_and(Paged::goes_on)
     }
 
     /// The changes that wait on my judgment, across every repository: the
@@ -606,34 +649,45 @@ impl Forge {
         self.me_principal().into_iter().collect()
     }
 
-    pub(crate) fn names(&self) -> Option<&conversations_contract::view::Names> {
-        self.roster.ready().map(|roster| &roster.names)
+    pub(crate) fn names(&self) -> &Names {
+        self.accounts.names()
     }
 
-    /// What a person or chat author is called: their account name once
-    /// the roster has landed.
+    pub(crate) fn faces(&self) -> &Faces {
+        self.accounts.faces()
+    }
+
     pub(crate) fn principal_name(&self, principal: &Principal) -> String {
-        match self.names() {
-            Some(names) => names.member(principal),
-            None => conversations_contract::view::unnamed(principal),
-        }
+        self.names().member(principal)
     }
 
-    pub(crate) fn said(&self, row: &conversations_contract::MsgRow) -> Vec<::markdown::Block> {
-        let mentions = conversations_contract::document::Mentions::NameOnly;
-        match self.names() {
-            Some(names) => conversations_contract::document::read(&row.blocks, names, mentions),
-            None => conversations_contract::document::read(
-                &row.blocks,
-                &conversations_contract::view::Names::empty(),
-                mentions,
-            ),
+    pub(crate) fn people_sought(&self) -> Option<String> {
+        if self.touch {
+            let open = matches!(self.sheet, Some(Sheet::Grant | Sheet::Reviewers));
+            return open.then(|| self.people_search.text().trim().to_owned());
         }
+        let on_settings = self.nav.change.is_none() && self.nav.tab == RepoTab::Settings;
+        if on_settings {
+            return self.repo_settings.as_ref().and_then(SettingsForm::sought);
+        }
+        self.change_form().map(|_| String::new())
+    }
+
+    pub(crate) fn offered(&self) -> Vec<Principal> {
+        let text = self.people_sought().unwrap_or_default();
+        let found = self.people.finds(&text, self.names()).into_iter();
+        let here = found.filter(|face| !matches!(face.kind, Kind::Foreign { .. }));
+        here.map(|face| Principal::Account(face.number)).collect()
+    }
+
+    pub(crate) fn said(&self, row: &MsgRow) -> Vec<::markdown::Block> {
+        let mentions = conversations_contract::document::Mentions::NameOnly;
+        conversations_contract::document::read(&row.blocks, self.names(), mentions)
     }
 
     pub(crate) fn writer_face(&self, writer: &Writer, cx: &mut Context<Self>) -> Wearer {
         match writer {
-            Writer::Party(Party::Account(number)) => self.faces.of(*number, cx),
+            Writer::Party(Party::Account(number)) => self.faces().of(*number, cx),
             Writer::Party(Party::Program(program)) => Wearer::program(program.clone()),
             Writer::Everyone => Wearer::unknown(),
         }
@@ -647,13 +701,6 @@ impl Forge {
         })
     }
 
-    pub(crate) fn conversation_at(&self) -> Option<&conversations_contract::Address> {
-        match self.talk_rows()? {
-            Loadable::Ready(talked) | Loadable::Reloading(talked, _) => Some(&talked.at),
-            _ => None,
-        }
-    }
-
     // The open change's conversation to read: on its tab, and on every tab on the phone, whose
     // strip counts its lines as Expo's does.
     pub(crate) fn open_talk(&self) -> Option<Talk> {
@@ -662,8 +709,8 @@ impl Forge {
     }
 
     // The open change's conversation as its read stands.
-    pub(crate) fn talk_rows(&self) -> Option<&Loadable<state::Conversation>> {
-        self.messages.get(&self.talk()?).map(|rows| &**rows)
+    pub(crate) fn talk_lines(&self) -> Option<&Paged<MsgRow, Forge>> {
+        self.messages.get(&self.talk()?)
     }
 
     pub(crate) fn review(&self) -> Option<&state::ReviewSession> {
@@ -707,28 +754,30 @@ impl Forge {
 
     // ------------------------------------------------------ the open change
 
-    // The open change's conversation, once read.
-    pub(crate) fn conversation(&self) -> Option<&[conversations_contract::MsgRow]> {
-        match self.talk_rows()? {
-            Loadable::Ready(talked) | Loadable::Reloading(talked, _) => Some(&talked.rows),
-            _ => None,
+    pub(crate) fn conversation(&self) -> Option<impl Iterator<Item = &MsgRow>> {
+        let lines = self.talk_lines()?;
+        (!lines.is_loading()).then(|| lines.rows().iter().rev())
+    }
+
+    pub(crate) fn began_earlier(&self) -> bool {
+        self.talk_lines().is_some_and(Paged::goes_on)
+    }
+
+    pub(crate) fn is_forge_line(&self, row: &MsgRow) -> Option<bool> {
+        let program = self.names().program(&row.author);
+        if program.is_none() {
+            let known = row
+                .author
+                .account()
+                .is_none_or(|author| self.names().holds(author));
+            let settled = known || self.accounts.refused().is_some();
+            return settled.then_some(false);
         }
+        Some(program == Some(forge_contract::PROGRAM))
     }
 
-    pub(crate) fn is_forge_line(&self, row: &conversations_contract::MsgRow) -> bool {
-        let program = self.names().and_then(|names| names.program(&row.author));
-        program == Some(forge_contract::PROGRAM)
-    }
-
-    /// What `row` of the open change's room is: a reader's reply, or
-    /// forge's own line for a review, the opening (forge's first line) or
-    /// how the change ended. `None`: forge's line that names nothing the
-    /// view holds yet (a review still paging in), or nothing at all.
-    pub(crate) fn change_event(
-        &self,
-        row: &conversations_contract::MsgRow,
-    ) -> Option<ChangeEvent<'_>> {
-        if !self.is_forge_line(row) {
+    pub(crate) fn change_event(&self, row: &MsgRow) -> Option<ChangeEvent<'_>> {
+        if !self.is_forge_line(row)? {
             return Some(ChangeEvent::Reply);
         }
         let (change, _, _, reviews) = self.change()?;
@@ -757,12 +806,9 @@ impl Forge {
                 _ => None,
             };
         }
-        let first = self
-            .conversation()?
-            .iter()
-            .find(|row| self.is_forge_line(row))
-            .map(|row| row.seq);
-        if first == Some(row.seq) {
+        let mut lines = self.conversation()?.filter(|_| !self.began_earlier());
+        let first = lines.find(|row| self.is_forge_line(row) == Some(true));
+        if first.is_some_and(|first| first.seq == row.seq) {
             return Some(ChangeEvent::Opened);
         }
         // a line matching no review yet may be one still paging in
@@ -777,7 +823,10 @@ impl Forge {
     /// touches.
     pub(crate) fn change_tab_count(&self, tab: ChangeTab) -> Option<u64> {
         match tab {
-            ChangeTab::Conversation => self.conversation().map(|rows| rows.len() as u64),
+            ChangeTab::Conversation => {
+                let lines = self.talk_lines().filter(|lines| !lines.is_loading())?;
+                (!lines.goes_on()).then(|| lines.rows().len() as u64)
+            }
             ChangeTab::Commits => self.compare().map(|comparison| comparison.ahead),
             ChangeTab::Files => match self.ready(&self.diff_query()?)? {
                 Reply::Diff { total_files, .. } => Some(*total_files),
@@ -836,17 +885,14 @@ impl Forge {
         self.change().is_some_and(|(_, head, ..)| head.is_some()) && self.compare().is_some()
     }
 
-    /// Whether the roster names `who` an agent.
     pub(crate) fn is_agent(&self, who: &Principal) -> bool {
-        self.names().is_some_and(|names| {
-            matches!(
-                names.kind(who),
-                Some(chat_contract::Kind::Program {
-                    category: chat_contract::Category::Agent,
-                    ..
-                })
-            )
-        })
+        matches!(
+            self.names().kind(who),
+            Some(Kind::Program {
+                category: identity_contract::Category::Agent,
+                ..
+            })
+        )
     }
 
     // ------------------------------------------------------ refs
@@ -859,15 +905,19 @@ impl Forge {
         if name == head {
             return Some(words::BROWSING.to_owned());
         }
-        if !name.starts_with(b"refs/heads/") {
+        if !name.starts_with(BRANCHES) {
             return None;
         }
         let into = Revision::Ref(head);
+        let from = Revision::Ref(name.to_vec());
         let compares = self.data.iter().find_map(|(query, slot)| match query {
-            Query::Compares { into: asked, .. } if *asked == into => Some(&**slot),
+            Query::Compares {
+                into: asked,
+                from: branches,
+                ..
+            } if (*asked == into) & branches.contains(&from) => Some(&**slot),
             _ => None,
         });
-        let from = Revision::Ref(name.to_vec());
         Some(match compares {
             Some(Loadable::Ready(reply) | Loadable::Reloading(reply, _)) => {
                 let Reply::Compares { compared, .. } = &**reply else {
@@ -883,31 +933,30 @@ impl Forge {
         })
     }
 
-    // Whether the Refs tab's standings are still being read: one wait for every branch row.
     pub(crate) fn comparing_refs(&self) -> bool {
-        let Some(query) = self.compares_query() else {
-            return false;
-        };
-        !matches!(
-            self.data.get(&query).map(|slot| &**slot),
-            Some(Loadable::Ready(_) | Loadable::Reloading(..) | Loadable::Failed(_))
-        )
+        let mut asked = self.compares_queries().into_iter();
+        asked.any(|query| matches!(self.stage(&query), Stage::Loading))
     }
 
-    // Every branch but the browsed one against it, in one read: the Refs tab's standings.
-    pub(crate) fn compares_query(&self) -> Option<Query> {
+    pub(crate) fn compares_queries(&self) -> Vec<Query> {
+        let Some((_, bounds)) = self.repo() else {
+            return Vec::new();
+        };
         let head = self.head_name();
-        let from: Vec<Revision> = self
-            .branches()
-            .into_iter()
-            .filter(|name| *name != head)
-            .map(Revision::Ref)
+        let listed = self.refs.get(&self.refs_query());
+        let listed = listed.map_or(&[][..], Paged::rows).iter();
+        let branches = listed.filter(|info| info.name.starts_with(BRANCHES) && info.name != head);
+        let branches: Vec<Revision> = branches
+            .map(|info| Revision::Ref(info.name.clone()))
             .collect();
-        (!from.is_empty()).then(|| Query::Compares {
-            repo: self.repo_name(),
-            into: Revision::Ref(head),
-            from,
-        })
+        let pages = branches.chunks((bounds.page_size as usize).max(1));
+        pages
+            .map(|from| Query::Compares {
+                repo: self.repo_name(),
+                into: Revision::Ref(head.clone()),
+                from: from.to_vec(),
+            })
+            .collect()
     }
 
     /// What the open repository's settings forbid a push, once read.
@@ -922,7 +971,7 @@ impl Forge {
     }
 }
 
-pub(crate) fn review_told_by(row: &conversations_contract::MsgRow) -> Option<u64> {
+pub(crate) fn review_told_by(row: &MsgRow) -> Option<u64> {
     let notice = row.notice()?;
     let mut words = notice.group.split(' ');
     let tells_a_review = words.next() == Some("review");

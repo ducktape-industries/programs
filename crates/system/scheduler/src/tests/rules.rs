@@ -1,5 +1,5 @@
 use abi::Receipt;
-use program::code;
+use program::{Work, code};
 
 use super::*;
 use crate::Op;
@@ -250,7 +250,7 @@ fn a_program_hears_of_a_run_it_scheduled_that_was_refused_and_of_no_other() {
 
 #[test]
 fn a_network_that_kept_every_run_lets_go_of_the_applied_ones_and_ends_the_missed_ones() {
-    use crate::state::{DUE, ENTRIES, NAMING, NEXT, START, TIMED, TIMES};
+    use crate::state::{DUE, ENTRIES, NEXT, START, TIMED, TIMES};
     let chain = chain(true);
     let host = chain.host(PROGRAM);
     let kept_before = 9;
@@ -276,9 +276,6 @@ fn a_network_that_kept_every_run_lets_go_of_the_applied_ones_and_ends_the_missed
                 receipt,
             };
             ENTRIES.put(&ctx, &id, &entry);
-            if missed {
-                NAMING.note(&ctx, "planner", &id);
-            }
             if id == timed {
                 TIMES.put(&ctx, &id, &its_time);
                 TIMED.insert(&ctx, &(its_time, id));
@@ -380,65 +377,17 @@ fn a_rename_moves_the_ids_of_entries_not_run_in_its_own_step() {
 }
 
 #[test]
-fn migrate_moves_the_ids_of_entries_not_run_and_leaves_a_run_entry_as_it_ran() {
-    let mut chain = chain(true);
-    chain.seat::<programs_contract::mock::Renamer>("programs");
-    for height in [3, 3, 4] {
-        chain
-            .submit(by("planner"), PROGRAM, &schedule(height))
-            .unwrap();
-    }
-    let ran = abi::kernel::scheduler::Ask::Ran {
-        entry: 0,
-        receipt: refused(),
+fn a_rename_is_the_same_work_however_many_entries_name_the_program() {
+    let rename_with = |entries| {
+        let chain = chain(true);
+        for _ in 0..entries {
+            chain.submit(by("planner"), PROGRAM, &schedule(3)).unwrap();
+        }
+        chain.host(PROGRAM).borrow_mut().work = Work::default();
+        chain.rename("planner", "o/planner").unwrap();
+        chain.host(PROGRAM).borrow().work
     };
-    chain
-        .kernel(PROGRAM, abi::kernel::Ask::Scheduler(ran.clone()))
-        .unwrap();
-    let renames = vec![
-        ("planner".to_owned(), "o/planner".to_owned()),
-        ("mark".to_owned(), "o/mark".to_owned()),
-    ];
-    chain.submit(by("planner"), "programs", &renames).unwrap();
-    chain.at(2, 0);
-    let migrate = |first, last| Op::Migrate {
-        height: 2,
-        first,
-        last,
-    };
-    chain
-        .submit(by("other"), PROGRAM, &migrate(Some((4, 2)), None))
-        .unwrap();
-    let ids = |id| {
-        let kept = entry(&chain, id).unwrap();
-        (kept.scheduler, kept.target)
-    };
-    assert_eq!(ids(1), ("planner".into(), "mark".into()));
-    assert_eq!(ids(2), ("o/planner".into(), "o/mark".into()));
-    chain
-        .submit(by("other"), PROGRAM, &migrate(None, None))
-        .unwrap();
-    assert_eq!(ids(1), ("o/planner".into(), "o/mark".into()));
-    assert_eq!(
-        ids(0),
-        ("planner".into(), "mark".into()),
-        "it ran as it was"
-    );
-    assert_eq!(due(&chain, 3, None, None).0, [1]);
-    let before = chain.host(PROGRAM).borrow().state.clone();
-    chain
-        .submit(by("other"), PROGRAM, &migrate(None, None))
-        .unwrap();
-    assert_eq!(
-        chain.host(PROGRAM).borrow().state,
-        before,
-        "a second run writes nothing"
-    );
-    let theirs = chain.submit(by("planner"), PROGRAM, &Op::Cancel { entry: 1 });
-    assert_eq!(theirs.unwrap_err().code, code::UNAUTHORIZED);
-    chain
-        .submit(by("o/planner"), PROGRAM, &Op::Cancel { entry: 1 })
-        .unwrap();
+    assert_eq!(rename_with(1), rename_with(200));
 }
 
 #[test]

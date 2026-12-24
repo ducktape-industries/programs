@@ -6,6 +6,7 @@ use crosspond_contract::{
     Contract as Crosspond, Holder, Link, LinkId, NetworkId, Packet, Query, Receipt, Reply, Status,
 };
 use view::Host;
+use view::accounts::{Names, Principal};
 use view::design::{self, Ladder, Tone};
 use view::methods::Query as Asked;
 use view::prelude::*;
@@ -16,13 +17,13 @@ use crate::Links;
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Crossing {
     pub holder: Option<Holder>,
-    pub holder_name: Option<String>,
     pub ports: Vec<(String, Vec<LinkId>)>,
     pub links: Vec<(LinkId, Option<Link>)>,
     pub open: Option<LinkId>,
     pub owed: Vec<Packet>,
     pub owed_past_the_page: bool,
     pub receipts: Vec<Receipt>,
+    pub receipts_go_on: bool,
 }
 
 pub struct OpenPacket {
@@ -44,6 +45,11 @@ impl Crossing {
             true => format!("over {}", self.owed.len()),
             false => self.owed.len().to_string(),
         }
+    }
+
+    pub fn receipt_count(&self) -> String {
+        let more = if self.receipts_go_on { "+" } else { "" };
+        format!("{}{more}", self.receipts.len())
     }
 
     pub fn open_link(&self) -> Option<(&LinkId, &Link)> {
@@ -83,19 +89,19 @@ async fn read_crossing(host: Host, wanted: Option<LinkId>) -> Result<Crossing, E
     let Reply::Holder(holder) = ask(&host, Query::Holder).await? else {
         return Err(unexpected("Holder"));
     };
-    let holder_name = match &holder {
-        Holder::Account(number) => host
-            .query(identity_contract::ask::Profile { number: *number })
-            .await
-            .ok()
-            .flatten()
-            .map(|profile| profile.name),
-        Holder::Vote | Holder::Accounts(_) => None,
-    };
-    let Reply::Ports(ports) = ask(&host, Query::Ports).await? else {
-        return Err(unexpected("Ports"));
-    };
-    let ports: Vec<(String, Vec<LinkId>)> = ports.into_iter().collect();
+    let mut ports = Vec::new();
+    let mut after = None;
+    loop {
+        let page = Query::Ported { after, limit: None };
+        let Reply::Ported { ports: open, next } = ask(&host, page).await? else {
+            return Err(unexpected("Ported"));
+        };
+        ports.extend(open);
+        after = next;
+        if after.is_none() {
+            break;
+        }
+    }
     let mut links = Vec::new();
     for id in linked(&ports) {
         let Reply::Link(row) = ask(&host, Query::Link { link: id }).await? else {
@@ -106,7 +112,7 @@ async fn read_crossing(host: Host, wanted: Option<LinkId>) -> Result<Crossing, E
     let open = wanted
         .filter(|wanted| links.iter().any(|(id, _)| id == wanted))
         .or_else(|| links.first().map(|(id, _)| *id));
-    let (owed, owed_past_the_page, receipts) = match open {
+    let (owed, owed_past_the_page, receipts, receipts_go_on) = match open {
         Some(open) => {
             let Reply::Outbound {
                 packets: owed,
@@ -123,30 +129,27 @@ async fn read_crossing(host: Host, wanted: Option<LinkId>) -> Result<Crossing, E
             else {
                 return Err(unexpected("Outbound"));
             };
-            let Reply::Receipts(receipts) = ask(
-                &host,
-                Query::Receipts {
-                    from: open,
-                    after: 0,
-                },
-            )
-            .await?
-            else {
-                return Err(unexpected("Receipts"));
+            let kept = Query::Receipted {
+                from: open,
+                after: 0,
+                limit: None,
             };
-            (owed, next.is_some(), receipts)
+            let Reply::Receipted { receipts, next: on } = ask(&host, kept).await? else {
+                return Err(unexpected("Receipted"));
+            };
+            (owed, next.is_some(), receipts, on.is_some())
         }
-        None => (Vec::new(), false, Vec::new()),
+        None => (Vec::new(), false, Vec::new(), false),
     };
     Ok(Crossing {
         holder: Some(holder),
-        holder_name,
         ports,
         links,
         open,
         owed,
         owed_past_the_page,
         receipts,
+        receipts_go_on,
     })
 }
 
@@ -223,16 +226,18 @@ impl Crossing {
     }
 }
 
-fn holder_words(crossing: &Crossing) -> String {
-    match (&crossing.holder, &crossing.holder_name) {
-        (Some(Holder::Account(number)), Some(name)) => format!("{name} (account {number})"),
-        (Some(Holder::Account(number)), None) => format!("account {number}"),
-        (Some(Holder::Accounts(numbers)), _) => {
+fn holder_words(crossing: &Crossing, names: &Names) -> String {
+    match &crossing.holder {
+        Some(Holder::Account(number)) => match names.name(&Principal::Account(*number)) {
+            Some(name) => format!("{name} (account {number})"),
+            None => format!("account {number}"),
+        },
+        Some(Holder::Accounts(numbers)) => {
             let numbers: Vec<String> = numbers.iter().map(|n| format!("account {n}")).collect();
             format!("any of {}", numbers.join(", "))
         }
-        (Some(Holder::Vote), _) => "the validators' vote alone".into(),
-        (None, _) => "not read".into(),
+        Some(Holder::Vote) => "the validators' vote alone".into(),
+        None => "not read".into(),
     }
 }
 
@@ -317,7 +322,7 @@ pub(crate) fn page(
         format!(
             "{} linked through a port · holder {}",
             crossing.links.len(),
-            holder_words(crossing)
+            holder_words(crossing, view.accounts.names())
         ),
         ladder,
         theme,
@@ -375,7 +380,7 @@ pub(crate) fn page(
     }
     let mut page = root.child(links);
     let Some((open, link)) = crossing.open_link() else {
-        return page.child(ports(crossing, ladder, theme));
+        return page.child(ports(crossing, view.accounts.names(), ladder, theme));
     };
     let open = *open;
     let header = link
@@ -411,7 +416,7 @@ pub(crate) fn page(
                 ladder,
                 theme,
             )
-            .note(format!("{} receipts kept", crossing.receipts.len())),
+            .note(format!("{} receipts kept", crossing.receipt_count())),
         ],
         ladder,
         theme,
@@ -547,12 +552,17 @@ pub(crate) fn page(
             )),
         );
     }
+    if crossing.receipts_go_on {
+        let shown = crossing.receipts.len();
+        let caption = format!("The first {shown} are shown.");
+        receipts = receipts.child(design::quiet(caption, theme));
+    }
     page.child(queue)
         .child(receipts)
-        .child(ports(crossing, ladder, theme))
+        .child(ports(crossing, view.accounts.names(), ladder, theme))
 }
 
-fn ports(crossing: &Crossing, ladder: &Ladder, theme: &Theme) -> Div {
+fn ports(crossing: &Crossing, names: &Names, ladder: &Ladder, theme: &Theme) -> Div {
     let mut ports = block(theme).child(head(
         "Ports",
         "each open port and the links it takes from".into(),
@@ -575,7 +585,7 @@ fn ports(crossing: &Crossing, ladder: &Ladder, theme: &Theme) -> Div {
             .child(design::row_caption(from.join(", "), ladder, theme)),
         );
     }
-    ports.child(head("Holder", holder_words(crossing), ladder, theme))
+    ports.child(head("Holder", holder_words(crossing, names), ladder, theme))
 }
 
 pub(crate) fn packet(

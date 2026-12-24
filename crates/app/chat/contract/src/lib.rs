@@ -22,7 +22,7 @@ pub use mls_groups::{Group, Leaf, credential};
 use serde::{Deserialize, Serialize};
 pub use state::{CHANNELS, ChannelId};
 use std::collections::BTreeMap;
-pub use store::{PageRequest, PageResponse};
+pub use store::{PageRequest, PageResponse, PageRows};
 
 pub const PROGRAM: &str = "ducktape-industries/chat";
 
@@ -345,6 +345,12 @@ pub enum Query {
         channel_id: String,
         page: PageRequest,
     } = 72,
+    #[ask(Reply::RoomNames(PageRows<RoomName>))]
+    #[tool_query(description = "The rooms whose name starts with starts, or has a word that does, whatever its case, by that word a page at a time, each as its id and name: what a finder of rooms asks as a person types. Archived rooms and direct rooms are not among them. A page may hold fewer than its limit and still have next.", example = examples::rooms_named)]
+    RoomsNamed { starts: String, page: PageRequest } = 73,
+    #[ask(Reply::RoomNames(PageRows<RoomName>))]
+    #[tool_query(description = "The rooms whose id starts with starts, by id a page at a time, each as its id and name. Archived rooms are not among them.", example = examples::rooms_under)]
+    RoomsUnder { starts: String, page: PageRequest } = 74,
 }
 
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]
@@ -376,6 +382,7 @@ pub enum Reply {
     Rooms(PageResponse<Room>) = 69,
     RoomsOf(Vec<Room>) = 70,
     Untaken(PageResponse<UntakenWrite>) = 71,
+    RoomNames(PageRows<RoomName>) = 72,
 }
 
 #[derive(
@@ -457,6 +464,23 @@ pub struct Room {
     pub info: ChannelInfo,
     pub head: Option<u64>,
     pub seated: bool,
+}
+
+/// A room as a finder shows it.
+#[derive(
+    BorshSerialize,
+    BorshDeserialize,
+    BorshSchema,
+    Serialize,
+    Deserialize,
+    Debug,
+    Clone,
+    PartialEq,
+    Eq,
+)]
+pub struct RoomName {
+    pub id: String,
+    pub name: String,
 }
 
 #[derive(

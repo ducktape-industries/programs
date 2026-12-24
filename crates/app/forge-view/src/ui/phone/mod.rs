@@ -66,7 +66,7 @@ fn page(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &Theme) 
     let nav = match forge.nav().depth() {
         0 => {
             let me = forge.me_principal();
-            Nav::root(me.map_or_else(Wearer::unknown, |me| forge.faces.by(&me, cx)))
+            Nav::root(me.map_or_else(Wearer::unknown, |me| forge.faces().by(&me, cx)))
         }
         depth => Nav::back(
             depth,

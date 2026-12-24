@@ -138,6 +138,8 @@ pub(crate) const DECLINE: &str = "Decline";
 pub(crate) const INVITE: &str = "Invite";
 pub(crate) const INVITE_PEOPLE: &str = "Invite people";
 
+pub(crate) const SHOW_MORE: &str = "Show more";
+
 /// The invite list with no one in it.
 pub(crate) const NO_ONE_TO_INVITE: &str = "No one else on this network yet";
 

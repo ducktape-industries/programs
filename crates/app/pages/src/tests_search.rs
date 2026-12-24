@@ -132,6 +132,53 @@ fn a_page_at_a_time_walks_the_same_hits_through_both_phases() {
 }
 
 #[test]
+fn a_half_typed_word_reads_a_few_words_that_begin_so_and_goes_on_to_the_rest() {
+    let first = PageRequest::first(20);
+    for in_title in [true, false] {
+        let host = MockHost::default();
+        let write = |page: PageId, words: &[&str]| match in_title {
+            true => make(&host, page, page, &words.join(" "), &[]),
+            false => make(&host, page, page, "Other", words),
+        };
+        for n in 0..50 {
+            write(n + 1, &[&format!("sa{n:02}")]);
+        }
+        write(90, &["sa00", "sa49"]);
+        let read = |list: PageRequest| {
+            host.borrow_mut().work = ::program::Work::default();
+            let page = search_page(&host, "sa", list).unwrap();
+            let work = host.borrow().work;
+            (page, work.gets + work.scanned)
+        };
+        let (page, cost) = read(first.clone());
+        let ids: Vec<PageId> = page.items.iter().map(|hit| hit.page.id).collect();
+        let newest_of_the_first_words: Vec<PageId> =
+            [90].into_iter().chain((2..=20).rev()).collect();
+        assert_eq!(ids, newest_of_the_first_words);
+
+        let mut walked = Vec::new();
+        let mut after = None;
+        loop {
+            let (page, _) = read(PageRequest::resume(after, 20));
+            walked.extend(page.items.into_iter().map(|hit| hit.page.id));
+            after = page.next;
+            if after.is_none() {
+                break;
+            }
+        }
+        walked.sort_unstable();
+        let every: Vec<PageId> = (1..=50).chain([90]).collect();
+        assert_eq!(walked, every, "in a title: {in_title}: each page once");
+
+        for n in 0..100 {
+            write(100 + n, &[&format!("saz{n:03}")]);
+        }
+        let (_, grown) = read(first.clone());
+        assert_eq!(grown, cost, "however many more words begin so");
+    }
+}
+
+#[test]
 fn a_removed_page_is_left_out() {
     let host = MockHost::default();
     four_pages(&host);

@@ -17,13 +17,13 @@ pub const PROGRAM: &str = "ducktape-industries/activity";
     "An account's record of what it did on chain. Use it to confirm that an op someone said they sent actually applied (an approval they ran, a deploy they scheduled), or to see what an account has been doing. The frames each account acted in, newest first, how many it sent each program and how many it sent each day, as the kernel tells it. Every frame, and every frame by signing key, is the node's to list (/v1/blocks, /v1/activity). Its ops follow a program rename."
 )]
 pub enum Op {
-    #[tool_op(description = "Move each renamed program's frame counts (the programs role's Renames at height) to its new id, added to what it has counted there since, over the counts first..=last (each [account, program]; null: from the first, or to the last). Each frame's own record keeps the id it called. Anyone: it reads the renames from the programs role, never from its sender, so running it again changes nothing.", example = examples::migrate)]
+    #[tool_op(description = "Refused: activity follows each program rename as the programs role lands it. A renamed program's frame counts go on under its new id, and each frame's own record keeps the id it called, so there is nothing to migrate.", example = examples::migrate)]
     Migrate {
         height: u64,
         first: Option<(AccountNumber, ProgramId)>,
         last: Option<(AccountNumber, ProgramId)>,
     },
-    #[tool_op(description = "Index the frame counts kept before activity indexed them by program, limit of them after the last this walk reached. Returns whether the walk is done: until it is, activity does not follow a program's rename, and Migrate moves its counts after one. Anyone; running it again after the end changes nothing.", returns = bool, example = examples::index)]
+    #[tool_op(description = "Does nothing and returns true: a program's rename needs no index of the counts kept for it. Anyone.", returns = bool, example = examples::index)]
     Index { limit: u64 },
     #[tool_op(description = "Count by day the frames kept before activity counted days (Days), limit of them after the last this walk reached. Returns whether the walk is done: until it is, an account's early days read short. Anyone; running it again after the end changes nothing.", returns = bool, example = examples::count_days)]
     CountDays { limit: u64 },
@@ -90,6 +90,9 @@ pub enum Query {
         account: AccountNumber,
         page: PageRequest,
     },
+    #[ask(Reply::UsedBy(Vec<Used>))]
+    #[tool_query(description = "How many frames each of these accounts sent each program, account by account in the order asked and each one's programs in the order of the ids they first had; an account that sent none has no row.", example = examples::used_by)]
+    UsedBy { accounts: Vec<AccountNumber> },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -97,6 +100,7 @@ pub enum Reply {
     Frames(PageResponse<Frame>),
     Used(PageResponse<Used>),
     Days(PageResponse<Open<Day>>),
+    UsedBy(Vec<Used>),
 }
 
 #[test]

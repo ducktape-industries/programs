@@ -17,8 +17,8 @@ use crate::ui::{
 };
 use crate::usage::Tab;
 use crate::words::{
-    PROBLEM_CAPTION, agent_sentence, answers, compacts_line, conversation_label, file_link, lower,
-    may_change, model_more, no_node_words, no_sessions, prompt, prompt_words, quoted, reach,
+    Called, PROBLEM_CAPTION, agent_sentence, answers, compacts_line, conversation_label, file_link,
+    lower, may_change, model_more, no_node_words, no_sessions, prompt, prompt_words, quoted, reach,
     read_at, removes, renames, revokes, thinking_words, thread_words, tools_words, upper_first,
     window_words,
 };
@@ -35,10 +35,10 @@ pub(super) fn page(
     let name = view.agent_name(agent);
     let setup = view.detail.ready().and_then(|detail| detail.setup.as_ref());
     let mut page = super::page("agent-page", name, view, cx, theme, ladder);
-    if let (Some(setup), Some(roster)) = (setup, view.roster.ready()) {
+    if let Some(setup) = setup {
         page = page.caption(format!(
             "account {agent} · managed by {}",
-            roster.name(setup.manager)
+            view.called().name(setup.manager)
         ));
     }
     if offers(view) {
@@ -75,10 +75,11 @@ fn detail(
     let Some(setup) = detail.setup.as_ref() else {
         return agent_gone(agent, theme, ladder).into_any_element();
     };
-    let name = roster.name(agent);
+    let called = view.called();
+    let name = called.name(agent);
     let card = roster.card(agent);
     let state = card.map_or(State::Idle, agent_state);
-    let sentence = card.map(|card| upper_first(&agent_sentence(card, roster, &view.waits)));
+    let sentence = card.map(|card| upper_first(&agent_sentence(card, called, &view.waits)));
     let mut about = Vec::new();
     if let Some((_, config)) = setup.configured.config() {
         about.push(config.model.clone());
@@ -96,7 +97,7 @@ fn detail(
         .border_b_1()
         .border_color(theme.border)
         .child(design::face(
-            view.faces.of(agent, cx),
+            view.faces().of(agent, cx),
             ladder.avatar_detail,
             theme,
         ))
@@ -165,14 +166,14 @@ fn detail(
                 .flex()
                 .flex_col()
                 .children(crate::policies::conversations_row(view, cx, ladder, theme))
-                .child(threads(detail, roster, cx, theme, ladder))
+                .child(threads(detail, (roster.now, called), cx, theme, ladder))
                 .into_any_element(),
             Tab::Record => crate::ui::work::of_agent(view, agent, cx, theme, ladder),
             Tab::Calls => div()
                 .p(space::BLOCK)
                 .child(crate::usage::calls(view, agent, cx, theme, ladder))
                 .into_any_element(),
-            Tab::Setup => setup_rows(setup, detail, roster, cx, theme, ladder).into_any_element(),
+            Tab::Setup => setup_rows(setup, detail, called, cx, theme, ladder).into_any_element(),
         })
         .into_any_element()
 }
@@ -212,7 +213,7 @@ fn reach_row(
 
 fn threads(
     detail: &Detail,
-    roster: &Roster,
+    (now, called): (u64, Called),
     cx: &mut Context<Agents>,
     theme: &Theme,
     ladder: &Ladder,
@@ -239,7 +240,7 @@ fn threads(
             .gap(space::SM)
             .min_w_0()
             .child(design::row_title(
-                conversation_label(thread, Some(roster)),
+                conversation_label(thread, called),
                 ladder,
                 theme,
             ))
@@ -292,7 +293,7 @@ fn threads(
                 ladder,
             )
             .children(model),
-            Some(design::ago(roster.now, thread.last_time)),
+            Some(design::ago(now, thread.last_time)),
             theme,
             ladder,
             open,
@@ -326,7 +327,7 @@ fn threads(
 fn setup_rows(
     setup: &AgentSetup,
     detail: &Detail,
-    roster: &Roster,
+    called: Called,
     cx: &mut Context<Agents>,
     theme: &Theme,
     ladder: &Ladder,
@@ -355,7 +356,7 @@ fn setup_rows(
     model.push(design::plural(detail.tools.len() as u64, "tool", "tools"));
     let mut file = setup.path.clone();
     if let Some(writers) = &detail.config_writers {
-        file.push_str(&format!(" · {}", may_change(writers, &setup.path, roster)));
+        file.push_str(&format!(" · {}", may_change(writers, &setup.path, called)));
     }
     let file_row =
         runs_here(&setup.configured).then(|| row(Part::File, "file", "Configuration file", file));
@@ -414,7 +415,7 @@ pub(super) fn part(
             };
             match part {
                 Part::Model => model_part(view, setup, detail, roster, cx, theme, ladder),
-                Part::File => file_part(view, setup, detail, roster, theme, ladder),
+                Part::File => file_part(view, setup, detail, theme, ladder),
                 Part::Prompt => prompt_part(setup, theme, ladder),
                 Part::Usage => {
                     crate::usage::metrics(view, agent, detail, roster, cx, theme, ladder)
@@ -440,7 +441,8 @@ fn model_part(
             .p(space::BLOCK)
             .into_any_element();
     }
-    let name = roster.name(setup.agent);
+    let called = view.called();
+    let name = called.name(setup.agent);
     let edit = (view.me.is_some() && setup.configured.config().is_some()).then(|| {
         let opening = Press::Open(Box::new(setup.clone()));
         let open = cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| {
@@ -465,7 +467,7 @@ fn model_part(
                 "Model",
                 div()
                     .child(config.model.clone())
-                    .children(model_more(setup, roster).map(muted)),
+                    .children(model_more(setup, roster.card(setup.agent)).map(muted)),
                 theme,
                 ladder,
             ))
@@ -493,7 +495,7 @@ fn model_part(
             .child(fact(
                 "part-listen",
                 "Listens to",
-                listen_words(&config.listen, roster),
+                listen_words(&config.listen, called),
                 theme,
                 ladder,
             ));
@@ -551,7 +553,6 @@ fn file_part(
     view: &Agents,
     setup: &AgentSetup,
     detail: &Detail,
-    roster: &Roster,
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
@@ -587,7 +588,7 @@ fn file_part(
             fact(
                 "part-writers",
                 "Who may change it",
-                upper_first(&may_change(writers, &setup.path, roster)),
+                upper_first(&may_change(writers, &setup.path, view.called())),
                 theme,
                 ladder,
             )
@@ -595,7 +596,7 @@ fn file_part(
         .child(fact(
             "part-answers",
             "Answers",
-            answers(&detail.ownership, roster),
+            answers(&detail.ownership, view.called()),
             theme,
             ladder,
         ))
@@ -641,7 +642,7 @@ pub(super) fn sheet(
         .items_center()
         .gap(space::LG)
         .child(design::face(
-            view.faces.of(agent, cx),
+            view.faces().of(agent, cx),
             ladder.avatar_sheet,
             theme,
         ))

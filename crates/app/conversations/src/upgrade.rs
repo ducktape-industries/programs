@@ -36,6 +36,14 @@ pub(crate) const MOVES: &[Move] = &[
         page: |ctx, _| Ok(moves::more(crate::thread_links::index_page(ctx, 100)?)),
     },
     Move {
+        name: "writers by place",
+        page: |ctx, _| Ok(moves::more(!crate::writers::note_page(ctx, 100)?)),
+    },
+    Move {
+        name: "newest post of each writer let go",
+        page: |ctx, _| Ok(moves::clear(ctx, "posted/", 200)),
+    },
+    Move {
         name: "place watches let go",
         page: |ctx, _| Ok(moves::clear(ctx, PLACE_WATCHERS.prefix(), 200)),
     },

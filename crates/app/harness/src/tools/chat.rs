@@ -405,7 +405,7 @@ impl ReadTool for Search {
             text: args.text.clone(),
             viewer: vec![agent(seat)],
             resource,
-            page,
+            page: page.clone(),
         };
         let rows = match said(ctx, seat, asked)? {
             conversations_contract::Reply::TextHits(rows) => rows,
@@ -427,8 +427,9 @@ impl ReadTool for Search {
                 false => Some(conversations_contract::text_search_after(
                     &args.text,
                     scope.as_deref(),
+                    &page,
                     row,
-                )),
+                )?),
             };
             let candidate = json!({ "hits": hits, "next": next(&resume) });
             if candidate.to_string().len() > SEARCH_RESULT_BYTES {

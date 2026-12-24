@@ -3,8 +3,8 @@
 //! them. Each is worded by the program whose thing it is, so what the reader may not read is none.
 use futures::StreamExt as _;
 use newest_view::{Did, Place, beat};
+use view::accounts::Principal;
 use view::design::{self, Ladder};
-use view::faces::Wearer;
 use view::motion::{Leg, Motion, Pose, Timing};
 use view::prelude::*;
 use view::{Div, FontWeight, Rems, Stateful, StyleRefinement, relative};
@@ -248,7 +248,11 @@ impl Sidebar {
             .children(before)
             .child(line);
         let head = div().child(beat(newest.n, came, theme)).child(rolls);
-        let said = format!("Now. {}: {}", newest.who.card.name, newest.words);
+        let who = self
+            .accounts
+            .names()
+            .member(&Principal::Account(newest.who));
+        let said = format!("Now. {who}: {}", newest.words);
         self.now_head(head, said, ladder, theme, cx)
     }
 
@@ -270,7 +274,8 @@ impl Sidebar {
             .on_click(opens)
             .motion(rolls(came, each(ladder)))
             .children(self.said_of(did, ladder, theme, cx));
-        pressable(row, format!("{}: {}", did.who.card.name, did.words))
+        let who = self.accounts.names().member(&Principal::Account(did.who));
+        pressable(row, format!("{who}: {}", did.words))
     }
 
     fn said_of(
@@ -280,7 +285,7 @@ impl Sidebar {
         theme: &Theme,
         cx: &mut Context<Self>,
     ) -> [Div; 3] {
-        let wearer = Wearer::of(&did.who, self.portraits.as_ref(), cx);
+        let wearer = self.accounts.faces().of(did.who, cx);
         let place = match &did.place {
             Place::Named(name) => name.clone(),
             Place::Program(program) => self.rail_label(program),

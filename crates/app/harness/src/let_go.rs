@@ -7,7 +7,6 @@ pub(crate) use harness_contract::Waited;
 use ::program::{Ctx, Error, ExecCtx, QueryCtx, code, not_found};
 use egress_contract as egress;
 use identity_contract::AccountNumber;
-use programs_contract::renames::Renames;
 use store::Map;
 
 use crate::agents::{sender_words, thread};
@@ -70,24 +69,36 @@ pub(crate) fn drawing(thread: u64, call: &str) -> model_contract::Delivery {
     model_contract::Delivery::Named { name }
 }
 
-pub(crate) fn named(
-    renames: &Renames,
-    egress: Option<&String>,
-    target: &str,
-    payload: &[u8],
-    name: Vec<u8>,
-) -> Option<(Holder, Vec<u8>)> {
-    let same = |program: &str| renames.id(&program.to_owned());
-    let target = same(target);
-    if target == same(rank::PROGRAM) {
+pub(crate) fn asked(ctx: &QueryCtx, target: &str) -> Result<Option<Holder>, Error> {
+    let env = ctx.env();
+    let egress = env.roles.get(abi::role::EGRESS);
+    let awaited = [
+        (Some(rank::PROGRAM), Holder::Rank),
+        (Some(workspace::PROGRAM), Holder::Workspace),
+        (egress.map(String::as_str), Holder::Egress),
+    ];
+    let runs_as = ctx.runs_as(target)?;
+    for (program, holder) in awaited {
+        let Some(program) = program else {
+            continue;
+        };
+        if ctx.runs_as(program)? == runs_as {
+            return Ok(Some(holder));
+        }
+    }
+    Ok(None)
+}
+
+pub(crate) fn named(holder: Holder, payload: &[u8], name: Vec<u8>) -> Option<Vec<u8>> {
+    if holder == Holder::Rank {
         let rank::Op::Find { ask, wait, .. } = abi::decode::<rank::Op>(payload).ok()? else {
             return None;
         };
         let name = Some(name);
         let op = rank::Op::Find { ask, name, wait };
-        return Some((Holder::Rank, abi::encode(&op)));
+        return Some(abi::encode(&op));
     }
-    if target == same(workspace::PROGRAM) {
+    if holder == Holder::Workspace {
         let mut op = abi::decode::<workspace::Op>(payload).ok()?;
         let workspace::Op::RouteTo { delivery, .. } = &mut op else {
             return None;
@@ -95,9 +106,8 @@ pub(crate) fn named(
         *delivery = delivery
             .whole()
             .then_some(workspace::Delivery::Named { name })?;
-        return Some((Holder::Workspace, abi::encode(&op)));
+        return Some(abi::encode(&op));
     }
-    egress.filter(|program| same(program) == target)?;
     let mut op = abi::decode::<egress::Op>(payload).ok()?;
     let egress::Op::Request { delivery, .. } = &mut op else {
         return None;
@@ -105,7 +115,7 @@ pub(crate) fn named(
     *delivery = delivery
         .whole()
         .then_some(egress::Delivery::Named { name })?;
-    Some((Holder::Egress, abi::encode(&op)))
+    Some(abi::encode(&op))
 }
 
 async fn withdraw(ctx: &Ctx, holder: Holder, name: Vec<u8>) -> Result<(), Error> {

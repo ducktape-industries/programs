@@ -1,7 +1,17 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 use crate::{Holdings, KINDS, PROGRAMS, scope, writers};
 use ownership::{Party, Policy, Scope, ScopeDefault, Writers};
+use view::accounts::Names;
+
+fn people() -> Names {
+    let person = |(number, name): (u64, &str)| identity_contract::Profile {
+        number,
+        name: name.into(),
+        kind: identity_contract::Kind::User,
+    };
+    Names::from_roster([(7, "Maya"), (9, "Ada")].map(person))
+}
 
 #[test]
 fn the_kinds_are_the_ones_the_programs_claim() {
@@ -30,7 +40,7 @@ fn the_kinds_are_the_ones_the_programs_claim() {
 #[test]
 fn a_policy_says_who_may_write_beside_its_owner() {
     let maya = Party::Account(7);
-    let names = BTreeMap::from([(7, "Maya".to_owned()), (9, "Ada".to_owned())]);
+    let names = people();
     let to_maya = |write: Writers| writers(&write, &maya, Some(&maya), &names);
     assert_eq!(to_maya(Writers::Anyone), "Anyone");
     assert_eq!(to_maya(Writers::Owner), "Only you");
@@ -73,7 +83,7 @@ fn a_scope_with_no_default_inherits_the_next_wider_one() {
                 policy: 3,
             },
         ],
-        names: BTreeMap::new(),
+        names: Names::empty(),
     };
     let message = Scope::Kind("chat.message".into());
     let channel = Scope::Kind("chat.channel".into());
@@ -99,7 +109,7 @@ fn an_item_says_whose_it_is_and_whether_its_policy_admits_the_reader() {
     use crate::{Editing, Item, Standing};
     let maya = Party::Account(7);
     let ada = Party::Account(9);
-    let names = BTreeMap::from([(7, "Maya".to_owned()), (9, "Ada".to_owned())]);
+    let names = people();
     let team = Policy {
         id: 3,
         owner: maya.clone(),
@@ -132,7 +142,7 @@ fn an_item_says_whose_it_is_and_whether_its_policy_admits_the_reader() {
     let before = Standing {
         record: None,
         policy: None,
-        names: BTreeMap::new(),
+        names: Names::empty(),
         owns: false,
         admits: None,
     };
@@ -218,26 +228,8 @@ fn a_policy_page_names_its_editors_owner_first_and_links_each_to_members() {
 }
 
 #[test]
-fn a_policy_governs_the_items_of_every_policy_switched_into_it_and_its_items_page_on() {
-    use crate::page::{cursor, split, switched_into};
-    use ownership::{Party, Policy, Writers};
-    let policy = |id: u64, switched_to: Option<u64>| Policy {
-        id,
-        name: format!("#{id}"),
-        owner: Party::Account(21),
-        retired: switched_to.is_some(),
-        switched_to,
-        write: Writers::Owner,
-    };
-    let owned = [
-        policy(30, None),
-        policy(31, Some(30)),
-        policy(32, Some(31)),
-        policy(33, Some(40)),
-        policy(40, None),
-    ];
-    assert_eq!(switched_into(30, &owned), [30, 31, 32]);
-    assert_eq!(switched_into(40, &owned), [40, 33]);
+fn a_cursor_over_several_policies_items_says_which_and_where() {
+    use crate::page::{cursor, split};
     assert_eq!(split(&cursor(2, b"next")), (2, Some(b"next".to_vec())));
     assert_eq!(split(&cursor(1, &[])), (1, None));
 }

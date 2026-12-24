@@ -1,8 +1,8 @@
 //! The card a message's proposed op draws: what the op does in its program's own words, who
 //! signs it and who proposed it, the proposer's reason set apart, who answered, and the verbs.
 use chat_contract::Principal;
-use conversations_contract::view::Names;
 use view::FontWeight;
+use view::accounts::Names;
 use view::design::{Ladder, space};
 use view::methods::Value;
 use view::prelude::*;
@@ -60,8 +60,7 @@ pub(crate) fn card(
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    let empty = Names::empty();
-    let names = chat.names.ready().unwrap_or(&empty);
+    let names = chat.names();
     let mut lines: Vec<AnyElement> = match &card.read {
         Read::Reading => vec![
             view::design::waiting("proposal-reading", words::READING_PROPOSAL, theme)

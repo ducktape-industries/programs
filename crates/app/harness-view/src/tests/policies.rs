@@ -55,6 +55,12 @@ fn owned(cx: &TestAppContext, records: Vec<Held>, policies: Vec<ownership::Polic
                         .cloned(),
                 ),
                 ownership::Query::Linked { .. } => ownership::Reply::Linked(page(Vec::new())),
+                ownership::Query::SwitchedInto { .. } => {
+                    ownership::Reply::SwitchedInto(ownership::PageRows {
+                        items: Vec::new(),
+                        next: None,
+                    })
+                }
                 ownership::Query::Group { .. } => ownership::Reply::Group(None),
                 query => panic!("unexpected ownership query: {query:?}"),
             })

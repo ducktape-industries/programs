@@ -722,6 +722,36 @@ pub(crate) fn folder() -> Query {
     }
 }
 
+pub(crate) fn changes_listed() -> Query {
+    Query::ChangesListed {
+        repo: repo(),
+        filter: ChangeFilter {
+            state: Some(ChangeState::Open),
+            ..ChangeFilter::default()
+        },
+        page: page(),
+    }
+}
+
+pub(crate) fn repo_card() -> Query {
+    Query::RepoCard { repo: repo() }
+}
+
+pub(crate) fn refs_under() -> Query {
+    Query::RefsUnder {
+        repo: repo(),
+        prefix: b"refs/heads/".to_vec(),
+        page: page(),
+    }
+}
+
+pub(crate) fn refs_named() -> Query {
+    Query::RefsNamed {
+        repo: repo(),
+        names: vec![main()],
+    }
+}
+
 pub(crate) fn let_checks_go() -> Op {
     Op::LetChecksGo {
         after: None,

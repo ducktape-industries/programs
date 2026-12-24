@@ -1,5 +1,5 @@
 //! `Query::ReviewRequests`: the open changes that ask an account's review at their current head,
-//! read from forge's own tables, a page of the account's own changes at a time.
+//! a page at a time of those that name the account a reviewer.
 mod common;
 use common::story::*;
 use common::*;

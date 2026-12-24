@@ -71,7 +71,9 @@ In a frame that flows in its embedder's page (`FrameLayout::Flow`, from a host a
 view sets its rows out whole: every list is as tall as its rows (`ListFit::Whole`), none keeps a
 viewport of its own, and the page that holds the frame scrolls them. Older messages come from a
 Show older control above the first row, where a list that scrolls itself pages them in as its
-first row comes into view; a thread under its root has no edge to drag. Where a list stands is the
+first row comes into view. A thread's replies are read the same way, back from the newest: a box
+that scrolls pages them in, and replies laid out whole, in such a frame or as rows of a comment
+list, carry a Show older replies control. A link to an older reply reads back to it. A thread under its root has no edge to drag. Where a list stands is the
 page's then, so only the reader's own post (`Aim::Posted`) and a row the reader asked for (find, a
 burst) still ask the list to reveal it, which a host at wire level 63 carries out by scrolling the
 page. The reader's own post asks for the end of a timeline that follows its tail, so the host
@@ -265,8 +267,14 @@ elsewhere from one version to the next moves nothing here.
 In the open conversation, rows more than two screenfuls from where the reader stands go as they
 scroll, and a room followed at its tail holds a window off its head however much lands. A thread
 the reader opened keeps its root and the rows between it and the window; a comment list's replies
-keep no row. The network's names, pictures, agents' answer lists, custom emoji and what each account
-says it is up to are one followed answer each, for the session.
+keep no row. The network's custom emoji are one followed answer, for the session.
+
+Who somebody is (their name, picture and whom an agent answers) is asked for the accounts drawn and
+no others (`view::accounts`), and a name stays empty until it is read. The menu after `@` offers
+those already known here, the ones a question on the way finds joining them as it answers
+(`Found::who_answer`), so Enter picks somebody seen before without waiting; a program's own account
+is never offered. A chip's line names at most twenty who chose its emoji and counts the rest
+(`SomeReactors`), and the phone's sheet pages through all of them (`ReactorsOf`).
 
 The recent reactions (`emoji`, a list of texts) and the skin tone (`tone`, a number) follow the
 reader across the account's approved devices: the view keeps them in its program's personal
@@ -387,10 +395,10 @@ nothing more is read.
 
 ## What someone is up to
 
-The custom status an account sets on its profile (identity's `Statuses`) stands last in the line over
+The custom status an account sets on its profile (identity's `Status`) stands last in the line over
 its posts, after the name and the time, on every width. One that changes while its post is on screen
 rolls up out of the way of the next (`design::rolls`), and a post that scrolls into view shows what
-stands. A network whose identity does not answer `Statuses` yet shows none (`statuses.rs`).
+stands. It is asked for the writers of the messages held, a question each (`statuses.rs`).
 
 ## An answer as it is written, and the face beside it
 

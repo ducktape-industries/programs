@@ -256,3 +256,19 @@ fn the_low_water_row_rises_once_each_time_the_lowest_owed_packet_does() {
     assert_eq!(rows, [vec![], vec![3], vec![4]]);
     assert!(outbound(&chain, LINK, 0).is_empty());
 }
+
+fn read_to_take_one_ack(backlog: usize) -> u64 {
+    let texts = vec!["note"; backlog];
+    let (chain, owed) = owing(&texts);
+    let built = one(acking(vec![posted(&owed[0])]));
+    chain.host(PROGRAM).borrow_mut().work = ::program::Work::default();
+    ack(&chain, acked(1, Some(&built.header), built.acks.clone())).unwrap();
+    let scanned = chain.host(PROGRAM).borrow().work.scanned;
+    assert_eq!(outbound(&chain, LINK, 0).len(), backlog - 1);
+    scanned
+}
+
+#[test]
+fn an_ack_reads_as_much_however_many_packets_still_wait() {
+    assert_eq!(read_to_take_one_ack(40), read_to_take_one_ack(4));
+}

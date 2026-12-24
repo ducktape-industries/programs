@@ -17,6 +17,7 @@ use crate::answer::{self, Refused, Whole};
 use crate::ask::{self, Asked};
 use crate::files;
 use crate::hosted::Shell;
+use crate::long;
 use crate::runs;
 use crate::search::{self, Around, Mode};
 use crate::{WorkspaceHalo, claims_followed, claims_moved};
@@ -35,7 +36,9 @@ fn a_whole_answer_streamed_says_ended_or_refused_as_event_stream_lines() {
 
 #[test]
 fn text_reads_numbered_from_its_offset_and_images_by_their_magic() {
-    let said = files::numbered("a\nb\nc\n", Some(2), Some(1));
+    let files::Rows::Said(said) = files::numbered("a\nb\nc\n", Some(2), Some(1)) else {
+        panic!("a short line fits an answer");
+    };
     assert_eq!(said, "     2\tb\n");
     assert_eq!(files::image(b"\x89PNG...."), Some("image/png"));
     assert_eq!(files::image(b"GIF89a.."), Some("image/gif"));
@@ -153,6 +156,99 @@ fn glob_lists_the_newest_first() {
     let files = vec![found("/a", 1), found("/c", 2), found("/b", 2)];
     assert_eq!(search::listed(files), "/b\n/c\n/a");
     assert_eq!(search::listed(Vec::new()), "no files");
+}
+
+fn rows(text: &str, offset: Option<u64>) -> String {
+    match files::numbered(text, offset, None) {
+        files::Rows::Said(rows) => rows,
+        files::Rows::Cut { number, .. } => panic!("line {number} fits no answer"),
+    }
+}
+
+#[test]
+fn a_long_file_is_read_a_part_at_a_time_and_each_part_says_where_the_next_begins() {
+    let text: String = (1..=9_000).map(|n| format!("line {n}\n")).collect();
+    let mut offset = 1;
+    let mut read = Vec::new();
+    loop {
+        let part = rows(&text, Some(offset));
+        assert!(part.len() < long::PART + 100, "{}", part.len());
+        let (rows, notes): (Vec<&str>, Vec<&str>) =
+            part.lines().partition(|line| line.contains('\t'));
+        read.extend(
+            rows.iter()
+                .map(|row| row.split('\t').nth(1).unwrap().to_owned()),
+        );
+        let Some(note) = notes.first() else { break };
+        let next = note.rsplit(' ').next().unwrap().trim_end_matches(']');
+        offset = next.parse().unwrap();
+        assert_eq!(offset, read.len() as u64 + 1);
+    }
+    assert_eq!(read.len(), 9_000);
+    assert_eq!(read.last().map(String::as_str), Some("line 9000"));
+}
+
+#[test]
+fn a_line_longer_than_an_answer_is_read_on_to_its_end_from_the_file_its_answer_names() {
+    let long_line = "가나".repeat(long::PART);
+    let text = format!("before\n{long_line}\nafter\n");
+    assert!(rows(&text, None).ends_with("[the file goes on: read it on from offset 2]\n"));
+    let files::Rows::Cut { number, line } = files::numbered(&text, Some(2), None) else {
+        panic!("a line this long fits no answer");
+    };
+    assert_eq!((number, line), (2, long_line.as_str()));
+
+    let parts = files::parts_of(line);
+    let kept = parts.join("\n");
+    let said = files::cut(
+        (number, line),
+        parts[0],
+        Ok("/w/.answers/3-line-2.txt".to_owned()),
+    );
+    let (start, note) = said.split_once('\n').unwrap();
+    assert!(start.len() < long::PART);
+    assert!(
+        note.contains(
+            "at /w/.answers/3-line-2.txt, a part a line, where read goes on from offset 2"
+        )
+    );
+    assert!(note.ends_with("at offset 3 of this file]\n"));
+
+    let mut read = start.split_once('\t').unwrap().1.to_owned();
+    for offset in 2..=parts.len() as u64 {
+        let answer = rows(&kept, Some(offset));
+        read.push_str(answer.lines().next().unwrap().split_once('\t').unwrap().1);
+    }
+    assert_eq!(read, long_line);
+    assert_eq!(rows(&text, Some(3)), "     3\tafter\n");
+
+    let full = crate::answer::Refused::new(500, "the disk is full");
+    let unkept = files::cut((number, line), parts[0], Err(full));
+    assert!(unkept.contains("the rest is in no file: the disk is full. The line after it is at"));
+}
+
+#[test]
+fn a_long_answer_shows_whole_lines_of_its_start_and_a_command_whole_lines_of_its_end() {
+    let text: String = (1..=9_000).map(|n| format!("line {n}\n")).collect();
+    let first = long::first_of(&text);
+    assert!(first.len() <= long::PART);
+    assert!(text.starts_with(first) & first.ends_with('\n'));
+    let next = first.lines().count() + 1;
+    let said = long::goes_on(&text, Ok("/w/.answers/3-grep.txt".to_owned()));
+    assert!(said.ends_with(&format!(
+        "all of it is at /w/.answers/3-grep.txt, where read goes on from offset {next}]\n"
+    )));
+    let full = crate::answer::Refused::new(500, "the disk is full");
+    let unkept = long::goes_on(&text, Err(full));
+    assert!(unkept.ends_with("the rest is in no file: the disk is full]\n"));
+    let last = long::last_of(text.as_bytes());
+    assert!(last.len() <= long::PART);
+    assert!(last.starts_with(b"line ") & text.as_bytes().ends_with(last));
+    let one_line = "가".repeat(long::PART);
+    let said = long::goes_on(&one_line, Ok("/w/.answers/3-grep.txt".to_owned()));
+    assert!(said.ends_with("where read goes on from offset 1]\n"));
+    let end = std::str::from_utf8(long::last_of(one_line.as_bytes()));
+    assert!(end.is_ok_and(|end| one_line.ends_with(end)));
 }
 
 #[test]

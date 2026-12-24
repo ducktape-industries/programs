@@ -176,6 +176,22 @@ fn settle(net: &Network, devices: &mut [&mut Device]) {
     }
 }
 
+fn refuses_pages(net: &Network, device: &Device) -> Rc<Cell<bool>> {
+    let refuses = Rc::new(Cell::new(true));
+    let (chain, refusing) = (net.clone(), refuses.clone());
+    (device.cx.host()).handle::<Asked<files::Files>>(move |query| {
+        let is_a_page = matches!(query, files::Query::PersonalContents { .. });
+        if is_a_page & refusing.get() {
+            return Err(view::host::Error::new(
+                "unauthorized",
+                "not this device's to read",
+            ));
+        }
+        chain.query(files::PROGRAM, &query)
+    });
+    refuses
+}
+
 fn tells(notices: &Notices, seq: u64, devices: &mut [&mut Device]) {
     let told = notice(seq, Strength::Alert, Kind::Added);
     notices.borrow_mut().push(told);
@@ -231,6 +247,44 @@ fn a_phone_beside_a_tidied_desk_shows_that_desk_and_a_row_either_takes_off_stays
 }
 
 #[test]
+fn a_desk_behind_the_persons_other_devices_says_so_until_it_is_not() {
+    let (net, notices) = (network(), Notices::default());
+    let key = net.key_of(net.me());
+    let mut desktop = Device::opens(&net, key, Some(&notices), &TestAppContext::new());
+    settle(&net, &mut [&mut desktop]);
+    desktop.opened("plan");
+    settle(&net, &mut [&mut desktop]);
+    let notes = ["desk-elsewhere", "desk-coming", "desk-behind"];
+    let says = |device: &Device| notes.map(|note| device.cx.find(note).is_some());
+    assert_eq!(says(&desktop), [false; 3]);
+
+    let key = net.another_key(net.me());
+    let mut phone = Device::opens(&net, key, Some(&notices), &TestAppContext::new());
+    phone.cx.simulate_touch(true);
+    phone.turn();
+    assert_eq!(says(&phone), [true, false, false]);
+    let texts = phone.cx.texts();
+    assert!(!phone.cx.has_text("Nothing on Desk yet"), "{texts:?}");
+    settle(&net, &mut [&mut desktop, &mut phone]);
+    assert_eq!(says(&phone), [false; 3]);
+    assert_eq!(phone.desk(), ["plan"]);
+
+    let refuses = refuses_pages(&net, &desktop);
+    phone.opened("walk");
+    settle(&net, &mut [&mut desktop, &mut phone]);
+    assert_eq!(says(&desktop), [false, false, true]);
+    assert_eq!(desktop.desk(), ["plan"]);
+    let texts = desktop.cx.texts();
+    assert!(!texts.iter().any(|text| text.contains("not this device's")));
+    refuses.set(false);
+    desktop.net.sign_with(&desktop.signer);
+    desktop.cx.simulate_click("desk-behind-again");
+    settle(&net, &mut [&mut desktop, &mut phone]);
+    assert_eq!(says(&desktop), [false; 3]);
+    assert_eq!(desktop.desk(), ["plan", "walk"]);
+}
+
+#[test]
 fn a_star_a_group_and_a_fold_set_on_a_phone_before_it_joined_go_with_its_rows() {
     let (net, notices) = (network(), Notices::default());
     let key = net.key_of(net.me());
@@ -242,8 +296,8 @@ fn a_star_a_group_and_a_fold_set_on_a_phone_before_it_joined_go_with_its_rows() 
     let mut phone = Device::opens(&net, key, Some(&notices), &TestAppContext::new());
     phone.opened("walk");
     phone.tidies_into("Trips", "walk");
-    phone.folds("Trips");
     phone.stars("walk");
+    phone.folds("Trips");
     let set = (true, Some("Trips".to_owned()));
     assert_eq!(phone.marks("walk"), set, "while it waits for its key");
     assert_eq!(phone.folded(), ["Trips"]);

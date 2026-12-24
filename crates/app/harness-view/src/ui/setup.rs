@@ -153,25 +153,25 @@ fn rooms(view: &Agents, cx: &mut Context<Agents>, theme: &Theme, ladder: &Ladder
                 .child(named(id))
         })
         .collect();
-    let typed = draft.rooms.text().trim().to_lowercase();
-    let mut found: Vec<(&String, &String)> = match typed.is_empty() {
-        false => rooms
-            .iter()
-            .filter(|(id, name)| {
-                !draft.listen.contains(*id) && name.to_lowercase().contains(&typed)
-            })
-            .collect(),
-        true => Vec::new(),
-    };
-    found.sort_by_key(|(_, name)| *name);
-    let found: Vec<_> = found
-        .into_iter()
-        .map(|(id, name)| {
-            pick(format!("setup-room-{id}"), false, theme, ladder)
-                .on_click(pressing(Press::Listen(id.clone()), cx))
-                .child(format!("#{name}"))
+    let found = draft.found.as_ref().map(|found| &found.rooms);
+    let rows = found.map_or(&[][..], |found| found.rows());
+    let rows = rows.iter().filter(|room| !draft.listen.contains(&room.id));
+    let rows: Vec<_> = rows
+        .map(|room| {
+            pick(format!("setup-room-{}", room.id), false, theme, ladder)
+                .on_click(pressing(Press::Listen(room.id.clone()), cx))
+                .child(format!("#{}", room.name))
         })
         .collect();
+    let more = found.filter(|found| found.goes_on()).map(|_| {
+        let press = cx.listener(|view: &mut Agents, _: &ClickEvent, _, cx| {
+            if let Some(found) = &mut view.setup_draft.found {
+                found.rooms.more(cx);
+            }
+        });
+        let more = design::button("setup-rooms-more", "Show more", ladder, theme, press);
+        more.kind(design::Kind::Quiet)
+    });
     div()
         .flex()
         .flex_col()
@@ -185,5 +185,6 @@ fn rooms(view: &Agents, cx: &mut Context<Agents>, theme: &Theme, ladder: &Ladder
             )
             .caption("The rooms it hears every message of: a press adds one or drops it."),
         )
-        .children(found)
+        .children(rows)
+        .children(more)
 }

@@ -109,7 +109,7 @@ async fn managed_accounts_all_pages(host: Host, by: Option<u64>) -> Result<Vec<A
     };
     Ok(accounts
         .into_iter()
-        .filter(identity_contract::view::account_listed)
+        .filter(|account| !account.revoked())
         .map(agent)
         .collect())
 }

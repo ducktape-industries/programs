@@ -91,7 +91,7 @@ fn floating(compose: AnyElement, cx: &mut Context<Conversation>) -> impl IntoEle
 }
 
 fn names_unread(chat: &Conversation, theme: &Theme) -> Option<impl IntoElement> {
-    let refusal = chat.names.failed()?;
+    let refusal = chat.accounts.refused()?;
     Some(
         div()
             .id("chat-names-unread")

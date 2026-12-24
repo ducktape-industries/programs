@@ -160,6 +160,7 @@ const POINTED_AT: (f32, f32) = (700., 552.);
 fn editor(state: &str) -> TestAppContext {
     let (mut cx, view) = opened("default");
     cx.simulate_click("forge-ref-picker");
+    cx.run_until_parked();
     cx.simulate_click("forge-ref-refs/heads/clean");
     cx.run_until_parked();
     cx.simulate_click("forge-tab-code");
@@ -244,7 +245,7 @@ fn screen(state: &str) -> TestAppContext {
             cx.host()
                 .handle::<Ask>(|_| Err(refusal("refused-not-found")));
             cx.host()
-                .handle::<Query<identity::Identity>>(|_| Ok(super::roster_accounts()));
+                .handle::<Query<identity::Identity>>(|query| Ok(super::known(&query)));
             cx.open::<Forge>();
             cx.run_until_parked();
             cx
@@ -252,6 +253,7 @@ fn screen(state: &str) -> TestAppContext {
         "code" => {
             let (mut cx, _) = opened("default");
             cx.simulate_click("forge-ref-picker");
+            cx.run_until_parked();
             cx.simulate_click("forge-ref-refs/heads/clean");
             cx.run_until_parked();
             cx
@@ -259,6 +261,7 @@ fn screen(state: &str) -> TestAppContext {
         "blob" => {
             let (mut cx, _) = opened("default");
             cx.simulate_click("forge-ref-picker");
+            cx.run_until_parked();
             cx.simulate_click("forge-ref-refs/heads/clean");
             cx.run_until_parked();
             cx.simulate_click("forge-tab-code");

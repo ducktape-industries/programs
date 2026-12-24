@@ -7,13 +7,15 @@
 //!
 //! Reads the model (`Members`) and `words`; writes the choice, the filter,
 //! the chip and the list's dragged width.
+use identity_contract::Face;
+use view::accounts::Principal;
 use view::design::{Column, size, space, text, widths};
 use view::prelude::*;
 use view::{Div, FontWeight, Stateful};
 
 use crate::{
-    Group, Members, Page, Roster, Row, explorer_account, explorer_tx, name, name_or_number, opens,
-    refused, standing_badge, valset_badge, words,
+    Group, Members, Page, Roster, Row, Told, explorer_account, explorer_tx, name_or_number, opens,
+    refused, spoken, standing_badge, valset_badge, words,
 };
 use view::design::Ladder;
 
@@ -99,10 +101,7 @@ fn list_pane(
     theme: &Theme,
     ladder: &Ladder,
 ) -> impl IntoElement {
-    let count = match view.rows.ready() {
-        Some(rows) => words::accounts(rows.len()),
-        None => String::new(),
-    };
+    let count = view.count().map(words::accounts).unwrap_or_default();
     div()
         .id("members-list-pane")
         // docked, else the list alone takes the screen
@@ -206,10 +205,13 @@ fn rows(view: &Members, cx: &mut Context<Members>, theme: &Theme, ladder: &Ladde
                 .into_any_element();
         }
     };
-    let all = view.all();
     // one Tab stop; the arrows select as they move, and the active row is
     // the selected one, else the first shown, which Enter selects
-    let numbers: Vec<u64> = shown.iter().map(|row| row.number).collect();
+    let numbers: Vec<u64> = shown
+        .iter()
+        .flat_map(|listed| &listed.faces)
+        .map(|face| face.number)
+        .collect();
     let active = view
         .selected()
         .and_then(|number| numbers.iter().position(|shown| *shown == number))
@@ -234,15 +236,7 @@ fn rows(view: &Members, cx: &mut Context<Members>, theme: &Theme, ladder: &Ladde
         .overflow_y_scroll()
         .flex()
         .flex_col();
-    for (index, group) in Group::ALL.into_iter().enumerate() {
-        let members: Vec<&Row> = shown
-            .iter()
-            .copied()
-            .filter(|row| row.group() == group)
-            .collect();
-        if members.is_empty() {
-            continue;
-        }
+    for (index, listed) in shown.into_iter().enumerate() {
         list = list.child(
             div()
                 .flex()
@@ -255,30 +249,56 @@ fn rows(view: &Members, cx: &mut Context<Members>, theme: &Theme, ladder: &Ladde
                 .when(index > 0, |head| {
                     head.border_t_1().border_color(theme.border)
                 })
-                .child(group.label())
-                .child(design::mono(members.len().to_string()).text_size(text::CAPTION)),
+                .child(listed.group.label())
+                .child(design::mono(listed.count).text_size(text::CAPTION)),
         );
-        for (id, row) in view::keyed(members, |row| format!("members-row-{}", row.number)) {
+        for (id, row) in view::keyed(listed.faces, |row| format!("members-row-{}", row.number)) {
             list = list.child(member_row(
                 view,
                 id,
                 row,
                 (&items, at[&row.number]),
-                all,
                 cx,
                 theme,
             ));
         }
+        list = list.children(list_more(&listed.group, listed.goes_on, cx, ladder, theme));
     }
-    list.into_any_element()
+    list.children(found_more(view, cx, ladder, theme))
+        .into_any_element()
+}
+
+pub(crate) fn list_more(
+    group: &Group,
+    goes_on: bool,
+    cx: &mut Context<Members>,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Option<AnyElement> {
+    let id = match group {
+        Group::People => "members-people-more",
+        Group::Agents => "members-agents-more",
+        Group::Programs => "members-programs-more",
+    };
+    crate::owned::more(id, goes_on, group.list(), cx, ladder, theme)
+}
+
+pub(crate) fn found_more(
+    view: &Members,
+    cx: &mut Context<Members>,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Option<AnyElement> {
+    let press = cx.listener(|view, _: &ClickEvent, _, cx| view.find_more(cx));
+    let more = || crate::owned::more_button("members-found-more", press, ladder, theme);
+    view.finds_more().then(more)
 }
 
 fn member_row(
     view: &Members,
     id: ElementId,
-    row: &Row,
+    row: &Face,
     (items, index): (&design::Items, usize),
-    all: &[Row],
     cx: &mut Context<Members>,
     theme: &Theme,
 ) -> impl IntoElement {
@@ -286,7 +306,8 @@ fn member_row(
     let number = row.number;
     let selected = view.selected() == Some(number);
     let dim = design::note(&row.kind).is_some();
-    let name_of = |manager| name(all, manager);
+    let names = view.names();
+    let name_of = |manager| names.name(&Principal::Account(manager)).map(str::to_owned);
     let kind = match row.manager() {
         // an agent: identity's words name its manager and why it no longer
         // acts
@@ -367,7 +388,7 @@ fn detail(
         Page::Policy(id) => return crate::owned::policy_page_of(view, id, cx, ladder, theme),
         Page::Roster | Page::Member(_) => {}
     }
-    let (Some(rows), Some(row)) = (view.rows.ready(), view.selected_row()) else {
+    let Some(row) = view.selected_row() else {
         return div()
             .id("members-none")
             .px(space::BLOCK)
@@ -378,13 +399,10 @@ fn detail(
     let mut detail = div()
         .flex()
         .flex_col()
-        .child(head(view, row, rows, over, cx, theme, ladder))
+        .child(head(view, row, over, cx, theme, ladder))
         .child(crate::status::section(view, cx, ladder, theme))
         .child(devices(row, ladder, theme));
-    let managed = view.managed(row.number);
-    if !managed.is_empty() {
-        detail = detail.child(manages(view, &managed, cx, theme, ladder));
-    }
+    detail = detail.children(manages(view, cx, theme, ladder));
     let (count, policies) = crate::owned::policy_rows(view, cx, ladder, theme);
     detail = detail.child(section(
         "members-policies",
@@ -416,7 +434,6 @@ fn detail(
 fn head(
     view: &Members,
     row: &Row,
-    rows: &[Row],
     over: bool,
     cx: &mut Context<Members>,
     theme: &Theme,
@@ -432,13 +449,14 @@ fn head(
             // what the agent is and `managed by`, then the manager's name
             // as a link that chooses the manager here
             let what = format!("{} · {}", row.kind_word(), words::MANAGED_BY);
-            let label = name_or_number(rows, manager);
+            let label = name_or_number(view.names(), manager);
             let link = div()
                 .id("members-manager")
                 .text_color(theme.foreground)
                 .text_decoration_1()
                 .cursor_pointer()
                 .role(Role::Link)
+                .aria_label(spoken(view.names(), manager))
                 .focusable()
                 .on_click(cx.listener(move |view, _: &ClickEvent, _, cx| view.select(manager, cx)))
                 .child(label)
@@ -649,12 +667,16 @@ fn devices(row: &Row, ladder: &Ladder, theme: &Theme) -> impl IntoElement {
 /// The agents a person manages; pressing one chooses it here.
 fn manages(
     view: &Members,
-    managed: &[&Row],
     cx: &mut Context<Members>,
     theme: &Theme,
     ladder: &Ladder,
-) -> impl IntoElement {
-    let body = view::keyed(managed.iter(), |agent| {
+) -> Option<AnyElement> {
+    let managed = view
+        .managed
+        .as_ref()
+        .filter(|list| !list.rows().is_empty())?;
+    let agents: Vec<&Face> = managed.rows().iter().collect();
+    let mut body: Vec<AnyElement> = view::keyed(managed.rows(), |agent| {
         format!("members-manages-{}", agent.number)
     })
     .filter_map(|(id, agent)| {
@@ -700,14 +722,24 @@ fn manages(
         Some(row.into_any_element())
     })
     .collect();
-    section(
+    body.extend(crate::owned::more(
+        "members-manages-more",
+        managed.goes_on(),
+        crate::managed_slot,
+        cx,
+        ladder,
+        theme,
+    ));
+    let count = crate::known(&agents, managed.goes_on());
+    let agents = section(
         "members-manages",
         words::MANAGES,
-        managed.len().to_string(),
+        count,
         body,
         ladder,
         theme,
-    )
+    );
+    Some(agents.into_any_element())
 }
 
 fn activity(view: &Members, theme: &Theme, ladder: &Ladder) -> impl IntoElement {

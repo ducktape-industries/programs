@@ -53,6 +53,10 @@ const PAGER: u64 = 19;
 const ATLAS: u64 = 24;
 const ROVER: u64 = 31;
 
+fn rows<T>(items: Vec<T>) -> ::store::PageRows<T> {
+    ::store::PageRows { items, next: None }
+}
+
 fn page<T>(items: Vec<T>) -> harness::PageResponse<T> {
     harness::PageResponse {
         height: 1,
@@ -75,7 +79,7 @@ fn account(number: u64, name: &str, control: identity::Control) -> identity::Acc
 }
 
 fn person(number: u64, name: &str) -> identity::Account {
-    account(number, name, identity::Control::User { keys: Vec::new() })
+    account(number, name, identity::mock::user(number))
 }
 
 fn home_of(manager: u64) -> &'static str {
@@ -377,17 +381,11 @@ fn model_account(provider: &str, name: &str, limited: Option<u64>) -> model::Hel
 }
 
 // One of harness's model calls, named to the node since block `made`.
-fn requested(id: u64, head: model::Head, delivery: model::Delivery, made: u64) -> model::Call {
-    let ask = model::Ask {
-        account: "team".into(),
-        provider: ANTHROPIC.into(),
-        head,
-        body: Vec::new(),
-    };
+fn requested(id: u64, delivery: model::Delivery, made: u64) -> model::Call {
     model::Call {
         id,
         requester: harness::PROGRAM.into(),
-        ask: abi::encode(&ask),
+        ask: Vec::new(),
         node: NODE_KEY.to_vec(),
         delivery,
         assigned: made,
@@ -395,13 +393,8 @@ fn requested(id: u64, head: model::Head, delivery: model::Delivery, made: u64) -
 }
 
 fn turn_request(id: u64, thread: u64, made: u64) -> model::Call {
-    let head = model::Head {
-        method: abi::role::halo::http::Method::Post,
-        target: "/v1/messages".into(),
-        headers: Vec::new(),
-    };
     let deliver = harness::streamed_as(thread);
-    requested(id, head, model::Delivery::Events { deliver }, made)
+    requested(id, model::Delivery::Events { deliver }, made)
 }
 
 impl Default for Net {
@@ -727,13 +720,17 @@ fn seated_in(
                     .cloned()
                     .collect(),
             )),
-            harness::Query::Held { thread } => harness::Reply::Held(
+            harness::Query::HeldInputs {
+                thread,
+                page: asked,
+            } => harness::Reply::HeldInputs(rows(
                 net.held
                     .iter()
                     .filter(|(id, _)| *id == thread)
                     .map(|(_, body)| body.clone())
+                    .take(asked.limit() as usize)
                     .collect(),
-            ),
+            )),
             harness::Query::ThreadAt { agent, place } => harness::Reply::Thread(
                 net.threads
                     .iter()
@@ -741,13 +738,13 @@ fn seated_in(
                     .max_by_key(|row| row.id)
                     .cloned(),
             ),
-            harness::Query::Withheld { thread } => harness::Reply::Withheld(
+            harness::Query::WithheldFrames { thread, .. } => harness::Reply::WithheldFrames(rows(
                 net.withheld
                     .iter()
                     .filter(|(id, _)| *id == thread)
                     .map(|(_, withheld)| *withheld)
                     .collect(),
-            ),
+            )),
             harness::Query::Context { thread, .. } => harness::Reply::Context(
                 net.contexts
                     .iter()
@@ -995,7 +992,7 @@ fn seated_in(
             harness::Query::Wait { .. } => harness::Reply::Wait(None),
             harness::Query::LastTurn { .. } => harness::Reply::LastTurn(None),
             harness::Query::ModelChange { .. } => harness::Reply::ModelChange(None),
-            harness::Query::Wakes { .. } => harness::Reply::Wakes(Vec::new()),
+            harness::Query::WokenBy { .. } => harness::Reply::WokenBy(rows(Vec::new())),
             harness::Query::Route { .. } => harness::Reply::Route(None),
             harness::Query::Routes { .. } => harness::Reply::Routes(page(Vec::new())),
             harness::Query::Answerers { .. } => harness::Reply::Answerers(page(Vec::new())),
@@ -1010,16 +1007,11 @@ fn seated_in(
                 let agents = agents.iter().map(|card| card.setup.agent);
                 harness::Reply::Agents(page(agents.collect()).into())
             }
-            harness::Query::FinalErrors { agent, .. } => harness::Reply::FinalErrors(page(
-                net.failing
-                    .iter()
-                    .filter(|error| {
-                        let row = net.threads.iter().find(|row| row.id == error.thread);
-                        row.is_some_and(|row| row.agent == agent)
-                    })
-                    .cloned()
-                    .collect(),
-            )),
+            harness::Query::FinalError { thread } => harness::Reply::FinalError(
+                (net.failing.iter())
+                    .find(|error| error.thread == thread)
+                    .cloned(),
+            ),
             harness::Query::AllFinalErrors { .. } => {
                 harness::Reply::FinalErrors(page(net.failing.clone()))
             }
@@ -1106,29 +1098,14 @@ fn seated_in(
     cx.host().handle::<Query<Identity>>(move |query| {
         let net = shared.borrow();
         Ok(match query {
-            identity::Query::List { .. } => identity::Reply::Accounts(page(net.accounts.clone())),
-            identity::Query::Get { number } => identity::Reply::Account(
-                (net.accounts.iter())
-                    .find(|account| account.number == number)
-                    .cloned(),
-            ),
-            identity::Query::Profile { number } => identity::Reply::Profile(
-                net.accounts
-                    .iter()
-                    .find(|account| account.number == number)
-                    .map(|account| identity::Profile {
-                        number,
-                        name: account.card.name.clone(),
-                        kind: account.kind(),
-                    }),
-            ),
             identity::Query::Answers { account } => identity::Reply::Answers(Some(
                 net.answers
                     .iter()
                     .find(|(agent, _)| *agent == account)
                     .map_or(identity::Ownership::Anyone, |(_, list)| list.clone()),
             )),
-            other => panic!("unexpected query: {other:?}"),
+            query => identity::mock::held(&net.accounts, &query)
+                .unwrap_or_else(|| panic!("unexpected query: {query:?}")),
         })
     });
     cx.host()
@@ -1220,14 +1197,34 @@ fn seated_in(
                     .map_or(0, |(_, count)| *count);
                 model::Reply::Ready(count as u64)
             }
-            model::Query::Calls { node, .. } => model::Reply::Calls(page(
-                net.pending
-                    .iter()
-                    .filter(|row| row.node == node)
-                    .cloned()
-                    .collect(),
-            )),
-            model::Query::Queued { .. } => model::Reply::Queued(page(net.queued.clone())),
+            model::Query::DeliveringCalls {
+                requester,
+                delivery,
+                ..
+            } => {
+                let runs_as = |id: &str| match id == harness::PROGRAM {
+                    true => net.harness_runs_as.to_owned(),
+                    false => id.to_owned(),
+                };
+                let asked = |id: &str, of: &model::Delivery| {
+                    (runs_as(id), of) == (runs_as(&requester), &delivery)
+                };
+                let named = (net.pending.iter())
+                    .filter(|call| asked(&call.requester, &call.delivery))
+                    .map(|call| model::OpenCall {
+                        id: call.id,
+                        node: Some(call.node.clone()),
+                        since: call.assigned,
+                    });
+                let queued = (net.queued.iter())
+                    .filter(|call| asked(&call.requester, &call.delivery))
+                    .map(|call| model::OpenCall {
+                        id: call.id,
+                        node: None,
+                        since: call.made,
+                    });
+                model::Reply::DeliveringCalls(page(named.chain(queued).collect()))
+            }
             other => panic!("unexpected model query: {other:?}"),
         })
     });
@@ -1235,8 +1232,31 @@ fn seated_in(
     cx.host().handle::<Query<chat::Chat>>(move |query| {
         let net = shared.borrow();
         Ok(match query {
-            chat::Query::Channels { .. } => {
-                chat::Reply::Channels(page(net.rooms.iter().map(room).collect()))
+            chat::Query::RoomsNamed {
+                starts,
+                page: asked,
+            } => {
+                let starts = starts.to_lowercase();
+                let found = net.rooms.iter().filter(|(_, name)| {
+                    let name = name.to_lowercase();
+                    name.split(' ').any(|word| word.starts_with(&starts))
+                });
+                let after = asked.after.clone().unwrap_or_default();
+                let limit = asked.limit() as usize;
+                let rows: Vec<_> = found
+                    .filter(|(id, _)| id.as_bytes() > &after[..])
+                    .take(limit + 1)
+                    .map(|(id, name)| chat::RoomName {
+                        id: id.clone(),
+                        name: name.clone(),
+                    })
+                    .collect();
+                let last = rows.get(limit.wrapping_sub(1));
+                let next = last.filter(|_| rows.len() > limit);
+                chat::Reply::RoomNames(::store::PageRows {
+                    next: next.map(|room| room.id.clone().into_bytes()),
+                    items: rows.into_iter().take(limit).collect(),
+                })
             }
             chat::Query::Channel { channel_id } => {
                 let open = net.rooms.iter().find(|(id, _)| *id == channel_id);

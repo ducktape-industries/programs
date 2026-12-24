@@ -2,8 +2,8 @@
 //! and under a finger, and what stands there while nothing is read or nobody did anything.
 use std::collections::BTreeSet;
 
+use view::accounts::Principal;
 use view::design::{Face, Ladder, Nav, WidthClass, space};
-use view::faces::Wearer;
 use view::motion::Motion;
 use view::prelude::*;
 use view::{Bounds, Div, FontWeight, Paged, Pixels, Rems, Stateful, relative, sensor};
@@ -77,14 +77,14 @@ impl Now {
         }
         let mut drawn = BTreeSet::new();
         let shown: Vec<&Line> = (lines.rows().iter())
-            .filter(|line| drawn.insert(line.did.who.number))
+            .filter(|line| drawn.insert(line.did.who))
             .collect();
-        let accounts = shown.iter().map(|line| line.did.who.number);
+        let accounts = shown.iter().map(|line| line.did.who);
         let unseen = self.came.turns(accounts, cx);
         let rows: Vec<_> = (shown.into_iter())
             .map(|line| {
                 let is_newer = before.is_some_and(|before| line.did.n > before);
-                let came = is_newer & unseen.contains_key(&line.did.who.number);
+                let came = is_newer & unseen.contains_key(&line.did.who);
                 self.row(line, two_lines, came, ladder, theme, cx)
             })
             .collect();
@@ -111,8 +111,9 @@ impl Now {
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let did = &line.did;
-        let who = &did.who;
-        let wearer = Wearer::of(who, self.portraits.as_ref(), cx);
+        let who = Principal::Account(did.who);
+        let wearer = self.accounts.faces().of(did.who, cx);
+        let names = self.accounts.names();
         let link = did.link.clone();
         let opens = cx.listener(move |_, _: &ClickEvent, _, cx| {
             cx.host().open_link(&link);
@@ -129,13 +130,13 @@ impl Now {
             .truncate()
             .text_type(ladder.body)
             .font_weight(FontWeight::MEDIUM)
-            .child(who.card.name.clone());
+            .child(names.member(&who));
         let words = div().min_w_0().truncate().child(did.words.clone());
         let place = design::row_caption(line.place.clone(), ladder, theme);
         let ago = (did.at.zip(self.now)).map(|(at, now)| design::ago(now, at));
         let ago = design::row_caption(ago.unwrap_or_default(), ladder, theme).flex_none();
         let row = div()
-            .id(ElementId::Name(format!("now-{}", who.number).into()))
+            .id(ElementId::Name(format!("now-{}", did.who).into()))
             .flex_none()
             .w_full()
             .flex()
@@ -144,7 +145,12 @@ impl Now {
             .hover(move |style| style.bg(hovered))
             .motion(motion)
             .role(view::Role::Button)
-            .aria_label(format!("{}, {}: {}", who.card.name, line.place, did.words))
+            .aria_label(format!(
+                "{}, {}: {}",
+                names.spoken(&who),
+                line.place,
+                did.words
+            ))
             .focusable()
             .on_click(opens);
         let row = design::pressed(row, ladder);

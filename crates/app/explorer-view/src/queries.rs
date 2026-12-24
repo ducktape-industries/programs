@@ -4,21 +4,17 @@
 use view::host::Page;
 use view::prelude::*;
 
-use crate::state::{Accounts, Network, Used};
+use crate::state::Network;
 
-pub(crate) async fn accounts(host: Host) -> Result<Accounts, Error> {
-    let list = host
-        .query_all(|after| identity_contract::ask::List {
-            page: identity_contract::PageRequest {
-                after,
-                ..identity_contract::PageRequest::every()
-            },
-        })
-        .await?;
-    let (list, hidden) = list
-        .into_iter()
-        .partition(identity_contract::view::account_listed);
-    Ok(Accounts { list, hidden })
+pub(crate) async fn listed(
+    host: Host,
+    after: Option<Vec<u8>>,
+) -> Result<Page<identity_contract::Account>, Error> {
+    let page = identity_contract::PageRequest::resume(after, PAGE);
+    let page = host.query(identity_contract::ask::List { page }).await?;
+    let mut accounts = page.items;
+    accounts.retain(|account| !account.revoked());
+    Ok((accounts, page.next))
 }
 
 pub(crate) async fn validators(host: Host) -> Result<Vec<Vec<u8>>, Error> {
@@ -50,20 +46,6 @@ pub(crate) async fn network(host: Host) -> Result<Network, Error> {
     })
 }
 
-pub(crate) async fn used(host: Host) -> Result<Used, Error> {
-    let list = host
-        .query_all(|after| activity_contract::ask::Used {
-            page: activity_contract::PageRequest {
-                after,
-                ..activity_contract::PageRequest::every()
-            },
-        })
-        .await?;
-    Ok(Used { list })
-}
-
-// A page of what an account did, newest first: one page holds the phone's Activity rows
-// (`load::ACTED`), and an unbounded ask is every frame the account acted in at once.
 pub(crate) const PAGE: u64 = 50;
 
 /// The page of what account `account` did after `after`.

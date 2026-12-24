@@ -254,7 +254,7 @@ impl Conversation {
             place: &|channel| self.waited_place(channel),
             waits: &self.linked.waits,
         };
-        let face = |agent| self.faces.of(agent, cx);
+        let face = |agent| self.faces().of(agent, cx);
         Line::of(stood, &mut names, face, self.linked.now)
     }
 

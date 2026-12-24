@@ -1,12 +1,13 @@
 //! One function per [`Query`](crate::Query), each named by [`Huddle::query`](crate::Huddle)'s
 //! match and each a bounded read of the tables in `state.rs`.
-use ::program::{Error, QueryCtx, corrupt};
+use ::program::{Error, QueryCtx, Range, corrupt};
 use identity_contract::CallsAccount as _;
 use store::progress::{Over, Progress, StageMark, Tone};
+use store::{PageRequest, PageResponse, PageRows};
 
 use crate::rules::{asking, knocks, standing, waiting};
-use crate::state::{CALLS, HERE, MINE, PLACES, PUBLIC, spot};
-use crate::{Asking, Call, Door, Knocking, Listed, Place, Placed};
+use crate::state::{CALLS, HERE, KNOCKS, MINE, PLACES, PUBLIC, spot};
+use crate::{Asking, Call, Door, Knocker, Knocking, Listed, Place, Placed, Standing, Which};
 
 /// The most of an account's calls, newest first, a list reads.
 const NEWEST: u64 = 32;
@@ -82,6 +83,80 @@ fn listed(
         }
     }
     Ok(calls)
+}
+
+fn calls_page(
+    ctx: &QueryCtx,
+    account: u64,
+    page: &PageRequest,
+    scope: Vec<u8>,
+) -> Result<PageResponse<Listed>, Error> {
+    let listing = page.listing(ctx, scope)?;
+    let whole = MINE.prefix_of(&account);
+    let end = listing.after().map(<[u8]>::to_vec).or(whole.end);
+    let older = Range::new(whole.start, end).reverse();
+    let rows = MINE.scan(ctx, older.limit(listing.limit().saturating_add(1)))?;
+    let rows = rows.into_iter().map(|row| (MINE.key(&row), row));
+    listing.reply_descending(rows).try_map(|(_, _, id)| {
+        let call = CALLS
+            .get(ctx, &id)?
+            .ok_or_else(|| corrupt(MINE.prefix(), id.as_bytes(), "an index row with no call"))?;
+        Ok(Listed { id, call })
+    })
+}
+
+pub(crate) fn calls_of(
+    ctx: &QueryCtx,
+    account: u64,
+    which: Which,
+    page: &PageRequest,
+) -> Result<PageRows<Listed>, Error> {
+    let scope = PageRequest::scope_of(&("calls", account, which));
+    let open = calls_page(ctx, account, page, scope)?;
+    let mut calls = PageRows {
+        items: Vec::new(),
+        next: open.next,
+    };
+    for listed in open.items {
+        let asked = asking(ctx, &listed.id, account)?;
+        let is_it = match which {
+            Which::Open => !listed.call.over(),
+            Which::Ringing => asked == Some(Asking::Ring),
+            Which::LetIn => asked == Some(Asking::LetIn),
+        };
+        if is_it {
+            calls.items.push(listed);
+        }
+    }
+    Ok(calls)
+}
+
+pub(crate) fn doors_of(
+    ctx: &QueryCtx,
+    account: u64,
+    page: &PageRequest,
+) -> Result<PageRows<Door>, Error> {
+    let scope = PageRequest::scope_of(&("doors", account));
+    let open = calls_page(ctx, account, page, scope)?;
+    let mut doors = PageRows {
+        items: Vec::new(),
+        next: open.next,
+    };
+    let answers = |listed: &Listed| listed.call.joined.contains(&account);
+    for Listed { id, .. } in open.items.into_iter().filter(answers) {
+        let waiting = waiting(ctx, &id)?;
+        if !waiting.is_empty() {
+            doors.items.push(Door { call: id, waiting });
+        }
+    }
+    Ok(doors)
+}
+
+pub(crate) fn knock_of(ctx: &QueryCtx, id: &str, account: u64) -> Result<Option<Standing>, Error> {
+    let Some(knock) = KNOCKS.get(ctx, &(id.to_owned(), account))? else {
+        return Ok(None);
+    };
+    standing(ctx, id, &Knocker { account, knock }).map(Some)
 }
 
 pub(crate) fn public_room(ctx: &QueryCtx, id: &str) -> Result<Option<crate::PublicRoom>, Error> {

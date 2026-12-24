@@ -49,6 +49,7 @@ const OWN: &[Table] = &[
     KEPT_FOLDERS.table(),
     KEEPING.table(),
     ENDED_KEPT.table(),
+    crate::names::NAMES.table(),
 ];
 
 pub(crate) const TABLES: &[Table] =
@@ -63,11 +64,6 @@ pub enum Holder {
     Folder(FolderId),
     /// An entry, by its program and the rest of its address.
     Entry(String, String),
-}
-
-pub(crate) fn held_by_entries_of(program: &str) -> (Range, Range) {
-    let entries = (ENTRY, program.to_owned());
-    (ORDER.prefix_of(&entries), LEVELS.prefix_of(&entries))
 }
 
 pub(crate) fn beneath(mut key: Vec<u8>) -> Range {

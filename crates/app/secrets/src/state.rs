@@ -1,7 +1,8 @@
 //! Every table secrets keeps: each owner's secrets, owned rows keyed by (owner, name), the offers
 //! made of them, each value's number and the vault slot that holds, awaits or must delete it, and
 //! the asks with each one's open choice.
-use store::{Item, Kind, Map, Owned, Set};
+use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+use store::{Indexed, Item, Kind, Map, Owned, Set};
 
 use crate::{AccountNumber, AskRow, SecretRow, Stored};
 
@@ -9,6 +10,15 @@ pub struct SecretOwned;
 
 impl Kind for SecretOwned {
     const KIND: &'static str = "secrets.secret";
+}
+
+/// What became of a secret that some of its asks and offers have yet to follow.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum Behind {
+    /// It was removed: each ask and offer left of it goes.
+    Removed,
+    /// Its value moved, and was lost if `lost` says so: open asks after this one have yet to hear.
+    Value { lost: bool, through: Option<u64> },
 }
 
 pub type Name = (AccountNumber, String);
@@ -31,6 +41,9 @@ pub const ASKS: Map<(Key, u64), AskRow> = Map::new("a/");
 pub const ASK_KEY: Map<u64, Key> = Map::new("k/");
 pub const NEXT_ASK: Item<u64> = Item::new("n");
 pub const ASKS_OF_SECRET: Set<(AccountNumber, String, u64)> = Set::new("e/");
+pub const OPEN_ASKS: Set<(AccountNumber, String, u64)> = Set::new("open/");
+pub const OPEN_NOTED: Indexed = Indexed::new("open-noted");
+pub const BEHIND: Map<Name, Behind> = Map::new("behind/");
 pub const CHOSEN: Set<u64> = Set::new("c/");
 
 pub(crate) const TABLES: &[::program::schema::Table] = &[
@@ -47,6 +60,9 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     ASK_KEY.table(),
     NEXT_ASK.table(),
     ASKS_OF_SECRET.table(),
+    OPEN_ASKS.table(),
+    OPEN_NOTED.table(),
+    BEHIND.table(),
     HOLDERS.table(),
     CHOSEN.table(),
     HELD_VALUE.table(),

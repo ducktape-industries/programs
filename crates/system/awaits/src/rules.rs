@@ -1,33 +1,37 @@
 //! The rules: a ticket opens when the kernel parks a frame on a call, and closes when the called
-//! program resolves it or when its frame finishes.
+//! program resolves it or when its frame finishes. Its programs are read under the ids they run
+//! under now, and what one owes is kept under the first it had.
 
 use awaits_contract::{Answer, Call, FrameId, Op, Ticket, TicketRow};
 use program::kernel::{error_from, refusal_from};
 use program::{Error, ExecCtx, ProgramId, QueryCtx, Range, unauthorized, wrong_state};
-use programs_contract::renames::ReadRenames as _;
-use programs_contract::renames::Renames;
 use std::collections::BTreeSet;
-use store::{LISTED, Map, Set};
+use store::{LISTED, Map, Renamed, Set};
 
 pub(crate) const TICKETS: Map<Ticket, TicketRow> = Map::new("t/");
 pub(crate) const BY_FRAME: Set<(FrameId, Ticket)> = Set::new("f/");
 pub(crate) const OWED: Set<(ProgramId, Ticket)> = Set::new("o/");
 pub(crate) const UNOPENED: Map<ProgramId, (u64, Vec<Ticket>)> = Map::new("unopened/");
+pub(crate) const NAMES: Renamed = Renamed::new("program-name/");
 
-fn open(ctx: &ExecCtx, row: &TicketRow) {
+fn open(ctx: &ExecCtx, row: &TicketRow) -> Result<(), Error> {
+    let owing = NAMES.stored(ctx, &row.target)?;
     TICKETS.put(ctx, &row.ticket, row);
     BY_FRAME.insert(ctx, &(row.frame, row.ticket));
-    OWED.insert(ctx, &(row.target.clone(), row.ticket));
+    OWED.insert(ctx, &(owing, row.ticket));
+    Ok(())
 }
 
-fn shut(ctx: &ExecCtx, row: &TicketRow) {
+fn shut(ctx: &ExecCtx, row: &TicketRow) -> Result<(), Error> {
+    let owing = NAMES.stored(ctx, &row.target)?;
     TICKETS.remove(ctx, &row.ticket);
     BY_FRAME.remove(ctx, &(row.frame, row.ticket));
-    OWED.remove(ctx, &(row.target.clone(), row.ticket));
+    OWED.remove(ctx, &(owing, row.ticket));
+    Ok(())
 }
 
 fn hand(ctx: &ExecCtx, row: TicketRow, answer: Answer) -> Result<(), Error> {
-    shut(ctx, &row);
+    shut(ctx, &row)?;
     ctx.resume(row.frame, row.ticket, answer.map_err(error_from))
 }
 
@@ -54,7 +58,7 @@ pub(crate) fn park(
             target: call.target,
             opened,
         };
-        open(ctx, &row);
+        open(ctx, &row)?;
     }
     let mut waiting = BY_FRAME.prefix_of(&frame);
     waiting.limit = Some(1);
@@ -66,7 +70,7 @@ pub(crate) fn park(
 }
 
 pub(crate) fn resolve(ctx: &ExecCtx, ticket: Ticket, answer: Answer) -> Result<(), Error> {
-    let Some(row) = TICKETS.get(ctx, &ticket)? else {
+    let Some(row) = self::ticket(ctx, ticket)? else {
         return match ctx.env().sending_program() {
             Ok(program) => remember_unopened(ctx, program, ticket),
             Err(_) => Ok(()),
@@ -85,13 +89,15 @@ pub(crate) fn resolve(ctx: &ExecCtx, ticket: Ticket, answer: Answer) -> Result<(
 fn remember_unopened(ctx: &ExecCtx, program: ProgramId, ticket: Ticket) -> Result<(), Error> {
     let mut answered = answered_unopened(ctx, &program)?;
     answered.push(ticket);
-    UNOPENED.put(ctx, &program, &(ctx.env().height, answered));
+    let answering = NAMES.stored(ctx, &program)?;
+    UNOPENED.put(ctx, &answering, &(ctx.env().height, answered));
     Ok(())
 }
 
 fn answered_unopened(ctx: &QueryCtx, program: &ProgramId) -> Result<Vec<Ticket>, Error> {
     let this_block = ctx.env().height;
-    Ok(match UNOPENED.get(ctx, program)? {
+    let answering = NAMES.stored(ctx, program)?;
+    Ok(match UNOPENED.get(ctx, &answering)? {
         Some((height, answered)) if height == this_block => answered,
         _ => Vec::new(),
     })
@@ -103,7 +109,7 @@ pub(crate) fn stopped(ctx: &ExecCtx, program: ProgramId) -> Result<(), Error> {
             "{program} runs: it answers the calls it owes itself"
         )));
     }
-    let mut range = OWED.prefix_of(&program);
+    let mut range = OWED.prefix_of(&NAMES.stored(ctx, &program)?);
     range.limit = Some(LISTED + 1);
     let owed = OWED.scan(ctx, range)?;
     let mut more = owed.len() as u64 > LISTED;
@@ -152,54 +158,21 @@ pub(crate) fn close(ctx: &ExecCtx, frame: FrameId) -> Result<(), Error> {
     ctx.env().kernel()?;
     for (_, ticket) in BY_FRAME.scan(ctx, BY_FRAME.prefix_of(&frame))? {
         if let Some(row) = TICKETS.get(ctx, &ticket)? {
-            shut(ctx, &row);
-        }
-    }
-    Ok(())
-}
-
-pub(crate) fn migrate(
-    ctx: &ExecCtx,
-    height: u64,
-    first: Option<Ticket>,
-    last: Option<Ticket>,
-) -> Result<(), Error> {
-    follow(ctx, &ctx.renames(height)?, first, last)
-}
-
-pub(crate) fn renamed(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> {
-    follow(ctx, &Renames::of(from, to), None, None)
-}
-
-fn follow(
-    ctx: &ExecCtx,
-    renamed: &Renames,
-    first: Option<Ticket>,
-    last: Option<Ticket>,
-) -> Result<(), Error> {
-    let mut range = TICKETS.prefix_of(&());
-    if let Some(first) = first {
-        range.start = TICKETS.key(&first);
-    }
-    if let Some(last) = last {
-        range.end = Some([TICKETS.key(&last), vec![0]].concat());
-    }
-    for (_, row) in TICKETS.scan(ctx, range)? {
-        let moved = TicketRow {
-            caller: renamed.id(&row.caller),
-            target: renamed.id(&row.target),
-            ..row.clone()
-        };
-        if moved != row {
-            shut(ctx, &row);
-            open(ctx, &moved);
+            shut(ctx, &row)?;
         }
     }
     Ok(())
 }
 
 pub(crate) fn ticket(ctx: &QueryCtx, ticket: Ticket) -> Result<Option<TicketRow>, Error> {
-    TICKETS.get(ctx, &ticket)
+    let Some(row) = TICKETS.get(ctx, &ticket)? else {
+        return Ok(None);
+    };
+    Ok(Some(TicketRow {
+        caller: NAMES.now(ctx, &row.caller)?,
+        target: NAMES.now(ctx, &row.target)?,
+        ..row
+    }))
 }
 
 fn rows(
@@ -207,10 +180,8 @@ fn rows(
     tickets: impl IntoIterator<Item = Ticket>,
 ) -> Result<Vec<TicketRow>, Error> {
     let mut rows = Vec::new();
-    for ticket in tickets {
-        if let Some(row) = TICKETS.get(ctx, &ticket)? {
-            rows.push(row);
-        }
+    for number in tickets {
+        rows.extend(ticket(ctx, number)?);
     }
     Ok(rows)
 }
@@ -221,9 +192,10 @@ pub(crate) fn owed(
     after: Option<Ticket>,
     limit: u32,
 ) -> Result<Vec<TicketRow>, Error> {
-    let mut range: Range = OWED.prefix_of(&target);
+    let owing = NAMES.stored(ctx, &target)?;
+    let mut range: Range = OWED.prefix_of(&owing);
     if let Some(after) = after {
-        range = range.after(OWED.key(&(target.clone(), after)));
+        range = range.after(OWED.key(&(owing, after)));
     }
     range.limit = Some(u64::from(limit));
     let tickets = OWED.scan(ctx, range)?.into_iter().map(|(_, ticket)| ticket);

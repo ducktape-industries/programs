@@ -1,9 +1,11 @@
 //! The work a program's old rows need from its new code, one page a run: the first page in the
-//! block the code lands in, each next one as the program's own run a block later.
+//! block the code lands in, or once a role that work asks and a change still brings is filled, and
+//! each next one as the program's own run a block later.
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use program::schema::Table;
 use program::{Error, ExecCtx, Reply};
-use store::{Item, Map};
+use programs_contract::{Change, Query, Reply as Programs};
+use store::{Item, Map, PageRequest};
 
 #[cfg(test)]
 mod tests;
@@ -53,6 +55,26 @@ pub fn founded(ctx: &ExecCtx, moves: &[Move]) {
     for each in moves {
         REACHED.put(ctx, &each.name.to_owned(), &MoveReached::End);
     }
+}
+
+pub fn land<Op: BorshSerialize>(
+    ctx: &ExecCtx,
+    asks: &[&str],
+    next_run: &Op,
+    work: impl FnOnce(&ExecCtx) -> Result<(), Error>,
+) -> Result<(), Error> {
+    let may_come_beside_it = !unfilled(ctx, asks).is_empty();
+    work_or_wait(ctx, may_come_beside_it, next_run, work)
+}
+
+pub fn after_landing<Op: BorshSerialize>(
+    ctx: &ExecCtx,
+    asks: &[&str],
+    next_run: &Op,
+    work: impl FnOnce(&ExecCtx) -> Result<(), Error>,
+) -> Result<(), Error> {
+    let still_comes = a_due_change_brings(ctx, &unfilled(ctx, asks));
+    work_or_wait(ctx, still_comes, next_run, work)
 }
 
 pub fn carry_on<Op: BorshSerialize>(
@@ -117,6 +139,60 @@ fn page(ctx: &ExecCtx, each: &Move, after: Option<Vec<u8>>) -> Result<(), Error>
     };
     REACHED.put(ctx, &each.name.to_owned(), &reached);
     Ok(())
+}
+
+fn unfilled<'a>(ctx: &ExecCtx, asks: &[&'a str]) -> Vec<&'a str> {
+    let filled = &ctx.env().roles;
+    let empty = asks.iter().filter(|role| filled.get(role).is_none());
+    empty.copied().collect()
+}
+
+fn a_due_change_brings(ctx: &ExecCtx, unfilled: &[&str]) -> bool {
+    let env = ctx.env();
+    let asked = (!unfilled.is_empty()).then(|| env.roles.get(abi::role::PROGRAMS));
+    let Some(programs) = asked.flatten() else {
+        return false;
+    };
+    let mut after = None;
+    loop {
+        let page = PageRequest { after, limit: None };
+        let answer = ctx.query(programs.clone(), &Query::Scheduled { page });
+        let Ok(Programs::Scheduled(changes)) = answer else {
+            return false;
+        };
+        for pending in &changes.items {
+            if pending.height > env.height {
+                return false;
+            }
+            if brings(&pending.change, unfilled) {
+                return true;
+            }
+        }
+        match changes.next {
+            Some(next) => after = Some(next),
+            None => return false,
+        }
+    }
+}
+
+fn brings(change: &Change, unfilled: &[&str]) -> bool {
+    match change {
+        Change::Publish { roles, .. } => roles.iter().any(|role| unfilled.contains(&role.as_str())),
+        _ => false,
+    }
+}
+
+fn work_or_wait<Op: BorshSerialize>(
+    ctx: &ExecCtx,
+    waits: bool,
+    next_run: &Op,
+    work: impl FnOnce(&ExecCtx) -> Result<(), Error>,
+) -> Result<(), Error> {
+    let books = ctx.env().roles.get(abi::role::SCHEDULER).is_some();
+    match waits && books {
+        true => book(ctx, next_run),
+        false => work(ctx),
+    }
 }
 
 /// A move that has rows left, and the cursor its next page starts after.

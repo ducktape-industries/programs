@@ -5610,6 +5610,44 @@
       }
     ],
     [
+      "PageRows<ChangeSummary>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "items",
+                "Vec<ChangeSummary>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageRows<RefInfo>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "items",
+                "Vec<RefInfo>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Party",
       {
         "enum": {
@@ -6236,6 +6274,26 @@
               64,
               "Folder",
               "Query__Folder"
+            ],
+            [
+              65,
+              "ChangesListed",
+              "Query__ChangesListed"
+            ],
+            [
+              66,
+              "RepoCard",
+              "Query__RepoCard"
+            ],
+            [
+              67,
+              "RefsUnder",
+              "Query__RefsUnder"
+            ],
+            [
+              68,
+              "RefsNamed",
+              "Query__RefsNamed"
             ]
           ]
         }
@@ -6388,6 +6446,29 @@
     ],
     [
       "Query__Changes",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "filter",
+                "ChangeFilter"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__ChangesListed",
       {
         "struct": {
           "fields": {
@@ -6981,7 +7062,64 @@
       }
     ],
     [
+      "Query__RefsNamed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "names",
+                "Vec<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__RefsUnder",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "prefix",
+                "Vec<u8>"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Repo",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__RepoCard",
       {
         "struct": {
           "fields": {
@@ -7250,6 +7388,46 @@
                 "uninteresting",
                 "bool"
               ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reached",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Through",
+              "Reached__Through"
+            ],
+            [
+              1,
+              "All",
+              "Reached__All"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Reached__All",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Reached__Through",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<u8>"
             ]
           }
         }
@@ -7662,6 +7840,26 @@
               61,
               "Folder",
               "Reply__Folder"
+            ],
+            [
+              62,
+              "ChangesListed",
+              "Reply__ChangesListed"
+            ],
+            [
+              63,
+              "RepoCard",
+              "Reply__RepoCard"
+            ],
+            [
+              64,
+              "RefsUnder",
+              "Reply__RefsUnder"
+            ],
+            [
+              65,
+              "RefsNamed",
+              "Reply__RefsNamed"
             ]
           ]
         }
@@ -7826,6 +8024,18 @@
                 "page",
                 "PageResponse<ChangeSummary>"
               ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__ChangesListed",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageRows<ChangeSummary>"
             ]
           }
         }
@@ -8348,6 +8558,30 @@
       }
     ],
     [
+      "Reply__RefsNamed",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<RefInfo>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__RefsUnder",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageRows<RefInfo>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__Repo",
       {
         "struct": {
@@ -8365,6 +8599,18 @@
                 "bounds",
                 "Bounds"
               ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__RepoCard",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "RepoCard"
             ]
           }
         }
@@ -9569,6 +9815,22 @@
               [
                 "i/",
                 "()"
+              ],
+              [
+                "changes-by-state/",
+                "()"
+              ],
+              [
+                "changes-by-author/",
+                "()"
+              ],
+              [
+                "reviews-asked/",
+                "()"
+              ],
+              [
+                "changes-listed",
+                "Reached"
               ],
               [
                 "j/",

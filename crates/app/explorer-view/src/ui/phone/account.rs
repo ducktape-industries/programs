@@ -25,7 +25,7 @@ const CHIP_H: Rems = design::rem(32.);
 const CHIP_COUNT_TEXT: Pixels = px(11.);
 
 pub(super) fn account(view: &Explorer, number: u64, cx: Cx, k: &Look) -> AnyElement {
-    let Some(account) = view.account(number) else {
+    let Some(account) = view.whole(number) else {
         return over("explorer-account", format!("Account {number}"), view, cx, k)
             .child(missing(view, number, cx, k))
             .into_any_element();
@@ -66,19 +66,19 @@ fn open_dm(link: String, k: &Look) -> AnyElement {
 }
 
 fn missing(view: &Explorer, number: u64, cx: Cx, k: &Look) -> AnyElement {
-    match &*view.accounts {
-        Loadable::Ready(_) | Loadable::Reloading(_, _) => empty(
-            "explorer-no-account",
-            "user-x",
-            words::no_account(number),
-            words::NO_ACCOUNT_HERE,
-            k,
-        ),
-        Loadable::Failed(refusal) => refused(&design::sentence(refusal), cx, k),
-        Loadable::Idle | Loadable::Loading(_) => {
-            super::parts::waiting("explorer-account-loading", words::READING_ACCOUNT, k)
-        }
+    if let Loadable::Failed(refusal) = &*view.whole {
+        return refused(&design::sentence(refusal), cx, k);
     }
+    if !view.has_none(number) {
+        return super::parts::waiting("explorer-account-loading", words::READING_ACCOUNT, k);
+    }
+    empty(
+        "explorer-no-account",
+        "user-x",
+        words::no_account(number),
+        words::NO_ACCOUNT_HERE,
+        k,
+    )
 }
 
 fn head(account: &identity_contract::Account, wearer: Wearer, kind: &str, k: &Look) -> Div {

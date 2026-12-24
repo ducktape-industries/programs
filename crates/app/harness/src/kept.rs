@@ -1,13 +1,11 @@
 //! The model a conversation keeps (`state::MODEL_KEPT`): the first configuration harness routed
-//! for it, written as it opens, or for one already open as new harness code first runs; a
+//! for it, written as it opens, or for one open since before this was kept at its next turn; a
 //! front-matter edit reaches only conversations opened after it.
-use std::collections::BTreeMap;
-
 use ::program::{Error, ExecCtx, QueryCtx};
 use identity_contract::AccountNumber;
 use store::{PageRequest, PageResponse};
 
-use crate::agents::{Agent, card, configured_file, configured_pinned, harnessed_agent, provided};
+use crate::agents::{Agent, card, configured_file, configured_pinned, provided};
 use crate::config::Pin;
 use crate::state::{BY_AGENT, MODEL_KEPT, THREADS};
 use crate::{AgentSetup, Config, Configured, ConversationModel, ModelKept, ThreadRow, Window};
@@ -37,31 +35,6 @@ fn front(ctx: &QueryCtx, path: &str) -> Result<Option<ModelKept>, Error> {
 pub(crate) fn opened(ctx: &ExecCtx, agent: &Agent, id: u64) -> Result<(), Error> {
     if let Some(kept) = front(ctx, &agent.path)? {
         MODEL_KEPT.put(ctx, &id, &kept);
-    }
-    Ok(())
-}
-
-#[derive(Default)]
-pub(crate) struct Fronts(BTreeMap<AccountNumber, Option<ModelKept>>);
-
-pub(crate) fn switched(ctx: &ExecCtx, fronts: &mut Fronts, row: &ThreadRow) -> Result<(), Error> {
-    let settled = row.closed || MODEL_KEPT.has(ctx, &row.id);
-    if settled {
-        return Ok(());
-    }
-    let kept = match fronts.0.get(&row.agent) {
-        Some(kept) => kept.clone(),
-        None => {
-            let read = match harnessed_agent(ctx, row.agent)? {
-                Some(agent) => front(ctx, &agent.path)?,
-                None => None,
-            };
-            fronts.0.insert(row.agent, read.clone());
-            read
-        }
-    };
-    if let Some(kept) = kept {
-        MODEL_KEPT.put(ctx, &row.id, &kept);
     }
     Ok(())
 }

@@ -16,6 +16,7 @@ pub mod config;
 mod context_shares;
 mod conversations;
 mod covers;
+mod cut_off;
 mod deploy;
 mod extensions;
 mod external;
@@ -76,6 +77,7 @@ mod summaries;
 mod tallies;
 #[cfg(test)]
 mod tests;
+mod threads;
 mod tools;
 mod turn;
 mod turns;
@@ -500,6 +502,10 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::LookBack { wait, seen } => (
             format!("Look back for wait {wait}"),
             vec![field("seen", Value::count(*seen))],
+        ),
+        Op::PickUp { since } => (
+            "Wake what an update cut off".to_owned(),
+            vec![field("since", Value::count(*since))],
         ),
         Op::Unran { refused, .. } => (
             format!("Harness's own run {} was refused", refused.entry),

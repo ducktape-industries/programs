@@ -105,6 +105,7 @@ pub mod prelude {
 }
 mod text;
 pub use text::TextField;
+pub mod accounts;
 pub mod acts;
 pub mod block_clock;
 pub mod borsh_bytes;

@@ -106,7 +106,7 @@ HTTP errors such as 429 or 503 remain HTTP responses, not egress errors.
 | `RequestInjecting { request, delivery, wait, inject }` | retired, always refused: no request takes a secret. The op and the `Injects { id }` query, which answers empty, keep their tags and shapes so nothing later takes their place |
 | `Answer`, `Events`, `EndStream` | the key the request was elected to, signed by it, in a later block than the request. `Answer::Declined` is retired, always refused, and the request stays with its node; it keeps its tag and shape so nothing later takes its place |
 | `Expire { id }` | egress's own scheduled run for a request that named a `wait` |
-| `Migrate { height, first, last }` | anyone: rewrites each open request's `requester` by the programs role's `Renames(height)` (a height already reached), over the requests `first..=last` by id. Its renames come from the role, never from the sender, so a second run changes nothing |
+| `Migrate { height, first, last }` | refused: an open request's `requester` is read as the id it runs under now, so a rename leaves nothing to migrate |
 | `Unregister { service }` | the same service-key write as `Assign`: its owner, or whom its policy admits. Its `Assign` list goes with it. Removes it from `Service`/`Services`, keeping its last owner under `retired/<name>`. Open requests do not block it and remain answerable by their elected node; new requests are refused |
 
 Every query is answered for anyone. `Sender { id }` answers the account an open

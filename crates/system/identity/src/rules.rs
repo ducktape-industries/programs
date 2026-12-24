@@ -1,18 +1,14 @@
 // The rules: who acts as an account, then the ops and queries.
 
 use ::program::{
-    Error, ExecCtx, Need, Origin, Ownership, Party, ProgramId, QueryCtx, Range, Resource, Scheme,
+    Error, ExecCtx, Need, Origin, Ownership, Party, ProgramId, QueryCtx, Resource, Scheme,
     already_exists, code, decoded, invalid, not_found, unauthorized, wrong_state,
 };
-use programs_contract::renames::ReadRenames as _;
-
-use programs_contract::renames::Renames;
-
 use abi::BlobId;
 use abi::open::Open;
-use programs_contract::renames::named_in;
-use store::{Item, Map, Mentions, Set};
+use store::{Item, Map, Renamed, Set};
 
+use crate::finding::keep;
 use crate::{
     Account, AccountNumber, Admission, CONSENT_NAMESPACE, Card, Category, Consent, Control,
     Crossing, FOREIGN, Founder, Genesis, Key, Life, LinkId, Op, PageRequest, PageResponse,
@@ -35,16 +31,46 @@ pub(crate) const REMOVAL_AGREEMENTS: Set<(AccountNumber, Vec<u8>, Vec<u8>)> = Se
 pub(crate) const READER_KEYS: Map<Vec<u8>, ReaderKey> = Map::new("reader/");
 pub(crate) const READER_KEYS_OF: Set<(AccountNumber, Vec<u8>)> = Set::new("readers/");
 pub(crate) const READER_KEYS_BY: Set<(Vec<u8>, Vec<u8>)> = Set::new("readers-by/");
-// whom the network suspended, a user or a program account, and the height it did; a manager's pause
-// is its `Life`
+pub(crate) const NAMES: Renamed = Renamed::new("program-name/");
 pub(crate) const SUSPENDED: Map<AccountNumber, u64> = Map::new("suspended/");
-// the accounts whose script calls a program or that answer one
-pub(crate) const NAMING: Mentions<AccountNumber> = Mentions::new("named/", "named-walk");
+
+pub(crate) fn as_now(ctx: &QueryCtx, mut account: Account) -> Result<Account, Error> {
+    if let Control::Program {
+        script: Some(script),
+        ..
+    } = &mut account.control
+    {
+        script.calls = NAMES.now(ctx, &script.calls)?;
+    }
+    Ok(account)
+}
+
+pub(crate) fn kept(ctx: &QueryCtx, number: AccountNumber) -> Result<Option<Account>, Error> {
+    let account = ACCOUNTS.get(ctx, &number)?;
+    account.map(|account| as_now(ctx, account)).transpose()
+}
 
 pub(crate) fn account(ctx: &QueryCtx, number: AccountNumber) -> Result<Account, Error> {
-    ACCOUNTS
-        .get(ctx, &number)?
-        .ok_or_else(|| not_found(format!("account {number}")))
+    kept(ctx, number)?.ok_or_else(|| not_found(format!("account {number}")))
+}
+
+pub(crate) fn narrowed_to(
+    ctx: &QueryCtx,
+    number: AccountNumber,
+) -> Result<Option<Ownership>, Error> {
+    let answers = ANSWERS.get(ctx, &number)?;
+    answers
+        .map(|answers| NAMES.ownership_now(ctx, answers))
+        .transpose()
+}
+
+pub(crate) fn narrowed(
+    ctx: &QueryCtx,
+    page: &PageRequest,
+) -> Result<PageResponse<(AccountNumber, Ownership)>, Error> {
+    ANSWERS
+        .range(ctx, page)?
+        .try_map(|(number, answers)| Ok((number, NAMES.ownership_now(ctx, answers)?)))
 }
 
 pub(crate) fn of_key(ctx: &QueryCtx, key: &Vec<u8>) -> Result<Option<AccountNumber>, Error> {
@@ -140,7 +166,7 @@ pub(crate) fn told(ctx: &QueryCtx, mut account: Account) -> Result<Account, Erro
 }
 
 pub(crate) fn shown(ctx: &QueryCtx, number: AccountNumber) -> Result<Option<Account>, Error> {
-    let held = ACCOUNTS.get(ctx, &number)?;
+    let held = kept(ctx, number)?;
     held.map(|account| told(ctx, account)).transpose()
 }
 
@@ -170,6 +196,7 @@ pub(crate) fn resolve(
     match reference {
         Reference::Account(number) => Ok(ACCOUNTS.has(ctx, number).then_some(*number)),
         Reference::Key(key) => OF_KEY.get(ctx, key),
+        Reference::Name(name) => crate::finding::holder(ctx, name),
     }
 }
 
@@ -292,20 +319,12 @@ fn save_told_before(
 ) -> Result<(), Error> {
     let now = told(ctx, account.clone())?.crossing(halo_account(ctx)?);
     crate::card::changed(ctx, account.number, before, now);
-    put(ctx, account);
-    Ok(())
+    put(ctx, account)
 }
 
-fn put(ctx: &ExecCtx, mut account: Account) {
+fn put(ctx: &ExecCtx, mut account: Account) -> Result<(), Error> {
     account.card.updated_at = ctx.env().time;
-    if let Control::Program {
-        script: Some(script),
-        ..
-    } = &account.control
-    {
-        NAMING.note(ctx, &script.calls, &account.number);
-    }
-    ACCOUNTS.put(ctx, &account.number, &account);
+    keep(ctx, &account)
 }
 
 fn answer(ctx: &ExecCtx, number: AccountNumber, settled: Ownership) {
@@ -313,37 +332,11 @@ fn answer(ctx: &ExecCtx, number: AccountNumber, settled: Ownership) {
         ANSWERS.remove(ctx, &number);
         return;
     }
-    for program in named_in(&settled) {
-        NAMING.note(ctx, &program, &number);
-    }
     ANSWERS.put(ctx, &number, &settled);
 }
 
-fn names(
-    ctx: &QueryCtx,
-    number: AccountNumber,
-    account: &Account,
-) -> Result<Vec<ProgramId>, Error> {
-    let mut named = match &account.control {
-        Control::Program {
-            script: Some(script),
-            ..
-        } => vec![script.calls.clone()],
-        Control::User { .. }
-        | Control::Program { .. }
-        | Control::System { .. }
-        | Control::Foreign { .. } => Vec::new(),
-    };
-    if let Some(answers) = ANSWERS.get(ctx, &number)? {
-        named.extend(named_in(&answers));
-    }
-    Ok(named)
-}
-
 pub(crate) fn init(ctx: &ExecCtx, params: &[u8]) -> Result<(), Error> {
-    NAMING.walk(ctx, &ACCOUNTS, u64::MAX, |number, account| {
-        names(ctx, *number, account)
-    })?;
+    crate::finding::LISTED.begun(ctx);
     let genesis: Genesis = match params.is_empty() {
         true => Genesis::default(),
         false => decoded(crate::PROGRAM, "Genesis", params)?,
@@ -369,20 +362,8 @@ fn found(ctx: &ExecCtx, founder: Founder, name: String) -> Result<(), Error> {
         card: fresh_named_card(ctx, name)?,
         control: Control::User { keys: vec![key] },
     };
-    ACCOUNTS.put(ctx, &number, &account);
+    keep(ctx, &account)?;
     FOUNDER.put(ctx, &number);
-    Ok(())
-}
-
-pub(crate) fn index_page(ctx: &ExecCtx, limit: u64) -> Result<bool, Error> {
-    NAMING.walk(ctx, &ACCOUNTS, limit, |number, account| {
-        names(ctx, *number, account)
-    })
-}
-
-pub(crate) fn index(ctx: &ExecCtx, limit: u64) -> Result<(), Error> {
-    let answered = index_page(ctx, limit)?;
-    ctx.set_return_data(abi::encode(&answered));
     Ok(())
 }
 
@@ -402,7 +383,7 @@ pub(crate) fn register_program(ctx: &ExecCtx, program: ProgramId) -> Result<(), 
             program: program.clone(),
         },
     };
-    ACCOUNTS.put(ctx, &number, &account);
+    keep(ctx, &account)?;
     OF_PROGRAM.put(ctx, &program, &number);
     Ok(())
 }
@@ -428,22 +409,9 @@ pub(crate) fn rename_program(ctx: &ExecCtx, from: ProgramId, to: ProgramId) -> R
     if account.card.name == from {
         account.card.name = to.clone();
     }
-    put(ctx, account);
+    put(ctx, account)?;
     OF_PROGRAM.remove(ctx, &from);
     OF_PROGRAM.put(ctx, &to, &number);
-    Ok(())
-}
-
-pub(crate) fn migrate(
-    ctx: &ExecCtx,
-    height: u64,
-    first: Option<AccountNumber>,
-    last: Option<AccountNumber>,
-) -> Result<(), Error> {
-    follow(ctx, &ctx.renames(height)?, first, last)?;
-    for (number, account) in ACCOUNTS.scan(ctx, between(first, last))? {
-        hold_the_picture(ctx, number, &account)?;
-    }
     Ok(())
 }
 
@@ -469,63 +437,6 @@ pub(crate) fn pictures_held(
     Ok(batch.next)
 }
 
-fn between(first: Option<AccountNumber>, last: Option<AccountNumber>) -> Range {
-    let mut range = ACCOUNTS.prefix_of(&());
-    if let Some(first) = first {
-        range.start = ACCOUNTS.key(&first);
-    }
-    if let Some(last) = last {
-        range.end = Some([ACCOUNTS.key(&last), vec![0]].concat());
-    }
-    range
-}
-
-pub(crate) fn renamed(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> {
-    let renamed = Renames::of(from, to);
-    for number in NAMING.naming(ctx, from)? {
-        follow(ctx, &renamed, Some(number), Some(number))?;
-        NAMING.forget(ctx, from, &number);
-    }
-    Ok(())
-}
-
-fn follow(
-    ctx: &ExecCtx,
-    renamed: &Renames,
-    first: Option<AccountNumber>,
-    last: Option<AccountNumber>,
-) -> Result<(), Error> {
-    for (number, mut account) in ACCOUNTS.scan(ctx, between(first, last))? {
-        let script = match &mut account.control {
-            Control::Program {
-                script: Some(script),
-                ..
-            } => Some(script),
-            Control::User { .. }
-            | Control::Program { .. }
-            | Control::System { .. }
-            | Control::Foreign { .. } => None,
-        };
-        let renamed_script = script.and_then(|script| {
-            let to = renamed.moved(&script.calls).cloned();
-            to.map(|to| (script, to))
-        });
-        if let Some((script, to)) = renamed_script {
-            NAMING.note(ctx, &to, &number);
-            script.calls = to;
-            ACCOUNTS.put(ctx, &number, &account);
-        }
-        let Some(answers) = ANSWERS.get(ctx, &number)? else {
-            continue;
-        };
-        let followed = renamed.ownership(&answers);
-        if followed != answers {
-            answer(ctx, number, followed);
-        }
-    }
-    Ok(())
-}
-
 pub(crate) fn create(ctx: &ExecCtx, name: String, scheme: Scheme) -> Result<(), Error> {
     let env = ctx.env();
     let signer = env.signer()?;
@@ -546,7 +457,7 @@ pub(crate) fn create(ctx: &ExecCtx, name: String, scheme: Scheme) -> Result<(), 
         card,
         control: Control::User { keys: vec![key] },
     };
-    ACCOUNTS.put(ctx, &number, &account);
+    keep(ctx, &account)?;
     ctx.set_return_data(abi::encode(&number));
     Ok(())
 }
@@ -582,7 +493,7 @@ pub(crate) fn foreign(
                 updated_at,
             },
         };
-        keep_foreign(ctx, link, account, number, held, card);
+        keep_foreign(ctx, link, account, number, held, card)?;
     }
     ctx.set_return_data(abi::encode(&number));
     Ok(())
@@ -669,7 +580,7 @@ fn show(
         held.card == unchanged
     });
     if !shows_it_already {
-        keep_foreign(ctx, link, account, number, held, shown);
+        keep_foreign(ctx, link, account, number, held, shown)?;
     }
     Ok(())
 }
@@ -748,7 +659,7 @@ fn keep_foreign(
     number: AccountNumber,
     held: Option<Account>,
     card: Card,
-) {
+) -> Result<(), Error> {
     let renamed = held.as_ref().is_none_or(|held| held.card.name != card.name);
     if renamed {
         if let Some(held) = &held {
@@ -761,7 +672,7 @@ fn keep_foreign(
         card,
         control: Control::Foreign { link, account },
     };
-    ACCOUNTS.put(ctx, &number, &row);
+    keep(ctx, &row)
 }
 
 const NODE_KEY_LABEL: &str = "halo node";
@@ -835,7 +746,7 @@ fn first_node_account(
             script: None,
         },
     };
-    ACCOUNTS.put(ctx, &number, &account);
+    keep(ctx, &account)?;
     MANAGED.insert(ctx, &(halo, number));
     Ok(Some(number))
 }
@@ -898,7 +809,7 @@ pub(crate) fn create_agent(ctx: &ExecCtx, name: String) -> Result<(), Error> {
             script: None,
         },
     };
-    ACCOUNTS.put(ctx, &number, &account);
+    keep(ctx, &account)?;
     MANAGED.insert(ctx, &(manager, number));
     ctx.set_return_data(abi::encode(&number));
     Ok(())
@@ -1688,9 +1599,7 @@ pub(crate) fn answers(ctx: &QueryCtx, number: AccountNumber) -> Result<Option<Ow
     else {
         return Ok(None);
     };
-    Ok(Some(
-        ANSWERS.get(ctx, &number)?.unwrap_or(Ownership::Anyone),
-    ))
+    Ok(Some(narrowed_to(ctx, number)?.unwrap_or(Ownership::Anyone)))
 }
 
 pub(crate) fn hears(
@@ -1701,7 +1610,7 @@ pub(crate) fn hears(
     let Control::Program { manager, .. } = account(ctx, number)?.control else {
         return Err(not_managed(number));
     };
-    let answers = ANSWERS.get(ctx, &number)?.unwrap_or(Ownership::Anyone);
+    let answers = narrowed_to(ctx, number)?.unwrap_or(Ownership::Anyone);
     let program = ACCOUNTS
         .get(ctx, &from)?
         .and_then(|sender| match sender.control {
@@ -1758,7 +1667,7 @@ pub(crate) fn set_manager(
     MANAGED.remove(ctx, &(was, number));
     MANAGED.insert(ctx, &(manager, number));
     drop_reader_keys(ctx, number)?;
-    if let Some(answers) = ANSWERS.get(ctx, &number)? {
+    if let Some(answers) = narrowed_to(ctx, number)? {
         answer(ctx, number, answers.settled(Some(&Party::Account(manager))));
     }
     if let Some(checker) = ::program::access_checker(&ctx.env().roles).cloned() {

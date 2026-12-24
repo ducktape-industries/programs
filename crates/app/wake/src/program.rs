@@ -33,6 +33,7 @@ impl Program for Wake {
             notifications_contract::ROLE,
             ::program::abi::role::SCHEDULER,
             ::program::abi::role::EGRESS,
+            subscriptions_contract::ROLE,
         ],
         halo: None,
     };
@@ -43,7 +44,7 @@ impl Program for Wake {
     }
 
     fn upgraded(ctx: &ExecCtx, _from: ::program::BlobId) -> Result<(), Error> {
-        crate::upgrade::carry_on(ctx)
+        crate::upgrade::upgraded(ctx)
     }
 
     fn tools() -> Tools {

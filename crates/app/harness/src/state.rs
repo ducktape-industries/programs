@@ -8,13 +8,14 @@ use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
 use identity_contract::AccountNumber;
 use notifications_contract::Source;
-use store::{Item, Map, Set, Shrunk};
+use store::{Counted, Item, Map, Set, Shrunk};
 
 use crate::pictures::{Hidden, Picture, PicturePart, PictureWords};
+use crate::threads::Threads;
 
 use crate::{
     Body, Booking, CallRow, Extension, FinalError, Frame, Gateway, Partial, Place, ProviderModel,
-    Sealed, SealedAnswer, Tally, ThreadRow, WaitRow, Window,
+    Sealed, SealedAnswer, Tally, WaitRow, Window,
 };
 
 pub(crate) const POST_ORIGINS: Map<String, (u64, String)> = Map::new("post-origin/");
@@ -40,9 +41,10 @@ pub const EXTENSIONS: Item<Vec<Extension>> = Item::new("extensions");
 pub const OWNERS: Item<ownership_contract::GroupId> = Item::new("owners");
 pub const SEALED_ANSWERS: Map<u64, SealedAnswer> = Map::new("sealed-answer/");
 pub const LAST: Map<AccountNumber, (Source, u64)> = Map::new("last/");
-pub const THREADS: Map<u64, ThreadRow> = Map::new("thread/");
+pub const THREADS: Threads = Threads::new("thread/");
 pub const BY_AGENT: Set<(AccountNumber, u64)> = Set::new("by-agent/");
-pub const OPEN_BY_AGENT: Set<(AccountNumber, u64)> = Set::new("open-by-agent/");
+pub const OPEN_BY_AGENT: Counted<AccountNumber, u64> =
+    Counted::new("open-by-agent/", "open-count/");
 pub const OPENED: Map<AccountNumber, u64> = Map::new("opened-by-agent/");
 pub const PLACES: Map<(AccountNumber, String), u64> = Map::new("place/");
 pub const BOUND: Map<(AccountNumber, String), Binding> = Map::new("bound/");
@@ -93,6 +95,8 @@ pub const LAST_TURNS: Map<u64, u64> = Map::new("last-turn/");
 pub const TALLIES: Map<u64, Tally> = Map::new("tally/");
 pub const BOOKINGS: Map<u64, Booking> = Map::new("booking/");
 pub const BOOKED: Set<(AccountNumber, u64)> = Set::new("booked/");
+pub const AHEAD: Set<(AccountNumber, u64)> = Set::new("booked-ahead/");
+pub const AHEAD_KEPT: Set<AccountNumber> = Set::new("booked-ahead-kept/");
 pub const WAIT_WAKES: Map<u64, u64> = Map::new("wait-wake/");
 pub const WAKE_WAITS: Map<u64, u64> = Map::new("wake-wait/");
 pub const FLIGHTS: Map<u64, Flight> = Map::new("flight/");
@@ -112,7 +116,7 @@ pub const WATCH_COUNT: Item<u64> = Item::new("watch-count");
 pub const WAITS: Map<u64, WaitRow> = Map::new("wait/");
 pub const WAITING: Set<(AccountNumber, u64)> = Set::new("waiting/");
 pub const ARMED: Set<(u64, u64)> = Set::new("armed/");
-pub const NOT_OVER: Set<(AccountNumber, u64)> = Set::new("not-over/");
+pub const NOT_OVER: Counted<AccountNumber, u64> = Counted::new("not-over/", "not-over-count/");
 pub const NOT_OVER_FILLED: Item<Vec<u8>> = Item::new("not-over-filled");
 pub const NOT_OVER_FILL_DONE: Item<bool> = Item::new("not-over-fill-done");
 pub const PAIRED_WITH_SETTLED_RECEIPTS: Set<u64> = Set::new("paired-with-settled-receipts/");
@@ -129,6 +133,7 @@ pub const STREAMING: Map<(u64, u64), Flight> = Map::new("streaming/");
 pub const RUNNING: Item<(BlobId, u64)> = Item::new("running");
 pub const EVERY_THREAD_SWEPT: Item<bool> = Item::new("every-thread-swept");
 pub const WITH_OPEN_CALLS: Set<u64> = Set::new("with-open-calls/");
+pub const RELAYING: Map<u64, Vec<String>> = Map::new("relaying/");
 pub const ROUTES: Map<u64, crate::Route> = Map::new("route/");
 // the account each thread's latest model call went to, and who answered it
 pub const PICKS: Map<u64, Pick> = Map::new("picked/");
@@ -311,6 +316,9 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     SEALED_ANSWERS.table(),
     LAST.table(),
     THREADS.table(),
+    crate::threads::ASKING.table(),
+    crate::threads::ASKING_KEPT.table(),
+    crate::threads::MOVED.table(),
     OPENED.table(),
     PLACES.table(),
     BOUND.table(),
@@ -388,6 +396,7 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     STREAMING.table(),
     RUNNING.table(),
     EVERY_THREAD_SWEPT.table(),
+    crate::cut_off::PICKING_UP.table(),
     ROUTES.table(),
     PICKS.table(),
     crate::retired::PASSED.table(),
@@ -486,6 +495,7 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     MESSAGE_WAITS.table(),
     MESSAGE_WAITS_AT.table(),
     WITH_OPEN_CALLS.table(),
+    RELAYING.table(),
     SEEDED.table(),
     WATCHED.table(),
     crate::owed::RECORDS_AT.table(),
@@ -497,10 +507,14 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     crate::external::EXTERNAL_AGENTS.table(),
     ACTIVITY_CALLS.table(),
     BY_AGENT.table(),
-    OPEN_BY_AGENT.table(),
+    OPEN_BY_AGENT.pairs_table(),
+    OPEN_BY_AGENT.counts_table(),
     WITHHELD.table(),
     BOOKED.table(),
+    AHEAD.table(),
+    AHEAD_KEPT.table(),
     WAITING.table(),
     ARMED.table(),
-    NOT_OVER.table(),
+    NOT_OVER.pairs_table(),
+    NOT_OVER.counts_table(),
 ];

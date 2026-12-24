@@ -7,7 +7,7 @@ use ::store::labels::{Labels, LinkPreviews};
 use ::store::standings::{LinkStandings, Standing, Standings, Tone};
 use abi::BlobId;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use identity_contract::Card;
+use identity_contract::{Face, Kind, Profile, mock};
 use program::preview::{Preview, PreviewBody};
 use view::methods::{
     BlobManifest, BlobSection, Call, CarriedView, Manifested, NamedQuery, SectionAsk, Sectioned,
@@ -193,6 +193,18 @@ fn called_in_its_manifest(name: &str) -> Manifest {
     }
 }
 
+fn profile(number: u64) -> Profile {
+    let kind = match number {
+        COMPUTE => Kind::System("ducktape-industries/compute".into()),
+        _ => Kind::User,
+    };
+    Profile {
+        number,
+        name: format!("account {number}"),
+        kind,
+    }
+}
+
 pub type Kept = Rc<RefCell<Vec<Newest>>>;
 
 pub fn serve(cx: &TestAppContext, kept: &Kept) {
@@ -253,25 +265,20 @@ pub fn serve(cx: &TestAppContext, kept: &Kept) {
     cx.host()
         .handle::<Asked<conversations_contract::Contract>>(|query| Ok(the_rooms(query)));
     cx.host()
-        .handle::<Asked<identity_contract::Contract>>(|query| match query {
-            identity_contract::Query::Get { number } => {
-                Ok(identity_contract::Reply::Account(Some(Account {
-                    number,
-                    card: Card {
-                        name: format!("account {number}"),
-                        avatar: None,
-                        bio: None,
-                        updated_at: 0,
-                    },
-                    control: match number {
-                        COMPUTE => Control::System {
-                            program: "ducktape-industries/compute".into(),
-                        },
-                        _ => Control::User { keys: Vec::new() },
-                    },
-                })))
-            }
-            other => panic!("a view of Newest asked identity {other:?}"),
+        .handle::<Asked<identity_contract::Contract>>(|query| {
+            let answer = match &query {
+                identity_contract::Query::Profile { number } => {
+                    Some(identity_contract::Reply::Profile(Some(profile(*number))))
+                }
+                identity_contract::Query::Faces { accounts } => {
+                    let faces: Vec<_> = (accounts.iter())
+                        .map(|number| Face::from(profile(*number)))
+                        .collect();
+                    mock::found(&faces, &query)
+                }
+                _ => None,
+            };
+            Ok(answer.unwrap_or_else(|| panic!("a view of Newest asked identity {query:?}")))
         });
     let kept = kept.clone();
     cx.host()

@@ -5,7 +5,7 @@ use std::cmp::Reverse;
 use std::collections::BTreeMap;
 
 use chat_contract::Principal;
-use conversations_contract::view::Names;
+use view::accounts::Names;
 
 use crate::ChannelInfo;
 use crate::names::{direct_of_mine, direct_peer_of};

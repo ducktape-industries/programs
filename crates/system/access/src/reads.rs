@@ -5,6 +5,7 @@ use ::program::{AccountNumber, Error, ExecCtx, ProgramId, QueryCtx};
 use identity_contract::ReadingAccount as _;
 use store::{Map, PageRequest, PageResponse};
 
+use crate::rules::NAMES;
 use crate::{PolicyId, ReadList, Readable, Reader};
 
 pub(crate) const READERS: Map<ProgramId, PolicyId> = Map::new("r/");
@@ -15,9 +16,10 @@ pub(crate) fn set_readers(
     policy: Option<PolicyId>,
 ) -> Result<(), Error> {
     ctx.env().authority()?;
+    let kept_under = NAMES.stored(ctx, &program)?;
     match policy {
-        Some(policy) => READERS.put(ctx, &program, &policy),
-        None => READERS.remove(ctx, &program),
+        Some(policy) => READERS.put(ctx, &kept_under, &policy),
+        None => READERS.remove(ctx, &kept_under),
     }
     Ok(())
 }
@@ -38,28 +40,26 @@ pub(crate) fn readable(ctx: &QueryCtx, reader: &Reader) -> Result<Readable, Erro
             None => false,
         };
         if !reads {
-            unread.push(program);
+            unread.push(NAMES.now(ctx, &program)?);
         }
     }
     Ok(Readable { account, unread })
 }
 
 pub(crate) fn readers(ctx: &QueryCtx, page: &PageRequest) -> Result<PageResponse<ReadList>, Error> {
-    Ok(READERS
-        .range(ctx, page)?
-        .map(|(program, policy)| ReadList { program, policy }))
+    READERS.range(ctx, page)?.try_map(|(program, policy)| {
+        let program = NAMES.now(ctx, &program)?;
+        Ok(ReadList { program, policy })
+    })
 }
 
 pub(crate) fn renamed(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> {
-    let (from, to) = (from.to_owned(), to.to_owned());
-    let Some(policy) = READERS.get(ctx, &from)? else {
-        return Ok(());
-    };
-    READERS.remove(ctx, &from);
-    if !READERS.has(ctx, &to) {
-        READERS.put(ctx, &to, &policy);
+    let to = to.to_owned();
+    if let Some(policy) = READERS.get(ctx, &to)? {
+        READERS.remove(ctx, &to);
+        READERS.put(ctx, &NAMES.stored(ctx, from)?, &policy);
     }
-    Ok(())
+    NAMES.follow(ctx, from, &to)
 }
 
 fn account_of(ctx: &QueryCtx, reader: &Reader) -> Result<Option<AccountNumber>, Error> {

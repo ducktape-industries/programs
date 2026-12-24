@@ -14,7 +14,7 @@ pub mod envelope;
 #[cfg(all(feature = "view", feature = "personal"))]
 mod follow;
 #[cfg(all(feature = "view", feature = "personal"))]
-pub use follow::{Earlier, Edits, Seat, Shared, Sharing, Start, before, hold_earlier};
+pub use follow::{Abreast, Earlier, Edits, Seat, Shared, Sharing, Start, before, hold_earlier};
 #[cfg(any(feature = "personal", test))]
 mod rows;
 #[cfg(any(feature = "personal", test))]

@@ -1584,7 +1584,7 @@ async fn learn(ctx: &Ctx, id: u64, asked: Asked, model: Reach) -> Result<(), Err
         &asked,
         head,
         Vec::new(),
-        resume::metadata_as(id),
+        crate::metadata_as(id),
         Some("metadata"),
     )
     .await;

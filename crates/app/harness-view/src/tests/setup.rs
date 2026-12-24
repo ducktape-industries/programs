@@ -292,3 +292,25 @@ fn an_agent_kept_outside_harness_shows_no_configuration_to_edit() {
     assert!(cx.find("agent-problem").is_none(), "{:?}", cx.texts());
     assert!(cx.find("agent-file").is_none(), "{:?}", cx.texts());
 }
+
+#[test]
+fn the_room_finder_asks_chat_by_name_a_page_at_a_time() {
+    let mut net = pinned();
+    let many = (0..25).map(|n| (format!("team-{n:02}"), format!("team {n:02}")));
+    net.rooms.extend(many);
+    let (mut cx, _) = seated(net, EDDY);
+    open_setup(&mut cx);
+    cx.simulate_input("setup-rooms", "Team");
+    cx.run_until_parked();
+    assert!(cx.find("setup-room-team-19").is_some(), "{:?}", cx.texts());
+    assert!(cx.find("setup-room-team-20").is_none(), "{:?}", cx.texts());
+    cx.simulate_click("setup-rooms-more");
+    cx.run_until_parked();
+    assert!(cx.find("setup-room-team-24").is_some(), "{:?}", cx.texts());
+    assert!(cx.find("setup-rooms-more").is_none(), "{:?}", cx.texts());
+    cx.simulate_click("setup-room-team-24");
+    cx.simulate_input("setup-rooms", "");
+    cx.run_until_parked();
+    assert!(cx.has_text("#team 24"), "{:?}", cx.texts());
+    assert!(cx.find("setup-room-team-19").is_none(), "{:?}", cx.texts());
+}
