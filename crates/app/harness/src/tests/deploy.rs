@@ -4,38 +4,6 @@ use crate::schema::tests::{code_with, forge_code, module};
 use ::program::schema::interface;
 use ::program::source::{SECTION, Source};
 
-struct HeldBlobs;
-
-impl ::program::Program for HeldBlobs {
-    const NAME: &'static str = "blobs";
-    type Op = blob::contract::Op;
-    type Query = blob::contract::Query;
-    type Reply = blob::contract::Reply;
-
-    fn execute(_: &::program::ExecCtx, _: Self::Op) -> Result<(), ::program::Error> {
-        Err(::program::invalid(
-            "the blob fixture only reads held metadata",
-        ))
-    }
-
-    fn query(
-        ctx: &::program::QueryCtx,
-        query: Self::Query,
-    ) -> Result<Self::Reply, ::program::Error> {
-        match query {
-            blob::contract::Query::Held { blob } => Ok(blob::contract::Reply::Held(
-                ctx.blob_stat(blob).map(|header| blob::contract::Holding {
-                    bundle: 0,
-                    len: 0,
-                    kind: header.kind,
-                    since: 0,
-                }),
-            )),
-            _ => Err(::program::invalid("only Held is used here")),
-        }
-    }
-}
-
 struct Validators;
 
 impl ::program::Program for Validators {
@@ -71,7 +39,6 @@ fn stamped(chain: &MockChain, repo: &str, commit: &str) -> BlobId {
 
 fn fixture() -> (World, u64, String, String, String, BlobId) {
     let mut world = world();
-    world.chain.seat::<HeldBlobs>("blobs");
     world.chain.seat::<programs::Programs>(programs::PROGRAM);
     world.chain.seat::<Validators>("valset");
     let codes = [

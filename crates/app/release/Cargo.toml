@@ -25,7 +25,6 @@ valset-contract = { path = "../../system/valset/contract" }
 [dev-dependencies]
 programs = { path = "../../system/programs" }
 awaits = { path = "../../system/awaits" }
-blob = { workspace = true }
 crosspond = { path = "../../system/crosspond" }
 crosspond-rig = { path = "../../lib/crosspond-rig" }
 scheduler = { path = "../../system/scheduler" }

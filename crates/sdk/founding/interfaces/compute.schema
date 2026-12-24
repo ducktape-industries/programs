@@ -2612,6 +2612,14 @@
                 "()"
               ],
               [
+                "kept/",
+                "()"
+              ],
+              [
+                "kept-looked-at",
+                "Vec<u8>"
+              ],
+              [
                 "queue/request/",
                 "Stored"
               ],

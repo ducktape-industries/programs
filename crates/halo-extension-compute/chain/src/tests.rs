@@ -13,6 +13,7 @@ use ::identity;
 use crate::*;
 
 mod checks;
+mod outputs;
 
 const NODE: [u8; 32] = [7; 32];
 const RESERVED: [u8; 32] = [8; 32];
@@ -270,6 +271,15 @@ fn run_waiting(
     run_asking(chain, agent, body, labels, wait, unclaimed);
 }
 
+fn heard_tag() -> Vec<u8> {
+    let heard = Fake::Heard(Event {
+        id: 0,
+        seq: 0,
+        data: Vec::new(),
+    });
+    abi::encode(&heard)[..1].to_vec()
+}
+
 fn run_asking(
     chain: &MockChain,
     agent: AccountNumber,
@@ -278,12 +288,6 @@ fn run_asking(
     wait: Option<u64>,
     unclaimed: Option<u64>,
 ) {
-    let deliver = abi::encode(&Fake::Heard(Event {
-        id: 0,
-        seq: 0,
-        data: Vec::new(),
-    }))[..1]
-        .to_vec();
     let op = Op::Run {
         body: body.to_vec(),
         want: Want {
@@ -291,7 +295,7 @@ fn run_asking(
         },
         every: 20_000,
         keep: "/shared/x".into(),
-        deliver,
+        deliver: heard_tag(),
         wait,
         unclaimed,
     };
@@ -349,6 +353,13 @@ fn state(chain: &MockChain, id: u64) -> Option<State> {
         panic!("Run answers its state")
     };
     state
+}
+
+fn held(chain: &MockChain) -> Vec<BlobId> {
+    let host = chain.host(PROGRAM).borrow();
+    let lines = host.lines.iter();
+    let own = lines.filter(|((program, _), _)| program.as_str() == PROGRAM);
+    own.map(|(_, blob)| *blob).collect()
 }
 
 fn from_the_node(chain: &MockChain, op: &Op) -> Result<Vec<u8>, Error> {

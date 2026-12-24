@@ -808,7 +808,6 @@ name = "programs-contract"
 version = "0.1.0"
 dependencies = [
  "abi",
- "blob",
  "borsh",
  "describe",
  "ducklink",

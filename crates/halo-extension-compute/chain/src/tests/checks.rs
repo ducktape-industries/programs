@@ -239,6 +239,10 @@ fn a_check_is_one_run_claimed_as_it_is_taken_and_reported_as_it_ends() {
         "{summary}"
     );
     assert_eq!(outputs, &[blob]);
+    assert!(
+        held(&chain).is_empty(),
+        "the CI program holds what its check put"
+    );
     assert_eq!(let_go.len(), 1, "the call ends once it is reported");
     assert!(state(&chain, 1).is_none());
 }

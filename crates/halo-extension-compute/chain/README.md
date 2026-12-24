@@ -151,8 +151,14 @@ optional field, in a Set of compute that ships before any caller writes it.
   counts only the places its account's other runs ahead hold, where an ordinary run counts them all.
   Say it of a run others wait for.
 - `keep.outputs` `files` (the default) commits each file of `out` under the run's keep folder's
-  `out/`; `blobs`, or a `keep.kind`, puts each as a held blob of that kind (`output` unless
-  named). The run's log is kept as `log` there.
+  `out/`; `blobs`, or a `keep.kind`, puts each as a blob of that kind (`output` unless
+  named), which compute holds under that folder as a file there would stand: the output of the same
+  name of a later run keeping to that folder takes its place, and it goes once the folder does, by
+  a removal of it or of one above it, or by a move elsewhere. files tells no one below a folder that
+  it went, so compute looks as runs end, at the next two folders each time, and one of a few hundred
+  is let go of within as many runs. A program that goes on naming an output after that holds it on a
+  line of its own, as programs does from the block a change naming it is scheduled in. The outputs
+  of a CI program's check are that program's to hold. The run's log is kept as `log` there.
 
 ## What a run tells
 

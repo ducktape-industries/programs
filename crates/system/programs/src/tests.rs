@@ -2,6 +2,7 @@
 // Who may change the programs role is `tests/access.rs`.
 
 mod access;
+mod held;
 mod landed;
 mod lands;
 mod namespaces;
@@ -705,19 +706,21 @@ fn a_hook_is_set_and_removed_at_its_height_and_goes_with_its_program() {
 }
 
 #[test]
-fn a_schedule_is_refused_until_the_blobs_role_holds_its_code_as_a_program() {
+fn a_schedule_is_refused_until_its_code_is_read_as_a_program_blob() {
     let (store, blobs) = founded_with_blobs();
-    let (code, bundle) = put(&blobs, CODE_KIND, b"new wasm");
+    let code = held(&blobs, CODE_KIND, b"new wasm");
     let set = Change::Set(entry("o/new", code));
     let refused = store.refused(|| schedule(&store, 5, set.clone()));
     assert_eq!(refused.code, code::NOT_FOUND);
     assert!(refused.message.contains("not held"), "{refused:?}");
-    receipted(&blobs, bundle);
     assert_eq!(kept(&store, b"new wasm"), code);
     schedule(&store, 5, set).unwrap();
     assert_eq!(programs(&store, 5), ["boot", "o/new"]);
 
-    let pack = held(&blobs, "pack", b"not code");
+    let pack = store
+        .exec(env(1, Origin::Root))
+        .blob_put(HashKind::Sha256, "pack", b"not code".to_vec())
+        .unwrap();
     let refused = store.refused(|| schedule(&store, 6, Change::Set(entry("o/pack", pack))));
     assert_eq!(refused.code, code::INVALID_INPUT);
 }

@@ -13,13 +13,13 @@ use abi::kernel::programs::{Ask, Place, Waiting};
 use abi::version::Version;
 use store::{Item, KeyCodec, LISTED, Map, PageRequest, PageResponse, Renamed, Set};
 
-use crate::announced;
 use crate::{
     Asked, Built, Carried, Change, ChangeEnded, CodeSection, Entry, Founding, Genesis, Holder,
     Landed, NOTICE, Op, Pending, Preparation, Provenance, Running, Scheduled, Section,
     SectionLayout, Sectioned, Source, Standing, Unlanded, View, Why, as_handed, held_code, holds,
     role_bound, settled,
 };
+use crate::{announced, held};
 use programs_contract::{tables::ROLES, the_votes_alone};
 use scheduler_contract::run_apart;
 
@@ -33,7 +33,7 @@ pub(crate) const OWNERS: Map<ProgramId, Holder> = Map::new("o/");
 // name under a held namespace is made by its holder alone, and held by it.
 pub(crate) const NAMESPACES: Map<String, Holder> = Map::new("ns/");
 pub(crate) const UPDATERS: Map<AccountNumber, bool> = Map::new("may/");
-type At = (u64, ProgramId);
+pub(crate) type At = (u64, ProgramId);
 pub(crate) const SCHEDULE: Map<At, Change> = Map::new("s/");
 pub(crate) const TOUCHING: Set<(ProgramId, u64, ProgramId)> = Set::new("touching/");
 pub(crate) const FOLDED: Item<u64> = Item::new("folded");
@@ -586,9 +586,10 @@ fn schedule(ctx: &ExecCtx, scheduled: Scheduled) -> Result<(), Error> {
         wanted.insert(key.clone(), scheduled.change.clone());
     }
     holds_together(ctx, &waiting, &wanted, Some(&key))?;
-    let mut overruled = BTreeSet::new();
-    for at in &changes {
-        overruled.extend(unland(ctx, at, Why::Overruled)?);
+    let mut overruled = Vec::new();
+    for at in changes {
+        let change = unland(ctx, &at, Why::Overruled)?;
+        overruled.push((at, change));
     }
     if gone {
         return forget(ctx, overruled);
@@ -607,7 +608,7 @@ fn schedule(ctx: &ExecCtx, scheduled: Scheduled) -> Result<(), Error> {
         let holder = holder_of(ctx, &key.1)?.unwrap_or(Holder::Vote);
         OWNERS.put(ctx, to, &holder);
     }
-    waits(ctx, &key, &scheduled.change, env.height);
+    waits(ctx, &key, &scheduled.change, env.height)?;
     match by {
         Some(account) => BY.put(ctx, &key, &account),
         None => BY.remove(ctx, &key),
@@ -627,8 +628,9 @@ fn schedule(ctx: &ExecCtx, scheduled: Scheduled) -> Result<(), Error> {
     forget(ctx, overruled)
 }
 
-fn waits(ctx: &ExecCtx, at: &At, change: &Change, since: u64) {
+fn waits(ctx: &ExecCtx, at: &At, change: &Change, since: u64) -> Result<(), Error> {
     SCHEDULE.put(ctx, at, change);
+    held::waits(ctx, at, change)?;
     for name in touched(at, change) {
         TOUCHING.insert(ctx, &(name, at.0, at.1.clone()));
     }
@@ -636,9 +638,11 @@ fn waits(ctx: &ExecCtx, at: &At, change: &Change, since: u64) {
         BRINGS.put(ctx, &(abi::encode(&code), at.clone()), &since);
         WAITING.insert(ctx, &(since, at.clone()));
     }
+    Ok(())
 }
 
-// Takes a change out of the schedule.
+// Takes a change out of the schedule. What it brought stays held until `forget`, so that whatever
+// brings the same code next holds it first.
 fn left(ctx: &ExecCtx, at: &At) -> Result<Option<Change>, Error> {
     let change = SCHEDULE.get(ctx, at)?;
     SCHEDULE.remove(ctx, at);
@@ -660,8 +664,17 @@ fn is_brought(ctx: &QueryCtx, code: &BlobId) -> Result<bool, Error> {
     Ok(!BRINGS.scan(ctx, changes)?.is_empty())
 }
 
-fn forget(ctx: &ExecCtx, codes: BTreeSet<BlobId>) -> Result<(), Error> {
-    for code in codes {
+fn forget(
+    ctx: &ExecCtx,
+    gone: impl IntoIterator<Item = (At, Option<Change>)>,
+) -> Result<(), Error> {
+    for (at, change) in gone {
+        if !SCHEDULE.has(ctx, &at) {
+            held::waits_no_more(ctx, &at);
+        }
+        let Some(code) = change.as_ref().and_then(code_brought) else {
+            continue;
+        };
         if !is_brought(ctx, &code)? {
             let signed = PREPARED.scan(ctx, PREPARED.prefix_of(&abi::encode(&code)))?;
             signed.iter().for_each(|row| PREPARED.remove(ctx, row));
@@ -695,7 +708,7 @@ fn keep_waiting(ctx: &ExecCtx, height: u64) -> Result<(), Error> {
         return Ok(());
     }
     for (at, change) in SCHEDULE.all(ctx)? {
-        waits(ctx, &at, &change, height);
+        waits(ctx, &at, &change, height)?;
     }
     WAITING_KEPT.put(ctx, &true);
     Ok(())
@@ -984,7 +997,7 @@ fn index_names(ctx: &ExecCtx) -> Result<(), Error> {
     Ok(())
 }
 
-fn unland(ctx: &ExecCtx, at: &At, why: Why) -> Result<Option<BlobId>, Error> {
+fn unland(ctx: &ExecCtx, at: &At, why: Why) -> Result<Option<Change>, Error> {
     let live = stored(ctx)?;
     unlanded(ctx, at, &live, why.clone())?;
     let change = left(ctx, at)?;
@@ -993,7 +1006,7 @@ fn unland(ctx: &ExecCtx, at: &At, why: Why) -> Result<Option<BlobId>, Error> {
         TURN.put(ctx, &true);
     }
     ended(ctx, at, change.as_ref(), Some(why))?;
-    Ok(change.as_ref().and_then(code_brought))
+    Ok(change)
 }
 
 fn unlanded(ctx: &ExecCtx, at: &At, live: &Roster, why: Why) -> Result<(), Error> {
@@ -1074,13 +1087,21 @@ pub(crate) fn cancel(ctx: &ExecCtx, height: u64, program: ProgramId) -> Result<(
     wanted.remove(&key);
     holds_together(ctx, &waiting, &wanted, None)?;
     let cancelled = unland(ctx, &key, Why::Cancelled { by })?;
-    forget(ctx, cancelled.into_iter().collect())
+    forget(ctx, [(key, cancelled)])
 }
 
 // A block whose landing the kernel did not tell, as an older kernel does not, is taken in as landed
 // at the next op.
 pub(crate) fn fold(ctx: &ExecCtx, height: u64) -> Result<(), Error> {
     take_in(ctx, height, None)
+}
+
+pub(crate) fn upgraded(ctx: &ExecCtx) -> Result<(), Error> {
+    held::landed(ctx, &Roster::default(), &stored(ctx)?)?;
+    for (at, change) in SCHEDULE.all(ctx)? {
+        held::waits(ctx, &at, &change)?;
+    }
+    Ok(())
 }
 
 pub(crate) fn told(ctx: &ExecCtx, told: Ask) -> Result<(), Error> {
@@ -1294,17 +1315,18 @@ fn take_in(ctx: &ExecCtx, height: u64, told: Option<&Ask>) -> Result<(), Error> 
         apply(&mut after, change.clone());
     }
     write(ctx, &before, &after);
+    held::landed(ctx, &before, &after)?;
     for (at, why) in &ends {
         unlanded(ctx, at, &after, why.clone())?;
     }
     let ended_as = landing.into_keys().map(|at| (at, None));
     let ended_as = ended_as.chain(ends.into_iter().map(|(at, why)| (at, Some(why))));
     let ended_as: BTreeMap<At, Option<Why>> = ended_as.collect();
-    let mut codes = BTreeSet::new();
+    let mut gone = Vec::new();
     for (at, why) in ended_as {
         let change = left(ctx, &at)?;
-        codes.extend(change.as_ref().and_then(code_brought));
         ended(ctx, &at, change.as_ref(), why)?;
+        gone.push((at, change));
     }
     for program in stopped {
         tell_awaits(ctx, program);
@@ -1313,7 +1335,7 @@ fn take_in(ctx: &ExecCtx, height: u64, told: Option<&Ask>) -> Result<(), Error> 
     if still_next.keys().any(|at| !next.contains_key(at)) {
         TURN.put(ctx, &true);
     }
-    forget(ctx, codes)
+    forget(ctx, gone)
 }
 
 fn tell_awaits(ctx: &ExecCtx, program: ProgramId) {
@@ -1910,7 +1932,7 @@ pub(crate) fn hooks_at(ctx: &QueryCtx, height: u64) -> Result<Vec<ProgramId>, Er
     Listed::at(ctx, height)?.hooks(ctx)
 }
 
-#[derive(Clone)]
+#[derive(Clone, Default)]
 pub(crate) struct Roster {
     pub(crate) programs: BTreeMap<ProgramId, Entry>,
     pub(crate) views: BTreeMap<ProgramId, View>,

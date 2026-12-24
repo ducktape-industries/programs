@@ -63,6 +63,14 @@ vote allows it (valset's `PreparationMemory`) never lands, and holds up only the
 its own program and of a role it is to fill, until it is cancelled.
 `Query::Preparations { page }` tells a person which code waits, and for whose signature.
 
+This program holds the code it names, each on a blob line of its own (`src/held.rs`): what a change
+brings, from the op that schedules it until it lands or leaves the schedule; what each name runs or
+draws; and what that name ran or drew just before, so a `Set` back to it is taken. A name removed
+lets go of both, and a renamed one takes along what it runs, not what it ran before. So whoever put
+the code may end its own claim on it, by blobs' `Taken` or by removing the folder a build was kept
+to, once the change is scheduled. A founding's codes stand on no bundle and no line until a change
+puts another under their name.
+
 `Query::Sections { page }` lists running programs' code ids and custom-section
 layouts at the query height. Its `PageResponse` is bounded by default and
 resumes through `next`; `PageRequest::every()` explicitly requests all entries.
@@ -897,8 +905,9 @@ A halo's host serves a placed run five host ops: `Query` (that row read), `BlobG
 rest: `ctx.blob_stat`, `ctx.blob_read`, `ctx.client`, `ctx.root` and reads and writes of the program's
 own state. The SDK panics where a refused read has no `Err` to answer with, so the run ends there, and
 so does every later run that reaches the same call. `ctx.blob_get` is refused as well while the node
-still fetches a blob the chain names. Ask blobs whether a blob is held (`Held`, through `QUERY`)
-before reading one that may not be here. The tests of placed code run over `MockHost::placed()`,
+still fetches a blob the chain names. Ask blobs whether a blob is held (`Held`, through `QUERY`; it
+answers for what a bundle names, not for what a program's line alone keeps) before reading one that
+may not be here. The tests of placed code run over `MockHost::placed()`,
 which refuses what a halo's host refuses; `MockHost::default()` answers as the chain's does.
 
 Placed code says whether it is handed heads: `Placed::HEADS`, which `export_halo!` writes into the

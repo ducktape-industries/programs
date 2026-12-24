@@ -24,23 +24,16 @@ pub const PROGRAM: &str = "programs";
 pub const CODE_KIND: &str = "program";
 
 pub fn held_code(ctx: &QueryCtx, code: abi::BlobId) -> Result<(), Error> {
-    let blobs = ctx.env().role(abi::role::BLOBS)?.clone();
-    let asked = blob::contract::Query::Held { blob: code };
-    let holding = match ctx.query(blobs.clone(), &asked)? {
-        blob::contract::Reply::Held(holding) => holding,
-        other => return Err(unexpected_reply(&blobs, "Held", &other)),
-    };
     let named = abi::hex(code.digest());
-    let Some(holding) = holding else {
+    let Some(header) = ctx.blob_stat(code) else {
         return Err(not_found(format!(
             "code {named} is not held, so no node could load it: put it as a {CODE_KIND:?} blob and wait for a quorum of validators to hold it"
         )));
     };
-    let held_as_code = holding.kind == CODE_KIND;
-    if !held_as_code {
+    if header.kind != CODE_KIND {
         return Err(invalid(format!(
             "code {named} is held as a {:?} blob, not {CODE_KIND:?}: put it as a {CODE_KIND:?} blob",
-            holding.kind
+            header.kind
         )));
     }
     Ok(())

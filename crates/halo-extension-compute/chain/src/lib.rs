@@ -3,6 +3,7 @@
 //! a place frees and its account's turn comes; its node's beats, kept files and end answer it; Lost hands it again.
 mod checks;
 mod migrate;
+mod outputs;
 #[cfg(test)]
 mod tests;
 mod upgrade;
@@ -66,6 +67,8 @@ const OWN: &[Table] = &[
     UNCLAIMED.table(),
     migrate::STOPPING.table(),
     STOPS.table(),
+    outputs::FOLDERS.table(),
+    outputs::LOOKED_AT.table(),
 ];
 
 impl Program for Compute {
@@ -968,6 +971,10 @@ async fn keep(
     let run = run_of(&row.ask)?;
     let committed = committed(ctx, id, &run, &kept).await;
     let ended = ended(id, &run.keep, &kept, committed);
+    outputs::let_go_of_removed(ctx)?;
+    if !CHECK_OF.has(ctx, &id) {
+        outputs::hold(ctx, &run.keep, &kept.outputs)?;
+    }
     checks::report(ctx, &row.requester, &run, &ended, &kept.outputs)?;
     let (outcome, line) = (ended.outcome, ended.line.clone());
     let data = Told::Ended(ended).event();

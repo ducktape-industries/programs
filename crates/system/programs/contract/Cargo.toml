@@ -10,6 +10,5 @@ ducklink = { workspace = true }
 store = { path = "../../../sdk/store" }
 program = { path = "../../../sdk/program" }
 abi = { workspace = true }
-blob = { workspace = true }
 borsh = { workspace = true }
 describe = { path = "../../../sdk/describe" }

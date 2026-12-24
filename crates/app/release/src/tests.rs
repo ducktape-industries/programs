@@ -1,4 +1,4 @@
-//! release over a `MockHost` whose programs, crosspond, blobs and identity roles answer as scripted:
+//! release over a `MockHost` whose programs, crosspond and identity roles answer as scripted:
 //! publishing, the follow handshake, and an arrived release from Announced to its end, its code
 //! judged against the live code's interface.
 use ::program::requires;
@@ -232,19 +232,6 @@ fn crosspond_role(_: Env, request: &[u8]) -> Result<Vec<u8>, Error> {
     }
 }
 
-fn blobs_role(_: Env, request: &[u8]) -> Result<Vec<u8>, Error> {
-    use blob::contract::{Holding, Query, Reply};
-    match decoded::<Query>(request)? {
-        Query::Held { .. } => Ok(abi::encode(&Reply::Held(Some(Holding {
-            bundle: 1,
-            len: LEN,
-            kind: programs::CODE_KIND.to_owned(),
-            since: 1,
-        })))),
-        other => Err(Error::new(code::UNSUPPORTED, format!("{other:?}"))),
-    }
-}
-
 fn validators_role(_: Env, request: &[u8]) -> Result<Vec<u8>, Error> {
     use valset_contract::{Query, Reply};
     match decoded::<Query>(request)? {
@@ -333,7 +320,6 @@ fn scripted(host: &MockHost) {
             .insert("programs".into(), Box::new(programs_role));
         mock.siblings
             .insert(CROSSPOND.into(), Box::new(crosspond_role));
-        mock.siblings.insert("blobs".into(), Box::new(blobs_role));
         mock.siblings
             .insert("valset".into(), Box::new(validators_role));
         let ours = ::program::schema::interface::<Release>();

@@ -33,24 +33,6 @@ impl Program for Notices {
     }
 }
 
-struct Holdings;
-
-impl Program for Holdings {
-    const NAME: &'static str = "blobs";
-    type Op = ();
-    type Query = blob::contract::Query;
-    type Reply = blob::contract::Reply;
-
-    fn query(_: &QueryCtx, _: blob::contract::Query) -> Result<blob::contract::Reply, Error> {
-        Ok(blob::contract::Reply::Held(Some(blob::contract::Holding {
-            bundle: 1,
-            len: LEN,
-            kind: programs::CODE_KIND.to_owned(),
-            since: 1,
-        })))
-    }
-}
-
 fn chain_roles() -> Roles {
     roles()
         .iter()
@@ -86,7 +68,6 @@ fn founded() -> MockChain {
     chain.seat_awaiting::<Crosspond>(CROSSPOND);
     chain.seat::<Programs>("programs");
     chain.seat::<subscriptions::Subscriptions>(SUBSCRIPTIONS);
-    chain.seat::<Holdings>("blobs");
     chain.seat::<crosspond_rig::halo::Halo>("halo");
     chain.seat::<Notices>(ATTRIBUTION);
     chain.seat::<Release>(PROGRAM);

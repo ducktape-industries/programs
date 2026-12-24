@@ -7919,7 +7919,6 @@ name = "programs-contract"
 version = "0.1.0"
 dependencies = [
  "abi",
- "blob",
  "borsh",
  "describe",
  "ducklink",
@@ -8538,7 +8537,6 @@ version = "0.1.0"
 dependencies = [
  "abi",
  "awaits",
- "blob",
  "borsh",
  "crosspond",
  "crosspond-contract",
