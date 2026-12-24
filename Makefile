@@ -95,8 +95,10 @@ VIEW_GATE = tools/view-gate.sh $(if $(filter release,$(WASM_PROFILE)),,--fast)
 # HOST_RANDOM_PROGRAMS builds its program crate in a second invocation with getrandom's custom
 # cfg, in a target dir of its own, since one invocation has one RUSTFLAGS; its describe
 # and warning crates build with the rest. Both build every program whatever PROGRAMS names, and `make dev` builds
-# the same package sets, so a program's bytes never depend on what a command narrowed to. A `+` recipe hands cargo make's jobserver, so the views' invocations under
-# `make -j` share its -j with this one.
+# the same package sets, so a program's bytes never depend on what a command narrowed to. Each
+# invocation, the views' and the packers' too, is a target of its own, so `make -j` runs them beside
+# one another: none waits for another's last crate, which one core compiles while the rest stand
+# idle. A `+` recipe hands cargo make's jobserver, so together they keep to that one -j.
 PROGRAMS_TARGET = $(BUILD_TARGET)/programs
 HOST_RANDOM_TARGET = $(BUILD_TARGET)/programs-host-random
 built_in = $1/wasm32-unknown-unknown/$(WASM_PROFILE)
@@ -114,7 +116,7 @@ export PROGRAMS_BUILD HOST_RANDOM_PROGRAMS_BUILD HOST_RANDOM_PROGRAMS PROGRAMS_T
 export ALL_PROGRAMS SHIPPING_VIEWS PROGRAMS_PACKAGES HOST_RANDOM_PROGRAMS_PACKAGES VIEWS_PACKAGES HOST_RANDOM_VIEWS_PACKAGES
 
 .PHONY: dev wasm-why new-program new-view guide-check
-.PHONY: wasm-programs wasm-views view-wasm-check test
+.PHONY: wasm-programs programs-built random-programs-built wasm-views view-wasm-check test
 
 # `make dev P=forge` / `V=forge-view` narrow the loop to one artifact.
 DEV_PROGRAMS = $(if $(or $P,$V),$P,$(PROGRAMS))
@@ -166,13 +168,15 @@ guide-check:
 ## founding packs as founding.wasm: one cargo invocation, and one more for
 ## HOST_RANDOM_PROGRAMS. qa's pack embeds them as the
 ## `ducktape.describe` and `ducktape.warning` sections of their program.
-wasm-programs:
+wasm-programs: programs-built random-programs-built
 	@mkdir -p $(WASM_OUT)
-	+@$(PROGRAMS_BUILD) --target-dir $(PROGRAMS_TARGET) $(PROGRAMS_PACKAGES)
-	+@$(if $(HOST_RANDOM_PROGRAMS_PACKAGES),$(HOST_RANDOM_PROGRAMS_BUILD) --target-dir $(HOST_RANDOM_TARGET) $(HOST_RANDOM_PROGRAMS_PACKAGES),true)
 	@$(foreach p,$(PROGRAMS),$(call place,$(call program_built,$p),$(WASM_OUT)/$(subst -,_,$p).wasm) && \
 	  $(call place_pure,$p,describe) && $(if $(filter $p,$(WARNED_PROGRAMS)),$(call place_pure,$p,warning) && )) \
 	  $(call place,$(call built_in,$(PROGRAMS_TARGET))/founding_procedure.wasm,$(WASM_OUT)/founding_procedure.wasm)
+programs-built:
+	+@$(PROGRAMS_BUILD) --target-dir $(PROGRAMS_TARGET) $(PROGRAMS_PACKAGES)
+random-programs-built:
+	+@$(if $(HOST_RANDOM_PROGRAMS_PACKAGES),$(HOST_RANDOM_PROGRAMS_BUILD) --target-dir $(HOST_RANDOM_TARGET) $(HOST_RANDOM_PROGRAMS_PACKAGES),true)
 
 ## the whole suite.
 test:
@@ -189,7 +193,13 @@ wasm-schemas:
 	@mkdir -p $(WASM_OUT)
 	@$(CARGO) run --locked -p founding --bin schemas -- $(WASM_OUT) $(PROGRAMS)
 
-.PHONY: wasm-modules wasm-reproducible wasm-founding
+.PHONY: wasm-modules wasm-reproducible wasm-founding packers-built
+
+# What `pack` and wasm-founding run over the wasm, one invocation each as `cargo run` builds them.
+# founding links every program natively, so it is built beside the wasm it packs, not after it.
+packers-built:
+	+@$(CARGO) build --locked --profile $(WASM_PROFILE) -p founding --bin founding
+	+@$(CARGO) build --locked --profile $(WASM_PROFILE) -p pack --bin found
 
 # pack ARGUMENTS: runs founding over what was built, once it was built, with the commit it stamps
 # into each program and each view listed alone (their `ducktape.source` section, which the programs
@@ -214,7 +224,7 @@ wasm-modules: wasm-programs wasm-schemas wasm-views
 ## second publish of it finds it unchanged. ANCHORS=FILE names the networks whoever publishes
 ## the pack recommends (docs/development.md); with none, a network founded from it is told of nobody.
 export FOUNDING_ANCHORS := $(if $(ANCHORS),$(abspath $(ANCHORS)))
-wasm-founding: wasm-modules
+wasm-founding: wasm-modules packers-built
 	@rm -rf $(WASM_OUT)/founding $(WASM_OUT)/founding.tar.gz $(WASM_OUT)/packed $(WASM_OUT)/config
 	@$(call pack,$(WASM_OUT) $(WASM_OUT)/packed)
 	@$(CARGO) run --locked --profile $(WASM_PROFILE) -p founding -- config $(if $(FOUNDING_ANCHORS),--anchors $(FOUNDING_ANCHORS)) $(WASM_OUT) $(WASM_OUT)/config
@@ -235,9 +245,12 @@ wasm-founding: wasm-modules
 ## ride it: `make wasm-program P=harness V=agents-log-view`). A deploy of programs
 ## builds this, not the whole founding. A view a founding lists alone is packed
 ## here too, `make wasm-program P=explorer-view`, and alone builds no program's wasm.
+## Under `make -j` the views' invocation P needs runs beside the programs', before
+## `modules` has named which view of it is packed.
+P_VIEWS = $(filter $(SHIPPING_VIEWS),$(P) $V) $(foreach p,$(P),$(call crates_with,^rides = "$p"$$))
 wasm-program:
 	@test -n "$(P)" || { echo "usage: make wasm-program P='<program or view listed alone>...' [V=<view that rides it>]"; exit 1; }
-	+@$(if $(filter-out $(SHIPPING_VIEWS),$(P)),$(MAKE) --no-print-directory wasm-programs,true)
+	+@$(MAKE) --no-print-directory packers-built $(if $(filter-out $(SHIPPING_VIEWS),$(P)),wasm-programs) $(sort $(foreach v,$(P_VIEWS),$(call view_built,$v)))
 	+@views=""; \
 	  for p in $(P); do \
 	    modules=$$($(CARGO) run --locked -q -p founding --bin modules -- $$p $V) || exit 1; \
@@ -268,9 +281,10 @@ wasm-views: $(addprefix wasm-views/,$(VIEWS))
 
 # Every shipping view builds in one cargo invocation, in one target dir, so each library the views
 # link builds once for all of them; the views in HOST_RANDOM build in a second invocation, in a
-# target dir of its own, since one invocation has one RUSTFLAGS. Both build every shipping view
-# whatever VIEWS names, and `make dev` builds the same package sets, so a view's bytes are the same
-# whether it ships alone, in a founding or out of the edit loop.
+# target dir of its own, since one invocation has one RUSTFLAGS. Each builds all of its views
+# whichever of them VIEWS names, and does not run where it names none, and `make dev` builds the
+# same package sets, so a view's bytes are the same whether it ships alone, in a founding or out of
+# the edit loop.
 # Cargo unifies the features the views turn on in a crate they share, and each of those features
 # only adds items; no crate links a view, so a view's wasm carries only its own `export_view!`.
 # Views never share the programs' invocation: a view turns on features of program crates
@@ -285,12 +299,14 @@ HOST_RANDOM_VIEWS_TARGET = $(BUILD_TARGET)/views-host-random
 VIEWS_PACKAGES = $(addprefix -p ,$(filter-out $(HOST_RANDOM),$(SHIPPING_VIEWS)))
 HOST_RANDOM_VIEWS_PACKAGES = $(addprefix -p ,$(filter $(HOST_RANDOM),$(SHIPPING_VIEWS)))
 view_artifact = $(call built_in,$(if $(filter $1,$(HOST_RANDOM)),$(HOST_RANDOM_VIEWS_TARGET),$(VIEWS_TARGET)))/$(subst -,_,$1).wasm
+view_built = $(if $(filter $1,$(HOST_RANDOM)),random-views-built,views-built)
 view_out = $(WASM_OUT)/$(subst -,_,$1).wasm
 view_work = $(WASM_OUT)/gate/$(subst -,_,$1).wasm
 VIEW_GATE_TOOLS = tools/view-gate.sh tools/optimize-view.sh tools/wasm-features.sh tools/check-view-abi.py
-.PHONY: views-built
+.PHONY: views-built random-views-built
 views-built:
 	+@$(if $(VIEWS_PACKAGES),$(WASM_BUILD) --target-dir $(VIEWS_TARGET) $(VIEWS_PACKAGES),true)
+random-views-built:
 	+@$(if $(HOST_RANDOM_VIEWS_PACKAGES),$(HOST_RANDOM_BUILD) --target-dir $(HOST_RANDOM_VIEWS_TARGET) $(HOST_RANDOM_VIEWS_PACKAGES),true)
 define view_rules
 .PHONY: wasm-views/$1
@@ -300,7 +316,7 @@ $(call view_out,$1): $(call view_artifact,$1) $(VIEW_GATE_TOOLS)
 	@cp $$< $(call view_work,$1) && { $$(VIEW_GATE) $1 $(call view_work,$1) || { rm -f $$@ $(call view_work,$1); exit 1; }; } && \
 	  { [ ! -e $(call view_work,$1).unoptimized ] || mv -f $(call view_work,$1).unoptimized $$@.unoptimized; } && \
 	  mv -f $(call view_work,$1) $$@
-$(call view_artifact,$1): views-built
+$(call view_artifact,$1): $(call view_built,$1)
 	@:
 endef
 $(foreach v,$(VIEWS),$(eval $(call view_rules,$(v))))
@@ -308,8 +324,9 @@ $(foreach v,$(VIEWS),$(eval $(call view_rules,$(v))))
 
 ## builds the exported view probe of view and the example view, which no founding packs, for
 ## wasm32, and fails if the normal wasm32 dependency tree of any view names a VIEW_FORBIDDEN crate.
-view-wasm-check:
-	+@$(WASM_BUILD) --target-dir $(VIEWS_TARGET) -p example-view
+## The example view is built with the shipping views' packages, so cargo takes what those built.
+view-wasm-check: views-built
+	+@$(WASM_BUILD) --target-dir $(VIEWS_TARGET) $(VIEWS_PACKAGES) -p example-view
 	+@$(WASM_BUILD) --target-dir $(VIEWS_TARGET) -p view --example exported_view
 	@tree=$$(cargo tree --locked --target wasm32-unknown-unknown -e normal --prefix none $(addprefix -p ,$(SHIPPING_VIEWS) example-view)) || exit 1; \
 	  reached=$$(echo "$$tree" | grep -oE "^($$(echo $(VIEW_FORBIDDEN) | tr ' ' '|')) v" | sort -u); \

@@ -31,8 +31,7 @@ runs-on = ["merge"]
 image = "rust-1.96.1"
 steps = ["""
 git config --global --add safe.directory '*'
-make -j"$(nproc)" CARGO="target-used cargo" WASM_PROFILE=fast wasm-founding
-make CARGO="target-used cargo" WASM_PROFILE=fast view-wasm-check
+make -j"$(nproc)" CARGO="target-used cargo" WASM_PROFILE=fast wasm-founding view-wasm-check
 target-used sweep
 """]
 

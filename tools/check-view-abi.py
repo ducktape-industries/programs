@@ -84,7 +84,7 @@ for argument in sys.argv[1:]:
     if argument.startswith("-"):
         sys.exit(f"check-view-abi.py takes artifacts, not {argument}")
     path = pathlib.Path(argument)
-    result = subprocess.run(["wasm-tools", "print", str(path)], capture_output=True, text=True)
+    result = subprocess.run(["wasm-tools", "print", "--skeleton", str(path)], capture_output=True, text=True)
     if result.returncode:
         print(f"{path.name}: wasm-tools exit={result.returncode}: {result.stderr[:200]}")
         failed = True

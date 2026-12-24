@@ -41,8 +41,13 @@ def main(folder):
     cargo(["test", "--locked", "-p", "release", "--lib", "--", "--ignored", "--exact", JUDGED], sdk, judged)
     run(["make", "new-program", "NAME=scaffolded"], sdk, env)
     run(["make", "new-view", "NAME=scaffolded-view"], sdk, env)
-    cargo(["test", *packages("scaffolded", "scaffolded-contract", "scaffolded-view")], sdk, env | target)
-    cargo(["build", *WASM, *packages("scaffolded-program", "scaffolded-describe", "scaffolded-view")], sdk, env | target)
+    lock_the_scaffold(sdk, env)
+    beside(
+        ["test", "--locked", *packages("scaffolded", "scaffolded-contract", "scaffolded-view")],
+        ["build", "--locked", *WASM, *packages("scaffolded-program", "scaffolded-describe", "scaffolded-view")],
+        folder=sdk,
+        env=env | target,
+    )
     print("guide-check: the guide's commands run in an empty folder, its update is set by itself, and the scaffold builds here")
 
 
@@ -103,6 +108,19 @@ def cargo_home(folder):
         elif kept.name != "git":
             own.symlink_to(kept.resolve())
     return home
+
+
+# The scaffold's crates enter Cargo.lock here, once, so neither build below writes it under the other.
+def lock_the_scaffold(sdk, env):
+    subprocess.run(["cargo", "metadata", "--format-version", "1"], cwd=sdk, env=env, check=True, stdout=subprocess.DEVNULL)
+
+
+# The tests are the host's and the build wasm32's, so cargo keeps them in two folders and both go at once.
+def beside(*commands, folder, env):
+    running = [subprocess.Popen([*CARGO.split(), *args], cwd=folder, env=env) for args in commands]
+    ended = [one.wait() for one in running]
+    if any(ended):
+        sys.exit(f"guide-check: the scaffold's cargo {' and '.join(args[0] for args, code in zip(commands, ended) if code)} failed")
 
 
 def packages(*names):
