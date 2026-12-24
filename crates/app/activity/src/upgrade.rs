@@ -21,7 +21,7 @@ pub(crate) const MOVES: &[Move] = &[
     },
     Move {
         name: "frames in packs",
-        page: |ctx, after| ACTED.bring(ctx, after, 500),
+        page: |ctx, after| ACTED.bring(ctx, after),
     },
 ];
 

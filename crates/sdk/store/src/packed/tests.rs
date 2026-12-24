@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 
 use program::{ExecCtx, MockHost, Range};
 
-use super::FULL;
+use super::{BROUGHT, FULL};
 use crate::{Map, PageRequest, Set};
 
 type Key = (u64, u64);
@@ -116,7 +116,7 @@ fn rows_an_older_build_stored_alone_read_in_place_until_they_are_brought_in() {
         PACKED.remove(&ctx, &key);
         kept.remove(&key);
         agrees(&ctx, &kept, &mut numbers);
-        after = PACKED.bring(&ctx, after, 60).unwrap();
+        after = PACKED.bring(&ctx, after).unwrap();
         agrees(&ctx, &kept, &mut numbers);
         if after.is_none() {
             break;
@@ -128,14 +128,33 @@ fn rows_an_older_build_stored_alone_read_in_place_until_they_are_brought_in() {
 #[test]
 fn a_walk_begun_over_the_rows_stored_alone_goes_on_over_the_table() {
     let ctx = exec();
-    for n in 0..9 {
+    let rows = BROUGHT + 2;
+    for n in 0..rows {
         ALONE.put(&ctx, &(1, n), &String::new());
     }
     let begun = ALONE.batch(&ctx, None, 4).unwrap();
-    PACKED.bring(&ctx, None, 7).unwrap();
-    let rest = PACKED.batch(&ctx, begun.next.as_deref(), 10).unwrap();
+    PACKED.bring(&ctx, None).unwrap();
+    let rest = PACKED.batch(&ctx, begun.next.as_deref(), rows).unwrap();
     let rest: Vec<u64> = rest.rows.into_iter().map(|((_, n), _)| n).collect();
-    assert_eq!(rest, [4, 5, 6, 7, 8]);
+    assert_eq!(rest, Vec::from_iter(4..rows));
+}
+
+#[test]
+fn a_page_of_the_walk_takes_a_hundred_rows_and_no_more() {
+    let ctx = exec();
+    for n in 0..250 {
+        ALONE.put(&ctx, &(1, n), &String::new());
+    }
+    let mut left = Vec::new();
+    let mut after = None;
+    loop {
+        after = PACKED.bring(&ctx, after).unwrap();
+        left.push(ALONE.all(&ctx).unwrap().len());
+        if after.is_none() {
+            break;
+        }
+    }
+    assert_eq!(left, [150, 50, 0]);
 }
 
 #[test]

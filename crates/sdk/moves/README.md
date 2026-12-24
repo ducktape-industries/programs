@@ -67,12 +67,16 @@ Adding a walk:
    own place answers `more`; one that answers its place in a shape of its own reads it back with
    `cursor`.
 4. A program that declares its `TABLES` lists `moves::TABLES` among them.
-5. Size a page by the rows it writes, not by the rows it reads. A walk runs a page in every block
-   until it ends, nobody can pause it, and everyone's frames wait for the same blocks. Where one row
-   read can write many, count the writes and end the page once they reach its size. pages' walk over
-   words took 200 blocks a page, however many words they held, and kept duckpond at 0.4 blocks a
-   second for minutes; a page of it now ends with the block that brings it to 500 word rows. A blob the
-   program holds goes on another line with `blob_hold_on`, which reads none of its bytes.
+5. Size a page by the rows it writes or removes, not by the rows it reads. A walk runs a page in every
+   block until it ends, nobody can pause it, and everyone's frames wait for the same blocks. Where one
+   row read can write many, count the writes and end the page once they reach its size. pages' walk
+   over words took 200 blocks a page, however many words they held, and kept duckpond at 0.4 blocks a
+   second for minutes; a page of it now ends with the block that brings it to 500 word rows. A removed
+   row costs as much as a written one, as the state's commitment works through each. activity's walk
+   into packs took 500 rows a page: its own run was 5 ms, but committing them took 0.35 s of every
+   block and up to 2.2 s while the disk was cold. A page of `bring` is therefore 100 rows, for every
+   packed table, and no caller picks another number. A blob the program holds goes on another line
+   with `blob_hold_on`, which reads none of its bytes.
 6. Leave the rows someone owns (a `Map<_, Owned<_>>`, or any key an earlier build claimed) to their
    owner. A page after the first runs as the program's own account, and ownership refuses it there as
    it would anyone else, so the walk stops at that row on every network that still has one. An op the

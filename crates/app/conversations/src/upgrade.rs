@@ -57,11 +57,11 @@ pub(crate) const MOVES: &[Move] = &[
     },
     Move {
         name: "words in packs",
-        page: |ctx, after| WORDS.bring(ctx, after, 500),
+        page: |ctx, after| WORDS.bring(ctx, after),
     },
     Move {
         name: "words of a room in packs",
-        page: |ctx, after| ROOM_WORDS.bring(ctx, after, 500),
+        page: |ctx, after| ROOM_WORDS.bring(ctx, after),
     },
 ];
 

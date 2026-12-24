@@ -12,6 +12,7 @@ use program::{Entry, Error, ExecCtx, Order, QueryCtx, Range, corrupt};
 mod tests;
 
 const FULL: usize = 2048;
+const BROUGHT: u64 = 100;
 
 /// A pack as it is stored: its rows compressed, the bytes they are, and which row came last.
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -342,14 +343,13 @@ impl Packs {
         &self,
         ctx: &ExecCtx,
         after: Option<Vec<u8>>,
-        limit: u64,
     ) -> Result<Option<Vec<u8>>, Error> {
         let mut left = Range::prefix(self.rows);
         if let Some(after) = after {
             left = left.after(after);
         }
-        let rows = ctx.scan(left.limit(limit));
-        let is_more = rows.len() as u64 == limit;
+        let rows = ctx.scan(left.limit(BROUGHT));
+        let is_more = rows.len() as u64 == BROUGHT;
         let next = rows.last().filter(|_| is_more).map(|row| row.key.clone());
         self.put(ctx, rows)?;
         Ok(next)

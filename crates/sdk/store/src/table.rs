@@ -181,14 +181,9 @@ impl<K: KeyCodec, V: Row> Map<K, V> {
         }
     }
 
-    pub fn bring(
-        &self,
-        ctx: &ExecCtx,
-        after: Option<Vec<u8>>,
-        limit: u64,
-    ) -> Result<Option<Vec<u8>>, Error> {
+    pub fn bring(&self, ctx: &ExecCtx, after: Option<Vec<u8>>) -> Result<Option<Vec<u8>>, Error> {
         match self.packs {
-            Some(packs) => packs.bring(ctx, after, limit),
+            Some(packs) => packs.bring(ctx, after),
             None => Ok(None),
         }
     }
@@ -381,13 +376,8 @@ impl<K: KeyCodec> Set<K> {
         self.map.remove(ctx, key);
     }
 
-    pub fn bring(
-        &self,
-        ctx: &ExecCtx,
-        after: Option<Vec<u8>>,
-        limit: u64,
-    ) -> Result<Option<Vec<u8>>, Error> {
-        self.map.bring(ctx, after, limit)
+    pub fn bring(&self, ctx: &ExecCtx, after: Option<Vec<u8>>) -> Result<Option<Vec<u8>>, Error> {
+        self.map.bring(ctx, after)
     }
 
     pub fn entries(&self, ctx: &QueryCtx, scan: Range) -> Result<Vec<Entry>, Error> {

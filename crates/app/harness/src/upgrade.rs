@@ -107,51 +107,51 @@ pub(crate) const MOVES: &[Move] = &[
     },
     Move {
         name: "calls in packs",
-        page: |ctx, after| CALLS.bring(ctx, after, 500),
+        page: |ctx, after| CALLS.bring(ctx, after),
     },
     Move {
         name: "places of calls in packs",
-        page: |ctx, after| CALL_POSITIONS.bring(ctx, after, 500),
+        page: |ctx, after| CALL_POSITIONS.bring(ctx, after),
     },
     Move {
         name: "turns of posts in packs",
-        page: |ctx, after| POST_TURNS.bring(ctx, after, 500),
+        page: |ctx, after| POST_TURNS.bring(ctx, after),
     },
     Move {
         name: "thinking of posts in packs",
-        page: |ctx, after| POST_THINKING.bring(ctx, after, 500),
+        page: |ctx, after| POST_THINKING.bring(ctx, after),
     },
     Move {
         name: "lanes in packs",
-        page: |ctx, after| LANES.bring(ctx, after, 500),
+        page: |ctx, after| LANES.bring(ctx, after),
     },
     Move {
         name: "answerers in packs",
-        page: |ctx, after| ANSWERED.bring(ctx, after, 500),
+        page: |ctx, after| ANSWERED.bring(ctx, after),
     },
     Move {
         name: "carried ops in packs",
-        page: |ctx, after| CARRIED.bring(ctx, after, 500),
+        page: |ctx, after| CARRIED.bring(ctx, after),
     },
     Move {
         name: "usage in packs",
-        page: |ctx, after| usage::RECORDS.bring(ctx, after, 500),
+        page: |ctx, after| usage::RECORDS.bring(ctx, after),
     },
     Move {
         name: "usage by frame in packs",
-        page: |ctx, after| usage::FRAME_KEYS.bring(ctx, after, 500),
+        page: |ctx, after| usage::FRAME_KEYS.bring(ctx, after),
     },
     Move {
         name: "usage by tool in packs",
-        page: |ctx, after| usage::tools::KEYS.bring(ctx, after, 500),
+        page: |ctx, after| usage::tools::KEYS.bring(ctx, after),
     },
     Move {
         name: "usage by request in packs",
-        page: |ctx, after| usage::egress::REQUESTS.bring(ctx, after, 500),
+        page: |ctx, after| usage::egress::REQUESTS.bring(ctx, after),
     },
     Move {
         name: "counts of requests in packs",
-        page: |ctx, after| usage::egress::COUNTS.bring(ctx, after, 500),
+        page: |ctx, after| usage::egress::COUNTS.bring(ctx, after),
     },
 ];
 
