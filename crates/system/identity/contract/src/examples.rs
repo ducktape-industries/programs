@@ -754,9 +754,9 @@ pub(crate) fn resource_account() -> Op {
 
 pub(crate) fn of_resource() -> Query {
     Query::OfResource {
-        program: "tidepool/collective".into(),
-        kind: "collective".into(),
-        id: "7".into(),
+        program: "ducktape-industries/chat".into(),
+        kind: "room".into(),
+        id: "general".into(),
     }
 }
 
