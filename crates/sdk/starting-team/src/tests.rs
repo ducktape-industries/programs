@@ -32,7 +32,7 @@ fn planned() -> Plan<'static> {
     Plan {
         founder: 4,
         files: files_of(&setting),
-        rooms: rooms().collect(),
+        rooms: opened(rooms(), true).unwrap(),
         introduction: None,
     }
 }
@@ -145,6 +145,17 @@ fn the_first_rooms_reach_tech_and_chief_hears_only_what_is_said_to_it() {
     assert_eq!(listens("tech"), rooms().collect::<Vec<_>>());
     assert!(listens("chief").is_empty());
     assert!(listens("reviewer").is_empty());
+}
+
+#[test]
+fn a_room_is_filed_in_the_workspace_right_after_it_opens_and_only_where_one_runs() {
+    let targets = |workspace: bool| -> Vec<String> {
+        let steps = opened(rooms(), workspace).unwrap().into_iter();
+        steps.map(|step| step.target).collect()
+    };
+    let (chat, tree) = (chat_contract::PROGRAM, hierarchy_contract::PROGRAM);
+    assert_eq!(targets(true), [chat, tree, chat, tree]);
+    assert_eq!(targets(false), [chat, chat]);
 }
 
 #[test]

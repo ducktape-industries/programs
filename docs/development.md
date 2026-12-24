@@ -333,7 +333,7 @@ before it is chosen, and again on the question that takes its key or opens its p
 Every question the procedure asks a founder must have a way on, also in a founding taken up again:
 whether it asks is read from whether an account answers, never from whether the pool holds one. Both
 `Choose`s offer `later` (`abi::founding::LATER`), the providers as their first row so it is in sight
-however many follow: the procedure then opens the first rooms and ends, with no team and no greeting;
+however many follow: the procedure then opens the first rooms, filed in the Workspace, and ends, with no team and no greeting;
 the model stays placed, so an account can be added at any time, and Agents then sets up the same team
 in one press (`crates/sdk/starting-team`, which the procedure and that page both send). Beside it, while
 the pool holds an account, `again` reads the held accounts anew. And a page or a key answered with `Chosen` moves to the

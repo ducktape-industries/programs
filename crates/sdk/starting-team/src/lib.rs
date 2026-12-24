@@ -84,7 +84,7 @@ pub trait Reader {
 pub struct Plan<'a> {
     founder: u64,
     pub files: Vec<(String, Vec<u8>)>,
-    rooms: Vec<&'static str>,
+    rooms: Vec<Step>,
     introduction: Option<Introduced<'a>>,
 }
 
@@ -96,7 +96,7 @@ pub async fn plan<'a>(reader: &impl Reader, setting: &Setting<'a>) -> Result<Pla
     Ok(Plan {
         founder: setting.founder,
         files,
-        rooms: unopened(reader).await?,
+        rooms: opening(reader).await?,
         introduction: introduction(reader, setting).await?,
     })
 }
@@ -121,7 +121,8 @@ pub fn rooms() -> impl Iterator<Item = &'static str> {
     std::iter::once(ONBOARDING.room).chain(ONBOARDING.rooms.iter().copied())
 }
 
-pub async fn unopened(reader: &impl Reader) -> Result<Vec<&'static str>, String> {
+pub async fn opening(reader: &impl Reader) -> Result<Vec<Step>, String> {
+    let workspace = runs(reader, hierarchy_contract::PROGRAM).await?;
     let mut unopened = Vec::new();
     for room in rooms() {
         let channel_id = room.to_owned();
@@ -130,7 +131,22 @@ pub async fn unopened(reader: &impl Reader) -> Result<Vec<&'static str>, String>
             unopened.push(room);
         }
     }
-    Ok(unopened)
+    opened(unopened, workspace)
+}
+
+fn opened(
+    rooms: impl IntoIterator<Item = &'static str>,
+    workspace: bool,
+) -> Result<Vec<Step>, String> {
+    let mut steps = Steps::default();
+    for room in rooms {
+        steps.add(chat_contract::PROGRAM, &[], |_| open(room))?;
+        let filed = ducklink::path(chat_contract::PROGRAM, &[room]);
+        if let Some(address) = filed.filter(|_| workspace) {
+            steps.add(hierarchy_contract::PROGRAM, &[], |_| at_the_top(&address))?;
+        }
+    }
+    Ok(steps.0)
 }
 
 pub fn open(room: &str) -> chat_contract::Op {
@@ -138,6 +154,13 @@ pub fn open(room: &str) -> chat_contract::Op {
         channel_id: room.to_owned(),
         name: room.to_owned(),
         post_policy: chat_contract::PostPolicy::Open,
+    }
+}
+
+fn at_the_top(address: &str) -> hierarchy_contract::Op {
+    hierarchy_contract::Op::FileByPath {
+        address: address.to_owned(),
+        folders: Vec::new(),
     }
 }
 
@@ -360,9 +383,7 @@ impl Plan<'_> {
                 }
             })?;
         }
-        for room in &self.rooms {
-            steps.add(chat_contract::PROGRAM, &[], |_| open(room))?;
-        }
+        steps.0.extend(self.rooms.iter().cloned());
         if let Some(introduced) = self.introduction {
             steps.add(valset::PROGRAM, &[chief], |of| {
                 valset::Op::Vote(self.introducing(introduced, of[0]))

@@ -39,6 +39,7 @@ chat = { path = "../../app/chat" }
 conversations = { path = "../../app/conversations" }
 files = { path = "../../app/files" }
 harness = { path = "../../app/harness" }
+hierarchy-contract = { path = "../../app/hierarchy/contract" }
 model = { path = "../../halo-extension-model/chain" }
 borsh-json = { workspace = true }
 futures = { workspace = true }

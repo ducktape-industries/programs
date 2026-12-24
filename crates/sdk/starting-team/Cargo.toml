@@ -14,9 +14,11 @@ borsh = { workspace = true }
 chat-contract = { path = "../../app/chat/contract" }
 conversations-contract = { path = "../../app/conversations/contract" }
 crosspond-contract = { path = "../../system/crosspond/contract" }
+ducklink = { workspace = true }
 egress-contract = { path = "../../app/egress/contract" }
 files-contract = { path = "../../app/files/contract" }
 harness-contract = { path = "../../app/harness/contract" }
+hierarchy-contract = { path = "../../app/hierarchy/contract" }
 identity-contract = { path = "../../system/identity/contract" }
 ownership-contract = { path = "../../system/ownership/contract" }
 program = { path = "../program" }

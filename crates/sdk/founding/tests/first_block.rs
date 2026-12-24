@@ -376,6 +376,10 @@ fn a_network_founded_without_a_team_takes_it_later_as_one_bulk() {
             setup.configured
         );
     }
+    assert_eq!(
+        at_the_top(&chain),
+        starting_team::rooms().collect::<Vec<_>>()
+    );
     let chief = made[0].1;
     let greeting = starting_team::first_greeting(chief, founder, &[]);
     chain
@@ -391,6 +395,29 @@ fn a_network_founded_without_a_team_takes_it_later_as_one_bulk() {
         },
     );
     assert!(heard.is_some(), "chief hears it is to greet the founder");
+}
+
+fn at_the_top(chain: &MockChain) -> Vec<String> {
+    let level = asked(
+        chain,
+        hierarchy::ask::Level {
+            parent: hierarchy::Parent::Top,
+            page: hierarchy::PageRequest {
+                after: None,
+                limit: None,
+            },
+        },
+    );
+    let rooms = format!("@{}/", chat::PROGRAM);
+    let stands = level.items.into_iter().map(|placed| {
+        let hierarchy::Placed::Entry(entry) = placed else {
+            panic!("a new network's Workspace holds no folder: {placed:?}");
+        };
+        let room = entry.address.strip_prefix(&rooms);
+        room.unwrap_or_else(|| panic!("{} is no room", entry.address))
+            .to_owned()
+    });
+    stands.collect()
 }
 
 fn owned_by(chain: &MockChain, founder: u64) -> ownership::GroupId {

@@ -60,6 +60,7 @@ struct Chain {
     account: Option<model::Availability>,
     added: Vec<String>,
     rooms: Vec<String>,
+    filed: Vec<String>,
     newcomers_room: Option<String>,
     relinked: Vec<u64>,
     policies: Vec<ownership::Policy>,
@@ -734,6 +735,14 @@ impl Fake {
                 }
                 Vec::new()
             }
+            hierarchy_contract::PROGRAM => {
+                let hierarchy_contract::Op::FileByPath { address, folders } = decoded(op) else {
+                    panic!("the founding files by path alone");
+                };
+                assert!(folders.is_empty(), "a first room stands at the top");
+                chain.filed.push(address);
+                Vec::new()
+            }
             files::PROGRAM => {
                 if let files::Op::Commit { changes, .. } = decoded(op) {
                     chain.committed(self.founder, changes);
@@ -1249,6 +1258,10 @@ fn a_founder_with_no_model_account_picks_later_and_the_network_opens_without_a_t
     assert_eq!(shown[1].about, super::models::without(Tongue::English));
     let rooms: Vec<&str> = starting_team::rooms().collect();
     assert_eq!(fake.chain.borrow().rooms, rooms);
+    let filed = rooms
+        .iter()
+        .map(|room| format!("@{}/{room}", chat::PROGRAM));
+    assert_eq!(fake.chain.borrow().filed, filed.collect::<Vec<_>>());
     assert_eq!(
         fake.chain.borrow().newcomers_room.as_deref(),
         Some(super::team::room())
@@ -1286,6 +1299,7 @@ fn a_network_founded_without_agents_opens_its_rooms_where_chat_can_seat_its_newc
         assert!(shown.iter().all(|step| step.progress == Progress::Done));
         let chain = fake.chain.borrow();
         assert_eq!(chain.rooms, rooms);
+        assert!(chain.filed.is_empty(), "no Workspace runs to file them in");
         assert_eq!(chain.newcomers_room.as_deref(), rooms.first().copied());
     }
 }

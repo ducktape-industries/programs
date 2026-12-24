@@ -69,9 +69,7 @@ fn unmade(port: &impl Port, why: String) -> Refused {
 
 pub async fn open_rooms(port: &impl Port) -> Result<(), Refused> {
     let mut batch = Batch::default();
-    for room in starting_team::unopened(&Network(port)).await? {
-        batch.add(CHAT, &starting_team::open(room));
-    }
+    batch.extend(starting_team::opening(&Network(port)).await?);
     seat_newcomers(port, &mut batch).await?;
     batch.send(port).await.map(drop)
 }
