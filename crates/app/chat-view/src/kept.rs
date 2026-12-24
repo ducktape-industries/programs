@@ -1,6 +1,6 @@
 //! What chat keeps between runs: which workspace folders the reader closed, where threads open,
-//! whether long messages fold and whether words take a phone's whole width, shared across the
-//! account's devices through files-sealed settings; on this device per reader, the rooms opened here.
+//! whether long messages fold and whether words take the whole width, shared across the account's
+//! devices through files-sealed settings; on this device per reader, the rooms opened here.
 use std::collections::BTreeSet;
 
 use files_sealed::settings::{self, Kind, Seat, Shared, Sharing, Write};
@@ -22,6 +22,7 @@ const RETIRED_ORDER: &str = "order";
 const FOLDING: &str = "fold";
 const THREADS_BELOW: &str = "threads-below";
 const FULL_WIDTH: &str = "full-width";
+const FULL_WIDTH_ON_DESKTOPS: &str = "full-width-on-desktops";
 
 fn closed(folder: u64) -> String {
     format!("{CLOSED}{folder}")
@@ -50,7 +51,11 @@ impl Sharing for Chat {
             self.folds.on = self.shared.value(FOLDING).unwrap_or_default();
         }
         if keys.iter().any(|key| key == FULL_WIDTH) {
-            self.full_width.on = self.shared.value(FULL_WIDTH).unwrap_or_default();
+            self.full_width.on_phones = self.shared.value(FULL_WIDTH).unwrap_or_default();
+        }
+        if keys.iter().any(|key| key == FULL_WIDTH_ON_DESKTOPS) {
+            let on = self.shared.value(FULL_WIDTH_ON_DESKTOPS);
+            self.full_width.on_desktops = on.unwrap_or_default();
         }
         cx.notify();
     }
@@ -72,6 +77,7 @@ impl Chat {
             settings::field(THREADS_BELOW, Kind::Flag),
             settings::field(FOLDING, Kind::Flag),
             settings::field(FULL_WIDTH, Kind::Flag),
+            settings::field(FULL_WIDTH_ON_DESKTOPS, Kind::Flag),
         ];
         let seat = Seat::of(&self.session);
         if let Err(refusal) = Shared::open(self, PROGRAM, fields, seat, cx) {
@@ -181,9 +187,12 @@ impl Chat {
         }
     }
 
-    pub(crate) fn save_full_width(&mut self, cx: &mut Context<Self>) {
-        let on = settings::encode(&self.full_width.on);
-        let edit = vec![(FULL_WIDTH.to_owned(), Some(on))];
+    pub(crate) fn save_full_width(&mut self, on: bool, cx: &mut Context<Self>) {
+        let key = match cx.touch() {
+            true => FULL_WIDTH,
+            false => FULL_WIDTH_ON_DESKTOPS,
+        };
+        let edit = vec![(key.to_owned(), Some(settings::encode(&on)))];
         if let Err(refusal) = Shared::edit(self, Write::Edit, edit, cx) {
             cx.log_refused("sharing whether words take the whole width", &refusal);
         }

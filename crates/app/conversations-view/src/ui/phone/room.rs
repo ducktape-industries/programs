@@ -3,7 +3,7 @@
 //! bare when a frame embeds it.
 use view::prelude::*;
 
-use super::{composer, parts, strip, timeline};
+use super::{composer, parts, timeline};
 use crate::composer::Target;
 use crate::{Conversation, Pane, Room};
 use view::design::Ladder;
@@ -40,7 +40,7 @@ pub(super) fn screen(
     };
     let hint = chat.composer_hint(room);
     let band = composer::band(chat, Pane::Timeline, post, &hint, cx, theme, ladder);
-    let under_way = strip::strip(chat, Pane::Timeline, cx, theme, ladder);
+    let under_way = crate::ui::strip::strip(chat, Pane::Timeline, cx, theme, ladder);
     let place = div()
         .id("chat-room-place")
         .map(|room| chat.frame_box(room))

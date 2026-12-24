@@ -62,17 +62,16 @@ fn drawn(
         None => nothing_yet(chat, pane, theme, ladder),
     };
     if let Some(nothing) = nothing {
-        return content
-            .pb(beneath)
-            .child(nothing)
-            .child(crate::working::draw_end(
-                chat,
-                pane,
-                theme,
-                ladder,
-                cx,
-                |row| row.px_4(),
-            ));
+        let end = match super::strip::stands(chat) {
+            true => None,
+            false => {
+                let frame = |row: Stateful<Div>| row.px_4();
+                Some(crate::working::draw_end(
+                    chat, pane, theme, ladder, cx, frame,
+                ))
+            }
+        };
+        return content.pb(beneath).child(nothing).children(end);
     }
     let timeline = pane == Pane::Timeline;
     let selecting = timeline && chat.copy.is_some_and(|copy| copy.pane == pane);
@@ -117,7 +116,7 @@ fn nothing_yet(
 ) -> Option<AnyElement> {
     let room = chat.room.as_ref()?;
     if let Some(filter) = room.filter.as_ref().filter(|_| pane == Pane::Timeline) {
-        return Some(filtered_nothing(filter, pane, theme));
+        return Some(filtered_nothing(chat, filter, pane, theme));
     }
     if let Some(game) = chat.game(pane) {
         return Some(away(game).into_any_element());
@@ -129,7 +128,7 @@ fn nothing_yet(
     };
     let is_loading = rows.is_some_and(|rows| matches!(rows, Loadable::Loading(_)));
     if is_loading || chat.opens_first(pane) {
-        return Some(super::placeholders::messages(pane, theme).into_any_element());
+        return Some(super::placeholders::messages(chat, pane, theme).into_any_element());
     }
     if let Some(refusal) = rows.and_then(Loadable::failed) {
         return Some(
@@ -352,125 +351,140 @@ fn rows(
     let (grid, active_id, cell, items) = grid(chat, pane, &messages, &groups, reveal, cx);
     let theme = *theme;
     let shared = message::Shared::of(chat);
+    let item = move |chat: &mut Conversation,
+                     index: usize,
+                     cx: &mut Context<Conversation>|
+          -> AnyElement {
+        if let Some(text) = intro.as_ref().filter(|_| index == 0) {
+            return intro_row(text, &theme).into_any_element();
+        }
+        let after_intro = index - lead;
+        if steps_only && after_intro == 0 {
+            return super::hosted::only(chat, pane, cx, &theme, &ladder)
+                .unwrap_or_else(|| div().into_any_element());
+        }
+        let row = after_intro - usize::from(steps_only);
+        let at = match stands_at(row, &closing) {
+            Stands::Message(at) => at,
+            Stands::Closing(id) => {
+                let place = crate::message::place_key(id);
+                return design::its_place(place).into_any_element();
+            }
+        };
+        let Some(message) = messages.get(at).cloned() else {
+            let after = at - messages.len();
+            if bare && after == 0 {
+                return no_replies(&theme).into_any_element();
+            }
+            let activity_at = activity.then_some(answering.len());
+            return match answering.get(after - usize::from(bare)) {
+                Some(draft) => {
+                    let seen: &Conversation = chat;
+                    let held = held_draft.as_ref().filter(|h| h.principal == draft.author);
+                    let look = (&theme, &ladder);
+                    let held = held
+                        .map(|holder| super::answering::hold(seen, pane, holder, None, look, cx));
+                    let (face, gap) = match seen.full_width {
+                        true => {
+                            let face = super::full::still_face(seen, &draft.author, &theme);
+                            (face, design::space::SM)
+                        }
+                        false => {
+                            let face = message::still_face(seen, &draft.author, &theme);
+                            (face, design::space::MD)
+                        }
+                    };
+                    let frame = |row: Stateful<Div>| row.px_4().gap(gap);
+                    super::answering::row(seen, draft, look, frame, face, held)
+                }
+                None if activity_at == Some(after - usize::from(bare)) => {
+                    crate::working::draw_end(chat, pane, &theme, &ladder, cx, |row| row.px_4())
+                }
+                None => match &busy {
+                    Some(holder) => {
+                        let frame = |row: Stateful<Div>| row.px_4();
+                        super::answering::busy(chat, pane, holder, (&theme, &ladder), frame, cx)
+                    }
+                    None => div().into_any_element(),
+                },
+            };
+        };
+        let group = groups.get(&message.id).cloned();
+        let day = new_day(&messages, at, chat.today);
+        let unread = unread == Some(message.seq);
+        let active = (active_id.as_ref() == Some(&message.id)).then_some(cell);
+        let set = (at + 1, messages.len());
+        if let Some(burst) = group.as_ref().filter(|burst| !burst.expanded) {
+            let id = message.id.clone();
+            let row = super::bursts::row(pane, burst.clone(), None, cx, &theme, &ladder);
+            let row = div()
+                .id(format!("chat-message-{id}-row"))
+                .role(Role::Row)
+                .aria_position_in_set(set.0)
+                .aria_size_of_set(set.1)
+                .w_full()
+                .flex()
+                .flex_col()
+                .children(marks(&message, day, unread, &theme))
+                .child(
+                    design::item(
+                        div().id(format!("chat-message-{id}")).child(row),
+                        Role::GridCell,
+                        active.is_some(),
+                    )
+                    .on_click(items.click(at)),
+                )
+                .into_any_element();
+            let look = (&theme, &ladder);
+            let row = super::hosted::around(chat, pane, &messages, at, row, cx, look);
+            return crate::listing::edged(chat, pane, original_indices[at], &id, row, cx, look);
+        }
+        let worn = crate::worn::worn(chat, pane, &message, cx);
+        let deps = message::RowDeps {
+            seen: message::Seen::of(chat, pane, &message, cx),
+            message: message.clone(),
+            pane,
+            active,
+            shared: shared.clone(),
+            ladder,
+            face: worn.clone(),
+        };
+        let id = message.id.clone();
+        let shown = message.clone();
+        let row = format!("chat-message-{id}-drawn");
+        let body = cx.memo(row, deps, move |chat, _, cx| {
+            body_of(chat, message, pane, (active, worn), cx, &theme, &ladder)
+        });
+        let body = (body.by_deps_of(chat.files_held()))
+            .by_deps_of(chat.clock_held())
+            .into_any_element();
+        let row = message::row(chat, &shown, pane, set, body, cx);
+        let seq = shown.seq;
+        let unfolded_below = pane == Pane::Timeline;
+        let thread = unfolded_below
+            .then(|| super::below::thread(chat, seq, false, cx, &theme, &ladder))
+            .flatten();
+        let row = match thread {
+            Some(thread) => super::below::wrap(&id, row, thread),
+            None => row,
+        };
+        let drawn = marked(row, marks(&shown, day, unread, &theme));
+        let drawn = match group {
+            Some(burst) => super::bursts::row(pane, burst, Some(drawn), cx, &theme, &ladder),
+            None => drawn,
+        };
+        let look = (&theme, &ladder);
+        let drawn = design::in_its_place(crate::message::place_key(&id), drawn);
+        let drawn = drawn.into_any_element();
+        let drawn = super::hosted::around(chat, pane, &messages, at, drawn, cx, look);
+        crate::listing::edged(chat, pane, original_indices[at], &id, drawn, cx, look)
+    };
     let list = gpui_list(
         shape.id(),
         state,
         cx.processor(move |chat, index: usize, _window, cx| {
-            if let Some(text) = intro.as_ref().filter(|_| index == 0) {
-                return intro_row(text, &theme).into_any_element();
-            }
-            let after_intro = index - lead;
-            if steps_only && after_intro == 0 {
-                return super::hosted::only(chat, pane, cx, &theme, &ladder)
-                    .unwrap_or_else(|| div().into_any_element());
-            }
-            let row = after_intro - usize::from(steps_only);
-            let at = match stands_at(row, &closing) {
-                Stands::Message(at) => at,
-                Stands::Closing(id) => {
-                    let place = crate::message::place_key(id);
-                    return design::its_place(place).into_any_element();
-                }
-            };
-            let Some(message) = messages.get(at).cloned() else {
-                let after = at - messages.len();
-                if bare && after == 0 {
-                    return no_replies(&theme).into_any_element();
-                }
-                let activity_at = activity.then_some(answering.len());
-                return match answering.get(after - usize::from(bare)) {
-                    Some(draft) => {
-                        let seen: &Conversation = chat;
-                        let held = held_draft.as_ref().filter(|h| h.principal == draft.author);
-                        let look = (&theme, &ladder);
-                        let held = held.map(|holder| {
-                            super::answering::hold(seen, pane, holder, None, look, cx)
-                        });
-                        let face = message::still_face(seen, &draft.author, &theme);
-                        let frame = |row: Stateful<Div>| row.px_4();
-                        super::answering::row(seen, draft, look, frame, face, held)
-                    }
-                    None if activity_at == Some(after - usize::from(bare)) => {
-                        crate::working::draw_end(chat, pane, &theme, &ladder, cx, |row| row.px_4())
-                    }
-                    None => match &busy {
-                        Some(holder) => {
-                            let frame = |row: Stateful<Div>| row.px_4();
-                            super::answering::busy(chat, pane, holder, (&theme, &ladder), frame, cx)
-                        }
-                        None => div().into_any_element(),
-                    },
-                };
-            };
-            let group = groups.get(&message.id).cloned();
-            let day = new_day(&messages, at, chat.today);
-            let unread = unread == Some(message.seq);
-            let active = (active_id.as_ref() == Some(&message.id)).then_some(cell);
-            let set = (at + 1, messages.len());
-            if let Some(burst) = group.as_ref().filter(|burst| !burst.expanded) {
-                let id = message.id.clone();
-                let row = super::bursts::row(pane, burst.clone(), None, cx, &theme, &ladder);
-                let row = div()
-                    .id(format!("chat-message-{id}-row"))
-                    .role(Role::Row)
-                    .aria_position_in_set(set.0)
-                    .aria_size_of_set(set.1)
-                    .w_full()
-                    .flex()
-                    .flex_col()
-                    .children(marks(&message, day, unread, &theme))
-                    .child(
-                        design::item(
-                            div().id(format!("chat-message-{id}")).child(row),
-                            Role::GridCell,
-                            active.is_some(),
-                        )
-                        .on_click(items.click(at)),
-                    )
-                    .into_any_element();
-                let look = (&theme, &ladder);
-                let row = super::hosted::around(chat, pane, &messages, at, row, cx, look);
-                return crate::listing::edged(chat, pane, original_indices[at], &id, row, cx, look);
-            }
-            let worn = crate::worn::worn(chat, pane, &message, cx);
-            let deps = message::RowDeps {
-                seen: message::Seen::of(chat, pane, &message, cx),
-                message: message.clone(),
-                pane,
-                active,
-                shared: shared.clone(),
-                ladder,
-                face: worn.clone(),
-            };
-            let id = message.id.clone();
-            let shown = message.clone();
-            let row = format!("chat-message-{id}-drawn");
-            let body = cx.memo(row, deps, move |chat, _, cx| {
-                body_of(chat, message, pane, (active, worn), cx, &theme, &ladder)
-            });
-            let body = (body.by_deps_of(chat.files_held()))
-                .by_deps_of(chat.clock_held())
-                .into_any_element();
-            let row = message::row(chat, &shown, pane, set, body, cx);
-            let seq = shown.seq;
-            let unfolded_below = pane == Pane::Timeline;
-            let thread = unfolded_below
-                .then(|| super::below::thread(chat, seq, false, cx, &theme, &ladder))
-                .flatten();
-            let row = match thread {
-                Some(thread) => super::below::wrap(&id, row, thread),
-                None => row,
-            };
-            let drawn = marked(row, marks(&shown, day, unread, &theme));
-            let drawn = match group {
-                Some(burst) => super::bursts::row(pane, burst, Some(drawn), cx, &theme, &ladder),
-                None => drawn,
-            };
-            let look = (&theme, &ladder);
-            let drawn = design::in_its_place(crate::message::place_key(&id), drawn);
-            let drawn = drawn.into_any_element();
-            let drawn = super::hosted::around(chat, pane, &messages, at, drawn, cx, look);
-            crate::listing::edged(chat, pane, original_indices[at], &id, drawn, cx, look)
+            let drawn = item(chat, index, cx);
+            super::full::in_column(chat, drawn)
         }),
     )
     .with_sizing_behavior(sizing)
@@ -628,9 +642,9 @@ fn intro_row(text: &str, theme: &Theme) -> impl IntoElement {
         .child(text.to_owned())
 }
 
-fn filtered_nothing(filter: &Filter, pane: Pane, theme: &Theme) -> AnyElement {
+fn filtered_nothing(chat: &Conversation, filter: &Filter, pane: Pane, theme: &Theme) -> AnyElement {
     if filter.pages.is_loading() {
-        return super::placeholders::messages(pane, theme).into_any_element();
+        return super::placeholders::messages(chat, pane, theme).into_any_element();
     }
     let said = match filter.pages.failed() {
         Some(refusal) => design::sentence(refusal),

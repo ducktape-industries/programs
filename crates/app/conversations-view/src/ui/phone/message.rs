@@ -448,7 +448,7 @@ pub(super) fn under(
     };
     let answering = crate::ui::answering::mark(&message.id, &answering, theme)
         .map(|mark| mark.text_type(ladder.caption).into_any_element());
-    let marks = match super::strip::stands(chat) {
+    let marks = match crate::ui::strip::stands(chat) {
         true => None,
         false => marks(chat, message, pane, cx, theme, ladder),
     };

@@ -1,6 +1,5 @@
 //! Chat's settings under the gear beside the rooms, a popover on the desktop and a sheet on the
-//! phone: Fold long messages, Open threads below their message and, on the phone alone, Full-width
-//! messages.
+//! phone: Fold long messages, Open threads below their message and Full-width messages.
 use view::design::Ladder;
 use view::prelude::*;
 use view::{Anchor, AnchoredPositionMode, Div, Edges, Point, Rems, Stateful};
@@ -47,10 +46,11 @@ fn close(cx: &mut Context<Chat>) -> impl Fn(&(), &mut Window, &mut App) + 'stati
     })
 }
 
-fn rows(chat: &Chat, ladder: &Ladder, theme: &Theme, cx: &mut Context<Chat>) -> [Stateful<Div>; 2] {
+fn rows(chat: &Chat, ladder: &Ladder, theme: &Theme, cx: &mut Context<Chat>) -> [Stateful<Div>; 3] {
     [
         crate::folds::setting(chat, ladder, theme, cx),
         crate::threads_open::setting(chat, ladder, theme, cx),
+        crate::full_width::setting(chat, ladder, theme, cx),
     ]
 }
 
@@ -104,10 +104,7 @@ pub(crate) fn sheet(
     if !chat.settings.open {
         return None;
     }
-    let full_width = crate::full_width::setting(chat, ladder, theme, cx);
-    let rows = (rows(chat, ladder, theme, cx).into_iter())
-        .chain([full_width])
-        .map(|row| row.px(design::space::BLOCK));
+    let rows = rows(chat, ladder, theme, cx).map(|row| row.px(design::space::BLOCK));
     let close = close(cx);
     let sheet = design::sheet("chat-settings-sheet", words::CHAT_SETTINGS, ladder, theme)
         .on_dismiss(close)

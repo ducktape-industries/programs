@@ -166,7 +166,7 @@ fn listing(chat: &Conversation, pane: Pane, cx: &mut Context<Conversation>) -> L
     let root_rows = usize::from(chat.has_root_row(pane));
     let bare = messages.len() <= root_rows && replies.is_some_and(|replies| replies.is_empty());
     let answering = chat.answering(pane);
-    let is_over_the_field = cx.touch() && crate::ui::phone::says_over_the_field(chat);
+    let is_over_the_field = crate::ui::strip::stands(chat);
     let activity = !is_over_the_field && crate::working::ends(chat, pane);
     let (held_draft, busy) = match chat.busy(pane) {
         Some(holder) if drawn_in(&answering, &holder) => (Some(holder), None),

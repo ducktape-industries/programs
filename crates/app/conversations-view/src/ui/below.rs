@@ -58,7 +58,8 @@ pub(crate) fn thread(
     let (inset, face, gap) = match (phone, chat.full_width) {
         (true, true) => (space::BLOCK, space::HAIR, space::BLOCK),
         (true, false) => (space::BLOCK, ladder.avatar.side, space::MD),
-        (false, _) => (super::message::EDGE, super::message::FACE, space::MD),
+        (false, true) => (super::message::EDGE, space::HAIR, space::BLOCK),
+        (false, false) => (super::message::EDGE, super::message::FACE, space::MD),
     };
     let under_the_face = div()
         .id(format!("chat-thread-below-{root}-line"))
@@ -220,14 +221,12 @@ fn body(
         true => under_the_replies(field, theme),
         false => field,
     };
-    body.extend(super::foot::foot(
-        chat,
-        thread_state.root,
-        cx,
-        theme,
-        ladder,
-    ));
-    body.push(field);
+    let foot = match super::strip::stands(chat) {
+        true => super::strip::strip(chat, pane, cx, theme, ladder),
+        false => super::foot::foot(chat, thread_state.root, cx, theme, ladder),
+    };
+    body.extend(foot.map(|foot| super::full::in_column(chat, foot)));
+    body.push(super::full::in_column(chat, field));
     body
 }
 

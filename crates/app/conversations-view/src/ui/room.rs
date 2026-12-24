@@ -45,7 +45,7 @@ pub fn render(
     };
     let body = timeline::list(Pane::Timeline, beneath, cx, theme, ladder);
     let body = body.into_any_element();
-    let compose = compose(chat, room, cx, theme, ladder);
+    let foot = foot(chat, room, cx, theme, ladder);
     let above = div()
         .flex()
         .flex_col()
@@ -68,13 +68,13 @@ pub fn render(
                 .flex()
                 .flex_col()
                 .child(body)
-                .child(floating(compose, cx)),
+                .child(floating(foot, cx)),
         ),
-        false => pane.child(body).child(compose),
+        false => pane.child(body).child(foot),
     }
 }
 
-fn floating(compose: AnyElement, cx: &mut Context<Conversation>) -> impl IntoElement {
+fn floating(foot: AnyElement, cx: &mut Context<Conversation>) -> impl IntoElement {
     let placed = cx.listener(|chat, bounds: &Bounds<Pixels>, _window, cx| {
         let composer = f32::from(bounds.size.height);
         if chat.layout.composer != composer {
@@ -82,7 +82,7 @@ fn floating(compose: AnyElement, cx: &mut Context<Conversation>) -> impl IntoEle
             cx.notify();
         }
     });
-    sensor("chat-room-composer", compose)
+    sensor("chat-room-composer", foot)
         .absolute()
         .left_0()
         .right(design::size::SCROLLBAR)
@@ -191,9 +191,32 @@ fn confirmation(
     )
 }
 
+fn foot(
+    chat: &Conversation,
+    room: &Room,
+    cx: &mut Context<Conversation>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> AnyElement {
+    let under_way = super::strip::strip(chat, Pane::Timeline, cx, theme, ladder);
+    let compose = compose(chat, room, under_way.is_some(), cx, theme, ladder);
+    let foot = match under_way {
+        Some(under_way) => div()
+            .id("chat-room-foot")
+            .bg(theme.background)
+            .block_mouse_except_scroll()
+            .child(under_way)
+            .child(compose)
+            .into_any_element(),
+        None => compose,
+    };
+    super::full::in_column(chat, foot)
+}
+
 fn compose(
     chat: &Conversation,
     room: &Room,
+    is_under_a_line: bool,
     cx: &mut Context<Conversation>,
     theme: &Theme,
     ladder: &Ladder,
@@ -215,6 +238,7 @@ fn compose(
         .id("chat-room-compose")
         .when(chat.fits_frame(), |compose| compose.flex_none())
         .p_3()
+        .when(is_under_a_line, |compose| compose.pt(design::space::HAIR))
         .block_mouse_except_scroll()
         .child(chat.with_close(field, cx, ladder))
         .into_any_element()

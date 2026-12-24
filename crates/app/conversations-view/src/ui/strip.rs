@@ -30,7 +30,7 @@ struct Item {
     opens: Opens,
 }
 
-pub(super) fn stands(chat: &Conversation) -> bool {
+pub(crate) fn stands(chat: &Conversation) -> bool {
     chat.full_width && chat.inline_post().is_none()
 }
 

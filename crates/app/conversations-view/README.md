@@ -145,8 +145,8 @@ What the two say to each other is `conversations_contract::frame`, each in borsh
   or the conversation it left, where it stood. The host's own `host.visible` does not say this: a
   frame under a hidden box keeps the answer it had. An embedder that only covers a frame it still
   counts as open leaves this false, and the conversation stays live under the cover.
-- `Given { full_width: true, .. }`: on a phone the embedder gives words the whole width (Words at the
-  whole width of a phone, below). An embedder sends it for a phone's screen alone.
+- `Given { full_width: true, .. }`: the embedder gives words the whole width (Words at their whole
+  width, below), on a phone or on a desktop.
 - `Given { story: true, .. }`: the embedder's conversation is an agent's own work told to one reader
   (a quickchat), so its part is drawn as a story (`story.rs`). An agent at work stands at the
   timeline's end as the message it is about to write: its face with a ring round it, since when it
@@ -426,25 +426,27 @@ words, and one that has none for this reader is `a room`. A pointer over the wor
 resource's title, the conversation's topic and its number, a line each. The place's key and harness's
 `Place::words`, which agents read, are never drawn.
 
-## Words at the whole width of a phone
+## Words at their whole width
 
-`Given::full_width` turns this on for one frame, and off the phone draws what `ui/phone/message.rs`
-always drew. The type stays the size it is and what stood around the words goes
-(`ui/phone/full.rs`):
+`Given::full_width` turns this on for one frame, and off each message stands beside its face. The
+type stays the size it is and what stood around the words goes (`ui/full.rs`, and `ui/phone/full.rs`
+for what a phone alone draws). On a desktop the messages, the line over the field and the field stand
+in one column of at most 768 px in the middle of the pane, since a wider line is hard to read along;
+the hover's actions, the arrows' cells and an author's status stay as they were:
 
 - The reader's own words stand in a soft box at the right with their time at its left, under no face
   and no name. Anyone else's run from edge to edge under one line: a small face, the name and the time.
 - A post that goes on its author's run has no such line. Its marks (the dots, the lock, an embedder's
   own) stand in the right margin, or beside the box of the reader's own, so nothing below them moves.
-- Where a post was written from, and what debug mode says of it, stand on no line of the message. They
-  open with the card a press on its name opens, and a post without a name shows them under More of the
-  actions a held press opens (`post_debug::about`).
-- A message held lifts as it stands here, the reader's own in its box (`message::still`).
+- On a phone, where a post was written from, and what debug mode says of it, stand on no line of the
+  message. They open with the card a press on its name opens, and a post without a name shows them under
+  More of the actions a held press opens (`post_debug::about`). A message held lifts as it stands here,
+  the reader's own in its box (`message::still`).
 - Words stand on the page, and a thing among them stands on one soft ground as wide as they are, so
   where it starts and ends is plain without a border: a screen or a diagram
   (`json_render::Stance::Filled`) and a link's card (`LinkCard::boxed`), its chevron after its words.
   What stands on a ground is drawn with `Theme::on_ground`, and so is what the reader's own box holds.
-- What is under way stands once, over the field (`ui/phone/strip.rs`), in place of the marks under
+- What is under way stands once, over the field (`ui/strip.rs`), in place of the marks under
   messages, the end row and a thread's foot: who is at work in the conversation the pane shows, one
   that moves before one that waits, then in a thread the unfinished work its messages link in the
   foot's order. One thing is one line and a press opens it. More are the first with the rest counted,

@@ -5,12 +5,13 @@ use view::design::{Ladder, Type};
 use view::prelude::*;
 use view::{Div, Stateful};
 
-use crate::Pane;
 use crate::words;
+use crate::{Conversation, Pane};
 
 // A pane's messages while they are read, as a message lays out (`message.rs` `card`): the
-// author's face, then the author's line over the body's, the newest at the foot.
-pub(crate) fn messages(pane: Pane, theme: &Theme) -> Stateful<Div> {
+// author's face, then the author's line over the body's, the newest at the foot; or where words take
+// the whole width, both lines from the edge of their column (`full.rs`).
+pub(crate) fn messages(chat: &Conversation, pane: Pane, theme: &Theme) -> Stateful<Div> {
     let fill = theme.surface_raised;
     let body = Type::size(design::text::BODY);
     let (id, label) = loading(pane);
@@ -22,6 +23,15 @@ pub(crate) fn messages(pane: Pane, theme: &Theme) -> Stateful<Div> {
         .justify_end()
         .overflow_hidden()
         .children((0..ROWS).map(move |_| {
+            if chat.full_width {
+                let lines = div()
+                    .w_full()
+                    .px_4()
+                    .pt(design::space::XL)
+                    .child(placeholder::line(body, TITLE, fill))
+                    .child(placeholder::line(body, CAPTION, fill));
+                return super::full::in_column(chat, lines.into_any_element());
+            }
             div()
                 .flex()
                 .gap(design::space::MD)
@@ -43,6 +53,7 @@ pub(crate) fn messages(pane: Pane, theme: &Theme) -> Stateful<Div> {
                         .child(placeholder::line(body, TITLE, fill))
                         .child(placeholder::line(body, CAPTION, fill)),
                 )
+                .into_any_element()
         }))
 }
 

@@ -1,4 +1,4 @@
-//! Words at the whole width of a phone (`Given::full_width`): the reader's own in a box at the
+//! Words at their whole width (`Given::full_width`): the reader's own in a box at the
 //! right, anyone else's under a small name, what is under way in one line over the field, and off,
 //! every message as it stood before.
 use super::linked::{NOW, Works, ada_the_agent, bound, linking, says, standing, task};
@@ -7,6 +7,7 @@ use ::store::standings::{On, Stage};
 use conversations::frame::Given;
 use harness::{ActivityState, Asking, PostDetails, PostFacts, TurnNow};
 use view::methods::{BlobGet, ChainHeads, Framing, FramingGiven, Head, LinkPane};
+use view::wire::Node;
 use view::wire::gpui::Rgba;
 
 const IN_THE_ROOM: &str = "chat-under-way-Timeline";
@@ -110,7 +111,13 @@ fn a_message_held_lifts_as_it_stands_at_the_whole_width() {
 
 #[test]
 fn what_a_message_takes_from_a_deleted_one_opens_as_that_ones_place_closes() {
-    for (author, own) in [(7, true), (8, false)] {
+    let desk = |talk: Talk, works: Works| at_a_desk(true, talk, |cx| works.serve(cx));
+    let phone = |talk: Talk, works: Works| drawn(true, page_wide(), talk, |cx| works.serve(cx));
+    let on: [(Opened, &str); 2] = [(phone, "row"), (desk, "body")];
+    let cases = on
+        .into_iter()
+        .flat_map(|on| [(7, true, on), (8, false, on)]);
+    for (author, own, (open, spaced)) in cases {
         let works = Works::default();
         let talk = Talk::new();
         let rows = [
@@ -119,17 +126,20 @@ fn what_a_message_takes_from_a_deleted_one_opens_as_that_ones_place_closes() {
             row(3, author, "and on"),
         ];
         talk.rows.replace(rows.into());
-        let (mut cx, _view) = drawn(true, page_wide(), talk.clone(), |cx| works.serve(cx));
-        let top = |cx: &TestAppContext| cx.style("chat-message-m2-row").padding.top;
-        let went_on = top(&cx);
-        assert_ne!(cx.style("chat-message-m1-row").padding.top, went_on);
+        let (mut cx, _view) = open(talk.clone(), works);
+        let top = |cx: &TestAppContext, message: &str| {
+            let spaced = format!("chat-message-{message}-{spaced}");
+            cx.style(&spaced).padding.top
+        };
+        let went_on = top(&cx, "m2");
+        assert_ne!(top(&cx, "m1"), went_on);
 
         talk.rows.borrow_mut()[0].deleted = true;
         moved(&mut cx);
         assert!(stands(&cx, "m2", "head-taken"), "{author}");
         assert!(!stands(&cx, "m3", "head-taken"), "{author}");
         assert_eq!(stands(&cx, "m2", "author"), !own, "{author}");
-        assert_eq!(top(&cx), went_on, "its words stay where they were");
+        assert_eq!(top(&cx, "m2"), went_on, "its words stay where they were");
     }
 }
 
@@ -381,5 +391,94 @@ fn a_links_card_stands_off_its_row_when_the_row_lights() {
         for lit in [theme.surface_raised, theme.accent_soft] {
             assert!(off(lit, line) > off(theme.background, line) / 2.);
         }
+    }
+}
+
+fn holds(node: &Node, key: &str) -> bool {
+    node.key() == Some(key) || node.children().iter().any(|child| holds(child, key))
+}
+
+type Desk = (TestAppContext, Entity<Conversation>);
+type Opened = fn(Talk, Works) -> Desk;
+
+fn at_a_desk(full_width: bool, talk: Talk, serve: impl FnOnce(&mut TestAppContext)) -> Desk {
+    let (mut cx, view) = drawn(full_width, page_wide(), talk, serve);
+    cx.simulate_touch(false);
+    cx.simulate_resize(1100., 780.);
+    cx.run_until_parked();
+    (cx, view)
+}
+
+#[test]
+fn on_a_desktop_the_readers_own_words_stand_in_a_box_and_only_they_have_no_name_to_press() {
+    for full_width in [true, false] {
+        let works = at_work();
+        let talk = Talk::new();
+        (talk.rows).replace(vec![row(1, 8, "the update is out"), row(2, 7, "thanks")]);
+        let (mut cx, view) = at_a_desk(full_width, talk, |cx| works.serve(cx));
+        assert_eq!(stands(&cx, "m2", "own"), full_width);
+        assert_eq!(stands(&cx, "m2", "avatar"), !full_width);
+        assert!(!stands(&cx, "m1", "own"));
+        assert!(stands(&cx, "m1", "avatar"), "a name keeps its face");
+        assert_eq!(cx.find(IN_THE_ROOM).is_some(), full_width);
+        let names = cx.update(&view, |chat, _, cx| {
+            let pressed = |message: &crate::message::ChatMessage| {
+                let controls = crate::ui::message::controls(chat, message, Pane::Timeline, cx);
+                (controls.iter()).any(|control| matches!(control, crate::Control::Profile(_)))
+            };
+            (chat.messages(Pane::Timeline).iter())
+                .map(pressed)
+                .collect::<Vec<_>>()
+        });
+        assert_eq!(names, [true, !full_width]);
+    }
+}
+
+#[test]
+fn a_post_not_sent_says_so_under_its_box_and_takes_no_width_from_its_words() {
+    let works = Works::default();
+    let (mut cx, _view) = at_a_desk(true, Talk::new(), |cx| {
+        works.serve(cx);
+        cx.host()
+            .handle::<Submit<conversations::Conversations>>(|_| {
+                Err(view::host::Error::new(
+                    view::methods::refusal::SESSION_LOCKED,
+                    "Unlock the key",
+                ))
+            });
+    });
+    let editor = format!("draft-{}/editor", Address::of(a_page()).place_key());
+    cx.simulate_input(&editor, "on its way");
+    cx.simulate_click("send");
+    cx.run_until_parked();
+    let post = cx.find("chat-message-message-1-contents");
+    let post = post.expect("the post stands where it was written");
+    let says_so = |part: &Node| holds(part, "delivery-message-1-retry");
+    let says_so: Vec<bool> = post.children().iter().map(says_so).collect();
+    assert_eq!(says_so, [false, true]);
+}
+
+#[test]
+fn on_a_desktop_the_line_stands_over_a_field_that_takes_no_words_and_in_a_room_of_none() {
+    for (posting, rows) in [
+        (conversations::Posting::Closed, vec![row(1, 8, "hello")]),
+        (conversations::Posting::Anyone, Vec::new()),
+    ] {
+        let works = at_work();
+        let talk = Talk::new();
+        talk.rows.replace(rows);
+        talk.access.replace(Some(Access {
+            posting,
+            ..Access::OPEN
+        }));
+        let (mut cx, _view) = at_a_desk(true, talk, |cx| works.serve(cx));
+        assert_eq!(says(&cx, IN_THE_ROOM), ["ada", "searching code"]);
+        let texts = cx.texts();
+        let said = texts.iter().filter(|text| text.contains("searching code"));
+        assert_eq!(said.count(), 1, "said once: {texts:?}");
+        assert!(cx.interactivity("chat-room-foot").block_mouse_except_scroll);
+        let running = working_view::mark_key(&work(52, ActivityState::Tools));
+        let opened = pressed(&mut cx, &format!("chat-working-{running}"));
+        assert_eq!(opened.len(), 1, "{opened:?}");
     }
 }

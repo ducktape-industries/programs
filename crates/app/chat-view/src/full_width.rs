@@ -1,6 +1,6 @@
-//! The reader's Full-width messages setting, one for all of the account's devices (`kept`): while it
-//! is on, conversations-view gives a message's words the whole width of a phone
-//! (`conversations_contract::frame::Given::full_width`). Only a phone offers it and hands it on.
+//! The reader's Full-width messages setting, one for the account's phones and one for its desktops
+//! (`kept`): each offers its own and, while it is on, conversations-view gives a message's words the
+//! whole width there (`conversations_contract::frame::Given::full_width`).
 use view::design::Ladder;
 use view::prelude::*;
 use view::{Div, Stateful};
@@ -9,18 +9,26 @@ use crate::{Chat, words};
 
 #[derive(Default)]
 pub(crate) struct FullWidth {
-    pub(crate) on: bool,
+    pub(crate) on_phones: bool,
+    pub(crate) on_desktops: bool,
 }
 
 impl Chat {
     fn flip_full_width(&mut self, cx: &mut Context<Self>) {
-        self.full_width.on = !self.full_width.on;
-        self.save_full_width(cx);
+        let on = !self.draws_full_width(cx);
+        match cx.touch() {
+            true => self.full_width.on_phones = on,
+            false => self.full_width.on_desktops = on,
+        }
+        self.save_full_width(on, cx);
         cx.notify();
     }
 
     pub(crate) fn draws_full_width(&self, cx: &App) -> bool {
-        self.full_width.on && cx.touch()
+        match cx.touch() {
+            true => self.full_width.on_phones,
+            false => self.full_width.on_desktops,
+        }
     }
 }
 
@@ -34,7 +42,7 @@ pub(crate) fn setting(
     let switch = design::switch(
         "chat-settings-full-width-switch",
         words::FULL_WIDTH_MESSAGES,
-        chat.full_width.on,
+        chat.draws_full_width(cx),
         true,
         ladder,
         theme,

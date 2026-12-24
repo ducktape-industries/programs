@@ -4,7 +4,7 @@
 //! the replies, in flow, where the place has none.
 use view::prelude::*;
 
-use super::{composer, strip, timeline};
+use super::{composer, timeline};
 use crate::composer::Target;
 use crate::words;
 use crate::{Conversation, Pane, Room};
@@ -35,8 +35,8 @@ pub(crate) fn body(
         theme,
         ladder,
     );
-    let foot = match strip::stands(chat) {
-        true => strip::strip(chat, pane, cx, theme, ladder),
+    let foot = match crate::ui::strip::stands(chat) {
+        true => crate::ui::strip::strip(chat, pane, cx, theme, ladder),
         false => crate::ui::foot::foot(chat, root, cx, theme, ladder),
     };
     let list = timeline::list(pane, cx, theme, ladder);

@@ -80,8 +80,9 @@ Chat's NOTIFIER (`notifier.rs`) is exported from the same module.
   `settings.rs`); beside, the pane (`ui/side.rs`;
   the phone's thread page, `ui/phone/thread.rs`) is a second frame at the thread's address, which
   conversations-view draws alone. Fold long messages is the same gear's other switch
-  (`fold`, shared the same way; `folds.rs`). A phone's sheet has a third, Full-width messages
-  (`full-width`, shared the same way; `full_width.rs`): a desktop neither offers it nor hands it on.
+  (`fold`, shared the same way; `folds.rs`), and Full-width messages its third (`full_width.rs`),
+  shared among the account's phones as `full-width` and among its desktops as
+  `full-width-on-desktops`: each kind of screen offers and hands on its own.
 - On the phone a page over the room (its thread, its details) covers the room's page rather than
   replacing it (`ui/phone/mod.rs`): the room and its thread stay drawn, hidden, under the pages
   above them, so each frame keeps its one seat for as long as its page is in the stack, and Back
@@ -126,8 +127,8 @@ and `accessories` revision of a linked room, `inline` when chat itself is embedd
 whose threads are read with it at its foot, and `rooms`, which moves as what `Chat::named_rooms`
 answers does (`Chat::settle_rooms_named`): a listed room, where the workspace files it, its folder's
 name or the order. A post in a room moves nothing by itself: the order is read again as a room is
-opened or the list lands, and the frame asks for it when a person starts a `#`. On a phone it hands
-`full_width` too, as the reader set it. It answers each ask the
+opened or the list lands, and the frame asks for it when a person starts a `#`. It hands
+`full_width` too, as the reader set it for this kind of screen. It answers each ask the
 frame sends:
 - `THREAD_OPEN`: `Below`, or `Opened` after opening the pane beside the room, its frame's address
   naming the reply the ask names. With `landing` no press asked: the message a link named stands in

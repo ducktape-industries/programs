@@ -52,7 +52,9 @@ pub(crate) fn controls(
     let mut controls = Vec::new();
     match message.show_author {
         true => {
-            controls.extend(message.from.account().map(Control::Profile));
+            let has_a_name = !crate::ui::full::is_own(chat, message);
+            let name = message.from.account().filter(|_| has_a_name);
+            controls.extend(name.map(Control::Profile));
             controls.extend((lock.filter(|lock| lock.opens)).map(|_| Control::Proof));
             let block = chat.post_debug.block(message.height);
             controls.extend(block.map(crate::links::block_link).map(Control::Height));
@@ -74,7 +76,10 @@ pub(crate) fn controls(
     let folds = crate::folds::toggle(chat, pane, message).is_some();
     controls.extend(folds.then(|| Control::Fold(message.id.clone())));
     controls.extend(accessory(Slot::Under));
-    let marks = crate::working::beside(chat, pane, message.seq, cx);
+    let marks = match crate::ui::strip::stands(chat) {
+        true => Vec::new(),
+        false => crate::working::beside(chat, pane, message.seq, cx),
+    };
     controls.extend(marks.iter().map(|shown| Control::Work {
         agent: shown.agent,
         conversation: shown.conversation,
