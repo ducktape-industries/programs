@@ -80,8 +80,12 @@ layer over the pane), and `layout` moves it from the box it had to the one it ha
 with it: a node in it with an id neither enters nor leaves nor slides by itself, and a change of look on
 its way goes on. It grows with its box,
 all of it as one picture, corners and words with it, and is cut to the box where the two shapes differ,
-never stretched. Turned back on its way it goes on from where it is drawn. One that was out of sight in
-the last frame has nowhere to come from and enters, and a name two nodes carry in one frame names
+never stretched. Turned back on its way it goes on from where it is drawn. A list draws,
+of the rows a frame holds, those in sight alone. So a node that goes to a row the frame holds out of
+sight in the same list leaves past the edge that row lies beyond, and one that comes from such a row
+comes in over that edge, both in `layout`'s timing. A row the view does not send is in no frame and gives
+no edge. Without one, a node that goes out of sight leaves by its own `exit` and one that comes from
+there enters. A name two nodes carry in one frame names
 neither: each enters, leaves and moves as itself. A node that leaves with an `exit` of its own is drawn
 leaving without the named node it held, where that one goes on elsewhere, and keeps its room. A host
 that does not know `shared` lets the node leave the one place and enter the other. Under the system's Reduce Motion a host draws each leg's end at
