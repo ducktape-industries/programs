@@ -2,7 +2,7 @@
 //! held by the conversation that heard it until the agent answers it where it was said, by posting
 //! there or marking it answered. A turn that ends with one open and nothing left to move it is asked
 //! again once and ended unanswered after; a closing conversation hands its records to the live one.
-use ::program::{Ctx, Error, ExecCtx, QueryCtx, invalid, unexpected_reply};
+use ::program::{Ctx, Error, ExecCtx, QueryCtx, code, invalid, unexpected_reply};
 pub(crate) use harness_contract::Owed;
 use std::collections::BTreeMap;
 
@@ -376,18 +376,25 @@ pub(crate) fn mark(ctx: &ExecCtx, agent: AccountNumber, owed: &[u64]) -> Result<
     Ok(())
 }
 
-fn still_said(ctx: &QueryCtx, record: &Record) -> Result<bool, Error> {
+fn its_agent_still_reads_it(ctx: &QueryCtx, record: &Record) -> Result<bool, Error> {
     let asked = conversations_contract::Query::MessageById {
         message_id: record.message_id.clone(),
     };
-    match crate::reading::said_for(ctx, record.agent, &asked)? {
-        conversations_contract::Reply::Message(row) => Ok(row.is_some_and(|row| !row.deleted)),
-        other => Err(unexpected_reply(
+    match crate::reading::said_for(ctx, record.agent, &asked) {
+        Ok(conversations_contract::Reply::Message(row)) => Ok(row.is_some_and(|row| !row.deleted)),
+        Ok(other) => Err(unexpected_reply(
             conversations_contract::PROGRAM,
             "MessageById",
             &other,
         )),
+        Err(refused) if refused.code == code::UNAUTHORIZED => Ok(false),
+        Err(failed) => Err(failed),
     }
+}
+
+fn over_unanswered(ctx: &ExecCtx, id: u64, record: &Record) -> Result<(), Error> {
+    let_go(ctx, id, record);
+    handoffs_over(ctx, record.agent, &record.root_key, vec![record.discussion])
 }
 
 pub(crate) fn closing(ctx: &ExecCtx, closed: u64) -> Result<(), Error> {
@@ -500,8 +507,8 @@ pub(crate) fn deliver(ctx: &ExecCtx, agent: AccountNumber) -> Result<(), Error> 
             RECORDS_UNHEARD.remove(ctx, &(agent, id));
             continue;
         };
-        if !still_said(ctx, &record)? {
-            let_go(ctx, id, &record);
+        if !its_agent_still_reads_it(ctx, &record)? {
+            over_unanswered(ctx, id, &record)?;
             continue;
         }
         let places = places_of(&record.channel, record.root)?;
@@ -573,8 +580,8 @@ pub(crate) async fn rested(ctx: &Ctx, id: u64) -> Result<(), Error> {
             RECORDS_BY.remove(ctx, &(id, owed));
             continue;
         };
-        if !still_said(ctx, &record)? {
-            let_go(ctx, owed, &record);
+        if !its_agent_still_reads_it(ctx, &record)? {
+            over_unanswered(ctx, owed, &record)?;
             continue;
         }
         match record.asked {

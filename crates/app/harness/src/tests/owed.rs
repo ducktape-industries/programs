@@ -274,3 +274,66 @@ fn work_opened_at_a_part_takes_what_its_opener_owes_at_that_part() {
     }
     assert_eq!(held_by(chain, &[line]), vec![Some(99)]);
 }
+
+fn owing_in_a_room_it_does_not_read(world: &World) -> u64 {
+    let chain = &world.chain;
+    let thread = world.opened_owing("m1", "fix the build", Some(WINDOW));
+    let open = chat::Op::CreateDmChannel {
+        counterpart: world.bo,
+        name: "ada and bo".into(),
+    };
+    chain.submit(signed(ADA), chat::PROGRAM, &open).unwrap();
+    let direct = chat::dm_channel_id(world.ada, world.bo);
+    world.post_owing(ADA, &direct, "d1", "between us");
+    let roots = ::conversations::Query::Roots {
+        at: ::conversations::Address::of(chat::room(&direct)),
+        viewer: vec![],
+        page: PageRequest::first(1),
+    };
+    let ::conversations::Reply::Roots(said) =
+        chain.query(::conversations::PROGRAM, &roots).unwrap()
+    else {
+        panic!("conversations answers a room's messages")
+    };
+    let [line] = owed_lines(chain, world.agent)[..] else {
+        panic!("one record")
+    };
+    let id = harness();
+    let ctx = chain.host(&id).exec(chain.env(&id));
+    let mut record = crate::owed::RECORDS.get(&ctx, &line).unwrap().unwrap();
+    record.message_id = said.items[0].message_id.clone();
+    crate::owed::RECORDS.put(&ctx, &line, &record);
+    thread
+}
+
+fn stopped(chain: &MockChain, thread: u64) -> bool {
+    told(chain, thread)
+        .iter()
+        .any(|body| body.text().contains("the agent stopped"))
+}
+
+#[test]
+fn a_message_its_agent_no_longer_reads_is_owed_no_more_and_stops_no_turn() {
+    let world = world();
+    let chain = &world.chain;
+    let thread = owing_in_a_room_it_does_not_read(&world);
+    chain.at(3, 0);
+    ends(chain, "Noted.");
+    assert!(!stopped(chain, thread));
+    assert!(owed_lines(chain, world.agent).is_empty());
+    assert!(asked_again(chain, thread).is_empty());
+}
+
+#[test]
+fn a_conversation_owing_a_message_its_agent_no_longer_reads_still_closes() {
+    let world = world();
+    let chain = &world.chain;
+    let first = owing_in_a_room_it_does_not_read(&world);
+    let second = renewed(chain, &Op::NewThread { agent: world.agent });
+    chain.at(3, 0);
+    ends(chain, "Noted.");
+    assert!(!stopped(chain, first));
+    assert!(thread_row(chain, first).closed);
+    assert!(owed_lines(chain, world.agent).is_empty());
+    assert!(heard_saying(chain, second, "fix the build").is_empty());
+}

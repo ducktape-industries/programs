@@ -1060,13 +1060,16 @@ event of whoever owns it, or finishes it. It is told again only after it hears s
 post, a heard input, or a notice of harness's other than this one); a record still owed is asked
 first. harness reads this in a message it sends itself as the turn ends (`Rested { thread }`, from
 harness alone), so the posts the turn made, and the turn each one handed on, are heard first. A
-record whose message is gone is let go. When the conversation closes first, harness
+record whose message is gone, or was said where the agent no longer reads (a page since filed in a
+Personal Workspace), is let go, and an agent that handed it that turn waits on it no more.
+When the conversation closes first, harness
 hands what is still owed to the agent's live conversation for each place (a closed bound one's
 place goes to the canonical one, a fresh one if none is open), as one heard input holding each
 message's envelope as the agent first heard it, each with its id, the conversation that heard it,
 who closed that and the block (`heard owed=N closed=C by="…" block=H …`); an agent not running
 then gets them with its next input, a fork carries what its source held, and a record whose
-message is gone meanwhile is let go. A chat room's rules (its `rules`
+message is gone, or no longer the agent's to read, is let go the same way. A chat room's rules
+(its `rules`
 meta: the text, or the content of the file a files path names) reach a conversation as
 one input ahead of the first message it hears from the room, and again once they or the
 file change, or once the conversation is summarized; a message the agent's choice for
