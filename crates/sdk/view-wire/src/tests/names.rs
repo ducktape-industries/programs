@@ -38,10 +38,23 @@ fn every_name_a_view_asks_by_has_its_row() {
 
 #[test]
 fn every_former_name_has_the_one_in_its_place() {
-    let said = rows(section("### Names that went\n", "## What a view draws"));
+    let said = rows(section(
+        "### Names that went\n",
+        "### Names nothing took over\n",
+    ));
     let former = methods::former::ALL
         .iter()
         .copied()
         .collect::<BTreeSet<_>>();
     assert_eq!(said, former);
+}
+
+#[test]
+fn a_name_ends_only_with_what_it_leaves_an_older_view_without() {
+    let said = rows(section(
+        "### Names nothing took over\n",
+        "## What a view draws",
+    ));
+    let gone = methods::GONE.iter().copied().collect::<BTreeSet<_>>();
+    assert_eq!(said, gone);
 }

@@ -147,8 +147,9 @@ macro_rules! methods {
 
 pub mod former;
 
-/// Names no view asks by any more and no host answers. One that another name took over is in
-/// [`former::ALL`] instead, which a host still answers.
+/// Names no host answers, though a view on a network that has not updated may still ask by one. The
+/// README says when a name may end so and what each left such a view without. One that another name
+/// took over is in [`former::ALL`] instead, which a host still answers.
 pub const GONE: &[&str] = &[
     "chain.pack",
     "host.act_asks",

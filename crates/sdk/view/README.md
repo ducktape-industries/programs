@@ -1657,8 +1657,10 @@ microphone keeps a take (`Hosted::records_takes`). Ask before offering a control
 that needs one; a level says when a thing entered the wire,
 not whether this device has it.
 
-A kind taken off the wire leaves its name in `methods::GONE`: no view asks for
-it, no host answers it, and the name never means anything else.
+A kind taken off the wire leaves its name in `methods::GONE`: no host answers
+it, and the name never means anything else. A view built before still asks for
+it on a network that has not updated, so view-wire's README says when a name may
+go so ("Names nothing took over").
 
 A few facts are the app's or the view's alone, and are named so:
 

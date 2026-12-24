@@ -39,9 +39,9 @@ is kept or added because it may be wanted one day.
 What moves is named by when it does, never by how it looks on one screen ([Movement](#movement)): a
 new look is a pose, a curve or a field of the when it plays at.
 
-The tables under "What a view asks" hold every name of `methods::ALL`, and the one under "Names that
-went" every name of `methods::former::ALL`; a test refuses a name in the code without its row, and a
-row without its name.
+The tables under "What a view asks" hold every name of `methods::ALL`, the one under "Names that went"
+every name of `methods::former::ALL`, and the one under "Names nothing took over" every name of
+`methods::GONE`; a test refuses a name in the code without its row, and a row without its name.
 
 ## What a view asks
 
@@ -598,7 +598,40 @@ They go once no view on a network asks by them.
 | `slot.showing` | `slot.showing_from` |
 | `sound.play` | a `Node::Sound` in the tree, which nothing can turn an ask into: a host plays it as it did |
 
-A name in `methods::GONE` went with what it did, and no host answers it.
+### Names nothing took over
+
+Such a name went with what it did, and no host answers it (`methods::GONE`). A network takes a new view
+when its owner chooses, so a view that asks by the name still runs somewhere long after none here does,
+and the app cannot tell where. That no view of ours asks is therefore no reason to end one. A name ends
+this way only when the person in front of such a view can still do what they came for. One that is their
+only way to it is answered until no view on a network asks by it, as a former name is. `op.model_seal`
+was ended against this: Model on other networks had no other way to add an account, and no update of the
+app brought it back.
+
+Each row says what a view that still asks is left without, and whoever ends a name writes its row.
+
+| Name | What a view that still asks is left without |
+|---|---|
+| `chain.pack` | The node's whole pack in one answer; `chain.packed` gives it by pages. |
+| `host.act_asks` | Being asked to act on an item its person picked in another view. |
+| `host.acted` | Answering such an ask. |
+| `host.screen` | What is on screen, for a notifier: it may tell its person of what they are looking at. |
+| `link.shows` | How a link would open, before it is pressed. |
+| `notify.about` | The item a notice of its own is about; `notify.post` posts one without it. |
+| `notify.answered` | The answer its person picked on a notice; opening the notice stays. |
+| `notify.needs` | The list of what waits for its person, handed to the app whole. |
+| `notify.opened` | Its words for a sealed notice. |
+| `notify.opening` | Hearing that a sealed notice came to be worded. |
+| `notify.sealed` | A notice only a device of its person can word. |
+| `op.model_seal` | Adding a model account and signing one in again, until the network takes a newer Model. |
+| `recipient.call` | Asking in the name of one of many accounts; a notifier runs for the one signed in. |
+| `recipient.list` | Which accounts those are. |
+| `slot.act` | An act on an item, asked of the view that does it. |
+| `slot.actables` | Which acts there are to offer on an item. |
+| `slot.opened` | Each item a pane comes to show; `slot.showing_from` tells it. |
+| `socket.open` | A socket of the view's own to the outside. |
+| `socket.send` | A message on that socket. |
+| `voice.answer` | A peer's answer to a call as plain text; `voice.accept` takes it sealed. |
 
 ## What a view draws, and what it hears
 
