@@ -117,6 +117,11 @@ count calls, including same-value sets, not distinct committed state changes.
 scan limited to zero rows still answers the first entry its range admits. A program that wants
 no rows sends no scan.
 
+`MockHost` asks programs on one stack, as the kernel does: a program that is answering a query is
+asked nothing more until it answered, neither a query nor a key's owner (`Program::resource`), and
+the asker reads the kernel's refusal (`PROTOCOL`). An op's program is not on it: each query an op
+makes starts a stack of its own.
+
 ## When a program's code is upgraded
 
 `Program::upgraded(ctx, from)` runs once on the new code in the block a `Set` lands it, called by the

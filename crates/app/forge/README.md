@@ -819,7 +819,10 @@ suite's is `crates/app/forge-ci`), and needs four things of forge:
   commit, each as text or why it is not; with `into`, as a merge of the two would leave them,
   `Unmerged` where both sides changed one and the two do not merge.
 - **Whom a repository lets in**: `Admits { repo, account, right }`, whether forge would take a push
-  (`Push`) or a change of its settings (`Settings`) from the account now.
+  (`Push`) or a change of its settings (`Settings`) from the account now, by what the op itself is
+  held to: the access role's rule where a program fills that role, over the lists kept there and the
+  owners forge answers for its keys (`access_contract::judge_own`), and the policy ownership links
+  the repository's row to.
 - **What it found**: `Status`, one state per commit, context and reporter. `RequireStatus` names the
   reporter's account, so only that program's word counts.
 

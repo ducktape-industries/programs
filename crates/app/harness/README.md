@@ -595,8 +595,9 @@ is `Bind` sent by the program the place belongs to, as itself (task, as a task u
 the task to a conversation), for the account that sent it that op: harness judges `account`
 as `Bind` judges its sender. The agent itself passes, and so does a member of the owners group
 on a program agent's conversation, as for `Bind`; anyone else needs the write of
-`harness::thread_key(thread)`, which harness asks the access role's `Judge` with `account` as
-the actor where a program fills that role, and once the agent's conversations are claimed, that row's policy must admit
+`harness::thread_key(thread)`, which harness judges for `account` by the access role's rule where a
+program fills that role, over the lists kept there and the owners harness itself answers for its
+keys (`access_contract::judge_own`), and once the agent's conversations are claimed, that row's policy must admit
 `account` (ownership's `Record`, then `Admits`); with neither, `account` must be the agent's manager. Sent by anyone but the place's program it is
 refused. `Close` lets every place
 of a conversation go, `Renew` moves every one to its heir, and `Bound` lists a
@@ -696,7 +697,9 @@ as theirs (kind `harness.agent-conversation`), and its policy decides each later
 system frame's, whether or not a program fills the access role. The last two write and ask as the
 agent, so whoever that policy lists speaks for it in the conversations it keeps outside harness.
 `Query::MayStart { agent, account }` answers whether all this admits `account` to `NewThread`, and,
-for anyone but the agent itself, to `ForkThread`, which a view asks before it offers either. A thread that `NewThread` or
+for anyone but the agent itself, to `ForkThread`, which a view asks before it offers either. It judges
+as `BindFor` does, never by asking the access role's `Judge`, which would ask harness for the key's
+owner while harness is answering, and the kernel refuses that. A thread that `NewThread` or
 `ForkThread` replaced closes once its loop is idle and its calls are back, and stays
 readable. `Query::Threads` lists an agent's threads newest first, and `Query::ThreadAt`
 names the thread an input

@@ -19,10 +19,13 @@ from reaches the same lists. A write is allowed by the nearest list at or above 
 `/`-separated ancestors, the key first), else that key's default, else anyone; a delete
 also by the owner of any key above it, and drops the lists at and below it. Queries:
 `List`, `Resource`, `Writers`, `Lists { program, page }`, and
-`Judge { program, actor, needs }`, which judges any actor by the same function `Check` runs
-(null when it may, else why not) and drops nothing: a program that acts for an account it
-vouches for (harness `BindFor`, for the account that sent its place's program the op) asks
-it with that account as the actor rather than copying the rule.
+`Judge { program, actor, needs }`, which judges any actor on another program's keys by the
+function `Check` runs, `access_contract::judge` (null when it may, else why not), and drops nothing.
+A program that must know whether an account may write a key of its own (forge `Admits`, harness
+`MayStart` and `BindFor`) calls `access_contract::judge_own`, the same rule over the lists `List`
+answers and the program's own `Program::resource`, never `Judge` about itself: `Judge` asks the
+key's program for its owner, and the kernel refuses to ask a program anything while it is answering
+a query on that stack.
 It also keeps who may read each program (`READERS`): `Op::SetReaders { program, policy }`,
 the validators' vote alone, sets the ownership policy that admits a program's readers, and
 `Readable { reader }` answers the account a key or account acts as and each listed program

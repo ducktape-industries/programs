@@ -126,6 +126,41 @@ pub(crate) struct Written {
     waits: (Vec<Called>, bool, Vec<Resumed>),
 }
 
+thread_local! {
+    static ANSWERING: RefCell<Vec<ProgramId>> = const { RefCell::new(Vec::new()) };
+}
+
+/// The programs answering a query on this stack, as the kernel keeps them, until it is dropped.
+struct Answering {
+    the_askers: Vec<ProgramId>,
+}
+
+impl Answering {
+    fn asked(env: &Env, in_op: bool, program: &ProgramId) -> Result<Answering, abi::Refusal> {
+        let the_askers = ANSWERING.with_borrow(Vec::clone);
+        let mut stack = match in_op {
+            true => Vec::new(),
+            false if the_askers.last() == Some(&env.program) => the_askers.clone(),
+            false => vec![env.program.clone()],
+        };
+        if stack.contains(program) {
+            return Err(abi::Refusal::new(
+                code::PROTOCOL,
+                format!("{program} is already answering a query on this stack"),
+            ));
+        }
+        stack.push(program.clone());
+        ANSWERING.set(stack);
+        Ok(Answering { the_askers })
+    }
+}
+
+impl Drop for Answering {
+    fn drop(&mut self) {
+        ANSWERING.set(std::mem::take(&mut self.the_askers));
+    }
+}
+
 impl MockHost {
     pub fn placed() -> MockHost {
         let host = MockHost::default();
@@ -347,6 +382,31 @@ impl MockHost {
         (mock.calls, mock.deferred, mock.resumes) = written.waits;
     }
 
+    fn ask<Seat>(
+        &self,
+        env: &Env,
+        in_op: bool,
+        program: &ProgramId,
+        seats: fn(&mut MockState) -> &mut BTreeMap<ProgramId, Seat>,
+        answer: impl FnOnce(&Seat, Env) -> Result<Vec<u8>, Error>,
+    ) -> Option<Result<Vec<u8>, abi::Refusal>> {
+        let _answering = match Answering::asked(env, in_op, program) {
+            Ok(answering) => answering,
+            Err(refusal) => return Some(Err(refusal)),
+        };
+        let seat = seats(&mut self.borrow_mut()).remove(program)?;
+        let asked = Env {
+            program: program.clone(),
+            origin: Origin::Program(env.program.clone()),
+            sender: None,
+            cause: Cause::Direct,
+            ..env.clone()
+        };
+        let answered = answer(&seat, asked).map_err(crate::kernel::refusal_from);
+        seats(&mut self.borrow_mut()).insert(program.clone(), seat);
+        Some(answered)
+    }
+
     pub(crate) fn serve(&self, env: &Env, in_op: bool, op: HostOp) -> HostReply {
         let refused_as_a_halo_refuses = self.borrow().placed && !served_to_a_placed_run(&op);
         if refused_as_a_halo_refuses {
@@ -356,38 +416,28 @@ impl MockHost {
             ));
         }
         if let HostOp::Resource { program, key } = op {
-            let owners = self.borrow_mut().owners.remove(&program);
-            return HostReply::Query(match owners {
-                Some(owners) => {
-                    let asked = Env {
-                        program: program.clone(),
-                        origin: Origin::Program(env.program.clone()),
-                        sender: None,
-                        cause: Cause::Direct,
-                        ..env.clone()
-                    };
-                    let answer = owners(asked, &key).map_err(crate::kernel::refusal_from);
-                    self.borrow_mut().owners.insert(program, owners);
-                    answer
-                }
+            let answer = self.ask(
+                env,
+                in_op,
+                &program,
+                |mock| &mut mock.owners,
+                |owners, asked| owners(asked, &key),
+            );
+            return HostReply::Query(match answer {
+                Some(answer) => answer,
                 None => Err(abi::Refusal::new(code::UNKNOWN_PROGRAM, program)),
             });
         }
         if let HostOp::Query { program, request } = op {
-            let sibling = self.borrow_mut().siblings.remove(&program);
-            return HostReply::Query(match sibling {
-                Some(sibling) => {
-                    let asked = Env {
-                        program: program.clone(),
-                        origin: Origin::Program(env.program.clone()),
-                        sender: None,
-                        cause: Cause::Direct,
-                        ..env.clone()
-                    };
-                    let answer = sibling(asked, &request).map_err(crate::kernel::refusal_from);
-                    self.borrow_mut().siblings.insert(program, sibling);
-                    answer
-                }
+            let answer = self.ask(
+                env,
+                in_op,
+                &program,
+                |mock| &mut mock.siblings,
+                |sibling, asked| sibling(asked, &request),
+            );
+            return HostReply::Query(match answer {
+                Some(answer) => answer,
                 None => self.answer_as_the_programs_role(env, program, &request),
             });
         }
@@ -767,6 +817,7 @@ fn id_of(hash: HashKind, framed: &[u8]) -> Result<BlobId, Error> {
 
 #[cfg(test)]
 mod tests {
+    mod answering;
     mod attachment;
     mod scan;
     use super::*;

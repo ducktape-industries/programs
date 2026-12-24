@@ -145,14 +145,14 @@ fn admits_to(
     if account == agent {
         return Ok(());
     }
-    let access = ctx.env().roles.get(abi::role::ACCESS).cloned();
+    let access_is_seated = ctx.env().roles.get(abi::role::ACCESS).is_some();
     let owners = Owners::of(ctx, agent)?.hold(ctx, account)?;
-    if let Some(access) = access.as_ref().filter(|_| !owners) {
-        judged(ctx, access, account, key)?;
+    if !owners {
+        judged(ctx, account, key)?;
     }
     match claimed_under(ctx, agent)? {
         Some(policy) => policy_admits(ctx, policy, account, agent),
-        None if access.is_some() => Ok(()),
+        None if access_is_seated => Ok(()),
         None => unclaimed(ctx, account, agent, opened_under, Act::Run),
     }
 }
@@ -196,21 +196,10 @@ fn claimed_under(
     }
 }
 
-fn judged(
-    ctx: &QueryCtx,
-    access: &::program::ProgramId,
-    account: AccountNumber,
-    key: String,
-) -> Result<(), Error> {
-    let asked = access_contract::Query::Judge {
-        program: ctx.env().program.clone(),
-        actor: vec![Party::Account(account)],
-        needs: vec![Need::write(key)],
-    };
-    match ctx.query::<access_contract::Query, access_contract::Reply>(access, &asked)? {
-        access_contract::Reply::Judged(None) => Ok(()),
-        access_contract::Reply::Judged(Some(refusal)) => Err(unauthorized(refusal)),
-        other => Err(unexpected_reply(access, "Judged", &other)),
+fn judged(ctx: &QueryCtx, account: AccountNumber, key: String) -> Result<(), Error> {
+    match access_contract::judge_own(ctx, account, key, |at| resource(ctx, at))? {
+        None => Ok(()),
+        Some(refusal) => Err(unauthorized(refusal)),
     }
 }
 

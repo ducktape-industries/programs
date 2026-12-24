@@ -94,8 +94,8 @@ fn default_key(key: &str) -> String {
 impl Program for Notes {
     const NAME: &'static str = "notes";
     type Op = Note;
-    type Query = ();
-    type Reply = ();
+    type Query = (u64, String);
+    type Reply = Option<String>;
 
     fn init(_: &ExecCtx, _: &[u8]) -> Result<(), Error> {
         Ok(())
@@ -144,8 +144,8 @@ impl Program for Notes {
         Ok(Resource { owner, default })
     }
 
-    fn query(_: &QueryCtx, _: ()) -> Result<(), Error> {
-        Ok(())
+    fn query(ctx: &QueryCtx, (account, key): (u64, String)) -> Result<Option<String>, Error> {
+        access_contract::judge_own(ctx, account, key, |at| Notes::resource(ctx, at))
     }
 }
 
@@ -260,6 +260,44 @@ fn judge_answers_for_any_actor_what_the_gate_decides_and_drops_nothing() {
         },
         "a judged delete drops no list"
     );
+}
+
+fn judged_by_itself(chain: &MockChain, account: u64, key: &str) -> Option<String> {
+    chain.query("notes", &(account, key.to_owned())).unwrap()
+}
+
+#[test]
+fn a_program_asked_who_writes_its_own_key_answers_what_the_gate_decides() {
+    let chain = chain();
+    own(&chain, ADA, "docs", None);
+    own(&chain, ADA, "post", Some(Ownership::Owner));
+    own(&chain, CY, "docs/open", None);
+    let listed = Ownership::Listed(vec![Party::Account(BEA)]);
+    set(&chain, ADA, "docs", Some(listed)).unwrap();
+    set(&chain, CY, "docs/open", Some(Ownership::Anyone)).unwrap();
+    for key in ["docs", "docs/a", "docs/open", "post", "unheld"] {
+        for account in [ADA, BEA, CY] {
+            let need = Need::write(key.to_owned());
+            let itself = judged_by_itself(&chain, account, key);
+            assert_eq!(itself, judged(&chain, Party::Account(account), need));
+            let gate = write(&chain, account, key);
+            assert_eq!(itself.is_none(), gate.is_ok(), "{account} on {key}");
+        }
+    }
+    let refusal = judged_by_itself(&chain, CY, "docs/a").expect("CY is refused");
+    assert!(refusal.contains("the list on docs allows"), "{refusal}");
+}
+
+#[test]
+fn where_no_program_fills_the_role_a_programs_own_key_is_refused_to_no_one() {
+    let unbound: Roles = MockHost::roles()
+        .iter()
+        .filter(|(role, _)| *role != abi::role::ACCESS)
+        .map(|(role, program)| (role.to_owned(), program.clone()))
+        .collect();
+    let chain = chain_with(unbound);
+    own(&chain, ADA, "post", Some(Ownership::Owner));
+    assert_eq!(judged_by_itself(&chain, CY, "post"), None);
 }
 
 #[test]

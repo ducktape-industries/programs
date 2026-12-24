@@ -1206,11 +1206,16 @@ fn where_a_program_fills_the_access_role_its_list_says_who_may_start_one() {
     assert!(may_start(&world, world.agent));
     assert!(may_start(&world, world.ada));
     assert!(!may_start(&world, world.bo));
+    let start = Op::NewThread { agent: world.agent };
+    let refused = renewed(&world.chain, BO, &start).unwrap_err();
+    assert_eq!(refused.code, code::UNAUTHORIZED, "{}", refused.message);
     let bo = vec![::program::Party::Account(world.bo)];
     let key = crate::conversation_key(world.agent);
     let list = ::program::Ownership::Listed(bo);
     set_list(&world.chain, ADA, PROGRAM, key, list);
     assert!(may_start(&world, world.bo));
+    let started = renewed(&world.chain, BO, &start).unwrap();
+    assert_eq!(current(&world.chain, world.agent), Some(started));
 }
 
 fn on_its_conversations(agent: AccountNumber, thread: u64) -> [Op; 6] {

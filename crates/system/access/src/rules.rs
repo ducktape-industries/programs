@@ -11,9 +11,7 @@ use programs_contract::renames::ReadRenames as _;
 
 use programs_contract::renames::Renames;
 
-use access_contract::Writers;
-
-use access_contract::{ancestors, writers};
+use access_contract::{Writers, judge, writers};
 use programs_contract::renames::named_in;
 use store::{KeyCodec, Map, Mentions, PageRequest, PageResponse};
 
@@ -76,96 +74,18 @@ pub(crate) fn judged(
     needs: &[Need],
 ) -> Result<Option<String>, Error> {
     for need in needs {
-        if let Some(refusal) = refusal(ctx, program, actor, need)? {
-            return Ok(Some(refusal));
+        let refusal = judge(
+            program,
+            actor,
+            need,
+            |at| list(ctx, program, at),
+            |at| resource_of(ctx, program, at),
+        )?;
+        if refusal.is_some() {
+            return Ok(refusal);
         }
     }
     Ok(None)
-}
-
-fn refusal(
-    ctx: &QueryCtx,
-    program: &ProgramId,
-    actor: &[Party],
-    need: &Need,
-) -> Result<Option<String>, Error> {
-    let writers = writers_of(ctx, program, &need.key)?;
-    if writers.allows(actor) {
-        return Ok(None);
-    }
-    let deletes = need.action == Action::Delete;
-    if deletes && owns_above(ctx, program, &need.key, actor)? {
-        return Ok(None);
-    }
-    Ok(Some(format!(
-        "{} may not {} {} in {program}: {}",
-        who(actor),
-        verb(need.action),
-        need.key,
-        allowed(&writers)
-    )))
-}
-
-fn owns_above(
-    ctx: &QueryCtx,
-    program: &ProgramId,
-    key: &str,
-    actor: &[Party],
-) -> Result<bool, Error> {
-    for at in ancestors(key).skip(1) {
-        let owner = resource_of(ctx, program, at)?.owner;
-        let owns = owner.is_some_and(|owner| actor.contains(&owner));
-        if owns {
-            return Ok(true);
-        }
-    }
-    Ok(false)
-}
-
-fn verb(action: Action) -> &'static str {
-    match action {
-        Action::Write => "write",
-        Action::Delete => "delete",
-    }
-}
-
-fn who(actor: &[Party]) -> String {
-    match actor {
-        [] => "no one".into(),
-        parties => parties
-            .iter()
-            .map(party)
-            .collect::<Vec<_>>()
-            .join(", sent by "),
-    }
-}
-
-fn party(party: &Party) -> String {
-    match party {
-        Party::Account(number) => format!("account {number}"),
-        Party::Program(program) => format!("program {program}"),
-    }
-}
-
-fn allowed(writers: &Writers) -> String {
-    let Writers::Listed { at, owner, list } = writers else {
-        return "anyone may".into();
-    };
-    let owner = owner.as_ref().map(party);
-    let listed = list
-        .listed()
-        .iter()
-        .map(party)
-        .collect::<Vec<_>>()
-        .join(", ");
-    let allows = match (list, owner) {
-        (Ownership::Anyone, _) => "anyone".to_owned(),
-        (Ownership::Owner, Some(owner)) => format!("only its owner, {owner}"),
-        (Ownership::Owner, None) => "no one: it has no owner".to_owned(),
-        (Ownership::Listed(_), Some(owner)) => format!("its owner, {owner}, and {listed}"),
-        (Ownership::Listed(_), None) => listed,
-    };
-    format!("the list on {at} allows {allows}")
 }
 
 fn drop_below(ctx: &ExecCtx, program: &ProgramId, key: &str) -> Result<(), Error> {

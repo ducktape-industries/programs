@@ -1,10 +1,12 @@
 //! The access program's interface: write lists found nearest-first, its check, queries and readers.
 pub mod examples;
+mod judge;
 
 use abi::ProgramId;
 pub use abi::carrier::access::{Readable, Reader};
 pub use abi::kernel::access::{Action, Need, Ownership, Party, Resource};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+pub use judge::{judge, judge_own, list_on};
 pub use store::{PageRequest, PageResponse};
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -132,7 +134,7 @@ pub enum Query {
     #[tool_query(description = "Every name that carries a read list, with its policy, a page at a time.", example = examples::readers)]
     Readers { page: PageRequest },
     #[ask(Reply::Judged(Option<String>))]
-    #[tool_query(description = "Judge whether an actor (the parties a frame acts as: an account, and the program that sent it) may do what needs name on a program's keys, by the rule the kernel's check applies before every op: null when it may, else why not. A program that acts for an account it vouches for asks it with that account as the actor.", example = examples::judge)]
+    #[tool_query(description = "Judge whether an actor (the parties a frame acts as: an account, and the program that sent it) may do what needs name on a program's keys, by the rule the kernel's check applies before every op: null when it may, else why not. Ask it about another program's keys: it asks that program for each key's owner, so a program that is answering a query and asks it about its own keys is refused, and judges those itself (access_contract::judge_own, by the same rule).", example = examples::judge)]
     Judge {
         program: ProgramId,
         actor: Vec<Party>,

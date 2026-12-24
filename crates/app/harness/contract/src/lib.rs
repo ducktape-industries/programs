@@ -310,7 +310,7 @@ pub mod op {
             description = "Refused: no counter that once sent a revised prompt whole is left."
         )]
         RetirePromptRevisions { limit: u64 } = 76,
-        #[tool_op(description = "From the program a place belongs to only, as itself (task, for a task's conversation): bind an open conversation to that place for account, the account that sent that program the op that binds it. account is judged as Bind judges its sender: the conversation's agent always may; otherwise its manager, for a program agent a member of the owners group, or, where a program fills the access role, whom its Judge admits to the write Bind needs (threads/<n>); and once the agent's manager claims its conversations, only whom that row's policy admits. Otherwise as Bind.", example = examples::bind_for)]
+        #[tool_op(description = "From the program a place belongs to only, as itself (task, for a task's conversation): bind an open conversation to that place for account, the account that sent that program the op that binds it. account is judged as Bind judges its sender: the conversation's agent always may; otherwise its manager, for a program agent a member of the owners group, or, where a program fills the access role, whom its rule admits to the write Bind needs (threads/<n>); and once the agent's manager claims its conversations, only whom that row's policy admits. Otherwise as Bind.", example = examples::bind_for)]
         BindFor {
             account: AccountNumber,
             thread: u64,

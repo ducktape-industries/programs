@@ -2,8 +2,8 @@
 //! it kept before the role was seated, each linked to the policy that matches what the access
 //! program enforces for it today. Goes once duckpond has run every program's `AdoptOwners`.
 use crate::{Adopted, Op, Party, Rule, Writers};
-use ::program::{Error, ExecCtx, Principal, QueryCtx, Reply, Resource, unexpected_reply};
-use access_contract::{Ownership as Listing, Writers as Today, writers};
+use ::program::{Error, ExecCtx, Principal, QueryCtx, Reply, Resource};
+use access_contract::{Ownership as Listing, Writers as Today, list_on, writers};
 
 pub fn owner_of(principal: &Principal, program: &str) -> Party {
     match principal {
@@ -46,18 +46,8 @@ pub fn writers_of(
     key: &str,
     resource: impl FnMut(&str) -> Result<Resource, Error>,
 ) -> Result<Today, Error> {
-    let checker = ctx.env().role(abi::role::ACCESS)?.clone();
-    let list = |at: &str| -> Result<Option<Listing>, Error> {
-        let asked = access_contract::Query::List {
-            program: program.to_owned(),
-            key: at.to_owned(),
-        };
-        match ctx.query::<access_contract::Query, access_contract::Reply>(&checker, &asked)? {
-            access_contract::Reply::List(list) => Ok(list),
-            other => Err(unexpected_reply(&checker, "List", &other)),
-        }
-    };
-    writers(key, list, resource)
+    let access = ctx.env().role(abi::role::ACCESS)?.clone();
+    writers(key, |at| list_on(ctx, &access, program, at), resource)
 }
 
 pub fn adopt(ctx: &ExecCtx, items: Vec<Adopted>) -> Result<(), Error> {
