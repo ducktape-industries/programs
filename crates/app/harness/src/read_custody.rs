@@ -1,8 +1,12 @@
 //! Ends the custody harness's own bundles still keep of reads it was answered: until the kernel ended
-//! it itself, every read a turn asked stayed in blobs for good.
-use ::program::{Ctx, Error};
+//! it itself, every read a turn asked stayed in blobs for good. The frames that name a read hold it
+//! first, since an older one stands on its bundle alone.
+use ::program::{Ctx, Error, wrong_state};
 use blob::contract::{Op as Blobs, Released};
 use scheduler_contract::Schedule as _;
+use store::{MoveReached, REACHED};
+
+use crate::transcript::READS_HELD;
 
 pub(crate) async fn end(ctx: &Ctx, from: u64, to: u64) -> Result<(), Error> {
     let own = ctx.env().program.clone();
@@ -11,6 +15,12 @@ pub(crate) async fn end(ctx: &Ctx, from: u64, to: u64) -> Result<(), Error> {
             ctx,
             "ends the custody of its answered reads",
         )?;
+    }
+    let walked = REACHED.get(ctx, &READS_HELD.to_owned())?;
+    if walked != Some(MoveReached::End) {
+        return Err(wrong_state(format!(
+            "the walk \"{READS_HELD}\" has not ended, so a conversation may still stand on these bundles alone: it goes on by CarryOn"
+        )));
     }
     let blobs = ctx.env().role(abi::role::BLOBS)?.clone();
     let release = Blobs::Release {

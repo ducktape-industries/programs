@@ -240,15 +240,18 @@ fn with_no_member_serving_reads_a_read_tool_fails_at_once_saying_so() {
 }
 
 #[test]
-fn a_read_result_is_held_on_its_calls_own_line_until_its_conversation_lets_go() {
+fn a_read_result_is_held_by_its_frame_and_reads_the_same_once_its_conversation_lets_go() {
     let world = world();
     let chain = &world.chain;
     let thread = grepped(&world);
     let (blob, _, _) = read_of(chain, thread);
+    let said = result_of(chain, thread, "toolu_g");
+    let at = (thread, read_seq(chain, thread));
+    let by_its_frame = [crate::state::FRAMES.read_line(&at)];
     assert_eq!(
         holding(chain, &blob),
-        [crate::tools::held_for(thread, "toolu_g")],
-        "the call's own line holds the result, and no read/ line does"
+        by_its_frame,
+        "its frame holds the result, and the call that ended no more"
     );
     let host = chain.host(PROGRAM);
     {
@@ -256,11 +259,8 @@ fn a_read_result_is_held_on_its_calls_own_line_until_its_conversation_lets_go() 
         let mut row = crate::state::THREADS.get(&exec, &thread).unwrap().unwrap();
         crate::turns::let_go(&exec, &mut row).unwrap();
     }
-    let held = holding(chain, &blob);
-    assert!(
-        held.is_empty(),
-        "a conversation let go holds its read results no more: {held:?}"
-    );
+    assert_eq!(holding(chain, &blob), by_its_frame);
+    assert_eq!(result_of(chain, thread, "toolu_g"), said);
 }
 
 #[test]

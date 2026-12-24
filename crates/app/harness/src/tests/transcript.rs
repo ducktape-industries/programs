@@ -1,9 +1,9 @@
 //! A conversation's frames read the same whether each is kept by itself or in a run with others.
 use super::*;
 use crate::state::{FRAMES, THREADS};
-use crate::transcript::gather_page;
+use crate::transcript::{gather_page, hold_reads_page};
 use crate::{Body, Frame};
-use ::program::{ExecCtx, MockHost, Range};
+use ::program::{BlobId, ExecCtx, HashKind, MockHost, Range};
 use std::collections::BTreeMap;
 use store::Map;
 
@@ -202,4 +202,63 @@ fn a_walk_gathers_what_an_earlier_build_kept_a_frame_at_a_time() {
     let alone = rows(host, "frame/") + rows(host, "frame-blob/");
     assert!(alone < 3 * 64);
     assert_eq!(gather_page(&ctx, None, 64).unwrap(), None);
+}
+
+fn read(seq: u64, blob: BlobId) -> Frame {
+    Frame {
+        seq,
+        height: seq,
+        time: 1000 * seq,
+        body: Body::Read {
+            call: format!("toolu_{seq}"),
+            tool: "files_read".to_owned(),
+            blob,
+            len: 9,
+            at: seq,
+        },
+    }
+}
+
+#[test]
+fn reads_an_earlier_build_left_on_their_bundles_are_held_by_their_frames_a_bounded_page_a_run() {
+    let host = MockHost::default();
+    let ctx = host.exec(MockHost::env(PROGRAM));
+    let mut answers = Vec::new();
+    for thread in [7, 9] {
+        for seq in 1..=100 {
+            let kept = match seq % 2 {
+                0 => frame(seq, 3),
+                _ => {
+                    let answer = format!("read {thread}/{seq}");
+                    let bundle = format!("bundle/{thread}/{seq}");
+                    let put = ctx.blob_put_on(HashKind::Sha256, "read", answer, bundle);
+                    let blob = put.unwrap();
+                    answers.push(blob);
+                    read(seq, blob)
+                }
+            };
+            FRAMES.append(&ctx, thread, &kept).unwrap();
+        }
+    }
+    let held = || {
+        let lines = &host.borrow().lines;
+        let by_frames = |line: &&Vec<u8>| line.starts_with(b"frame-read/");
+        lines.keys().map(|(_, line)| line).filter(by_frames).count()
+    };
+    assert_eq!(held(), answers.len());
+    ctx.blob_release_lines("frame-read/");
+    let mut after = None;
+    let mut before = 0;
+    loop {
+        after = hold_reads_page(&ctx, after, 96).unwrap();
+        assert!(held() - before <= 32, "a page holds a bounded count");
+        before = held();
+        if after.is_none() {
+            break;
+        }
+    }
+    ctx.blob_release_lines("bundle/");
+    for blob in answers {
+        assert!(ctx.blob_stat(blob).is_some(), "its frame alone holds it");
+    }
 }

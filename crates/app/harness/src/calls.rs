@@ -1203,8 +1203,13 @@ async fn perform(ctx: &Ctx, id: u64, call: &str) -> Result<Performed, Error> {
         let post_call = crate::gather::origin(ctx, id, call)?;
         let posts = crate::agents::posts_in(ctx, &writes)?;
         let handed = crate::owed::handed_in(ctx, &writes);
+        let chunks = match row.tool == <tools::interface::Call as tools::Tool>::NAME {
+            true => crate::taken::chunks(ctx, &writes)?,
+            false => Vec::new(),
+        };
         let wrote = written(ctx, owner.agent, id, call, OWN, writes).await;
         if wrote.is_ok() {
+            crate::taken::end_custody(ctx, owner.agent, chunks).await?;
             crate::agents::own_posts(ctx, owner.agent, id, &post_call, &posts);
             match (answering, handed) {
                 (Some(owed), Some(to)) => crate::owed::hand(ctx, owner.agent, &owed, to)?,

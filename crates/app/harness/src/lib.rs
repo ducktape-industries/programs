@@ -75,6 +75,7 @@ mod sessions;
 mod state;
 mod streams;
 mod summaries;
+mod taken;
 mod tallies;
 #[cfg(test)]
 mod tests;

@@ -175,9 +175,11 @@ costs no more than what a hold writes: its row and three of the kernel's. A conv
 each by itself. Every 32 frames the 32 before those are gathered into runs (`src/transcript.rs`):
 a run is one blob of whole frames, 64 KiB of them or one longer frame, under one row, since most
 frames are a few hundred bytes and a chain holds millions. A frame written again after it was
-gathered is kept by itself and read in place of the run's. Transcript holds are independent
-of model-request holds, so closing or compacting a conversation does not release its history.
-Frames, FramesFrom, thread_search, thread_read and model replay resolve the same complete
+gathered is kept by itself and read in place of the run's. A frame that records what a read tool
+answered names the answer's blob, and holds it on a line of its own (`frame-read/<thread>/<seq>`)
+from the moment it is written, a fork's copy on its own; the call's line holds the answer only until
+then. Transcript holds are independent of model-request holds, so closing or compacting a
+conversation does not release its history. Frames, FramesFrom, thread_search, thread_read and model replay resolve the same complete
 contents. Missing payload blobs are reported as corrupt state, never treated as empty text.
 
 `StoreTranscripts { after, limit }` moves inline payload rows over 1 KiB to held blobs, reading at
@@ -559,7 +561,10 @@ answered for before it. Nothing keeps such a query: it is in no block. `Carried`
 still read, for a call routed with no reads. An op to harness or identity, which keep who an agent is, is refused;
 any other is sent as the call's agent the way `network_call` sends one, once per ask: the command's
 ask heard again is answered what it answered the first time (or refused while that is still
-coming), never sent twice. Each op is kept, with what it answered or why it was refused, under that
+coming), never sent twice. A commit to files that applied, a command's or `network_call`'s, leaves
+the chunks it names held by files, so harness then sends blobs `Taken` for them as the agent
+(`src/taken.rs`): the bundle `ducktape blob put` made for them ends there. What else a command puts
+stays until its putter ends it with blobs `Taken` or `Release`. Each op is kept, with what it answered or why it was refused, under that
 tool call (`Carried` query), and the answer goes back to the command.
 Each message reaches one conversation of the agent. One said to it (its turn, a tag, a notice)
 goes to the conversation bound to its place where there is one, and ends a message wait of
@@ -1155,7 +1160,9 @@ which the Agents list draws, while `Waits` keeps answering every wait, open and 
 under) has blobs let go of the reads harness was answered, in its own bundles numbered `from` up to
 `to`, a page a block. The kernel now ends each answered read's custody itself; the bundles put
 before it did keep theirs until this is run once over them. `to` names a bundle no later than that,
-since a read still being answered needs its bundle.
+since a read still being answered needs its bundle. It is refused until the walk `reads held by
+their frames` has ended: a frame written before frames held their reads has only that bundle to
+keep its answer readable.
 
 `LinkPreviews` answers the `link_previews` contract (`store::labels`) for harness's own links: an
 agent's link (`<agent>`, `create/<agent>`, `<agent>/<tab>`) reads as its account's name, and a

@@ -60,7 +60,7 @@ pub const WORK: Map<u64, u64> = Map::new("work/");
 pub const VACATED: Map<(AccountNumber, String), u64> = Map::new("vacated/");
 pub const ALSO: Map<(u64, String), Place> = Map::new("also/");
 pub(crate) const FRAMES: crate::transcript::Transcript =
-    crate::transcript::Transcript::new("frame-blob/", "frame/", "frame-run/");
+    crate::transcript::Transcript::new("frame-blob/", "frame/", "frame-run/", "frame-read/");
 pub(crate) const HELD: crate::payloads::Payloads<(u64, u64), Body> =
     crate::payloads::Payloads::new("held-blob/", "held/");
 pub(crate) const HELD_CONTINUATIONS: Set<(u64, u64)> = Set::new("held-continuation/");

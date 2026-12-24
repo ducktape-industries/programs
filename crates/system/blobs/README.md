@@ -15,8 +15,9 @@ stays readable without it, which is when a program holds it on a line: from then
 program's lines alone keep it, and once they let go every node drops it. A listed blob no
 program holds keeps its bundles, and another account's bundles are left as they are. The
 putter sends Taken once the program it uploaded for holds what it put: compute's placed code
-does for a run's kept chunks and outputs, and the app does for a view's `op.put` once an op of
-that view naming the digests applies, so no view ends custody itself. The kernel puts the bundle
+does for a run's kept chunks and outputs, harness for the chunks an agent's own commit to files
+names, and the app for a view's `op.put` once an op of that view naming the digests applies, so no
+view ends custody itself. The kernel puts the bundle
 of a `$reads` answer in its caller's name and ends it with `Release`, as the caller holds the
 answer or as the read expires. Whoever puts a bundle ends it; one its putter forgets stays for the
 life of the network.

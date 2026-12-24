@@ -153,6 +153,10 @@ pub(crate) const MOVES: &[Move] = &[
         name: usage::egress::COUNTS.walk(),
         page: |ctx, after| usage::egress::COUNTS.bring(ctx, after),
     },
+    Move {
+        name: crate::transcript::READS_HELD,
+        page: |ctx, after| crate::transcript::hold_reads_page(ctx, after, 96),
+    },
 ];
 
 pub(crate) fn upgraded(ctx: &ExecCtx) -> Result<(), Error> {

@@ -64,6 +64,25 @@ fn old_reads_are_let_go_a_page_a_block_up_to_the_bundle_named() {
 }
 
 #[test]
+fn no_old_read_is_let_go_before_the_frames_that_name_them_hold_them() {
+    let mut world = world();
+    world.chain.seat::<Shelf>("blobs");
+    let chain = &world.chain;
+    let run = || chain.host(PROGRAM).exec(chain.env(PROGRAM));
+    let walk = crate::transcript::READS_HELD.to_owned();
+    store::REACHED.remove(&run(), &walk);
+    let end = Op::EndReadCustody { from: 1, to: 6 };
+    let vote = || Origin::Program(::program::MockHost::role(abi::role::VALIDATORS));
+    let refused = chain.submit(vote(), PROGRAM, &end).unwrap_err();
+    assert!(refused.message.contains(&walk), "{}", refused.message);
+    assert_eq!(asked(chain), Vec::new());
+
+    moves::walked(run, crate::upgrade::MOVES);
+    chain.submit(vote(), PROGRAM, &end).unwrap();
+    assert_eq!(asked(chain).len(), 1);
+}
+
+#[test]
 fn an_agents_own_tool_call_that_harness_relays_lets_nothing_go() {
     use super::schedule::{refused, schemed, turn};
     let mut world = schemed();

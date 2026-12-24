@@ -87,6 +87,9 @@ pub(crate) fn append(ctx: &ExecCtx, thread: &mut ThreadRow, body: Body) -> Resul
     crate::usage::recorded(ctx, thread, &frame)?;
     crate::extensions::recorded(ctx, thread, &frame)?;
     FRAMES.append(ctx, thread.id, &frame)?;
+    if let Body::Read { call, .. } = &frame.body {
+        ctx.blob_release_lines(crate::tools::held_for(thread.id, call));
+    }
     Ok(())
 }
 

@@ -1,16 +1,20 @@
 //! A conversation's frames: the newest each kept by itself, since a turn can still rewrite them,
-//! the ones before them gathered into runs, each one blob of whole frames one after another.
+//! the ones before them gathered into runs, each one blob of whole frames one after another. What a
+//! read answered is held by the frame that names it, so it stays readable as long as the frame does.
 use ::program::{BlobId, Error, ExecCtx, HashKind, Order, QueryCtx, Range, corrupt};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use std::collections::BTreeMap;
 use store::{KeyCodec, Map, PageRequest, PageResponse};
 
-use crate::Frame;
 use crate::payloads::{Payloads, listed};
 use crate::state::{FRAMES, THREADS};
+use crate::{Body, Frame};
 
 const GROUP: u64 = 32;
 const RUN: usize = 64 * 1024;
+const HOLDS: u64 = 32;
+
+pub(crate) const READS_HELD: &str = "reads held by their frames";
 
 type At = (u64, u64);
 
@@ -23,6 +27,7 @@ pub(crate) struct Run {
 pub(crate) struct Transcript {
     alone: Payloads<At, Frame>,
     runs: Map<At, Run>,
+    reads: &'static str,
 }
 
 pub(crate) struct Back<'a> {
@@ -50,10 +55,12 @@ impl Transcript {
         blobs: &'static str,
         inline: &'static str,
         runs: &'static str,
+        reads: &'static str,
     ) -> Transcript {
         Transcript {
             alone: Payloads::new(blobs, inline),
             runs: Map::new(runs),
+            reads,
         }
     }
 
@@ -74,7 +81,26 @@ impl Transcript {
     }
 
     pub(crate) fn put(&self, ctx: &ExecCtx, at: &At, frame: &Frame) -> Result<(), Error> {
-        self.alone.put(ctx, at, frame)
+        self.alone.put(ctx, at, frame)?;
+        self.hold_read(ctx, at, frame)?;
+        Ok(())
+    }
+
+    fn hold_read(&self, ctx: &ExecCtx, at: &At, frame: &Frame) -> Result<bool, Error> {
+        let Body::Read { blob, .. } = &frame.body else {
+            return Ok(false);
+        };
+        if ctx.blob_stat(*blob).is_none() {
+            return Ok(false);
+        }
+        ctx.blob_hold_on(*blob, self.read_line(at))?;
+        Ok(true)
+    }
+
+    pub(crate) fn read_line(&self, at: &At) -> Vec<u8> {
+        let every = self.alone.key(&());
+        let key = self.alone.key(at);
+        [self.reads.as_bytes(), &key[every.len()..]].concat()
     }
 
     pub(crate) fn append(&self, ctx: &ExecCtx, thread: u64, frame: &Frame) -> Result<(), Error> {
@@ -268,4 +294,28 @@ pub(crate) fn gather_page(
         done = THREADS.key(&id);
     }
     Ok(batch.next)
+}
+
+pub(crate) fn hold_reads_page(
+    ctx: &ExecCtx,
+    after: Option<Vec<u8>>,
+    limit: u64,
+) -> Result<Option<Vec<u8>>, Error> {
+    let after: Option<At> = moves::cursor(after)?;
+    let every = FRAMES.prefix_of(&());
+    let next = match after {
+        Some(at) => every.after(FRAMES.key(&at)),
+        None => every,
+    };
+    let mut frames = FRAMES.scan(ctx, next.limit(limit))?;
+    let mut held = 0;
+    for (at, frame) in &frames {
+        held += u64::from(FRAMES.hold_read(ctx, at, frame)?);
+        if held == HOLDS {
+            return Ok(Some(abi::encode(at)));
+        }
+    }
+    let is_full = frames.len() as u64 == limit;
+    let last = frames.pop().filter(|_| is_full);
+    Ok(last.map(|(at, _)| abi::encode(&at)))
 }

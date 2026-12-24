@@ -93,6 +93,7 @@ mod stranded;
 mod streams;
 mod summary_seal;
 mod tags;
+mod taken;
 mod thinking;
 mod tool_continuation;
 mod transcript;
