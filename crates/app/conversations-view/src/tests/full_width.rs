@@ -438,7 +438,7 @@ fn on_a_desktop_the_readers_own_words_stand_in_a_box_and_only_they_have_no_name_
 #[test]
 fn a_post_not_sent_says_so_under_its_box_and_takes_no_width_from_its_words() {
     let works = Works::default();
-    let (mut cx, _view) = at_a_desk(true, Talk::new(), |cx| {
+    let (mut cx, view) = at_a_desk(true, Talk::new(), |cx| {
         works.serve(cx);
         cx.host()
             .handle::<Submit<conversations::Conversations>>(|_| {
@@ -452,9 +452,10 @@ fn a_post_not_sent_says_so_under_its_box_and_takes_no_width_from_its_words() {
     cx.simulate_input(&format!("{draft}/editor"), "on its way");
     cx.simulate_click(&format!("{draft}/send"));
     cx.run_until_parked();
-    let post = cx.find("chat-message-message-1-contents");
+    let named = waiting_id(&view);
+    let post = cx.find(&format!("chat-message-{named}-contents"));
     let post = post.expect("the post stands where it was written");
-    let says_so = |part: &Node| holds(part, "delivery-message-1-retry");
+    let says_so = |part: &Node| holds(part, &format!("delivery-{named}-retry"));
     let (under, words) = post.children().split_last().expect("words and a line");
     assert!(says_so(under), "under the box");
     assert!(!words.is_empty());

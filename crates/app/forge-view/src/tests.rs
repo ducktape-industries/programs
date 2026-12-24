@@ -644,6 +644,7 @@ pub(crate) fn configure(cx: &mut TestAppContext, mode: &'static str) {
                 query => panic!("unexpected programs query: {query:?}"),
             })
         });
+    cx.host().mints(0);
     let opened = std::sync::atomic::AtomicU32::new(0);
     cx.host().handle::<view::methods::CodeOpen>(move |_| {
         Ok(opened.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1)

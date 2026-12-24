@@ -733,8 +733,11 @@ fn what_one_account_began_is_never_signed_by_the_next_nor_is_its_page_pressed_by
     cx.host().never::<HostMethods>();
     cx.simulate_click("app-ducktape-industries/town");
     cx.run_until_parked();
+    let asked = |cx: &TestAppContext| cx.host().requests::<HostMethods>().len();
+    let before = asked(&cx);
     cx.simulate_click("apps-add");
     cx.run_until_parked();
+    assert!(asked(&cx) > before, "the add waits for what the app takes");
     cx.host().never::<Asked<Programs>>();
     seat(&mut cx, Some(22));
     assert!(cx.find("apps-add").is_none(), "{:?}", cx.texts());
@@ -746,7 +749,7 @@ fn what_one_account_began_is_never_signed_by_the_next_nor_is_its_page_pressed_by
     });
     cx.host().answer_held::<HostMethods>();
     cx.run_until_parked();
-    assert_eq!(cx.host().requests::<OpPut>().len(), 1);
+    assert!(cx.host().requests::<OpPut>().is_empty());
     assert!(cx.host().requests::<Submit<Programs>>().is_empty());
     assert!(cx.host().requests::<Submit<Valset>>().is_empty());
 }
