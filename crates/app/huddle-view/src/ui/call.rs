@@ -68,6 +68,7 @@ pub(super) fn network_glass(
         .right(design::space::SM)
         .bottom(design::space::SM + design::size::CONTROL + design::space::XS)
         .min_h(px(22.))
+        .occlude()
         .px(design::space::XS)
         .flex()
         .items_center()
@@ -104,6 +105,7 @@ pub(super) fn thumbnail(you: Stateful<Div>, share: f32) -> impl IntoElement {
         .absolute()
         .top(design::space::SM)
         .right(design::space::SM)
+        .occlude()
         .border_1()
         .border_color(hsla(0., 0., 1., 0.25));
     fitted(you, move |size, style| {
@@ -223,6 +225,7 @@ pub(super) fn knocks(
             cx.listener(move |view: &mut Huddle, _: &ClickEvent, _, cx| view.turn_away(who, cx));
         div()
             .id(SharedString::from(format!("huddle-knock-{who}")))
+            .occlude()
             .flex()
             .items_center()
             .gap(design::space::SM)

@@ -21,6 +21,8 @@ use view::wire::{MediaState, MediaStatus, Node, RemoteMedia, TrackState};
 use super::{hosted, is_camera, is_microphone, on_node, path_to, walk};
 use crate::Huddle;
 
+mod pointing;
+
 /// The reader, and the people who call them.
 const ME: u64 = 1;
 const ADA: u64 = 2;
@@ -3003,6 +3005,52 @@ fn an_agent_someone_else_called_plays_and_says_who_called_it() {
     assert!(!line.cx.has_text("Call an agent"), "one voice a call");
     line.announce(&tracks, huddle::voice_track(ADA), ADA, false);
     assert!(line.cx.has_text("Call an agent"));
+}
+
+fn voiced(line: &Line, key: &str) -> Option<String> {
+    let motion = line.cx.interactivity(key).motion.as_ref()?;
+    let voice = motion.voice.as_ref()?;
+    Some(voice.track.as_ref()?.name.clone())
+}
+
+#[test]
+fn the_ring_round_a_speaker_is_moved_by_their_voice() {
+    let mut line = line(false);
+    line.block(
+        ADA,
+        Op::Start {
+            call: ADAS.into(),
+            invited: vec![ME],
+        },
+    );
+    line.cx.simulate_click(&format!("huddle-answer-{ADAS}"));
+    line.cx.run_until_parked();
+    let tracks = line.tracks();
+    line.arrives(&tracks, ADA);
+    assert_eq!(voiced(&line, "huddle-voice-far"), None);
+    line.tell("huddle-voice-2", speaking(true));
+    for key in ["huddle-voice-far", "huddle-voice-near", "huddle-voice-face"] {
+        assert_eq!(voiced(&line, key).as_deref(), Some("mic/2"), "{key}");
+    }
+    line.announce(&tracks, huddle::camera_track(ADA), ADA, true);
+    assert_eq!(voiced(&line, "huddle-voice-far").as_deref(), Some("mic/2"));
+    assert!(
+        line.cx.find("huddle-ring-top").is_none(),
+        "her face stands until her picture is in"
+    );
+    line.tell("huddle-picture-2", up());
+    assert!(line.cx.find("huddle-voice-far").is_none());
+    assert_eq!(voiced(&line, "huddle-ring-top").as_deref(), Some("mic/2"));
+    line.tell("huddle-voice-2", speaking(false));
+    assert!(line.cx.find("huddle-ring-top").is_none());
+    line.cx.simulate_click("huddle-camera");
+    line.cx.run_until_parked();
+    let microphone = mic(&line);
+    line.tell(&microphone, speaking(true));
+    assert_eq!(voiced(&line, "huddle-voice-far").as_deref(), Some("mic/1"));
+    line.cx.simulate_click("huddle-mic");
+    line.cx.run_until_parked();
+    assert_eq!(voiced(&line, "huddle-voice-far"), None, "muted");
 }
 
 #[test]

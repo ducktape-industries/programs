@@ -1,7 +1,9 @@
 //! The `huddle` program's contract: the ops it takes, the questions it answers, and what a call and
-//! the voice called into it say to each other (the lent room's route, the tracks, the transcript).
+//! the voice called into it say to each other (the lent room's route, the tracks, the transcript),
+//! and what people point at on a shared screen (`pointing`).
 //! Each only grows: a reader passes over what it does not know.
 mod examples;
+pub mod pointing;
 pub mod told;
 pub mod words;
 
@@ -70,6 +72,10 @@ pub fn screen_track(account: u64) -> String {
 /// The track the sound of `account`'s shared screen publishes into.
 pub fn sound_track(account: u64) -> String {
     format!("sound/{account}")
+}
+
+pub fn point_track(account: u64) -> String {
+    format!("point/{account}")
 }
 
 /// One call, as `call/<id>` keeps it: `joined` is who is in it, which ops alone move, never the

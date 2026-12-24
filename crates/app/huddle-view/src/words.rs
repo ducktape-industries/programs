@@ -289,6 +289,13 @@ pub(crate) fn screen_of(name: &str) -> String {
     format!("{name}'s screen")
 }
 
+pub(crate) fn point_at(name: &str, touch: bool) -> String {
+    match touch {
+        true => format!("Hold and draw on {name}'s screen"),
+        false => format!("Point at {name}'s screen"),
+    }
+}
+
 /// The camera toggle.
 pub(crate) fn camera_toggle(off: bool) -> &'static str {
     match off {

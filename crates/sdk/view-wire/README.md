@@ -145,7 +145,8 @@ before it, so a mark that turns as it changes stands still when a screen first s
 scrolls to it.
 
 Under the system's Reduce Motion a host draws each leg's end at
-once and a repeating node still. Every struct under `motion` is sparse: a host before level 88
+once and a repeating node still; the delay of an `exit` is still waited out, since it is how long what
+left is there to be read. Every struct under `motion` is sparse: a host before level 88
 skips it and draws the node as it always did, and a trigger or curve a later build adds is
 skipped the same way.
 
@@ -175,6 +176,20 @@ much of it shows. A pixel counts in the colour by how much of it shows. What the
 the view's own: one that sets a picture on a ground of its colours asks for one by two.
 `malformed_request` says the blobs hold no picture the host can decode, or that the grid has no cell
 or more of them, one way or the other, than the picture has pixels.
+
+At wire level 102 a node can follow how loud a voice is (`Interactivity.motion.voice`): a live
+track that a microphone or a remote voice of the same frame publishes or plays, and the pose the
+node reaches when that voice is as loud as it can be. While `MediaState::speaking` would say the
+person speaks, the host holds the node as far between its own look and that pose as the voice is
+loud, from nothing at the level where speech is heard to all of it at full scale; else the node
+stands in its own look, and so it does under Reduce Motion, for a track no piece of the frame
+carries and on a host before this level. The view hears of none of it, since a level moves faster
+than a view should draw. It plays as a `repeat` does, in the host's scene, so its pose changes
+only what a repeat's may. A node that has a `voice` plays no `enter`, `change`, `press`, `repeat`,
+`layout` or `goes`; `scrolled`, `height` and `ripple` play beside it, and it leaves by its `exit`.
+`MediaState::picture` says how large a picture a camera, a screen or a remote picture drew last,
+in the picture's own pixels, so a view can lay something over a place in a picture that is fitted
+into its box.
 
 At wire level 83 an embedder can mark a `Node::Embed` as `body`: this frame
 is part of its own screen, not a link preview. A preview can show its body

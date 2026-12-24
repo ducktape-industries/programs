@@ -287,6 +287,16 @@ fn every_motion() -> view_wire::Motion {
         later: true,
         line: true,
         over: true,
+        voice: Some(view_wire::Voiced {
+            track: Some(methods::LiveTrack {
+                room: "team".into(),
+                name: "mic/7".into(),
+            }),
+            pose: view_wire::Pose {
+                scale: Some(2.0),
+                ..Default::default()
+            },
+        }),
     }
 }
 

@@ -306,6 +306,7 @@ fn start_seats_the_caller_alone_and_rings_each_invitee() {
     assert!(row.publishes("screen/2", BO));
     assert!(row.publishes("voice/2", BO) && row.publishes("words/2", BO));
     assert!(!row.publishes("words/1", BO));
+    assert!(row.publishes("point/2", BO) && !row.publishes("point/1", BO));
     assert!(!row.publishes("mic/1", BO));
     assert!(!row.publishes("screen/1", BO));
     assert!(row.subscribes("cam/1", BO));

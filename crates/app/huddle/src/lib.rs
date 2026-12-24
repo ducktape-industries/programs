@@ -2,7 +2,7 @@
 //! A call is a room of this program, named by an id its caller mints; the
 //! program keeps who was rung and when, who joined and who declined, and
 //! writes one grant row for each person in it, so only they publish in
-//! the room, each their own camera and microphone, and hear everyone.
+//! the room, each their own camera, microphone and pointer, and hear everyone.
 //! Pictures and voices never touch the chain: the hosts publish and play
 //! them through the node, from the pieces the view places. The layout, in
 //! reading order:
@@ -54,6 +54,7 @@ pub fn seat() -> Grant {
         publish: vec![
             "cam/{account}".into(),
             "mic/{account}".into(),
+            "point/{account}".into(),
             "screen/{account}".into(),
             "sound/{account}".into(),
             "voice/{account}".into(),

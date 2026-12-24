@@ -1,11 +1,12 @@
 //! Sharing a screen in a call: your own screen's piece, sent while you share it and drawn over
-//! the stage while no one else's is, and the screen someone else shares, drawn whole over it.
+//! the stage while no one else's is, and the screen someone else shares, drawn whole over it, with
+//! what each one points at (`pointing`) over either.
 use view::prelude::*;
 use view::{Div, Rems, Stateful};
 
 use crate::call::{Call, Piece};
 use crate::look::{black, glass, white};
-use crate::{Huddle, people, words};
+use crate::{Huddle, people, pointing, words};
 
 const SHARE: &str = "screen-share";
 
@@ -35,9 +36,20 @@ pub(crate) fn own_screen(view: &Huddle, cx: &mut Context<Huddle>) -> Option<view
     Some(piece)
 }
 
-pub(crate) fn yours() -> Stateful<Div> {
+pub(crate) fn yours(view: &Huddle, touch: bool, cx: &mut Context<Huddle>) -> Stateful<Div> {
+    let points = (view.session.account).and_then(|me| pointing::over(view, me, touch, cx));
     div()
         .id("huddle-sharing-yours")
+        .absolute()
+        .top(px(0.))
+        .left(px(0.))
+        .size_full()
+        .child(says(words::SHARING_YOURS.into()))
+        .children(points)
+}
+
+fn says(whose: SharedString) -> Div {
+    div()
         .absolute()
         .left(design::space::SM)
         .top(design::space::SM)
@@ -45,10 +57,10 @@ pub(crate) fn yours() -> Stateful<Div> {
         .bg(glass())
         .text_color(white())
         .text_size(design::text::CAPTION)
-        .child(words::SHARING_YOURS)
+        .child(whose)
 }
 
-pub(crate) fn shown(view: &Huddle, cx: &Context<Huddle>) -> Option<Stateful<Div>> {
+pub(crate) fn shown(view: &Huddle, touch: bool, cx: &mut Context<Huddle>) -> Option<Stateful<Div>> {
     let call = view.call.as_ref()?;
     let who = call.shown_screen()?;
     let track = LiveTrack {
@@ -65,15 +77,6 @@ pub(crate) fn shown(view: &Huddle, cx: &Context<Huddle>) -> Option<Stateful<Div>
         .object_fit(ObjectFit::Contain)
         .size_full()
         .on_state(people::told(who, Piece::Screen, cx));
-    let label = div()
-        .absolute()
-        .left(design::space::SM)
-        .top(design::space::SM)
-        .px(design::space::XS)
-        .bg(glass())
-        .text_color(white())
-        .text_size(design::text::CAPTION)
-        .child(said);
     let shared = div()
         .id("huddle-shared-screen")
         .relative()
@@ -83,6 +86,7 @@ pub(crate) fn shown(view: &Huddle, cx: &Context<Huddle>) -> Option<Stateful<Div>
         .role(Role::Group)
         .aria_label(name)
         .child(picture)
-        .child(label);
+        .child(says(said.into()))
+        .children(pointing::over(view, who, touch, cx));
     Some(shared)
 }

@@ -1354,6 +1354,7 @@ MediaState struct
   speaker_problem: Str
   taken: Option(TypeName("Taken"))
   at_ms: U64
+  picture: Option(TupleArray { content: U32, size: 2 })
 MediaStatus enum
   0 Starting: Unit
   1 Live: Unit
@@ -1396,6 +1397,7 @@ Motion struct
   later: Bool
   line: Bool
   over: Bool
+  voice: Option(TypeName("Voiced"))
 MouseButton enum
   0 Left: Unit
   1 Right: Unit
@@ -2137,6 +2139,9 @@ VirtualKeyboard enum
   4 Email: Unit
   5 Url: Unit
   6 Search: Unit
+Voiced struct
+  track: Option(TypeName("LiveTrack"))
+  pose: TypeName("Pose")
 WebCommand enum
   0 Load: NewType(Str)
   1 Back: Unit

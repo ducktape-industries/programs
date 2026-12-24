@@ -13,6 +13,7 @@ use view::methods::{
 use view::prelude::*;
 use view::{Ended, Paged};
 
+use crate::pointing::Pointing;
 use crate::{DoorStage, Huddle, Screen, said, words};
 
 #[derive(Clone)]
@@ -124,6 +125,7 @@ pub(crate) struct Call {
     pub(crate) voices: BTreeMap<u64, AgentVoice>,
     /// The transcript of each other person's voice, read off their words track.
     pub(crate) words: BTreeMap<u64, Words>,
+    pub(crate) pointing: Pointing,
 }
 
 /// One voice's transcript as its words track carries it: the latest group, which starts whole.
@@ -197,6 +199,7 @@ impl Call {
         self.sounds.clear();
         self.voices.clear();
         self.words.clear();
+        self.pointing.forget_the_list();
     }
 
     pub(crate) fn shown_screen(&self) -> Option<u64> {
@@ -224,6 +227,7 @@ impl Call {
             place: None,
             voices: BTreeMap::new(),
             words: BTreeMap::new(),
+            pointing: Pointing::default(),
         }
     }
 
@@ -1340,9 +1344,14 @@ impl Huddle {
             }
         } else if announce.name == huddle_contract::screen_track(who) {
             match announce.up {
-                true => call.screens.insert(who, MediaState::default()),
-                false => call.screens.remove(&who),
-            };
+                true => {
+                    call.screens.insert(who, MediaState::default());
+                }
+                false => {
+                    call.screens.remove(&who);
+                    call.pointing.screen_gone(who);
+                }
+            }
         } else if announce.name == huddle_contract::sound_track(who) {
             match announce.up {
                 true => call.sounds.insert(who, MediaState::default()),
@@ -1355,6 +1364,12 @@ impl Huddle {
                 true => call.voices.insert(who, AgentVoice { since, heard }),
                 false => call.voices.remove(&who),
             };
+        } else if announce.name == huddle_contract::point_track(who) {
+            let id = call.id.clone();
+            match announce.up {
+                true => self.follow_pointer(id, who, cx),
+                false => self.drop_pointer(who),
+            }
         } else if announce.name == huddle_contract::words_track(who) {
             match announce.up {
                 true => {

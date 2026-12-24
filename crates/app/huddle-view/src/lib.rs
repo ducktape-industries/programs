@@ -15,6 +15,7 @@ mod call;
 mod entry;
 mod look;
 mod people;
+mod pointing;
 mod sharing;
 mod ui;
 mod words;
@@ -447,6 +448,12 @@ impl Huddle {
         !self.muted && self.mic_placed() && self.mic_state.speaking
     }
 
+    pub(crate) fn speaks(&self) -> Option<people::Speaks> {
+        self.speaking().then(|| people::Speaks {
+            voice: self.own_track(Device::Microphone),
+        })
+    }
+
     /// Whether `device`'s piece is in trouble: switched on, and neither
     /// starting nor live.
     pub(crate) fn troubled(&self, device: Device) -> bool {
@@ -676,6 +683,9 @@ impl Huddle {
                 true => words::CANNOT_SHARE.into(),
                 false => state.detail.clone(),
             });
+        }
+        if let Some(call) = &mut self.call {
+            call.pointing.yours = state.picture;
         }
         let ends = refused || stopped_from_the_system;
         if ends {

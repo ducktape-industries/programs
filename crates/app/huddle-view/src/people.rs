@@ -3,14 +3,15 @@
 //! stage. The desktop's tree (`ui`) and the phone's (`ui::phone`) both read
 //! these, at their own ladder; neither draws them its own way.
 use view::design::Ladder;
+use view::motion::{Motion, Pose, Voiced};
 use view::prelude::*;
-use view::{Div, Stateful};
+use view::{Div, Stateful, relative};
 
 use huddle_contract::words::Fragment;
 
 use crate::Huddle;
 use crate::call::{Lend, LendStage, Piece};
-use crate::look::{SPEAKING, black, glass, white};
+use crate::look::{self, SPEAKING, black, glass, white};
 use crate::ui::{STRIP_ROOM, f};
 use crate::words;
 
@@ -250,6 +251,13 @@ fn agent_button(id: &'static str, label: &'static str, theme: &Theme) -> Statefu
         .child(label)
 }
 
+const FAR: (f32, f32) = (1.1875, 2.);
+const NEAR: (f32, f32) = (1.125, 1.5625);
+const FACE_SWELLS: f32 = 1.06;
+
+const BAR: f32 = 10.;
+const BAR_RESTS: f32 = 2.;
+
 /// How large a face stands in a tile `width` across.
 pub(crate) fn face_in(width: f32) -> f32 {
     match width {
@@ -280,9 +288,13 @@ pub(crate) fn tile(
     let shown = camera && person.is_some_and(|person| unseen(&person.picture).is_none());
     let name = view.name(who);
     let wearer = view.accounts.faces().of(who);
-    let picture = view.call.as_ref().filter(|_| camera).map(|call| LiveTrack {
-        room: call.id.clone(),
-        name: huddle_contract::camera_track(who),
+    let track = |name: String| {
+        let room = view.call.as_ref().map(|call| call.id.clone())?;
+        Some(LiveTrack { room, name })
+    };
+    let picture = track(huddle_contract::camera_track(who)).filter(|_| camera);
+    let speaks = speaking.then(|| Speaks {
+        voice: track(huddle_contract::microphone_track(who)),
     });
     div()
         .id(SharedString::from(format!("huddle-tile-{who}")))
@@ -303,18 +315,11 @@ pub(crate) fn tile(
             )
         })
         .when(!shown, |tile| {
-            tile.child(
-                div()
-                    .absolute()
-                    .inset_0()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .bg(theme.surface_raised)
-                    .child(design::face(wearer, px(face), theme)),
-            )
+            let worn = design::face(wearer, px(face), theme);
+            let worn = voiced(worn, speaks.clone(), theme);
+            tile.child(look::middle(worn).bg(theme.surface_raised))
         })
-        .when(speaking, |tile| tile.child(ring(theme)))
+        .children(speaks.filter(|_| shown).map(|speaks| ring(speaks, theme)))
         .child(
             div()
                 .absolute()
@@ -326,13 +331,79 @@ pub(crate) fn tile(
         )
 }
 
-/// The ring round the tile of whoever speaks.
-pub(crate) fn ring(theme: &Theme) -> Div {
+/// Whoever speaks, with the track that carries their voice where one does.
+#[derive(Clone)]
+pub(crate) struct Speaks {
+    pub(crate) voice: Option<LiveTrack>,
+}
+
+impl Speaks {
+    fn moves(&self, pose: Pose) -> Motion {
+        let voice = self.voice.clone().map(|track| Voiced { track, pose });
+        Motion {
+            voice,
+            ..Default::default()
+        }
+    }
+}
+
+pub(crate) fn voiced(face: Div, speaks: Option<Speaks>, theme: &Theme) -> Div {
+    let moves = |swells: f32| {
+        let pose = Pose {
+            scale: Some(swells),
+            ..Default::default()
+        };
+        speaks.as_ref().map(|speaks| speaks.moves(pose))
+    };
+    let disc = |id: &'static str, (rests, swells): (f32, f32), shade: f32| {
+        let out = relative((1. - rests) / 2.);
+        div()
+            .id(id)
+            .absolute()
+            .left(out)
+            .top(out)
+            .size(relative(rests))
+            .rounded_full()
+            .bg(theme.success.opacity(shade))
+            .when_some(moves(swells / rests), |disc, motion| disc.motion(motion))
+    };
+    let discs = div()
+        .id("huddle-voice")
+        .absolute()
+        .inset_0()
+        .opacity(if speaks.is_some() { 1. } else { 0. })
+        .motion(design::eases(design::CHANGE))
+        .child(disc("huddle-voice-far", FAR, 0.16))
+        .child(disc("huddle-voice-near", NEAR, 0.3));
+    let face = div()
+        .id("huddle-voice-face")
+        .when_some(moves(FACE_SWELLS), |face, motion| face.motion(motion))
+        .child(face);
+    div().relative().flex_none().child(discs).child(face)
+}
+
+pub(crate) fn ring(speaks: Speaks, theme: &Theme) -> Div {
+    let past = px(BAR_RESTS - BAR);
+    let bar = |id: &'static str, comes: [f32; 2]| {
+        let pose = Pose {
+            translate: Some(comes.map(|side| side * (BAR - BAR_RESTS))),
+            ..Default::default()
+        };
+        div()
+            .id(id)
+            .absolute()
+            .bg(theme.success)
+            .motion(speaks.moves(pose))
+    };
+    let flat = |bar: Stateful<Div>| bar.left_0().right_0().h(px(BAR));
+    let upright = |bar: Stateful<Div>| bar.top_0().bottom_0().w(px(BAR));
     div()
         .absolute()
         .inset_0()
-        .border_2()
-        .border_color(theme.success)
+        .child(flat(bar("huddle-ring-top", [0., 1.])).top(past))
+        .child(flat(bar("huddle-ring-bottom", [0., -1.])).bottom(past))
+        .child(upright(bar("huddle-ring-left", [1., 0.])).left(past))
+        .child(upright(bar("huddle-ring-right", [-1., 0.])).right(past))
 }
 
 fn chip(name: &str, speaking: bool, missing: Option<&'static str>, ladder: &Ladder) -> Div {

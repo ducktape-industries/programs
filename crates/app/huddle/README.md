@@ -6,7 +6,7 @@ alone adds public/<id> metadata. No legacy call becomes public. The stored
 Call fields/encoding are unchanged, and new Op/Query/Reply variants append.
 
 Public Join needs no invitation or admission. It writes the joining
-account's camera/microphone/screen grant and subscription, never a wildcard seat.
+account's camera/microphone/screen/pointer grant and subscription, never a wildcard seat.
 It does not manufacture a ring. Leave revokes that person's seat before
 last-person closure; End also revokes non-invited joined people. The last
 Leave or End removes public metadata. Public rooms remain available while not ended and at least one account is
@@ -56,14 +56,39 @@ call, whose icon and colour are a call's own, over the moment it ends. As someon
 `progress` at the call's address, by nobody and settling nothing, so whoever
 shows a call hears it move and a task that links it gains no step. Each seat also publishes `voice/{account}`, the
 voice its holder called in, and `words/{account}`, that voice's transcript,
-which everyone seated reads.
+which everyone seated reads, and `point/{account}`, what its holder points at.
 
 `contract/` holds what a call and its voice say to each other, so neither view
 carries a copy: the program the room is lent to (`VOICE`, asked of programs for
 the id it runs as), the place it is lent at (`Lent`, one writer and one reader
-of the route), the tracks, and the transcript (`words`). Each only grows: a
-field goes last on a `Fragment`, a part last on the route, and a reader built
+of the route), the tracks, and the transcript (`words`). It holds what people
+point at too (`pointing`). Each only grows: a
+field goes last on a `Fragment` or a `Pointed`, a part last on the route, and a reader built
 earlier passes over it; a new kind of message gets a track of its own.
+
+## Pointing on a shared screen
+
+While someone shares a screen the others point at it: a pointer with a name
+follows each of them over the picture, and a line drawn with it circles what
+is meant and then fades. It is on `point/{account}` alone and never on the
+chain, since nobody needs it a moment later. `pointing::Pointed` names the
+screen by who shares it, because two may share at once, and a spot as a share
+of the picture, because every window draws the picture at its own size. The
+track is in stream mode: the end of a line and a pointer gone off the picture
+come last and must not be lost, or a mark would stand on everyone's screen.
+A group is read by itself, so a line, the first position after one and the
+pointer gone each begin one. So does what stands, said whole again after a cut
+or as someone listens anew, and every fiftieth position, or whoever came in
+later would be sent a long walk of the pointer before they saw where it is. It goes out behind the voices and ahead of the
+pictures, so a slow line still shows where. It shows over the picture in the
+call and nowhere on the sharer's own desktop, which their system draws. Where
+the app does not say how large the picture is (`MediaState::picture`, wire
+level 102) no one can point from it or see a mark.
+
+A person whose row was written before `point/` was in it hears `Waiting` at
+their first pointing, and the view joins again, which writes the row anew.
+When the way to the node is lost the list of who is there goes, and with it
+what each one pointed at, until they point again.
 
 ## Through which node
 

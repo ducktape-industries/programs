@@ -1,8 +1,8 @@
-//! A repeating motion stands for as long as what it tells of, so the host plays it in its scene
-//! and the pane never renders again for it (`view-wire`'s README). One that would lay the pane
+//! A motion that repeats or follows a voice stands for as long as what it tells of, so the host
+//! plays it in its scene and the pane never renders again for it (`view-wire`'s README). One that would lay the pane
 //! out again rests there, so a frame that asks for one fails here.
 
-use crate::wire::{Leg, Node, StyleId, Styles, TooltipResponse};
+use crate::wire::{Node, Pose, StyleId, Styles, TooltipResponse};
 use gpui::{DefiniteLength, Fill, Hsla, Length, Refineable as _, StyleRefinement};
 
 pub(crate) fn assert_frame_repeats_paint(
@@ -33,21 +33,24 @@ pub fn assert_repeats_paint(tree: &Node, styles: &Styles) {
             "the light of \"{key}\" has no words of its own to go over"
         );
     }
-    let repeat = motion.and_then(|motion| motion.repeat.as_ref());
-    let plays = repeat.map_or(Ok(()), |repeat| paints(tree.style(), repeat, styles));
-    if let Err(why) = plays {
-        panic!("the host rests the repeating motion of \"{key}\": {why}");
+    let repeats = motion.and_then(|motion| motion.repeat.as_ref());
+    let voiced = motion.and_then(|motion| motion.voice.as_ref());
+    let poses = (repeats.map(|leg| &leg.pose).into_iter()).chain(voiced.map(|voice| &voice.pose));
+    for pose in poses {
+        if let Err(why) = paints(tree.style(), pose, styles) {
+            panic!("the host rests the repeating motion of \"{key}\": {why}");
+        }
     }
     for child in tree.children() {
         assert_repeats_paint(child, styles);
     }
 }
 
-fn paints(own: Option<StyleId>, repeat: &Leg, styles: &Styles) -> Result<(), &'static str> {
+fn paints(own: Option<StyleId>, pose: &Pose, styles: &Styles) -> Result<(), &'static str> {
     let style = |id: Option<StyleId>| id.and_then(|id| styles.get(id)).cloned();
     let from = style(own).unwrap_or_default();
     let mut to = from.clone();
-    to.refine(&style(repeat.pose.style).unwrap_or_default());
+    to.refine(&style(pose.style).unwrap_or_default());
     if painted_as(&to, &from) != from {
         return Err("only opacity, a solid colour and a place change without a layout");
     }
@@ -122,7 +125,8 @@ fn of_its_own_side(from: Option<Length>, to: Option<Length>, side: Option<Length
 mod tests {
     use super::*;
     use crate::View;
-    use crate::motion::{Leg, Motion, Pose};
+    use crate::methods::LiveTrack;
+    use crate::motion::{Leg, Motion, Pose, Voiced};
     use crate::prelude::*;
     use crate::testing::{TestAppContext, lower};
     use serde::{Deserialize, Serialize};
@@ -178,6 +182,27 @@ mod tests {
         let mut wide = StyleRefinement::default();
         wide.size.width = Some(gpui::px(9.).into());
         held(|| div().motion(repeats(wide)).into_any_element());
+    }
+
+    #[test]
+    #[should_panic(expected = "without a layout")]
+    fn a_pose_for_a_voice_that_lays_out_is_refused() {
+        let mut wide = StyleRefinement::default();
+        wide.size.width = Some(gpui::px(9.).into());
+        let voiced = Motion {
+            voice: Some(Voiced {
+                track: LiveTrack {
+                    room: "team".into(),
+                    name: "mic/7".into(),
+                },
+                pose: Pose {
+                    style: Some(wide),
+                    ..Default::default()
+                },
+            }),
+            ..Default::default()
+        };
+        held(|| div().motion(voiced).into_any_element());
     }
 
     #[test]

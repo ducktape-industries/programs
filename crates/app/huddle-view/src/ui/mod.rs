@@ -330,8 +330,10 @@ fn preview(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> Stateful<D
         preview = preview.child(camera_piece(view, ObjectFit::Contain, cx).size_full());
     }
     if off {
-        preview = preview
-            .child(look::face(px(72.), theme).child(design::quiet(words::CAMERA_IS_OFF, theme)));
+        preview = preview.child(
+            look::middle(look::face(px(72.), theme))
+                .child(design::quiet(words::CAMERA_IS_OFF, theme)),
+        );
     }
     let mirrored = !view.unmirrored;
     preview
@@ -1067,17 +1069,17 @@ fn stage(
         // controls in the keys' order
         let main = others.first().copied();
         let main_face = cx.measure(|size| people::face_in(size.width.into()));
-        let stage = match (sharing::shown(view, cx), main) {
+        let stage = match (sharing::shown(view, false, cx), main) {
             (Some(shared), _) => stage.child(shared).child(call::thumbnail(
                 tile(view, Shown::Thumbnail, THUMBNAIL_FACE, cx, theme),
                 1. / 3.,
             )),
-            (None, _) if sharing::yours_shown(view) => {
-                stage.child(sharing::yours()).child(call::thumbnail(
+            (None, _) if sharing::yours_shown(view) => stage
+                .child(sharing::yours(view, false, cx))
+                .child(call::thumbnail(
                     tile(view, Shown::Thumbnail, THUMBNAIL_FACE, cx, theme),
                     1. / 3.,
-                ))
-            }
+                )),
             (None, None) => stage.child(tile(view, Shown::Alone, COMPACT_FACE, cx, theme)),
             (None, Some(main)) => stage
                 .child(people::tile(view, main, main_face, cx, &design::POINTER, theme).size_full())
@@ -1101,7 +1103,7 @@ fn stage(
                 stage.child(no_keep_on_top_line(cx))
             });
     }
-    if let Some(shared) = sharing::shown(view, cx) {
+    if let Some(shared) = sharing::shown(view, false, cx) {
         return stage
             .child(shared)
             .child(call::thumbnail(
@@ -1112,7 +1114,7 @@ fn stage(
     }
     if sharing::yours_shown(view) {
         return stage
-            .child(sharing::yours())
+            .child(sharing::yours(view, false, cx))
             .child(call::thumbnail(
                 tile(view, Shown::Thumbnail, THUMBNAIL_FACE, cx, theme),
                 1. / 5.,
@@ -1243,10 +1245,14 @@ fn tile(
     if view.mic_placed() {
         tile = tile.child(mic_piece(view, cx).absolute().size(px(0.)));
     }
-    if off {
-        tile = tile.child(look::face(px(face), theme));
-    }
-    let tile = tile.when(speaking, |tile| tile.child(people::ring(theme)));
+    let speaks = view.speaks();
+    let tile = match off {
+        true => {
+            let yours = look::face(px(face), theme);
+            tile.child(look::middle(people::voiced(yours, speaks, theme)))
+        }
+        false => tile.children(speaks.map(|speaks| people::ring(speaks, theme))),
+    };
     match shown {
         Shown::Thumbnail => {
             return tile.when(view.muted, |tile| {
@@ -1689,6 +1695,7 @@ fn float_strip(
         .right(design::space::SM)
         .bottom(design::space::SM)
         .h(design::size::CONTROL)
+        .occlude()
         .flex()
         .items_center()
         .child(chip)
@@ -1730,6 +1737,7 @@ fn trouble_row(view: &Huddle, device: Device, cx: &mut Context<Huddle>, theme: &
     let state = view.state(device);
     let (title, _) = words::trouble(device, state);
     div()
+        .occlude()
         .flex()
         .items_center()
         .gap(design::space::SM)
@@ -1763,6 +1771,7 @@ fn no_keep_on_top_line(cx: &mut Context<Huddle>) -> Div {
         .right(design::space::SM)
         .bottom(design::space::SM + design::size::CONTROL + design::space::XS)
         .h(px(22.))
+        .occlude()
         .px(design::space::XS)
         .flex()
         .items_center()

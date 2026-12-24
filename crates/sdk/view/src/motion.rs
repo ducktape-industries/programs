@@ -1,5 +1,6 @@
 //! A view's half of the wire's motion (`wire::Motion`): the same triggers, with a pose's look
 //! written as a style, lowered into the frame's style table like every other style.
+use crate::methods::LiveTrack;
 use crate::{Lowering, wire};
 use gpui::{ElementId, StyleRefinement};
 pub use wire::{Curve, Light, Timing};
@@ -22,6 +23,7 @@ pub struct Motion {
     pub later: bool,
     pub line: bool,
     pub over: bool,
+    pub voice: Option<Voiced>,
 }
 
 #[derive(Clone, Default)]
@@ -30,6 +32,12 @@ pub struct Scrolled {
     pub over: Option<f32>,
     pub pose: Pose,
     pub leaves: bool,
+}
+
+#[derive(Clone)]
+pub struct Voiced {
+    pub track: LiveTrack,
+    pub pose: Pose,
 }
 
 #[derive(Clone, Default)]
@@ -67,6 +75,10 @@ impl Motion {
             later: self.later,
             line: self.line,
             over: self.over,
+            voice: self.voice.map(|voice| wire::Voiced {
+                track: Some(voice.track),
+                pose: voice.pose.into_wire(lowering),
+            }),
         }
     }
 }

@@ -4,7 +4,8 @@
 //! it feeds or plays, what the view asks of it ([`MicCommand`]) and what
 //! the host tells back ([`MediaState`]). No picture or sound crosses: the
 //! host captures, encodes, publishes, subscribes, decodes, paints and
-//! plays, and the view places the pieces and steers them. The devices to
+//! plays, and the view places the pieces and steers them (what follows how
+//! loud a voice is, the host moves: [`crate::Motion::voice`]). The devices to
 //! pick from are methods (`camera.devices`, `microphone.devices`), their
 //! types in [`crate::methods`].
 use serde::{Deserialize, Serialize};
@@ -120,6 +121,8 @@ pub struct MediaState {
     pub taken: Option<Taken>,
     #[serde(default)]
     pub at_ms: u64,
+    #[serde(default)]
+    pub picture: Option<[u32; 2]>,
 }
 
 /// A sound a microphone piece kept: an Ogg Opus file the view holds as it holds one the person

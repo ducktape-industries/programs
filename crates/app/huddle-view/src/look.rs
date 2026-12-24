@@ -96,12 +96,9 @@ pub(crate) fn trouble_glyph(status: &MediaStatus) -> &'static str {
     }
 }
 
-/// Your face while the camera is off, `side` across, in the middle of the
-/// raised ground: the person's glyph in a ring on the window's ground. A
-/// line under it is the caller's child, in its design's type.
 pub(crate) fn face(side: Pixels, theme: &Theme) -> Div {
     let glyph = px((f32::from(side) * FACE_GLYPH).round());
-    let face = div()
+    div()
         .size(side)
         .flex_none()
         .rounded_full()
@@ -112,7 +109,10 @@ pub(crate) fn face(side: Pixels, theme: &Theme) -> Div {
         .border_1()
         .border_color(theme.border)
         .text_color(theme.muted)
-        .child(design::icon(PERSON, design::of_px(glyph)));
+        .child(design::icon(PERSON, design::of_px(glyph)))
+}
+
+pub(crate) fn middle(face: impl IntoElement) -> Div {
     div()
         .absolute()
         .inset_0()

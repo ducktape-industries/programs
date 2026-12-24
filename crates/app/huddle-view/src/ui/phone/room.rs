@@ -238,14 +238,14 @@ fn stage(view: &Huddle, cx: &mut Context<Huddle>, ladder: &Ladder, theme: &Theme
         .children(sharing::own_screen(view, cx))
         .children(mic_trouble)
         .children(network(view, cx, ladder, theme));
-    if let Some(shared) = sharing::shown(view, cx) {
+    if let Some(shared) = sharing::shown(view, true, cx) {
         return stage
             .child(shared.flex_1().min_h_0())
             .child(thumbnail(tile(view, false, cx, ladder, theme)));
     }
     if sharing::yours_shown(view) {
         return stage
-            .child(sharing::yours())
+            .child(sharing::yours(view, true, cx))
             .child(thumbnail(tile(view, false, cx, ladder, theme)));
     }
     let Some(main) = others.first().copied() else {
@@ -273,6 +273,7 @@ fn thumbnail(you: Stateful<Div>) -> impl IntoElement {
         .absolute()
         .top(design::space::LG)
         .right(design::space::LG)
+        .occlude()
         .border_1()
         .border_color(hsla(0., 0., 1., 0.25));
     fitted(you, |size, style| {
@@ -381,12 +382,15 @@ fn tile(
             tile.child(parts::mic_piece(view, cx).absolute().size(px(0.)))
         })
         .when(off, |tile| {
-            tile.child(look::face(if alone { FACE } else { THUMBNAIL_FACE }, theme))
+            let side = if alone { FACE } else { THUMBNAIL_FACE };
+            let yours = look::face(side, theme);
+            let voiced = people::voiced(yours, view.speaks(), theme);
+            tile.child(look::middle(voiced))
         })
         .when(alone, |tile| {
             tile.children(parts::state_card(view, cx, ladder, theme))
         })
-        .when(speaking, |tile| tile.child(people::ring(theme)))
+        .children((view.speaks().filter(|_| !off)).map(|speaks| people::ring(speaks, theme)))
         .when(alone, |tile| {
             tile.child(parts::chip(view, speaking, ladder, theme))
                 .when(!view.away(), |tile| tile.child(solo(view, ladder)))

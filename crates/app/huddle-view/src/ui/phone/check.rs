@@ -102,7 +102,7 @@ fn preview(
         })
         .when(off, |preview| {
             preview.child(
-                look::face(FACE, theme).child(
+                look::middle(look::face(FACE, theme)).child(
                     div()
                         .text_type(ladder.secondary)
                         .text_color(theme.muted)

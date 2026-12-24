@@ -1,6 +1,7 @@
 //! How a node moves: as it enters, leaves, changes look or height, is pressed, repeats, moves in
-//! its layout, or follows a scroller. Every struct is sparse: a host before this draws the node still
-//! and steps over a key a later build adds. The host plays it; the view never waits on it.
+//! its layout, or follows a scroller or a voice. Every struct is sparse: a host before this draws the
+//! node still and steps over a key a later build adds. The host plays it; the view never waits on it.
+use crate::methods::LiveTrack;
 use crate::{ElementIdWire, StyleId};
 use serde::{Deserialize, Serialize};
 
@@ -39,6 +40,8 @@ pub struct Motion {
     pub line: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub over: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub voice: Option<Voiced>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -63,6 +66,15 @@ pub struct Scrolled {
     pub pose: Pose,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub leaves: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, remote = "Self")]
+pub struct Voiced {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub track: Option<LiveTrack>,
+    #[serde(skip_serializing_if = "crate::is_default")]
+    pub pose: Pose,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -114,6 +126,7 @@ pub struct Curve {
 crate::codec::sparse!(Motion);
 crate::codec::sparse!(Light);
 crate::codec::sparse!(Scrolled);
+crate::codec::sparse!(Voiced);
 crate::codec::sparse!(Leg);
 crate::codec::sparse!(Pose);
 crate::codec::sparse!(Timing);
@@ -132,7 +145,12 @@ impl Motion {
     }
 
     pub(crate) fn style_slots(&mut self) -> impl Iterator<Item = &mut StyleId> {
+        self.poses().filter_map(|pose| pose.style.as_mut())
+    }
+
+    fn poses(&mut self) -> impl Iterator<Item = &mut Pose> {
         let scrolled = self.scrolled.iter_mut().map(|scrolled| &mut scrolled.pose);
+        let voice = self.voice.iter_mut().map(|voice| &mut voice.pose);
         [
             &mut self.enter,
             &mut self.exit,
@@ -143,12 +161,12 @@ impl Motion {
         .flatten()
         .map(|leg| &mut leg.pose)
         .chain(scrolled)
-        .filter_map(|pose| pose.style.as_mut())
+        .chain(voice)
     }
 
     pub(crate) fn sanitize(&mut self) {
+        self.poses().for_each(Pose::sanitize);
         for leg in self.legs() {
-            leg.pose.sanitize();
             leg.timing.curve.sanitize();
         }
         for timing in [
@@ -170,7 +188,6 @@ impl Motion {
             light.timing.curve.sanitize();
         }
         if let Some(scrolled) = &mut self.scrolled {
-            scrolled.pose.sanitize();
             scrolled.over = scrolled.over.map(crate::finite);
         }
     }
@@ -277,5 +294,24 @@ mod tests {
         };
         let slots: Vec<StyleId> = motion.style_slots().map(|style| *style).collect();
         assert_eq!(slots, vec![StyleId(3), StyleId(5)]);
+    }
+
+    #[test]
+    fn a_voices_pose_is_a_style_slot_and_made_finite() {
+        let mut motion = Motion {
+            voice: Some(Voiced {
+                track: None,
+                pose: Pose {
+                    style: Some(StyleId(4)),
+                    scale: Some(f32::NAN),
+                    ..Default::default()
+                },
+            }),
+            ..Default::default()
+        };
+        motion.sanitize();
+        let slots: Vec<StyleId> = motion.style_slots().map(|style| *style).collect();
+        assert_eq!(slots, vec![StyleId(4)]);
+        assert!(motion.voice.unwrap().pose.scale.unwrap().is_finite());
     }
 }
