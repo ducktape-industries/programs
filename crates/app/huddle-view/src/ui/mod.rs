@@ -264,7 +264,7 @@ pub(crate) fn render(view: &Huddle, cx: &mut Context<Huddle>) -> AnyElement {
         .flex()
         .flex_col()
         .when(view.screen == Screen::Check, |root| {
-            root.child(entry::back(cx, &theme, false))
+            root.child(entry::header(cx, &theme))
         })
         .child(div().flex_1().min_h(px(0.)).child(screen));
     let open = view.menu.filter(|_| !view.no_support());
@@ -973,7 +973,6 @@ fn actions(view: &Huddle, device: Device, cx: &mut Context<Huddle>, theme: &Them
     div()
         .flex()
         .items_center()
-        .justify_center()
         .gap(design::space::SM)
         .when(view.settings_page(device).is_some(), |row| {
             let open = design::button(

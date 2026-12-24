@@ -304,8 +304,8 @@ fn found_rows(
         let press = cx.listener(move |_: &mut Files, _: &ClickEvent, _, cx| {
             pressed.update(cx, Searching::more);
         });
-        design::button("files-found-more", words::MORE, ladder, theme, press)
-            .kind(design::Kind::Quiet)
+        let more = design::button("files-found-more", words::MORE, ladder, theme, press);
+        div().flex().p(design::space::BLOCK).child(more.small())
     });
     div()
         .flex()

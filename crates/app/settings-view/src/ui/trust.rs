@@ -174,9 +174,9 @@ fn blocked(
             theme,
             show,
         )
-        .kind(Kind::Quiet)
+        .small()
         .busy(blocked.is_reading_more());
-        section.push(div().flex().p(space::SM).child(show).into_any_element());
+        section.push(div().flex().p(space::BLOCK).child(show).into_any_element());
     }
     section
 }

@@ -8,7 +8,7 @@
 //!
 //! Reads the door and the caller's name. Writes the knock, and the way
 //! back to the check.
-use view::design::{Kind as ButtonKind, Ladder, Nav};
+use view::design::{Kind as ButtonKind, Ladder};
 use view::prelude::*;
 use view::{Div, FontWeight};
 
@@ -40,7 +40,8 @@ pub(super) fn screen(
     };
     let ask = cx.listener(|view: &mut Huddle, _: &ClickEvent, _, cx| view.ask_to_join(cx));
     let leave = cx.listener(|view: &mut Huddle, _: &ClickEvent, _, cx| view.leave_door(cx));
-    design::page("huddle-door", words::HUDDLE, Nav::Child, ladder, theme)
+    let nav = super::super::entry::nav(cx);
+    design::page("huddle-door", words::HUDDLE, nav, ladder, theme)
         .child(
             div()
                 .id("huddle-door-caller")

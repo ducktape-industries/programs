@@ -39,7 +39,10 @@ fn explicit_check_and_leave_return_to_capture_free_browsing() {
         cx.run_until_parked();
         assert!(camera_piece(&cx).is_some());
         assert_eq!(cx.host().requests::<CameraDevices>().len(), 1);
-        cx.simulate_click("huddle-back-entry");
+        cx.simulate_click(match touch {
+            true => "huddle-check-back",
+            false => "huddle-head-back",
+        });
         cx.run_until_parked();
         no_capture(&cx);
         assert_eq!(cx.host().requests::<CameraDevices>().len(), 1);

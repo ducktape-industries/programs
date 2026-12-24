@@ -170,7 +170,7 @@ fn rooms(view: &Agents, cx: &mut Context<Agents>, theme: &Theme, ladder: &Ladder
             }
         });
         let more = design::button("setup-rooms-more", "Show more", ladder, theme, press);
-        more.kind(design::Kind::Quiet)
+        div().flex().child(more.small())
     });
     div()
         .flex()

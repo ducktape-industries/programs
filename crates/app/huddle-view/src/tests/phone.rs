@@ -525,18 +525,23 @@ fn picking_a_route_ends_the_live_loop() {
     assert_eq!(toggled(&cx, "huddle-monitor"), Some(false));
 }
 
-/// Back closes the open sound sheet, and is there exactly while it is: on
-/// the check and in the room it goes nowhere (the phone's own Back leaves
-/// the view; Leave ends the room).
+/// Back closes the open sound sheet, then goes from the check to the
+/// huddles; there and in the room it goes nowhere (the phone's own Back
+/// leaves the view; Leave ends the room).
 #[test]
-fn back_closes_the_sound_sheet_and_else_goes_nowhere() {
+fn back_closes_the_sound_sheet_then_goes_to_the_huddles_and_else_nowhere() {
     let (mut cx, _ticks) = phone();
-    assert_eq!(cx.back_handler(), None);
     cx.simulate_click("huddle-sound");
     assert!(cx.find("huddle-sound-sheet").is_some());
     cx.simulate_back();
     assert!(cx.find("huddle-sound-sheet").is_none());
+    assert!(cx.find("huddle-check").is_some());
+    cx.simulate_back();
+    cx.run_until_parked();
+    assert!(cx.find("huddle-entry").is_some());
     assert_eq!(cx.back_handler(), None);
+    cx.simulate_click("huddle-check-private");
+    cx.run_until_parked();
     cx.simulate_click("huddle-join");
     assert_eq!(cx.back_handler(), None);
     cx.simulate_click("huddle-sound");

@@ -6,7 +6,7 @@
 //! Reads the ring and the caller's name. Writes the answer (into the room,
 //! at once) or the decline.
 use huddle_contract::Listed;
-use view::design::{Ladder, Nav};
+use view::design::Ladder;
 use view::prelude::*;
 use view::{Div, FontWeight, Stateful};
 
@@ -32,7 +32,8 @@ pub(super) fn screen(
 ) -> impl IntoElement {
     let caller = view.name(ring.call.caller);
     let with = words::huddle_with(ring.call.people().count());
-    design::page("huddle-incoming", words::HUDDLE, Nav::Child, ladder, theme)
+    let nav = super::super::entry::nav(cx);
+    design::page("huddle-incoming", words::HUDDLE, nav, ladder, theme)
         .child(
             div()
                 .id("huddle-incoming-caller")

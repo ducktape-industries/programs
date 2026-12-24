@@ -1,5 +1,5 @@
 //! Phone device checks, discovery, live rooms and sheets.
-use view::design::{Ladder, Nav};
+use view::design::Ladder;
 use view::prelude::*;
 use view::{AnyElement, Div, Stateful};
 
@@ -20,9 +20,8 @@ const SOUND: Which = Which::Routes;
 /// A person in the invite sheet, by the Lucide name `design::icon` draws.
 const PERSON: &str = "user-round";
 
-/// The screen, and the sheet over it. Back closes that sheet, and is there
-/// exactly while one is drawn: on the check the way out is the phone's own
-/// Back, and the room ends by Leave alone.
+/// The screen, and the sheet over it. Back closes that sheet, then goes from
+/// what leads into a call to the huddles; the room ends by Leave alone.
 pub(crate) fn render(view: &Huddle, cx: &mut Context<Huddle>) -> AnyElement {
     let theme = *cx.global::<Theme>();
     let ladder = &design::TOUCH;
@@ -32,7 +31,7 @@ pub(crate) fn render(view: &Huddle, cx: &mut Context<Huddle>) -> AnyElement {
     let ring = view.rings().first().map(|ring| (*ring).clone());
     let screen = match (supported, view.screen, ring, &view.door) {
         (_, Screen::Entry, ..) => super::entry::screen(view, cx, &theme, true).into_any_element(),
-        (false, ..) => unsupported(ladder, &theme).into_any_element(),
+        (false, ..) => unsupported(cx, ladder, &theme).into_any_element(),
         (true, Screen::Check, Some(ring), _) => {
             incoming::screen(view, &ring, cx, ladder, &theme).into_any_element()
         }
@@ -52,13 +51,16 @@ pub(crate) fn render(view: &Huddle, cx: &mut Context<Huddle>) -> AnyElement {
         .bg(theme.background)
         .text_color(theme.foreground)
         .text_type(ladder.body)
-        .when(sheet.is_some(), |root| {
-            root.on_back(cx.listener(|view: &mut Huddle, _: &BackEvent, _, cx| {
-                view.close_menu(cx);
-            }))
-        })
-        .when(view.screen == Screen::Check, |root| {
-            root.child(super::entry::back(cx, &theme, true))
+        .when(sheet.is_some() || view.screen == Screen::Check, |root| {
+            let closes = sheet.is_some();
+            root.on_back(cx.listener(
+                move |view: &mut Huddle, _: &BackEvent, _, cx| match closes {
+                    true => {
+                        view.close_menu(cx);
+                    }
+                    false => view.leave_room(cx),
+                },
+            ))
         })
         .child(div().flex_1().min_h(px(0.)).child(screen))
         .children(sheet)
@@ -208,11 +210,11 @@ fn nothing(why: String, ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
 }
 
 /// A build without camera and microphone: said once, under the title.
-fn unsupported(ladder: &Ladder, theme: &Theme) -> impl IntoElement {
+fn unsupported(cx: &mut Context<Huddle>, ladder: &Ladder, theme: &Theme) -> impl IntoElement {
     design::page(
         "huddle-unsupported-page",
         words::HUDDLE,
-        Nav::Child,
+        super::entry::nav(cx),
         ladder,
         theme,
     )

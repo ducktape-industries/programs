@@ -2235,6 +2235,12 @@ fn changing_principal_cancels_pending_start_without_using_the_new_signer() {
 
 #[test]
 fn empty_directory_pages_keep_the_cursor_through_a_failed_more() {
+    for again in ["huddle-public-more", "huddle-public-retry"] {
+        keeps_the_cursor(again);
+    }
+}
+
+fn keeps_the_cursor(again: &str) {
     let mut line = line(false);
     let seen = Rc::new(RefCell::new(Vec::new()));
     let (log, failing) = (seen.clone(), Rc::new(Cell::new(true)));
@@ -2281,9 +2287,9 @@ fn empty_directory_pages_keep_the_cursor_through_a_failed_more() {
     assert!(line.cx.find("huddle-public-more").is_some());
     line.cx.simulate_click("huddle-public-more");
     line.cx.run_until_parked();
-    assert!(line.cx.find("huddle-public-status").is_some());
+    assert!(line.cx.find("huddle-public-refused").is_some());
     failing.set(false);
-    line.cx.simulate_click("huddle-public-more");
+    line.cx.simulate_click(again);
     line.cx.run_until_parked();
     assert!(
         line.cx

@@ -12,7 +12,7 @@
 //! recording, the speaker test, a retry or the system's settings for a
 //! device in trouble, the sound sheet's opening and the room
 //! (`enter_room`: a phone keeps one window, so Join floats nothing).
-use view::design::{IconButton, Kind as ButtonKind, Ladder, Nav};
+use view::design::{IconButton, Kind as ButtonKind, Ladder};
 use view::prelude::*;
 use view::{AnyElement, Div, Stateful};
 
@@ -41,9 +41,8 @@ pub(super) fn screen(
         let insets = px(2. * super::super::f(design::space::BLOCK));
         style.size((size.width - insets).max(px(0.)))
     });
-    // the view's one page: the phone's own Back leaves it, so it has none
-    // of its own
-    design::page("huddle-check", words::HUDDLE, Nav::Child, ladder, theme)
+    let nav = super::super::entry::nav(cx);
+    design::page("huddle-check", words::HUDDLE, nav, ladder, theme)
         .caption(words::CHECK_CAPTION)
         .child(
             div()

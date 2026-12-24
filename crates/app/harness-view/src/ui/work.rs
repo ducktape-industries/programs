@@ -166,10 +166,10 @@ fn shelves(
                 false => "Show more",
             };
             let id = format!("{id}-more");
-            inset(div(), ladder).pt(space::XS).flex().child(
-                design::button(SharedString::from(id), words, ladder, theme, press)
-                    .kind(design::Kind::Quiet),
-            )
+            inset(div(), ladder)
+                .pt(space::XS)
+                .flex()
+                .child(design::button(SharedString::from(id), words, ladder, theme, press).small())
         });
         page = page.child(
             div()
