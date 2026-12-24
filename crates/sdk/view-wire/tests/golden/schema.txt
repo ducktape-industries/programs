@@ -11,7 +11,7 @@ chain.door None HaloAt -> Option<HaloDoor>
 chain.facts None FactsAsk -> FactsPage
 chain.heads None () -> Head
 chain.network None () -> NetworkStatus
-chain.pack None CatalogAsk -> PackPage
+chain.packed None CatalogAsk -> PackPage
 chain.slow_blocks None SlowBlocksAsk -> SlowBlocksPage
 chain.status None () -> NodeStatus
 chain.storage None StorageAsk -> StoragePage

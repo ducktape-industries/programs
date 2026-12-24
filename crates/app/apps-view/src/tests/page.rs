@@ -18,7 +18,7 @@ use valset::protocol::{Activation, Binary, Core, Founding, Platform, Start, Upgr
 use valset::{Motion, Runs, Valset};
 use view::methods::catalog::{CatalogPage, CoreOffer, Offered, PackPage, Packed};
 use view::methods::{
-    BlobSection, ChainCatalog, ChainCore, ChainDoor, ChainHeads, ChainPack, ChainStatus, Changes,
+    BlobSection, ChainCatalog, ChainCore, ChainDoor, ChainHeads, ChainPacked, ChainStatus, Changes,
     Head, HostMethods, HostSession, Hosted, Method, NamedQuery, NamedSubmit, NodeStatus,
     OpCatalogPut, OpCorePut, Sectioned, Session, Submit, Submitted, refusal,
 };
@@ -638,7 +638,7 @@ fn catalog(cx: &TestAppContext, accounts_offered: u8, crosspond_offered: u8, oth
 fn pack(cx: &TestAppContext, lists: Lists) {
     if matches!(lists, Lists::NothingAsTheAppIsOlder) {
         let kinds = view::methods::ALL.iter().map(|kind| (*kind).to_owned());
-        let not_yet = [ChainPack::KIND, ChainCore::KIND];
+        let not_yet = [ChainPacked::KIND, ChainCore::KIND];
         let kinds: Vec<String> = kinds
             .filter(|kind| !not_yet.contains(&kind.as_str()))
             .collect();
@@ -651,10 +651,10 @@ fn pack(cx: &TestAppContext, lists: Lists) {
     }
     if !matches!(lists, Lists::TheWebApp) {
         cx.host()
-            .refuse::<ChainPack>(refusal::UNKNOWN_REQUEST, "no such method");
+            .refuse::<ChainPacked>(refusal::UNKNOWN_REQUEST, "no such method");
         return;
     }
-    cx.host().handle::<ChainPack>(|asked| {
+    cx.host().handle::<ChainPacked>(|asked| {
         let held = |name: &str, kind: &str, byte| Packed {
             name: name.into(),
             kind: kind.into(),
@@ -1484,6 +1484,14 @@ fn the_packs_web_app_is_one_of_the_updates_and_goes_up_by_the_same_press() {
         ],
     );
     press(&mut cx, "apps-update-all");
+    let puts = cx.host().requests::<OpCatalogPut>();
+    let put_as = |code: &str| {
+        let mut codes = puts.iter().flat_map(|put| &put.codes);
+        let put = codes.find(|put| put.code == code);
+        put.map(|put| put.kind.as_str())
+    };
+    assert_eq!(put_as(&code(WEB)), Some("web"));
+    assert_eq!(put_as(&code(IDENTITY)), Some("program"));
     let at = HEIGHT + 2 * NOTICE;
     let votes = vec![
         voted(&over("identity", IDENTITY, 5, at)),

@@ -1,8 +1,8 @@
 //! The web app among the pack's updates: what the node's pack holds of it, what the network serves,
 //! and its row (README).
-use valset_contract::web::KIND;
+pub use valset_contract::web::KIND;
 use view::methods::catalog::{CatalogAsk, Offered};
-use view::methods::{ChainPack, Method, refusal};
+use view::methods::{ChainPacked, Method, refusal};
 use view::prelude::*;
 
 use crate::pack::Runs;
@@ -15,7 +15,7 @@ pub fn is(app: &Offered) -> bool {
 
 pub async fn offered(host: &Host) -> Result<Option<Offered>, Error> {
     let hosted = host.hosted().await;
-    if !hosted.is_some_and(|hosted| hosted.has(ChainPack::KIND)) {
+    if !hosted.is_some_and(|hosted| hosted.has(ChainPacked::KIND)) {
         return Ok(None);
     }
     let mut after = None;
@@ -24,7 +24,7 @@ pub async fn offered(host: &Host) -> Result<Option<Offered>, Error> {
             after,
             limit: schedule_view::PAGE,
         };
-        let page = match host.ask::<ChainPack>(asked).await {
+        let page = match host.ask::<ChainPacked>(asked).await {
             Ok(page) => page,
             Err(refused) if refused.code == refusal::UNKNOWN_REQUEST => return Ok(None),
             Err(refused) => return Err(refused),

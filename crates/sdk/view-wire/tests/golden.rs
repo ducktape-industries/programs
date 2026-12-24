@@ -2187,7 +2187,7 @@ fn every_method() -> Vec<Sampled> {
                 next: Some("ducktape-industries/town".into()),
             },
         ),
-        exchange::<methods::ChainPack>(
+        exchange::<methods::ChainPacked>(
             methods::catalog::CatalogAsk {
                 after: None,
                 limit: 2,
@@ -2229,6 +2229,7 @@ fn every_method() -> Vec<Sampled> {
                 codes: vec![methods::catalog::CatalogCode {
                     code: format!("sha256:{}", "07".repeat(32)),
                     len: 9,
+                    kind: String::new(),
                 }],
             },
             (),

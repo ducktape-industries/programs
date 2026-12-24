@@ -10,7 +10,11 @@ use super::schema::Definitions;
 
 const LATER: u8 = 0x7f;
 
-const BEYOND_BORSH: &[(&str, &[u8])] = &[("Field", &[0xa0]), ("SlotRow", &[0xc0])];
+const BEYOND_BORSH: &[(&str, &[u8])] = &[
+    ("CatalogCode", &[0xa0]),
+    ("Field", &[0xa0]),
+    ("SlotRow", &[0xc0]),
+];
 
 const ALWAYS_IN_FIRST_KINDS: &str = "Description.1/Field.1/Value";
 

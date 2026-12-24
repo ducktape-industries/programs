@@ -145,6 +145,7 @@ macro_rules! methods {
 }
 
 pub const GONE: &[&str] = &[
+    "chain.pack",
     "host.act_asks",
     "host.acted",
     "link.shows",
@@ -2474,9 +2475,9 @@ methods! {
     ChainTraffic, "chain.traffic", traffic::Ask, traffic::Page;
     /// `chain.catalog`: a page of the apps the connected node's catalog offers.
     ChainCatalog, "chain.catalog", catalog::CatalogAsk, catalog::CatalogPage;
-    /// `chain.pack`: a page of every blob the connected node's pack holds, each with its kind, of
-    /// which `op.catalog_put` puts any; `unknown_request` before.
-    ChainPack, "chain.pack", catalog::CatalogAsk, catalog::PackPage;
+    /// `chain.packed`: a page of every blob the connected node's pack holds, each with its kind, of
+    /// which `op.catalog_put` puts any under that kind; `unknown_request` before.
+    ChainPacked, "chain.packed", catalog::CatalogAsk, catalog::PackPage;
     /// `chain.core`: the core the connected node's release channel offers its network, which
     /// `op.core_put` puts; `unknown_request` where the app or that node is older than the offer.
     ChainCore, "chain.core", (), catalog::CoreOffer;

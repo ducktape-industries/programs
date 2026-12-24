@@ -13,8 +13,8 @@ use valset::protocol::{Founding, Start};
 use valset::{Motion, Valset};
 use view::methods::catalog::{CatalogCode, CatalogPage, CatalogPut, Offered};
 use view::methods::{
-    BlobSection, ChainCatalog, ChainCore, ChainDoor, ChainPack, ChainStatus, HaloDoor, HostSession,
-    NodeStatus, OpCatalogPut, Sectioned, Session, Submit, refusal,
+    BlobSection, ChainCatalog, ChainCore, ChainDoor, ChainPacked, ChainStatus, HaloDoor,
+    HostSession, NodeStatus, OpCatalogPut, Sectioned, Session, Submit, refusal,
 };
 use view::prelude::Query as Asked;
 use view::prelude::*;
@@ -177,7 +177,7 @@ fn node(cx: &TestAppContext, voices: bool, namespace: Option<Holder>) {
         })
     });
     cx.host()
-        .refuse::<ChainPack>(refusal::UNKNOWN_REQUEST, "no such method");
+        .refuse::<ChainPacked>(refusal::UNKNOWN_REQUEST, "no such method");
     cx.host()
         .refuse::<ChainCore>(refusal::UNKNOWN_REQUEST, "no such method");
     cx.host().handle::<OpCatalogPut>(|_| Ok(()));
@@ -692,6 +692,7 @@ fn a_founder_adds_town_with_the_sessions_it_needs_by_name_and_by_vote() {
     let code = CatalogCode {
         code: format!("sha256:{}", "07".repeat(32)),
         len: 9,
+        kind: "program".into(),
     };
     let put = CatalogPut {
         codes: vec![code.clone(), code],

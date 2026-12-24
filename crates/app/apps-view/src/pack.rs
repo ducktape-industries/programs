@@ -1160,9 +1160,14 @@ impl Judge<'_> {
 }
 
 pub fn code_to_put(app: &Offered) -> CatalogCode {
+    let kind = match web_app::is(app) {
+        true => web_app::KIND,
+        false => programs_contract::CODE_KIND,
+    };
     CatalogCode {
         code: app.code.clone(),
         len: app.code_len,
+        kind: kind.to_owned(),
     }
 }
 

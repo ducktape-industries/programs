@@ -186,6 +186,12 @@ settings across its account's devices seals them into its program's personal Fil
 itself, with files-sealed's `settings`, over the generic `store`, `store.secret`,
 `program.query`, `program.watch`, `op.put` and `op.submit` methods.
 
+`chain.packed` lists every blob the connected node's pack holds, each with its kind, and
+`op.catalog_put` puts one under the kind the view hands back with it (`CatalogCode::kind`),
+so a press asks the node nothing it said before. It takes the place of `chain.pack`, which
+no published host answered: a view built on that name sends no kind with what it puts, so a
+host that listed the pack to it would have the node refuse the press.
+
 `op.bulk` sends several ops as one frame of the seated key (the kernel's `$bulk`, from
 protocol 3): they run in order and land all or none, a step's `fills` writing an earlier
 step's whole output into its body first, and the person confirms every step on one card

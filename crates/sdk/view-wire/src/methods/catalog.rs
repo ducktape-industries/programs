@@ -64,8 +64,8 @@ pub struct Packed {
 }
 
 /// What a view puts of the node's pack, each as the catalog offered it (`Offered::code`, `code_len`)
-/// or the pack listed it (`Packed::blob`, `len`), which the host puts from the node's archive under
-/// the kind the pack gives it; answered once the blobs program holds it.
+/// or the pack listed it (`Packed::blob`, `len`, `kind`), which the host puts from the node's
+/// archive; answered once the blobs program holds it.
 #[derive(
     Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, Serialize, Deserialize,
 )]
@@ -81,6 +81,11 @@ pub struct CatalogPut {
 pub struct CatalogCode {
     pub code: String,
     pub len: u64,
+    /// The kind the pack listed it under, empty for a program's code. The node refuses one its pack
+    /// holds under another.
+    #[serde(default)]
+    #[borsh(skip)]
+    pub kind: String,
 }
 
 /// The core the connected node's release channel offers: `node` is that node's key, `executes` the

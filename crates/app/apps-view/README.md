@@ -97,7 +97,8 @@ release of its own.
 
 The page is put together from five reads (`lib.rs`, `shelf.rs`):
 
-- what the node offers, its catalog (`chain.catalog`) and the web app of its pack (`chain.pack`);
+- what the node offers, its catalog (`chain.catalog`) and the web app of its pack
+  (`chain.packed`);
 - what runs (programs `Roster`, `Renames`, `Roles`);
 - what others sent (release `Latest`, `Follows`);
 - what is planned over those three: what is scheduled, the open votes, the protocol, the core the node's
@@ -272,10 +273,10 @@ for either, so nobody is told to update an app that has no newer one to get.
 ### The web app
 
 The pack also holds the web app. The node lists what its pack holds with each blob's kind
-(`chain.pack`), and the page takes the one of kind `web` (valset `web::KIND`) and passes over every
-kind it does not know. It is an update waiting where the archive the network serves (valset `Web`) is
-another, or where the network has voted for none. Its vote is `Vote(Web)`. An open page works with
-programs older than itself, as an app does.
+(`chain.packed`), and the page takes the one of kind `web` (valset `web::KIND`), puts it under that
+kind and passes over every kind it does not know. It is an update waiting where the archive the
+network serves (valset `Web`) is another, or where the network has voted for none. Its vote is
+`Vote(Web)`. An open page works with programs older than itself, as an app does.
 
 ### The network's own core
 
