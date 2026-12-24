@@ -460,6 +460,18 @@ fn what_links_a_direct_rooms_messages_is_asked_by_its_peers_alone() {
 }
 
 #[test]
+fn the_files_of_a_direct_room_are_listed_for_its_peers_alone() {
+    let chat = rooms_with(listing(&[]));
+    let asked = Query::AttachedIn {
+        resource: room(DM),
+        page: PageRequest::every(),
+    };
+    let signed = |number| Origin::Signed(key_of(number));
+    assert!(chat.read_as(signed(2), asked.clone()).is_ok());
+    assert!(chat.read_as(signed(3), asked).is_err());
+}
+
+#[test]
 fn a_direct_rooms_title_is_answered_to_its_readers_alone() {
     let chat = rooms(&[]);
     let named = |number: u64, query: Query| match chat

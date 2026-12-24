@@ -832,6 +832,13 @@ pub(crate) fn attached() -> Query {
     }
 }
 
+pub(crate) fn attached_in() -> Query {
+    Query::AttachedIn {
+        resource: room(),
+        page: twenty(),
+    }
+}
+
 pub(crate) fn emojis() -> Query {
     Query::Emojis { page: twenty() }
 }

@@ -269,7 +269,7 @@ answer everyone at once and stay for clients built before these.
 A direct room (`dm-<a>-<b>`) reads only for its two peers:
 `MessageById`, `ThreadAttention`, `Roots`, `MessagesAround`, `MessagesAroundAt`, `Thread`, `Members`, `Reactors`,
 `SomeReactors`, `ReactorsOf`, `Writers`, `RepliesBetween`,
-`Clients`, `InTimeline`, `InTimelineAt`, `Repliers`, `Wraps` and `Sealed` naming such a room are refused `unauthorized` for anyone else,
+`Clients`, `AttachedIn`, `InTimeline`, `InTimelineAt`, `Repliers`, `Wraps` and `Sealed` naming such a room are refused `unauthorized` for anyone else,
 and `TextSearch` and `TagSearch` leave out every room their reader can't read (naming one is
 refused). Every other room reads for anyone, a members-only one included: its post policy says
 who posts, not who reads. conversations judges the query's origin, never a field the caller
@@ -363,6 +363,19 @@ drops the attachment, or deleting the message, lets go of them. One files can no
 posts as before with nothing held. `Query::Attached { path, snapshot }` answers the held file
 object, or null, so a view reads the file by blob whatever files has let go since. Posters send
 the same blocks.
+
+`Query::AttachedIn { resource, page }` lists the files a conversation's messages hold, newest message
+first, its threads and parts counted: what a reader picks from to attach one again. It reads
+`holding/`, a row for each message that names a file, kept as the message is written, and `attached/`
+for the file object each one holds, whose chunks it answers; the messages kept before it are noted by an
+upgrade's walk of `attached/`. Two files of the same bytes have the same chunks, whatever else their
+objects say, so a reader tells one content by them. A file of a sealed folder is left out: its chunks
+are ciphertext that opens by the key in its own meta (`sealed-wrap`), so a new file of them would open
+for no one.
+
+A file attached again is a new file of the new message's own, put with the chunks the first one has: the
+network keeps a blob once however many lines hold it, so the bytes are neither sent nor kept twice, each
+message holds and removes only its own file, and the bytes stay until the last line on them goes.
 
 A file put for one message says so in its own meta (`source.message`, `PUT_FOR`: the message's id),
 and it leaves files with that message: a delete or an edit, whoever sends it, removes at files' head

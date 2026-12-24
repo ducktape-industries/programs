@@ -441,6 +441,29 @@
       }
     ],
     [
+      "AttachedIn",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "seq",
+                "u64"
+              ],
+              [
+                "file",
+                "Attachment"
+              ],
+              [
+                "chunks",
+                "Vec<BlobId>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Attachment",
       {
         "struct": {
@@ -4111,6 +4134,19 @@
       }
     ],
     [
+      "Open<AttachedIn>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Open<Linking>",
       {
         "sequence": {
@@ -5402,6 +5438,25 @@
       }
     ],
     [
+      "PageRows<Open<AttachedIn>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "items",
+                "Vec<Open<AttachedIn>>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PageRows<Open<Linking>>",
       {
         "struct": {
@@ -6224,6 +6279,11 @@
               103,
               "Linking",
               "Query__Linking"
+            ],
+            [
+              104,
+              "AttachedIn",
+              "Query__AttachedIn"
             ]
           ]
         }
@@ -6430,6 +6490,25 @@
               [
                 "snapshot",
                 "[u8; 32]"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__AttachedIn",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "resource",
+                "Resource"
+              ],
+              [
+                "page",
+                "PageRequest"
               ]
             ]
           }
@@ -8683,6 +8762,11 @@
               89,
               "Linking",
               "Reply__Linking"
+            ],
+            [
+              90,
+              "AttachedIn",
+              "Reply__AttachedIn"
             ]
           ]
         }
@@ -8767,6 +8851,18 @@
           "fields": {
             "unnamed_fields": [
               "Option<BlobId>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__AttachedIn",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageRows<Open<AttachedIn>>"
             ]
           }
         }
@@ -10710,6 +10806,10 @@
                 "BlobId"
               ],
               [
+                "holding/",
+                "()"
+              ],
+              [
                 "saved-at/",
                 "u64"
               ],
@@ -11297,6 +11397,19 @@
       {
         "sequence": {
           "elements": "MsgRow",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Open<AttachedIn>>",
+      {
+        "sequence": {
+          "elements": "Open<AttachedIn>",
           "length_range": {
             "end": 4294967295,
             "start": 0

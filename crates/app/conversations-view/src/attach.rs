@@ -1,8 +1,9 @@
-//! A draft's files as they go up (picked, pasted or dropped; put, then committed to files under the
-//! draft's message, landed once a block holds them), and how a file a message carries is read: by the
-//! file object chat holds for it, else by its path and snapshot.
+//! A draft's files as they go up (picked, pasted, dropped, or attached again with their bytes up
+//! already; put, then committed to files under the draft's message), and how a file a message carries
+//! is read: by the file object conversations holds for it, else by its path and snapshot.
 pub(crate) mod files;
 pub(crate) mod gallery;
+pub(crate) mod picking;
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -16,6 +17,7 @@ use futures::StreamExt;
 use view::file_preview::{Preview, Shows, of_type};
 use view::prelude::*;
 
+use crate::composer::attachments::Kept;
 use crate::composer::{Attaching, Target, Upload, attachments, editor_id};
 use crate::seals::Seal;
 use crate::voice::Voice;
@@ -28,9 +30,34 @@ pub(crate) struct Shown {
     pub(crate) site: bool,
     pub(crate) text: Option<String>,
     pub(crate) voice: Option<Voice>,
+    /// Its bytes are a sealed folder's, opened by a key only its own meta has.
+    pub(crate) sealed: bool,
 }
 
-pub(crate) type Incoming = (Picked, Option<Voice>);
+/// A file on its way into a draft: one the host holds, or one a message has, whose bytes are up
+/// already.
+#[derive(Clone, Debug)]
+pub(crate) enum Incoming {
+    Held(Picked, Option<Voice>),
+    Kept(Kept),
+}
+
+impl Incoming {
+    // what is said or taken from a message is pressed on this screen, so its draft may be new
+    fn begins_a_draft(&self) -> bool {
+        match self {
+            Incoming::Held(_, voice) => voice.is_some(),
+            Incoming::Kept(_) => true,
+        }
+    }
+
+    fn picked(&self) -> Option<&Picked> {
+        match self {
+            Incoming::Held(picked, _) => Some(picked),
+            Incoming::Kept(_) => None,
+        }
+    }
+}
 
 const END_RECORD: [u8; 4] = [0x50, 0x4b, 0x05, 0x06];
 const DIRECTORY_ENTRY: [u8; 4] = [0x50, 0x4b, 0x01, 0x02];
@@ -103,6 +130,7 @@ struct Located {
     size: u64,
     blobs: Vec<BlobId>,
     voice: Option<Voice>,
+    sealed: bool,
 }
 
 pub(crate) struct Opening {
@@ -171,7 +199,7 @@ fn release_all(files: &[Picked], cx: &mut Context<Conversation>) {
 }
 
 fn release_incoming(files: &[Incoming], cx: &mut Context<Conversation>) {
-    let files: Vec<Picked> = files.iter().map(|(file, _)| file.clone()).collect();
+    let files: Vec<Picked> = files.iter().filter_map(Incoming::picked).cloned().collect();
     release_all(&files, cx);
 }
 
@@ -212,6 +240,7 @@ impl Conversation {
                 file.size = picked.size;
                 file.upload = Upload::Putting { sent: 0 };
                 file.file = Some(picked.file);
+                file.again = None;
                 post.stage = crate::delivery::Stage::Replacing;
                 post.number += 1;
                 let target = post.target.clone();
@@ -295,8 +324,8 @@ impl Conversation {
     }
 
     pub(crate) fn attach(&mut self, target: &Target, files: Vec<Picked>, cx: &mut Context<Self>) {
-        let files = files.into_iter().map(|file| (file, None)).collect();
-        self.take_in(target, files, cx);
+        let held = files.into_iter().map(|file| Incoming::Held(file, None));
+        self.take_in(target, held.collect(), cx);
     }
 
     pub(crate) fn take_in(
@@ -306,11 +335,11 @@ impl Conversation {
         cx: &mut Context<Self>,
     ) {
         let posts = matches!(target, Target::Post { .. });
-        let was_said = files.iter().any(|(_, voice)| voice.is_some());
+        let begins_a_draft = files.iter().any(Incoming::begins_a_draft);
         if !posts {
             return release_incoming(&files, cx);
         }
-        if was_said {
+        if begins_a_draft {
             self.drafts.entry(&target.key(), cx);
         }
         if !self.drafts.contains_key(&target.key()) {
@@ -326,11 +355,15 @@ impl Conversation {
         let Some(mut draft) = self.drafts.get_mut(&target.key()) else {
             return release_incoming(&files, cx);
         };
-        let attached: Vec<_> = (files.into_iter())
-            .map(|(file, voice)| draft.attach(file, voice))
-            .collect();
+        let mut goes_up = Vec::new();
+        for file in files {
+            match file {
+                Incoming::Held(picked, voice) => goes_up.push(draft.attach(picked, voice)),
+                Incoming::Kept(kept) => draft.attach_again(kept),
+            }
+        }
         drop(draft);
-        for (id, file, size) in attached {
+        for (id, file, size) in goes_up {
             self.read_photo(target, id, file, size, cx);
             self.put(target, id, file, size, cx);
         }
@@ -622,6 +655,7 @@ impl Conversation {
     ) {
         let mut draft = self.drafts.get_mut(&target.key());
         let file = draft.as_mut().and_then(|draft| draft.file_mut(id));
+        let mut read_already = None;
         let left: Option<(String, [u8; 32])> = match file {
             Some(file) if !matches!(file.upload, Upload::Committing) => return,
             Some(file) => {
@@ -639,6 +673,9 @@ impl Conversation {
                     Err(why) => Upload::Failed(why),
                 };
                 tells_it_did_not_go_up(file, cx);
+                read_already = (file.again.as_ref())
+                    .zip(file.landed())
+                    .map(|(again, landed)| (key_of(again), landed.clone()));
                 let seen = self.enlarged.as_ref();
                 if let (Some(landed), Some(Enlarged::Gallery(gallery))) = (file.landed(), seen) {
                     let staged = attachments::on_its_way(&target.key(), file);
@@ -649,6 +686,9 @@ impl Conversation {
             None => landed.ok().map(|snapshot| (path, snapshot)),
         };
         drop(draft);
+        if let Some((again, landed)) = read_already {
+            (self.files_held()).update(cx, |files, cx| files.reads_as(&again, landed, cx));
+        }
         if let Some(filed) = left {
             self.remove_filed(vec![filed], cx);
         }
@@ -739,9 +779,12 @@ impl Conversation {
         for draft in self.drafts.values().filter(|_| self.room.is_some()) {
             let shown = (draft.attachments.iter())
                 .filter(|file| file.is_picture(shows) || file.voice.is_some());
-            drafted.extend(shown.filter_map(Attaching::landed).cloned());
+            drafted.extend(shown.filter_map(Attaching::read_as).cloned());
         }
-        let wanted: Vec<&Attachment> = posted.chain(&drafted).collect();
+        let offered = (self.picking.iter())
+            .flat_map(|picking| picking.contents())
+            .map(|kept| &kept.file);
+        let wanted: Vec<&Attachment> = posted.chain(&drafted).chain(offered).collect();
         (self.files_held()).update(cx, |files, cx| files.hold(&wanted, cx));
     }
 
@@ -876,6 +919,7 @@ async fn locate(standing: Host, once: Host, file: Attachment) -> Result<Option<L
         size: held.size,
         blobs: file_reads::blobs(&held),
         voice: Voice::in_meta(&held.meta),
+        sealed,
     }))
 }
 
@@ -890,6 +934,7 @@ async fn read_attachment(
         size,
         blobs,
         voice,
+        sealed,
     } = located;
     let preview = of_type(&file.content_type, &file.name, shows);
     let picture = match preview {
@@ -912,6 +957,7 @@ async fn read_attachment(
         site,
         text,
         voice,
+        sealed,
     })
 }
 

@@ -539,13 +539,13 @@ impl Conversation {
         let staged: Vec<_> = (draft.attachments.iter())
             .filter(|file| !file.sent && file.is_picture(shows))
             .filter(|file| {
-                let kept = file.landed().and_then(|landed| held.picture(landed));
+                let kept = file.read_as().and_then(|read| held.picture(read));
                 pictured(file.photo.as_ref(), kept.as_ref()).is_some()
             })
             .collect();
         let selected = staged.iter().position(|file| file.id == id)?;
-        let named = |file: &&Attaching| match file.landed() {
-            Some(landed) => landed.clone(),
+        let named = |file: &&Attaching| match file.read_as() {
+            Some(read) => read.clone(),
             None => on_its_way(key, file),
         };
         let files = staged.iter().map(named).collect();

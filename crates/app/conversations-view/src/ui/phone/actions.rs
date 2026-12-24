@@ -1,7 +1,7 @@
 //! What a pressed message offers (Expo `Actions.tsx`, design §4.4): who wrote it, quick reactions,
-//! Reply in thread, Copy text and link, each link opened separately, Who can edit, Edit or Delete where
-//! the reader may, Report and Block on someone else's; the `Dialog` a delete asks first; and who chose a
-//! reaction.
+//! Reply in thread, Copy text, link and image, each link opened separately, Attach again, Who can edit,
+//! Edit or Delete where the reader may, Report and Block on someone else's; the `Dialog` a delete asks
+//! first; and who chose a reaction.
 use view::Rems;
 use view::prelude::*;
 use view::{Div, Stateful};
@@ -104,15 +104,8 @@ pub(super) fn reactors(
     let unread =
         unread.map(|refusal| row("chat-reactors-unread".into(), design::sentence(refusal)));
     let press = cx.listener(|chat, _: &ClickEvent, _window, cx| chat.more_reactors(cx));
-    let more = (shown.goes_on()).then(|| {
-        design::button(
-            "chat-reactors-more",
-            words::MORE_REACTORS,
-            ladder,
-            theme,
-            press,
-        )
-    });
+    let more = (shown.goes_on())
+        .then(|| design::button("chat-reactors-more", words::SHOW_MORE, ladder, theme, press));
     let body = div()
         .id("chat-reactors")
         .flex()
@@ -349,6 +342,18 @@ fn rows(
             false,
             Box::new(copy),
         ));
+    }
+    let files = chat.files_to_attach(pane, seq).len();
+    if files > 0 {
+        let attach = cx.listener(move |chat, _: &ClickEvent, window, cx| {
+            chat.attach_from(pane, seq, window, cx);
+        });
+        let label = words::attach_files_again(files);
+        rows.push(
+            design::sheet_row("chat-actions-attach-again", label, ladder, theme, attach)
+                .icon("paperclip")
+                .into_any_element(),
+        );
     }
     let reopen = |mode: Mode, cx: &mut Context<Conversation>| -> Press {
         Box::new(cx.listener(move |chat, _: &ClickEvent, window, cx| {

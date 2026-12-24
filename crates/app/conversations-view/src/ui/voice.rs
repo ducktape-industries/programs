@@ -325,7 +325,7 @@ fn chip(
     let key = target.key();
     let id = format!("{key}/file/{}", file.id);
     let attachment =
-        (file.landed().cloned()).unwrap_or_else(|| attachments::on_its_way(&key, file));
+        (file.read_as().cloned()).unwrap_or_else(|| attachments::on_its_way(&key, file));
     let beside = shape(ladder.touch).beside_the_chip;
     let wide = up_to_the_widest(chat, beside, cx);
     let plate = plate(

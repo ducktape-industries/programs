@@ -1,12 +1,17 @@
 //! The files a message attaches, held: each one's file object and chunks stay on a line of the
-//! message's while it names them, so an attachment reads by blob after files lets its snapshot go.
+//! message's while it names them, read by blob after files lets its snapshot go and listed newest first.
 //! A file put for the message itself leaves files once an edit or a delete names it no more.
 use ::program::{BlobId, Error, ExecCtx, QueryCtx, corrupt, unexpected_reply};
+use abi::open::Open;
 pub(crate) use conversations_contract::PUT_FOR;
 use std::collections::BTreeSet;
+use store::{PageRequest, PageResponse, Set};
 
-use crate::state::ATTACHED;
-use crate::{Block, MsgRow};
+use crate::reader::Reader;
+use crate::state::{ATTACHED, RootKey, newest_first, seq_key};
+use crate::{AttachedIn, Block, MsgRow};
+
+pub const HOLDING: Set<(RootKey, u64)> = Set::new("holding/");
 
 type Named = (String, [u8; 32]);
 
@@ -41,31 +46,89 @@ pub(crate) fn rewrite(ctx: &ExecCtx, before: Option<&[Block]>, row: &MsgRow) -> 
         let (path, snapshot) = file.clone();
         ATTACHED.remove(ctx, &(path, snapshot, row.root_key.clone(), row.seq));
     }
+    match (was.is_empty(), now.is_empty()) {
+        (true, false) => HOLDING.insert(ctx, &holding(&row.root_key, row.seq)),
+        (false, true) => HOLDING.remove(ctx, &holding(&row.root_key, row.seq)),
+        _ => {}
+    }
     Ok(())
+}
+
+fn holding(root_key: &str, seq: u64) -> (RootKey, u64) {
+    (seq_key(root_key), newest_first(seq))
+}
+
+pub(crate) fn fill(
+    ctx: &ExecCtx,
+    after: Option<Vec<u8>>,
+    limit: u64,
+) -> Result<Option<Vec<u8>>, Error> {
+    let batch = ATTACHED.batch(ctx, after.as_deref(), limit)?;
+    for ((_, _, root_key, seq), _) in batch.rows {
+        HOLDING.insert(ctx, &holding(&root_key, seq));
+    }
+    Ok(batch.next)
+}
+
+pub(crate) fn in_resource(
+    ctx: &QueryCtx,
+    reader: &Reader,
+    resource: RootKey,
+    page: &PageRequest,
+) -> Result<PageResponse<Open<AttachedIn>>, Error> {
+    let page = HOLDING.range_of(ctx, &resource, page)?;
+    let seqs = (page.items.into_iter()).map(|(_, newest)| newest_first(newest));
+    let at = seqs
+        .map(|seq| Ok((crate::state::place_of(ctx, &resource, seq)?, seq)))
+        .collect::<Result<Vec<_>, Error>>()?;
+    let rows = crate::state::messages(ctx, at)?;
+    let rows = crate::blocked::shown(ctx, reader, rows, |row| row)?;
+    let mut items = Vec::new();
+    for row in &rows {
+        items.extend(held_by(ctx, row)?);
+    }
+    Ok(PageResponse {
+        height: page.height,
+        items,
+        next: page.next,
+    })
+}
+
+fn held_by(ctx: &QueryCtx, row: &MsgRow) -> Result<Vec<Open<AttachedIn>>, Error> {
+    let mut files = Vec::new();
+    for block in crate::every_block(&row.blocks) {
+        let Block::Attachment(file) = block else {
+            continue;
+        };
+        let line = (
+            file.path.clone(),
+            file.snapshot,
+            row.root_key.clone(),
+            row.seq,
+        );
+        let Some(object) = ATTACHED.get(ctx, &line)? else {
+            continue;
+        };
+        let held = spans_of(ctx, object)?;
+        if held.meta.contains_key(files_contract::sealed::WRAP) {
+            continue;
+        }
+        files.push(Open::from(AttachedIn {
+            seq: row.seq,
+            file: file.clone(),
+            chunks: chunks(held),
+        }));
+    }
+    Ok(files)
 }
 
 fn hold(ctx: &ExecCtx, root_key: &str, seq: u64, file: &Named) -> Result<(), Error> {
     let Some(object) = file_object(ctx, file) else {
         return Ok(());
     };
-    let asked = files_contract::Query::Spans {
-        file: object,
-        offset: 0,
-        len: u64::MAX,
-    };
-    let held = match ctx.query(files_contract::PROGRAM, &asked)? {
-        files_contract::Reply::Spans(Some(held)) => held.spans,
-        files_contract::Reply::Spans(None) => {
-            return Err(corrupt(
-                "file",
-                object.digest(),
-                "files names a file object the network does not hold",
-            ));
-        }
-        other => return Err(unexpected_reply(files_contract::PROGRAM, "Spans", &other)),
-    };
+    let chunks = chunks(spans_of(ctx, object)?);
     let line = line(root_key, seq, file);
-    for id in std::iter::once(object).chain(held.iter().map(|span| span.blob)) {
+    for id in std::iter::once(object).chain(chunks) {
         let mut on = line.clone();
         on.extend_from_slice(id.digest());
         ctx.blob_hold_on(id, on)?;
@@ -73,6 +136,27 @@ fn hold(ctx: &ExecCtx, root_key: &str, seq: u64, file: &Named) -> Result<(), Err
     let (path, snapshot) = file.clone();
     ATTACHED.put(ctx, &(path, snapshot, root_key.to_owned(), seq), &object);
     Ok(())
+}
+
+fn chunks(held: files_contract::Spans) -> Vec<BlobId> {
+    held.spans.into_iter().map(|span| span.blob).collect()
+}
+
+fn spans_of(ctx: &QueryCtx, object: BlobId) -> Result<files_contract::Spans, Error> {
+    let asked = files_contract::Query::Spans {
+        file: object,
+        offset: 0,
+        len: u64::MAX,
+    };
+    match ctx.query(files_contract::PROGRAM, &asked)? {
+        files_contract::Reply::Spans(Some(held)) => Ok(held),
+        files_contract::Reply::Spans(None) => Err(corrupt(
+            "file",
+            object.digest(),
+            "files names a file object the network does not hold",
+        )),
+        other => Err(unexpected_reply(files_contract::PROGRAM, "Spans", &other)),
+    }
 }
 
 fn file_object(ctx: &QueryCtx, (path, snapshot): &Named) -> Option<BlobId> {

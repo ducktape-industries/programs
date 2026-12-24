@@ -676,6 +676,12 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
             Reply::Attached(crate::attached::held(ctx, path, snapshot)?),
             vec![],
         ),
+        Query::AttachedIn { resource, page } => {
+            let root_key = key(&resource)?;
+            reader.room(ctx, &root_key)?;
+            let files = crate::attached::in_resource(ctx, reader, root_key, &page)?;
+            (Reply::AttachedIn(files.into()), vec![])
+        }
         Query::Emojis { page } => (
             Reply::Emojis(crate::custom_emoji::page(ctx, &page)?),
             vec![],

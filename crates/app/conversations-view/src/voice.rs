@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use view::prelude::*;
 use view::{EntityMut, Level, MicHandle, Playback, Taken};
 
-use crate::attach::{FileKey, Unread};
+use crate::attach::{FileKey, Incoming, Unread};
 use crate::composer::{Attaching, Draft, Send, Target, Upload, attachments};
 use crate::{Conversation, words};
 
@@ -377,7 +377,7 @@ impl Conversation {
             name: NAME.to_owned(),
             ..taken.file.clone()
         };
-        self.take_in(&into, vec![(file, Some(voice))], cx);
+        self.take_in(&into, vec![Incoming::Held(file, Some(voice))], cx);
     }
 
     pub(crate) fn post_what_waited(&mut self, key: &str, cx: &mut Context<Self>) {

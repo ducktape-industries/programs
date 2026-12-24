@@ -40,7 +40,7 @@ fn on_a_whole_page(touch: bool) -> (TestAppContext, Entity<Conversation>) {
     (cx, view)
 }
 
-fn under(view: &Entity<Conversation>, thread: Option<u64>) -> Target {
+pub(super) fn under(view: &Entity<Conversation>, thread: Option<u64>) -> Target {
     Target::Post {
         channel: room_of(view),
         thread,
@@ -64,7 +64,7 @@ fn stages(
     chips(view, target)
 }
 
-fn chips(view: &Entity<Conversation>, target: &Target) -> Vec<String> {
+pub(super) fn chips(view: &Entity<Conversation>, target: &Target) -> Vec<String> {
     let key = target.key();
     view.read(|chat| {
         let draft = chat.drafts.get(&key).expect("the draft");

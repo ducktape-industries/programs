@@ -255,6 +255,7 @@ impl Attaching {
             stopped: None,
             photo: None,
             voice: self.voice.clone(),
+            again: None,
         })
     }
 }

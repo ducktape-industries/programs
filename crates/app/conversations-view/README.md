@@ -281,6 +281,9 @@ Each part keeps its own state and its own reads, and moves alone (view SDK READM
 - `Files` (`src/attach/files.rs`): each file a message or a draft carries, read once, and the one sound,
   video or voice that plays.
 - `Gallery` (`src/attach/gallery.rs`): the pictures opened whole over the room, their zoom and colours.
+- `Picking` (`src/attach/picking.rs`): what the attach button opened, the composer it is over and the
+  files conversations lists for it (`AttachedIn`), read as it opens. Which of them the draft has is the
+  draft's to say, by the chunks both are in. It closes with its composer.
 - `policy_view::Held`: who can edit the message whose menu is open, and the write that changes it.
 
 ## What it holds
@@ -585,6 +588,18 @@ message is deleted or an edit drops one (its README, Attachments); the view remo
 taken out of a draft, which no message names yet, at the snapshot it was put at. Once its own
 post, edit or delete lands, the view asks `Refused` for that message and says in the room's notice
 what conversations could not have done: no one was told, or a file is still there.
+
+**A file a message has goes on another as that one's own.** Attach again in a message's menu takes the
+picture pressed, or every file of the message, and the attach button offers the files the conversation
+already has, the same bytes once, beside a way to this device's files (`ui/picking.rs`). Both hand
+`take_in` the file and the chunks its bytes are in, the way every file enters a draft, so no byte is
+read or put: the chunks are committed to files as a new file under the message being written, and
+files and the network keep one copy of them. Deleting either message leaves the other's file. Until
+its own lands the draft shows the file it is from (`Attaching::read_as`). A file whose chunks are not
+known, being gone or on its way from another network, is not offered, nor is one of a sealed folder,
+whose chunks open only by the key in its own meta (`Files::kept`), and a sealed place says it takes
+none. A picture copied and pasted goes up again as any pasted file does; its bytes are cut into the
+same chunks, so it too is kept once.
 
 The composer stands in the share of the pane a thread's replies leave: the replies open at most
 seven tenths of the viewport height the host tells the view, and the composer

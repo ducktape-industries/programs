@@ -45,7 +45,7 @@ pub use access::{
     Switch, Tags, Told, Writing, Written,
 };
 pub use address::{Address, Part, Resource};
-pub use attached::PUT_FOR;
+pub use attached::{AttachedIn, PUT_FOR};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use crosspond_contract::LinkId;
 pub use drafts::{DraftWrite, KeptDraft};
@@ -868,6 +868,12 @@ pub enum Query {
         between: Vec<Between>,
         page: PageRequest,
     } = 103,
+    #[ask(Reply::AttachedIn(PageRows<Open<AttachedIn>>))]
+    #[tool_query(description = "The files the messages of a resource's conversation attach, its threads and parts counted, newest message first and each message's own in the order it carries them: each with the seq of the message, the file as that message names it, and chunks, the blobs its bytes are in: the same for two files of the same bytes, and what a files Commit puts under a new message's own path to attach one again with nothing sent. A file is listed while the message holds it, whatever files has let go since; one of a sealed folder never is, since its chunks open only by the key its own meta has. A page counts messages, so it may hold more files than asked, or fewer where the reader blocks an author, and still have next.", example = examples::attached_in)]
+    AttachedIn {
+        resource: Resource,
+        page: PageRequest,
+    } = 104,
 }
 
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]
@@ -969,6 +975,7 @@ pub enum Reply {
     Writers(PageRows<Writer>) = 87,
     KeptDrafts(Vec<Option<KeptDraft>>) = 88,
     Linking(PageRows<Open<Linking>>) = 89,
+    AttachedIn(PageRows<Open<AttachedIn>>) = 90,
 }
 
 #[derive(

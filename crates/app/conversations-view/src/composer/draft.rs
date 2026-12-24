@@ -508,7 +508,7 @@ impl Draft {
         choices: &[MentionChoice],
     ) -> (Vec<wire::WidgetCommand>, Outcome) {
         let is_of_a_file = tag.starts_with("remove:") || tag.starts_with("see:");
-        let is_the_views_to_do = tag == "attach" || tag == "paste" || is_of_a_file;
+        let is_the_views_to_do = tag == "paste" || is_of_a_file;
         if is_the_views_to_do {
             return (Vec::new(), Outcome::Action(tag.to_owned()));
         }

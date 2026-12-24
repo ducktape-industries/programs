@@ -10,6 +10,7 @@ use view::prelude::*;
 use view::{Entity, EntityMut};
 
 use super::{FileKey, Located, Picture, Place, Shown, Tile, Unread, Watching, chunks, key_of};
+use crate::composer::attachments::Kept;
 use crate::voice::{Heard, Listening};
 use crate::{Conversation, words};
 
@@ -85,6 +86,30 @@ impl Files {
 
     pub(crate) fn chunks(&self, file: &Attachment) -> Option<Vec<[u8; 32]>> {
         self.shown(file)?.chunks.clone()
+    }
+
+    /// `file` to be attached again, once its chunks are known. One of a sealed folder is none: its
+    /// chunks open by a key its own meta has, which a new file of them would not.
+    pub(crate) fn kept(&self, file: &Attachment) -> Option<Kept> {
+        let shown = self.shown(file).filter(|shown| !shown.sealed)?;
+        Some(Kept {
+            file: file.clone(),
+            chunks: shown.chunks.clone()?,
+            voice: shown.voice.clone(),
+        })
+    }
+
+    /// What was read of `again` stands for the file its bytes landed as, which reads the rest itself
+    /// where that read has not ended.
+    pub(crate) fn reads_as(&mut self, again: &FileKey, landed: Attachment, cx: &mut Context<Self>) {
+        let Some(shown) = self.shown.get(again).cloned() else {
+            return;
+        };
+        self.shown.insert(key_of(&landed), shown);
+        if self.unread.contains_key(again) {
+            self.read(landed, cx);
+        }
+        cx.notify();
     }
 
     pub(crate) fn picture(&self, file: &Attachment) -> Option<Picture> {
@@ -224,6 +249,7 @@ impl Files {
         if is_a_picture {
             let shown = self.shown.entry(key.clone()).or_default();
             shown.chunks = Some(chunks(&located.blobs));
+            shown.sealed = located.sealed;
             cx.notify();
         }
         let at = key.clone();

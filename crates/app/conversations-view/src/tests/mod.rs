@@ -15,6 +15,7 @@ use view::methods::{HostRoute, HostSession, HostVisible, Session, Submit};
 
 mod accessories;
 mod account_drafts;
+mod again;
 mod arriving;
 mod attachments;
 mod away;
@@ -123,6 +124,7 @@ struct Talk {
     saved: Rc<RefCell<Vec<u64>>>,
     linking: Rc<RefCell<Vec<conversations::Linking>>>,
     asked_linking: Rc<RefCell<Vec<Vec<conversations::Between>>>>,
+    attached: Rc<RefCell<Vec<conversations::AttachedIn>>>,
 }
 
 fn whole_rows(answered: &conversations::Reply) -> Vec<u64> {
@@ -155,6 +157,7 @@ impl Talk {
             saved: Rc::default(),
             linking: Rc::default(),
             asked_linking: Rc::default(),
+            attached: Rc::default(),
         }
     }
 
@@ -375,6 +378,16 @@ impl Talk {
             }
             Query::InTimelineAt { .. } => Reply::InTimeline(Vec::new()),
             Query::Attached { .. } => Reply::Attached(None),
+            Query::AttachedIn { page, .. } => {
+                let attached = self.attached.borrow();
+                let from = page.after.map_or(0, |after| usize::from(after[0]));
+                let rest = attached.get(from..).unwrap_or_default();
+                let most = page.limit.unwrap_or(u64::MAX) as usize;
+                Reply::AttachedIn(conversations::PageRows {
+                    items: rest.iter().take(most).map(Open::of).collect(),
+                    next: (rest.len() > most).then(|| vec![(from + most) as u8]),
+                })
+            }
             Query::Saved { .. } => Reply::Saved(page(Vec::new())),
             Query::SavedIn { .. } => Reply::SavedIn(page(self.saved.borrow().clone())),
             Query::Busy { .. } => Reply::Busy(self.busy.clone()),

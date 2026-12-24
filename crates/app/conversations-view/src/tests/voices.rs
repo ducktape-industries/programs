@@ -20,16 +20,26 @@ const SOUND: &str = "chat-voice-heard";
 pub(super) struct Kept(Rc<RefCell<Vec<(String, files::Spans)>>>);
 
 impl Kept {
-    fn put(&self, path: &str, meta: &BTreeMap<String, String>) {
-        let span = files::Span {
-            blob: BlobId::Sha256(CHUNK),
+    pub(super) fn holds(&self, path: &str, chunk: [u8; 32]) {
+        self.put(path, &BTreeMap::new(), vec![BlobId::Sha256(chunk)]);
+    }
+
+    pub(super) fn holds_sealed(&self, path: &str, chunk: [u8; 32]) {
+        let wrap = files_contract::sealed::WRAP.to_owned();
+        let meta = BTreeMap::from([(wrap, "its key".to_owned())]);
+        self.put(path, &meta, vec![BlobId::Sha256(chunk)]);
+    }
+
+    fn put(&self, path: &str, meta: &BTreeMap<String, String>, chunks: Vec<BlobId>) {
+        let span = |blob| files::Span {
+            blob,
             from: 0,
             len: 3,
         };
         let held = files::Spans {
             size: 3,
             meta: meta.clone(),
-            spans: vec![span],
+            spans: chunks.into_iter().map(span).collect(),
         };
         self.0.borrow_mut().push((path.to_owned(), held));
     }
@@ -59,6 +69,9 @@ impl Kept {
                 };
                 files::Reply::Spans(kept.get(at as usize - 1).map(|(_, held)| held.clone()))
             }
+            files::Query::Entries { paths } => {
+                files::Reply::Entries(paths.iter().map(|_| None).collect())
+            }
             files::Query::ProgramPersonalOf { .. } => files::Reply::PersonalFolder(None),
             query => panic!("unexpected files query: {query:?}"),
         }
@@ -78,9 +91,9 @@ impl Kept {
                     Changed::Put {
                         path,
                         meta,
-                        content: Content::Chunks { .. },
+                        content: Content::Chunks { chunks, .. },
                         ..
-                    } => takes.put(&path, &meta),
+                    } => takes.put(&path, &meta, chunks),
                     Changed::Remove { .. } => {}
                     _ => panic!("only a file's chunks are put here"),
                 }
@@ -520,7 +533,8 @@ fn opened_with_voices(touch: bool, level: Option<u32>) -> (TestAppContext, Entit
     };
     for id in [4, 5] {
         let file = sound(crate::voice::NAME, id);
-        kept.put(&file.path, &voice.meta().into_iter().collect());
+        let meta = voice.meta().into_iter().collect();
+        kept.put(&file.path, &meta, vec![BlobId::Sha256(CHUNK)]);
         talk.rows.borrow_mut().push(MsgRow {
             blocks: vec![conversations::Block::Attachment(file)],
             ..row(u64::from(id), 8, "")

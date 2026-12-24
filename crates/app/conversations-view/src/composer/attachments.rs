@@ -1,6 +1,6 @@
-//! A draft's files: each one picked, pasted or dropped, named in its message's folder (a room's
-//! `/chat/<channel>/<message>/<name>`, another place's `/chat/at/<its address>/<message>/<name>`),
-//! put as chunk blobs and committed to files with the meta that says where it came from.
+//! A draft's files: each picked, pasted, dropped or attached again from a message, named in its own
+//! message's folder (a room's `/chat/<channel>/<message>/<name>`, another place's
+//! `/chat/at/<its address>/<message>/<name>`) and committed to files with where it came from.
 use std::collections::BTreeMap;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -59,6 +59,14 @@ pub struct Waiting {
     pub naming: bool,
 }
 
+/// A file a message has, to be attached again: the chunks its bytes are in, and its voice.
+#[derive(Clone, Debug)]
+pub(crate) struct Kept {
+    pub(crate) file: Attachment,
+    pub(crate) chunks: Vec<[u8; 32]>,
+    pub(crate) voice: Option<Voice>,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Attaching {
     pub id: u64,
@@ -82,6 +90,9 @@ pub struct Attaching {
     pub photo: Option<Arc<Image>>,
     #[serde(default)]
     pub voice: Option<Voice>,
+    // a message's file it is attached again from: read in its place till it lands
+    #[serde(skip)]
+    pub again: Option<Attachment>,
 }
 
 /// How much of each picture was up when it was last drawn.
@@ -115,6 +126,11 @@ impl Attaching {
             Upload::Landed(file) => Some(file),
             _ => None,
         }
+    }
+
+    // where its bytes are read, once a file in files has them
+    pub fn read_as(&self) -> Option<&Attachment> {
+        self.landed().or(self.again.as_ref())
     }
 
     pub fn failed(&self) -> Option<&str> {
@@ -166,13 +182,7 @@ impl Draft {
     // from every name its message's folder took; its id, the host's handle
     // and its size, to put it by
     pub fn attach(&mut self, picked: Picked, voice: Option<Voice>) -> (u64, u64, u64) {
-        let taken: Vec<&str> = self
-            .attachments
-            .iter()
-            .map(|file| file.name.as_str())
-            .chain(self.filed.iter().map(String::as_str))
-            .collect();
-        let name = named(&picked.name, &taken);
+        let name = self.name_for(&picked.name);
         self.attached += 1;
         self.attachments.push(Attaching {
             id: self.attached,
@@ -186,8 +196,46 @@ impl Draft {
             stopped: None,
             voice,
             photo: None,
+            again: None,
         });
         (self.attached, picked.file, picked.size)
+    }
+
+    // a file a message has, among the draft's as one of its own: its chunks are up already, so
+    // only its commit is left
+    pub(crate) fn attach_again(&mut self, kept: Kept) {
+        let Kept {
+            file,
+            chunks,
+            voice,
+        } = kept;
+        let name = self.name_for(&file.name);
+        self.attached += 1;
+        self.attachments.push(Attaching {
+            id: self.attached,
+            content_type: file.content_type.clone(),
+            name,
+            original: file.name.clone(),
+            size: file.size,
+            upload: Upload::Held(chunks),
+            file: None,
+            sent: false,
+            stopped: None,
+            voice,
+            photo: None,
+            again: Some(file),
+        });
+    }
+
+    fn name_for(&self, original: &str) -> String {
+        let folder = (self.message_id.iter()).flat_map(|_| &self.filed);
+        let taken: Vec<&str> = self
+            .attachments
+            .iter()
+            .map(|file| file.name.as_str())
+            .chain(folder.map(String::as_str))
+            .collect();
+        named(original, &taken)
     }
 
     pub fn file_mut(&mut self, id: u64) -> Option<&mut Attaching> {
@@ -256,6 +304,7 @@ impl Draft {
                         stopped: None,
                         voice: None,
                         photo: None,
+                        again: None,
                     });
                 }
             }

@@ -218,7 +218,7 @@ pub(crate) const UNSENT: &str = "An earlier message wasn’t sent";
 
 pub(crate) const MESSAGE_ACTIONS: &str = "Message actions";
 pub(crate) const WHO_REACTED: &str = "Who reacted";
-pub(crate) const MORE_REACTORS: &str = "Show more";
+pub(crate) const SHOW_MORE: &str = "Show more";
 
 pub(crate) fn who_chose(named: &[String], others: u64) -> String {
     let named = named.join(", ");
@@ -295,6 +295,9 @@ pub(crate) fn react_with(emoji: &str) -> String {
 pub(crate) const UNLOCK: &str = "Unlock";
 
 pub(crate) const ATTACH: &str = "Attach files";
+pub(crate) const FROM_THIS_DEVICE: &str = "From this device";
+pub(crate) const ALREADY_HERE: &str = "Already in this conversation";
+pub(crate) const NO_FILES_HERE: &str = "No files here yet";
 pub(crate) const SAVE: &str = "Save";
 pub(crate) const DETAILS: &str = "Details";
 pub(crate) const SHOW_LESS: &str = "Show less";
@@ -374,6 +377,13 @@ pub(crate) fn uploading((sent, all): (u64, u64)) -> String {
 
 pub(crate) fn remove_file(name: &str) -> String {
     format!("Remove {name}")
+}
+
+pub(crate) fn attach_files_again(files: usize) -> String {
+    match files {
+        1 => "Attach again".to_owned(),
+        files => format!("Attach {files} files again"),
+    }
 }
 
 pub(crate) fn attached(name: &str) -> String {

@@ -1,8 +1,9 @@
 //! Typed reads of conversations. Every list takes a `PageRequest` and answers a
 //! `PageResponse`; `next` is the cursor of the page after it.
+use abi::open::Open;
 use chat_contract::{PageRequest, Principal};
 use conversations_contract::reread::RowsHeld;
-use conversations_contract::{MsgRow, RowHeld, RowNow, Rows, SomeReactors};
+use conversations_contract::{AttachedIn, MsgRow, RowHeld, RowNow, Rows, SomeReactors};
 use std::collections::BTreeSet;
 use std::rc::Rc;
 use view::prelude::*;
@@ -299,6 +300,8 @@ pub(crate) async fn stored(host: Host) -> Result<conversations_contract::view::S
 
 pub(crate) const REACTORS_NAMED: u64 = 20;
 
+const ATTACHED_SHOWN: usize = 20;
+
 pub(crate) fn some_reactors(chosen: Vec<SomeReactors>) -> Reactors {
     let mut reactors = Reactors::new();
     for some in chosen {
@@ -323,6 +326,20 @@ pub(crate) async fn reactors_page(
     };
     let found = host.query(asked).await?;
     Ok((found.items, found.next))
+}
+
+pub(crate) async fn attached_in(
+    host: Host,
+    resource: conversations_contract::Resource,
+    after: Option<Vec<u8>>,
+) -> Result<(Vec<AttachedIn>, Option<Vec<u8>>), Error> {
+    let asked = conversations_contract::ask::AttachedIn {
+        resource,
+        page: page(after, ATTACHED_SHOWN),
+    };
+    let found = host.query(asked).await?;
+    let files = found.items.iter().filter_map(Open::read).collect();
+    Ok((files, found.next))
 }
 
 pub(crate) async fn in_timeline(

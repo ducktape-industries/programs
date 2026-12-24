@@ -56,6 +56,10 @@ pub(crate) const MOVES: &[Move] = &[
         page: |ctx, after| crate::started::fill(ctx, after, 100),
     },
     Move {
+        name: "messages that hold a file",
+        page: |ctx, after| crate::attached::fill(ctx, after, 200),
+    },
+    Move {
         name: WORDS.walk(),
         page: |ctx, after| WORDS.bring(ctx, after),
     },

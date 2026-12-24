@@ -23,6 +23,8 @@ pub enum Event {
     Action(String),
     // files dropped on the composer, which the host holds
     Dropped(Vec<Picked>),
+    // what attaches was pressed, here in the window
+    Attach((f32, f32)),
 }
 
 /// What the view does after the draft handled an event: nothing more, or
@@ -81,7 +83,7 @@ impl Draft {
                 None => return Outcome::Unchanged,
             },
             Event::Action(tag) => tag,
-            Event::Dropped(_) => return Outcome::Updated,
+            Event::Dropped(_) | Event::Attach(_) => return Outcome::Updated,
         };
         let (edits, outcome) = self.act(&tag, &format!("{key}/editor"), choices);
         for edit in edits {
@@ -264,12 +266,27 @@ pub(crate) fn presses<V: 'static>(
     let editor = ElementId::Name(editor.to_owned().into());
     Some(Rc::new(cx.listener(
         move |view: &mut V, tag: &str, window: &mut Window, cx: &mut Context<V>| {
-            // a finger's 📎 leaves the keys off the field: the picker's sheet comes up where the
-            // keyboard would
-            if tag != "attach" || !window.touch() {
-                window.focus(editor.clone());
-            }
+            window.focus(editor.clone());
             handle(view, Event::Action(tag.to_owned()), window, cx);
+            cx.notify();
+        },
+    )))
+}
+
+/// A press on what attaches leaves the keys off the field: what it opens takes them.
+pub(crate) fn attaches<V: 'static>(
+    editable: bool,
+    handle: &Handle<V>,
+    cx: &Context<V>,
+) -> Option<Click> {
+    if !editable {
+        return None;
+    }
+    let handle = handle.clone();
+    Some(Box::new(cx.listener(
+        move |view: &mut V, press: &ClickEvent, window, cx| {
+            let at = press.position();
+            handle(view, Event::Attach((at.x.into(), at.y.into())), window, cx);
             cx.notify();
         },
     )))
@@ -387,7 +404,7 @@ pub fn view<V: 'static, F: Fn(&mut V, Event, &mut Window, &mut Context<V>) + 'st
 
     let menu = mention_menu(draft, key, &editor_id, editable, choices, &handle, cx);
     rows.extend(menu.map(IntoElement::into_any_element));
-    let attaches = !super::Target::edits(key);
+    let takes_files = !super::Target::edits(key);
     let chips = chips(
         draft,
         key,
@@ -460,8 +477,8 @@ pub fn view<V: 'static, F: Fn(&mut V, Event, &mut Window, &mut Context<V>) + 'st
         .items_center()
         .gap(px(2.))
         .h(design::size::CONTROL);
-    if attaches {
-        let attach = press(editable, "attach".into(), &editor_id, &handle, cx);
+    if takes_files {
+        let attach = attaches(editable, &handle, cx);
         let theme = cx.global::<Theme>();
         let control = tool_control(key, "attach", "paperclip", words::ATTACH, attach, theme);
         controls = controls.child(control);
@@ -537,7 +554,7 @@ pub fn view<V: 'static, F: Fn(&mut V, Event, &mut Window, &mut Context<V>) + 'st
         .children(rows)
         .children(formats)
         .children(notice);
-    match attaches {
+    match takes_files {
         true => column
             .on_file_drop(dropped(&handle, cx))
             .file_drag_over(move |style| style.border_color(theme.primary).bg(theme.accent_soft))
@@ -734,7 +751,7 @@ pub(crate) fn chips<V: 'static>(
         };
         match file.is_picture(shows) {
             true => {
-                let kept = file.landed().and_then(pictures);
+                let kept = file.read_as().and_then(pictures);
                 let photo = pictured(file.photo.as_ref(), kept.as_ref())
                     .map(|(photo, _)| (photo, sees(file.id, handle, cx)));
                 chip.picture(draft.went.before(file, cx), photo)

@@ -41,6 +41,7 @@ fn file(name: &str) -> Attaching {
         sent: false,
         stopped: None,
         photo: None,
+        again: None,
         voice: None,
     }
 }

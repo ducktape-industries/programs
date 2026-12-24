@@ -13,6 +13,7 @@ use crate::{
 use rooms::{KIND, ROOMS, Rooms, RoomsOp, Row};
 
 mod access_watched;
+mod attached_in;
 mod attachments;
 mod attributed;
 mod blocked;

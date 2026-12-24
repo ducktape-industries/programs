@@ -1,5 +1,6 @@
 //! The composer's events for one target, run through its draft: the
 //! sends it makes, and which drafts are kept.
+use crate::attach::picking::Picking;
 use crate::composer::{Draft, Event, MentionChoice, Outcome, Send, Target};
 use crate::seals::Seal;
 use crate::{Conversation, Mode};
@@ -108,9 +109,11 @@ impl Conversation {
             (Event::Key(..), Some((sigil, typed))) => self.naming_choices(sigil, &typed),
             _ => Vec::new(),
         };
-        if let Event::Dropped(files) = event {
-            return self.attach(&target, files, cx);
-        }
+        let event = match event {
+            Event::Dropped(files) => return self.attach(&target, files, cx),
+            Event::Attach(at) => return self.open_picking(target, at, window, cx),
+            event => event,
+        };
         let changed = matches!(event, Event::Changed(_));
         let drew_rooms = draft.get().drew_rooms();
         let (outcome, typed, words) = draft.update(cx, |draft, cx| {
@@ -148,7 +151,6 @@ impl Conversation {
                     self.send_what_is_said(target, send, cx);
                 }
             }
-            "attach" => self.pick_files(target, cx),
             "paste" => self.paste(target, cx),
             tag => {
                 let (act, id) = tag.split_once(':').unwrap_or_default();
@@ -179,6 +181,12 @@ impl Conversation {
             shown.extend(room.threads.roots().map(|root| post(Some(root))));
         }
         shown.extend(self.editing().map(|target| target.key()));
+        let is_over_its_composer =
+            |picking: &Picking| shown.contains(&picking.target.key()) & self.may_write();
+        if !self.picking.as_ref().is_none_or(is_over_its_composer) {
+            self.picking = None;
+            cx.notify();
+        }
         self.settle_voices(&shown, cx);
         self.settle_microphone(cx);
         let has_let_go = (self.drafts).retain(|key, draft| {

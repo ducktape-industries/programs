@@ -1,0 +1,343 @@
+//! What the attach button opens, drawn: the row to this device's files over a grid of the files the
+//! conversation already has, in a card over the button under a pointer and in a sheet under a finger.
+use conversations_contract::AttachedIn;
+use view::design::Ladder;
+use view::prelude::*;
+use view::{Anchor, AnchoredPositionMode, Div, Edges, Point, Rems, Stateful, Toggled};
+
+use crate::attach::Tile;
+use crate::attach::gallery::pictured;
+use crate::attach::picking::{DEVICE, Picking};
+use crate::{Conversation, words};
+
+const TILE: f64 = 84.;
+const GAP: f64 = design::spacing::XS;
+const INSET: f64 = design::spacing::SM;
+const ACROSS: usize = 4;
+const ACROSS_A_PHONE: usize = 3;
+const CARD: Rems = design::rem(TILE * 4. + GAP * 3. + INSET * 2. + 2.);
+const SEEN: Rems = design::rem((TILE + GAP) * 2.4);
+const OVER_THE_BUTTON: Rems = design::rem(design::height::CONTROL / 2.);
+const DETENTS: [f32; 2] = [0.6, 1.0];
+const TAKEN: Rems = design::rem(20.);
+const TAKEN_MARK: Rems = design::rem(13.);
+const NAMED: Rems = design::rem(22.);
+
+struct Fit {
+    across: usize,
+    side: Pixels,
+    gap: Pixels,
+}
+
+pub(super) fn over(
+    chat: &Conversation,
+    screen: AnyElement,
+    cx: &mut Context<Conversation>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> AnyElement {
+    let dismiss = cx.listener(|chat, _: &(), window, cx| {
+        chat.close_picking(window);
+        cx.notify();
+    });
+    let card = card(chat, cx, theme, ladder);
+    modal_overlay("chat-attach-overlay", words::ATTACH, screen, card)
+        .fit_base(chat.fits_frame())
+        .on_dismiss(dismiss)
+        .into_any_element()
+}
+
+fn card(
+    chat: &Conversation,
+    cx: &mut Context<Conversation>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Option<AnyElement> {
+    let picking = chat.picking.as_ref()?;
+    let fit = Fit {
+        across: ACROSS,
+        side: px(chat.layout.pixels(design::rem(TILE))),
+        gap: px(chat.layout.pixels(design::space::XS)),
+    };
+    let grid = grid(chat, picking, &fit, cx, theme, ladder)
+        .px(design::space::SM)
+        .pb(design::space::SM)
+        .max_h(SEEN);
+    let device = div()
+        .id(DEVICE)
+        .flex()
+        .items_center()
+        .gap(design::space::SM)
+        .w_full()
+        .h(design::size::CONTROL)
+        .px(design::space::XS)
+        .role(Role::Button)
+        .aria_label(words::FROM_THIS_DEVICE)
+        .focusable()
+        .cursor_pointer()
+        .hover(|row| row.bg(theme.surface_raised))
+        .on_click(from_the_device(cx))
+        .child(design::icon("folder-open", ladder.icon_row).text_color(theme.muted))
+        .child(words::FROM_THIS_DEVICE);
+    let device = design::focus_shown(device, theme, |row| row);
+    let top = div()
+        .p(design::space::SM)
+        .border_b_1()
+        .border_color(theme.border)
+        .child(device);
+    let card = div()
+        .id("chat-attach-card")
+        .flex()
+        .flex_col()
+        .w(CARD)
+        .border_1()
+        .border_color(theme.border)
+        .bg(theme.background)
+        .text_type(ladder.body)
+        .shadow_lg()
+        .occlude()
+        .child(top)
+        .child(heading(theme, ladder).px(design::space::SM))
+        .child(grid);
+    let beside = px(chat.layout.pixels(OVER_THE_BUTTON));
+    let above = beside + px(chat.layout.pixels(design::space::XS));
+    let (x, y) = picking.at;
+    let popup = anchored()
+        .position(Point { x: px(x), y: px(y) })
+        .position_mode(AnchoredPositionMode::Window)
+        .snap_to_window_with_margin(Edges::all(design::space::SM))
+        .anchor(Anchor::BottomRight)
+        .offset(Point {
+            x: beside,
+            y: -above,
+        });
+    Some(popup.child(card).into_any_element())
+}
+
+pub(super) fn sheet(
+    chat: &Conversation,
+    cx: &mut Context<Conversation>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Option<AnyElement> {
+    let picking = chat.picking.as_ref()?;
+    let close = cx.listener(|chat, _: &(), window, cx| {
+        chat.close_picking(window);
+        cx.notify();
+    });
+    let gap = chat.layout.pixels(design::space::XS);
+    let inset = chat.layout.pixels(design::space::BLOCK);
+    let gaps = gap * (ACROSS_A_PHONE - 1) as f32;
+    let room = cx.measure(move |size| f32::from(size.width) - 2. * inset - gaps);
+    let fit = Fit {
+        across: ACROSS_A_PHONE,
+        side: px((room / ACROSS_A_PHONE as f32).floor()),
+        gap: px(gap),
+    };
+    let device = design::sheet_row(
+        DEVICE,
+        words::FROM_THIS_DEVICE,
+        ladder,
+        theme,
+        from_the_device(cx),
+    );
+    let grid = grid(chat, picking, &fit, cx, theme, ladder)
+        .px(design::space::BLOCK)
+        .pb(design::space::BLOCK)
+        .flex_1()
+        .min_h_0();
+    let body = div()
+        .id("chat-attach")
+        .size_full()
+        .flex()
+        .flex_col()
+        .child(device.icon("folder-open"))
+        .child(heading(theme, ladder).px(design::space::BLOCK))
+        .child(grid);
+    Some(
+        design::sheet("chat-attach-sheet", words::ATTACH, ladder, theme)
+            .detents(DETENTS)
+            .on_dismiss(close)
+            .child(body)
+            .into_any_element(),
+    )
+}
+
+fn from_the_device(
+    cx: &mut Context<Conversation>,
+) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static {
+    cx.listener(|chat, _: &ClickEvent, window, cx| {
+        chat.pick_from_the_device(window, cx);
+        cx.notify();
+    })
+}
+
+fn heading(theme: &Theme, ladder: &Ladder) -> Div {
+    div()
+        .flex_none()
+        .py(design::space::XS)
+        .text_type(ladder.caption)
+        .text_color(theme.muted)
+        .child(words::ALREADY_HERE)
+}
+
+fn grid(
+    chat: &Conversation,
+    picking: &Picking,
+    fit: &Fit,
+    cx: &mut Context<Conversation>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Stateful<Div> {
+    let contents = picking.contents();
+    let rows: Vec<_> = (contents.chunks(fit.across))
+        .map(|row| {
+            let tiles: Vec<_> = (row.iter())
+                .map(|kept| tile(chat, picking, kept, fit, cx, theme, ladder))
+                .collect();
+            div().flex().flex_none().gap(fit.gap).children(tiles)
+        })
+        .collect();
+    let listed = &picking.kept;
+    let refused = listed.failed().or(listed.refused());
+    let nothing = contents.is_empty() & !listed.goes_on() & !listed.is_loading();
+    let said = |words: String| {
+        div()
+            .id("chat-attach-said")
+            .text_type(ladder.secondary)
+            .text_color(theme.muted)
+            .child(words)
+    };
+    let said = match refused {
+        Some(refusal) => Some(said(design::sentence(refusal))),
+        None if listed.is_loading() => Some(
+            design::waiting("chat-attach-said", words::OPENING, theme).text_type(ladder.secondary),
+        ),
+        None => nothing.then(|| said(words::NO_FILES_HERE.to_owned())),
+    };
+    let label = match refused {
+        Some(_) => words::TRY_AGAIN,
+        None => words::SHOW_MORE,
+    };
+    let more = cx.listener(|chat, _: &ClickEvent, _, cx| chat.more_to_attach(cx));
+    let more = (listed.goes_on() | refused.is_some())
+        .then(|| design::button("chat-attach-more", label, ladder, theme, more));
+    div()
+        .id("chat-attach-kept")
+        .flex()
+        .flex_col()
+        .gap(fit.gap)
+        .overflow_y_scroll()
+        .children(rows)
+        .children(said)
+        .children(more)
+}
+
+fn tile(
+    chat: &Conversation,
+    picking: &Picking,
+    kept: &AttachedIn,
+    fit: &Fit,
+    cx: &mut Context<Conversation>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> AnyElement {
+    let file = &kept.file;
+    let is_taken = chat.on_the_draft(&picking.target, file).is_some();
+    let files = chat.files();
+    let is_known = files.kept(file).is_some();
+    let is_a_voice = files.shown(file).is_some_and(|shown| shown.voice.is_some());
+    let glyph = match (is_a_voice, files.plays_video(file)) {
+        (true, _) => "mic",
+        (false, true) => "film",
+        (false, false) => "file",
+    };
+    let named = |said: String| {
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .items_center()
+            .justify_center()
+            .gap(design::space::XXS)
+            .p(design::space::XS)
+            .child(design::icon(glyph, NAMED).text_color(theme.muted))
+            .child(
+                div()
+                    .max_w_full()
+                    .truncate()
+                    .text_type(ladder.caption)
+                    .child(said),
+            )
+            .into_any_element()
+    };
+    let content = match files.tile(file) {
+        Tile::Picture(picture) => pictured(None, Some(&picture)).map_or_else(
+            || named(file.name.clone()),
+            |(picture, _)| {
+                picture
+                    .size_full()
+                    .object_fit(ObjectFit::Cover)
+                    .into_any_element()
+            },
+        ),
+        Tile::Opening => div().into_any_element(),
+        Tile::Missing => named(words::FILE_MISSING.to_owned()),
+        Tile::Failed => named(words::FILE_FAILED.to_owned()),
+        Tile::Video(_) | Tile::NoPicture => named(file.name.clone()),
+    };
+    let mark = is_taken.then(|| {
+        div()
+            .absolute()
+            .top(design::space::XS)
+            .right(design::space::XS)
+            .flex()
+            .items_center()
+            .justify_center()
+            .size(TAKEN)
+            .rounded_full()
+            .border_1()
+            .border_color(theme.background)
+            .bg(theme.primary)
+            .text_color(theme.primary_foreground)
+            .child(design::icon("check", TAKEN_MARK))
+    });
+    let toggled = match is_taken {
+        true => Toggled::True,
+        false => Toggled::False,
+    };
+    let name = format!(
+        "chat-attach-kept/{}/{}",
+        abi::hex(&file.snapshot),
+        file.path
+    );
+    let pressed = file.clone();
+    let press = cx.listener(move |chat, _: &ClickEvent, _, cx| {
+        chat.toggle_kept(&pressed, cx);
+        cx.notify();
+    });
+    let tile = div()
+        .id(ElementId::Name(name.into()))
+        .relative()
+        .flex_none()
+        .size(fit.side)
+        .overflow_hidden()
+        .bg(theme.surface_raised)
+        .role(Role::Button)
+        .aria_label(file.name.clone())
+        .aria_toggled(toggled)
+        .aria_disabled(!is_known)
+        .when(is_taken, |tile| {
+            tile.border_2()
+                .border_color(theme.primary)
+                .p(design::space::HAIR)
+                .bg(theme.background)
+        })
+        .when(is_known, |tile| {
+            tile.focusable().cursor_pointer().on_click(press)
+        })
+        .child(content)
+        .children(mark);
+    let tile = design::focus_shown(tile, theme, |tile| tile);
+    design::pressed(tile, ladder).into_any_element()
+}

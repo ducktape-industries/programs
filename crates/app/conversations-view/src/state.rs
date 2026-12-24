@@ -216,6 +216,9 @@ pub struct Conversation {
     pub(crate) enlarged: Option<crate::attach::Enlarged>,
     #[serde(skip)]
     pub(crate) opening: Option<crate::attach::Opening>,
+    // what the attach button opened over its composer
+    #[serde(skip)]
+    pub(crate) picking: Option<crate::attach::picking::Picking>,
     #[serde(default)]
     pub(crate) framed: bool,
     #[serde(default)]
@@ -345,6 +348,9 @@ impl Conversation {
             return;
         }
         if self.close_peek() {
+            return;
+        }
+        if self.picking.take().is_some() {
             return;
         }
         if self.menu.take().is_some() {

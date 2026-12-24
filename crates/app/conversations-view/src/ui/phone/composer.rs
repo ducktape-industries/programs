@@ -10,7 +10,7 @@ use view::{Deferred, Div, Stateful};
 use super::field::{self, Parts};
 use super::parts::{self, NoticeKind};
 use crate::composer::{
-    Around, Click, Draft, Handle, MentionChoice, Presses, Target, chips, dropped, editor,
+    Around, Click, Draft, Handle, MentionChoice, Presses, Target, attaches, chips, dropped, editor,
     editor_id, field_box, matching_choices, mention_popup, picks, press, presses, text_and_files,
     to_channel, with_tokens,
 };
@@ -139,7 +139,7 @@ fn composed(
     let attach = match edits {
         true => None,
         false => {
-            let click = press(editable, "attach".into(), &editor_id, &handle, cx);
+            let click = attaches(editable, &handle, cx);
             let attach = tool_button(
                 &key,
                 "attach",

@@ -39,6 +39,7 @@ pub fn render(chat: &Conversation, cx: &mut Context<Conversation>) -> AnyElement
         .or_else(|| card::sheet(chat, cx, &theme, ladder))
         .or_else(|| crate::ui::proof::sheet(chat, cx, &theme, ladder))
         .or_else(|| picker::sheet(chat, cx, &theme, ladder))
+        .or_else(|| crate::ui::picking::sheet(chat, cx, &theme, ladder))
         .or_else(|| crate::peek::sheet(chat, cx, &theme, ladder))
         .or_else(|| crate::policies::sheet(chat, ladder, &theme));
     let confirm = actions::confirm(chat, cx, &theme, ladder);

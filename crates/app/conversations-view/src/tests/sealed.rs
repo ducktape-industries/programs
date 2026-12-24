@@ -13,7 +13,7 @@ fn sealed(seq: u64, author: u64) -> MsgRow {
     row(seq, author, conversations::SEALED)
 }
 
-fn sealed_talk() -> Talk {
+pub(super) fn sealed_talk() -> Talk {
     let talk = Talk::new();
     talk.sealing.borrow_mut().push(at().resource);
     *talk.rows.borrow_mut() = vec![sealed(1, 7), sealed(2, 8)];
@@ -48,7 +48,7 @@ fn words_of(seq: u64) -> String {
     format!("words {seq}")
 }
 
-fn opens(cx: &mut TestAppContext) {
+pub(super) fn opens(cx: &mut TestAppContext) {
     cx.host()
         .handle::<FrameAsk>(|asking| match asking.kind.as_str() {
             SEALED_OPEN => {
@@ -84,7 +84,7 @@ fn seal_moves_to(cx: &mut TestAppContext, seal: u64) {
     cx.run_until_parked();
 }
 
-fn on_a(
+pub(super) fn on_a(
     touch: bool,
     talk: Talk,
     embedder: impl FnOnce(&mut TestAppContext),

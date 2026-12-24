@@ -7,7 +7,7 @@ use super::{ADA, BO, CY, GENERAL, Talk, at, room, roster, signer};
 use crate::{Posting, Principal, Query, ReadPosition, Reply};
 use store::PageRequest;
 
-fn blocks(talk: &Talk, blocks: &[(u64, u64)]) {
+pub(super) fn blocks(talk: &Talk, blocks: &[(u64, u64)]) {
     let people = Roster {
         keys: (1u64..=3).map(|n| (n.to_be_bytes().to_vec(), n)).collect(),
         profiles: roster().into_iter().map(|p| (p.number, p)).collect(),
@@ -28,7 +28,7 @@ fn bo_blocks_ada() -> Talk {
     talk
 }
 
-fn ask_as(talk: &Talk, who: &Principal, query: Query) -> Reply {
+pub(super) fn ask_as(talk: &Talk, who: &Principal, query: Query) -> Reply {
     let reads = talk.store.query(talk.env(signer(who), None));
     crate::Conversations::query(&reads, query).unwrap()
 }

@@ -176,6 +176,7 @@ enum Action {
     CopyText,
     CopyLink,
     CopyImage,
+    AttachAgain,
     Proof,
     WhoCanEdit,
     Edit,
@@ -204,6 +205,10 @@ fn more_items(chat: &Conversation, menu: &Menu) -> Vec<Action> {
         (Action::CopyText, text_of(chat, pane, seq).is_some()),
         (Action::CopyLink, chat.message_link(seq).is_some()),
         (Action::CopyImage, chat.picture_to_copy(pane, seq).is_some()),
+        (
+            Action::AttachAgain,
+            !chat.files_to_attach(pane, seq).is_empty(),
+        ),
         (Action::Proof, chat.is_sealed(pane, seq)),
         (Action::WhoCanEdit, chat.message_item(pane, seq).is_some()),
         (Action::Edit, offers.edit),
@@ -317,6 +322,11 @@ fn action_item(action: Action, chat: &Conversation, menu: &Menu, theme: &Theme) 
             press,
             *theme,
         ),
+        Action::AttachAgain => {
+            let files = chat.files_to_attach(menu.pane, seq).len();
+            let label = words::attach_files_again(files);
+            Item::new("chat-menu-attach-again", "paperclip", &label, press, *theme)
+        }
         Action::Proof => Item::new(
             "chat-menu-encryption",
             "lock",
@@ -409,6 +419,7 @@ fn act(
                 chat.copy_picture(file, cx);
             }
         }
+        Action::AttachAgain => chat.attach_from(pane, seq, window, cx),
     }
 }
 

@@ -72,7 +72,7 @@ fn an_edit_keeps_the_attachments_it_sends() {
     assert!(chat.search("first").is_empty());
 }
 
-const SNAPSHOT: [u8; 32] = [7; 32];
+pub(super) const SNAPSHOT: [u8; 32] = [7; 32];
 
 struct FilesAtSnapshots;
 
@@ -179,10 +179,26 @@ fn refusals(chat: &Talk, message_id: &str) -> Vec<crate::Refused> {
     refused
 }
 
+fn wrap_of(file: &BlobId) -> Vec<u8> {
+    abi::encode(&(files_contract::sealed::WRAP.to_owned(), *file))
+}
+
+pub(super) fn sealed(named: &MockHost, file: &BlobId) {
+    let key = abi::encode(&"its key".to_owned());
+    named.borrow_mut().state.insert(wrap_of(file), key);
+}
+
 fn spans(ctx: &QueryCtx, file: BlobId) -> files::Reply {
     let chunk = ctx.get(abi::encode(&file)).map(|chunk| files::Spans {
         size: 2,
-        meta: BTreeMap::new(),
+        meta: (ctx.get(wrap_of(&file)).into_iter())
+            .map(|key| {
+                (
+                    files_contract::sealed::WRAP.to_owned(),
+                    abi::decode(&key).unwrap(),
+                )
+            })
+            .collect(),
         spans: vec![files::Span {
             blob: abi::decode(&chunk).unwrap(),
             from: 0,
@@ -192,7 +208,7 @@ fn spans(ctx: &QueryCtx, file: BlobId) -> files::Reply {
     files::Reply::Spans(chunk)
 }
 
-fn with_files() -> (Talk, MockHost) {
+pub(super) fn with_files() -> (Talk, MockHost) {
     let chat = Talk::with_room(Posting::Anyone);
     let named = MockHost::default();
     chat.store
@@ -200,7 +216,7 @@ fn with_files() -> (Talk, MockHost) {
     (chat, named)
 }
 
-fn filed(chat: &Talk, named: &MockHost, path: &str, bytes: &[u8]) -> (BlobId, BlobId) {
+pub(super) fn filed(chat: &Talk, named: &MockHost, path: &str, bytes: &[u8]) -> (BlobId, BlobId) {
     let files = chat.store.exec(MockHost::env(files::PROGRAM));
     let on = path.as_bytes().to_vec();
     let chunk_line = [on.as_slice(), b"/0".as_slice()].concat();
@@ -217,13 +233,13 @@ fn filed(chat: &Talk, named: &MockHost, path: &str, bytes: &[u8]) -> (BlobId, Bl
     (object, chunk)
 }
 
-fn files_let_go(chat: &Talk, path: &str) {
+pub(super) fn files_let_go(chat: &Talk, path: &str) {
     chat.store
         .exec(MockHost::env(files::PROGRAM))
         .blob_release_lines(path.as_bytes().to_vec());
 }
 
-fn held(chat: &Talk, id: &BlobId) -> bool {
+pub(super) fn held(chat: &Talk, id: &BlobId) -> bool {
     chat.store.borrow().blobs.contains_key(id)
 }
 

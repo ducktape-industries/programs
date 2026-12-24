@@ -194,6 +194,7 @@ pub(crate) fn query_in(ctx: &QueryCtx, query: &mut Query) -> Result<(), Error> {
         | Query::ChosenBy { resource, .. }
         | Query::Busy { resource, .. }
         | Query::Holders { resource, .. }
+        | Query::AttachedIn { resource, .. }
         | Query::Clients { resource, .. }
         | Query::Repliers { resource, .. }
         | Query::InTimeline { resource, .. }
@@ -328,6 +329,7 @@ pub(crate) fn reply_out(ctx: &QueryCtx, reply: &mut Reply) -> Result<(), Error> 
         | Reply::InTimeline(_)
         | Reply::SavedIn(_)
         | Reply::Attached(_)
+        | Reply::AttachedIn(_)
         | Reply::Emojis(_)
         | Reply::LinkPreviews(_)
         | Reply::LinkPreview(_)

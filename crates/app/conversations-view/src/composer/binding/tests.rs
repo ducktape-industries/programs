@@ -52,6 +52,7 @@ impl Render for ComposerView {
                     Event::Changed(_) => "changed".into(),
                     Event::Key(..) => "key".into(),
                     Event::Dropped(_) => "dropped".into(),
+                    Event::Attach(_) => "attach".into(),
                 });
                 let choices = view.choices.clone();
                 if let Outcome::Action(tag) = view.draft.handle(event, "c", &choices, window) {

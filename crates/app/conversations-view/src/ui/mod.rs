@@ -17,6 +17,7 @@ pub(crate) mod link_card;
 pub mod menu;
 pub mod message;
 pub(crate) mod phone;
+pub(crate) mod picking;
 pub(crate) mod pill;
 pub(crate) mod placeholders;
 pub(crate) mod proof;
@@ -160,6 +161,7 @@ pub fn render(chat: &Conversation, cx: &mut Context<Conversation>) -> impl IntoE
         .children(voice::pieces(chat, cx))
         .into_any_element();
     let screen = with_menu(chat, screen, cx, &theme, ladder);
+    let screen = picking::over(chat, screen, cx, &theme, ladder);
     let screen = attachment::over(chat, screen, cx, &theme, ladder);
     let screen = crate::peek::over(chat, screen, cx, &theme, ladder);
     let screen = crate::trust::over(chat, screen, ladder, &theme);

@@ -142,6 +142,7 @@ const OWN: &[Table] = &[
     SWEPT.table(),
     EMOJIS.table(),
     ATTACHED.table(),
+    crate::attached::HOLDING.table(),
     SAVED_AT.table(),
     DRAFTS.table(),
     DRAFT_LAST.table(),
