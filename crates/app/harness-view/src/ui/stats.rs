@@ -7,7 +7,7 @@ use view::design::{Ladder, Moved, Series, Span, rem, space};
 use view::prelude::*;
 use view::{Div, FontWeight, Rems, Stateful, StyleRefinement};
 
-use super::{caption, waiting};
+use super::{caption, placeholders, waiting_as};
 use crate::stats::{Column, Failing, Order, Reads, State, Stats};
 use crate::tokens::{self, Range, cache_hit};
 use crate::ui::tokens::{range_choice, short};
@@ -561,7 +561,8 @@ pub(crate) fn body(cx: &Context<Agents>, theme: &Theme, ladder: &Ladder) -> AnyE
             .flex_col()
             .gap(space::XL)
             .child(head);
-        if let Some(waiting) = waiting("stats", &state.data, cx, &theme, &ladder) {
+        let lines = placeholders::lines;
+        if let Some(waiting) = waiting_as(lines, "stats", &state.data, cx, &theme, &ladder) {
             return shown.child(waiting);
         }
         let Some(stats) = state.data.ready() else {

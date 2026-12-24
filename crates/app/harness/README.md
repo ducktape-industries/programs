@@ -1221,8 +1221,9 @@ these in place of the rows it holds of them and drops the ones asked that are no
 
 `WorkingTurns { conversations }` answers, for each conversation asked that has called a tool
 this turn, in conversation order, how many tools it has called and what the last one does: the words the tool gives itself (a built-in
-tool's `DOING`, a tool file's `doing`), or its name when it gives none, so a network's own tools read
-as well as harness's and no reader holds a table of them. harness
+tool's `DOING`, which every one must say, a tool file's `doing`), or its name as words when it gives
+none, so a network's own tools read as well as harness's and no reader holds a table of them; a
+`network_query` or `network_call` says which program it reads or changes. harness
 writes them where a call is first made (`activity-turn/`) and clears them with the turn's calls,
 so a reader shows the running tool and the count without reading the turn's tools. One
 conversation's link by its number is `<agent>/~<conversation>` (`conversation_path`,
@@ -1237,6 +1238,24 @@ saying it: a tool file's is the strongest of its steps (a query or a `GET` looks
 request writes, a workspace or compute step runs), a built-in tool's its `KIND`, which follows `WRITES`
 unless the tool says otherwise, and `gather` and the waits have none. It is kept beside the count
 (`activity-kind/`) and goes with it.
+
+`Gists { thread, from, page }` answers the frames `FramesFrom` does as a person follows the work
+(`src/gists.rs`): who said what to the agent and where, each call it made in the words and the kind
+`TurnsNow` gives it, a `gather` as the calls it holds, what it posted and where, where a turn ended and
+the words it ended on, which calls came back or were refused, and the duck:// links a call that writes
+answered, which is what the work has made so far. No tool input, no result and no private text crosses,
+and what the agent does for its own affairs (its topic, waits and bookings) is left out, so a reader can
+go back over a long piece of work to the ask that began it. The words are the tools' of today, whenever
+the call was made.
+
+Two of harness's own rules cross with them, so no reader guesses at either. An ask names every place where
+a post answers it (`answered_at`, by the rule that closes its line of `Owed`, `src/owed.rs`), and none
+where no answer is owed: a post answers it where its `at` is one of them, or, made at the top level, where
+a thread it links is (`linked`, by the reading that carries a buried thread on, `src/buried.rs`). That the
+thread was buried just then is kept nowhere, so it is not told: where it was not, the ask stays owed and
+the post that answers it comes later, in the thread. A turn is told ended where nothing it called brings
+an answer back (`tools::asks_at_once` and each tool's `ANSWER`): what comes after is another turn, for
+something new or for what the agent waited on.
 
 A turn woken by an object that is not a chat message (a block's mention, say) works where the
 object's program places it: harness asks conversations `PlaceOf` for the object, read as the

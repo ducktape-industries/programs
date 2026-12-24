@@ -5,6 +5,8 @@ mod tests;
 
 mod picture;
 mod stands;
+pub mod steps;
+pub mod story;
 pub use stands::{Hold, Line, Names, Stands, Stood, doing, line, line_at_rest};
 mod waits;
 pub use waits::{SaysWaits, Waits, follow_waits};
@@ -67,6 +69,14 @@ impl Doing {
             Doing::Retrying => "retrying".into(),
             Doing::Stopped => "stopped".into(),
             Doing::Held => "received, waiting its turn".into(),
+        }
+    }
+
+    /// Its words with no count beside them.
+    pub fn act(&self) -> String {
+        match self {
+            Doing::Tool { words, .. } => words.clone(),
+            other => other.words(),
         }
     }
 

@@ -1,7 +1,7 @@
 //! Where a conversation's place opens: a room in chat, any other place where the program that owns
 //! it shows it, by the title and path of its own that conversations' `PlaceLabel` answers.
 use conversations_contract::view::called;
-use harness_contract::{Place, ThreadRow};
+use harness_contract::{Place, Spot, ThreadRow};
 use view::prelude::*;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -40,6 +40,21 @@ impl Opening {
             program: resource.program,
             path: label.path,
         }))
+    }
+
+    /// Where an ask was said: its thread in a room, else the thing it was said at.
+    pub(crate) fn said_at(spot: &Spot) -> Option<Opening> {
+        let label = spot.label.as_ref()?;
+        let in_a_room = spot.resource.program == chat_contract::PROGRAM;
+        let post = spot.post.as_ref().filter(|_| in_a_room);
+        let root = post.and_then(|post| post.thread());
+        let root = root.map(|root| root.to_string());
+        Some(Opening {
+            title: Some(label.title.clone()),
+            words: format!("Open {}", called(&spot.resource)),
+            program: spot.resource.program.clone(),
+            path: label.path.iter().cloned().chain(root).collect(),
+        })
     }
 
     pub(crate) async fn of_thread(host: &Host, thread: &ThreadRow) -> Option<Opening> {

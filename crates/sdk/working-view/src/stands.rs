@@ -230,10 +230,7 @@ pub fn doing(row: &BoundConversation, turns: &Turns) -> String {
         Some(_) => ActivityState::Tools,
         None => ActivityState::Preparing,
     };
-    match Doing::of(&state, turn) {
-        Doing::Tool { words, .. } => words,
-        other => other.words(),
-    }
+    Doing::of(&state, turn).act()
 }
 
 /// Words of a standing's line and how they are read.

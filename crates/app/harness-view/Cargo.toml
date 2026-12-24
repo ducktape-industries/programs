@@ -24,7 +24,10 @@ ownership-contract = { path = "../../system/ownership/contract" }
 policy-view = { path = "../../sdk/policy-view" }
 program = { path = "../../sdk/program" }
 chat-contract = { path = "../chat/contract" }
-conversations-contract = { path = "../conversations/contract" }
+conversations-contract = { path = "../conversations/contract", features = ["document"] }
+# an answer drawn as it was written, and the pictures its fenced blocks draw as
+markdown = { path = "../../sdk/markdown" }
+fence-view = { path = "../../sdk/fence-view" }
 # the first team: its files and its one bulk, as the founding sends them
 starting-team = { path = "../../sdk/starting-team" }
 # a provider's models in the order a person picks from
@@ -44,6 +47,8 @@ access = { path = "../../system/access" }
 ownership = { path = "../../system/ownership" }
 programs = { path = "../../system/programs" }
 chat = { path = "../chat" }
-conversations = { path = "../conversations" }
+conversations = { path = "../conversations", features = ["document"] }
 # the fake network's forge, whose own labels a wait on a change reads as
 forge = { path = "../forge" }
+# and its task, which says how far along the work of one is
+task = { path = "../task" }

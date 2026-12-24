@@ -5,7 +5,6 @@ mod context;
 mod create;
 mod day;
 mod detail;
-mod entries;
 mod forming;
 mod lately;
 mod links;
@@ -427,7 +426,10 @@ impl Agents {
         cx.subscribe(&work, |view, _, _: &work::Landed, cx| view.settle_soon(cx))
             .detach();
         self.work = Some(work);
-        self.record = Some(cx.new(|_| record::State::at(tip)));
+        let record = cx.new(|cx| record::State::at(tip, cx));
+        cx.observe(&record, |view, _, cx| view.settle_waits(cx))
+            .detach();
+        self.record = Some(record);
     }
 
     fn seated(&mut self, session: view::methods::Session, cx: &mut Context<Self>) {

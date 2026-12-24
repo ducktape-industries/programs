@@ -227,15 +227,10 @@ fn unread(seq: u64, theme: &Theme, ladder: &Ladder) -> AnyElement {
 }
 
 fn reading(seq: u64, theme: &Theme, ladder: &Ladder) -> AnyElement {
-    view::design::waiting(
-        SharedString::from(format!("entry-{seq}-reading")),
-        "Reading",
-        theme,
-    )
-    .text_type(ladder.caption)
-    .px(space::SM)
-    .py(space::XS)
-    .into_any_element()
+    super::placeholders::words(format!("entry-{seq}-reading"), theme, ladder)
+        .px(space::SM)
+        .py(space::XS)
+        .into_any_element()
 }
 
 fn small(words: impl Into<SharedString>, theme: &Theme, ladder: &Ladder) -> Div {

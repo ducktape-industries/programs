@@ -46,10 +46,33 @@ pub struct Record {
 impl Record {
     fn answered_at(&self, root_key: &str, thread: Option<u64>, seq: u64) -> bool {
         let same_place = self.root_key == root_key;
-        let in_its_discussion = thread == self.discussion;
-        let at_the_rooms_top_level = self.in_room && thread.is_none();
-        same_place && self.seq <= seq && (in_its_discussion || at_the_rooms_top_level)
+        let mut answers_it = answered_in(self.discussion, self.in_room);
+        same_place && self.seq <= seq && answers_it.any(|its| its == thread)
     }
+}
+
+/// The threads of its place a message is answered in: its own discussion, and the top level where it
+/// was said there.
+fn answered_in(discussion: Option<u64>, in_room: bool) -> impl Iterator<Item = Option<u64>> {
+    [discussion].into_iter().chain(in_room.then_some(None))
+}
+
+fn discussed(threads: bool, thread: Option<u64>, seq: u64) -> (Option<u64>, bool) {
+    let discussion = threads.then(|| thread.unwrap_or(seq));
+    (discussion, threads && thread.is_none())
+}
+
+/// Where a post answers this input: nowhere for one that is owed no answer.
+pub(crate) fn answered_at(input: &HeardInput) -> Vec<Place> {
+    let HeardInput { envelope, via } = input;
+    let is_owed = matches!(via, Via::Owed { .. });
+    let (true, Some(at), Some(seq)) = (is_owed, &envelope.place.post, envelope.seq) else {
+        return Vec::new();
+    };
+    let (discussion, in_room) = discussed(envelope.threads, envelope.thread, seq);
+    answered_in(discussion, in_room)
+        .map(|thread| Place::of(at.clone(), thread))
+        .collect()
 }
 
 pub const RECORDS: Map<u64, Record> = Map::new("records/");
@@ -184,14 +207,15 @@ pub(crate) fn carry(
         Some(resource) => crate::agents::takes_threads(ctx, &resource.program)?,
         None => false,
     };
+    let (discussion, in_room) = discussed(threads, row.thread, row.seq);
     let record = Record {
         agent,
         root_key: row.root_key.clone(),
         channel: crate::rooms::room(row),
         root: row.thread,
         seq: row.seq,
-        discussion: threads.then(|| row.thread.unwrap_or(row.seq)),
-        in_room: threads && row.thread.is_none(),
+        discussion,
+        in_room,
         message_id: row.message_id.clone(),
         envelope: held.envelope,
         held_by: held.held_by,

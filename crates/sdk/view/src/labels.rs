@@ -1,6 +1,7 @@
 //! What each program says of its own duck:// links a view shows: their labels (`store::labels`), a
-//! link to a program without that query reading as its program and path, and how the things they
-//! name stand (`store::standings`), where a program without that query says nothing.
+//! link to a program without that query reading as its program and path, how the things they name
+//! stand (`store::standings`) and how far along they are (`store::progress`), where a program without
+//! that query says nothing.
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde::de::DeserializeOwned;
@@ -17,6 +18,8 @@ pub type Of<V, Q = Named> = fn(&mut V) -> &mut Links<Q>;
 pub type Labels = Links<Named>;
 
 pub type Standings = Links<Stands>;
+
+pub type Progresses = Links<Goes>;
 
 /// One question every program answers of its own links, a page at a time.
 pub trait Question: 'static {
@@ -47,6 +50,19 @@ impl Question for Stands {
     type Answer = ::store::standings::Standing;
 
     const QUERY: &'static str = ::store::standings::QUERY;
+
+    fn unasked(_: &str, _: &[String]) -> Option<Self::Answer> {
+        None
+    }
+}
+
+/// How far along what a link names is, and what is said of it now: `link_progress`.
+pub enum Goes {}
+
+impl Question for Goes {
+    type Answer = ::store::progress::Progress;
+
+    const QUERY: &'static str = ::store::progress::QUERY;
 
     fn unasked(_: &str, _: &[String]) -> Option<Self::Answer> {
         None

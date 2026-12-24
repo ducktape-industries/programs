@@ -70,6 +70,11 @@ pub(crate) fn left_out(blob: &BlobId, why: &str) -> String {
     escaped(&format!("(request part {hex} left out: it {why})"))
 }
 
+/// What a read answered, while its blob is held.
+pub(crate) fn held(ctx: &QueryCtx, blob: &BlobId) -> Option<String> {
+    ctx.blob_get(*blob).and_then(|held| unescaped(&held.body))
+}
+
 pub(crate) fn text(ctx: &QueryCtx, body: &Body) -> String {
     let Body::Read {
         call,
@@ -81,7 +86,7 @@ pub(crate) fn text(ctx: &QueryCtx, body: &Body) -> String {
     else {
         return body.text();
     };
-    match ctx.blob_get(*blob).and_then(|held| unescaped(&held.body)) {
+    match held(ctx, blob) {
         Some(text) => Body::arrived(call, tool, &format!("read at h{at}: {text}"), false),
         None => body.text(),
     }

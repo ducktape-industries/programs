@@ -9,9 +9,10 @@ mod list;
 pub(crate) mod model_pick;
 pub(crate) mod payload;
 pub(crate) mod phone;
+mod placeholders;
 mod setup;
 pub(crate) mod stats;
-pub(crate) mod steps;
+pub(crate) mod subject;
 mod team;
 mod thread;
 mod timeline;
@@ -111,7 +112,7 @@ pub(crate) fn render(view: &Agents, cx: &mut Context<Agents>) -> AnyElement {
     let screen = match active {
         Screen::List | Screen::Stats => stats::body(cx, &theme, ladder),
         Screen::Work => work::page(cx, &theme, ladder),
-        Screen::Subject => work::subject(cx, &theme, ladder),
+        Screen::Subject => subject::page(cx, &theme, ladder),
         Screen::Create => create::render(view, cx, &theme, ladder),
         Screen::Team => team::render(view, cx, &theme, ladder),
         Screen::Agent(agent) | Screen::Part(agent, _) => agent::render(agent, cx, &theme, ladder),
@@ -176,16 +177,22 @@ pub(crate) fn waiting<T>(
     theme: &Theme,
     ladder: &Ladder,
 ) -> Option<AnyElement> {
+    waiting_as(placeholders::rows, name, slot, cx, theme, ladder)
+}
+
+/// What stands for `slot` until it is read: `shape`, laid out as what it reads is, or its refusal.
+pub(crate) fn waiting_as<T>(
+    shape: fn(String, &Theme, &Ladder) -> Stateful<Div>,
+    name: &str,
+    slot: &Loadable<T>,
+    cx: &mut Context<Agents>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Option<AnyElement> {
     match slot {
-        Loadable::Idle | Loadable::Loading(_) => Some(
-            design::waiting(
-                SharedString::from(format!("{name}-loading")),
-                "Reading",
-                theme,
-            )
-            .when(ladder.touch, |quiet| quiet.p(space::BLOCK))
-            .into_any_element(),
-        ),
+        Loadable::Idle | Loadable::Loading(_) => {
+            Some(shape(format!("{name}-loading"), theme, ladder).into_any_element())
+        }
         Loadable::Failed(refusal) => {
             let retry = cx.listener(|view: &mut Agents, _: &ClickEvent, _, cx| view.read_again(cx));
             Some(

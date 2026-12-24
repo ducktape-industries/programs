@@ -174,6 +174,7 @@ pub(crate) struct Members;
 
 impl Tool for Members {
     const NAME: &'static str = "chat_members";
+    const DOING: &'static str = "reading chat";
     const DESCRIPTION: &'static str = "Who is in a chat channel: its owner, who posts there seated or not, and a page of its seated members, limit of them (the normal chat page if omitted), and `next` reads on. A direct room's members are its two peers. Only they see it in the app, but its text is public on chain: never put a secret in a chat message. Only a sealed room hides one, and only two people seal a room.";
     type Args = MembersArgs;
 
@@ -877,6 +878,8 @@ pub(crate) struct React;
 
 impl Tool for React {
     const NAME: &'static str = "chat_react";
+    const DOING: &'static str = "reacting";
+    const OWN_AFFAIR: bool = true;
     const ANSWER: crate::tools::Answer = crate::tools::Answer::Nil;
     const DESCRIPTION: &'static str = "React to a chat message with one emoji, as yourself: a fully-qualified Unicode emoji, like 👍, or a custom emoji the network holds, written :name: (chat Emojis lists them). Anything else is refused.";
     const WRITES: bool = true;

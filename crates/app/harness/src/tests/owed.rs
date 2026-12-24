@@ -218,6 +218,54 @@ fn a_post_at_its_place_answers_it_unnamed_and_one_elsewhere_does_not() {
     assert!(owed_lines(chain, world.agent).is_empty());
 }
 
+/// The agent posts at the place `pick` takes of those where its ask is told answered: that lets the
+/// ask's line go exactly where the place is one of them.
+fn posts_at(is_one: bool, pick: impl Fn(&[Place]) -> Option<Place>) {
+    let world = world();
+    let chain = &world.chain;
+    room(&world, "j-a");
+    let thread = world.opened_owing("m1", "fix the build", Some(WINDOW));
+    let gists = || super::gists::told(chain, thread, 1).concat();
+    let asked = gists().into_iter().find_map(|told| match told {
+        crate::GistTold::Asked(asked) => Some(asked.answered_at),
+        _ => None,
+    });
+    let places = asked.expect("the ask is told");
+    let at = pick(&places).unwrap_or_else(|| panic!("{places:?}"));
+    assert_eq!(places.contains(&at), is_one);
+    let mut post = json!({ "at": room_at(&at.room()), "text": "on it" });
+    if let Place::Thread { root, .. } = &at {
+        post["reply_to"] = json!(root);
+    }
+    chain.at(3, 0);
+    model_says(
+        chain,
+        json!([tool_use("toolu_a", "post", post)]),
+        "tool_use",
+    );
+    chain.at(4, 0);
+    let_call_run(chain, "toolu_a");
+    let posted = gists().into_iter().find_map(|told| match told {
+        crate::GistTold::Posted { at, .. } => at,
+        _ => None,
+    });
+    assert_eq!(posted, Some(at));
+    assert_eq!(owed_lines(chain, world.agent).is_empty(), is_one);
+}
+
+#[test]
+fn a_post_answers_an_ask_at_each_place_its_gist_names_and_at_no_other() {
+    let its_thread = |place: &&Place| matches!(place, Place::Thread { .. });
+    let its_room = |place: &&Place| matches!(place, Place::Channel { .. });
+    posts_at(true, |places| places.iter().find(its_thread).cloned());
+    posts_at(true, |places| places.iter().find(its_room).cloned());
+    posts_at(false, |_| {
+        Some(Place::Channel {
+            channel: "j-a".into(),
+        })
+    });
+}
+
 fn held_by(chain: &MockChain, lines: &[u64]) -> Vec<Option<u64>> {
     let id = harness();
     let ctx = chain.host(&id).exec(chain.env(&id));

@@ -372,6 +372,8 @@ fn direct_and_nested_posts_use_normal_unique_call_identities() {
     assert_eq!(thread_row(chain, thread).open_calls, 0);
 }
 
+const WRITTEN: &str = "duck://t-00000000/files/written";
+
 #[test]
 fn read_and_write_outcomes_are_one_blob_backed_aggregate_not_child_inputs() {
     let world = super::schedule::schemed();
@@ -415,7 +417,7 @@ fn read_and_write_outcomes_are_one_blob_backed_aggregate_not_child_inputs() {
     answer(
         chain,
         &request,
-        Answer::Output(response(200, json!({"value":"written"}))),
+        Answer::Output(response(200, json!({"value":WRITTEN}))),
     );
     assert_eq!(arrivals(), 0, "aggregation itself runs off block");
     let (projection, _) = chain
@@ -444,9 +446,20 @@ fn read_and_write_outcomes_are_one_blob_backed_aggregate_not_child_inputs() {
         all["results"][1]["text"]
             .as_str()
             .unwrap()
-            .contains("written")
+            .contains(WRITTEN)
     );
     assert_eq!(all["results"][2]["failed"], true);
+    let told = super::gists::told(chain, thread, 1).concat();
+    let back = crate::GistTold::CameBack {
+        call: "g".into(),
+        links: vec![WRITTEN.into()],
+    };
+    let refused = crate::GistTold::Refused {
+        call: "g".into(),
+        parts: vec![2],
+    };
+    let ends = told.split_last_chunk::<2>().map(|(_, ends)| ends);
+    assert_eq!(ends, Some(&[back, refused]), "as its frame tells them");
     assert_eq!(thread_row(chain, thread).open_calls, 0);
     assert!(
         frames(chain, thread)

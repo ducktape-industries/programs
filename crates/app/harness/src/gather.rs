@@ -422,8 +422,12 @@ pub(crate) fn forget(ctx: &ExecCtx, id: u64, parent: &str) -> Result<(), Error> 
     Ok(())
 }
 
+pub(crate) fn child_of(parent: &str, index: usize) -> String {
+    format!("{parent}-gather-{index}")
+}
+
 fn child_id(ctx: &ExecCtx, id: u64, parent: &str, index: usize) -> Result<String, Error> {
-    let base = format!("{parent}-gather-{index}");
+    let base = child_of(parent, index);
     let mut candidate = base.clone();
     let mut collision = 0u64;
     while CALLS.get(ctx, &(id, candidate.clone()))?.is_some() {

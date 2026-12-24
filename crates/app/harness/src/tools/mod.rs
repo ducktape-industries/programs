@@ -107,13 +107,15 @@ pub(crate) enum Undo {
 
 pub(crate) trait Tool {
     const NAME: &'static str;
-    const DOING: &'static str = Self::NAME;
+    const DOING: &'static str;
     const DESCRIPTION: &'static str;
     const WRITES: bool = false;
     const KIND: Option<ToolKind> = match Self::WRITES {
         true => Some(ToolKind::Writes),
         false => Some(ToolKind::Looks),
     };
+    /// A call by which an agent keeps its own topic, waits or bookings, and no step of its work.
+    const OWN_AFFAIR: bool = false;
     const READS_FORMING_INPUT: bool = false;
     const ANSWER: Answer = Answer::Result;
     type Args: DeserializeOwned;
@@ -134,7 +136,7 @@ pub(crate) trait Tool {
 
 pub(crate) trait ReadTool {
     const NAME: &'static str;
-    const DOING: &'static str = Self::NAME;
+    const DOING: &'static str;
     const DESCRIPTION: &'static str;
     type Args: DeserializeOwned;
     fn schema() -> Value;
@@ -157,6 +159,7 @@ pub(crate) struct Entry {
     pub description: &'static str,
     pub writes: bool,
     pub kind: Option<ToolKind>,
+    pub own_affair: bool,
     pub reads_forming_input: bool,
     pub answer: Answer,
     pub schema: fn() -> Value,
@@ -198,6 +201,7 @@ const fn entry<T: Tool>() -> Entry {
         description: T::DESCRIPTION,
         writes: T::WRITES,
         kind: T::KIND,
+        own_affair: T::OWN_AFFAIR,
         reads_forming_input: T::READS_FORMING_INPUT,
         answer: T::ANSWER,
         schema: T::schema,
@@ -216,6 +220,7 @@ const fn read_entry<T: ReadTool>() -> Entry {
         description: T::DESCRIPTION,
         writes: false,
         kind: Some(ToolKind::Looks),
+        own_affair: false,
         reads_forming_input: false,
         answer: Answer::Result,
         schema: T::schema,
@@ -299,10 +304,15 @@ const DETACH: &str = "true to go on once the other calls answer, without waiting
 
 pub(crate) fn answer(ctx: &dyn Keeps, agent: AccountNumber, name: &str) -> Answer {
     match resolve(ctx, agent, name) {
-        Ok(Some(Resolved::Native(entry))) => entry.answer,
-        Ok(Some(Resolved::File(tool))) => tool.answer,
+        Ok(Some(tool)) => tool.answer(),
         Ok(None) | Err(_) => Answer::Result,
     }
+}
+
+/// Whether the model is asked again at once after calls that answer these: they answer nothing, and
+/// no post is among them, which would have ended the turn.
+pub(crate) fn asks_at_once(posted: bool, mut answers: impl Iterator<Item = Answer>) -> bool {
+    !posted && answers.all(|answer| answer == Answer::Nil)
 }
 
 pub(crate) const DETACH_STARTED: &str = "true to be asked again at once, to go on with other work meanwhile; left out, its start does not ask you again, and what comes of it wakes this conversation by itself";
@@ -357,16 +367,22 @@ pub(crate) fn of_agent(ctx: &QueryCtx, agent: AccountNumber) -> Result<crate::Ag
     })
 }
 
+pub(crate) fn spelled(name: &str) -> String {
+    name.replace('_', " ")
+}
+
 pub(crate) enum Resolved {
     Native(&'static Entry),
     File(Box<file::FileTool>),
 }
 
 impl Resolved {
-    pub fn doing(&self) -> &str {
+    pub fn doing(&self, input: &Value) -> String {
         match self {
-            Resolved::Native(entry) => entry.doing,
-            Resolved::File(file) => &file.doing,
+            Resolved::Native(entry) => {
+                interface::doing_in(entry.name, input).unwrap_or_else(|| entry.doing.to_owned())
+            }
+            Resolved::File(file) => file.doing.clone(),
         }
     }
 
@@ -375,6 +391,17 @@ impl Resolved {
             Resolved::Native(entry) => entry.kind,
             Resolved::File(file) => file.kind(),
         }
+    }
+
+    pub fn answer(&self) -> Answer {
+        match self {
+            Resolved::Native(entry) => entry.answer,
+            Resolved::File(file) => file.answer,
+        }
+    }
+
+    pub fn is_own_affair(&self) -> bool {
+        matches!(self, Resolved::Native(entry) if entry.own_affair)
     }
 }
 

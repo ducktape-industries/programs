@@ -765,6 +765,37 @@
       }
     ],
     [
+      "Asked",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "by",
+                "Principal"
+              ],
+              [
+                "name",
+                "Option<String>"
+              ],
+              [
+                "at",
+                "Option<Spot>"
+              ],
+              [
+                "text",
+                "String"
+              ],
+              [
+                "answered_at",
+                "Vec<Place>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Asking",
       {
         "enum": {
@@ -3307,6 +3338,207 @@
               [
                 "model",
                 "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Gist",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "seq",
+                "u64"
+              ],
+              [
+                "time",
+                "u64"
+              ],
+              [
+                "told",
+                "Vec<Open<GistTold>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "GistPart",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "call",
+                "String"
+              ],
+              [
+                "nth",
+                "u32"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "GistTold",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Asked",
+              "GistTold__Asked"
+            ],
+            [
+              1,
+              "Called",
+              "GistTold__Called"
+            ],
+            [
+              2,
+              "Posted",
+              "GistTold__Posted"
+            ],
+            [
+              3,
+              "Ended",
+              "GistTold__Ended"
+            ],
+            [
+              4,
+              "CameBack",
+              "GistTold__CameBack"
+            ],
+            [
+              5,
+              "Refused",
+              "GistTold__Refused"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "GistTold__Asked",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Asked"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "GistTold__Called",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "part",
+                "GistPart"
+              ],
+              [
+                "doing",
+                "String"
+              ],
+              [
+                "kind",
+                "Option<ToolKind>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "GistTold__CameBack",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "call",
+                "String"
+              ],
+              [
+                "links",
+                "Vec<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "GistTold__Ended",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "text",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "GistTold__Posted",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "part",
+                "GistPart"
+              ],
+              [
+                "message",
+                "String"
+              ],
+              [
+                "at",
+                "Option<Place>"
+              ],
+              [
+                "linked",
+                "Vec<Place>"
+              ],
+              [
+                "text",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "GistTold__Refused",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "call",
+                "String"
+              ],
+              [
+                "parts",
+                "Vec<u32>"
               ]
             ]
           }
@@ -6975,6 +7207,32 @@
       }
     ],
     [
+      "Open<Gist>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<GistTold>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Open<TurnNow>",
       {
         "sequence": {
@@ -7682,6 +7940,26 @@
               1,
               "Some",
               "Spoken"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Spot>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Spot"
             ]
           ]
         }
@@ -9053,6 +9331,29 @@
               [
                 "items",
                 "Vec<MeterRow>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<Open<Gist>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Open<Gist>>"
               ],
               [
                 "next",
@@ -10914,6 +11215,11 @@
               110,
               "FinalError",
               "Query__FinalError"
+            ],
+            [
+              111,
+              "Gists",
+              "Query__Gists"
             ]
           ]
         }
@@ -11524,6 +11830,29 @@
         "struct": {
           "fields": {
             "named_fields": [
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Gists",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "thread",
+                "u64"
+              ],
+              [
+                "from",
+                "u64"
+              ],
               [
                 "page",
                 "PageRequest"
@@ -13382,6 +13711,11 @@
               94,
               "FinalError",
               "Reply__FinalError"
+            ],
+            [
+              95,
+              "Gists",
+              "Reply__Gists"
             ]
           ]
         }
@@ -13730,6 +14064,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<Gateway>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Gists",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<Open<Gist>>"
             ]
           }
         }
@@ -19561,6 +19907,32 @@
       }
     ],
     [
+      "Vec<Open<Gist>>",
+      {
+        "sequence": {
+          "elements": "Open<Gist>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Open<GistTold>>",
+      {
+        "sequence": {
+          "elements": "Open<GistTold>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<Open<TurnNow>>",
       {
         "sequence": {
@@ -20085,6 +20457,19 @@
       {
         "sequence": {
           "elements": "WorkingTurn",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<u32>",
+      {
+        "sequence": {
+          "elements": "u32",
           "length_range": {
             "end": 4294967295,
             "start": 0

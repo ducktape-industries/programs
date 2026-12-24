@@ -25,6 +25,7 @@ mod sends;
 mod server_tools;
 mod setup;
 mod stats;
+mod subject;
 mod team;
 mod thinking;
 mod tokens;
@@ -317,6 +318,87 @@ fn frame(seq: u64, body: Body) -> Frame {
     }
 }
 
+/// A frame as harness makes a gist of it, for the frames the tests keep: a call says its tool's name.
+fn gist(frame: &Frame) -> abi::open::Open<harness::Gist> {
+    use harness::{Asked, GistPart, GistTold};
+    let part = |call: &str| GistPart {
+        call: call.to_owned(),
+        nth: 0,
+    };
+    let told = match &frame.body {
+        Body::Heard { items } => (items.iter())
+            .map(|item| {
+                GistTold::Asked(Asked {
+                    by: item.envelope.author.clone(),
+                    name: Some(item.envelope.name.clone()),
+                    at: Some(item.envelope.place.clone()),
+                    text: item.envelope.text.clone(),
+                    answered_at: Vec::new(),
+                })
+            })
+            .collect(),
+        Body::Post { author, text } => vec![GistTold::Asked(Asked {
+            by: author.clone(),
+            name: None,
+            at: None,
+            text: text.clone(),
+            answered_at: Vec::new(),
+        })],
+        Body::Turn { said, stop, .. } => (said.iter())
+            .filter_map(|said| match said {
+                Said::ToolUse { id, name, input } if name == "post" => {
+                    let input: serde_json::Value = serde_json::from_str(input).ok()?;
+                    Some(GistTold::Posted {
+                        part: part(id),
+                        message: format!("harness-{id}"),
+                        at: None,
+                        linked: Vec::new(),
+                        text: input["text"].as_str()?.to_owned(),
+                    })
+                }
+                Said::ToolUse { id, name, .. } => Some(GistTold::Called {
+                    part: part(id),
+                    doing: name.replace('_', " "),
+                    kind: None,
+                }),
+                _ => None,
+            })
+            .chain((*stop == Stop::EndTurn).then(|| GistTold::Ended {
+                text: said.iter().find_map(|said| match said {
+                    Said::Text(text) => Some(text.clone()),
+                    _ => None,
+                }),
+            }))
+            .collect(),
+        Body::Result {
+            call, text, failed, ..
+        } => {
+            let back = GistTold::CameBack {
+                call: call.clone(),
+                links: text
+                    .split_whitespace()
+                    .filter(|word| word.starts_with("duck://"))
+                    .map(str::to_owned)
+                    .collect(),
+            };
+            let refused = GistTold::Refused {
+                call: call.clone(),
+                parts: Vec::new(),
+            };
+            [back]
+                .into_iter()
+                .chain(failed.then_some(refused))
+                .collect()
+        }
+        _ => Vec::new(),
+    };
+    abi::open::Open::of(&harness::Gist {
+        seq: frame.seq,
+        time: frame.time,
+        told: told.iter().map(abi::open::Open::of).collect(),
+    })
+}
+
 fn post(seq: u64, text: &str) -> Frame {
     frame(
         seq,
@@ -368,10 +450,15 @@ struct Net {
     failing: Vec<harness::FinalError>,
     kept: Vec<harness::ConversationModel>,
     refuses: Option<fn(&harness::Query) -> bool>,
+    /// task is on the roster, and answers what its links are asked (`subject::task_answers`)
+    runs_task: bool,
     // who starts any agent's conversations beside its manager
     starters: Vec<u64>,
     looks: Vec<(u64, identity::Shown)>,
 }
+
+const FORGE_CODE: [u8; 32] = [7; 32];
+const TASK_CODE: [u8; 32] = [6; 32];
 
 // The one node model's accounts are held on.
 const NODE_KEY: [u8; 4] = [0xab; 4];
@@ -517,6 +604,7 @@ impl Default for Net {
             failing: Vec::new(),
             kept: Vec::new(),
             refuses: None,
+            runs_task: false,
             starters: Vec::new(),
             looks: Vec::new(),
             runs_no_model: false,
@@ -908,6 +996,16 @@ fn seated_in(
                 };
                 harness::Reply::Frames(page(span))
             }
+            harness::Query::Gists {
+                thread,
+                from,
+                page: asked,
+            } => {
+                let after = net.frames.iter();
+                let after = after.filter(|(id, frame)| *id == thread && frame.seq >= from);
+                let gists = after.map(|(_, frame)| gist(frame));
+                harness::Reply::Gists(page(gists.take(asked.limit() as usize).collect()))
+            }
             harness::Query::Call { thread, call } => harness::Reply::Call(
                 net.calls
                     .iter()
@@ -1188,8 +1286,13 @@ fn seated_in(
             }
             programs::Query::Program(name) => programs::Reply::Program {
                 height: 1,
-                entry: (name == forge::PROGRAM).then(|| programs::Entry {
-                    code: abi::BlobId::Sha256([7; 32]),
+                entry: match name.as_str() {
+                    forge::PROGRAM => Some(FORGE_CODE),
+                    task::PROGRAM if net.runs_task => Some(TASK_CODE),
+                    _ => None,
+                }
+                .map(|code| programs::Entry {
+                    code: abi::BlobId::Sha256(code),
                     program: name,
                     params: Vec::new(),
                 }),

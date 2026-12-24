@@ -234,8 +234,15 @@ pub(crate) fn last_moved(card: &Card) -> Option<u64> {
     card.last_time
 }
 
-pub(crate) fn ago(now: u64, then: u64) -> String {
-    format!("{} ago", design::ago(now, then))
+/// When something was: its clock time on the reader's day, `yesterday` as it is given, else its day.
+pub(crate) fn when(now: u64, then: u64, yesterday: &str) -> String {
+    const DAY: u64 = 24 * 60 * 60 * 1000;
+    let day = design::day(then);
+    match day {
+        day if day == design::day(now) => design::clock(then),
+        day if day == design::day(now.saturating_sub(DAY)) => yesterday.to_owned(),
+        day => day,
+    }
 }
 
 pub(crate) fn read_otherwise(now: u64, later: u64, then: u64) -> bool {
@@ -266,15 +273,6 @@ pub(crate) fn mentions(text: &str, called: Called) -> String {
     }
     read.push_str(rest);
     read
-}
-
-pub(crate) fn in_a_line(text: &str, called: Called) -> String {
-    let words = mentions(text, called).replace("**", "").replace('`', "");
-    let words = words.split_whitespace().filter(|word| {
-        let shapes_only = word.chars().all(|c| matches!(c, '#' | '-' | '>' | '|'));
-        !shapes_only
-    });
-    words.collect::<Vec<_>>().join(" ")
 }
 
 pub(crate) fn context_words(context: harness_contract::Context, window: Option<u64>) -> String {

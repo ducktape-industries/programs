@@ -170,6 +170,7 @@ impl Tool for For {
     const DESCRIPTION: &'static str = "Wake this conversation once when an event happens. The event comes as one message saying what happened. Events: a `message` in a chat channel (only from one account with `from`, only one that mentions you, writes to you directly or reacts to your message with `mentions_me`; a reaction on your message counts as a message here; whoever writes it, even someone you don't otherwise hear); a forge `change` whose source branch moves, that is reviewed, or that is closed or merged (one already closed or merged is refused), or with `until` only once it is merged, closed or either, its pushes heard by nothing (a change that ends the other way still ends the wait, saying so), and either kind ends when forge takes the change out of a merge queue, saying why, at once if it was out before the wait and this conversation was not told; a forge `ref` that moves (a branch's name alone is its refs/heads/ ref); a forge commit's check that ends (`status`: passed, failed, errored or superseded), in one `context` as forge's statuses name it (like gates#tests) or in any, as a release or CI job reports its end (one whose checks have all ended is refused, so arm it after the push or dispatch that starts them); a block's `height` (later than the current one), or `in`, a number of blocks counted from the block this call runs in, which stays right however long the reply that makes the call took to come; a `file` of files that a commit changes (a file's bytes, mode or meta; anything below a directory; or the path being made or removed), which wakes you only if something writes it: wait on the event of what makes it, such as a run's end or a check, where there is one. What moves can move before the wait is armed, so a `ref`, a `file` and a `change` without `until` name in `seen` what you last read of it, and a `message` may: if it moved since, the wait ends at once, saying what moved (for a `message`, once the match is reached, a page of later messages a block). A message said to you where another of your conversations is bound is that one's, and leaves the wait. A message that arrives first wakes you as usual, and the wait stays. A wait is for what no call of yours brings: a call still running (a read, a shell command, a build) wakes this conversation by itself with its answer or its end, so with nothing to do before that, end the turn with no call. A block count beside it only wakes you with nothing learned. An armed wait does not ask you again until its event, so say what someone should hear, and start other work, in the same turn. Answers the wait's number, which wait_list shows and wait_cancel takes.";
     const WRITES: bool = true;
     const DOING: &'static str = "setting a wait";
+    const OWN_AFFAIR: bool = true;
     const KIND: Option<crate::ToolKind> = None;
     const ANSWER: crate::tools::Answer = crate::tools::Answer::Started;
     type Args = ForArgs;
@@ -289,6 +290,8 @@ fn listed(row: &WaitRow) -> Value {
 
 impl Tool for List {
     const NAME: &'static str = "wait_list";
+    const DOING: &'static str = "reading its waits";
+    const OWN_AFFAIR: bool = true;
     const DESCRIPTION: &'static str = "This conversation's waits that are not over yet, oldest first, a limit of them (20 if omitted): each one's number, the conversation it wakes, the block it was made at and what it waits for. With all, your waits in any conversation instead, over or not, and once one is over, when and what happened (`ended`), or null while it waits. `next` reads the following page.";
     type Args = ListArgs;
 
@@ -330,6 +333,8 @@ pub(crate) struct Cancel;
 
 impl Tool for Cancel {
     const NAME: &'static str = "wait_cancel";
+    const DOING: &'static str = "ending a wait";
+    const OWN_AFFAIR: bool = true;
     const ANSWER: crate::tools::Answer = crate::tools::Answer::Nil;
     const DESCRIPTION: &'static str = "Cancel a wait you made, by its number, before it is over.";
     const WRITES: bool = true;

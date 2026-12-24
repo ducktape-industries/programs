@@ -101,7 +101,8 @@ pub fn lead(blocks: &[Block], names: &Names) -> Lead {
     }
 }
 
-fn on_one_line(document: &[markdown::Block]) -> String {
+/// The words of a document already read, on one line.
+pub fn on_one_line(document: &[markdown::Block]) -> String {
     let mut words = Vec::new();
     for block in document {
         words_of(block, &mut words);

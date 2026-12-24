@@ -31,7 +31,7 @@ call.
 ```toml
 name = "forge_merge"                  # the file's own name, 1 to 64 letters, digits, _ and -
 description = "Squash-merge a forge change into its target branch, refusing if either side moved since it was read."
-doing = "merging a change"            # optional: what an agent is doing while it runs, as people read it beside the agent; its name without it
+doing = "merging a change"            # optional: what an agent is doing while it runs, as people read it beside the agent; its name as words without it
 
 [input]                               # each field is a property of the tool's input, required unless `optional = true`
 repo = { type = "string", description = "repository, e.g. programs" }

@@ -2121,10 +2121,9 @@ fn record(
     let posted = asked
         .iter()
         .any(|(_, _, tool, _)| crate::tools::posts(tool));
-    let only_nil = asked.iter().all(|(_, _, tool, _)| {
-        crate::tools::answer(ctx, thread.agent, tool) == crate::tools::Answer::Nil
-    });
-    let answers_carry_on = only_nil && !posted;
+    let answers =
+        (asked.iter()).map(|(_, _, tool, _)| crate::tools::answer(ctx, thread.agent, tool));
+    let answers_carry_on = crate::tools::asks_at_once(posted, answers);
     let mut calls = Vec::new();
     let turn_frame = thread.frames;
     let mut recorded = match thread.last_input > upto {

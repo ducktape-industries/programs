@@ -9,6 +9,8 @@ publish = false
 abi = { workspace = true }
 view = { path = "../view" }
 harness-contract = { path = "../../app/harness/contract" }
+# reads the links a post gives and tells a message's from any other
+conversations-contract = { path = "../../app/conversations/contract" }
 # names the change a harness wait waits on
 forge-contract = { path = "../../app/forge/contract" }
 # how a linked thing's own program says it stands

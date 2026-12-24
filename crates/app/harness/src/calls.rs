@@ -54,7 +54,11 @@ fn planned(
 ) -> (String, Option<ToolKind>, Result<(), String>) {
     let resolved = tools::resolve(ctx, thread.agent, tool)
         .and_then(|found| found.ok_or_else(|| format!("there is no tool named {tool}")));
-    let doing = resolved.as_ref().map_or(tool, Resolved::doing).to_owned();
+    let read = serde_json::from_str(input).unwrap_or_default();
+    let doing = match &resolved {
+        Ok(tool) => tool.doing(&read),
+        Err(_) => tools::spelled(tool),
+    };
     let kind = resolved.as_ref().ok().and_then(Resolved::kind);
     (doing, kind, fits(ctx, thread, call, input, resolved))
 }

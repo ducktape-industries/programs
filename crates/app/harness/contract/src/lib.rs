@@ -6,6 +6,7 @@ mod context_shares;
 pub mod conversation_link;
 pub mod envelope;
 mod examples;
+mod gist;
 mod let_go;
 mod meter;
 mod network_context;
@@ -32,6 +33,7 @@ pub use config::{Config, Malformed, Pin, ServerTool, Settings, Thinking};
 pub use context_shares::{ContextKind, ContextReport, ContextShare, FrameShare, ToolShare};
 pub use conversation_link::{conversation_of, conversation_path};
 pub use envelope::{Closed, Envelope, HeardInput, HeardWhy, Named, Spot, Via};
+pub use gist::{Asked, Gist, GistPart, GistTold};
 pub use identity_contract::{AccountNumber, Standing};
 pub use let_go::Waited;
 pub use meter::MeterRow;
@@ -2026,6 +2028,13 @@ pub enum Query {
     #[ask(Reply::FinalError(Option<FinalError>))]
     #[tool_query(description = "One conversation's row of FinalErrors: why its model asks go unanswered, and null while they are answered.", example = examples::final_error)]
     FinalError { thread: u64 },
+    #[ask(Reply::Gists(PageResponse<Open<Gist>>))]
+    #[tool_query(description = "A conversation's frames from seq from on as a person follows its work, a page at a time: who said what to it, and at which places a post answers it (one posted at any of them answers it, and none is named where no answer is owed), each call it made in the words its tool gives itself with the kind of act it is, what it posted and where, where a turn ended with nothing it called left to answer and the words it ended on, which calls came back or were refused, and the duck:// links a call that writes answered. No tool input, no result and no private model text; what it does for its own affairs (its topic, waits and bookings) is left out, so a frame may tell nothing. FramesFrom answers the same frames whole. Anyone may.", example = examples::gists)]
+    Gists {
+        thread: u64,
+        from: u64,
+        page: PageRequest,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -2112,6 +2121,7 @@ pub enum Reply {
     WithheldFrames(PageRows<WithheldFrame>),
     WokenBy(PageRows<Wake>),
     FinalError(Option<FinalError>),
+    Gists(PageResponse<Open<Gist>>),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -2385,6 +2395,7 @@ fn query_variants_only_append() {
             "WithheldFrames",
             "WokenBy",
             "FinalError",
+            "Gists",
         ]
     );
 }

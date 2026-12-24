@@ -609,7 +609,7 @@ fn made(
     let only_says_it_started =
         written.answer == super::Answer::Result && steps.iter().any(Checked::streams);
     Ok(FileTool {
-        doing: written.doing.unwrap_or_else(|| written.name.clone()),
+        doing: (written.doing).unwrap_or_else(|| super::spelled(&written.name)),
         name: written.name,
         description: written.description,
         input: written.input,

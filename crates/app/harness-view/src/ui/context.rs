@@ -234,7 +234,7 @@ fn filled(
                     let words = format!("Context not read: {}", error.message);
                     design::quiet(words, theme).into_any_element()
                 }
-                None => design::waiting("context-reading", "Reading the context", theme)
+                None => super::placeholders::words("context-reading".into(), theme, ladder)
                     .into_any_element(),
             };
             return block

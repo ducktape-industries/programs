@@ -73,6 +73,7 @@ pub(crate) struct Accounts;
 
 impl Tool for Accounts {
     const NAME: &'static str = "network_accounts";
+    const DOING: &'static str = "looking up accounts";
     const DESCRIPTION: &'static str = "List the network's accounts in number order, or with name find those whose name starts with it or has a word that does: each one's number, its name and whether it is a user, a program account or a system account. A page holds limit accounts (20 if omitted), and `next` reads on.";
     type Args = AccountsArgs;
 
@@ -149,6 +150,7 @@ pub(crate) struct Account;
 
 impl Tool for Account {
     const NAME: &'static str = "network_account";
+    const DOING: &'static str = "looking up accounts";
     const DESCRIPTION: &'static str = "One account of the network by number: its name and kind.";
     type Args = AccountArgs;
 
@@ -246,6 +248,7 @@ pub(crate) struct Activity;
 
 impl Tool for Activity {
     const NAME: &'static str = "network_activity";
+    const DOING: &'static str = "reading what was done";
     const DESCRIPTION: &'static str = "An account's recent frames on the network, newest first, as the connected node's activity index keeps them, one page at a time: the block, the program it targeted, and whether it applied. With height and position (a frame it listed), why that frame did not apply instead: its code and message, or null where it applied or the node kept no reason for it. A node that keeps no activity index refuses both; what your own calls did is then in your conversation's frames (harness Frames).";
     const WRITES: bool = true;
     const KIND: Option<crate::ToolKind> = Some(crate::ToolKind::Looks);

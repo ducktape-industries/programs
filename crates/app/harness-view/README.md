@@ -50,17 +50,37 @@ What an agent waits for, on its row, on its open conversation's strip and on a p
 `working-view`'s `Hold` (`src/waits.rs`), as the cards in chat word it. The place of a message it waits
 for is called as every place here is, by `words::place_label`.
 
-`src/record.rs` reads the last frames of the newest conversations of a screen, and `src/entries.rs`
-folds them into asks and answers. Nothing here is summed up by a model: a line is what was said, what
-was done, or the topic the agent wrote. Of the tools an agent calls it knows harness's own by name;
-any other is the network's, and its step is called by the tool's own name.
+`src/record.rs` keeps what the newest conversations of a screen were asked and what came of it. harness
+says each frame in words a person reads (`Gists`), and `working-view`'s `Stories` fold them, one story an
+ask; a tool is called as harness calls it, so this library names none. The last forty frames are read
+first, then only those a conversation gains. Where the ask they are for stands before them, the frames
+back to it are read once, since one written never changes, and its place is held by its shape until
+then. Nothing here is summed up by a model: a line is what was said, what was done, or the topic the
+agent wrote.
 
-An ask under way lists what its agent has done so far, each step checked, and under them the one it
-is at with a ring going round, so the list only grows at its foot; four rows of it stand and the rest
-is a press away (`src/ui/steps.rs`). The same step taken again straight after is one row with how many
-times. Once the answer is given the steps fold into one line, how many there were and how long they
-took, which opens to all of them. An ask begun before the frames read says how many steps it shows and
-no time, since neither is known.
+`src/ui/subject.rs` draws one piece of work as a page a person reads. On top stands what it is about, by
+its title: its kind, how far it is and the line it says of itself, as its own program answers them
+(`link_progress`, `link_standings`), then what it waits for or that it stopped, as its row of the shelves
+stands (`work::stood`), and a press opens it. Then the newest ask whole: who asked, when, and
+where if that is not the work itself; what the agent has done for it; the things it made, a card each;
+and what it said. The asks before it are a row each, two lines of words, that unfolds in place. Last is
+the way to write to the agent, at the place it was last asked. While the agent works, each step is
+checked and the one it is at stands under them with a ring going round; four rows stand and the rest is a
+press away. Once it answered, the steps fold into the line that counts them, which opens to each kind of
+step once and to the full log. An ask whose turn ended with no answer yet is not over while its
+conversation waits or its model does not answer: it says for what and since when, or that it stopped on an
+error, and only work with nothing left to move it reads as finished. A conversation says one thing it waits
+for and not for which ask, so it is said of the newest without an answer, though a later one was answered.
+The time beside each of those words is the moment the word names. An agent's own page tells its asks with the same pieces, below its
+shelves.
+
+Everything said is drawn through `conversations_contract::document`, as chat draws it, so no mark of the
+text is seen, and a link reads as its program calls it. A tool's refusal is the agent's to correct and is
+only in the full log. A thing made is a link one of its writes answered or its posts gave: not the work
+itself, not a message, nothing of another network. What is not read yet stands as the shape of what
+comes (`src/ui/placeholders.rs`), never as a word at the edge. A line that folds long words is one line,
+never several lines cut (`line_clamp`): an app built before app change 1129 keeps the breaks of the cut
+text when the same words are then drawn whole.
 
 An agent's Work begins with its last 24 hours as one track, the hours it moved in filled in one tone
 (`src/day.rs`, `src/ui/day.rs`), and a hand that stands at now, where the track ends, with two arrows on
@@ -153,8 +173,8 @@ the numbers in it and one question for each row drawn:
   moved has landed. The list says which agents, so the day is read again when it or the hour names
   others. A name asks `Topic` and its place's label, and a refused one is asked again while the
   others stand.
-- Each conversation shown by what it was asked stands its `Thread` in a slot of its own while a
-  screen draws it, and reads only the frames it gained, since one written never changes (`src/record.rs`).
+- Each conversation shown by what it was asked stands its `Thread` and the `Gists` of the frames it
+  gained while a screen draws it; the ones before them are read once, back to the ask (`src/record.rs`).
 - The newest calls are read once; what stands is the calls since the newest one shown and each call
   that has yet to end (`usage::follow`), so no answer grows with the list.
 

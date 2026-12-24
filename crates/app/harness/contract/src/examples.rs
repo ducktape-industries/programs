@@ -611,6 +611,14 @@ pub(crate) fn drafts() -> Query {
     }
 }
 
+pub(crate) fn gists() -> Query {
+    Query::Gists {
+        thread: 11,
+        from: 1,
+        page: page(),
+    }
+}
+
 pub(crate) fn askable() -> Query {
     Query::Askable {
         account: 15,

@@ -5,7 +5,8 @@ use view::prelude::*;
 use view::{CursorStyle, Div, KeyDownEvent, MouseButton, MouseDownEvent, Rems, relative};
 use view::{resize_handle, sensor};
 
-use super::work::{called, heading, inset, line_pair};
+use super::subject::inset;
+use super::work::{called, heading, line_pair};
 use crate::day::{Day, Past, hour_after, hour_before};
 use crate::{Agents, work};
 

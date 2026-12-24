@@ -1,8 +1,9 @@
 //! The waits the screens say, and what their words need (`working_view::Waits`): each agent's newest,
 //! those of the opened conversation, and what holds each drawn piece of work.
 use harness_contract::Place;
+use store::standings::Standing;
 use view::prelude::*;
-use working_view::{Hold, Names, SaysWaits, Waits};
+use working_view::{Hold, Line, Names, SaysWaits, Stood, Turns, Waits};
 
 use crate::Agents;
 use crate::read::{Card, Roster, Transcript};
@@ -32,20 +33,34 @@ impl Agents {
         let of_agents = newest
             .chain(armed)
             .map(|row| Hold::of(&row.event, &self.chain));
-        of_agents.chain(self.work().held().cloned()).collect()
+        (of_agents.chain(self.work().held().cloned()))
+            .chain(self.record().holds())
+            .collect()
     }
 }
 
-pub(crate) fn held_by(hold: &Hold, agent: u64, called: Called, waits: &Waits) -> String {
-    let mut names = Names {
+fn named<R>(agent: u64, called: Called, waits: &Waits, say: impl FnOnce(&mut Names) -> R) -> R {
+    say(&mut Names {
         account: &mut |account| called.name(account),
         place: &|channel| {
             let place = Place::at(channel, None).ok()?;
             Some(place_label(agent, &place, called))
         },
         waits,
-    };
-    hold.said(&mut names)
+    })
+}
+
+pub(crate) fn held_by(hold: &Hold, agent: u64, called: Called, waits: &Waits) -> String {
+    named(agent, called, waits, |names| hold.said(names))
+}
+
+/// How a thing an agent made stands, as its program says it, where it says more than that it goes on.
+pub(crate) fn made_stands(standing: &Standing, agent: u64, view: &Agents) -> Option<Line> {
+    let stood = Stood::of(Some(standing), None, &Turns::default(), &view.chain)?;
+    let face = |agent| view.faces().of(agent);
+    Some(named(agent, view.called(), &view.waits, |names| {
+        Line::of(&stood, names, face, None)
+    }))
 }
 
 pub(crate) fn newest_words(card: &Card, called: Called, waits: &Waits) -> Option<String> {

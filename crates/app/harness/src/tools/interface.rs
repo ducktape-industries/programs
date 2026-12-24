@@ -43,7 +43,7 @@ pub(crate) struct Schema;
 
 impl Tool for Schema {
     const NAME: &'static str = discover::SCHEMA;
-    const DOING: &'static str = "reading a program's shape";
+    const DOING: &'static str = "reading what a program does";
     const DESCRIPTION: &'static str = discover::SCHEMA_DESCRIPTION;
     type Args = SchemaArgs;
 
@@ -176,6 +176,16 @@ pub(crate) fn replied(ctx: &QueryCtx, program: &str, reply: &[u8]) -> Result<Val
     Ok(discover::replied(&interface, reply))
 }
 
+pub(super) fn doing_in(tool: &str, input: &Value) -> Option<String> {
+    let program = input["program"].as_str()?;
+    let name = program.rsplit('/').next().unwrap_or(program);
+    match tool {
+        discover::CALL => Some(format!("making a change in {name}")),
+        discover::QUERY => Some(format!("reading {name}")),
+        _ => None,
+    }
+}
+
 #[derive(Deserialize)]
 pub(crate) struct CallArgs {
     program: String,
@@ -188,7 +198,7 @@ pub(crate) struct Call;
 
 impl Tool for Call {
     const NAME: &'static str = discover::CALL;
-    const DOING: &'static str = "sending an op";
+    const DOING: &'static str = "making a change";
     const DESCRIPTION: &'static str = discover::CALL_DESCRIPTION;
     const WRITES: bool = true;
     type Args = CallArgs;
@@ -227,6 +237,7 @@ pub(crate) struct Encode;
 
 impl ReadTool for Encode {
     const NAME: &'static str = "network_encode";
+    const DOING: &'static str = "preparing a change";
     const DESCRIPTION: &'static str = "An op of a program as the bytes its live code decodes, without sending it: written from JSON by the schema that code carries, as network_call writes the op it sends. For an op that carries another program's op as bytes, such as an approvals ask's target payload or a validators' vote's role op. Answers the bytes as hex and their length.";
     type Args = EncodeArgs;
 

@@ -237,6 +237,9 @@ impl Program for Harness {
             Query::TurnsNow { conversations } => Ok(Reply::TurnsNow(
                 crate::public_activity::turns_now(ctx, &conversations)?,
             )),
+            Query::Gists { thread, from, page } => {
+                Ok(Reply::Gists(crate::gists::from(ctx, thread, from, &page)?))
+            }
             Query::Drafts { held } => Ok(Reply::Drafts(crate::public_activity::drafts(ctx, held)?)),
             Query::Marks { at, page } => Ok(Reply::Marks(crate::public_activity::marks(
                 ctx, &at, &page,

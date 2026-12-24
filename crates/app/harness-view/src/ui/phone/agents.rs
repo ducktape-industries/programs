@@ -94,12 +94,13 @@ pub(super) fn subject(cx: &mut Context<Agents>, theme: &Theme, ladder: &Ladder) 
     const ID: &str = "agents-subject-page";
     let (theme, ladder) = (*theme, *ladder);
     let page = cx.part(ID, move |view, _, cx| {
-        let subject = crate::ui::work::subject(cx, &theme, &ladder);
-        super::page(ID, view.subject_title(), view, cx, &theme, &ladder).child(
-            scroller("agents-subject")
-                .pt(design::space::MD)
-                .child(subject),
-        )
+        let subject = crate::ui::subject::page(cx, &theme, &ladder);
+        let lead = view.subject_lead();
+        let agent = lead.map(|lead| view.agent_name(lead.agent));
+        let agent = agent.unwrap_or_else(|| "Work".to_owned());
+        super::page(ID, agent, view, cx, &theme, &ladder)
+            .child(scroller("agents-subject").child(subject))
+            .child(crate::ui::subject::write(cx, &theme, &ladder))
     });
     page.into_any_element()
 }

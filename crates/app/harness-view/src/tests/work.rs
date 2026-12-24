@@ -33,7 +33,12 @@ fn spent_in(agent: u64, conversation: u64) -> harness::UsageRecord {
     }
 }
 
-fn waiting_for(id: u64, thread: u64, agent: u64, event: harness::WaitFor) -> harness::WaitRow {
+pub(super) fn waiting_for(
+    id: u64,
+    thread: u64,
+    agent: u64,
+    event: harness::WaitFor,
+) -> harness::WaitRow {
     harness::WaitRow {
         id,
         agent,
@@ -44,7 +49,7 @@ fn waiting_for(id: u64, thread: u64, agent: u64, event: harness::WaitFor) -> har
     }
 }
 
-fn posts(seq: u64, text: &str) -> Frame {
+pub(super) fn posts(seq: u64, text: &str) -> Frame {
     let input = serde_json::json!({ "text": text }).to_string();
     frame(
         seq,
@@ -72,10 +77,7 @@ fn invoices_asked_again(net: &mut Net) {
 }
 
 fn of_frames(query: &harness::Query) -> bool {
-    matches!(
-        query,
-        harness::Query::Frames { .. } | harness::Query::FramesFrom { .. }
-    )
+    matches!(query, harness::Query::Gists { .. })
 }
 
 fn working() -> Net {
@@ -206,10 +208,14 @@ fn a_row_opens_what_was_asked_in_that_work_and_what_came_of_it() {
     in_order(
         &cx,
         &[
+            "Write to Scout",
             "Send invoices on the first of the month",
-            "Ada → Scout",
+            "Task 42",
+            "Ada",
             "Send the invoices on time",
-            "Invoices",
+            "Scout",
+            "Answered",
+            "Invoices go out on the first.",
         ],
     );
     assert!(!cx.has_text("Move the ledger to the new store"));
@@ -291,7 +297,7 @@ fn a_conversation_that_moves_reads_only_the_frames_it_gained() {
     node.moved();
     cx.run_until_parked();
     let asked = cx.host().requests::<Query<harness::Harness>>();
-    let gained = harness::Query::FramesFrom {
+    let gained = harness::Query::Gists {
         thread: INVOICES,
         from: 3,
         page: harness::PageRequest {
@@ -533,7 +539,7 @@ fn what_one_look_kept_another_opens() {
     cx.run_until_parked();
     let kept = cx.snapshot().unwrap();
     let looks: [(Dress, &str); 3] = [
-        (by_work, "Ada → Scout"),
+        (by_work, "Send the invoices on time"),
         (by_asks, "Token use"),
         (|agents| agents.wear(Look::Log), "Token use"),
     ];
@@ -632,21 +638,38 @@ fn an_asks_steps_stand_while_it_is_worked_on_and_fold_into_a_line_that_opens_the
     let node = cx.host().stand::<harness::Harness>();
     cx.simulate_click("agent-12");
     cx.run_until_parked();
-    in_order(&cx, &["Working now", "Forge log", "thinking"]);
+    in_order(
+        &cx,
+        &["Working now", "Working since", "Forge log", "Thinking"],
+    );
     payments_answered(&mut shared.borrow_mut());
     node.moved();
     cx.run_until_parked();
     in_order(
         &cx,
         &[
-            "Finished 1 step in 1 minute",
+            "Ada asked Scout",
+            "Why is payments slow?",
+            "The timeout was cut to 0.8 seconds.",
+        ],
+    );
+    cx.simulate_click("entry-7-1");
+    cx.run_until_parked();
+    in_order(
+        &cx,
+        &[
+            "after 1 minute",
+            "1 step",
             "The timeout was cut to 0.8 seconds.",
         ],
     );
     assert!(!cx.has_text("Forge log"), "{:?}", cx.texts());
+    cx.simulate_click("steps-7-1");
+    cx.run_until_parked();
+    in_order(&cx, &["1 step", "Forge log", "Open the full log"]);
     cx.simulate_click("entry-7-1");
     cx.run_until_parked();
-    in_order(&cx, &["Finished 1 step in 1 minute", "Forge log"]);
+    in_order(&cx, &["Ada asked Scout", "Why is payments slow?"]);
 }
 
 #[test]

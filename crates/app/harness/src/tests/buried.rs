@@ -151,6 +151,21 @@ fn a_buried_thread_sends_the_answer_to_the_top_level_with_the_link_that_settles_
     turn(&world, 5, &[("p2", "post", answer_above(&text, &owed))]);
     succeeded(chain, thread, "p2");
     assert!(owed_lines(chain, world.agent).is_empty());
+    let gists = super::gists::told(chain, thread, 1).concat();
+    let answered_at = gists.iter().find_map(|told| match told {
+        crate::GistTold::Asked(asked) => Some(&asked.answered_at),
+        _ => None,
+    });
+    let linked = gists.iter().rev().find_map(|told| match told {
+        crate::GistTold::Posted { linked, .. } => Some(linked),
+        _ => None,
+    });
+    let its_thread = Place::Thread {
+        channel: "general".into(),
+        root: 1,
+    };
+    assert_eq!(answered_at, Some(&vec![its_thread]));
+    assert_eq!(linked, answered_at, "the link says whose answer it is");
 }
 
 #[test]

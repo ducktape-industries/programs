@@ -143,6 +143,25 @@ fn last_word_of_a_person(
     }
 }
 
+/// The threads of its own place that a post at the top level links.
+pub(crate) fn linked(ctx: &QueryCtx, at: &Address, blocks: &[Block]) -> Vec<Address> {
+    let mut threads = Vec::new();
+    if !at.anchor.is_empty() {
+        return threads;
+    }
+    for link in duck_links(blocks) {
+        let linked = Query::LinkedAt { link: link.into() };
+        let Ok(Reply::LinkedAt(Some((thread, _)))) = crate::place_names::ask(ctx, &linked) else {
+            continue;
+        };
+        let new_here = thread.resource == at.resource && !threads.contains(&thread);
+        if new_here && !thread.anchor.is_empty() {
+            threads.push(thread);
+        }
+    }
+    threads
+}
+
 pub(crate) fn carried_on(
     ctx: &QueryCtx,
     agent: AccountNumber,
@@ -150,22 +169,8 @@ pub(crate) fn carried_on(
     blocks: &[Block],
     before: Option<u64>,
 ) -> Result<Vec<Address>, Error> {
-    let mut carried = Vec::new();
-    if !at.anchor.is_empty() {
-        return Ok(carried);
-    }
-    for link in duck_links(blocks) {
-        let linked = Query::LinkedAt { link: link.into() };
-        let Ok(Reply::LinkedAt(Some((thread, _)))) = asked_as(ctx, agent, &linked) else {
-            continue;
-        };
-        let new_here = thread.resource == at.resource && !carried.contains(&thread);
-        let names_a_buried_thread =
-            new_here && is_buried(ctx, agent, &thread, before).unwrap_or(false);
-        if names_a_buried_thread {
-            carried.push(thread);
-        }
-    }
+    let mut carried = linked(ctx, at, blocks);
+    carried.retain(|thread| is_buried(ctx, agent, thread, before).unwrap_or(false));
     Ok(carried)
 }
 

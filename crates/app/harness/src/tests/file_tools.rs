@@ -555,5 +555,5 @@ fn a_tool_file_says_what_an_agent_does_while_it_runs_and_reads_as_its_name_witho
         latest_while_calling("forge_merge", &worded),
         "merging a change"
     );
-    assert_eq!(latest_while_calling("forge_merge", MERGE), "forge_merge");
+    assert_eq!(latest_while_calling("forge_merge", MERGE), "forge merge");
 }

@@ -5,6 +5,7 @@ use abi::open::Open;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use program::preview::Tone;
 use program::{Error, QueryCtx};
+use serde::{Deserialize, Serialize};
 
 use crate::{PageRequest, PageResponse};
 
@@ -20,7 +21,17 @@ pub struct LinkProgress {
 }
 
 /// A thing that moves and gets finished, as a reader shows it.
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+#[derive(
+    Clone,
+    Debug,
+    PartialEq,
+    Eq,
+    BorshSerialize,
+    BorshDeserialize,
+    BorshSchema,
+    Serialize,
+    Deserialize,
+)]
 pub struct Progress {
     pub title: String,
     /// The account that does it.
@@ -37,7 +48,17 @@ pub struct Progress {
 }
 
 /// One stage of the way, as whoever does the work named it.
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+#[derive(
+    Clone,
+    Debug,
+    PartialEq,
+    Eq,
+    BorshSerialize,
+    BorshDeserialize,
+    BorshSchema,
+    Serialize,
+    Deserialize,
+)]
 pub struct StageMark {
     pub name: String,
     /// One emoji.
@@ -47,7 +68,17 @@ pub struct StageMark {
 }
 
 /// How a thing ended.
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+#[derive(
+    Clone,
+    Debug,
+    PartialEq,
+    Eq,
+    BorshSerialize,
+    BorshDeserialize,
+    BorshSchema,
+    Serialize,
+    Deserialize,
+)]
 pub struct Over {
     pub word: String,
     pub tone: Tone,

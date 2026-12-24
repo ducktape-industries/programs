@@ -63,6 +63,11 @@ pub(crate) struct Seat {
 }
 
 impl Seat {
+    pub(crate) fn is_asking(&self) -> bool {
+        let open = self.open.as_ref();
+        open.is_some_and(|open| open.asking != Asking::Idle)
+    }
+
     pub(crate) fn last_moved(&self) -> u64 {
         let newest = || self.hours.last().copied().unwrap_or_default();
         self.open.as_ref().map_or_else(newest, |row| row.last_time)
@@ -246,6 +251,13 @@ pub(crate) enum Stands {
     Answered,
 }
 
+impl Stands {
+    /// Not over, and nothing moves it until what it waits for does or its model answers.
+    pub(crate) fn is_resting(&self) -> bool {
+        matches!(self, Stands::Held(_) | Stands::Failing(_))
+    }
+}
+
 /// All that is drawn of the day.
 #[derive(Default, PartialEq)]
 pub(crate) struct Shows {
@@ -398,7 +410,8 @@ async fn named(host: &Host, chain: &str, about: &About, work: &ToName) -> Result
     };
     let opening = match (about, &work.place) {
         (About::Resource(_), Some(place)) => Opening::of(host, &place.whole()).await?,
-        _ => None,
+        (About::Conversation(_), Some(place)) => Opening::of(host, place).await?,
+        (_, None) => None,
     };
     let link = opening.as_ref().and_then(|opening| opening.link(chain));
     let title = match about {
@@ -449,6 +462,16 @@ fn holds_a_person(hold: &Hold, names: &Names) -> bool {
 pub(crate) fn waits_for_a_person(card: &Card, names: &Names, chain: &str) -> bool {
     let newest = card.waits.newest.as_ref();
     newest.is_some_and(|wait| holds_a_person(&Hold::of(&wait.event, chain), names))
+}
+
+/// How a conversation of the agent rests before it is over, by its card alone.
+pub(crate) fn resting(card: &Card, conversation: u64, chain: &str) -> Option<Stands> {
+    let mut failing = card.failing.iter().map(|failing| &failing.error);
+    let failing = failing.find(|error| error.thread == conversation);
+    let newest = card.waits.newest.as_ref();
+    let held = newest.filter(|wait| wait.thread == conversation);
+    let failing = failing.map(|error| Stands::Failing(error.text.clone()));
+    failing.or_else(|| held.map(|wait| Stands::Held(Hold::of(&wait.event, chain))))
 }
 
 pub(crate) fn shelf(stands: &Stands, names: &Names) -> Shelf {
@@ -898,11 +921,9 @@ impl State {
     }
 
     fn follow_names(&mut self, cx: &mut Context<Self>) {
-        let named = self.names.ready().into_iter();
-        let links: Vec<String> = named
-            .flat_map(BTreeMap::values)
-            .filter_map(|named| named.link.clone())
-            .collect();
+        let named = self.names.ready().into_iter().flatten();
+        let things = named.filter(|(about, _)| matches!(about, About::Resource(_)));
+        let links: Vec<String> = things.filter_map(|(_, named)| named.link.clone()).collect();
         let limit = links.len() as u64;
         let of: fn(&mut Self) -> &mut Standings = |work| &mut work.standings;
         self.standings.show(&self.chain, links, limit, cx, of);
@@ -938,12 +959,11 @@ impl State {
         self.asked_otherwise(cx);
     }
 
-    /// The conversations whose asks and answers the page tells, the newest first.
-    pub(crate) fn recorded(&self, look: Look) -> Vec<u64> {
+    fn told(&self, look: Look) -> Vec<&Seat> {
         if self.opened.ready().is_none() {
             return Vec::new();
         }
-        let mut wanted: Vec<&Seat> = match (&self.page, look) {
+        let mut told: Vec<&Seat> = match (&self.page, look) {
             (Some(Page::Agents(agent)), Look::Activity) => {
                 self.seats().filter(|seat| seat.agent == *agent).collect()
             }
@@ -955,9 +975,42 @@ impl State {
                 .collect(),
             _ => return Vec::new(),
         };
-        wanted.sort_by_key(|seat| u64::MAX - seat.last_moved());
-        let wanted = wanted.iter().map(|seat| seat.conversation);
-        wanted.take(crate::record::RUNS).collect()
+        told.sort_by_key(|seat| u64::MAX - seat.last_moved());
+        told.truncate(crate::record::RUNS);
+        told
+    }
+
+    /// The conversations whose asks and answers the page tells, the newest first.
+    pub(crate) fn recorded(&self, look: Look) -> Vec<u64> {
+        let told = self.told(look).into_iter();
+        told.map(|seat| seat.conversation).collect()
+    }
+
+    /// Those of them that rest before they are over: what each waits for, or why it stopped.
+    pub(crate) fn resting(&self, look: Look) -> BTreeMap<u64, Stands> {
+        let Some(Basis {
+            asking, failing, ..
+        }) = &self.basis
+        else {
+            return BTreeMap::new();
+        };
+        let told = self.told(look).into_iter();
+        let stand = told.map(|seat| {
+            let alone = std::slice::from_ref(seat);
+            let (stands, _) = stood(alone, asking, failing, None, &self.chain);
+            (seat.conversation, stands)
+        });
+        stand.filter(|(_, stands)| stands.is_resting()).collect()
+    }
+
+    /// How the piece of work that is open stands.
+    pub(crate) fn opened_stands(&self) -> Option<&Stands> {
+        let Some(Page::Subject(Some(opened))) = &self.page else {
+            return None;
+        };
+        let mut works = self.shelves.values().flatten();
+        let work = works.find(|work| work.about.key() == *opened)?;
+        Some(&work.stands)
     }
 }
 

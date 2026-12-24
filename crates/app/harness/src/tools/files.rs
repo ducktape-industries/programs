@@ -416,6 +416,7 @@ pub(crate) struct History;
 
 impl Tool for History {
     const NAME: &'static str = "files_history";
+    const DOING: &'static str = "browsing files";
     const DESCRIPTION: &'static str = "The filesystem's snapshots, newest first: who committed each, when, and its message. A page holds limit snapshots (20 if omitted), and `next` reads on.";
     type Args = HistoryArgs;
 
@@ -712,6 +713,7 @@ pub(crate) struct SetList;
 
 impl Tool for SetList {
     const NAME: &'static str = "files_set_list";
+    const DOING: &'static str = "setting who may write";
     const ANSWER: crate::tools::Answer = crate::tools::Answer::Nil;
     const DESCRIPTION: &'static str = "Set who may write a path of the network's filesystem and everything beneath it that keeps no guard of its own, or clear it with no `write`. Only the path's owner sets it: the account that made it, or for a folder of /home the account whose home it is (files Homes). It guards the path in files and links the guard to a policy of yours in the ownership program with those writers (one is made if you have none), and, while a program fills the network's access role, sets the same write list there, since that program gates files too.";
     const WRITES: bool = true;
@@ -827,6 +829,7 @@ pub(crate) struct Remove;
 
 impl Tool for Remove {
     const NAME: &'static str = "files_remove";
+    const DOING: &'static str = "removing a file";
     const ANSWER: crate::tools::Answer = crate::tools::Answer::Nil;
     const DESCRIPTION: &'static str = "Remove a file or a whole directory from the network's filesystem, in one commit. Anyone removes a path that no write list covers; a write list on the path or a folder above it decides otherwise, the nearest list first.";
     const WRITES: bool = true;
@@ -866,6 +869,7 @@ pub(crate) struct Move;
 
 impl Tool for Move {
     const NAME: &'static str = "files_move";
+    const DOING: &'static str = "moving a file";
     const ANSWER: crate::tools::Answer = crate::tools::Answer::Nil;
     const DESCRIPTION: &'static str = "Move or rename a file or directory of the network's filesystem, in one commit. The destination must not exist. Anyone writes a path that no write list covers; a write list on either path or a folder above it decides otherwise, the nearest list first. A moved path keeps its creator and its list.";
     const WRITES: bool = true;

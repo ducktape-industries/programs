@@ -4824,6 +4824,7 @@ dependencies = [
  "conversations",
  "conversations-contract",
  "ducklink",
+ "fence-view",
  "file-reads",
  "files",
  "files-contract",
@@ -4834,6 +4835,7 @@ dependencies = [
  "harness-contract",
  "identity",
  "identity-contract",
+ "markdown",
  "model",
  "model-wire",
  "ownership",
@@ -4845,6 +4847,7 @@ dependencies = [
  "serde_json",
  "starting-team",
  "store",
+ "task",
  "view",
  "working-view",
 ]
@@ -11860,6 +11863,7 @@ name = "working-view"
 version = "0.1.0"
 dependencies = [
  "abi",
+ "conversations-contract",
  "ducklink",
  "forge",
  "forge-contract",

@@ -24,6 +24,7 @@ mod failures;
 mod gate;
 mod gateways;
 mod gather;
+mod gists;
 mod given;
 mod heard_text;
 mod hearing;

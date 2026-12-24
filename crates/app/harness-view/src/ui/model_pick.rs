@@ -7,7 +7,7 @@ use view::FontWeight;
 use view::design::{Ladder, space};
 use view::prelude::*;
 
-use super::{caption, pick, thinking_picker, waiting};
+use super::{caption, pick, placeholders, thinking_picker, waiting_as};
 use crate::Agents;
 use crate::read::Offered;
 use crate::words::serving_words;
@@ -115,7 +115,14 @@ fn providers(
 ) -> AnyElement {
     let id = asked.ids.provider;
     let offers = view.offers();
-    if let Some(shown) = waiting(id, &offers.providers, cx, theme, ladder) {
+    if let Some(shown) = waiting_as(
+        placeholders::lines,
+        id,
+        &offers.providers,
+        cx,
+        theme,
+        ladder,
+    ) {
         return shown;
     }
     let providers = offers.providers.ready().map_or(&[][..], Vec::as_slice);
@@ -216,12 +223,12 @@ fn models(
 ) -> Option<AnyElement> {
     let (id, provider) = (asked.ids.model, asked.provider?);
     let offers = view.offers();
-    if let Some(shown) = waiting(id, &offers.models, cx, theme, ladder) {
+    if let Some(shown) = waiting_as(placeholders::lines, id, &offers.models, cx, theme, ladder) {
         return Some(shown);
     }
     let offered = offers.models.ready();
     let Some(offered) = offered.filter(|offered| offered.provider == provider) else {
-        let reading = design::waiting(format!("{id}-loading"), "Reading", theme);
+        let reading = placeholders::lines(format!("{id}-loading"), theme, ladder);
         return Some(reading.into_any_element());
     };
     let shown = naming::shown(&listed(offered));
