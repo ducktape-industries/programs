@@ -524,8 +524,9 @@ run's answer or refusal (`Ran`), a work conversation closed (`WorkClosed`), a ro
 prompt changed or read as sent again (`SystemChanged`, `SystemRestored`), a renewal (`Renewed`),
 a model change asked (`ModelChange`), what a streamed tool call said or how its end was lost
 (`Call`), text another conversation of the same agent handed it (`Handed`), the messages a turn ended without answering (`Unanswered`), that a conversation given work rests with nothing left to wake it (`Resting`), that an agent it
-tagged is suspended or revoked and never heard it (`NotTaken`), and that work it was given is no
-longer its agent's (`TakenBack`). `wire::notice` alone renders it: `harness <kind>` and the keys that have a value on one
+tagged is suspended or revoked and never heard it (`NotTaken`), that work it was given is no
+longer its agent's (`TakenBack`), and that fewer of its agent's conversations are at work than the
+agent keeps (`RoomForWork`). `wire::notice` alone renders it: `harness <kind>` and the keys that have a value on one
 line, then what it carries; a notice too large for the model reads as `LeftOut` with its kind.
 It counts as heard input, as the posts it replaced did, and `Record` refuses it too. An agent opens a work conversation of its own with its `open_work` tool
 (`OpenWork { thread, place, handoff }`, sent as the agent from one of its conversations): it is
@@ -1294,6 +1295,20 @@ event, or for a time at which its model is asked again, is not at work. It names
 asked for or is named anew; `TurnsNow` for the conversations it names says what each is doing. A reader that shows who
 works follows these two, and asks no agent one by one.
 
+An agent whose settings file sets `keep_at_work` hears when it has room for more work
+(`src/at_work.rs`). As one of its conversations comes to rest (`Rested`, above) and fewer than that
+number have work in hand, harness tells its current conversation once (`harness room-for-work`, with
+how many are at work and how many it keeps), which starts a turn. A conversation has work in hand by the
+rule `AtWork` answers, and also while it waits to ask its model again, so nobody is told to start more
+because a provider limits every account. A current conversation in the middle of a turn is not told: its
+own rest asks again. Whom harness told is kept (`room-told/`), and it says nothing more until a
+conversation of the agent opens or closes, or the one told hears someone's word (a post, a heard input,
+or text another conversation of the agent handed it). So an agent that finds nothing to start is not
+woken for it again, however often its conversations come and go around the number. One that sets
+approved work aside for later hands its current conversation a line about it (`Hand`), and is then told
+as soon as there is room. `KeptAtWork { agent }` answers the number, how many have work in hand now,
+and which conversation was told and when.
+
 `Gists { thread, from, page }` answers the frames `FramesFrom` does as a person follows the work
 (`src/gists.rs`): who said what to the agent and where, each call it made in the words and the kind
 `TurnsNow` gives it, a `gather` as the calls it holds, what it posted and where, where a turn ended and
@@ -1351,8 +1366,8 @@ An agent's settings file is the Markdown file its identity script names as `conf
 matter between `+++` lines, then the system prompt as its body. The front matter takes exactly
 the keys below. Any other key makes the whole file malformed: `Agent` then answers
 `Configured::Malformed` with the reason, and the agent takes no turn until the file is fixed.
-`Settings { agent }` answers every key as the file at the head sets it, each key it leaves out at
-its default. `Agent` answers the part harness routes on (`harness::Config`) and the provider
+`Settings { agent }` answers every key but `keep_at_work` as the file at the head sets it, each key
+it leaves out at its default. `Agent` answers the part harness routes on (`harness::Config`) and the provider
 beside it.
 
 - `model` (text, required): the model as its vendor names it.
@@ -1399,6 +1414,11 @@ beside it.
 - `also_posts_in` (a list of chat channel ids; default empty): channels where any conversation
   of the agent may post, edit and delete beside the places it is bound to, such as a network's
   release log.
+- `keep_at_work` (a number of conversations; default none): the agent is told once, in its current
+  conversation, when one of its conversations comes to rest and fewer than this many have work in
+  hand, so it starts the next work it has leave for. It is a floor, never a limit: nothing keeps
+  more from working. Lower it to spend less; none, or 0, never tells. `KeptAtWork` answers it, and
+  `Settings` leaves it out.
 - `service` (accepted and ignored, whatever its value): harness reads `provider` instead.
 - `branches` (accepted and ignored, whatever its value): harness opens no per-thread
   conversations.

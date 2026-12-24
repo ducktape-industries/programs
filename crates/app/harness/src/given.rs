@@ -105,19 +105,13 @@ pub(crate) fn heard(ctx: &ExecCtx, conversation: u64, body: &Body) {
     }
 }
 
-pub(crate) fn rest(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
+pub(crate) fn carries_untold(ctx: &QueryCtx, id: u64) -> Result<bool, Error> {
     let told = TOLD.has(ctx, &id);
     let carries_given_work = !GIVEN.scan(ctx, GIVEN.prefix_of(&id).limit(1))?.is_empty();
-    let worth_reading = carries_given_work && !told;
-    if worth_reading {
-        let rested = Op::Rested { thread: id };
-        ctx.emit(&ctx.env().program, &rested, ::program::Reply::None);
-    }
-    Ok(())
+    Ok(carries_given_work && !told)
 }
 
 pub(crate) fn rested(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
-    ctx.sent_by(&ctx.env().program)?;
     if TOLD.has(ctx, &id) {
         return Ok(());
     }

@@ -11,6 +11,7 @@ fn measure(separate: bool, sync: bool, single: bool) {
             pin: pin_of(PROVIDER),
             tool_continuation: crate::config::ToolContinuation::Sync,
             also_posts_in: Vec::new(),
+            keep_at_work: None,
         };
         commit(chain, ADA, CONFIG, &prompt.write());
     }

@@ -5,6 +5,7 @@ mod adopt;
 mod agents;
 mod answering;
 mod askable;
+mod at_work;
 mod bookings;
 mod buried;
 mod calls;
@@ -474,7 +475,7 @@ pub fn describe(op: &Op) -> describe::Description {
             vec![field("limit", Value::count(*limit))],
         ),
         Op::Rested { thread } => (
-            format!("Tell conversation {thread} if it rests with given work"),
+            format!("Say that conversation {thread} came to rest"),
             vec![field("thread", Value::count(*thread))],
         ),
         Op::CloseQuiet {

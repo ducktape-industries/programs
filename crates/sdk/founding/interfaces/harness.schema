@@ -3766,6 +3766,11 @@
               17,
               "TakenBack",
               "HarnessNotice__TakenBack"
+            ],
+            [
+              18,
+              "RoomForWork",
+              "HarnessNotice__RoomForWork"
             ]
           ]
         }
@@ -4003,6 +4008,25 @@
               [
                 "given",
                 "Vec<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "HarnessNotice__RoomForWork",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "at_work",
+                "u64"
+              ],
+              [
+                "keep",
+                "u64"
               ]
             ]
           }
@@ -4540,6 +4564,29 @@
               [
                 "tally",
                 "Option<Tally>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "KeptAtWork",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "keep",
+                "Option<u64>"
+              ],
+              [
+                "at_work",
+                "u64"
+              ],
+              [
+                "told",
+                "Option<ToldOfRoom>"
               ]
             ]
           }
@@ -7431,6 +7478,19 @@
       }
     ],
     [
+      "Open<KeptAtWork>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Open<TurnNow>",
       {
         "sequence": {
@@ -7917,6 +7977,26 @@
       }
     ],
     [
+      "Option<Open<KeptAtWork>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Open<KeptAtWork>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<Partial>",
       {
         "enum": {
@@ -8291,6 +8371,26 @@
               1,
               "Some",
               "ThreadRow"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<ToldOfRoom>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "ToldOfRoom"
             ]
           ]
         }
@@ -11504,6 +11604,11 @@
               114,
               "AtWork",
               "Query__AtWork"
+            ],
+            [
+              115,
+              "KeptAtWork",
+              "Query__KeptAtWork"
             ]
           ]
         }
@@ -12237,6 +12342,21 @@
             "named_fields": [
               [
                 "thread",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__KeptAtWork",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "agent",
                 "u64"
               ]
             ]
@@ -14059,6 +14179,11 @@
               97,
               "AtWork",
               "Reply__AtWork"
+            ],
+            [
+              98,
+              "KeptAtWork",
+              "Reply__KeptAtWork"
             ]
           ]
         }
@@ -14479,6 +14604,18 @@
           "fields": {
             "unnamed_fields": [
               "u64"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__KeptAtWork",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Open<KeptAtWork>>"
             ]
           }
         }
@@ -17567,6 +17704,10 @@
                 "u64"
               ],
               [
+                "room-told/",
+                "ToldOfRoom"
+              ],
+              [
                 "respelling",
                 "Respelling"
               ],
@@ -18051,6 +18192,25 @@
               "Told__File"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "ToldOfRoom",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "conversation",
+                "u64"
+              ],
+              [
+                "height",
+                "u64"
+              ]
+            ]
+          }
         }
       }
     ],

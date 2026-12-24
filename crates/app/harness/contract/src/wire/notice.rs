@@ -151,6 +151,10 @@ fn parts(notice: &HarnessNotice) -> (Vec<String>, String) {
             keys.push(format!("by={by}"));
             (keys, TAKEN_BACK.to_owned())
         }
+        HarnessNotice::RoomForWork { at_work, keep } => (
+            vec![format!("at-work={at_work}"), format!("keep={keep}")],
+            ROOM_FOR_WORK.to_owned(),
+        ),
     }
 }
 
@@ -234,6 +238,7 @@ const UNANSWERED: &str = "Your turn ended without answering these messages, each
 const RESTING: &str = "This conversation carries work given to you, and your turn ended with nothing left to wake it: no call open, no wait, no booked run (a wait on a files path counts for nothing, since nothing has to write it). Take the work's next step now, or wait for the event that brings it from whoever owns it: a change, a check on a forge commit (status), a ref, a run's end, or a message from whoever acts next; or hand it on by tagging the agent who acts next, whose answer wakes you. Finished or handed on, close it with the program that gave it. You are told this once until something new reaches this conversation.";
 const NOT_TAKEN: &str = "The agent you tagged in that message takes no turn, so it never heard you and no answer of its is coming. If no other agent you tagged there takes it on, do it yourself or tag an agent that acts; what you owe there is still yours to answer.";
 const TAKEN_BACK: &str = "The work this conversation was given there is no longer yours: it was given to someone else, or to no one. End what you still run or wait for on it and leave it to whoever has it now, who is named there.";
+const ROOM_FOR_WORK: &str = "Fewer of your conversations are at work than your settings file keeps (keep_at_work). Start the next work you already have leave for and that can start now, as much of it as there is room for. If none can start, say so once to whoever gives you work, with what you would do next, and end your turn. You are told this once: again only after a conversation of yours opens or closes, or you hear someone's word here.";
 const CALL_REPLACED: &str = "Its result is lost: run it again if you still need it.";
 pub const CALL_MAY_RUN: &str = "This is not its result: what it ran may still be running there, so check before running it again.";
 pub const SYSTEM_CHANGED: &str = "Until the next summary these changes apply in place of the system prompt this conversation was sent, and replace any earlier list of them:";

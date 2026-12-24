@@ -18,6 +18,7 @@ fn configured(world: World, mode: ToolContinuation) -> World {
         pin: pin_of(PROVIDER),
         tool_continuation: mode,
         also_posts_in: Vec::new(),
+        keep_at_work: None,
     };
     commit(&world.chain, ADA, CONFIG, &prompt.write());
     world

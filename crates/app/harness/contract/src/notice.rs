@@ -1,6 +1,6 @@
-//! What harness itself tells a conversation, kept as the facts of each kind: a wait or wake over, a
-//! booked run, a work conversation closed, a room's rules, the network's context, the system prompt,
-//! text another conversation of the same agent handed it, a tag no one took, work taken back.
+//! What harness itself tells a conversation, kept as the facts of each kind: a wait or run over, a
+//! work conversation closed, a room's rules, the network's context, the system prompt, handed text,
+//! a tag no one took, work taken back, room for more work.
 use crate::{ContextPiece, ModelKept, Place, Spot};
 use ::program::Principal;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
@@ -88,6 +88,8 @@ pub enum HarnessNotice {
         place: Option<Place>,
         by: AccountNumber,
     },
+    /// Fewer of the agent's conversations are at work than the number its settings file keeps.
+    RoomForWork { at_work: u64, keep: u64 },
 }
 
 /// A message owed an answer where it was said: its line, who said it and where.
@@ -168,6 +170,7 @@ impl HarnessNotice {
             HarnessNotice::Resting { .. } => "resting",
             HarnessNotice::NotTaken { .. } => "not-taken",
             HarnessNotice::TakenBack { .. } => "taken-back",
+            HarnessNotice::RoomForWork { .. } => "room-for-work",
         }
     }
 

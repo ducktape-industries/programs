@@ -113,6 +113,22 @@ pub struct WorkNow {
     pub asked: Option<AskedIn>,
 }
 
+/// How many of its conversations an agent keeps at work, how many have work in hand now, and which
+/// one was told there is room for more.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct KeptAtWork {
+    pub keep: Option<u64>,
+    pub at_work: u64,
+    pub told: Option<ToldOfRoom>,
+}
+
+/// The conversation told there is room for more work, and the block it was told at.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct ToldOfRoom {
+    pub conversation: u64,
+    pub height: u64,
+}
+
 /// How much a reader holds of the post a conversation is writing.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct DraftHeld {

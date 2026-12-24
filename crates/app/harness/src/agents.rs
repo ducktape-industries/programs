@@ -193,6 +193,7 @@ pub(crate) fn configured_file(
         pin,
         tool_continuation,
         also_posts_in: _,
+        keep_at_work: _,
     } = parsed;
     let configured = match &pin.provider {
         Some(provider) => provided(ctx, snapshot, config, provider.clone())?,
@@ -213,6 +214,10 @@ pub(crate) fn also_posts_in(ctx: &QueryCtx, path: &str) -> Vec<String> {
         Some(parsed) => parsed.also_posts_in,
         None => Vec::new(),
     }
+}
+
+pub(crate) fn keep_at_work(ctx: &QueryCtx, path: &str) -> Option<u64> {
+    prompt(ctx, path)?.keep_at_work
 }
 
 fn prompt(ctx: &QueryCtx, path: &str) -> Option<crate::config::PromptConfig> {

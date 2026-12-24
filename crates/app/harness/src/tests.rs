@@ -78,6 +78,7 @@ mod results;
 mod resume;
 mod retire_waits;
 mod retry_limit;
+mod room_for_work;
 mod routes;
 mod rules;
 mod schedule;
@@ -239,6 +240,7 @@ fn one_conversation(config: &Config, pin: crate::config::Pin) -> String {
         pin,
         tool_continuation: crate::config::ToolContinuation::default(),
         also_posts_in: Vec::new(),
+        keep_at_work: None,
     };
     prompt.write()
 }

@@ -172,7 +172,7 @@ pub(super) fn says_on(chain: &MockChain, service: &str, thread: u64, account: &s
     replied(chain, &request, said, usage, headers);
 }
 
-fn limited_as(chain: &MockChain, thread: u64, account: &str) {
+pub(super) fn limited_as(chain: &MockChain, thread: u64, account: &str) {
     limited_on(chain, SERVICE, thread, account);
 }
 

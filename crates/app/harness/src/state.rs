@@ -505,6 +505,7 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     crate::given::GIVEN.table(),
     crate::given::GIVEN_AT.table(),
     crate::given::TOLD.table(),
+    crate::at_work::TOLD.table(),
     crate::respelled::RESPELLING.table(),
     crate::resumed_lines::WITHDRAWN.table(),
     crate::resumed_lines::WITHDRAW_DONE.table(),

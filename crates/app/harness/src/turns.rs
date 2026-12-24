@@ -67,6 +67,7 @@ pub(crate) fn append(ctx: &ExecCtx, thread: &mut ThreadRow, body: Body) -> Resul
         thread.last_input = seq;
     }
     crate::given::heard(ctx, thread.id, &body);
+    crate::at_work::heard(ctx, thread, &body)?;
     if let Some(asked) = asked_in(&body) {
         crate::state::ASKED_IN.put(ctx, &thread.id, &asked);
     }
@@ -1110,7 +1111,19 @@ pub(crate) async fn rest(ctx: &Ctx, id: u64) -> Result<(), Error> {
     };
     crate::public_activity::settled(ctx, &row)?;
     crate::owed::rested(ctx, id).await?;
-    crate::given::rest(ctx, id)
+    let given_work_rests = crate::given::carries_untold(ctx, id)?;
+    let worth_hearing = given_work_rests || crate::at_work::may_have_room(ctx, &row)?;
+    if worth_hearing {
+        let rested = crate::Op::Rested { thread: id };
+        ctx.emit(&ctx.env().program, &rested, ::program::Reply::None);
+    }
+    Ok(())
+}
+
+pub(crate) fn rested(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
+    ctx.sent_by(&ctx.env().program)?;
+    crate::given::rested(ctx, id)?;
+    crate::at_work::rested(ctx, id)
 }
 
 pub(crate) type Calls = Vec<(u64, String)>;

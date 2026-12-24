@@ -8,6 +8,7 @@ fn configure(chain: &MockChain, mode: ToolContinuation) {
         pin: pin_of(PROVIDER),
         tool_continuation: mode,
         also_posts_in: Vec::new(),
+        keep_at_work: None,
     };
     commit(chain, ADA, CONFIG, &prompt.write());
 }

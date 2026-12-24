@@ -30,6 +30,7 @@ fn guide_keys() -> Vec<String> {
 #[test]
 fn the_guide_lists_every_key_the_parser_takes_and_no_other() {
     let mut taken = answered_keys();
+    taken.push(KEEP_AT_WORK.to_owned());
     taken.extend(IGNORED.iter().map(|key| (*key).to_owned()));
     assert_eq!(guide_keys(), taken);
 }

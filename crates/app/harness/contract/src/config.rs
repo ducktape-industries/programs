@@ -29,6 +29,7 @@ pub struct PromptConfig {
     pub pin: Pin,
     pub tool_continuation: ToolContinuation,
     pub also_posts_in: Vec<String>,
+    pub keep_at_work: Option<u64>,
 }
 
 #[derive(
@@ -157,6 +158,12 @@ impl fmt::Display for Malformed {
 }
 
 pub const IGNORED: &[&str] = &["service", "branches"];
+pub const KEEP_AT_WORK: &str = "keep_at_work";
+
+struct Front {
+    settings: Settings,
+    keep_at_work: Option<u64>,
+}
 
 #[derive(
     Clone, Debug, PartialEq, Eq, Deserialize, BorshSerialize, BorshDeserialize, BorshSchema,
@@ -184,15 +191,20 @@ pub struct Settings {
 
 impl Settings {
     pub fn parse(bytes: &[u8]) -> Result<Settings, Malformed> {
-        settings_and_body(bytes).map(|(settings, _)| settings)
+        front_and_body(bytes).map(|(front, _)| front.settings)
     }
+}
 
-    fn from_front(front: &str) -> Result<Settings, Malformed> {
+impl Front {
+    fn read(front: &str) -> Result<Front, Malformed> {
         let malformed = |error: toml::de::Error| Malformed::FrontMatter(error.message().into());
         let mut matter: toml::Table = toml::from_str(front).map_err(malformed)?;
         for key in IGNORED {
             matter.remove(*key);
         }
+        let keep_at_work = matter.remove(KEEP_AT_WORK);
+        let keep_at_work = keep_at_work.map(<u64 as Deserialize>::deserialize);
+        let keep_at_work = keep_at_work.transpose().map_err(malformed)?;
         let settings = <Settings as Deserialize>::deserialize(toml::Value::Table(matter))
             .map_err(malformed)?;
         if settings.max_tokens == 0 {
@@ -207,18 +219,21 @@ impl Settings {
                 server_tools.push(tool);
             }
         }
-        Ok(Settings {
-            provider: settings.provider.filter(|provider| !provider.is_empty()),
-            server_tools,
-            ..settings
+        Ok(Front {
+            settings: Settings {
+                provider: settings.provider.filter(|provider| !provider.is_empty()),
+                server_tools,
+                ..settings
+            },
+            keep_at_work,
         })
     }
 }
 
-fn settings_and_body(bytes: &[u8]) -> Result<(Settings, &str), Malformed> {
+fn front_and_body(bytes: &[u8]) -> Result<(Front, &str), Malformed> {
     let text = std::str::from_utf8(bytes).map_err(|_| Malformed::NotText)?;
     let [_, front, _, body] = front_matter_parts(text)?;
-    Ok((Settings::from_front(front)?, body))
+    Ok((Front::read(front)?, body))
 }
 
 fn fence(line: &str) -> bool {
@@ -237,7 +252,11 @@ impl Config {
 
 impl PromptConfig {
     pub fn parse(bytes: &[u8]) -> Result<Self, Malformed> {
-        let (settings, body) = settings_and_body(bytes)?;
+        let (front, body) = front_and_body(bytes)?;
+        let Front {
+            settings,
+            keep_at_work,
+        } = front;
         let pin = Pin {
             provider: settings.provider,
             opens_with: settings.opens_with,
@@ -258,6 +277,7 @@ impl PromptConfig {
             pin,
             tool_continuation: settings.tool_continuation,
             also_posts_in: settings.also_posts_in,
+            keep_at_work,
         })
     }
 
@@ -270,6 +290,9 @@ impl PromptConfig {
             let rooms = self.also_posts_in.iter().cloned().map(toml::Value::String);
             let rooms = toml::Value::Array(rooms.collect());
             front.push_str(&format!("also_posts_in = {rooms}\n"));
+        }
+        if let Some(number) = self.keep_at_work {
+            front.push_str(&format!("{KEEP_AT_WORK} = {number}\n"));
         }
         front
     }
@@ -368,6 +391,7 @@ pub fn with_front(file: &[u8], config: &Config, provider: &str) -> Result<String
         pin,
         tool_continuation: parsed.tool_continuation,
         also_posts_in: parsed.also_posts_in,
+        keep_at_work: parsed.keep_at_work,
     };
     Ok(format!("{open}{}{close}{body}", parsed.front()))
 }

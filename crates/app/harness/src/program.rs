@@ -277,6 +277,10 @@ impl Program for Harness {
             Query::Settings { agent } => {
                 Ok(Reply::Settings(crate::agents::settings_of(ctx, agent)?))
             }
+            Query::KeptAtWork { agent } => {
+                let kept = crate::at_work::kept(ctx, agent)?;
+                Ok(Reply::KeptAtWork(kept.as_ref().map(abi::open::Open::of)))
+            }
             Query::Thread { thread } => Ok(Reply::Thread(queries::thread(ctx, thread)?)),
             Query::Threads { agent, page } => {
                 Ok(Reply::Threads(queries::threads(ctx, agent, &page)?))
@@ -541,7 +545,7 @@ impl Awaiting for Harness {
                 crate::resumed_lines::withdraw(&ctx, limit).await
             }
             Op::RespellPlaceKeys { limit } => crate::respelled::respell(&ctx, limit).await,
-            Op::Rested { thread } => crate::given::rested(&ctx, thread),
+            Op::Rested { thread } => crate::turns::rested(&ctx, thread),
             Op::Covers {
                 resource,
                 place,

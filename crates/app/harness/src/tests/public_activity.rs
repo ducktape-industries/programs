@@ -811,6 +811,7 @@ fn reviewer750_sync_arrived_continuation_keeps_completed_outcome() {
         pin: pin_of(PROVIDER),
         tool_continuation: crate::config::ToolContinuation::Sync,
         also_posts_in: Vec::new(),
+        keep_at_work: None,
     };
     commit(&world.chain, ADA, CONFIG, &prompt.write());
     let thread = world.opened("sync-retain", "work", Some(WINDOW));

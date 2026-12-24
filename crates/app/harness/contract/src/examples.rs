@@ -603,6 +603,10 @@ pub(crate) fn at_work() -> Query {
     Query::AtWork { page: page() }
 }
 
+pub(crate) fn kept_at_work() -> Query {
+    Query::KeptAtWork { agent: 21 }
+}
+
 pub(crate) fn turns_now() -> Query {
     Query::TurnsNow {
         conversations: vec![11],

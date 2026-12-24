@@ -11,7 +11,7 @@ use identity_contract::AccountNumber;
 use store::{PageRequest, PageResponse, PageRows, Set};
 
 use crate::state::{
-    ASKED_IN, BY_AGENT, FINAL_ERRORS, LOOKING, MODEL_KEPT, OPEN_BY_AGENT, OPENED, RETRIES,
+    ASKED_IN, BY_AGENT, FINAL_ERRORS, LOOKING, MODEL_KEPT, OPEN_BY_AGENT, OPENED, RETRIES, Retry,
     STREAMING, TALLIES, THREADS, TOPICS, WITH_OPEN_CALLS, newest_first,
 };
 use crate::threads::{ASKING, MOVED, asking_kept};
@@ -24,12 +24,14 @@ use crate::{
 pub(crate) fn opened(ctx: &ExecCtx, agent: AccountNumber, id: u64) -> Result<(), Error> {
     let before = opened_by(ctx, agent)?;
     OPENED.put(ctx, &agent, &(before + 1));
+    crate::at_work::work_began_or_ended(ctx, agent);
     BY_AGENT.insert(ctx, &(agent, newest_first(id)));
     OPEN_BY_AGENT.keep(ctx, &(agent, newest_first(id)), true)
 }
 
 pub(crate) fn closed(ctx: &ExecCtx, row: &ThreadRow) -> Result<(), Error> {
     OPEN_BY_AGENT.keep(ctx, &(row.agent, newest_first(row.id)), false)?;
+    crate::at_work::work_began_or_ended(ctx, row.agent);
     crate::channels::closed(ctx, row.id)
 }
 
@@ -137,6 +139,28 @@ pub(crate) fn at_work(
     page: &PageRequest,
 ) -> Result<PageRows<Open<WorkNow>>, Error> {
     let listing = page.listing(ctx, PageRequest::scope_of(&"at-work"))?;
+    let mut rows = BTreeMap::new();
+    for row in under_way(ctx, |retry| retry.until.is_none())? {
+        let work = WorkNow {
+            conversation: row.id,
+            agent: row.agent,
+            place: crate::conversations::binding(ctx, &row)?,
+            topic: TOPICS.get(ctx, &row.id)?,
+            asked: ASKED_IN.get(ctx, &row.id)?,
+        };
+        let key = ASKING.key(&(row.agent, newest_first(row.id)));
+        rows.insert(key, Open::of(&work));
+    }
+    Ok(listing.reply(rows).into())
+}
+
+pub(crate) fn with_work_in_hand(ctx: &QueryCtx, agent: AccountNumber) -> Result<u64, Error> {
+    let every = under_way(ctx, |_| true)?;
+    let of_the_agent = every.iter().filter(|row| row.agent == agent);
+    Ok(of_the_agent.count() as u64)
+}
+
+fn under_way(ctx: &QueryCtx, retried: fn(&Retry) -> bool) -> Result<Vec<ThreadRow>, Error> {
     let among = match asking_kept(ctx)? {
         true => &ASKING,
         false => OPEN_BY_AGENT.pairs(),
@@ -148,7 +172,7 @@ pub(crate) fn at_work(
             turning.insert(row.id, row);
         }
     }
-    for id in between_two_asks(ctx)? {
+    for id in between_two_asks(ctx, retried)? {
         if let Entry::Vacant(place) = turning.entry(id) {
             place.insert(named(ctx, id)?);
         }
@@ -159,27 +183,15 @@ pub(crate) fn at_work(
             place.insert(named(ctx, id)?);
         }
     }
-    let mut rows = BTreeMap::new();
-    for row in turning.into_values().filter(|row| !row.closed) {
-        let work = WorkNow {
-            conversation: row.id,
-            agent: row.agent,
-            place: crate::conversations::binding(ctx, &row)?,
-            topic: TOPICS.get(ctx, &row.id)?,
-            asked: ASKED_IN.get(ctx, &row.id)?,
-        };
-        let key = among.key(&(row.agent, newest_first(row.id)));
-        rows.insert(key, Open::of(&work));
-    }
-    Ok(listing.reply(rows).into())
+    Ok(turning.into_values().filter(|row| !row.closed).collect())
 }
 
-fn between_two_asks(ctx: &QueryCtx) -> Result<BTreeSet<u64>, Error> {
+fn between_two_asks(ctx: &QueryCtx, retried: fn(&Retry) -> bool) -> Result<BTreeSet<u64>, Error> {
     let mut going: BTreeSet<u64> = WITH_OPEN_CALLS.all(ctx)?.into_iter().collect();
     going.extend(LOOKING.all(ctx)?.into_iter().map(|(id, _)| id));
-    let retried = RETRIES.all(ctx)?.into_iter();
-    let at_once = retried.filter(|(_, retry)| retry.until.is_none());
-    going.extend(at_once.map(|(id, _)| id));
+    let retries = RETRIES.all(ctx)?.into_iter();
+    let counted = retries.filter(|(_, retry)| retried(retry));
+    going.extend(counted.map(|(id, _)| id));
     Ok(going)
 }
 

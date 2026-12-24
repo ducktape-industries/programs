@@ -46,8 +46,8 @@ pub use owed::Owed;
 pub use own_runs::OwnRun;
 pub use post_facts::{PostDetails, PostFacts, PostTurn};
 pub use public_activity::{
-    Activity, ActivityState, ActivityTool, Draft, DraftHeld, Mark, PostedWork, ToolKind, TurnNow,
-    WorkNow, Working, WorkingTurn,
+    Activity, ActivityState, ActivityTool, Draft, DraftHeld, KeptAtWork, Mark, PostedWork,
+    ToldOfRoom, ToolKind, TurnNow, WorkNow, Working, WorkingTurn,
 };
 pub use reading::{quoted, unescaped, unescaped as result_text};
 pub use replies::{PartialDelta, Piece, PieceAt, grown_partial, text, text_mut};
@@ -379,7 +379,7 @@ pub mod op {
     )]
         RespellPlaceKeys { limit: u64 } = 91,
         #[tool_op(
-            description = "From harness itself only, as a turn ends in a conversation carrying given work: once the posts and calls that turn made are heard, tells that conversation it rests when nothing is left to wake it, once until it hears something new."
+            description = "From harness itself only, as a conversation comes to rest, once the posts and calls its turn made are heard: tells it so when it carries given work and nothing is left to wake it, once until it hears something new; and tells its agent's current conversation when fewer of the agent's conversations are at work than its settings file keeps (keep_at_work), once until one opens or closes or the one told hears someone's word."
         )]
         Rested { thread: u64 } = 92,
         #[tool_op(description = "Close agent's quiet conversations: each open one opened bound to a place (a task's, a change's, a page's or a room's conversation; never its canonical one, nor one kept outside harness) whose turn is idle, with no tool call out and no input unseen, and that has not moved since block before (its newest frame, or its opening when it has none, is below before). Each one the sender may close as Close judges it (the agent, its manager, a member of the owners group or, where a program fills the access role, whom the conversation's write list there names, and once claimed only whom the claimed row's policy admits) closes as Close would; the rest stay open. It reads at most limit of the agent's open conversations a block, newest first, closes at most one of them a block, and books itself for the next block until it has read them all. Refused with a zero limit, and while a close of the same agent's quiet conversations has a booked run still to come; once its booked run has passed without going on, anyone may start afresh.", example = examples::close_quiet)]
@@ -988,6 +988,14 @@ impl Body {
             | Body::Receipt { .. }
             | Body::Arrived { .. }
             | Body::Read { .. } => false,
+        }
+    }
+
+    pub fn someones_word(&self) -> bool {
+        match self {
+            Body::Post { .. } | Body::Heard { .. } => true,
+            Body::Harness { notice } => matches!(notice, HarnessNotice::Handed { .. }),
+            _ => false,
         }
     }
 
@@ -1973,7 +1981,7 @@ pub enum Query {
         page: PageRequest,
     },
     #[ask(Reply::Settings(Option<Settings>))]
-    #[tool_query(description = "Every key an agent's settings file (its configuration's TOML front matter) sets, as the file reads at the head, each key it leaves out at its default. The guide's section The settings file says what each key does and takes. null for an account harness runs no agent for, or a file that does not read as settings (Agent says why). Anyone may.", example = examples::settings)]
+    #[tool_query(description = "Every key an agent's settings file (its configuration's TOML front matter) sets but keep_at_work, which KeptAtWork answers, as the file reads at the head, each key it leaves out at its default. The guide's section The settings file says what each key does and takes. null for an account harness runs no agent for, or a file that does not read as settings (Agent says why). Anyone may.", example = examples::settings)]
     Settings { agent: AccountNumber },
     #[ask(Reply::BoundHere(PageResponse<BoundConversation>))]
     #[tool_query(description = "Every open conversation, of any agent, bound to one place (a chat room, or any resource's conversation such as a task's), by conversation, each with its agent, what it is asking, the block it opened at, the time of its last activity, the model it keeps (null until a turn keeps one) and the first wait armed on it (null for none): what works there and what rests, a page at a time. A conversation leaves the list as it closes. Anyone may.", example = examples::bound_here)]
@@ -2072,6 +2080,9 @@ pub enum Query {
     #[ask(Reply::AtWork(PageRows<Open<WorkNow>>))]
     #[tool_query(description = "Who works now, of every agent: each open conversation whose model is being asked or whose calls run, and each whose turn is over while a call it made still streams (a command, a build), by agent and newest first, a page at a time, with the place it is bound to, the topic its agent set and the message that last asked its agent for something (who wrote it, where it stands and its thread), so a reader names work that is bound to nothing with a name by the words that gave it. TurnsNow says what each is doing. A conversation that only waits for an event, or for a time at which its model is asked again, is not at work. It names no step of a turn, so it moves only as work begins, ends, is asked for or is named anew: a reader that shows who works keeps this one answer current instead of Conversing for each agent. Anyone may.", example = examples::at_work)]
     AtWork { page: PageRequest },
+    #[ask(Reply::KeptAtWork(Option<Open<KeptAtWork>>))]
+    #[tool_query(description = "How many of its conversations an agent keeps at work: the number its settings file sets (keep_at_work, null for none, the one key Settings leaves out), how many have work in hand now, and, once its current conversation was told that fewer have, which one was told and at what block, until a conversation of the agent opens or closes or the one told hears someone's word. One has work in hand while its model is asked or is to be asked again, its calls run or a call it made still streams; one that only waits for an event has none. null for an account that is no agent harness runs. Anyone may.", example = examples::kept_at_work)]
+    KeptAtWork { agent: AccountNumber },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -2161,6 +2172,7 @@ pub enum Reply {
     Gists(PageResponse<Open<Gist>>),
     GistsBetween(PageRows<(u32, Open<Gist>)>),
     AtWork(PageRows<Open<WorkNow>>),
+    KeptAtWork(Option<Open<KeptAtWork>>),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -2439,6 +2451,7 @@ fn query_variants_only_append() {
             "CommandReads",
             "GistsBetween",
             "AtWork",
+            "KeptAtWork",
         ]
     );
 }

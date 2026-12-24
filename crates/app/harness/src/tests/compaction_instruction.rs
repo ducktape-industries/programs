@@ -12,6 +12,7 @@ fn configure(chain: &MockChain, provider: &str) {
         pin: pin_of(provider),
         tool_continuation: crate::config::ToolContinuation::default(),
         also_posts_in: Vec::new(),
+        keep_at_work: None,
     };
     commit(chain, ADA, CONFIG, &parsed.write());
     let manifest = "[[section]]\nname = \"Network\"\nfile = \"network.md\"\n";
@@ -280,6 +281,7 @@ fn interleaved_summaries(instruction: Option<&str>) {
         pin: pin_of(CODEX),
         tool_continuation: crate::config::ToolContinuation::default(),
         also_posts_in: Vec::new(),
+        keep_at_work: None,
     };
     commit(chain, ADA, second_path, &second_config.write());
     let second = number(
