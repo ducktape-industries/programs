@@ -1,7 +1,7 @@
 //! Checks that have not run: whether the open change holds workflow files that started nothing, as
 //! the program in the `ci` role answers, why, and the press that starts them. A network with no
 //! program in that role shows nothing of it.
-use ci_contract::{Op, Query, Reply, Unstarted};
+use forge_ci_contract::{Op, Query, Reply, Unstarted};
 use policy_view::item;
 use view::methods::{Call, NamedQuery, NamedSubmit, Submitted};
 use view::methods::{decode, encode};
@@ -46,7 +46,7 @@ impl Asked {
 
 async fn not_run(host: Host, query: Query) -> Result<Option<NotRun>, Error> {
     let roles = host.query(programs_contract::ask::Roles).await?;
-    let Some(program) = roles.get(ci_contract::ROLE).cloned() else {
+    let Some(program) = roles.get(forge_ci_contract::ROLE).cloned() else {
         return Ok(None);
     };
     let call = Call {

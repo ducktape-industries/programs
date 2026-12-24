@@ -87,12 +87,12 @@ pub struct Checks;
 
 impl Program for Checks {
     const NAME: &'static str = CHECKS;
-    type Op = ci_contract::Op;
+    type Op = forge_ci_contract::Op;
     type Query = ();
     type Reply = Vec<forge::Watched>;
 
-    fn execute(ctx: &ExecCtx, op: ci_contract::Op) -> Result<(), Error> {
-        let ci_contract::Op::Heard(event) = op else {
+    fn execute(ctx: &ExecCtx, op: forge_ci_contract::Op) -> Result<(), Error> {
+        let forge_ci_contract::Op::Heard(event) = op else {
             return Ok(());
         };
         let refused = REFUSED_CHANGE.get(ctx)?;
@@ -169,7 +169,7 @@ impl MemorySandbox {
 
 impl MemorySandbox {
     pub fn with_checks() -> Self {
-        MemorySandbox::with_roles(MockHost::roles_with(ci_contract::ROLE, CHECKS))
+        MemorySandbox::with_roles(MockHost::roles_with(forge_ci_contract::ROLE, CHECKS))
     }
 
     pub fn checks_refuse_change(&self, n: u64) {

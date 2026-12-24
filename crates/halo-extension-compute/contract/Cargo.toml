@@ -11,7 +11,7 @@ abi = { workspace = true }
 borsh = { workspace = true }
 halo-queue = { path = "../../lib/halo-queue" }
 # what a CI program asks of whoever runs its checks
-ci-contract = { path = "../../app/ci/contract" }
+forge-ci-contract = { path = "../../app/forge-ci/contract" }
 # `#[derive(Described)]`: each op told to agents with an example
 program = { path = "../../sdk/program" }
 serde = { workspace = true }

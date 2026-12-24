@@ -808,9 +808,9 @@ kept.
 ### What a CI program uses
 
 forge holds no run and no check. The program that does fills the role `ci`, whatever its name (this
-suite's is `crates/app/ci`), and needs four things of forge:
+suite's is `crates/app/forge-ci`), and needs four things of forge:
 
-- **What happened**: forge calls that program with `ci_contract::Op::Heard` and each event but
+- **What happened**: forge calls that program with `forge_ci_contract::Op::Heard` and each event but
   `Status`, as it happens (`src/ci.rs`). Its refusal undoes nothing of forge's, so no fault of it
   refuses a push, and is not lost: forge puts an `Errored` status of its own, `ci refused this commit:
   <why>`, on the commit it told of, and where the commit is a staged squash that waits for that
@@ -834,8 +834,8 @@ waited for is checked, and puts the rest away: it deletes the runs and checks fo
 the blobs it held for them, and marks the statuses of forge's own account still `Pending` as
 `Superseded`, so whoever waits on one hears it ended.
 
-An update of forge brings ci with it: forge's code names the role, so where nothing fills it a
-release of forge waits for review (`crates/app/release/README.md`), and the pack's catalog lists ci
+An update of forge brings forge-ci with it: forge's code names the role, so where nothing fills it a
+release of forge waits for review (`crates/app/release/README.md`), and the pack's catalog lists forge-ci
 among what forge needs, so the Updates view lands both at one block.
 
 Review OIDs and anchors receive syntactic validation, not object reads in

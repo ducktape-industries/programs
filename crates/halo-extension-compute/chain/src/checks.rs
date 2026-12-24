@@ -1,11 +1,11 @@
 //! compute as the runner of a CI program's checks, by that program's own contract
-//! (`ci_contract::runner`): a check offered is one run, claimed as a node is first handed it and
+//! (`forge_ci_contract::runner`): a check offered is one run, claimed as a node is first handed it and
 //! reported however it ends; a check withdrawn cancels its run.
 use std::num::NonZeroU32;
 
 use ::program::{Ctx, Error, ExecCtx, ProgramId, Reply, invalid, not_found, wrong_state};
-use ci_contract::Op as Said;
-use ci_contract::runner::{self, Asked, CheckOffer, From};
+use forge_ci_contract::Op as Said;
+use forge_ci_contract::runner::{self, Asked, CheckOffer, From};
 use halo_queue::Delivery;
 use identity_contract::AccountNumber;
 use store::{Map, Set};

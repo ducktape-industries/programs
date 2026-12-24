@@ -72,8 +72,8 @@ id as the programs roster names it, the one this guide was read under.
    `read` the host folders a run may read beyond its own folders (on Linux the system's
    `/usr`, `/bin`, `/sbin`, `/lib` and `/etc`, where a run's commands and libraries are), `toolchains` each a name and a folder the host holds, `connect` the TCP ports
    a run may reach (`null` any, `[]` none). `offer {node, offer: null}` withdraws it.
-7. **Try it.** A run is a program's call (below), so try it through ci: turn ci on for a forge
-   repository (ci's `enroll {repo, change: null}`) and push to it a commit holding, as `try.toml`
+7. **Try it.** A run is a program's call (below), so try it through forge-ci: turn it on for a forge
+   repository (forge-ci's `enroll {repo, change: null}`) and push to it a commit holding, as `try.toml`
    among its workflow files:
 
    ```toml
@@ -87,7 +87,7 @@ id as the programs roster names it, the one this guide was read under.
    keep = "files"
    ```
 
-   ci hands the job to compute, which runs it as one run, and reports it to forge as the
+   forge-ci hands the job to compute, which runs it as one run, and reports it to forge as the
    commit's status `try.toml#try`; it passed when the status says so and files holds the check's
    `log`, with what the job wrote to `$OUT` in the `out` folder beside it.
 
@@ -181,7 +181,7 @@ Every run is asked of its halo as one `Steps` ask; a halo whose `process.takes` 
   runs through a program that calls compute for it: harness runs an agent's tool step that names
   `compute` (harness's tool files).
 - `check`: a program's call, by the contract a CI program keeps with whoever runs its checks
-  (`ci_contract::runner`). An offered check is one run of the calling program's own account.
+  (`forge_ci_contract::runner`). An offered check is one run of the calling program's own account.
   compute claims the check once, with the run's `duck://` address, as a node is first handed the run,
   so a check whose run waits for a place is not claimed; it tells the program nothing of the run's
   beats, and reports how the run ended, whatever ended it. A check withdrawn, claimed or not, cancels

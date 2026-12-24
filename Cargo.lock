@@ -1422,62 +1422,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "ci"
-version = "0.1.0"
-dependencies = [
- "abi",
- "access",
- "awaits",
- "awaits-contract",
- "borsh",
- "ci-contract",
- "conversations-contract",
- "describe",
- "ducklink",
- "files-contract",
- "forge",
- "forge-contract",
- "gitcore",
- "identity-contract",
- "ownership",
- "program",
- "programs-contract",
- "scheduler",
- "scheduler-contract",
- "serde",
- "store",
- "toml 1.1.6+spec-1.1.0",
-]
-
-[[package]]
-name = "ci-contract"
-version = "0.1.0"
-dependencies = [
- "abi",
- "borsh",
- "describe",
- "forge-contract",
- "program",
- "store",
-]
-
-[[package]]
-name = "ci-describe"
-version = "0.1.0"
-dependencies = [
- "ci",
- "describe",
-]
-
-[[package]]
-name = "ci-program"
-version = "0.1.0"
-dependencies = [
- "ci",
- "program",
-]
-
-[[package]]
 name = "ciborium"
 version = "0.2.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1979,11 +1923,11 @@ dependencies = [
  "awaits",
  "blob",
  "borsh",
- "ci-contract",
  "describe",
  "ducklink",
  "files",
  "files-contract",
+ "forge-ci-contract",
  "halo",
  "halo-extension-compute-contract",
  "halo-queue",
@@ -3730,7 +3674,6 @@ dependencies = [
  "awaits",
  "awaits-contract",
  "borsh",
- "ci-contract",
  "conformance",
  "conversations",
  "conversations-contract",
@@ -3739,6 +3682,7 @@ dependencies = [
  "ducklink",
  "files",
  "files-contract",
+ "forge-ci-contract",
  "forge-contract",
  "gitcore",
  "halo-queue",
@@ -3758,6 +3702,62 @@ dependencies = [
  "store",
  "subscriptions-contract",
  "text-reads",
+]
+
+[[package]]
+name = "forge-ci"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "access",
+ "awaits",
+ "awaits-contract",
+ "borsh",
+ "conversations-contract",
+ "describe",
+ "ducklink",
+ "files-contract",
+ "forge",
+ "forge-ci-contract",
+ "forge-contract",
+ "gitcore",
+ "identity-contract",
+ "ownership",
+ "program",
+ "programs-contract",
+ "scheduler",
+ "scheduler-contract",
+ "serde",
+ "store",
+ "toml 1.1.6+spec-1.1.0",
+]
+
+[[package]]
+name = "forge-ci-contract"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "borsh",
+ "describe",
+ "forge-contract",
+ "program",
+ "store",
+]
+
+[[package]]
+name = "forge-ci-describe"
+version = "0.1.0"
+dependencies = [
+ "describe",
+ "forge-ci",
+]
+
+[[package]]
+name = "forge-ci-program"
+version = "0.1.0"
+dependencies = [
+ "forge-ci",
+ "program",
 ]
 
 [[package]]
@@ -3870,12 +3870,12 @@ dependencies = [
  "borsh",
  "chat",
  "chat-contract",
- "ci-contract",
  "conversations",
  "conversations-contract",
  "ducklink",
  "fence-view",
  "forge",
+ "forge-ci-contract",
  "forge-contract",
  "founding",
  "gitcore",
@@ -3921,7 +3921,6 @@ dependencies = [
  "borsh",
  "borsh-json",
  "chat",
- "ci",
  "compute",
  "connect",
  "conversations",
@@ -3930,6 +3929,7 @@ dependencies = [
  "egress",
  "files",
  "forge",
+ "forge-ci",
  "forge-sync",
  "futures",
  "gitcore",
@@ -4405,7 +4405,7 @@ version = "0.1.0"
 dependencies = [
  "abi",
  "borsh",
- "ci-contract",
+ "forge-ci-contract",
  "halo-queue",
  "identity-contract",
  "program",

@@ -1,0 +1,12 @@
+[package]
+name = "forge-ci-program"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+forge-ci = { path = ".." }
+program = { path = "../../../sdk/program" }

@@ -422,8 +422,14 @@ height `At` lists `from`'s entry under `to`, its roles and its hook follow,
 and a `Set` of `to` at the same height lands its code under `to` whichever
 of the two the fold applies first. The kernel keeps the program's state,
 its account and its storage place (it tells identity `RenameProgram`
-first), and swaps the code if `to`'s differs, with no `init`. Nothing
-answers to `from` after it. From protocol version `Settled` (core's
+first), and swaps the code if `to`'s differs, with no `init`. What still
+names `from` after it, a frame, a message, a scheduled run, a query or a
+follow of the program's changes, reaches the program as `to` from the
+network's `follows_from` height, and a call another program awaits from its
+`calls_follow_from` (core's README; valset `ProtocolStart` answers both). So a
+caller that keeps the id, such as a runner reporting a check it was handed
+under `from`, still reaches the program. Before those heights nothing answers
+to `from`. From protocol version `Settled` (core's
 `abi::version::Version`) the program's parked runs and the reads it asked go on
 waiting and are answered as `to`; only new code or its removal ends them. Below
 that version the rename ends them, and a program that keeps its code never

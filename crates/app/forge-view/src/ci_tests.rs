@@ -2,7 +2,7 @@
 //! the button to, what a press sends and what is said after it, whatever program fills the role, and
 //! nothing where none does.
 use super::*;
-use ci_contract::Unstarted;
+use forge_ci_contract::Unstarted;
 use std::cell::Cell;
 use std::rc::Rc;
 use view::methods::{Call, NamedQuery, NamedSubmit, Submitted, decode, encode};
@@ -35,20 +35,22 @@ impl Checks {
     fn fill_the_role(&self, cx: &TestAppContext) {
         cx.host().handle::<ProgramQuery<programs::Programs>>(|_| {
             Ok(programs::Reply::Roles(abi::Roles::from_iter([(
-                ci_contract::ROLE,
+                forge_ci_contract::ROLE,
                 RUNS_CHECKS_HERE,
             )])))
         });
         let unstarted = self.unstarted.clone();
         cx.host().handle::<NamedQuery>(move |call| {
             assert_eq!(call.target, RUNS_CHECKS_HERE);
-            let asked: ci_contract::Query = decode(&call.body).unwrap();
-            let of_the_change = ci_contract::Query::Unstarted {
+            let asked: forge_ci_contract::Query = decode(&call.body).unwrap();
+            let of_the_change = forge_ci_contract::Query::Unstarted {
                 repo: "project".into(),
                 change: 1,
             };
             assert_eq!(asked, of_the_change);
-            Ok(encode(&ci_contract::Reply::Unstarted(unstarted.get())))
+            Ok(encode(&forge_ci_contract::Reply::Unstarted(
+                unstarted.get(),
+            )))
         });
         let (unstarted, starts) = (self.unstarted.clone(), self.starts);
         cx.host().handle::<NamedSubmit>(move |_| {
@@ -117,7 +119,7 @@ fn sent(cx: &TestAppContext) -> Vec<Call> {
     cx.host().requests::<NamedSubmit>()
 }
 
-fn asks_of_ci(op: &ci_contract::Op) -> Call {
+fn asks_of_ci(op: &forge_ci_contract::Op) -> Call {
     Call {
         target: RUNS_CHECKS_HERE.into(),
         body: encode(op),
@@ -136,7 +138,7 @@ fn whoever_may_change_the_settings_turns_ci_on_from_the_change_and_its_head_star
 
         press(&mut cx, BUTTON);
 
-        let enroll = ci_contract::Op::Enroll {
+        let enroll = forge_ci_contract::Op::Enroll {
             repo: "project".into(),
             change: Some(1),
         };
@@ -158,7 +160,7 @@ fn whoever_may_push_starts_the_checks_that_did_not_run() {
 
         press(&mut cx, BUTTON);
 
-        let start = ci_contract::Op::Start {
+        let start = forge_ci_contract::Op::Start {
             repo: "project".into(),
             change: 1,
         };
@@ -195,7 +197,7 @@ fn a_press_that_started_nothing_says_ci_begins_with_the_next_push() {
 fn a_press_after_someone_else_turned_ci_on_offers_to_start_the_checks_that_did_not_run() {
     for mut cx in Checks::off(0).on_both(OWNER) {
         cx.host().handle::<NamedQuery>(|_| {
-            let missed = ci_contract::Reply::Unstarted(Some(Unstarted::Missed));
+            let missed = forge_ci_contract::Reply::Unstarted(Some(Unstarted::Missed));
             Ok(encode(&missed))
         });
 

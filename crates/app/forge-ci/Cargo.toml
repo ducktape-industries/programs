@@ -1,0 +1,34 @@
+[package]
+name = "forge-ci"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+forge-ci-contract = { path = "contract" }
+abi = { workspace = true }
+borsh = { workspace = true }
+describe = { path = "../../sdk/describe" }
+program = { path = "../../sdk/program" }
+serde = { workspace = true }
+store = { path = "../../sdk/store" }
+# a workflow file
+toml = { workspace = true }
+# where a red check is told, and the addresses it is told with
+conversations-contract = { path = "../conversations/contract" }
+ducklink = { workspace = true }
+files-contract = { path = "../files/contract" }
+forge-contract = { path = "../forge/contract" }
+identity-contract = { path = "../../system/identity/contract" }
+# its own params, read live, name its runner
+programs-contract = { path = "../../system/programs/contract" }
+scheduler-contract = { path = "../../system/scheduler/contract" }
+
+[dev-dependencies]
+forge = { path = "../forge" }
+gitcore = { workspace = true }
+access = { path = "../../system/access" }
+awaits = { path = "../../system/awaits" }
+awaits-contract = { path = "../../system/awaits/contract" }
+ownership = { path = "../../system/ownership" }
+scheduler = { path = "../../system/scheduler" }

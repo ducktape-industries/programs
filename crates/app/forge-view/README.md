@@ -145,7 +145,7 @@ press ends it:
 - CI is on and none of them ran at the change's head. Whoever may push starts them; anyone else reads
   who can.
 
-The view asks the program that fills the `ci` role, by `ci_contract`, whatever its name, so a network
+The view asks the program that fills the `ci` role, by `forge_ci_contract`, whatever its name, so a network
 that fills none shows no line.
 
 ## Links

@@ -101,7 +101,7 @@ fn whose_word_counts(
         return Ok(required);
     }
     let env = ctx.env();
-    let Some(runs_checks) = env.roles.get(ci_contract::ROLE) else {
+    let Some(runs_checks) = env.roles.get(forge_ci_contract::ROLE) else {
         return Ok(required);
     };
     let (Some(forge), Some(ci)) = (itself(ctx)?, account_of(ctx, runs_checks)?) else {
@@ -124,7 +124,7 @@ pub(crate) fn required(ctx: &QueryCtx, repo: &str) -> Result<Vec<(String, Princi
 }
 
 pub(crate) fn waits_for_ci(ctx: &QueryCtx, repo: &str, commit: &str) -> Result<bool, Error> {
-    let Some(ci) = ctx.env().roles.get(ci_contract::ROLE).cloned() else {
+    let Some(ci) = ctx.env().roles.get(forge_ci_contract::ROLE).cloned() else {
         return Ok(false);
     };
     let Some(reporter) = account_of(ctx, &ci)? else {
@@ -150,7 +150,7 @@ pub(crate) fn never_comes(
     Ok(nobody_runs_checks.then(|| {
         format!(
             "{context} is required of the program that runs this network's checks, and none fills the role {} here",
-            ci_contract::ROLE
+            forge_ci_contract::ROLE
         )
     }))
 }

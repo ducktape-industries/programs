@@ -94,7 +94,7 @@ title = "Compute"
 summary = "confined runs on members' machines, each claimed by a node that offers it"
 
 [[programs]]
-id = "ducktape-industries/ci"
+id = "ducktape-industries/forge-ci"
 title = "CI"
 summary = "runs a repository's workflows once someone turns them on, and reports each job on its commit"
 

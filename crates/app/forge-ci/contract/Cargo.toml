@@ -1,0 +1,15 @@
+[package]
+name = "forge-ci-contract"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+abi = { workspace = true }
+borsh = { workspace = true }
+forge-contract = { path = "../../forge/contract" }
+program = { path = "../../../sdk/program" }
+store = { path = "../../../sdk/store" }
+
+[dev-dependencies]
+describe = { path = "../../../sdk/describe" }

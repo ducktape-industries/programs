@@ -13,7 +13,7 @@ abi = { workspace = true }
 borsh = { workspace = true }
 contract = { package = "halo-extension-compute-contract", path = "../contract" }
 # a CI program's checks, which compute runs by that program's own contract for a runner
-ci-contract = { path = "../../app/ci/contract" }
+forge-ci-contract = { path = "../../app/forge-ci/contract" }
 describe = { path = "../../sdk/describe" }
 files-contract = { path = "../../app/files/contract" }
 halo-queue = { path = "../../lib/halo-queue" }

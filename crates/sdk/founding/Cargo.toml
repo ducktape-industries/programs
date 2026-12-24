@@ -38,7 +38,7 @@ attribution = { path = "../../app/attribution" }
 awaits = { path = "../../system/awaits" }
 blobs = { path = "../../system/blobs" }
 chat = { path = "../../app/chat" }
-ci = { path = "../../app/ci" }
+forge-ci = { path = "../../app/forge-ci" }
 compute = { path = "../../halo-extension-compute/chain" }
 connect = { path = "../../app/connect" }
 conversations = { path = "../../app/conversations" }

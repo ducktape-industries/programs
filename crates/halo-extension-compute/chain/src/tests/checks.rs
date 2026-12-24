@@ -1,7 +1,7 @@
 //! compute as the runner of a CI program's checks, over a stand-in for that program that keeps what
 //! compute tells it and when its call ended.
-use ci_contract::Op as Said;
-use ci_contract::runner::{
+use forge_ci_contract::Op as Said;
+use forge_ci_contract::runner::{
     Asked, Branch, Cache, CheckOffer, CheckOutput, Ended, From, Input, Keep,
 };
 

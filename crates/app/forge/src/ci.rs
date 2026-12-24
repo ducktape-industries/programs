@@ -7,14 +7,14 @@ use crate::state::{TELLING_CI, ToldCi};
 use crate::{CheckState, CommitStatus, Watched};
 
 pub(crate) fn tell(ctx: &ExecCtx, event: &Watched) {
-    let Some(ci) = ctx.env().roles.get(ci_contract::ROLE).cloned() else {
+    let Some(ci) = ctx.env().roles.get(forge_ci_contract::ROLE).cloned() else {
         return;
     };
     let is_what_a_check_said = matches!(event, Watched::Status { .. });
     if is_what_a_check_said {
         return;
     }
-    let heard = ci_contract::Op::Heard(event.clone());
+    let heard = forge_ci_contract::Op::Heard(event.clone());
     let message = ctx.emit(ci, &heard, Reply::Wanted);
     if let Some(told) = commit_of(event) {
         TELLING_CI.put(ctx, &message.seq, &told);

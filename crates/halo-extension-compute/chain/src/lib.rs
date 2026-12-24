@@ -18,8 +18,8 @@ use ::program::{
 use abi::role::halo::{Capability, MAX_PAGE};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use checks::{CHECK_OF, RUN_OF, UNCLAIMED};
-use ci_contract::runner::Asked;
 pub use contract::*;
+use forge_ci_contract::runner::Asked;
 use halo_queue::claimed_owner;
 use identity_contract::{self as identity, AccountNumber};
 use serde_json::json;

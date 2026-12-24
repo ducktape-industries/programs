@@ -7,7 +7,7 @@ license.workspace = true
 [dependencies]
 forge-contract = { path = "contract" }
 # the role a required status that names forge itself stands for
-ci-contract = { path = "../ci/contract" }
+forge-ci-contract = { path = "../forge-ci/contract" }
 programs-contract = { path = "../../system/programs/contract" }
 identity-contract = { path = "../../system/identity/contract" }
 ownership-contract = { path = "../../system/ownership/contract" }

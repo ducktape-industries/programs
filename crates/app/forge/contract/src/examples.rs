@@ -254,7 +254,7 @@ pub fn conversation() -> Query {
 pub fn migrate() -> Op {
     Op::Migrate {
         height: 300_000,
-        first: Some("ducktape-industries/ci".into()),
+        first: Some("ducktape-industries/forge-ci".into()),
         last: None,
     }
 }

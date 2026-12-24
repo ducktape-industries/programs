@@ -43,7 +43,7 @@ impl Program for Forge {
     const TOOL_FILES: ::program::tools::ToolFiles = &crate::tool::FILES;
 
     const REQUIRES: Requires = Requires {
-        programs: &[conversations_contract::PROGRAM, ci_contract::PROGRAM],
+        programs: &[conversations_contract::PROGRAM, forge_ci_contract::PROGRAM],
         roles: &[
             ::program::abi::role::OWNERSHIP,
             ::program::abi::role::SCHEDULER,

@@ -95,10 +95,10 @@ id = "ducktape-industries/compute"
 code = "compute.wasm"
 
 [[programs]]
-id = "ducktape-industries/ci"
-code = "ci.wasm"
+id = "ducktape-industries/forge-ci"
+code = "forge-ci.wasm"
 roles = ["ci"]
-params = "ci.params"
+params = "forge-ci.params"
 
 [[programs]]
 id = "ducktape-industries/model"

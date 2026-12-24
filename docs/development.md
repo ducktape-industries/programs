@@ -193,7 +193,7 @@ slowest job, and compute hands a run to the machine holding the fewest, however 
 network that hosts this repository rules the label `check` on the terms of the compute slots that take its
 checks (halo `terms`), and `merge` on the slots of its fastest machines alone, or they wait in compute's
 queue. The merge line runs a job of its two only while the repository requires
-that job's status (forge's `RequireStatus`, context `gates.toml#<job>`, reported by ci), so whoever merges
+that job's status (forge's `RequireStatus`, context `gates.toml#<job>`, reported by forge-ci), so whoever merges
 a new one requires it as soon as the merge is on main, and not before: a change staged on a main without the
 job fails the status it is asked for and leaves the line. `make guide-check` is what holds the way in for
 someone outside this repository: it runs every block marked `sh run` or `diff run` in

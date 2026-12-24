@@ -1,0 +1,451 @@
+//! Runs: which workflow files an event asks for, each file one run with its jobs, its target and
+//! its cache line read once, as it starts. What an older run does then is `lines`' to say.
+use std::collections::BTreeMap;
+
+use ::program::{Error, ExecCtx, Principal, QueryCtx, wrong_state};
+use forge_ci_contract::runner::{From, Input};
+use forge_ci_contract::{Event, State};
+use forge_contract::{CheckState, Watched};
+
+use crate::checks;
+use crate::state::{
+    Beside, CHECKS_AT_COMMIT, Cached, Job, LAST_RUN, Place, RUNS, RUNS_OF_EVENT, RunRow,
+    load_check, load_run, next, of_run,
+};
+use crate::workflow::{Named, Planned, WORKFLOWS, Workflow, parse, starts_on};
+use crate::{forge, lines, own_account, red};
+
+const DISPATCH_PAYLOAD: &str = "DISPATCH_PAYLOAD";
+
+/// What starts runs: an event at a commit, before any workflow file is read.
+pub(crate) struct Started {
+    pub(crate) repo: String,
+    pub(crate) commit: String,
+    pub(crate) event: Event,
+    pub(crate) by: Option<Principal>,
+    pub(crate) payload: Option<Vec<u8>>,
+    pub(crate) target: Option<Beside>,
+}
+
+impl Started {
+    pub(crate) fn new(repo: &str, commit: &str, event: Event, by: Option<Principal>) -> Started {
+        Started {
+            repo: repo.to_owned(),
+            commit: commit.to_owned(),
+            event,
+            by,
+            payload: None,
+            target: None,
+        }
+    }
+
+    pub(crate) fn of(event: &Watched) -> Option<Started> {
+        match event {
+            Watched::Moved {
+                repo,
+                reference,
+                new: Some(commit),
+                by,
+                ..
+            } => {
+                let reference = reference.clone();
+                let push = Event::Push { reference };
+                Some(Started::new(repo, commit, push, by.clone()))
+            }
+            Watched::Dispatched {
+                repo,
+                event_type,
+                payload,
+                commit,
+                by,
+            } => {
+                let event_type = event_type.clone();
+                let dispatch = Event::Dispatch { event_type };
+                Some(Started {
+                    payload: Some(payload.clone()),
+                    ..Started::new(repo, commit, dispatch, Some(by.clone()))
+                })
+            }
+            Watched::Opened {
+                repo, n, head, by, ..
+            } => {
+                let opened = Event::Opened { n: *n };
+                Some(Started::new(repo, head, opened, Some(by.clone())))
+            }
+            Watched::Head { repo, n, head, by } => {
+                let updated = Event::Updated { n: *n };
+                Some(Started::new(repo, head, updated, by.clone()))
+            }
+            Watched::Staged {
+                repo, n, commit, ..
+            } => {
+                let merge = Event::Merge { n: *n };
+                Some(Started::new(repo, commit, merge, None))
+            }
+            _ => None,
+        }
+    }
+}
+
+/// A workflow file an event asks for, and the statuses that say so where it cannot start.
+struct Asked {
+    file: String,
+    contexts: Vec<String>,
+    workflow: Result<Workflow, String>,
+}
+
+pub(crate) fn start(ctx: &ExecCtx, started: &Started) -> Result<(), Error> {
+    let standing = lines::standing(ctx, &started.repo, &started.event)?;
+    let mut newest = Vec::new();
+    for Asked {
+        file,
+        contexts,
+        workflow,
+    } in asked(ctx, started)?
+    {
+        let parsed = match workflow {
+            Ok(parsed) => parsed,
+            Err(why) => {
+                broken(ctx, started, &file, contexts, None, why)?;
+                continue;
+            }
+        };
+        match pinned(ctx, started, &parsed) {
+            Ok(jobs) => newest.push(run_of(ctx, started, &standing, &file, &parsed, jobs)?),
+            Err(why) => broken(ctx, started, &file, contexts, Some(&parsed), why)?,
+        }
+    }
+    lines::give_way(ctx, standing, &newest, started)
+}
+
+fn asked(ctx: &QueryCtx, started: &Started) -> Result<Vec<Asked>, Error> {
+    if matches!(started.event, Event::Merge { .. }) {
+        return asked_by_the_line(ctx, started);
+    }
+    let files = forge::workflows(ctx, started)?.into_iter().map(|file| {
+        let workflow = file.text.and_then(|text| parse(&text));
+        (file.name, workflow)
+    });
+    Ok(files
+        .filter(|(_, workflow)| starts_on(workflow, &started.event))
+        .map(|(file, workflow)| Asked {
+            contexts: vec![file.clone()],
+            file,
+            workflow,
+        })
+        .collect())
+}
+
+fn asked_by_the_line(ctx: &QueryCtx, started: &Started) -> Result<Vec<Asked>, Error> {
+    let wanted = wanted(ctx, &started.repo)?;
+    if wanted.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut files: BTreeMap<String, Result<String, String>> = forge::workflows(ctx, started)?
+        .into_iter()
+        .map(|file| (file.name, file.text))
+        .collect();
+    let of_the_line = wanted.into_iter().map(|(file, jobs)| Asked {
+        contexts: contexts_of(&file, &jobs),
+        workflow: files
+            .remove(&file)
+            .unwrap_or_else(|| Err(format!("{WORKFLOWS}/{file} is not at this commit")))
+            .and_then(|text| parse(&text))
+            .and_then(|parsed| holding(&file, parsed, &jobs)),
+        file,
+    });
+    Ok(of_the_line.collect())
+}
+
+fn contexts_of(file: &str, jobs: &[String]) -> Vec<String> {
+    jobs.iter().map(|job| format!("{file}#{job}")).collect()
+}
+
+fn run_of(
+    ctx: &ExecCtx,
+    started: &Started,
+    standing: &[RunRow],
+    file: &str,
+    parsed: &Workflow,
+    jobs: Vec<Job>,
+) -> Result<RunRow, Error> {
+    if let Some(answers) = answering(ctx, started, standing, file, &jobs)? {
+        if matches!(started.event, Event::Dispatch { .. }) {
+            let at = short(&started.commit);
+            let why = format!("run {} already answers this dispatch at {at}", answers.id);
+            stored(ctx, started, file, Some(parsed), Vec::new(), Some(why))?;
+        }
+        return Ok(answers.clone());
+    }
+    let run = stored(ctx, started, file, Some(parsed), jobs, None)?;
+    for job in &run.jobs {
+        checks::queue(ctx, &run, job, 1)?;
+    }
+    Ok(run)
+}
+
+fn answering<'a>(
+    ctx: &QueryCtx,
+    started: &Started,
+    standing: &'a [RunRow],
+    file: &str,
+    jobs: &[Job],
+) -> Result<Option<&'a RunRow>, Error> {
+    let asks_the_same = |run: &&RunRow| {
+        run.commit == started.commit
+            && run.workflow == file
+            && run.jobs == jobs
+            && run.target == started.target
+    };
+    for run in standing.iter().filter(asks_the_same) {
+        let checks = of_run(ctx, run.id)?;
+        let goes_or_passed = checks::newest_attempts(&checks)
+            .all(|check| check.state.going() || check.state == State::Passed);
+        if goes_or_passed {
+            return Ok(Some(run));
+        }
+    }
+    Ok(None)
+}
+
+pub(crate) fn wanted(ctx: &QueryCtx, repo: &str) -> Result<BTreeMap<String, Vec<String>>, Error> {
+    let mut wanted: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for context in forge::required_of(ctx, repo, own_account(ctx)?)? {
+        let (file, job) = context.split_once('#').unwrap_or((context.as_str(), ""));
+        wanted
+            .entry(file.to_owned())
+            .or_default()
+            .push(job.to_owned());
+    }
+    Ok(wanted)
+}
+
+fn holding(file: &str, parsed: Workflow, wanted: &[String]) -> Result<Workflow, String> {
+    let missing: Vec<&str> = wanted
+        .iter()
+        .filter(|job| !parsed.jobs.iter().any(|planned| &planned.id == *job))
+        .map(String::as_str)
+        .collect();
+    match missing.is_empty() {
+        true => Ok(parsed.only(wanted)),
+        false => Err(format!("{file} has no job {}", missing.join(", "))),
+    }
+}
+
+pub(crate) fn unstarted(ctx: &ExecCtx, started: &Started, why: &str) -> Result<(), Error> {
+    let asked: Vec<(Vec<String>, String)> = match started.event {
+        Event::Merge { .. } => wanted(ctx, &started.repo)?
+            .into_iter()
+            .map(|(file, jobs)| (contexts_of(&file, &jobs), file))
+            .collect(),
+        _ => vec![(vec![WORKFLOWS.to_owned()], WORKFLOWS.to_owned())],
+    };
+    for (contexts, file) in asked {
+        broken(ctx, started, &file, contexts, None, why.to_owned())?;
+    }
+    Ok(())
+}
+
+fn broken(
+    ctx: &ExecCtx,
+    started: &Started,
+    file: &str,
+    contexts: Vec<String>,
+    parsed: Option<&Workflow>,
+    why: String,
+) -> Result<(), Error> {
+    let run = stored(ctx, started, file, parsed, Vec::new(), Some(why.clone()))?;
+    for context in contexts {
+        checks::say(ctx, &run, context, CheckState::Errored, None)?;
+    }
+    let red = red::Red {
+        word: State::Errored.word(),
+        context: file.to_owned(),
+        about: format!("run {}, before it queued a check", run.id),
+        summary: &why,
+        log: None,
+        id: format!("run-{}", run.id),
+        group: format!("run {}", run.id),
+    };
+    red::tell(ctx, &run, red)
+}
+
+fn stored(
+    ctx: &ExecCtx,
+    started: &Started,
+    file: &str,
+    parsed: Option<&Workflow>,
+    jobs: Vec<Job>,
+    error: Option<String>,
+) -> Result<RunRow, Error> {
+    let cache = match error {
+        Some(_) => None,
+        None => Some(cached(ctx, started)?),
+    };
+    let notify = parsed.and_then(|parsed| parsed.notify.clone());
+    let takes_its_line_whole = parsed.is_some_and(|parsed| parsed.latest);
+    let may_go_on = matches!(started.event, Event::Push { .. } | Event::Dispatch { .. });
+    let run = RunRow {
+        id: next(ctx, &LAST_RUN)?,
+        repo: started.repo.clone(),
+        commit: started.commit.clone(),
+        workflow: file.to_owned(),
+        name: parsed.and_then(|parsed| parsed.name.clone()),
+        event: started.event.clone(),
+        by: started.by.clone(),
+        height: ctx.env().height,
+        error,
+        notify: notify.map(|named| Place {
+            program: named.program,
+            kind: named.kind,
+            id: named.id,
+        }),
+        target: started.target.clone(),
+        goes_on: may_go_on && !takes_its_line_whole,
+        cache,
+        jobs,
+    };
+    RUNS.put(ctx, &run.id, &run);
+    RUNS_OF_EVENT.insert(ctx, &(run.repo.clone(), abi::encode(&run.event), run.id));
+    lines::enter(ctx, &run);
+    Ok(run)
+}
+
+fn cached(ctx: &QueryCtx, started: &Started) -> Result<Cached, Error> {
+    let protected = forge::protected(ctx, &started.repo)?;
+    let head = protected.first().cloned().unwrap_or_default();
+    let line = |reference: &[u8], writes: bool| Cached {
+        branch: String::from_utf8_lossy(reference).into_owned(),
+        writes,
+    };
+    let target = started
+        .target
+        .as_ref()
+        .map(|target| format!("refs/heads/{}", target.branch).into_bytes());
+    Ok(match &started.event {
+        Event::Merge { .. } => {
+            let into = target.unwrap_or(head);
+            line(&into, protected.contains(&into))
+        }
+        Event::Opened { .. } | Event::Updated { .. } => line(&target.unwrap_or(head), false),
+        Event::Push { reference } => match protected.contains(reference) {
+            true => line(reference, true),
+            false => line(&head, false),
+        },
+        Event::Dispatch { .. } | Event::Trigger => {
+            let holder = protected
+                .iter()
+                .find(|branch| forge::holds(ctx, &started.repo, &started.commit, branch));
+            match holder {
+                Some(branch) => line(branch, true),
+                None => line(&head, false),
+            }
+        }
+    })
+}
+
+fn pinned(ctx: &QueryCtx, started: &Started, parsed: &Workflow) -> Result<Vec<Job>, String> {
+    let handed = match &started.payload {
+        None => None,
+        Some(payload) => Some(String::from_utf8(payload.clone()).map_err(|_| {
+            format!(
+                "the dispatch's payload is not UTF-8 text, which {DISPATCH_PAYLOAD} hands its jobs"
+            )
+        })?),
+    };
+    parsed
+        .jobs
+        .iter()
+        .map(|planned| job(ctx, planned, handed.as_deref()))
+        .collect()
+}
+
+fn job(ctx: &QueryCtx, planned: &Planned, payload: Option<&str>) -> Result<Job, String> {
+    let mut inputs = Vec::new();
+    for (path, named) in &planned.inputs {
+        let from = match named {
+            Named::Files(file) => From::Files { path: file.clone() },
+            Named::Forge { repo, rev } => {
+                let commit = forge::commit_at(ctx, repo, rev).map_err(|refused| {
+                    format!(
+                        "job {:?}: input {path:?} names {repo} at {rev}, which forge cannot read: {}",
+                        planned.id, refused.message
+                    )
+                })?;
+                From::Forge {
+                    repo: repo.clone(),
+                    commit,
+                    depth: 1,
+                    beside: None,
+                }
+            }
+        };
+        inputs.push(Input {
+            path: path.clone(),
+            from,
+        });
+    }
+    let mut env = planned.env.clone();
+    if let Some(payload) = payload {
+        env.retain(|(name, _)| name != DISPATCH_PAYLOAD);
+        env.push((DISPATCH_PAYLOAD.to_owned(), payload.to_owned()));
+    }
+    Ok(Job {
+        id: planned.id.clone(),
+        runs_on: planned.runs_on.clone(),
+        toolchain: planned.toolchain.clone(),
+        steps: planned.steps.clone(),
+        env,
+        inputs,
+        needs: planned.needs.clone(),
+        runners: planned.runners.clone(),
+        outputs: planned.outputs.clone(),
+    })
+}
+
+pub(crate) fn ever_ran_in(ctx: &QueryCtx, repo: &str) -> Result<bool, Error> {
+    let of_repo = RUNS_OF_EVENT.prefix_of(&repo.to_owned()).limit(1);
+    Ok(!RUNS_OF_EVENT.scan(ctx, of_repo)?.is_empty())
+}
+
+fn runs_at(ctx: &QueryCtx, repo: &str, commit: &str) -> Result<Vec<u64>, Error> {
+    let at = (repo.to_owned(), commit.to_owned());
+    let mut runs = Vec::new();
+    for (_, _, check) in CHECKS_AT_COMMIT.scan(ctx, CHECKS_AT_COMMIT.prefix_of(&at))? {
+        runs.push(load_check(ctx, check)?.run);
+    }
+    runs.sort_unstable();
+    runs.dedup();
+    Ok(runs)
+}
+
+pub(crate) fn trigger(ctx: &ExecCtx, repo: &str, commit: &str) -> Result<(), Error> {
+    let by = crate::enrolment::may_run(ctx, repo)?;
+    let commit = forge::commit_at(ctx, repo, commit)?;
+    for id in runs_at(ctx, repo, &commit)? {
+        let run = load_run(ctx, id)?;
+        let Event::Merge { n } = run.event else {
+            continue;
+        };
+        if lines::holds(ctx, &run) {
+            return Err(wrong_state(format!(
+                "change {n}'s merge line is checking {}: its own checks decide it",
+                short(&commit)
+            )));
+        }
+    }
+    let started = Started::new(repo, &commit, Event::Trigger, Some(Principal::Account(by)));
+    start(ctx, &started)
+}
+
+pub(crate) fn short(commit: &str) -> &str {
+    commit.get(..12).unwrap_or(commit)
+}
+
+pub(crate) fn branch(reference: &[u8]) -> String {
+    let branch = String::from_utf8_lossy(reference);
+    branch
+        .strip_prefix("refs/heads/")
+        .unwrap_or(&branch)
+        .to_owned()
+}

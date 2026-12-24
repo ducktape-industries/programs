@@ -67,7 +67,17 @@ fn an_update_of_forge_brings_the_program_that_runs_its_checks_in_its_role() {
         offered.unwrap_or_else(|| panic!("the shipped catalog offers no {id}"))
     };
     let needs = offer(forge::PROGRAM)["needs"].as_array().unwrap();
-    assert!(needs.iter().any(|need| need.as_str() == Some(ci::PROGRAM)));
-    assert_eq!(offer(ci::PROGRAM)["roles"][0].as_str(), Some(ci::ROLE));
-    assert_eq!(offer(ci::PROGRAM)["params"].as_str(), Some("ci.params"));
+    assert!(
+        needs
+            .iter()
+            .any(|need| need.as_str() == Some(forge_ci::PROGRAM))
+    );
+    assert_eq!(
+        offer(forge_ci::PROGRAM)["roles"][0].as_str(),
+        Some(forge_ci::ROLE)
+    );
+    assert_eq!(
+        offer(forge_ci::PROGRAM)["params"].as_str(),
+        Some("forge-ci.params")
+    );
 }

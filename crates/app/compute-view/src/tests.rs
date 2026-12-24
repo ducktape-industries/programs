@@ -27,7 +27,7 @@ fn ask(account: u64) -> Vec<u8> {
         body: body(),
         want: Want::default(),
         every: 32_000,
-        keep: "/home/ducktape-industries/ci/checks/programs/11/gates/gates-1".into(),
+        keep: "/home/ducktape-industries/forge-ci/checks/programs/11/gates/gates-1".into(),
     })
 }
 
@@ -42,7 +42,7 @@ fn offered() -> Offered {
 fn handed(id: u64, account: u64) -> Call {
     Call {
         id,
-        requester: "ducktape-industries/ci".into(),
+        requester: "ducktape-industries/forge-ci".into(),
         ask: ask(account),
         node: NODE.to_vec(),
         delivery: Delivery::Events { deliver: vec![2] },
@@ -196,12 +196,12 @@ fn pressing_a_run_opens_what_it_runs_and_who_asked_and_close_puts_it_away() {
         &[
             "Run 41",
             "Who asked",
-            "ducktape-industries/ci",
+            "ducktape-industries/forge-ci",
             "claimed at 91",
             "sh -c cargo test",
             "programs",
             "FEATURE_SETS",
-            "/home/ducktape-industries/ci/checks/programs/11/gates/gates-1",
+            "/home/ducktape-industries/forge-ci/checks/programs/11/gates/gates-1",
         ],
     );
     cx.simulate_click("run-close");
