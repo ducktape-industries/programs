@@ -340,6 +340,20 @@ fn talk(view: &Tasks, cx: &mut Context<Tasks>) -> Option<AnyElement> {
     Some(fitted(frame, |size, style| style.min_h(frame_h(size))).into_any_element())
 }
 
+fn conversation(view: &Tasks, theme: &Theme, cx: &mut Context<Tasks>) -> Div {
+    let conversation = match talk(view, cx) {
+        Some(frame) => frame,
+        None => reading_line("task-talk-reading", theme).into_any_element(),
+    };
+    let column = div().flex().flex_col().child(conversation);
+    column.flex_1().min_w(px(0.))
+}
+
+fn body(conversation: Div) -> Div {
+    let row = div().relative().flex().flex_1().min_h_0();
+    row.child(conversation)
+}
+
 fn preamble(
     view: &Tasks,
     task: &Head,
@@ -428,7 +442,10 @@ pub(crate) fn task_page(
     let page =
         design::page("task-page", title, nav, ladder, theme).goes_on(crate::ui::title_key(id));
     let Some(task) = view.open.head().cloned() else {
-        return page.child(unread(view, id, ladder, theme, cx));
+        let talk = (view.open.is_being_read()).then(|| body(conversation(view, theme, cx)));
+        return page
+            .child(unread(view, id, ladder, theme, cx))
+            .children(talk);
     };
     let (ladder, theme) = (*ladder, *theme);
     let titled = task.clone();
@@ -473,23 +490,12 @@ pub(crate) fn task_page(
             |view: &mut Tasks, width| view.sessions_w = width,
         )
     });
-    let conversation = match talk(view, cx) {
-        Some(frame) => frame,
-        None => reading_line("task-talk-reading", &theme).into_any_element(),
-    };
-    let conversation = div().flex().flex_col().child(conversation);
+    let conversation = conversation(view, &theme, cx);
     let conversation = match edge.is_some() {
         true => Panes::of(view).sessions.rest(conversation),
-        false => conversation.flex_1().min_w(px(0.)),
+        false => conversation,
     };
-    let body = div()
-        .relative()
-        .flex()
-        .flex_1()
-        .min_h_0()
-        .child(conversation)
-        .children(edge)
-        .children(sessions);
+    let body = body(conversation).children(edge).children(sessions);
     let preamble = div()
         .id("task-preamble-room")
         .flex_initial()

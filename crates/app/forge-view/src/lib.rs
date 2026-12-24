@@ -172,11 +172,15 @@ impl Forge {
     fn settle_showing(&mut self, cx: &mut Context<Self>) {
         let showing = self.shown_route();
         if self.nav.linked.is_none() {
-            if !std::mem::take(&mut self.stepped) {
+            let depth = self.nav.depth();
+            let left = self.settled.replace((showing.clone(), depth));
+            let leaves_the_page =
+                left.is_none_or(|(route, under)| route != showing || under < depth);
+            let is_a_step = std::mem::take(&mut self.stepped) && leaves_the_page;
+            if !is_a_step {
                 self.visits.replaces();
             }
-            let depth = self.nav.depth();
-            self.visits.settle(depth, showing.clone().into_bytes(), cx);
+            self.visits.settle(depth, self.place(), cx);
         }
         cx.set_showing(showing);
     }

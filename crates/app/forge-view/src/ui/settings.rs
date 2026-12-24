@@ -44,7 +44,7 @@ pub(crate) fn render(
     let Reply::Repo { repo, .. } = reply else {
         return column.into_any_element();
     };
-    let asked = forge.settings.over(&repo.repo.settings);
+    let asked = forge.settings_asked(&repo.repo.settings);
     let save = cx.listener(|forge, _: &ClickEvent, _, cx| forge.configure(cx));
     let rows = div()
         .id(id("forge-settings-rows"))
@@ -206,11 +206,13 @@ fn grant_field(
     ladder: &Ladder,
 ) -> Stateful<Div> {
     let grant = cx.listener(|forge, _: &ClickEvent, _, cx| forge.grant(cx));
-    let matches = match forge.settings.sought().is_some() {
+    let form = forge.settings_form();
+    let matches = match form.is_some_and(|form| form.sought().is_some()) {
         true => {
             let fill = |forge: &mut Forge, person: forge_contract::Principal| {
                 if let Some(number) = person.account() {
-                    forge.settings.grant.reset(number.to_string());
+                    let form = forge.settings_form_mut();
+                    form.grant.reset(number.to_string());
                 }
             };
             people_picker(forge, "forge-grant-pick", &[], fill, cx, theme, ladder)
@@ -221,10 +223,10 @@ fn grant_field(
         .flex()
         .gap(design::space::SM)
         .items_center()
-        .child(
+        .children(form.map(|form| {
             Input::new(
                 id("forge-settings-grant-input"),
-                &forge.settings.grant,
+                &form.grant,
                 words::GRANT_WRITE_ACCESS,
             )
             .h(design::size::CONTROL)
@@ -237,8 +239,8 @@ fn grant_field(
             .placeholder(words::SEARCH_MEMBERS)
             .when(forge.may_grant(), |input| {
                 input.on_submit(cx.listener(|forge, _: &(), _, cx| forge.grant(cx)))
-            }),
-        )
+            })
+        }))
         .child(
             button(id("forge-settings-grant"), "Grant", ladder, theme, grant)
                 .kind(design::Kind::Outline)

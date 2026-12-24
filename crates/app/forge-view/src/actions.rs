@@ -339,7 +339,7 @@ impl Forge {
     }
 
     pub(crate) fn configure(&mut self, cx: &mut Context<Self>) {
-        let changed = self.settings.clone();
+        let changed = self.settings_form().cloned().unwrap_or_default();
         self.configure_with(|settings| *settings = changed.over(settings), cx);
     }
 
@@ -353,20 +353,27 @@ impl Forge {
             return;
         };
         let saved = info.repo.settings.clone();
-        let mut asked = self.settings.over(&saved);
+        let form = self.settings_form_mut();
+        let mut asked = form.over(&saved);
         change(&mut asked);
-        self.settings.ask(asked, &saved);
+        form.ask(asked, &saved);
         cx.notify();
     }
 
-    /// A change of the form that forge says by now is no change any more.
-    pub(crate) fn keep_settings(&mut self) {
-        let Some((info, _)) = self.repo() else {
+    /// The open repository's form is seated, without a change that forge says by now; another's is
+    /// kept while it holds one.
+    pub(crate) fn seat_settings(&mut self) {
+        let here = self.nav.repo.clone();
+        self.settings_forms
+            .retain(|repo, form| (Some(repo) == here.as_ref()) | form.is_written());
+        let Some(here) = here else {
             return;
         };
-        let saved = info.repo.settings.clone();
-        let asked = self.settings.over(&saved);
-        self.settings.ask(asked, &saved);
+        let saved = self.repo().map(|(info, _)| info.repo.settings.clone());
+        let form = self.settings_forms.entry(here).or_default();
+        if let Some(saved) = saved {
+            form.ask(form.over(&saved), &saved);
+        }
     }
 
     pub(crate) fn configure_with(
@@ -389,13 +396,13 @@ impl Forge {
     }
 
     pub(crate) fn grant(&mut self, cx: &mut Context<Self>) {
-        let typed = self.settings.grant.text().trim().to_owned();
-        let Some(principal) = Principal::parse(&typed) else {
+        let form = self.settings_form_mut();
+        let Some(principal) = Principal::parse(form.grant.text().trim()) else {
             self.notice = "Grant takes an account number".into();
             cx.notify();
             return;
         };
-        self.settings.grant.reset("");
+        form.grant.reset("");
         self.grant_to(principal, cx);
     }
 

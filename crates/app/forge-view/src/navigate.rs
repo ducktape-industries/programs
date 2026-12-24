@@ -7,9 +7,10 @@ use crate::editor::Editor;
 use crate::markdown::Target;
 use crate::select::{BRANCHES, TAGS};
 use crate::state::{
-    ChangeTab, Dock, Dropdown, Filter, Forge, Menu, OnPage, Overlay, Page, RepoTab, Sheet,
-    change_key,
+    ChangeTab, Dock, Dropdown, Filter, Forge, Marked, Menu, Nav, OnPage, Overlay, Page, RepoTab,
+    Sheet, change_key,
 };
+use crate::ui::code::folder_of;
 use crate::words;
 use forge_contract::{Query, Reply};
 
@@ -90,7 +91,7 @@ impl Forge {
             }
             Page::Blob | Page::Missing => self.nav_close_blob(cx),
             Page::Landing => {
-                self.nav.goto = None;
+                self.nav.close_file();
                 self.nav.linked = None;
                 self.moved(cx);
             }
@@ -120,9 +121,24 @@ impl Forge {
         }
     }
 
+    pub(crate) fn place(&self) -> Vec<u8> {
+        match self.nav.repo {
+            None => Vec::new(),
+            Some(_) => serde_json::to_vec(&self.nav.place()).unwrap_or_default(),
+        }
+    }
+
     pub(crate) fn return_to(&mut self, place: Vec<u8>, cx: &mut Context<Self>) {
         self.visits.returned();
-        self.open_route(&String::from_utf8(place).unwrap_or_default(), cx);
+        let Ok(nav) = serde_json::from_slice::<Nav>(&place) else {
+            return self.open_route(&String::from_utf8(place).unwrap_or_default(), cx);
+        };
+        let gone = nav.gone.clone();
+        self.nav = nav;
+        self.layout.dock_open = false;
+        self.closing = None;
+        self.moved(cx);
+        self.nav.gone = gone;
     }
 
     pub(crate) fn open_sheet(&mut self, sheet: Sheet, cx: &mut Context<Self>) {
@@ -163,7 +179,7 @@ impl Forge {
             }
             path => {
                 self.open_repo(name, cx);
-                self.open_path(path.join("/").into_bytes(), cx);
+                self.open_path(path.join("/").into_bytes(), None, cx);
             }
         }
     }
@@ -228,8 +244,7 @@ impl Forge {
         if let Some((rev, path)) = linked(&segments, &refs, oid_hex(hash)) {
             self.nav.linked = None;
             self.nav.rev = Some(rev);
-            self.nav.marked = lines.map(|(first, last)| (path.clone().into_bytes(), first, last));
-            return self.land_path(path, cx);
+            return self.land_path(path, lines, cx);
         }
         let names: Vec<Vec<u8>> = match self.tree_query(Vec::new()) {
             None => Vec::new(),
@@ -256,7 +271,7 @@ impl Forge {
             return;
         };
         self.nav.rev = None;
-        self.land_path(path, cx);
+        self.land_path(path, None, cx);
     }
 
     pub(crate) fn blob_route(&self, path: &str) -> Vec<String> {
@@ -335,10 +350,10 @@ impl Forge {
         Some(("tree", folder.map_or_else(Vec::new, |folder| parts(folder))))
     }
 
-    fn land_path(&mut self, path: String, cx: &mut Context<Self>) {
+    fn land_path(&mut self, path: String, lines: Option<Lines>, cx: &mut Context<Self>) {
         match path.is_empty() {
             true => self.open_tab(RepoTab::Code, cx),
-            false => self.open_path(path.into_bytes(), cx),
+            false => self.open_path(path.into_bytes(), lines, cx),
         }
     }
 
@@ -361,10 +376,10 @@ impl Forge {
         self.nav.tab = tab;
         if self.touch && tab != RepoTab::Code {
             self.nav.folder = None;
-            self.nav.blob = None;
+            self.nav.close_file();
         }
         if tab == RepoTab::Settings {
-            self.settings = Default::default();
+            *self.settings_form_mut() = Default::default();
         }
         self.moved(cx);
     }
@@ -478,9 +493,8 @@ impl Forge {
         self.nav.rev = Some(name);
         self.nav.expanded.clear();
         self.nav.cursor = None;
-        self.nav.blob = None;
         self.nav.folder = None;
-        self.nav.missing = None;
+        self.nav.close_file();
         self.nav.commit = None;
         self.moved(cx);
     }
@@ -488,8 +502,7 @@ impl Forge {
     pub(crate) fn open_folder(&mut self, path: Option<Vec<u8>>, cx: &mut Context<Self>) {
         self.tree_search.reset("");
         self.nav.folder = path;
-        self.nav.blob = None;
-        self.nav.missing = None;
+        self.nav.close_file();
         self.moved(cx);
     }
 
@@ -497,7 +510,7 @@ impl Forge {
         self.wrap = false;
         self.source = false;
         self.nav.cursor = Some(path.clone());
-        self.nav.marked = None;
+        self.nav.close_file();
         let is_pinned = self.touch;
         self.in_editor(cx, |editor, cx| {
             editor.open_in_tab(&path, &oid, is_pinned);
@@ -510,21 +523,27 @@ impl Forge {
     pub(crate) fn follow_link(&mut self, dir: &[u8], dest: &str, cx: &mut Context<Self>) {
         match crate::markdown::target(dir, dest) {
             Some(Target::Web(url)) => cx.host().open_link(&url),
-            Some(Target::Path(path)) => self.open_path(path, cx),
+            Some(Target::Path(path)) => {
+                self.visits.routed();
+                self.open_path(path, None, cx);
+            }
             None => {}
         }
     }
 
-    pub(crate) fn open_path(&mut self, path: Vec<u8>, cx: &mut Context<Self>) {
+    pub(crate) fn open_path(
+        &mut self,
+        path: Vec<u8>,
+        lines: Option<Lines>,
+        cx: &mut Context<Self>,
+    ) {
         if self.readme().is_some_and(|(name, _)| name == path) {
             return self.open_tab(RepoTab::Readme, cx);
         }
         if self.touch {
-            self.nav.folder = path
-                .iter()
-                .rposition(|b| *b == b'/')
-                .map(|at| path[..at].to_vec());
-            self.nav.blob = None;
+            let folder = folder_of(&path);
+            self.nav.folder = (!folder.is_empty()).then(|| folder.to_vec());
+            self.nav.close_file();
         } else {
             let mut dir = &path[..];
             while let Some(at) = dir.iter().rposition(|b| *b == b'/') {
@@ -532,6 +551,12 @@ impl Forge {
                 self.nav.expanded.insert(dir.to_vec());
             }
         }
+        self.nav.marked = lines.map(|(first, last)| Marked {
+            path: path.clone(),
+            first,
+            last,
+            reveals: true,
+        });
         self.nav.goto = Some(path);
         self.open_tab(RepoTab::Code, cx);
     }
@@ -540,12 +565,10 @@ impl Forge {
         let Some(path) = self.nav.goto.clone() else {
             return;
         };
-        let split = path.iter().rposition(|b| *b == b'/');
-        let (dir, name) = match split {
-            Some(at) => (path[..at].to_vec(), &path[at + 1..]),
-            None => (Vec::new(), &path[..]),
-        };
-        let Some(query) = self.tree_query(dir) else {
+        let folder = folder_of(&path);
+        let name = path[folder.len()..].strip_prefix(b"/");
+        let name = name.unwrap_or(&path);
+        let Some(query) = self.tree_query(folder.to_vec()) else {
             return;
         };
         let entry = match self.stage(&query) {
@@ -577,9 +600,11 @@ impl Forge {
     }
 
     fn reveal_marked(&mut self, path: &[u8], cx: &mut Context<Self>) {
-        let Some((first, _)) = self.marked_lines(path) else {
+        let mark = self.nav.marked.as_ref();
+        let Some(mark) = mark.filter(|mark| (mark.path == path) & mark.reveals) else {
             return;
         };
+        let first = mark.first;
         self.in_editor(cx, |editor, cx| {
             editor.mark(first, ScrollStrategy::Top);
             cx.notify();
@@ -587,14 +612,12 @@ impl Forge {
     }
 
     pub(crate) fn marked_lines(&self, path: &[u8]) -> Option<(usize, usize)> {
-        let (at, first, last) = self.nav.marked.as_ref()?;
-        (at == path).then_some((*first, *last))
+        let mark = self.nav.marked.as_ref()?;
+        (mark.path == path).then_some((mark.first, mark.last))
     }
 
     pub(crate) fn nav_close_blob(&mut self, cx: &mut Context<Self>) {
-        self.nav.blob = None;
-        self.nav.missing = None;
-        self.nav.gone = None;
+        self.nav.close_file();
         self.moved(cx);
     }
 
@@ -651,6 +674,7 @@ impl Forge {
         }
         self.on_page.reveal = path.clone();
         self.land_reveal();
+        self.stepped |= self.touch && path.is_some();
         self.nav.diff_path = path;
         cx.notify();
     }
@@ -658,6 +682,7 @@ impl Forge {
     pub(crate) fn open_all_files(&mut self, cx: &mut Context<Self>) {
         self.nav.diff_path = None;
         self.nav.all_files = true;
+        self.stepped |= self.touch;
         cx.notify();
     }
 

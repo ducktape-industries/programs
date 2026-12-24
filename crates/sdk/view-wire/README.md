@@ -207,7 +207,9 @@ however many; otherwise it rewrites the current visit. Either way Back never ret
 place left. A place is bytes only the view that names it reads, and the empty place is the
 view's root, where a view that has named no place stands; the host never reads one. `host.return` is the subscription the host answers `Back` on: each item
 is a place this view named, to show again. `Back` needs a press or key (`needs_gesture`), as
-`link.open` does. A host before this level answers both `unknown_request`: there a view steps
+`link.open` does. With the place, and on a `Replace` that returns to an earlier visit, a host may
+stand the page's scrollers where they stood as that visit was left, unless the reader or the view's
+own command scrolls them first; a view draws the same page either way. A host before this level answers both `unknown_request`: there a view steps
 back inside itself only.
 
 At wire level 101 the host tells a view whether the window holds a visit before the one the view

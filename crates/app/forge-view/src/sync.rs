@@ -45,7 +45,7 @@ impl Forge {
             self.messages.clear();
         }
         if somebody_else {
-            self.settings = Default::default();
+            self.settings_forms.clear();
             self.notice.clear();
         }
         cx.notify();
@@ -254,7 +254,7 @@ impl Forge {
         self.land_reveal();
         self.seat_editor(cx);
         self.hold_policies(cx);
-        self.keep_settings();
+        self.seat_settings();
         self.seat_reply();
         self.seat_menu();
         self.settle_line();

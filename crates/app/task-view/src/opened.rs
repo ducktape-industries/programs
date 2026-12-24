@@ -40,6 +40,10 @@ impl OpenTask {
         self.head.failed().or(closed)
     }
 
+    pub(crate) fn is_being_read(&self) -> bool {
+        self.refusal().is_none() && self.head.ready().is_none()
+    }
+
     pub(crate) fn head(&self) -> Option<&Rc<Head>> {
         match self.refusal() {
             Some(_) => None,

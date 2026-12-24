@@ -1179,6 +1179,32 @@ fn a_task_picked_from_the_list_pops_to_the_list_and_replaces_its_visit() {
 fn a_route_with_no_task_says_so() {
     let cx = routed(false, "999");
     has(&cx, &["No task 999."]);
+    assert!(cx.find("task-talk-frame").is_none());
+}
+
+#[test]
+fn the_conversation_stays_drawn_from_one_task_to_the_next_and_back() {
+    for touch in [false, true] {
+        let mut cx = routed(touch, "1188");
+        let first = talk_link(&cx);
+        cx.host()
+            .handle_or_hold::<Asked<::task::Task>>(|query| match query {
+                Query::Task { .. } => None,
+                query => Some(answer(query, false)),
+            });
+        let routes = cx.host().stream::<HostRoute>();
+        routes.send("1111".into());
+        cx.run_until_parked();
+        assert!(!shows_task(&cx), "its head is still read");
+        let next = talk_link(&cx);
+        assert_ne!(next, first);
+        cx.host()
+            .handle::<Asked<::task::Task>>(|query| answer(query, false));
+        cx.host().answer_held::<Asked<::task::Task>>();
+        cx.run_until_parked();
+        assert!(shows_task(&cx));
+        assert_eq!(talk_link(&cx), next);
+    }
 }
 
 #[test]

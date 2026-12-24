@@ -39,7 +39,7 @@ pub struct Forge {
     #[serde(default)]
     pub(crate) forms: BTreeMap<DraftKey, ChangeForm>,
     #[serde(default)]
-    pub(crate) settings: SettingsForm,
+    pub(crate) settings_forms: BTreeMap<String, SettingsForm>,
     #[serde(default)]
     pub(crate) replies: BTreeMap<DraftKey, TextField>,
     #[serde(default)]
@@ -55,6 +55,8 @@ pub struct Forge {
     pub(crate) visits: view::Visits,
     #[serde(skip)]
     pub(crate) stepped: bool,
+    #[serde(skip)]
+    pub(crate) settled: Option<(String, usize)>,
     #[serde(skip)]
     pub(crate) badge: Option<i64>,
     pub(crate) layout: Layout,
@@ -172,7 +174,18 @@ pub(crate) struct Dropdown {
     pub(crate) scroll: UniformListScrollHandle,
 }
 
+/// The lines of a file a link named; scrolled to as that link opens it, and not as Back returns.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct Marked {
+    pub path: Vec<u8>,
+    pub first: usize,
+    pub last: usize,
+    #[serde(skip)]
+    pub reveals: bool,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
 pub(crate) struct Nav {
     pub repo: Option<String>,
     pub tab: RepoTab,
@@ -189,8 +202,7 @@ pub(crate) struct Nav {
     /// Expo `code/[...path].tsx`); the desktop opens folders in place
     /// (`expanded`)
     pub folder: Option<Vec<u8>>,
-    /// a file a link named, opened once its folder's tree lands
-    #[serde(skip)]
+    /// a file a link or a place named, opened once its folder's tree lands
     pub goto: Option<Vec<u8>>,
     /// a path a link named that the browsed ref does not hold: the
     /// phone's Code tab says so on a page of its own (Expo
@@ -199,10 +211,8 @@ pub(crate) struct Nav {
     pub missing: Option<Vec<u8>>,
     #[serde(skip)]
     pub linked: Option<Vec<String>>,
-    #[serde(skip)]
     pub gone: Option<(String, String)>,
-    #[serde(skip)]
-    pub marked: Option<(Vec<u8>, usize, usize)>,
+    pub marked: Option<Marked>,
     pub commit: Option<String>,
     pub change: Option<u64>,
     pub change_tab: ChangeTab,
@@ -226,6 +236,30 @@ impl Nav {
             dock: None,
             ..self.clone()
         }
+    }
+
+    /// What the window's history names a visit by: the open file by its path alone, as the one
+    /// going there, since the version it stands at is forge's to say when Back returns.
+    pub fn place(&self) -> Self {
+        let open = self.blob.as_ref().map(|(path, _)| path);
+        let file = self.goto.as_ref().or(open).or(self.missing.as_ref());
+        let is_of_the_file = |mark: &&Marked| file == Some(&mark.path);
+        Self {
+            goto: file.cloned(),
+            marked: self.marked.as_ref().filter(is_of_the_file).cloned(),
+            blob: None,
+            missing: None,
+            cursor: None,
+            dock: None,
+            ..self.clone()
+        }
+    }
+
+    pub fn close_file(&mut self) {
+        self.goto = None;
+        self.blob = None;
+        self.missing = None;
+        self.marked = None;
     }
 
     pub fn revision(&self, head: &[u8]) -> Revision {
@@ -692,7 +726,7 @@ pub(crate) struct NewRepo {
     pub away: bool,
 }
 
-/// The desktop's settings of the open repository: only what the reader changed and has not saved.
+/// The desktop's settings of one repository: only what the reader changed and has not saved.
 /// The rest is drawn and sent as forge last answered it.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
@@ -720,6 +754,11 @@ impl SettingsForm {
         let differs = |asked: bool, saved: bool| (asked != saved).then_some(asked);
         self.allow_force = differs(asked.allow_force, saved.allow_force);
         self.allow_delete = differs(asked.allow_delete, saved.allow_delete);
+    }
+
+    pub(crate) fn is_written(&self) -> bool {
+        let is_changed = self.head.is_some() | self.allow_force.is_some();
+        is_changed | self.allow_delete.is_some() | !self.grant.is_blank()
     }
 
     pub(crate) fn sought(&self) -> Option<String> {

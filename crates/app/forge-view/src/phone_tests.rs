@@ -623,6 +623,11 @@ fn nested_view() -> (TestAppContext, Entity<Forge>) {
     (cx, view)
 }
 
+fn no_visit_is_before(cx: &mut TestAppContext) {
+    cx.host().stream::<view::methods::HostBefore>().send(false);
+    cx.run_until_parked();
+}
+
 fn walk(cx: &mut TestAppContext, paths: &[&str]) {
     for path in paths {
         press(cx, &format!("forge-tree-{path}"));
@@ -676,6 +681,12 @@ fn a_link_into_a_folder_lands_at_its_depth_over_its_parents() {
     cx.update(&view, |forge, _, cx| forge.follow_link(b"", "a/b", cx));
     cx.run_until_parked();
     assert_eq!(folder_page(&cx, &view), (Some(3), b"a/b".to_vec()));
+    assert_eq!(
+        cx.back_handler(),
+        None,
+        "the window's, to where it was pressed"
+    );
+    no_visit_is_before(&mut cx);
     cx.simulate_back();
     cx.run_until_parked();
     assert_eq!(folder_page(&cx, &view), (Some(2), b"a".to_vec()));
@@ -692,6 +703,7 @@ fn a_link_stands_at_its_depth_while_its_folder_is_read() {
     cx.run_until_parked();
     assert_eq!(cx.interactivity("forge-page-landing").page, Some(3));
     assert!(cx.has_text(crate::words::READING_TREE), "{:?}", cx.texts());
+    no_visit_is_before(&mut cx);
     cx.simulate_back();
     cx.run_until_parked();
     assert_eq!(folder_page(&cx, &view), (Some(2), b"a".to_vec()));
@@ -1122,6 +1134,7 @@ fn all_files_shows_every_file_on_one_page() {
 fn a_link_opens_its_folder_or_file_page_or_says_the_ref_lacks_it() {
     let (mut cx, view) = phone_view("default");
     press(&mut cx, "forge-repo-project");
+    no_visit_is_before(&mut cx);
     let follow = |cx: &mut TestAppContext, dest: &str| {
         cx.update(&view, |forge, _, cx| forge.follow_link(b"", dest, cx));
         cx.run_until_parked();
@@ -1459,7 +1472,7 @@ fn a_change_a_link_landed_on_names_its_repository_and_opens_it_in_a_visit_of_its
     let place = view.read(|forge| {
         assert_eq!(forge.nav().change, None);
         assert_eq!(forge.repo_name(), "project");
-        forge.shown_route().into_bytes()
+        forge.place()
     });
     assert!(cx.find("forge-page-repo").is_some(), "{:?}", cx.texts());
     let steps = cx.host().requests::<HostNavigate>();

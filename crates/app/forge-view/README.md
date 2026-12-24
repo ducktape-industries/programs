@@ -14,6 +14,14 @@ and `ownership`'s with `policy-view` for who can edit.
   `Nav::pages`, with one overlay over it (`Forge::overlay`: a ref picker, a
   sheet, New repository, Finish your review, or a policy sheet), which Back
   closes first.
+- The place a page is named by for the window's Back (`Nav::place`, sent by `Forge::place`) is its `Nav`,
+  all but the keyboard's row and the dock, so Back shows the tab, commit, file and open folders a link
+  was pressed in. It names the file by its path, never by the version it stood at: Back opens it as a
+  link does (`Nav::goto`), at the ref's head by then. The lines a link marked are the file's: they are
+  named with it, go as it closes (`Nav::close_file`), and are scrolled to as the link opens it, not as
+  Back returns, since the app puts the page back where it stood. A page over this one (a commit, a file
+  on the phone) is a visit of its own; a tab, or the next file on the same page, renames the visit it
+  stands in (`Forge::settle_showing`).
 - Who can edit (`policies.rs`): a repository's Settings tab (both designs) and a
   change's details (the desktop sidebar, the phone's Details tab) carry
   policy-view's "Who can edit" row for its `CUSTODY` and `AUTHORSHIP` keys, and
@@ -103,8 +111,10 @@ comment anchors remain separate from the document body.
   not answered in the pane showing it says so and is sent again by its button
   alone, since it may have landed. A write shows on the screen of what it was for (`Scope`: a
   repository's changes or settings, a change, its reply) and on no other.
-- The desktop's settings (`SettingsForm`) hold only what the reader changed, drawn and sent over
-  what forge last answered, so Save keeps what someone else changed meanwhile. They go once
+- The desktop's settings (`SettingsForm`), one for each repository under its name
+  (`Forge::settings_forms`), hold only what the reader changed, drawn and sent over what forge last
+  answered, so Save keeps what someone else changed meanwhile and never carries one repository's
+  change to another. One goes once it is saved or its Settings tab is pressed again, all of them once
   the session names another account.
 - `sync.rs` and `queries.rs`: reads are a cache keyed by the query itself; `sync`
   asks what the screen needs and drops what it left.

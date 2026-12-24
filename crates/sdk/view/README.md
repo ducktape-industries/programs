@@ -1514,7 +1514,15 @@ part is `view::Visits`, one field of its state:
 
 - **Name the place.** Each time the reader settles somewhere, call
   `visits.settle(depth, place, cx)`: `place` is bytes only this view reads (the empty place is
-  its root), `depth` how many pages it draws over its root.
+  its root), `depth` how many pages it draws over its root. The place holds everything that makes
+  the page that page and no other: its tab, the commit, file or folder open on it, the lines a
+  link marked. A return shows only what those bytes hold, and two pages named by one place are
+  one place to the host, so a link from one to the other adds no step. It names a thing that
+  changes by its name, never by the version that stood there (a file by its ref and path, not its
+  blob): what the name holds by the return is its program's to say. A return enters the page with no
+  press, so what the reader wrote there and has not sent is kept under what it is about, never as the
+  page's one form that the way in resets. A tab turned on the page
+  itself renames its visit (`replaces()`); what is only the keyboard's or a side panel's stays out.
   `Visits` sends `host.navigate` a `Visit` when the place moved. A view opening on its root
   names nothing: the host reads a view that has named no place as on its root, so a link into a
   view just opened has no root under it. A view opening elsewhere (its state restored) says
@@ -1532,7 +1540,15 @@ part is `view::Visits`, one field of its state:
   followed from there adds two.
 - **Return.** `Visits::follow(cx, |view| &mut view.visits, |view, place, cx| ..)` in `attach`
   hands the view the place the window's Back leads to: show it and settle, marked `returned()`.
-  A place the view can no longer show settles on what it shows instead.
+  A place the view can no longer show settles on what it shows instead, and a place an earlier
+  build of the view named still opens: a window's history outlives a view's code.
+- **Scroll.** The app stands each scroller of the page where it stood as the reader left that
+  visit, by its path in the tree, as its content arrives; a scroll the reader or the view makes
+  first wins. Where the view steps back itself (`replaces()` to a place named earlier), only the
+  scrollers it draws anew stand so, and a list that stayed beside the page stays where it is. A
+  view that scrolls a list by command (`scroll_to_item`, a list's `scroll_to`) on a return says
+  itself where it stands, as conversations and pages do; one that scrolls to what a link named does so
+  as the link opens it alone.
 - **Back on a page.** The view still draws its pages and their Back (the phone's edge swipe
   draws the parent under the top). `visits.pops(depth)` says whose step it is: true, the page
   was opened over the one under it and the view pops it, marking `replaces()`; false, a link or
@@ -1570,7 +1586,8 @@ shown opened again, or the link that led here followed again); `returned(visit)`
 back from the place the host returned; `reader_moved_on()` says the reader opened something there
 themselves. What stood at a visit is kept under its number and stood at again on a return: a view
 that frames a conversation hands it the number (`conversations_contract::frame::Given::visit`), as
-chat and tasks do, and pages keeps the line at the page's top (`crates/app/pages-view/src/visited.rs`).
+chat and tasks do, and draws that frame from one place to the next, also while the page around it is
+still read: a frame left out of one draw is let go, and what it kept of each visit with it. Pages keeps the line at the page's top (`crates/app/pages-view/src/visited.rs`).
 
 ## Its cards on the lock screen
 

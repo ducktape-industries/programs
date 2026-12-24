@@ -335,21 +335,22 @@ pub(super) fn block(
         head,
         wrapped,
     } = shown;
-    let reveal = rows
-        .iter()
+    let reveals_mark = (forge.nav().marked.as_ref()).is_some_and(|mark| mark.reveals);
+    let composer = (rows.iter())
         .position(|row| matches!(row, Item::Composer(_)))
-        .map(|at| at.saturating_sub(1))
-        .or_else(|| {
-            rows.iter().position(|row| {
-                matches!(
-                    row,
-                    Item::Line(Line {
-                        ground: Ground::Marked,
-                        ..
-                    })
-                )
-            })
-        });
+        .map(|at| at.saturating_sub(1));
+    let first_marked = || {
+        rows.iter().position(|row| {
+            matches!(
+                row,
+                Item::Line(Line {
+                    ground: Ground::Marked,
+                    ..
+                })
+            )
+        })
+    };
+    let reveal = composer.or_else(|| reveals_mark.then(first_marked).flatten());
     let state = forge
         .lines
         .state(page, signature(&rows), rows.len(), reveal);

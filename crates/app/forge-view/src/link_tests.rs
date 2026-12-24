@@ -1,6 +1,8 @@
 //! A link's change, `blob/<ref>/<path>` and `tree/<ref>/<path>`: every form forge's previews read,
-//! a ref with `/` in it, a tag, a commit, a branch that no longer exists, and the Copy link.
+//! a ref with `/` in it, a tag, a commit, a branch that no longer exists, and the Copy link. And
+//! the place each page is named by, which the window's Back shows again.
 use super::*;
+use view::methods::{HostBefore, HostNavigate, HostReturn, HostRoute, Navigation};
 
 const MANUAL: &str = "0000000000000000000000000000000000000002";
 const TAGGED: &str = "0000000000000000000000000000000000000003";
@@ -196,7 +198,7 @@ fn a_copied_link_that_would_name_another_ref_names_the_commit() {
     });
     cx.update(&view, |forge, _, cx| {
         forge.pick_ref(b"refs/tags/v1".to_vec(), cx);
-        forge.open_path(b"empty.txt".to_vec(), cx);
+        forge.open_path(b"empty.txt".to_vec(), None, cx);
     });
     cx.run_until_parked();
     view.read(|forge| {
@@ -352,7 +354,7 @@ fn every_link_form_forge_previews_opens_the_screen_it_names() {
     configure(&mut cx, "default");
     with_refs(&mut cx);
     let props = cx.host().stream::<HostSession>();
-    let routes = cx.host().stream::<view::methods::HostRoute>();
+    let routes = cx.host().stream::<HostRoute>();
     let view = cx.open::<Forge>();
     cx.run_until_parked();
     props.send(seat(b"reviewer", Some(2)));
@@ -447,30 +449,341 @@ fn every_route_to_a_change_is_asked_as_one_item() {
     assert_eq!(items, expected);
 }
 
+fn steps(cx: &TestAppContext) -> Vec<Navigation> {
+    cx.host().requests::<HostNavigate>()
+}
+
+fn visits(cx: &TestAppContext) -> usize {
+    let steps = steps(cx).into_iter();
+    steps
+        .filter(|step| matches!(step, Navigation::Visit(_)))
+        .count()
+}
+
+fn place(cx: &TestAppContext) -> Vec<u8> {
+    match steps(cx).pop() {
+        Some(Navigation::Visit(place) | Navigation::Replace(place)) => place,
+        other => panic!("the page shown is named to the window: {other:?}"),
+    }
+}
+
+fn follow(cx: &mut TestAppContext, link: &str) {
+    cx.host().stream::<HostRoute>().send(link.into());
+    cx.run_until_parked();
+}
+
+fn back_to(cx: &mut TestAppContext, place: &[u8]) {
+    cx.host().stream::<HostReturn>().send(place.to_vec());
+    cx.run_until_parked();
+    let stands = Navigation::Replace(place.to_vec());
+    assert_eq!(steps(cx).last(), Some(&stands), "Back stands in its visit");
+}
+
+fn press(cx: &mut TestAppContext, id: &str) {
+    cx.simulate_click(id);
+    cx.run_until_parked();
+}
+
 #[test]
 fn a_route_names_the_place_it_opens_and_a_place_returned_to_opens_again() {
-    let mut cx = TestAppContext::new();
-    cx.simulate_resize(1180., 760.);
-    configure(&mut cx, "default");
-    with_refs(&mut cx);
-    let props = cx.host().stream::<HostSession>();
-    let routes = cx.host().stream::<view::methods::HostRoute>();
-    let returns = cx.host().stream::<view::methods::HostReturn>();
-    let view = cx.open::<Forge>();
+    let (mut cx, view) = desktop();
+    follow(&mut cx, "project/change/1");
+    assert_eq!(visits(&cx), 1);
+    let change = place(&cx);
+    follow(&mut cx, "project");
+    assert_eq!(visits(&cx), 2);
+    back_to(&mut cx, &change);
+    view.read(|forge| assert_eq!(forge.nav().change, Some(1)));
+}
+
+#[test]
+fn back_from_a_link_shows_the_tab_the_commit_or_the_file_it_was_pressed_in() {
+    for (mut cx, view) in [desktop(), phone()] {
+        follow(&mut cx, "project");
+        press(&mut cx, "forge-tab-commits");
+        assert_eq!(visits(&cx), 1, "a tab is no step of its own");
+        let log = place(&cx);
+        press(&mut cx, &format!("forge-commit-{COMMIT}"));
+        assert_eq!(visits(&cx), 2, "a commit opened from the list is one step");
+        let commit = place(&cx);
+        back_to(&mut cx, &log);
+        assert!(cx.find("forge-commit-diff").is_none());
+        view.read(|forge| assert_eq!(forge.nav().tab, RepoTab::Commits));
+        press(&mut cx, "forge-tab-code");
+        press(&mut cx, "forge-tree-README.md");
+        let file = place(&cx);
+        follow(&mut cx, "project/change/1");
+        back_to(&mut cx, &file);
+        view.read(|forge| {
+            let nav = forge.nav();
+            let (path, _) = nav.blob.as_ref().expect("the file is open");
+            assert_eq!((nav.change, path.as_slice()), (None, &b"README.md"[..]));
+        });
+        back_to(&mut cx, &commit);
+        assert!(cx.find("forge-commit-diff").is_some(), "{:?}", cx.texts());
+    }
+}
+
+#[test]
+fn links_to_two_commits_of_one_repository_are_two_places() {
+    let (mut cx, view) = desktop();
+    let link = |commit: &str| forge::check_path("project", commit, "gates#tests").join("/");
+    follow(&mut cx, &link(COMMIT));
+    let first = place(&cx);
+    follow(&mut cx, &link(MANUAL));
+    assert_eq!(visits(&cx), 2);
+    assert_ne!(place(&cx), first);
+    back_to(&mut cx, &first);
+    view.read(|forge| assert_eq!(forge.nav().commit.as_deref(), Some(COMMIT)));
+}
+
+#[test]
+fn back_from_a_change_shows_the_tab_and_the_file_a_link_was_pressed_in() {
+    let (mut cx, view) = phone();
+    follow(&mut cx, "project/change/1");
+    press(&mut cx, "forge-change-tab-files");
+    assert_eq!(visits(&cx), 1, "a tab is no step of its own");
+    let files = place(&cx);
+    press(&mut cx, "forge-file-src/lib.rs");
+    assert_eq!(visits(&cx), 2, "a file is a page over the change");
+    let file = place(&cx);
+    follow(&mut cx, "project");
+    back_to(&mut cx, &file);
+    view.read(|forge| assert_eq!(forge.nav().diff_path.as_deref(), Some(&b"src/lib.rs"[..])));
+    back_to(&mut cx, &files);
+    view.read(|forge| {
+        let nav = forge.nav();
+        assert_eq!((nav.change, nav.change_tab), (Some(1), ChangeTab::Files));
+        assert_eq!(nav.diff_path, None);
+    });
+}
+
+fn answers(cx: &mut TestAppContext, answer: impl Fn(&Query) -> Reply + 'static) {
+    cx.host().handle::<Ask>(move |query| Ok(answer(&query)));
+    cx.host().stand::<forge::Forge>().moved();
     cx.run_until_parked();
-    props.send(seat(b"reviewer", Some(2)));
+}
+
+fn readme_links_to(cx: &mut TestAppContext, file: &'static str) {
+    let Reply::Tree { page, .. } = reply("tree") else {
+        panic!("the root is a page of its tree");
+    };
+    let mut entries = page.items.into_iter();
+    let readme = entries.find(|entry| entry.name == b"README.md");
+    let readme = readme.expect("the root holds a README").oid;
+    answers(cx, move |query| match query {
+        Query::Blob { oid, .. } if *oid == readme => text_blob(oid, &format!("[the file]({file})")),
+        _ => answer(query, "default"),
+    });
+}
+
+fn follow_the_readme_s_link(cx: &mut TestAppContext) {
+    cx.simulate_rich_click("forge-readme-body-0", 0);
     cx.run_until_parked();
-    let last = |cx: &TestAppContext| cx.host().requests::<view::methods::HostNavigate>().pop();
-    routes.send("project/change/1".into());
+}
+
+fn open_file(view: &Entity<Forge>) -> Option<Vec<u8>> {
+    view.read(|forge| forge.nav().blob.as_ref().map(|(path, _)| path.clone()))
+}
+
+fn scrolls_to(cx: &TestAppContext) -> Option<usize> {
+    fn asked(node: &wire::Node) -> Option<usize> {
+        let here = match node {
+            wire::Node::UniformList { scroll_request, .. } => {
+                scroll_request.as_ref().map(|request| request.index)
+            }
+            wire::Node::List { commands, .. } => {
+                commands.iter().rev().find_map(|command| match command {
+                    wire::ListCommand::ScrollTo(to) => Some(to.item_ix),
+                    _ => None,
+                })
+            }
+            _ => None,
+        };
+        here.or_else(|| node.children().iter().find_map(asked))
+    }
+    asked(cx.find("forge-blob-lines").expect("the file is drawn"))
+}
+
+#[test]
+fn a_link_followed_in_a_document_is_one_visit_and_back_shows_the_document() {
+    for (mut cx, view) in [desktop(), phone()] {
+        readme_links_to(&mut cx, "empty.txt");
+        follow(&mut cx, "project");
+        let readme = place(&cx);
+        follow_the_readme_s_link(&mut cx);
+        assert_eq!(open_file(&view), Some(b"empty.txt".to_vec()));
+        assert_eq!(visits(&cx), 2);
+        assert_eq!(cx.back_handler(), None, "Back from it is the window's");
+        back_to(&mut cx, &readme);
+        view.read(|forge| assert_eq!(forge.nav().tab, RepoTab::Readme));
+    }
+}
+
+#[test]
+fn a_file_returned_to_is_read_as_it_is_by_then() {
+    for (mut cx, _view) in [desktop(), phone()] {
+        follow(&mut cx, "project");
+        press(&mut cx, "forge-tab-code");
+        press(&mut cx, "forge-tree-empty.txt");
+        assert!(cx.has_text("one"), "{:?}", cx.texts());
+        let file = place(&cx);
+        follow(&mut cx, "project/change/1");
+        answers(&mut cx, |query| match query {
+            Query::RefsUnder { .. } | Query::RefsNamed { .. } => {
+                let moved = |info: forge::RefInfo| forge::RefInfo {
+                    target: MANUAL.into(),
+                    ..info
+                };
+                of_refs(refs("default").into_iter().map(moved).collect(), query)
+            }
+            Query::Tree { at, .. } if at == MANUAL => {
+                let mut tree = answer(query, "default");
+                if let Reply::Tree { page, .. } = &mut tree {
+                    for entry in &mut page.items {
+                        entry.oid = FEATURE.into();
+                    }
+                }
+                tree
+            }
+            Query::Blob { oid, .. } if oid == FEATURE => text_blob(oid, "written since"),
+            _ => answer(query, "default"),
+        });
+        back_to(&mut cx, &file);
+        assert!(cx.has_text("written since"), "{:?}", cx.texts());
+    }
+}
+
+#[test]
+fn back_opens_a_file_whose_folder_was_closed_over_it() {
+    let (mut cx, view) = desktop();
+    follow(&mut cx, "project");
+    press(&mut cx, "forge-tab-code");
+    press(&mut cx, "forge-tree-src");
+    press(&mut cx, "forge-tree-src/lib.rs");
+    press(&mut cx, "forge-tree-src");
+    assert!(
+        cx.find("forge-tree-src/lib.rs").is_none(),
+        "{:?}",
+        cx.texts()
+    );
+    let file = place(&cx);
+    follow(&mut cx, "project/change/1");
+    back_to(&mut cx, &file);
+    assert_eq!(open_file(&view), Some(b"src/lib.rs".to_vec()));
+    assert!(
+        cx.find("forge-tree-src/lib.rs").is_none(),
+        "{:?}",
+        cx.texts()
+    );
+}
+
+#[test]
+fn back_keeps_the_marked_lines_and_leaves_where_the_file_stands_to_the_window() {
+    let link = format!("project/blob/{COMMIT}/src/lib.rs/L2-L3");
+    for (mut cx, view) in [desktop(), phone()] {
+        follow(&mut cx, &link);
+        assert_eq!(scrolls_to(&cx), Some(1), "the link goes to its lines");
+        let file = place(&cx);
+        follow(&mut cx, "project/empty.txt");
+        back_to(&mut cx, &file);
+        view.read(|forge| assert_eq!(forge.marked_lines(b"src/lib.rs"), Some((2, 3))));
+        assert_eq!(scrolls_to(&cx), None);
+    }
+}
+
+fn no_visit_is_before(cx: &mut TestAppContext) {
+    cx.host().stream::<HostBefore>().send(false);
     cx.run_until_parked();
-    let change = view.read(|forge| forge.shown_route()).into_bytes();
-    let named = view::methods::Navigation::Visit(change.clone());
-    assert_eq!(last(&cx), Some(named));
-    routes.send("project".into());
-    cx.run_until_parked();
-    returns.send(change.clone());
+}
+
+#[test]
+fn a_folder_is_one_place_whatever_lines_were_marked_in_the_file_over_it() {
+    let (mut cx, view) = phone();
+    no_visit_is_before(&mut cx);
+    let folders = ["", "/L2-L3"].map(|lines| {
+        let link = format!("project/blob/{COMMIT}/src/lib.rs{lines}");
+        follow(&mut cx, &link);
+        assert!(open_file(&view).is_some());
+        cx.simulate_back();
+        cx.run_until_parked();
+        assert_eq!(open_file(&view), None);
+        place(&cx)
+    });
+    assert_eq!(folders[0], folders[1]);
+}
+
+#[test]
+fn a_link_that_names_no_lines_marks_none_in_a_file_marked_before() {
+    for (mut cx, view) in [desktop(), phone()] {
+        readme_links_to(&mut cx, "src/lib.rs");
+        no_visit_is_before(&mut cx);
+        follow(&mut cx, &format!("project/blob/{COMMIT}/src/lib.rs/L2-L3"));
+        if cx.find("forge-tab-readme").is_none() {
+            cx.simulate_back();
+            cx.run_until_parked();
+            press(&mut cx, "forge-crumb-0");
+        }
+        press(&mut cx, "forge-tab-readme");
+        follow_the_readme_s_link(&mut cx);
+        assert_eq!(open_file(&view), Some(b"src/lib.rs".to_vec()));
+        view.read(|forge| assert_eq!(forge.marked_lines(b"src/lib.rs"), None));
+    }
+}
+
+#[test]
+fn back_to_a_link_whose_branch_is_gone_says_so_again() {
+    for (mut cx, _view) in [desktop(), phone()] {
+        let gone = "Branch j-9/gone doesn’t exist; it may have merged.";
+        follow(&mut cx, "project/blob/j-9/gone/src/lib.rs");
+        let dead = place(&cx);
+        follow(&mut cx, "project/change/1");
+        assert!(!cx.has_text(gone), "{:?}", cx.texts());
+        back_to(&mut cx, &dead);
+        assert!(cx.has_text(gone), "{:?}", cx.texts());
+    }
+}
+
+#[test]
+fn settings_changed_and_not_saved_stay_their_own_repository_s() {
+    let (mut cx, _view) = booted_as("default", 1);
+    let picked = |cx: &TestAppContext| {
+        ["force", "delete"].map(|name| {
+            let switch = cx.interactivity(&format!("forge-settings-{name}"));
+            switch.aria.toggled == Some(view::Toggled::True)
+        })
+    };
+    follow(&mut cx, "project");
+    press(&mut cx, "forge-tab-settings");
+    press(&mut cx, "forge-settings-force");
+    let project = place(&cx);
+    follow(&mut cx, "other");
+    press(&mut cx, "forge-tab-settings");
+    assert_eq!(picked(&cx), [false, false]);
+    press(&mut cx, "forge-settings-delete");
+    let other = place(&cx);
+    back_to(&mut cx, &project);
+    assert_eq!(picked(&cx), [true, false]);
+    back_to(&mut cx, &other);
+    assert_eq!(picked(&cx), [false, true]);
+    press(&mut cx, "forge-settings-save");
+    let sent = cx.host().requests::<SubmitForge>();
+    let [Op::Configure { repo, settings }] = &sent[..] else {
+        panic!("one repository is saved: {sent:?}");
+    };
+    let saved = (settings.allow_force, settings.allow_delete);
+    assert_eq!((repo.as_str(), saved), ("other", (false, true)));
+}
+
+#[test]
+fn a_place_an_older_view_named_by_its_route_alone_still_opens() {
+    let (mut cx, view) = desktop();
+    follow(&mut cx, "project");
+    let returns = cx.host().stream::<HostReturn>();
+    returns.send(b"project/change/1".to_vec());
     cx.run_until_parked();
     view.read(|forge| assert_eq!(forge.nav().change, Some(1)));
-    let stands = view::methods::Navigation::Replace(change);
-    assert_eq!(last(&cx), Some(stands));
+    returns.send(Vec::new());
+    cx.run_until_parked();
+    view.read(|forge| assert_eq!(forge.nav().repo, None));
 }

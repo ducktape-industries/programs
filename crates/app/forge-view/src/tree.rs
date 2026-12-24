@@ -3,9 +3,10 @@
 //! screen are a walk of whatever of those has landed.
 use view::prelude::*;
 
+use crate::Stage;
 use crate::queries::PAGE;
 use crate::state::Forge;
-use crate::{Stage, ui::code::join};
+use crate::ui::code::{folder_of, join};
 use forge_contract::{EntryKind, Query, Reply, TreeInfo};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -72,9 +73,15 @@ impl Forge {
     }
 
     pub(crate) fn tree_queries(&self) -> Vec<Query> {
+        let going = self
+            .nav
+            .goto
+            .as_deref()
+            .map(|path| folder_of(path).to_vec());
         std::iter::once(Vec::new())
             .chain(self.nav.expanded.iter().cloned())
             .chain(self.nav.folder.clone())
+            .chain(going)
             .filter_map(|path| self.tree_query(path))
             .collect()
     }

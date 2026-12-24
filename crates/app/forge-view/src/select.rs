@@ -5,7 +5,8 @@ use view::prelude::*;
 
 use crate::queries::PAGE;
 use crate::state::{
-    self, Anchor, ChangeTab, Dropdown, Forge, Menu, Nav, Progress, RepoTab, Scope, Sheet, Talk,
+    self, Anchor, ChangeTab, Dropdown, Forge, Menu, Nav, Progress, RepoTab, Scope, SettingsForm,
+    Sheet, Talk,
 };
 use crate::words::{self, ref_label};
 use conversations_contract::MsgRow;
@@ -13,7 +14,7 @@ use forge_contract::Principal;
 use forge_contract::{
     Bounds, Change, ChangeState, ChangeSummary, CheckState, CommitInfo, CommitStatus, Comparison,
     FileDiff, MergeStanding, MergeWay, Op, PageRequest, PageResponse, Query, Reply, RepoCard,
-    RepoInfo, Review, Revision, Side, Tally, Verdict,
+    RepoInfo, Review, Revision, Settings, Side, Tally, Verdict,
 };
 use identity_contract::{Kind, Ownership, Party};
 use view::Paged;
@@ -432,7 +433,7 @@ impl Forge {
             Menu::Head if self.touch => self.default_head(),
             Menu::Head => self
                 .repo()
-                .map(|(info, _)| self.settings.over(&info.repo.settings).head)
+                .map(|(info, _)| self.settings_asked(&info.repo.settings).head)
                 .unwrap_or_default(),
             Menu::Source => form.map(|form| form.from.clone()).unwrap_or_default(),
             Menu::Target => form.map(|form| form.into.clone()).unwrap_or_default(),
@@ -785,7 +786,7 @@ impl Forge {
         }
         let on_settings = self.nav.change.is_none() && self.nav.tab == RepoTab::Settings;
         if on_settings {
-            return self.settings.sought();
+            return self.settings_form().and_then(SettingsForm::sought);
         }
         self.change_form().map(|_| String::new())
     }
@@ -873,6 +874,19 @@ impl Forge {
 
     pub(crate) fn changes_scope(&self) -> Scope {
         Scope::Changes(self.repo_name())
+    }
+
+    pub(crate) fn settings_form(&self) -> Option<&SettingsForm> {
+        self.settings_forms.get(self.nav.repo.as_ref()?)
+    }
+
+    pub(crate) fn settings_form_mut(&mut self) -> &mut SettingsForm {
+        self.settings_forms.entry(self.repo_name()).or_default()
+    }
+
+    pub(crate) fn settings_asked(&self, saved: &Settings) -> Settings {
+        let form = self.settings_form();
+        form.map_or_else(|| saved.clone(), |form| form.over(saved))
     }
 
     pub(crate) fn settings_scope(&self) -> Scope {

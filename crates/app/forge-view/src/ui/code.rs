@@ -373,7 +373,7 @@ fn blob_content(
     ladder: &Ladder,
 ) -> AnyElement {
     let name = path_text(path);
-    let dir = path[..path.iter().rposition(|b| *b == b'/').unwrap_or(0)].to_vec();
+    let dir = folder_of(path).to_vec();
     let edited = forge
         .edit_here(path)
         .filter(|_| blob.content == Content::Text);
@@ -499,6 +499,11 @@ fn source(
         )
         .children(crate::ui::editor::card(forge, theme))
         .into_any_element()
+}
+
+pub(crate) fn folder_of(path: &[u8]) -> &[u8] {
+    let slash = path.iter().rposition(|byte| *byte == b'/');
+    &path[..slash.unwrap_or(0)]
 }
 
 pub(crate) fn join(dir: &[u8], name: &[u8]) -> Vec<u8> {
