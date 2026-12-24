@@ -1,6 +1,6 @@
-//! Summary streams retain only their terminal answer. A failed summary is a final error, unless the
-//! turn behind it can go on uncompacted: the compaction was optional, or it was asked while idle
-//! and input came meanwhile.
+//! Summary streams retain only their terminal answer. A summary the model refuses leaves what it
+//! would have covered out of the context (`unsummarized`); one no answer came for is a final error,
+//! unless the turn behind it can go on uncompacted.
 use ::program::{Error, ExecCtx};
 use abi::role::halo::http;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
@@ -120,12 +120,28 @@ pub(crate) fn read(
     }
 }
 
-pub(crate) fn failed(ctx: &ExecCtx, thread: &mut ThreadRow, text: String) -> Result<(), Error> {
+pub(crate) fn refused(
+    ctx: &ExecCtx,
+    thread: &mut ThreadRow,
+    through: u64,
+    text: String,
+) -> Result<(), Error> {
+    let asked_while_idle = crate::idle_compaction::due(ctx, thread.id);
+    let asked_to_change_model = crate::model_change::active(ctx, thread.id)?;
+    let the_context_need_not_shrink_yet = asked_while_idle || asked_to_change_model;
+    if the_context_need_not_shrink_yet {
+        return unanswered(ctx, thread, text);
+    }
+    crate::unsummarized::leave_out(ctx, thread, through, text)
+}
+
+pub(crate) fn unanswered(ctx: &ExecCtx, thread: &mut ThreadRow, text: String) -> Result<(), Error> {
     crate::turns::unhold(ctx, thread)?;
     let text = format!("the conversation could not compact: {text}");
     let input_came_while_idle = crate::idle_compaction::due(ctx, thread.id) && thread.due();
     if input_came_while_idle {
         crate::idle_compaction::ended(ctx, thread.id);
+        crate::optional_compaction::pass_over(ctx, thread.id);
         return crate::turns::go_on_uncompacted(ctx, thread, text);
     }
     match crate::optional_compaction::failed(ctx, thread.id)? {

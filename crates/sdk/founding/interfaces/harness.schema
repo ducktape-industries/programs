@@ -4914,6 +4914,29 @@
       }
     ],
     [
+      "LeftOut",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "note",
+                "u64"
+              ],
+              [
+                "from",
+                "u64"
+              ],
+              [
+                "summary_before",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "LinkPreviews",
       {
         "struct": {
@@ -17350,6 +17373,10 @@
               [
                 "optional-compaction/",
                 "OptionalCompaction"
+              ],
+              [
+                "unsummarized/",
+                "LeftOut"
               ],
               [
                 "usage/",

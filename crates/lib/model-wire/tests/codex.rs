@@ -205,7 +205,7 @@ fn an_incomplete_reply_stops_at_max_tokens_and_a_failure_reads_by_its_code() {
         ("context_length_exceeded", Class::Overflow),
         ("rate_limit_exceeded", Class::Limited),
         ("server_error", Class::Overloaded),
-        ("invalid_prompt", Class::Provider),
+        ("invalid_prompt", Class::Refused),
     ];
     for (code, class) in classes {
         let Some(Event::Failed(failure)) = folded(&[created(), failed(code)]).pop() else {
@@ -415,6 +415,11 @@ fn a_refusal_reads_as_the_class_harness_acts_on() {
     let overflow = br#"{"error":{"code":"context_length_exceeded","message":"too long"}}"#;
     assert_eq!(codex::refused(400, &[], overflow, 0).class, Class::Overflow);
     assert_eq!(codex::refused(400, &[], b"{}", 0).class, Class::Provider);
+    let words =
+        br#"{"error":{"type":"invalid_request_error","param":"input[3].output","message":"no"}}"#;
+    assert_eq!(codex::refused(400, &[], words, 0).class, Class::Refused);
+    let model = br#"{"error":{"type":"invalid_request_error","param":"model","message":"no"}}"#;
+    assert_eq!(codex::refused(400, &[], model, 0).class, Class::Provider);
     let reached = br#"{"error":{"type":"usage_limit_reached","message":"limit","resets_at":5000}}"#;
     let reached = codex::refused(429, &headers, reached, 1000);
     assert_eq!((reached.class, reached.reset), (Class::Limited, Some(5000)));

@@ -1,6 +1,6 @@
 //! A compaction asked only because a thread's context reached its agent's `compact_at` while the
-//! next answer still fits the model's window: one that fails lets the turn go on uncompacted, and
-//! the thread asks no other such compaction until it must compact to fit or a summary lands.
+//! next answer still fits the model's window: when no answer comes for it, the turn behind it is
+//! asked uncompacted, and the thread is due to compact again before the turn after that.
 use ::program::{Error, ExecCtx};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use store::Map;
@@ -13,7 +13,7 @@ pub(crate) enum OptionalCompaction {
     Failed,
 }
 
-pub(crate) fn failed_before(ctx: &ExecCtx, thread: u64) -> Result<bool, Error> {
+pub(crate) fn passed_over(ctx: &ExecCtx, thread: u64) -> Result<bool, Error> {
     let kept = OPTIONAL.get(ctx, &thread)?;
     Ok(kept == Some(OptionalCompaction::Failed))
 }
@@ -31,9 +31,13 @@ pub(crate) fn due(ctx: &ExecCtx, thread: u64, optional: bool) -> Result<(), Erro
 pub(crate) fn failed(ctx: &ExecCtx, thread: u64) -> Result<bool, Error> {
     let optional = OPTIONAL.get(ctx, &thread)? == Some(OptionalCompaction::Due);
     if optional {
-        OPTIONAL.put(ctx, &thread, &OptionalCompaction::Failed);
+        pass_over(ctx, thread);
     }
     Ok(optional)
+}
+
+pub(crate) fn pass_over(ctx: &ExecCtx, thread: u64) {
+    OPTIONAL.put(ctx, &thread, &OptionalCompaction::Failed);
 }
 
 pub(crate) fn cleared(ctx: &ExecCtx, thread: u64) {

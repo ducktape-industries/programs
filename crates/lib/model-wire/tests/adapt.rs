@@ -1,7 +1,7 @@
 use model_wire::adapt::{
     self, Ask, CLAUDE_AGENT_IDENTITY, Credential, Folding, Provider, Summarizing,
 };
-use model_wire::{Event, Message, Request, Target, UserBlock, codex};
+use model_wire::{Class, Event, Message, Request, Target, UserBlock, codex};
 use serde_json::{Value, json};
 
 fn request(target: Target) -> Request {
@@ -136,6 +136,47 @@ fn an_anthropic_summary_streams_under_the_compaction_beta_and_reads_to_its_compa
     assert_eq!(summary.text, "So far.");
     let usage = summary.usage.map(|usage| (usage.input, usage.output));
     assert_eq!(usage, Some((3, 7)));
+}
+
+#[test]
+fn a_summary_the_model_finished_without_is_refused_and_one_that_failed_on_the_way_is_not() {
+    let codex = Provider::Codex;
+    let google = Provider::Google;
+    let filtered = json!({ "incomplete_details": { "reason": "content_filter" } });
+    let unnamed = json!({ "incomplete_details": null });
+    let failed = json!({ "error": { "code": "timed_out", "message": "no" } });
+    let ends = [
+        (
+            codex,
+            json!({ "type": "response.incomplete", "response": filtered }),
+            Class::Refused,
+        ),
+        (
+            codex,
+            json!({ "type": "response.incomplete", "response": unnamed }),
+            Class::Provider,
+        ),
+        (
+            codex,
+            json!({ "type": "response.failed", "response": failed }),
+            Class::Provider,
+        ),
+        (
+            google,
+            json!({ "candidates": [{ "finishReason": "SAFETY" }] }),
+            Class::Refused,
+        ),
+        (
+            google,
+            json!({ "error": { "status": "ABORTED", "message": "no" } }),
+            Class::Provider,
+        ),
+    ];
+    for (provider, event, class) in ends {
+        let mut summarizing = Summarizing::new(provider, Credential::Key, "m");
+        let read = summarizing.event(&event.to_string()).expect("it ends");
+        assert_eq!(read.unwrap_err().class, class, "{event}");
+    }
 }
 
 #[test]

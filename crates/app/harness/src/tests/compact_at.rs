@@ -159,26 +159,34 @@ fn due_to_compact_after(world: &World, input_tokens: u64) -> u64 {
     thread
 }
 
-fn unsummarized(chain: &MockChain, request_id: &str) {
+fn failed_summary(chain: &MockChain, class: model_wire::Class, said: &str, request_id: &str) {
     let (request, head) = open_request(chain);
     assert_eq!(path(&head), model_wire::SUMMARY);
     chain.at(request.made + 1, 0);
-    let failed = model_wire::SummaryEvent::Failed(model_wire::Failure::new(
-        model_wire::Class::Provider,
-        "the model did not summarize the thread: it stopped with tool_use",
-    ));
+    let failed = model_wire::SummaryEvent::Failed(model_wire::Failure::new(class, said));
     let event = model_wire::summary_sse(&failed).unwrap().into_bytes();
     let headers = vec![("request-id".to_owned(), request_id.to_owned())];
     super::adapted::stream_whole(chain, request.id, vec![event], headers);
 }
 
-fn answered_after(chain: &MockChain, input_tokens: u64) {
+fn refused(chain: &MockChain, request_id: &str) {
+    let said = "the model did not summarize the thread: it stopped with refusal";
+    failed_summary(chain, model_wire::Class::Refused, said, request_id);
+}
+
+fn unanswered(chain: &MockChain, class: model_wire::Class, request_id: &str) {
+    failed_summary(chain, class, "the summary's stream was cut", request_id);
+}
+
+fn next_turn(chain: &MockChain) -> (Called, String) {
     let (turn, head) = open_request(chain);
-    assert_eq!(
-        path(&head),
-        model_wire::TURN,
-        "the turn is asked uncompacted"
-    );
+    assert_eq!(path(&head), model_wire::TURN);
+    let asked = body(chain, &turn).to_string();
+    (turn, asked)
+}
+
+fn answered_after(chain: &MockChain, input_tokens: u64) {
+    let (turn, _) = next_turn(chain);
     chain.at(turn.made + 1, 0);
     let said = json!([{ "type": "text", "text": "Here it is." }]);
     model_says_after(chain, said, "end_turn", input_tokens);
@@ -190,35 +198,57 @@ fn could_not_compact(chain: &MockChain, thread: u64) -> Vec<String> {
         .collect()
 }
 
-#[test]
-fn a_compaction_at_compact_at_that_fails_inside_the_window_lets_the_turn_go_on() {
-    let world = world();
-    let chain = &world.chain;
-    let thread = due_to_compact_after(&world, 1000);
-    unsummarized(chain, "req_optional");
-    let errors = super::compaction_progress::errors(&world);
-    assert!(
-        errors.is_empty(),
-        "the turn can still be asked, so nothing is final"
-    );
-    let told = could_not_compact(chain, thread);
-    let [said] = told.as_slice() else {
-        panic!("the failure is told once: {told:?}");
-    };
-    assert!(said.contains("stopped with tool_use"), "{said}");
-    assert!(said.contains("request-id: req_optional"), "{said}");
-    assert!(
-        said.ends_with(crate::turns::COMPACTION_PASSED_OVER),
-        "{said}"
-    );
-    answered_after(chain, 1000);
+fn covering(chain: &MockChain, thread: u64) -> (u64, u64) {
     let row = thread_row(chain, thread);
-    assert_eq!(row.summary, None);
-    assert_eq!(row.asking, Asking::Idle);
+    match row.asking {
+        Asking::Compacting { through } => (row.base, through),
+        asking => panic!("no summary is asked: {asking:?}"),
+    }
+}
+
+fn note(chain: &MockChain, thread: u64) -> String {
+    let row = thread_row(chain, thread);
+    let at = row.summary.expect("the conversation goes on from a note") as usize;
+    match &frames(chain, thread)[at - 1] {
+        Body::Compaction { wire, block } => crate::wire::summary_words(*wire, block),
+        body => panic!("no note stands at frame {at}: {body:?}"),
+    }
 }
 
 #[test]
-fn a_compaction_at_compact_at_too_long_to_ask_at_all_lets_the_turn_go_on() {
+fn a_summary_the_model_refuses_leaves_a_note_in_place_of_what_it_covered_and_the_turn_goes_on() {
+    for context in [1000, WINDOW] {
+        let world = world();
+        let chain = &world.chain;
+        let thread = due_to_compact_after(&world, context);
+        let (from, through) = covering(chain, thread);
+        refused(chain, "req_refused");
+        assert!(super::compaction_progress::errors(&world).is_empty());
+        assert!(could_not_compact(chain, thread).is_empty());
+        let left_out = format!("frames {from} to {through} of this conversation");
+        let told = notices(chain, thread);
+        let said = told.iter().find(|text| text.starts_with(&left_out));
+        let said = said.expect("the transcript says what was left out");
+        assert!(said.contains("stopped with refusal"), "{said}");
+        assert!(said.contains("request-id: req_refused"), "{said}");
+        let note = note(chain, thread);
+        assert!(note.contains(&left_out), "{note}");
+        assert!(note.contains("thread_read"), "{note}");
+        let (_, asked) = next_turn(chain);
+        assert!(asked.contains(&left_out), "{asked}");
+        assert!(asked.contains("and now?"), "{asked}");
+        assert!(!asked.contains("remember the plan"), "{asked}");
+        assert!(
+            (frames(chain, thread).iter()).any(|body| body.text().contains("remember the plan")),
+            "the transcript keeps what the context lost"
+        );
+        answered_after(chain, 100);
+        assert_eq!(thread_row(chain, thread).asking, Asking::Idle);
+    }
+}
+
+#[test]
+fn a_summary_too_long_to_ask_at_all_leaves_a_note_and_the_turn_goes_on() {
     let world = world();
     let chain = &world.chain;
     let thread = due_to_compact_after(&world, 1000);
@@ -226,69 +256,100 @@ fn a_compaction_at_compact_at_too_long_to_ask_at_all_lets_the_turn_go_on() {
     assert_eq!(path(&head), model_wire::SUMMARY);
     chain.at(request.made + 1, 0);
     refused_as_too_long(chain);
-    let told = could_not_compact(chain, thread);
-    let [said] = told.as_slice() else {
-        panic!("the failure is told once: {told:?}");
-    };
-    assert!(
-        said.ends_with(crate::turns::COMPACTION_PASSED_OVER),
-        "{said}"
-    );
-    answered_after(chain, 1000);
+    let note = note(chain, thread);
+    assert!(note.contains("no summary of them could be made"), "{note}");
+    answered_after(chain, 100);
     assert_eq!(thread_row(chain, thread).asking, Asking::Idle);
     assert!(super::compaction_progress::errors(&world).is_empty());
 }
 
 #[test]
-fn after_a_failed_compaction_at_compact_at_inputs_go_on_uncompacted_until_the_window_needs_one() {
+fn a_second_refusal_keeps_the_summary_before_the_first_and_names_all_that_was_left_out() {
     let world = world();
     let chain = &world.chain;
     let thread = due_to_compact_after(&world, 1000);
-    unsummarized(chain, "req_optional");
-    answered_after(chain, 2000);
-    world.mention("m3", "once more");
-    answered_after(chain, WINDOW);
-    assert_eq!(
-        could_not_compact(chain, thread).len(),
-        1,
-        "the failed compaction is not asked again"
-    );
-    world.mention("m4", "and again");
-    let (request, head) = open_request(chain);
-    assert_eq!(
-        path(&head),
-        model_wire::SUMMARY,
-        "the next answer would not fit, so it compacts"
-    );
+    let (request, _) = open_request(chain);
     chain.at(request.made + 1, 0);
     summarized(chain, "Ada set out the plan.");
-    assert!(thread_row(chain, thread).summary.is_some());
-    assert!(super::compaction_progress::errors(&world).is_empty());
+    answered_after(chain, 1000);
+    world.mention("m3", "once more");
+    let (first, _) = covering(chain, thread);
+    refused(chain, "req_first");
+    answered_after(chain, 1000);
+    world.mention("m4", "and again");
+    let (_, last) = covering(chain, thread);
+    refused(chain, "req_second");
+    let note = note(chain, thread);
+    let left_out = format!("frames {first} to {last} of this conversation");
+    assert!(note.starts_with("Ada set out the plan."), "{note}");
+    assert!(note.contains(&left_out), "{note}");
+    assert_eq!(note.matches("[From harness").count(), 1, "{note}");
 }
 
 #[test]
-fn a_failed_compaction_the_window_needs_is_one_final_error_naming_its_stop_reason() {
+fn a_summary_no_answer_came_for_passes_one_turn_and_is_asked_again_before_the_next() {
+    for class in [model_wire::Class::Dropped, model_wire::Class::Provider] {
+        let world = world();
+        let chain = &world.chain;
+        let thread = due_to_compact_after(&world, 1000);
+        unanswered(chain, class, "req_cut");
+        let told = could_not_compact(chain, thread);
+        let [said] = told.as_slice() else {
+            panic!("the failure is told once: {told:?}");
+        };
+        assert!(said.contains("request-id: req_cut"), "{said}");
+        assert!(
+            said.ends_with(crate::turns::COMPACTION_PASSED_OVER),
+            "{said}"
+        );
+        assert_eq!(thread_row(chain, thread).summary, None);
+        let (_, asked) = next_turn(chain);
+        assert!(asked.contains("remember the plan"), "nothing was left out");
+        answered_after(chain, 2000);
+        world.mention("m3", "once more");
+        let (request, _) = open_request(chain);
+        chain.at(request.made + 1, 0);
+        summarized(chain, "Ada set out the plan.");
+        assert_eq!(note(chain, thread), "Ada set out the plan.");
+        assert!(super::compaction_progress::errors(&world).is_empty());
+    }
+}
+
+#[test]
+fn a_summary_the_window_needs_that_no_answer_came_for_is_one_final_error() {
     let world = world();
     let chain = &world.chain;
     let thread = due_to_compact_after(&world, WINDOW);
-    unsummarized(chain, "req_needed");
+    unanswered(chain, model_wire::Class::Provider, "req_needed");
     let errors = super::compaction_progress::errors(&world);
     let [error] = errors.as_slice() else {
         panic!("one final error: {errors:?}");
     };
-    assert!(
-        error.text.contains("stopped with tool_use"),
-        "{}",
-        error.text
-    );
-    assert!(
-        error.text.contains("request-id: req_needed"),
-        "{}",
-        error.text
-    );
-    assert_eq!(thread_row(chain, thread).asking, Asking::Idle);
+    let said = &error.text;
+    assert!(said.contains("stream was cut"), "{said}");
+    assert!(said.contains("request-id: req_needed"), "{said}");
+    let row = thread_row(chain, thread);
+    assert_eq!((row.asking, row.summary), (Asking::Idle, None));
     assert!(
         called(chain).is_empty(),
         "a turn the window cannot hold is not asked"
     );
+}
+
+#[test]
+fn a_closed_conversation_keeps_no_record_of_what_was_left_out() {
+    let world = world();
+    let chain = &world.chain;
+    let thread = due_to_compact_after(&world, 1000);
+    refused(chain, "req_refused");
+    answered_after(chain, 100);
+    let kept = || {
+        let ctx = chain.host(PROGRAM).query(chain.env(PROGRAM));
+        crate::unsummarized::LEFT_OUT.has(&ctx, &thread)
+    };
+    assert!(kept());
+    chain
+        .submit(signed(ADA), PROGRAM, &Op::Close { thread })
+        .unwrap();
+    assert!(!kept());
 }

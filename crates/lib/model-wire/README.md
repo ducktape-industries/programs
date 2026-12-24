@@ -81,12 +81,18 @@ How the vocabulary grows, and what each side does with a word it was not built f
   `Reply.prompt` is the prompt's own size where the provider reports it before answering, and
   `Reply.context` the tokens a reply's last pass left in context where it ran in several (server
   tools), while `usage` stays the sum, what the reply cost.
-- `Failure`: a `Class` (dropped, provider, overloaded, wire, overflow, pictures, limited), the
+- `Failure`: a `Class` (dropped, provider, overloaded, wire, overflow, pictures, limited, refused), the
   words, for a limited or busy account the reset it waits for (seconds since the epoch), and for a
   limited one the limit its provider said was hit (`limit`, null where it named none). harness
   waits on that reset; it reads no provider header for it. A refusal that names a PDF
   (`blames_a_pdf`), whole or as the reply streams, is `pictures`, as one that names an image is, so
-  harness asks again with words in its place.
+  harness asks again with words in its place. `refused` says the words asked were turned down, so
+  asking them again is answered the same: a summary whose answer finished with none in it, or a refusal in
+  which the provider names the words (Anthropic: an `invalid_request_error` that opens with the path
+  of a message, `messages.3.content`, or names its content filtering policy; OpenAI: `invalid_prompt`, or
+  a 400 whose `param` is in `input`; Google names nothing that tells them apart). harness drops from a
+  context what a summary of this class would have covered, so an adapter gives it only where the provider said so:
+  a refusal it does not know (an unpaid account, a timeout) stays `provider`.
 
 The optional `Request.compaction_instruction` sets Anthropic native `compaction.instructions`
 on summary requests and replaces the appended Codex instruction on

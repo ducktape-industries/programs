@@ -320,6 +320,18 @@ pub(crate) fn summary_message(
     serde_json::to_string(&message).expect("a message is JSON")
 }
 
+pub(crate) fn unsealed_summary(text: String) -> String {
+    let summary = model_wire::Summarized {
+        model: None,
+        usage: None,
+        text,
+        sealed: None,
+        lane: model_wire::Lane::default(),
+        tokens: 0,
+    };
+    serde_json::to_string(&summary).expect("a summary is JSON")
+}
+
 pub(crate) fn own_summary(block: &str, by: Option<(String, Option<String>)>) -> String {
     let summary: model_wire::Summarized = match serde_json::from_str(block) {
         Ok(summary) => summary,
@@ -365,6 +377,7 @@ pub(crate) fn answered(response: &Response) -> Answered {
         | Class::Overloaded
         | Class::Wire
         | Class::Limited
+        | Class::Refused
         | Class::Unknown => Answered::Failed(failure.message),
     }
 }
@@ -378,6 +391,7 @@ pub(crate) fn summarized(response: &Response) -> Summarized {
         return match failure.class {
             Class::Overflow => Summarized::Overflow,
             Class::Pictures => Summarized::Pictures(failure.message),
+            Class::Refused => Summarized::Refused(failure.message),
             Class::Dropped
             | Class::Provider
             | Class::Overloaded
@@ -456,6 +470,7 @@ pub(crate) fn fold(partial: &mut Partial, data: &str) {
                 | Class::Provider
                 | Class::Overloaded
                 | Class::Limited
+                | Class::Refused
                 | Class::Unknown => Flow::Failed {
                     text: failure.message,
                 },

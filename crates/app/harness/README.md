@@ -397,7 +397,7 @@ itself): its notice is there already, and a report would be input that asks agai
 model call or tool call answer that was lost follows the same rule. A person who
 manages is sent nothing, reads `FinalErrors`, and no chat notice of a failure concerns them. Scheduler wakes, notifications and Resume don't ask spent work
 before its next retry is due. A valid answered turn resets the allowance. A step that gives up (a final
-answer, a failed or cut summary, a configuration harness can't read) is listed in
+answer, a summary no answer came for, a configuration harness can't read) is listed in
 `FinalErrors` the same way, and harness asks nothing more of that conversation, an idle
 compaction included, until new input comes. `Retry { thread }` picks up every open conversation of an active agent whose model ask
 failed, retrying, spent or given up, at once with a fresh allowance: the input the step gave up
@@ -953,20 +953,28 @@ agent's `compact_at`, or the next answer would not fit, or the model says the re
 was too long, it has the model summarize the thread so far in its wire (Anthropic's
 compaction, its tools still defined and `tool_choice` none, so the model answers only the
 summary; Codex's with no tools) and sends that summary in place of the messages it covers; a summary frame
-names the wire that wrote it, and another wire is handed only its text. A summary asks for
+names the wire that wrote it, and another wire is handed only its text. A conversation due to compact
+folds into that summary, or, where none can be made, into a note. A summary asks for
 streamed delivery and is answered in one event, the completed summary, which harness
 commits after the stream ends successfully. A
-cut, broken or invalid summary that the next answer needs to fit the window leaves the
-conversation idle with a final error, and the next input compacts again; it is not treated
-as a context overflow. A summary asked only because the context reached `compact_at`, while
-the next answer still fits, is optional: when it fails, a notice says why and the turn is
-asked uncompacted, and the thread asks no such summary again until the next answer would not
-fit or a summary lands. A failed summary's text names what the provider said of a refusal
+summary the model refuses (its failure is of model-wire's class `refused`, or the request is too long or
+too large with nothing left to take out of it) would be refused again for the same words, so harness
+(`src/unsummarized.rs`) leaves the frames it would have covered out of the context: a harness summary frame stands in
+their place whose words name those frames and say to look in the transcript before relying on them, a
+notice says why, the manager is told as for a final error, and the turn is asked from there. The
+summary that stood before stays in front of the note, and a second refusal widens the note that stands
+(`unsummarized/` keeps where it began) and adds no other. An idle compaction and a model
+change have no need to shrink the context, so a refusal leaves nothing out there: the first is a final
+error, as below, and the second a failed change. A summary no answer came for (cut, broken,
+unreadable, or a failure of any other class, an unpaid account's and a timeout's among them) says nothing of the words and leaves nothing out. Where the next answer needs it to fit
+the window, the conversation is idle with a final error, and the next input compacts again; it is not treated
+as a context overflow. Where the context only reached `compact_at` and
+the next answer still fits, a notice says why, that one turn is asked uncompacted, and the summary is
+asked again before the turn after it. The text of either names what the provider said of a refusal
 (its `stop_details`, as for a refused turn) and the provider's request id
 (`request-id`, `x-request-id`) when the answer carries one. A summary refused with HTTP 429/5xx or a
 retryable egress failure keeps the model-call retry path. Only an actual overflow
-retries a smaller settled prefix, and a summary with no prefix left to try has failed as any
-other does.
+retries a smaller settled prefix.
 A summary ends after an input, never between a tool call and its result, nor between a server tool's
 use and a result the API sends in a later turn, however the results of the calls beside it came
 in: the cut reads which server tool uses a request keeps from `pairing`, which also writes the
@@ -993,7 +1001,7 @@ input out of the model's view, one at a time, and puts a note in its place namin
 frame and size. The transcript keeps every frame whole, and the model reaches it with
 `thread_search` (a literal string, over the whole thread or one frame: each matching
 line, its frame, line number and offsets) and `thread_read` (a frame, whole or a byte
-range), so neither a left-out input nor what a summary covers is lost to it. A failed
+range), so neither a left-out input nor what a summary or a note covers is lost to it. A failed
 model call is told to the thread as a notice and not repeated until new input arrives.
 `Query::Wakes { thread }` lists what will wake a conversation again (an unseen input harness
 will ask the model with, a turn, open tool calls, a model call in flight, a retry, an explicit gather, an armed wait,

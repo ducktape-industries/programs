@@ -688,8 +688,16 @@ pub(crate) fn summarized(response: &Response) -> Summarized {
     if refused_pictures(response) {
         return Summarized::Pictures(failure(response.status, &response.body));
     }
+    let turned_down = match response.status {
+        200 => json(&response.body).is_ok(),
+        status => {
+            let failure = model_wire::anthropic::refused(status, &[], &response.body, 0);
+            failure.class == model_wire::Class::Refused
+        }
+    };
     match summary(response) {
         Ok(summary) => Summarized::Summary(summary),
+        Err(text) if turned_down => Summarized::Refused(text),
         Err(text) => Summarized::Failed(text),
     }
 }

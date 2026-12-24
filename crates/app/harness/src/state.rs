@@ -457,6 +457,7 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     crate::promises::COUNT.table(),
     crate::summaries::STREAMS_TABLE,
     crate::optional_compaction::OPTIONAL.table(),
+    crate::unsummarized::LEFT_OUT.table(),
     crate::usage::RECORDS.table(),
     crate::usage::RECORDS.packs_table(),
     crate::usage::COMPLETE.table(),

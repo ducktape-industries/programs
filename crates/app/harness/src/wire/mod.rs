@@ -54,6 +54,7 @@ pub(crate) enum Summarized {
     Summary(Summary),
     Overflow,
     Pictures(String),
+    Refused(String),
     Failed(String),
     TooLarge(String),
 }

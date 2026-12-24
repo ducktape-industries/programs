@@ -30,7 +30,7 @@ The types are model-wire's (`crates/lib/model-wire/src/lib.rs`), as JSON;
 | `GET /models` | none | the provider's own list, `[{id, name}]` (`Offered`) |
 
 An answer that is no reply is a `Failure` (`class`: dropped, provider, overloaded, wire,
-overflow, pictures, limited; `message`; a limit's `reset`) under the provider's own status, or
+overflow, pictures, limited, refused; `message`; a limit's `reset`) under the provider's own status, or
 502 where the provider said 200 but nothing reads.
 
 ## Accounts

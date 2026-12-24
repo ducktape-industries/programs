@@ -497,6 +497,30 @@ fn a_refusal_reads_as_the_class_harness_acts_on() {
         ),
         (400, error("invalid_request_error", "bad"), Class::Provider),
         (
+            400,
+            error(
+                "invalid_request_error",
+                "messages.3.content.0: unexpected `tool_use_id` found in `tool_result` blocks",
+            ),
+            Class::Refused,
+        ),
+        (
+            400,
+            error(
+                "invalid_request_error",
+                "Output blocked by content filtering policy",
+            ),
+            Class::Refused,
+        ),
+        (
+            400,
+            error(
+                "invalid_request_error",
+                "Your credit balance is too low to access the Anthropic API",
+            ),
+            Class::Provider,
+        ),
+        (
             529,
             error("overloaded_error", "Overloaded"),
             Class::Overloaded,
@@ -567,8 +591,14 @@ fn a_summary_cut_off_errored_or_not_summarized_fails_with_its_class() {
         gathered(&[overloaded]).unwrap_err().class,
         Class::Overloaded
     );
+    for kind in ["timeout_error", "authentication_error", "permission_error"] {
+        let error = json!({ "type": kind, "message": "no" });
+        let failed = json!({ "type": "error", "error": error });
+        let failure = gathered(&[failed]).unwrap_err();
+        assert_eq!(failure.class, Class::Provider, "{kind}");
+    }
     let answered = summary_stream(json!({ "type": "text", "text": "hi" }), None, "end_turn");
-    assert_eq!(gathered(&answered).unwrap_err().class, Class::Provider);
+    assert_eq!(gathered(&answered).unwrap_err().class, Class::Refused);
 }
 
 #[test]
@@ -578,7 +608,7 @@ fn a_summary_the_model_refused_names_what_the_provider_said_of_it() {
     let details = json!({ "type": "refusal", "category": "cyber", "explanation": "x" });
     refused[4]["delta"]["stop_details"] = details.clone();
     let failure = gathered(&refused).unwrap_err();
-    assert_eq!(failure.class, Class::Provider);
+    assert_eq!(failure.class, Class::Refused);
     assert_eq!(
         failure.message,
         format!(

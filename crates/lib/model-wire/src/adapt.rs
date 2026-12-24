@@ -542,7 +542,7 @@ fn summary_of(ended: Option<Event>, usage: Option<Usage>) -> Result<Summarized, 
             "the model did not finish the summary: it stopped with {:?}",
             reply.stop
         );
-        return Err(Failure::new(Class::Provider, message));
+        return Err(Failure::new(Class::Refused, message));
     }
     let text: Vec<String> = reply
         .said
@@ -555,7 +555,7 @@ fn summary_of(ended: Option<Event>, usage: Option<Usage>) -> Result<Summarized, 
     let text = text.join("\n\n");
     if text.is_empty() {
         return Err(Failure::new(
-            Class::Provider,
+            Class::Refused,
             "the model answered no summary",
         ));
     }

@@ -685,6 +685,8 @@ fn class_of(code: &str) -> Class {
     }
 }
 
+const REFUSED_PROMPT: &str = "invalid_prompt";
+
 fn failed(error: &Value) -> Failure {
     let code = error["code"]
         .as_str()
@@ -694,6 +696,7 @@ fn failed(error: &Value) -> Failure {
     let words = format!("the model's reply failed as it streamed, {code}: {message}");
     let class = match class_of(code) {
         Class::Provider if crate::blames_a_pdf(message) => Class::Pictures,
+        Class::Provider if code == REFUSED_PROMPT => Class::Refused,
         class => class,
     };
     Failure::new(class, words)
@@ -816,10 +819,15 @@ pub fn refused(status: u16, headers: &[(String, String)], body: &[u8], now: u64)
             _ => format!("the model answered {status}"),
         },
     };
+    let names_the_input = error["param"]
+        .as_str()
+        .is_some_and(|param| param.starts_with("input"));
+    let blames_the_words = names_the_input || code == Some(REFUSED_PROMPT);
     let class = match (status, code) {
         (_, Some(code)) if class_of(code) != Class::Provider => class_of(code),
         (413, _) => Class::Pictures,
         (400, _) if said.is_some_and(crate::blames_a_pdf) => Class::Pictures,
+        (400, _) if blames_the_words => Class::Refused,
         (429, _) => Class::Limited,
         (500.., _) => Class::Overloaded,
         _ => Class::Provider,

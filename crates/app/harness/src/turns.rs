@@ -226,7 +226,7 @@ pub(crate) fn give_up_compacting(
     gave_up(ctx, thread, true, text)
 }
 
-pub(crate) const COMPACTION_PASSED_OVER: &str = "the turn is asked uncompacted, and the conversation compacts again once its next answer would not fit the model's context window";
+pub(crate) const COMPACTION_PASSED_OVER: &str = "the turn is asked uncompacted, and the conversation compacts before the turn after it if it is still due to";
 
 pub(crate) fn go_on_uncompacted(
     ctx: &ExecCtx,
@@ -501,26 +501,28 @@ fn summary_part(ctx: &ExecCtx, thread: &ThreadRow, wire: Wire) -> Result<Option<
     let Some(seq) = thread.summary else {
         return Ok(None);
     };
-    let Some(Frame {
-        body: Body::Compaction {
-            wire: written,
-            block,
-        },
-        ..
-    }) = FRAMES.get(ctx, &(thread.id, seq))?
-    else {
-        let key = FRAMES.key(&(thread.id, seq));
-        return Err(::program::corrupt(
-            "frame",
-            &key,
-            "is not the thread's summary",
-        ));
-    };
+    let (written, block) = summary_written(ctx, thread.id, seq)?;
     let text = wire::summary_words(written, &block);
     let answerer = ANSWERED.get(ctx, &(thread.id, seq))?;
     let by = answerer.map(|by| (by.service, by.account));
     let summary = wire::summary(wire, written, &block, &text, by);
     Ok(Some(put_on(ctx, thread.id, b"summary", summary)?))
+}
+
+fn summary_written(ctx: &ExecCtx, thread: u64, seq: u64) -> Result<(Wire, String), Error> {
+    match FRAMES.get(ctx, &(thread, seq))?.map(|frame| frame.body) {
+        Some(Body::Compaction { wire, block }) => Ok((wire, block)),
+        _ => {
+            let key = FRAMES.key(&(thread, seq));
+            let why = "is not the thread's summary";
+            Err(::program::corrupt("frame", &key, why))
+        }
+    }
+}
+
+pub(crate) fn summary_words(ctx: &ExecCtx, thread: u64, seq: u64) -> Result<String, Error> {
+    let (written, block) = summary_written(ctx, thread, seq)?;
+    Ok(wire::summary_words(written, &block))
 }
 
 fn lanes(ctx: &ExecCtx, thread: u64, wire: Wire, frames: &[Frame]) -> Result<Lanes, Error> {
@@ -886,6 +888,7 @@ pub(crate) fn let_go(ctx: &ExecCtx, thread: &mut ThreadRow) -> Result<(), Error>
     PAIRED_WITH_SETTLED_RECEIPTS.remove(ctx, &thread.id);
     SPLICES_CHECKED.remove(ctx, &thread.id);
     crate::optional_compaction::cleared(ctx, thread.id);
+    crate::unsummarized::closed(ctx, thread.id);
     crate::idle_compaction::ended(ctx, thread.id);
     crate::kept_system::let_go(ctx, thread.id);
     crate::conversations::carry_to_heir(ctx, thread.id)?;
@@ -948,13 +951,7 @@ fn turn_parts(ctx: &ExecCtx, thread: &mut ThreadRow, turn: &Turn) -> Result<Vec<
     Ok(parts)
 }
 
-fn summarize_parts(
-    ctx: &ExecCtx,
-    thread: &mut ThreadRow,
-    turn: &Turn,
-) -> Result<Option<(u64, Vec<BlobId>)>, Error> {
-    let wire = turn.asked.wire;
-    seal(ctx, thread, &turn.asked)?;
+fn answered_and_settled(ctx: &ExecCtx, thread: &ThreadRow) -> Result<Vec<(u64, Sealed)>, Error> {
     let answered = |sealed: &Sealed| {
         let seen = sealed.end <= thread.seen;
         let allowed = thread
@@ -974,7 +971,22 @@ fn summarize_parts(
         .iter()
         .rposition(|(_, sealed)| sealed.role == Role::User && settled.contains(&sealed.end));
     covered.truncate(cut.map_or(0, |index| index + 1));
-    let Some(through) = covered.last().map(|(_, sealed)| sealed.end) else {
+    Ok(covered)
+}
+
+fn last_covered(covered: &[(u64, Sealed)]) -> Option<u64> {
+    covered.last().map(|(_, sealed)| sealed.end)
+}
+
+fn summarize_parts(
+    ctx: &ExecCtx,
+    thread: &mut ThreadRow,
+    turn: &Turn,
+) -> Result<Option<(u64, Vec<BlobId>)>, Error> {
+    let wire = turn.asked.wire;
+    seal(ctx, thread, &turn.asked)?;
+    let covered = answered_and_settled(ctx, thread)?;
+    let Some(through) = last_covered(&covered) else {
         return Ok(None);
     };
     let mut parts = opening(ctx, thread, turn)?;
@@ -1254,9 +1266,11 @@ fn claim(ctx: &ExecCtx, id: u64, tried: &Tried) -> Result<Option<Step>, Error> {
         crate::public_activity::clear_tools(ctx, id)?;
         crate::network_context::tell(ctx, &mut thread)?;
     }
+    let summary_before = thread.summary;
     let planned = plan(ctx, &mut thread, &agent, tried)?;
     let idle_is_over = compacting_idle && !crate::idle_compaction::due(ctx, id);
-    let input_is_next = planned.is_none() && idle_is_over && may_ask(&thread);
+    let left_out = thread.summary != summary_before;
+    let input_is_next = planned.is_none() && (idle_is_over || left_out) && may_ask(&thread);
     let step = match input_is_next {
         true => plan(ctx, &mut thread, &agent, tried)?,
         false => planned,
@@ -1390,8 +1404,8 @@ fn plan(
     let compacting_idle = crate::idle_compaction::due(ctx, thread.id);
     let must_fit = crowded(thread.context, window, turn.max_tokens, None);
     let reached_compact_at = crowded(thread.context, window, turn.max_tokens, threshold);
-    let optional_failed = crate::optional_compaction::failed_before(ctx, thread.id)?;
-    let by_size = must_fit || (reached_compact_at && !optional_failed);
+    let passed_over = crate::optional_compaction::passed_over(ctx, thread.id)?;
+    let by_size = must_fit || (reached_compact_at && !passed_over);
     let compact = compact_source || compacting_idle || (!changing && by_size);
     let optional = compact && !compact_source && !compacting_idle && !must_fit;
     match compact {
@@ -1405,6 +1419,7 @@ fn plan_turn(ctx: &ExecCtx, thread: &mut ThreadRow, turn: Turn) -> Result<Option
     let parts = turn_parts(ctx, thread, &turn)?;
     let upto = thread.frames;
     thread.asking = Asking::Asked { upto };
+    crate::optional_compaction::cleared(ctx, thread.id);
     crate::replies::fresh(ctx, thread.id, &Partial::new(turn.asked.wire))?;
     PASSES.remove(ctx, &thread.id);
     ASKED.put(ctx, &thread.id, &turn.lane);
@@ -1445,12 +1460,14 @@ fn plan_summary(
             return Ok(None);
         }
         if every_prefix_refused {
-            crate::summaries::failed(
-                ctx,
-                thread,
-                "no settled prefix fits the model's summary request: start a new conversation or choose a model with a larger context window".into(),
-            )?;
             thread.compact_before = None;
+            let covered = answered_and_settled(ctx, thread)?;
+            let why = "no settled prefix fits the model's summary request".to_owned();
+            if let Some(through) = last_covered(&covered) {
+                crate::summaries::refused(ctx, thread, through, why)?;
+                return Ok(None);
+            }
+            crate::summaries::unanswered(ctx, thread, why)?;
             return match optional {
                 true => plan_turn(ctx, thread, turn),
                 false => Ok(None),
@@ -1684,22 +1701,26 @@ async fn compacted(
             if crate::model_change::failed(ctx, id, text.clone())? {
                 append(ctx, &mut thread, Body::Notice { text })?;
             } else if !unpictured(ctx, &mut thread, &text)? {
-                crate::summaries::failed(ctx, &mut thread, text)?;
+                crate::summaries::refused(ctx, &mut thread, through, text)?;
             }
+        }
+        Ok((Summarized::Refused(text), response)) => {
+            let text = crate::summaries::with_request_ids(text, &response);
+            crate::summaries::refused(ctx, &mut thread, through, text)?;
         }
         Ok((Summarized::Failed(text), response)) => {
             let text = crate::summaries::with_request_ids(text, &response);
             let failure = Failure::answered(text, &response);
             match failure.again {
                 Some(_) => again = failed(ctx, &mut thread, failure)?,
-                None => crate::summaries::failed(ctx, &mut thread, failure.text)?,
+                None => crate::summaries::unanswered(ctx, &mut thread, failure.text)?,
             }
         }
         Ok((Summarized::TooLarge(text), _)) => {
             if crate::model_change::failed(ctx, id, text.clone())? {
                 append(ctx, &mut thread, Body::Notice { text })?;
             } else if !lightened(ctx, &mut thread, &text)? {
-                crate::summaries::failed(ctx, &mut thread, text)?;
+                crate::summaries::refused(ctx, &mut thread, through, text)?;
             }
         }
         Err(failure) => {
@@ -1708,7 +1729,7 @@ async fn compacted(
                 .as_ref()
                 .is_some_and(|error| error.code == model_contract::CUT);
             match terminal {
-                true => crate::summaries::failed(ctx, &mut thread, failure.text)?,
+                true => crate::summaries::unanswered(ctx, &mut thread, failure.text)?,
                 false => again = failed(ctx, &mut thread, failure)?,
             }
         }
@@ -1738,17 +1759,26 @@ fn summarize(
     append(ctx, thread, Body::Compaction { wire, block })?;
     routes::answered(ctx, thread.id, thread.frames)?;
     tallies::summarized(ctx, thread.id)?;
+    goes_on_from(ctx, thread, through, summary.tokens)?;
+    crate::model_change::prepared(ctx, thread.id)
+}
+
+pub(crate) fn goes_on_from(
+    ctx: &ExecCtx,
+    thread: &mut ThreadRow,
+    through: u64,
+    tokens: u64,
+) -> Result<(), Error> {
     crate::room_rules::forget(ctx, thread.id)?;
     crate::network_context::forget(ctx, thread.id);
     thread.summary = Some(thread.frames);
-    thread.context = Context::Measured(summary.tokens);
+    thread.context = Context::Measured(tokens);
     thread.base = through + 1;
     thread.compact_before = None;
     crate::state::COMPACTION_NOTED.remove(ctx, &thread.id);
     crate::optional_compaction::cleared(ctx, thread.id);
     crate::failures::compacted(ctx, thread)?;
     crate::idle_compaction::ended(ctx, thread.id);
-    crate::model_change::prepared(ctx, thread.id)?;
     pictures::let_go_through(ctx, thread.id, through)?;
     unseal(thread);
     Ok(())

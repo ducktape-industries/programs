@@ -1,5 +1,6 @@
 //! A wake or a report the scheduler refused, as it refuses one asked for at the kernel's nesting
-//! cap: kept in the frame it was refused in, and booked by the next op harness runs.
+//! cap, or a report made while its conversation goes on to a turn: kept in the frame it came up in,
+//! and booked by the next op harness runs.
 use ::program::{Ctx, Error};
 use identity_contract::AccountNumber;
 use store::Set;

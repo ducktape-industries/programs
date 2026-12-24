@@ -888,11 +888,19 @@ impl Fold {
     }
 }
 
+fn blames_the_words(kind: &str, message: &str) -> bool {
+    let said = message.to_lowercase();
+    let names_a_message = said.starts_with("messages");
+    let filtered = said.contains("content filtering policy");
+    kind == "invalid_request_error" && (names_a_message || filtered)
+}
+
 fn stream_failure(error: &Value) -> Failure {
     let kind = error["type"].as_str().unwrap_or("error");
     let message = error["message"].as_str().unwrap_or_default();
     let class = match kind {
         "overloaded_error" | "api_error" | "rate_limit_error" => Class::Overloaded,
+        _ if blames_the_words(kind, message) => Class::Refused,
         _ => Class::Provider,
     };
     let message = format!("the model's reply failed as it streamed, {kind}: {message}");
@@ -932,10 +940,12 @@ pub fn refused(status: u16, headers: &[(String, String)], body: &[u8], now: u64)
     let invalid = kind == Some("invalid_request_error");
     let lower = said.unwrap_or_default().to_lowercase();
     let blames_a_picture = lower.contains("image") || crate::blames_a_pdf(&lower);
+    let blames_the_words = blames_the_words(kind.unwrap_or_default(), &lower);
     let seconds = |name| header(headers, name).and_then(|value| value.parse::<u64>().ok());
     let class = match status {
         400 if invalid && lower.starts_with("prompt is too long") => Class::Overflow,
         400 if invalid && blames_a_picture => Class::Pictures,
+        400 if blames_the_words => Class::Refused,
         413 => Class::Pictures,
         429 => Class::Limited,
         500.. => Class::Overloaded,
@@ -1059,13 +1069,13 @@ fn summary_read(asked: &str, value: &Value) -> Result<Summarized, Failure> {
         let message = format!(
             "the model did not summarize the thread: it stopped with {stopped}{provider_said}"
         );
-        return Err(Failure::new(Class::Provider, message));
+        return Err(Failure::new(Class::Refused, message));
     }
     let block = &value["content"][0];
     let summarized = block["type"] == "compaction" && block["content"].is_string();
     let Some(fields) = block.as_object().filter(|_| summarized) else {
         return Err(Failure::new(
-            Class::Provider,
+            Class::Refused,
             "the model answered no summary",
         ));
     };

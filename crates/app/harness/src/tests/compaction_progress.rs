@@ -306,7 +306,7 @@ fn a_completed_stream_without_a_summary_reports_instead_of_retrying() {
 }
 
 #[test]
-fn real_summary_overflow_still_backs_off_and_exhaustion_reports_once() {
+fn real_summary_overflow_still_backs_off_and_exhaustion_leaves_the_prefix_out() {
     let world = world();
     let chain = &world.chain;
     let thread = compacting(&world);
@@ -332,9 +332,12 @@ fn real_summary_overflow_still_backs_off_and_exhaustion_reports_once() {
     let (smaller, _) = open_request(chain);
     chain.at(smaller.made + 1, 0);
     refused_as_too_long(chain);
-    assert_eq!(thread_row(chain, thread).asking, Asking::Idle);
-    assert_eq!(errors(&world).len(), 1);
-    assert!(called(chain).is_empty());
+    let row = thread_row(chain, thread);
+    assert!(row.summary.is_some());
+    assert_eq!((row.base, row.compact_before), (through + 1, None));
+    assert!(errors(&world).is_empty());
+    let (_, head) = open_request(chain);
+    assert_eq!(path(&head), model_wire::TURN);
 }
 
 #[test]
@@ -388,7 +391,7 @@ fn data_after_a_summary_terminal_is_a_final_error_not_a_committed_summary() {
 }
 
 #[test]
-fn a_summary_after_a_tool_result_the_model_did_not_make_waits_for_retry_which_asks_it_again() {
+fn a_summary_after_a_tool_result_that_no_answer_came_for_waits_for_retry_which_asks_it_again() {
     let world = super::schedule::schemed();
     let chain = &world.chain;
     let thread = world.opened("m1", "one", Some(WINDOW));
@@ -421,15 +424,15 @@ fn a_summary_after_a_tool_result_the_model_did_not_make_waits_for_retry_which_as
     ));
     let (request, _) = open_request(chain);
     chain.at(request.made + 1, 0);
-    let unsummarized = model_wire::SummaryEvent::Failed(model_wire::Failure::new(
-        model_wire::Class::Provider,
-        "the model did not summarize the thread: it stopped with tool_use",
+    let cut = model_wire::SummaryEvent::Failed(model_wire::Failure::new(
+        model_wire::Class::Dropped,
+        "the summary's stream was cut",
     ));
     event(
         chain,
         &request,
         0,
-        model_wire::summary_sse(&unsummarized).unwrap().into_bytes(),
+        model_wire::summary_sse(&cut).unwrap().into_bytes(),
     );
     finish(chain, &request, 1);
     assert_eq!(thread_row(chain, thread).asking, Asking::Idle);
