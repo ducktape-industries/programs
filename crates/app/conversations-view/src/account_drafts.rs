@@ -147,7 +147,11 @@ impl Known {
 impl Followed {
     fn read_rows(&mut self, keys: Option<&Keys>) {
         self.newest = None;
-        let (Some(rows), Some(keys)) = (&self.rows, keys) else {
+        let Some(keys) = keys else {
+            self.by = None;
+            return;
+        };
+        let Some(rows) = &self.rows else {
             return;
         };
         let named = self.names.iter().copied().zip(rows.iter().cloned());

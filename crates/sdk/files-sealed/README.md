@@ -79,6 +79,8 @@ generic methods (`store`, `store.secret`, `program.query`, `program.watch`, `op.
   takes the rows under the older ones away. A view that follows its settings has these keys at hand
   (`Shared::row_keys`): none while it holds none, and none from the moment the folder moves until it
   has read it again, so a row another device kept under a newer key is never taken for one taken away.
+  They stay the same `Rc` while the keys stand, however many passes find them, so what a view worked
+  out by them holds until that `Rc` is another.
   After a departure (`is_shared_with_the_gone`) seal nothing until a view has replaced the key.
 - **Starting again.** Where no device that still acts for the account was given the current key
   (files' `FolderHolders`), a settings folder is closed and founded again by this pass, and the values

@@ -545,7 +545,9 @@ impl Shared {
                 shared.values = passed.values;
                 let settled = match passed.followed {
                     Ok(Some(followed)) => {
-                        shared.keys = followed.keys;
+                        if shared.keys != followed.keys {
+                            shared.keys = followed.keys;
+                        }
                         shared.has_moved = shared.again;
                         shared.exchanged |= followed.held;
                         shared.lost = followed.lost;

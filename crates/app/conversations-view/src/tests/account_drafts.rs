@@ -4,8 +4,9 @@ use super::kept_drafts::{said, sent, typed};
 use super::*;
 use crate::account_reads::tests::{ADA, LAPTOP, PHONE, World, signed};
 use conversations::{Op, Query};
+use files_sealed::settings::Shared;
 use std::cell::Cell;
-use view::methods::{ChainHeads, Head, HostId, Submitted};
+use view::methods::{ChainHeads, Head, HostId, HostRandom, Submitted};
 
 const SAID: &str = "a question";
 
@@ -124,6 +125,16 @@ impl Device {
         self.hears();
     }
 
+    fn holds_the_accounts_key(&self) -> bool {
+        self.view.read(|chat| chat.shared.row_keys().is_some())
+    }
+
+    fn reads_its_settings_again(&mut self) {
+        self.cx
+            .update(&self.view, |chat, _, cx| Shared::try_again(chat, cx));
+        self.cx.run_until_parked();
+    }
+
     fn is_put_away(&mut self) {
         self.cx.host().stream::<HostVisible>().send(false);
         self.cx.run_until_parked();
@@ -150,7 +161,7 @@ fn two_devices(world: &World) -> [Device; 2] {
         both.iter_mut().for_each(Device::hears);
     }
     for device in &both {
-        let holds = device.view.read(|chat| chat.shared.row_keys().is_some());
+        let holds = device.holds_the_accounts_key();
         assert!(holds, "each device holds the account's key");
     }
     both
@@ -180,6 +191,38 @@ fn words_on_a_device_put_away_at_once_are_there_on_the_other() {
     typed(&mut phone.cx, SAID);
     phone.is_put_away();
     laptop.hears();
+    assert_eq!(said(&laptop.cx), SAID);
+}
+
+#[test]
+fn a_draft_that_arrives_while_the_settings_are_read_again_is_there_once_they_are() {
+    let world = World::new();
+    let [mut laptop, mut phone] = two_devices(&world);
+    let answers = Rc::new(Cell::new(0));
+    let (left, drawn) = (answers.clone(), Cell::new(u8::MAX / 2));
+    let host = laptop.cx.host();
+    host.handle_or_hold::<HostRandom>(move |length| {
+        left.set(u8::checked_sub(left.get(), 1)?);
+        drawn.set(drawn.get().wrapping_add(1));
+        Some(Ok(vec![drawn.get(); length as usize]))
+    });
+    laptop.reads_its_settings_again();
+    laptop.reads_its_settings_again();
+    while laptop.holds_the_accounts_key() {
+        answers.set(1);
+        host.answer_held::<HostRandom>();
+        laptop.cx.run_until_parked();
+        assert_eq!(answers.get(), 0, "the settings are still being read");
+    }
+    typed(&mut phone.cx, SAID);
+    phone.is_put_away();
+    laptop.hears();
+    assert!(!laptop.holds_the_accounts_key());
+    assert_eq!(said(&laptop.cx), "");
+    answers.set(u8::MAX);
+    host.answer_held::<HostRandom>();
+    laptop.cx.run_until_parked();
+    assert!(laptop.holds_the_accounts_key());
     assert_eq!(said(&laptop.cx), SAID);
 }
 

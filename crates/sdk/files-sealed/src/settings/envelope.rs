@@ -15,6 +15,7 @@ use crate::{NAME, fault};
 
 const PREFIX: &str = "\0settings/";
 
+#[derive(PartialEq, Eq)]
 pub struct Keys {
     pub network: Vec<u8>,
     pub state: State,
