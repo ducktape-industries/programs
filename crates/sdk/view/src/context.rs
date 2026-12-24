@@ -779,8 +779,8 @@ impl<V: 'static> Context<'_, V> {
     /// Runs `on_notify` on this entity once an update in which it called
     /// `cx.notify()` is done: where what follows from the state as a whole is
     /// brought up to it, before the view is drawn. It hears itself as it
-    /// begins too, and notifies in turn only when it moved something, or it
-    /// would hear itself for ever.
+    /// begins too, a view once its window is known, and notifies in turn only
+    /// when it moved something, or it would hear itself for ever.
     pub fn observe_self(
         &mut self,
         mut on_notify: impl FnMut(&mut V, &mut Window, &mut Context<V>) + 'static,

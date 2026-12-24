@@ -1,4 +1,5 @@
 mod older_host;
+mod window;
 
 use crate::context::Callback;
 use crate::web::PageSocket;
@@ -87,7 +88,7 @@ impl<V: View> Driver<V> {
             .set(Some((entity.id, encode_snapshot_for_notify_check::<V>)));
         let hears_the_app = V::CAPABILITIES.contains(&crate::methods::Capability::Host);
         app.inner.host.tells_sessions(hears_the_app);
-        app.update(|app| {
+        app.update_unheard(|app| {
             let mut window = app.window();
             let mut cx = Context {
                 app,
@@ -152,6 +153,7 @@ impl<V: View> Driver<V> {
         self.busy = false;
         executor::begin_tick(&mut self.app.inner.tasks.borrow_mut());
         self.app.inner.by_hand.set(events.iter().any(is_by_hand));
+        let events = window::hear(&mut self.app, self.entity.id, events);
         self.settle();
         for event in events {
             if let Some(callback) = self.dispatch(event) {
@@ -306,45 +308,6 @@ impl<V: View> Driver<V> {
                 );
                 None
             }
-            wire::Event::Theme {
-                dark,
-                colours,
-                strong,
-            } => {
-                self.app
-                    .set_global(Theme::from_host(dark, &colours, strong));
-                self.told_of_its_window();
-                None
-            }
-            wire::Event::Pointer { touch } => {
-                if self.app.inner.touch.replace(touch) != touch {
-                    self.app.inner.memos.borrow_mut().forget();
-                    self.told_of_its_window();
-                }
-                None
-            }
-            wire::Event::Viewport { width, height, rem } => {
-                let side = |v: f32| px(if v.is_finite() { v.max(0.) } else { 0. });
-                let viewport = gpui::size(side(width), side(height));
-                let rem_is_a_size = rem.is_finite() && rem > 0.;
-                let rem = px(if rem_is_a_size {
-                    rem
-                } else {
-                    crate::design::ROOT as f32
-                });
-                self.app.inner.viewport.set(viewport);
-                if self.app.inner.rem.replace(rem) != rem {
-                    self.app.inner.memos.borrow_mut().forget();
-                    self.told_of_its_window();
-                }
-                None
-            }
-            wire::Event::Offset { minutes } => {
-                crate::design::set_utc_offset(minutes);
-                self.app.inner.memos.borrow_mut().forget();
-                self.told_of_its_window();
-                None
-            }
             wire::Event::Response { id, result, done } => {
                 self.app.host().fulfill(id, result, done);
                 self.settle();
@@ -385,12 +348,6 @@ impl<V: View> Driver<V> {
                 self.app.inner.command_keys.set(Some(command));
                 None
             }
-            wire::Event::Locale { tags } => {
-                self.app.inner.locale.replace(tags);
-                self.app.inner.memos.borrow_mut().forget();
-                self.told_of_its_window();
-                None
-            }
             wire::Event::Drawn { drawn } => {
                 self.pane = match (drawn, self.pane) {
                     (false, _) => Pane::Rests,
@@ -417,7 +374,12 @@ impl<V: View> Driver<V> {
                 self.animation_frame(frame, requests_through);
                 None
             }
-            wire::Event::Unknown { .. } => None,
+            wire::Event::Theme { .. }
+            | wire::Event::Pointer { .. }
+            | wire::Event::Viewport { .. }
+            | wire::Event::Offset { .. }
+            | wire::Event::Locale { .. }
+            | wire::Event::Unknown { .. } => None,
         }
     }
 

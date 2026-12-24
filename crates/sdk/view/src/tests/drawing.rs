@@ -233,6 +233,71 @@ fn the_theme_and_the_text_size_are_heard_where_the_state_is_settled() {
 }
 
 #[derive(Default, Serialize, Deserialize)]
+struct Doorway {
+    #[serde(skip)]
+    is_dark: bool,
+    #[serde(skip)]
+    settled: Vec<(bool, bool)>,
+}
+
+impl View for Doorway {
+    const NAME: &'static str = "Doorway";
+    fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+        cx.observe_global::<Theme>(|doorway, cx| {
+            doorway.is_dark = !doorway.is_dark;
+            cx.notify();
+        })
+        .detach();
+        cx.observe_self(|doorway, window, _| {
+            doorway.settled.push((doorway.is_dark, window.touch()));
+        })
+        .detach();
+    }
+}
+
+impl Render for Doorway {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div().child("doorway")
+    }
+}
+
+#[test]
+fn a_view_that_opens_or_comes_back_on_a_phone_is_never_settled_as_if_it_stood_on_a_desk() {
+    let mut cx = TestAppContext::new();
+    cx.simulate_touch(true);
+    let on_a_phone = |doorway: &Doorway| {
+        assert!(!doorway.settled.is_empty());
+        assert!(doorway.settled.iter().all(|(_, touch)| *touch));
+    };
+    let opened = cx.open::<Doorway>();
+    opened.read(on_a_phone);
+    let kept = cx.snapshot().unwrap();
+    let back = cx.restore::<Doorway>(&kept).unwrap();
+    back.read(on_a_phone);
+}
+
+#[test]
+fn all_that_one_tick_says_of_the_window_is_settled_at_once() {
+    let mut cx = TestAppContext::new();
+    let doorway = cx.open::<Doorway>();
+    let opened = doorway.read(|doorway| doorway.settled.len());
+    let theme = Event::Theme {
+        dark: true,
+        colours: Vec::new(),
+        strong: None,
+    };
+    cx.tick(vec![
+        Event::Offset { minutes: 540 },
+        theme,
+        Event::Locale {
+            tags: vec!["ko-KR".into()],
+        },
+        Event::Pointer { touch: true },
+    ]);
+    doorway.read(|doorway| assert_eq!(doorway.settled[opened..], [(true, true)]));
+}
+
+#[derive(Default, Serialize, Deserialize)]
 struct Shelves {
     #[serde(skip)]
     settled: usize,

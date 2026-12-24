@@ -104,12 +104,20 @@ impl Events {
 
 impl App {
     pub(crate) fn update<R>(&mut self, f: impl FnOnce(&mut App) -> R) -> R {
+        let is_outermost = self.inner.events.depth.get() == 0;
+        self.update_unheard(|app| {
+            let result = f(app);
+            if is_outermost {
+                app.deliver();
+            }
+            result
+        })
+    }
+
+    pub(crate) fn update_unheard<R>(&mut self, f: impl FnOnce(&mut App) -> R) -> R {
         let depth = self.inner.events.depth.get();
         self.inner.events.depth.set(depth + 1);
         let result = f(self);
-        if depth == 0 {
-            self.deliver();
-        }
         self.inner.events.depth.set(depth);
         result
     }

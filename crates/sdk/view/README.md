@@ -895,8 +895,8 @@ draw that leaves the view's serialized state otherwise than it found it (`src/dr
 
 - What follows from the state as a whole (the words not sent yet, where the view stands, the
   questions an open screen asks) is brought in line in `cx.observe_self(|view, window, cx| ..)`, taken in
-  `attach`: it runs as it is taken and after each update that notified, once, before the draw. What
-  one input moves belongs in that input's own handler.
+  `attach`: it runs once the window the view opens in is known, and after each update that notified,
+  once, before the draw. What one input moves belongs in that input's own handler.
 - The title and the place the app shows are said with `cx.set_title(..)` and `cx.set_showing(..)`,
   which tell the app only what differs from what it was last told.
 - While the host draws the view's pane no more (another pane fills the window, a phone shows another
@@ -988,7 +988,9 @@ with no test sending it one.
   and what it emitted was heard. It returns no task, since nothing cancels it.
 - The theme, the text size, a touch screen, the reader's offset, the languages they read and a window
   that moves what a draw measured (`cx.measure`, a list's rows), or that is told before there was a
-  draw, notify the view, so what follows from them follows in `cx.observe_self` too.
+  draw, notify the view, so what follows from them follows in `cx.observe_self` too. All that a tick
+  says of the window is taken in before anything is heard of it, so a view that opens on a phone, or
+  comes back on one from its snapshot, is never settled as if it stood on a desk.
 - A list the host scrolls renders when it needs rows it does not hold.
 - A `Paged` reads its next page after a draw whose list reached past the rows it holds
   (`paged.show(range)` in the list's processor). It notifies its view, and runs its `on_moved`, when a page lands, and
