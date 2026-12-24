@@ -1,6 +1,6 @@
-//! Tidy: Desk's unstarred rows asked, in a new quickchat, of the agent the person picked; that
-//! agent's first message there ends the ask, and what it said (its desk-tidy block applied as Desk's
-//! own remove and one group edit with Undo, or why not) is kept for every device.
+//! Tidy: Desk's unstarred rows asked, in a new quickchat and in the person's words if they gave any,
+//! of the agent they picked; its first message there ends the ask, and what it said (its desk-tidy
+//! block applied as Desk's own edits with Undo, or why not) is kept for every device.
 #[cfg(test)]
 mod tests;
 
@@ -10,37 +10,45 @@ use conversations_contract::{Block, MsgRow, Principal, Resource};
 use files_sealed::settings::{self, Field, Kind, Shared, Value, Write};
 use quickchat_ask::{Asked, Question};
 use serde::{Deserialize, Serialize};
+use view::design::space;
 use view::methods::HostRandom;
 use view::prelude::*;
-use view::{Running, Task};
+use view::{Div, Running, Task};
 
 use crate::Sidebar;
+use crate::asking::Ask;
 use crate::groups::group_name;
-use crate::menu::Target;
 use crate::model::{OPEN, OpenItem, Rows, Writes};
 use crate::sharing::ROW;
+use crate::words::Tongue;
 use notifications_contract::Filed;
 
 pub(crate) const TIDIER: &str = "desk/tidier";
 pub(crate) const TIDYING: &str = "desk/tidying";
 pub(crate) const TIDIED: &str = "desk/tidied";
+const SAID_BEFORE: &str = "desk/tidy-said";
+const SAID_KEPT: usize = 3;
 const ANSWER: &str = "desk-tidy";
 
-pub(crate) fn fields() -> [Field; 3] {
+pub(crate) fn fields() -> [Field; 4] {
     [
+        settings::field(SAID_BEFORE, Kind::TextList),
         settings::field(TIDIER, Kind::Number),
         settings::field(TIDYING, Kind::Text).joins_with(ROW),
         settings::field(TIDIED, Kind::Text).joins_with(ROW),
     ]
 }
 
-/// A tidy asked and not yet applied or stopped: its ask's message id, agent, quickchat and rows.
+/// A tidy asked and not yet applied or stopped: its ask's message id, agent, quickchat, rows and
+/// the person's words.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct Tidying {
     pub(crate) ask: String,
     pub(crate) agent: u64,
     pub(crate) quickchat: Option<u64>,
     pub(crate) sent: Vec<String>,
+    #[serde(default)]
+    pub(crate) said: Option<String>,
 }
 
 impl Tidying {
@@ -57,6 +65,11 @@ impl Tidying {
     }
 }
 
+fn record_of(tidying: Option<&Tidying>) -> Vec<(String, Value)> {
+    let value = tidying.and_then(Tidying::value);
+    vec![(TIDYING.to_owned(), value), (TIDIED.to_owned(), None)]
+}
+
 fn encoded(record: &impl Serialize) -> Value {
     serde_json::to_string(record)
         .ok()
@@ -69,6 +82,8 @@ pub(crate) struct Tidied {
     pub(crate) agent: u64,
     #[serde(default)]
     pub(crate) quickchat: Option<u64>,
+    #[serde(default)]
+    pub(crate) said: Option<String>,
     pub(crate) end: End,
 }
 
@@ -106,12 +121,14 @@ pub(crate) struct Answer {
     pub(crate) remove: Vec<usize>,
 }
 
-/// One group of an answer: its name and the request's row numbers in it.
+/// One group of an answer: its name, the request's row numbers in it and how it folds, if it says.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 pub(crate) struct Group {
     pub(crate) name: String,
     #[serde(default)]
     pub(crate) rows: Vec<usize>,
+    #[serde(default)]
+    pub(crate) folded: Option<bool>,
 }
 
 impl Group {
@@ -161,19 +178,48 @@ fn first_sentence(text: &str) -> String {
     text[..ends].trim().to_owned()
 }
 
-pub(crate) fn request(rows: &[(String, Option<String>)]) -> String {
-    let mut text = String::from(
-        "Tidy my Desk. These are its unstarred rows, numbered, each by its item's link and the \
-         group it is in now, if any. Read each item from its link, then answer in one message: a \
-         sentence or two on why and one code block whose language is `desk-tidy`, holding JSON: \
-         `remove`, the numbers of the rows to take off Desk (a finished task, a merged or closed \
-         change, an archived room and the like), and `groups`, the rows that stay sorted into \
-         groups by what they are about, each a one-line `name` and its `rows`. `groups` is the \
-         whole new grouping: a listed row in no group and not removed leaves its group. Desk \
-         keeps each row where it sits, and starred rows are not listed and stay as they are. \
-         Your first message here is the answer: without that block, Desk stays as it is.\n\n\
-         ```desk-tidy\n{\"groups\": [{\"name\": \"Release\", \"rows\": [1, 4]}], \"remove\": [3]}\n```\n",
-    );
+pub(crate) fn sentence(written: &str) -> Option<String> {
+    let words: Vec<&str> = written.split_whitespace().collect();
+    (!words.is_empty()).then(|| words.join(" "))
+}
+
+fn said_first(said: &str, before: Vec<String>) -> Vec<String> {
+    let before = before.into_iter().filter(|earlier| earlier != said);
+    (std::iter::once(said.to_owned()).chain(before))
+        .take(SAID_KEPT)
+        .collect()
+}
+
+const HOW: &str = "These are its unstarred rows, numbered, each by its item's link and the \
+     group it is in now, if any. Read each item from its link, then answer in one message: a \
+     sentence or two on why and one code block whose language is `desk-tidy`, holding JSON: \
+     `remove`, the numbers of the rows to take off Desk (a finished task, a merged or closed \
+     change, an archived room and the like), and `groups`, the rows that stay sorted into \
+     groups by what they are about, each a one-line `name` and its `rows`. `groups` is the \
+     whole new grouping: a listed row in no group and not removed leaves its group. Desk \
+     keeps each row where it sits, and starred rows are not listed and stay as they are. \
+     Your first message here is the answer: without that block, Desk stays as it is.";
+
+const IN_MY_WORDS: &str = "The words after \"Tidy my Desk:\" are how I want it this time, and \
+     they come before anything here that says otherwise. Leave `groups` out to keep the groups as \
+     they are. A group may also hold `folded`: true folds it, false unfolds it, and without it the \
+     group stays as it is. What I do not want to see now goes in a folded group, not in `remove`; \
+     an unfinished row is removed only if my words ask for it. Name groups in the language of my \
+     words.";
+
+const EXAMPLE: &str = r#"{"groups": [{"name": "Release", "rows": [1, 4]}], "remove": [3]}"#;
+
+const FOLDING_EXAMPLE: &str = r#"{"groups": [{"name": "Release", "rows": [1, 4]}, {"name": "Later", "rows": [2], "folded": true}], "remove": [3]}"#;
+
+pub(crate) fn request(said: Option<&str>, rows: &[(String, Option<String>)]) -> String {
+    let (asks, example) = match said {
+        None => (format!("Tidy my Desk. {HOW}"), EXAMPLE),
+        Some(said) => (
+            format!("Tidy my Desk: {said}\n\n{HOW}\n\n{IN_MY_WORDS}"),
+            FOLDING_EXAMPLE,
+        ),
+    };
+    let mut text = format!("{asks}\n\n```desk-tidy\n{example}\n```\n");
     for (at, (link, group)) in rows.iter().enumerate() {
         text.push_str(&format!("\n{}. {link}", at + 1));
         if let Some(group) = group {
@@ -219,13 +265,17 @@ impl Rows {
             ..Writes::default()
         };
         let Some(groups) = &answer.groups else {
-            return writes;
+            return self.ending_folds(writes);
         };
         let mut grouped: BTreeMap<&String, &str> = BTreeMap::new();
+        let mut folds: BTreeMap<&str, bool> = BTreeMap::new();
         for group in groups {
             let Some(name) = group.name() else {
                 continue;
             };
+            if let Some(folded) = group.folded {
+                folds.entry(name).or_insert(folded);
+            }
             for key in group.rows.iter().filter_map(&standing) {
                 grouped.entry(key).or_insert(name);
             }
@@ -244,7 +294,14 @@ impl Rows {
                 ));
             }
         }
-        writes
+        let holds_a_row = |name: &str| {
+            (grouped.iter()).any(|(key, group)| (*group == name) & !removed.contains(*key))
+        };
+        writes.folds = (folds.into_iter())
+            .filter(|fold| holds_a_row(fold.0))
+            .map(|(name, folded)| (name.to_owned(), folded))
+            .collect();
+        self.ending_folds(writes)
     }
 }
 
@@ -257,11 +314,14 @@ fn standings(rows: &Rows) -> Standings {
         .collect()
 }
 
-/// A tidy applied: the rows it took off, those it changed as they were, and Desk as it left it.
+/// A tidy applied: the rows it took off, those and the folds it changed as they were, and Desk as
+/// it left it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct Undo {
     pub(crate) removed: usize,
     before: Vec<(String, OpenItem)>,
+    #[serde(default)]
+    folds: Vec<(String, bool)>,
     left: Standings,
 }
 
@@ -270,6 +330,9 @@ impl Undo {
         let touched = (writes.dropped.iter()).chain(writes.open.iter().map(|(key, _)| key));
         let before = touched
             .filter_map(|key| Some((key.clone(), rows.open.get(key)?.clone())))
+            .collect();
+        let folds = (writes.folds.iter())
+            .map(|(group, _)| (group.clone(), rows.folded_groups.contains(group)))
             .collect();
         let mut left = standings(rows);
         for key in &writes.dropped {
@@ -281,6 +344,7 @@ impl Undo {
         Self {
             removed: writes.dropped.len(),
             before,
+            folds,
             left,
         }
     }
@@ -292,6 +356,7 @@ impl Undo {
     pub(crate) fn writes(&self) -> Writes {
         Writes {
             open: self.before.clone(),
+            folds: self.folds.clone(),
             ..Writes::default()
         }
     }
@@ -324,6 +389,42 @@ async fn read_answer(
             return Ok(Some(answer));
         }
         next = last + 1;
+    }
+}
+
+/// What Tidy says under Desk's head: how it stands, the words it was asked in, how many rows it
+/// took off, and whether Undo puts them back.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Says {
+    stands: String,
+    said: Option<String>,
+    removed: Option<String>,
+    pub(crate) undoes: bool,
+}
+
+impl Says {
+    fn only(stands: String) -> Self {
+        Self {
+            stands,
+            said: None,
+            removed: None,
+            undoes: false,
+        }
+    }
+
+    pub(crate) fn drawn(self, worded: impl Fn(String) -> Div) -> Div {
+        let stands_alone = self.said.is_none() & self.removed.is_none();
+        if stands_alone {
+            return worded(self.stands);
+        }
+        let after = |words: String| worded(format!("· {words}")).whitespace_nowrap();
+        div()
+            .flex()
+            .items_center()
+            .gap(space::XXS)
+            .child(worded(self.stands).whitespace_nowrap().flex_none())
+            .children((self.said).map(|said| after(said).min_w_0().truncate()))
+            .children((self.removed).map(|removed| after(removed).flex_none()))
     }
 }
 
@@ -411,7 +512,11 @@ impl Sidebar {
         }
     }
 
-    pub(crate) fn tidy_says(&self) -> Option<(String, bool)> {
+    pub(crate) fn said_before(&self) -> Vec<String> {
+        (self.shared.value::<Vec<String>>(SAID_BEFORE)).unwrap_or_default()
+    }
+
+    pub(crate) fn tidy_says(&self, tongue: Tongue) -> Option<Says> {
         let undoable = self.undoable().is_some();
         let stands = self.tidy.quickchat.runs() | undoable;
         if !stands {
@@ -420,29 +525,31 @@ impl Sidebar {
         let says = match (self.tidying(), self.tidied(), &self.tidy.refused) {
             (Some(tidying), _, _) => {
                 let agent = self.agent_name(tidying.agent);
-                let words = match self.tidy.in_doubt {
-                    true => format!("{agent}: not yet known whether the ask went through"),
-                    false => format!("{agent} is tidying in quickchat"),
+                let stands = match self.tidy.in_doubt {
+                    true => return Some(Says::only(tongue.in_doubt(&agent))),
+                    false => tongue.tidying(&agent),
                 };
-                (words, false)
+                Says {
+                    said: tidying.said,
+                    ..Says::only(stands)
+                }
             }
             (None, Some(tidied), _) => {
                 let agent = self.agent_name(tidied.agent);
                 match tidied.end {
-                    End::Applied(undo) => {
-                        let removed = undo.removed;
-                        match undoable {
-                            true => (format!("Tidied by {agent} · {removed} removed"), true),
-                            false => return None,
-                        }
-                    }
-                    End::Unread(why) => (format!("{agent}'s tidy did not read: {why}"), false),
-                    End::Said(words) => (format!("{agent} did not tidy: {words}"), false),
+                    End::Applied(_) if !undoable => return None,
+                    End::Applied(undo) => Says {
+                        said: tidied.said,
+                        removed: (undo.removed > 0).then(|| tongue.removed(undo.removed)),
+                        undoes: true,
+                        ..Says::only(tongue.tidied(&agent))
+                    },
+                    End::Unread(why) => Says::only(tongue.did_not_read(&agent, &why)),
+                    End::Said(words) => Says::only(tongue.did_not_tidy(&agent, &words)),
                 }
             }
             (None, None, Some((agent, why))) => {
-                let agent = self.agent_name(*agent);
-                (format!("{agent} was not asked: {why}"), false)
+                Says::only(tongue.was_not_asked(&self.agent_name(*agent), why))
             }
             (None, None, None) => return None,
         };
@@ -450,36 +557,17 @@ impl Sidebar {
     }
 
     pub(crate) fn press_tidy(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.tidying().is_some() {
-            return self.keep_tidying(None, cx);
-        }
-        match self.tidier() {
-            Some(agent) => self.start_tidying(agent, cx),
-            None => self.pick_tidier(true, window, cx),
+        match self.tidying().is_some() {
+            true => self.keep_tidying(None, cx),
+            false => self.ask_how(window, cx),
         }
     }
 
-    pub(crate) fn pick_tidier(
-        &mut self,
-        then_tidy: bool,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        self.read_tidiers(cx);
-        self.open_menu(Target::Tidier { then_tidy }, None, window, cx);
-    }
-
-    pub(crate) fn tidier_picked(&mut self, at: usize, then_tidy: bool, cx: &mut Context<Self>) {
-        let Some(agent) = self.tidiers().get(at).map(|picked| picked.agent) else {
-            return;
-        };
+    pub(crate) fn keep_tidier(&mut self, agent: u64, cx: &mut Context<Self>) {
         self.edit_tidy(
             vec![(TIDIER.to_owned(), Some(settings::encode(&agent)))],
             cx,
         );
-        if then_tidy {
-            self.start_tidying(agent, cx);
-        }
     }
 
     pub(crate) fn undo_tidy(&mut self, cx: &mut Context<Self>) {
@@ -500,8 +588,7 @@ impl Sidebar {
     }
 
     pub(crate) fn read_tidiers_shown(&mut self, cx: &mut Context<Self>) {
-        let shows =
-            (self.over.menu()).is_some_and(|menu| matches!(menu.target, Target::Tidier { .. }));
+        let shows = self.over.asking().is_some_and(Ask::picks_who);
         let is_out = self.tidy.reading_agents.is_some();
         if shows & !is_out & self.waits_for_its_tidiers() {
             self.read_tidiers(cx);
@@ -542,11 +629,12 @@ impl Sidebar {
         }));
     }
 
-    fn start_tidying(&mut self, agent: u64, cx: &mut Context<Self>) {
-        let asking = self.tidy.asking.is_some();
-        if asking {
-            return;
-        }
+    pub(crate) fn start_tidying(
+        &mut self,
+        agent: u64,
+        said: Option<String>,
+        cx: &mut Context<Self>,
+    ) {
         let sent: Vec<String> = (self.desk.rows.unstarred().into_iter())
             .map(|(key, _)| key.clone())
             .collect();
@@ -564,9 +652,10 @@ impl Sidebar {
                         agent,
                         quickchat: None,
                         sent,
+                        said,
                     };
                     view.ask_tidy(tidying.clone(), cx);
-                    view.keep_tidying(Some(&tidying), cx);
+                    view.keep_said(&tidying, cx);
                 }
                 Err(refused) => view.refuse_tidy(agent, design::sentence(&refused), cx),
             }
@@ -614,7 +703,7 @@ impl Sidebar {
         let question = Question {
             message_id: tidying.ask,
             agent: tidying.agent,
-            text: request(&rows),
+            text: request(tidying.said.as_deref(), &rows),
         };
         let ask = question.message_id.clone();
         let host = cx.host();
@@ -691,11 +780,10 @@ impl Sidebar {
         if !current {
             return;
         }
-        let agent = tidying.agent;
         match answer {
             Ok(Some(Heard::Tidy(answer))) => self.apply_tidy(tidying, &answer, cx),
-            Ok(Some(Heard::Unread(why))) => self.end_tidy(agent, End::Unread(why), cx),
-            Ok(Some(Heard::Said(words))) => self.end_tidy(agent, End::Said(words), cx),
+            Ok(Some(Heard::Unread(why))) => self.end_tidy(tidying, End::Unread(why), cx),
+            Ok(Some(Heard::Said(words))) => self.end_tidy(tidying, End::Said(words), cx),
             Ok(None) => {}
             Err(refusal) => cx.log_refused("reading Tidy's quickchat", &refusal),
         }
@@ -711,6 +799,7 @@ impl Sidebar {
         let tidied = Tidied {
             agent: tidying.agent,
             quickchat: tidying.quickchat,
+            said: tidying.said.clone(),
             end: End::Applied(undo),
         };
         let ended = vec![
@@ -728,11 +817,11 @@ impl Sidebar {
         self.tidy.refused = Some((agent, why));
     }
 
-    fn end_tidy(&mut self, agent: u64, end: End, cx: &mut Context<Self>) {
-        let quickchat = self.tidying().and_then(|tidying| tidying.quickchat);
+    fn end_tidy(&mut self, tidying: &Tidying, end: End, cx: &mut Context<Self>) {
         let tidied = Tidied {
-            agent,
-            quickchat,
+            agent: tidying.agent,
+            quickchat: tidying.quickchat,
+            said: tidying.said.clone(),
             end,
         };
         let ended = vec![
@@ -742,12 +831,17 @@ impl Sidebar {
         self.edit_tidy(ended, cx);
     }
 
+    fn keep_said(&mut self, tidying: &Tidying, cx: &mut Context<Self>) {
+        let mut items = record_of(Some(tidying));
+        if let Some(said) = &tidying.said {
+            let said = said_first(said, self.said_before());
+            items.push((SAID_BEFORE.to_owned(), Some(settings::encode(&said))));
+        }
+        self.edit_tidy(items, cx);
+    }
+
     fn keep_tidying(&mut self, tidying: Option<&Tidying>, cx: &mut Context<Self>) {
-        let value = tidying.and_then(Tidying::value);
-        self.edit_tidy(
-            vec![(TIDYING.to_owned(), value), (TIDIED.to_owned(), None)],
-            cx,
-        );
+        self.edit_tidy(record_of(tidying), cx);
     }
 
     fn edit_tidy(&mut self, items: Vec<(String, Value)>, cx: &mut Context<Self>) {

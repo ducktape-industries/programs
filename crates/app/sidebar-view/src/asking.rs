@@ -1,0 +1,555 @@
+//! What Tidy asks before it asks an agent: how Desk is to be tidied, in one line that may stay
+//! empty, what the person said before, and who tidies. It is a sheet under a finger and, under a
+//! pointer, a popover under Desk's head.
+use view::design::{self, Ladder, Press, space};
+use view::prelude::*;
+use view::wire::{
+    KeyClaim, TextChange,
+    keyboard::{Key, Named},
+};
+use view::{Div, Edges, Point, Stateful};
+
+use crate::menu::Over;
+use crate::render::pressable;
+use crate::tidy::sentence;
+use crate::words::Tongue;
+use crate::{DESK, Sidebar};
+
+pub(crate) const LABEL: &str = "Tidy Desk";
+const ASK: &str = "desk-tidy-ask";
+const LINE: &str = "desk-tidy-line";
+const SAID: &str = "desk-tidy-said";
+const WHO: &str = "desk-tidy-who";
+const GO: &str = "desk-tidy-go";
+const TIDIERS: &str = "desk-tidiers";
+
+/// The line being written, the choice under it the arrows are on, and whether who tidies is asked.
+#[derive(Default)]
+pub(crate) struct Ask {
+    line: TextField,
+    on: Option<usize>,
+    picking: Option<Then>,
+}
+
+impl Ask {
+    pub(crate) fn picks_who(&self) -> bool {
+        self.picking.is_some()
+    }
+}
+
+/// What follows once who tidies is picked.
+enum Then {
+    /// The tidy that waited for it, with what was said.
+    Tidy(Option<String>),
+    /// The line again, as it was written.
+    Write,
+}
+
+fn claimed(key: Named) -> KeyClaim {
+    KeyClaim {
+        key: Key::Named(key),
+        modifiers: Default::default(),
+        command: false,
+    }
+}
+
+fn stepped(on: Option<usize>, down: bool, count: usize) -> Option<usize> {
+    let last = count.checked_sub(1)?;
+    match (on, down) {
+        (None, true) => Some(0),
+        (None, false) => None,
+        (Some(at), true) => Some((at + 1).min(last)),
+        (Some(at), false) => at.checked_sub(1),
+    }
+}
+
+fn choice(
+    id: String,
+    lead: impl IntoElement,
+    words: String,
+    lit: bool,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Stateful<Div> {
+    let theme = *theme;
+    let (height, inset) = match ladder.touch {
+        true => (ladder.sheet_row, design::SHEET_INSET),
+        false => (ladder.control, space::LG),
+    };
+    let row = div()
+        .id(SharedString::from(id))
+        .aria_label(words.clone())
+        .w_full()
+        .h(height)
+        .flex()
+        .flex_none()
+        .items_center()
+        .gap(space::MD)
+        .px(inset)
+        .cursor_pointer()
+        .when(!ladder.touch, |row| {
+            row.hover(move |style| style.bg(theme.surface_raised))
+        })
+        .when(lit, |row| row.bg(theme.surface_raised))
+        .child(lead)
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .truncate()
+                .text_type(ladder.body)
+                .text_color(theme.foreground)
+                .child(words),
+        );
+    design::pressed(row, ladder)
+}
+
+impl Sidebar {
+    pub(crate) fn ask_how(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.close_preview(cx);
+        self.over = Over::Asking(Ask::default());
+        self.focus_the_ask(LINE, window);
+        cx.notify();
+    }
+
+    pub(crate) fn step_out_of_the_ask(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let picks_who = self.over.asking().is_some_and(Ask::picks_who);
+        match picks_who {
+            true => self.write_on(window, cx),
+            false => self.end_the_ask(window, cx),
+        }
+    }
+
+    pub(crate) fn settle_ask(&mut self) {
+        let is_of_these_rows = self.desk_ready() & (self.reader.account == self.whose.account());
+        let nothing_to_ask = self.tidying().is_some() | !self.desk.rows.clears();
+        if is_of_these_rows & nothing_to_ask {
+            self.over.close_ask();
+        }
+    }
+
+    fn focus_the_ask(&self, id: &'static str, window: &mut Window) {
+        if !self.phone.held {
+            window.focus(id);
+        }
+    }
+
+    fn write_on(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(ask) = self.over.asking_mut() {
+            (ask.on, ask.picking) = (None, None);
+        }
+        self.focus_the_ask(LINE, window);
+        cx.notify();
+    }
+
+    fn end_the_ask(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.over.close_ask();
+        self.focus_list(DESK, window);
+        cx.notify();
+    }
+
+    fn stand_on(&mut self, at: Option<usize>, cx: &mut Context<Self>) {
+        if let Some(ask) = self.over.asking_mut().filter(|ask| ask.on != at) {
+            ask.on = at;
+            cx.notify();
+        }
+    }
+
+    fn step_to_what_was_said(&mut self, down: bool, cx: &mut Context<Self>) {
+        let on = self.over.asking().and_then(|ask| ask.on);
+        self.stand_on(stepped(on, down, self.said_before().len()), cx);
+    }
+
+    fn tidy_as_written(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(ask) = self.over.asking() else {
+            return;
+        };
+        let (on, written) = (ask.on, ask.line.text());
+        match on {
+            Some(at) => self.tidy_as_before(at, window, cx),
+            None => self.tidy_so(sentence(&written), window, cx),
+        }
+    }
+
+    fn tidy_as_before(&mut self, at: usize, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(said) = self.said_before().into_iter().nth(at) {
+            self.tidy_so(Some(said), window, cx);
+        }
+    }
+
+    fn tidy_so(&mut self, said: Option<String>, window: &mut Window, cx: &mut Context<Self>) {
+        match self.tidier() {
+            Some(agent) => {
+                self.end_the_ask(window, cx);
+                self.start_tidying(agent, said, cx);
+            }
+            None => self.ask_who(Then::Tidy(said), window, cx),
+        }
+    }
+
+    fn ask_who(&mut self, then: Then, window: &mut Window, cx: &mut Context<Self>) {
+        self.read_tidiers(cx);
+        if let Some(ask) = self.over.asking_mut() {
+            (ask.on, ask.picking) = (None, Some(then));
+        }
+        self.focus_the_ask(TIDIERS, window);
+        cx.notify();
+    }
+
+    fn who_picked(&mut self, at: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let agent = self.tidiers().get(at).map(|picked| picked.agent);
+        let then = self.over.asking_mut().and_then(|ask| ask.picking.take());
+        if let Some(agent) = agent {
+            self.keep_tidier(agent, cx);
+        }
+        match (agent, then) {
+            (Some(agent), Some(Then::Tidy(said))) => {
+                self.end_the_ask(window, cx);
+                self.start_tidying(agent, said, cx);
+            }
+            _ => self.write_on(window, cx),
+        }
+    }
+
+    pub(crate) fn ask_popover(
+        &self,
+        tongue: Tongue,
+        ladder: &Ladder,
+        theme: &Theme,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        let ask = self.over.asking()?;
+        let beside = space::SM.to_pixels(cx.rem_size());
+        let head = self.desk_drawn.head;
+        let frame = div()
+            .id(ASK)
+            .w((head.size.width - beside * 2.).max(Pixels::ZERO))
+            .flex()
+            .flex_col()
+            .border_1()
+            .border_color(theme.border_strong)
+            .bg(theme.background)
+            .text_color(theme.foreground)
+            .shadow_lg()
+            .occlude();
+        let frame = match ask.picks_who() {
+            true => {
+                let tallest = self.page(ladder, cx);
+                let who = self.who(ask, tongue, ladder, theme, cx);
+                frame.child(who.py(space::XXS).max_h(tallest).overflow_y_scroll())
+            }
+            false => {
+                let line = (self.line(ask, tongue, cx))
+                    .w_full()
+                    .min_h(ladder.control)
+                    .px(space::LG)
+                    .bg(theme.background)
+                    .text_color(theme.foreground)
+                    .text_type(ladder.body);
+                let said = self
+                    .said(ask, tongue, ladder, theme, cx)
+                    .map(|said| said.py(space::XXS).border_t_1().border_color(theme.border));
+                let foot = self.popover_foot(tongue, ladder, theme, cx);
+                frame.child(line).children(said).child(foot)
+            }
+        };
+        let under_the_head = anchored()
+            .position(Point {
+                x: head.origin.x + beside,
+                y: head.bottom(),
+            })
+            .snap_to_window_with_margin(Edges::all(space::SM))
+            .child(frame);
+        Some(under_the_head.into_any_element())
+    }
+
+    pub(crate) fn ask_sheet(
+        &self,
+        tongue: Tongue,
+        ladder: &Ladder,
+        theme: &Theme,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        let ask = self.over.asking()?;
+        let out = cx.listener(|view, _: &(), window, cx| view.step_out_of_the_ask(window, cx));
+        let body = div().flex().flex_col();
+        if ask.picks_who() {
+            let head = design::sheet_title("desk-tidiers-head", tongue.who(), ladder, theme);
+            let who = self.who(ask, tongue, ladder, theme, cx);
+            let sheet = design::sheet("desk-tidiers-sheet", tongue.who(), ladder, theme)
+                .on_dismiss(out)
+                .child(body.child(head).child(who));
+            return Some(sheet.into_any_element());
+        }
+        let line = design::field(self.line(ask, tongue, cx), ladder, theme);
+        let line = div()
+            .px(design::SHEET_INSET)
+            .pt(space::XXS)
+            .pb(space::SM)
+            .child(line);
+        let said = self.said(ask, tongue, ladder, theme, cx);
+        let edge = said.is_some().then(|| {
+            div()
+                .mx(design::SHEET_INSET)
+                .border_t_1()
+                .border_color(theme.border)
+        });
+        let picks =
+            cx.listener(|view, _: &ClickEvent, window, cx| view.ask_who(Then::Write, window, cx));
+        let face = design::lead(self.tidier_face(ladder, theme));
+        let who = choice(
+            WHO.to_owned(),
+            face,
+            self.tidier_says(tongue),
+            false,
+            ladder,
+            theme,
+        )
+        .role(Role::Button)
+        .focusable()
+        .on_click(picks)
+        .child(design::chevron(ladder, theme));
+        let go = div()
+            .flex()
+            .flex_col()
+            .px(design::SHEET_INSET)
+            .pt(space::SM)
+            .pb(design::SHEET_INSET)
+            .child(self.go(ladder, theme, cx));
+        let body = body
+            .child(line)
+            .children(said)
+            .children(edge)
+            .child(who)
+            .child(go);
+        let sheet = design::sheet(ASK, LABEL, ladder, theme)
+            .on_dismiss(out)
+            .child(body);
+        Some(sheet.into_any_element())
+    }
+
+    fn line(&self, ask: &Ask, tongue: Tongue, cx: &mut Context<Self>) -> Input {
+        let go = cx.listener(|view, _: &(), window, cx| view.tidy_as_written(window, cx));
+        let typed = cx.listener(|view, _: &TextChange, _, cx| view.stand_on(None, cx));
+        let keys = cx.listener(|view, event: &KeyDownEvent, window, cx| {
+            match event.keystroke.key.as_str() {
+                "up" => view.step_to_what_was_said(false, cx),
+                "down" => view.step_to_what_was_said(true, cx),
+                "escape" => view.step_out_of_the_ask(window, cx),
+                _ => {}
+            }
+        });
+        Input::new(LINE, &ask.line, tongue.how())
+            .placeholder(tongue.how())
+            .input_action(TextInputAction::Go)
+            .claims([Named::ArrowUp, Named::ArrowDown, Named::Escape].map(claimed))
+            .on_key(keys)
+            .on_change(typed)
+            .on_submit(go)
+    }
+
+    fn said(
+        &self,
+        ask: &Ask,
+        tongue: Tongue,
+        ladder: &Ladder,
+        theme: &Theme,
+        cx: &mut Context<Self>,
+    ) -> Option<Stateful<Div>> {
+        let said = self.said_before();
+        if said.is_empty() {
+            return None;
+        }
+        let list = design::composite(SAID, Role::ListBox, tongue.said_before())
+            .active(ask.on.unwrap_or(0), said.len())
+            .on_move(cx.processor(|view, at: usize, _, cx| view.stand_on(Some(at), cx)))
+            .on_press(cx.listener(|view, press: &Press, window, cx| {
+                view.tidy_as_before(press.index, window, cx)
+            }));
+        let items = list.items();
+        let rows = said.into_iter().enumerate().map(|(at, said)| {
+            let clock = design::icon("clock", ladder.icon_sheet).text_color(theme.muted);
+            let is_on = ask.on == Some(at);
+            let row = choice(
+                format!("{SAID}-{at}"),
+                design::lead(clock),
+                said,
+                is_on,
+                ladder,
+                theme,
+            );
+            items.item(at, row, Role::ListBoxOption)
+        });
+        let rows: Vec<_> = rows.collect();
+        Some(list.build().flex().flex_col().children(rows))
+    }
+
+    fn who(
+        &self,
+        ask: &Ask,
+        tongue: Tongue,
+        ladder: &Ladder,
+        theme: &Theme,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let agents = self.tidiers();
+        let nobody = agents
+            .is_empty()
+            .then(|| self.nobody_to_ask(tongue, ladder, theme, cx));
+        let picked = (agents.iter()).position(|agent| Some(agent.agent) == self.tidier());
+        let last = agents.len().saturating_sub(1);
+        let on = ask.on.or(picked).unwrap_or(0).min(last);
+        let size = match ladder.touch {
+            true => ladder.avatar,
+            false => ladder.avatar_inline,
+        };
+        let list = design::composite(TIDIERS, Role::ListBox, tongue.who())
+            .active(on, agents.len())
+            .on_move(cx.processor(|view, at: usize, _, cx| view.stand_on(Some(at), cx)))
+            .on_press(cx.listener(|view, press: &Press, window, cx| {
+                view.who_picked(press.index, window, cx)
+            }));
+        let items = list.items();
+        let rows = agents.iter().enumerate().map(|(at, agent)| {
+            let face = design::face(self.accounts.faces().of(agent.agent), size, theme);
+            let is_on = !ladder.touch & (at == on);
+            let is_picked = picked == Some(at);
+            let check = is_picked.then(|| {
+                design::icon("check", ladder.icon_row)
+                    .flex_none()
+                    .text_color(theme.foreground)
+            });
+            let row = choice(
+                format!("desk-tidier-{}", agent.agent),
+                face.flex_none(),
+                agent.name.clone(),
+                is_on,
+                ladder,
+                theme,
+            )
+            .aria_selected(is_picked)
+            .children(check);
+            items.item(at, row, Role::ListBoxOption)
+        });
+        let rows: Vec<_> = rows.collect();
+        (list.build().flex().flex_col())
+            .children(rows)
+            .children(nobody)
+    }
+
+    fn nobody_to_ask(
+        &self,
+        tongue: Tongue,
+        ladder: &Ladder,
+        theme: &Theme,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let says = match (self.waits_for_its_tidiers(), &self.tidy.agents_refused) {
+            (true, _) => tongue.reading(),
+            (false, Some(why)) => {
+                let again = cx.listener(|view, _: &ClickEvent, _, cx| {
+                    view.read_tidiers(cx);
+                    cx.notify();
+                });
+                return design::refused(TIDIERS, why.clone(), ladder, theme, again)
+                    .into_any_element();
+            }
+            (false, None) => tongue.nobody_to_ask(),
+        };
+        design::row("desk-tidiers-none", ladder, theme)
+            .border_b_0()
+            .role(Role::Status)
+            .aria_live(view::accesskit::Live::Polite)
+            .child(design::row_caption(says, ladder, theme))
+            .into_any_element()
+    }
+
+    fn popover_foot(
+        &self,
+        tongue: Tongue,
+        ladder: &Ladder,
+        theme: &Theme,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let says = self.tidier_says(tongue);
+        let words = div()
+            .min_w_0()
+            .truncate()
+            .text_type(ladder.body)
+            .text_color(theme.muted)
+            .child(says.clone());
+        let chevron = design::icon("chevron-down", ladder.icon_row)
+            .flex_none()
+            .text_color(theme.muted);
+        let who =
+            div()
+                .id(WHO)
+                .min_w_0()
+                .flex()
+                .items_center()
+                .gap(space::SM)
+                .cursor_pointer()
+                .on_click(cx.listener(|view, _: &ClickEvent, window, cx| {
+                    view.ask_who(Then::Write, window, cx)
+                }))
+                .child(design::lead(self.tidier_face(ladder, theme)))
+                .child(words)
+                .child(chevron);
+        div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .justify_between()
+            .gap(space::SM)
+            .pl(space::LG)
+            .pr(space::SM)
+            .py(space::SM)
+            .border_t_1()
+            .border_color(theme.border)
+            .child(pressable(who, says))
+            .child(self.go(ladder, theme, cx).small())
+    }
+
+    fn go(
+        &self,
+        ladder: &Ladder,
+        theme: &Theme,
+        cx: &mut Context<Self>,
+    ) -> design::Button<impl Fn(&ClickEvent, &mut Window, &mut App) + 'static + use<>> {
+        let go = cx.listener(|view, _: &ClickEvent, window, cx| view.tidy_as_written(window, cx));
+        design::button(GO, "Tidy", ladder, theme, go).kind(design::Kind::Primary)
+    }
+
+    fn tidier_face(&self, ladder: &Ladder, theme: &Theme) -> AnyElement {
+        match self.tidier() {
+            Some(agent) => {
+                let wearer = self.accounts.faces().of(agent);
+                design::face(wearer, ladder.avatar_inline, theme).into_any_element()
+            }
+            None => design::icon("bot", ladder.icon_sheet)
+                .text_color(theme.muted)
+                .into_any_element(),
+        }
+    }
+
+    fn tidier_says(&self, tongue: Tongue) -> String {
+        match self.tidier() {
+            Some(agent) => tongue.will_tidy(&self.agent_name(agent)),
+            None => tongue.pick_who().to_owned(),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::stepped;
+
+    #[test]
+    fn the_arrows_go_from_the_line_into_what_was_said_and_back() {
+        assert_eq!(stepped(None, true, 3), Some(0));
+        assert_eq!(stepped(Some(1), true, 3), Some(2));
+        assert_eq!(stepped(Some(2), true, 3), Some(2), "the last stays");
+        assert_eq!(stepped(Some(0), false, 3), None, "back to the line");
+        assert_eq!(stepped(None, true, 0), None, "nothing was said yet");
+    }
+}

@@ -209,16 +209,18 @@ fn tidy_on_a_phone_is_stopped_by_a_second_tap_and_its_undo_stands_over_the_list(
     (quickchat.borrow_mut()).push(posted(1, READER, "Tidy my Desk.", Vec::new()));
     let mut cx = tidying_phone(&quickchat);
     let talk = cx.host().stand::<conversations::Conversations>();
-    let chief = format!("sidebar-menu/tidier-{TIDIER}");
+    let chief = format!("desk-tidier-{TIDIER}");
     tap(&mut cx, "desk-tidy");
+    tap(&mut cx, "desk-tidy-go");
     tap(&mut cx, &chief);
     assert!(cx.has_text("Tidying…"), "{:?}", cx.texts());
-    let says = "chief is tidying in quickchat";
+    let says = "chief is tidying";
     assert!(cx.has_text(says), "{:?}", cx.texts());
     tap(&mut cx, "desk-tidy");
     assert!(!cx.has_text(says), "{:?}", cx.texts());
 
     tap(&mut cx, "desk-tidy");
+    tap(&mut cx, "desk-tidy-go");
     assert!(cx.find(&chief).is_none(), "who tidies is kept");
     assert!(cx.has_text(says), "{:?}", cx.texts());
     let answer = conversations::Block::Code {
@@ -229,7 +231,7 @@ fn tidy_on_a_phone_is_stopped_by_a_second_tap_and_its_undo_stands_over_the_list(
     talk.moved();
     cx.run_until_parked();
     assert!(
-        cx.has_text("Tidied by chief · 2 removed"),
+        is_tidied(&cx, 2),
         "an emptied Desk can still be put back: {:?}",
         cx.texts()
     );
@@ -238,6 +240,45 @@ fn tidy_on_a_phone_is_stopped_by_a_second_tap_and_its_undo_stands_over_the_list(
     tap(&mut cx, "desk-tidy-undo");
     assert!(super::on_desk(&cx, "a") & super::on_desk(&cx, "b"));
     assert!(cx.find("desk-tidy-status").is_none(), "{:?}", cx.texts());
+}
+
+#[test]
+fn who_tidies_is_picked_over_the_line_and_the_words_stay_as_written() {
+    const LINE: &str = "desk-tidy-line";
+    let words = "릴리스만 볼래";
+    let mut cx = tidying_phone(&Quickchat::default());
+    cx.simulate_locale(&["ko-KR"]);
+    tap(&mut cx, "desk-tidy");
+    assert!(cx.has_text("누가 정리할지 고르기"), "{:?}", cx.texts());
+    assert_ne!(
+        cx.focused().and_then(wire::Node::key),
+        Some(LINE),
+        "the keyboard comes only as the line is pressed"
+    );
+    cx.simulate_input(LINE, words);
+    cx.run_until_parked();
+    tap(&mut cx, "desk-tidy-who");
+    assert!(cx.find(LINE).is_none());
+    cx.simulate_back();
+    cx.run_until_parked();
+    assert_eq!(cx.field_text(LINE).as_deref(), Some(words));
+    tap(&mut cx, "desk-tidy-who");
+    tap(&mut cx, &format!("desk-tidier-{TIDIER}"));
+    assert_eq!(cx.field_text(LINE).as_deref(), Some(words));
+    assert!(cx.has_text("chief가 정리"), "{:?}", cx.texts());
+    tap(&mut cx, "desk-tidy-go");
+    assert!(cx.has_text("chief가 정리하는 중"), "{:?}", cx.texts());
+    assert!(cx.has_text("· 릴리스만 볼래"), "{:?}", cx.texts());
+
+    tap(&mut cx, "desk-tidy");
+    tap(&mut cx, "desk-tidy");
+    cx.simulate_back();
+    cx.run_until_parked();
+    assert!(cx.find(LINE).is_none(), "Back closes the sheet");
+    tap(&mut cx, "desk-tidy");
+    turned_to(&mut cx, "workspace");
+    turned_to(&mut cx, "desk");
+    assert!(cx.find(LINE).is_none(), "so does turning to another place");
 }
 
 #[test]
@@ -250,7 +291,8 @@ fn the_sheet_of_who_tidies_says_why_it_names_no_one() {
             "ducktape-industries/harness",
         ))
     });
-    tap(&mut cx, "desk-tidier");
+    tap(&mut cx, "desk-tidy");
+    tap(&mut cx, "desk-tidy-who");
     assert!(
         cx.find("desk-tidiers-refused").is_some(),
         "{:?}",
@@ -271,8 +313,9 @@ fn the_sheet_of_who_tidies_says_why_it_names_no_one() {
 #[test]
 fn the_sheet_of_who_tidies_is_read_anew_as_its_account_is_told_again() {
     let mut cx = tidying_phone(&Quickchat::default());
-    let chief = format!("sidebar-menu/tidier-{TIDIER}");
-    tap(&mut cx, "desk-tidier");
+    let chief = format!("desk-tidier-{TIDIER}");
+    tap(&mut cx, "desk-tidy");
+    tap(&mut cx, "desk-tidy-who");
     assert!(cx.find(&chief).is_some(), "{:?}", cx.texts());
     let session = cx.host().stream::<HostSession>();
     let told = |account| Session {

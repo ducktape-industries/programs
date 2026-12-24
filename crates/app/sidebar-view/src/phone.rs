@@ -10,6 +10,7 @@ use crate::menu::Target;
 use crate::model::{DeskLine, OpenItem};
 use crate::render::{Drawn, desk_gaps, desk_menus, desk_spots, raise_on_desk};
 use crate::resources::{self, Line, Wears, end_mark};
+use crate::words::Tongue;
 use crate::{DESK, Longer, MENU, Mode, Sidebar};
 
 const TILE: Rems = design::rem(44.);
@@ -134,7 +135,7 @@ impl Sidebar {
             return;
         };
         self.phone.place = place;
-        self.over.close_menu();
+        self.over.close_menu_or_ask();
         self.enter(None, cx);
         if let Some(mode) = place.mode() {
             self.set_mode(mode, cx);
@@ -179,14 +180,16 @@ impl Sidebar {
     }
 
     fn step_back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        match self.over.menu().is_some() {
-            true => self.close_menu(window, cx),
+        let is_under_a_sheet = self.over.menu().is_some() | self.over.asking().is_some();
+        match is_under_a_sheet {
+            true => self.step_out(window, cx),
             false => self.enter(None, cx),
         }
     }
 
     pub(crate) fn phone(
         &self,
+        tongue: Tongue,
         theme: &Theme,
         ladder: &Ladder,
         cx: &mut Context<Self>,
@@ -195,12 +198,15 @@ impl Sidebar {
         let theme = &on_the_window(*theme);
         let entered = self.entered_app();
         let body = match (place, entered) {
-            (Place::Desk, _) => self.phone_desk(theme, ladder, cx),
+            (Place::Desk, _) => self.phone_desk(tongue, theme, ladder, cx),
             (Place::Workspace, _) => self.phone_workspace(theme, ladder, cx),
             (Place::Resources, Some(row)) => self.phone_list(row, theme, ladder, cx),
             (Place::Resources, None) => self.phone_resources(theme, ladder, cx),
         };
-        let sheet = self.phone_menu(theme, ladder, cx);
+        let sheet = match self.phone_menu(theme, ladder, cx) {
+            Some(menu) => Some(menu),
+            None => self.ask_sheet(tongue, ladder, theme, cx),
+        };
         let steps_back = sheet.is_some() | entered.is_some();
         let back = steps_back
             .then(|| cx.listener(|view, _: &BackEvent, window, cx| view.step_back(window, cx)));
@@ -253,9 +259,6 @@ impl Sidebar {
             };
             rows.push(row.into_any_element());
         }
-        if matches!(menu.target, Target::Tidier { .. }) & rows.is_empty() {
-            rows.push(self.phone_no_tidier(theme, ladder, cx));
-        }
         let head = design::sheet_title("sidebar-menu-head", title, ladder, theme);
         let sheet = design::sheet(MENU, menu.target.label(), ladder, theme)
             .on_dismiss(close)
@@ -263,32 +266,13 @@ impl Sidebar {
         Some(sheet.into_any_element())
     }
 
-    fn phone_no_tidier(
+    fn phone_desk(
         &self,
+        tongue: Tongue,
         theme: &Theme,
         ladder: &Ladder,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let says = match (self.waits_for_its_tidiers(), &self.tidy.agents_refused) {
-            (true, _) => crate::LOADING,
-            (false, Some(why)) => {
-                let again = cx.listener(|view, _: &ClickEvent, _, cx| {
-                    view.read_tidiers(cx);
-                    cx.notify();
-                });
-                return design::refused("desk-tidiers", why.clone(), ladder, theme, again)
-                    .into_any_element();
-            }
-            (false, None) => "There is no agent you can ask",
-        };
-        design::row("desk-tidiers-none", ladder, theme)
-            .role(Role::Status)
-            .aria_live(view::accesskit::Live::Polite)
-            .child(design::row_caption(says, ladder, theme))
-            .into_any_element()
-    }
-
-    fn phone_desk(&self, theme: &Theme, ladder: &Ladder, cx: &mut Context<Self>) -> AnyElement {
         let kept = self.desk.rows.shown();
         let rows: Vec<(&String, &OpenItem)> = (kept.iter().copied())
             .filter(|(_, item)| {
@@ -317,7 +301,7 @@ impl Sidebar {
             .children(notes)
             .children(now.map(|now| to_the_edge(now.px(space::SM))))
             .child(self.phone_desk_strip(tabs, theme, ladder, cx))
-            .children(self.phone_tidy_status(theme, ladder, cx));
+            .children(self.phone_tidy_status(tongue, theme, ladder, cx));
         if rows.is_empty() {
             let none_kept = kept.is_empty();
             let is_told = self.desk_ready() & !(none_kept & self.waits_for_its_desk());
@@ -420,15 +404,6 @@ impl Sidebar {
                 .kind(design::Kind::Quiet)
                 .small()
         });
-        let pick = tidies.then(|| {
-            let press =
-                cx.listener(|view, _: &ClickEvent, window, cx| view.pick_tidier(false, window, cx));
-            let chevron = design::icon("chevron-down", ladder.icon_row);
-            let name = "Pick who tidies Desk";
-            design::icon_button("desk-tidier", chevron, name, ladder, theme, press)
-                .justify_start()
-                .text_color(theme.muted)
-        });
         let clear = clears.then(|| {
             let press = cx.listener(|view, _: &ClickEvent, _, cx| view.clear(cx));
             design::button("desk-clear", "Clear", ladder, theme, press)
@@ -440,7 +415,6 @@ impl Sidebar {
             .flex_none()
             .items_center()
             .children(tidy)
-            .children(pick)
             .children(clear);
         let tabs = self.phone_tabs(tabs, theme, ladder, cx);
         to_the_edge(div().id("desk-strip"))
@@ -457,25 +431,25 @@ impl Sidebar {
 
     fn phone_tidy_status(
         &self,
+        tongue: Tongue,
         theme: &Theme,
         ladder: &Ladder,
         cx: &mut Context<Self>,
     ) -> Option<Stateful<Div>> {
-        let (words, undoes) = self.tidy_says()?;
-        let undo = undoes.then(|| {
+        let says = self.tidy_says(tongue)?;
+        let undo = says.undoes.then(|| {
             let press = cx.listener(|view, _: &ClickEvent, _, cx| view.undo_tidy(cx));
             design::button("desk-tidy-undo", "Undo", ladder, theme, press)
                 .kind(design::Kind::Quiet)
                 .small()
         });
-        let words = div()
-            .flex_1()
-            .min_w_0()
-            .px(space::BLOCK)
-            .py(space::XS)
-            .text_type(ladder.secondary)
-            .text_color(theme.muted)
-            .child(words);
+        let words = says.drawn(|words| {
+            div()
+                .text_type(ladder.secondary)
+                .text_color(theme.muted)
+                .child(words)
+        });
+        let words = words.flex_1().min_w_0().px(space::BLOCK).py(space::XS);
         let line = to_the_edge(div().id("desk-tidy-status"))
             .stays()
             .role(Role::Status)

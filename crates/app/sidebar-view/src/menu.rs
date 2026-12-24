@@ -1,10 +1,11 @@
-//! What is over the lines, one at a time: the menu a line, a head or a button opened, or the name
-//! being written, and what each offer of a menu does.
+//! What is over the lines, one at a time: the menu a line, a head or a button opened, the name
+//! being written or what Tidy asks, and what each offer of a menu does.
 use hierarchy_contract::{Filing, Op, Parent, Spot as Place};
 use view::methods::{Created, SlotCreate};
 use view::prelude::*;
 use view::{Point, TextField};
 
+use crate::asking::Ask;
 use crate::carried::Holding;
 use crate::groups::{self, Way};
 use crate::model::{Rows, Writes};
@@ -18,28 +19,54 @@ pub(crate) enum Over {
     Nothing,
     Menu(Menu),
     Naming(Writing),
+    Asking(Ask),
 }
 
 impl Over {
     pub(crate) fn menu(&self) -> Option<&Menu> {
         match self {
             Over::Menu(menu) => Some(menu),
-            Over::Nothing | Over::Naming(_) => None,
+            Over::Nothing | Over::Naming(_) | Over::Asking(_) => None,
         }
     }
 
     pub(crate) fn menu_mut(&mut self) -> Option<&mut Menu> {
         match self {
             Over::Menu(menu) => Some(menu),
-            Over::Nothing | Over::Naming(_) => None,
+            Over::Nothing | Over::Naming(_) | Over::Asking(_) => None,
         }
     }
 
     pub(crate) fn naming(&self) -> Option<&Writing> {
         match self {
             Over::Naming(writing) => Some(writing),
-            Over::Nothing | Over::Menu(_) => None,
+            Over::Nothing | Over::Menu(_) | Over::Asking(_) => None,
         }
+    }
+
+    pub(crate) fn asking(&self) -> Option<&Ask> {
+        match self {
+            Over::Asking(ask) => Some(ask),
+            Over::Nothing | Over::Menu(_) | Over::Naming(_) => None,
+        }
+    }
+
+    pub(crate) fn asking_mut(&mut self) -> Option<&mut Ask> {
+        match self {
+            Over::Asking(ask) => Some(ask),
+            Over::Nothing | Over::Menu(_) | Over::Naming(_) => None,
+        }
+    }
+
+    pub(crate) fn close_ask(&mut self) {
+        if self.asking().is_some() {
+            *self = Over::Nothing;
+        }
+    }
+
+    pub(crate) fn close_menu_or_ask(&mut self) {
+        self.close_menu();
+        self.close_ask();
     }
 
     pub(crate) fn close_menu(&mut self) -> Option<Menu> {
@@ -71,8 +98,8 @@ pub(crate) struct Menu {
 }
 
 /// What a menu is opened on: a workspace folder (none for the + menu), an item's line, a row of
-/// Desk, a group's head there, the groups a row of Desk may go in, a line let go out of a Personal
-/// Workspace with where, or the agent Desk's Tidy asks (tidying once picked, or not).
+/// Desk, a group's head there, the groups a row of Desk may go in, or a line let go out of a
+/// Personal Workspace with where.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Target {
     Folder(Option<u64>),
@@ -81,7 +108,6 @@ pub(crate) enum Target {
     Group(String),
     Into { row: Picked, groups: Vec<String> },
     Leaving(Holding, Landing),
-    Tidier { then_tidy: bool },
 }
 
 impl Target {
@@ -93,16 +119,13 @@ impl Target {
             Target::Group(_) => "Group",
             Target::Into { .. } => "Put in a group",
             Target::Leaving(..) => "Leave Personal Workspace",
-            Target::Tidier { .. } => "Tidy with",
         }
     }
 
     fn list(&self) -> &'static str {
         match self {
             Target::Row(_) | Target::Group(_) | Target::Into { .. } => DESK,
-            Target::Folder(_) | Target::Item(_) | Target::Leaving(..) | Target::Tidier { .. } => {
-                LIST
-            }
+            Target::Folder(_) | Target::Item(_) | Target::Leaving(..) => LIST,
         }
     }
 }
@@ -121,7 +144,6 @@ pub(crate) enum Offer {
     File,
     Leave,
     Stay,
-    Tidier(usize),
     Move(Way),
     Groups,
     NewGroup,
@@ -220,6 +242,13 @@ impl Sidebar {
         }
     }
 
+    pub(crate) fn step_out(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        match self.over.asking().is_some() {
+            true => self.step_out_of_the_ask(window, cx),
+            false => self.close_menu(window, cx),
+        }
+    }
+
     pub(crate) fn close_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(menu) = self.over.close_menu() {
             self.focus_list(menu.target.list(), window);
@@ -227,7 +256,7 @@ impl Sidebar {
         }
     }
 
-    fn focus_list(&self, list: &'static str, window: &mut Window) {
+    pub(crate) fn focus_list(&self, list: &'static str, window: &mut Window) {
         let drawn = match list {
             DESK => !self.phone.held,
             _ => self.draws_the_list(),
@@ -272,9 +301,6 @@ impl Sidebar {
                     .collect();
             }
             Target::Leaving(..) => return vec![Offer::Leave, Offer::Stay],
-            Target::Tidier { .. } => {
-                return (0..self.tidiers().len()).map(Offer::Tidier).collect();
-            }
         };
         let held =
             (self.desk.rows.open).contains_key(&self.desk.rows.key(&item.program, &item.item));
@@ -382,10 +408,6 @@ impl Sidebar {
                 self.focus_list(list, window);
             }
             (Offer::Stay, Target::Leaving(..)) => self.focus_list(list, window),
-            (Offer::Tidier(at), Target::Tidier { then_tidy }) => {
-                self.tidier_picked(at, then_tidy, cx);
-                self.focus_list(list, window);
-            }
             _ => {}
         }
         cx.notify();

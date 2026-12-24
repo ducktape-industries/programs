@@ -23,6 +23,7 @@ use hierarchy::{Hierarchy, Parent, Placed};
 use std::rc::Rc;
 
 mod apart;
+mod asking;
 mod by_hand;
 mod devices;
 mod groups;
@@ -4940,12 +4941,15 @@ fn seated(cx: &mut TestAppContext) -> Openings {
 }
 
 fn tidy_with_chief(cx: &mut TestAppContext) {
-    cx.simulate_click("desk-tidy");
-    cx.run_until_parked();
-    cx.simulate_bounds("sidebar-menu-anchor", (160., 0.), (24., 24.));
-    cx.run_until_parked();
-    cx.simulate_click(&format!("sidebar-menu/tidier-{TIDIER}"));
-    cx.run_until_parked();
+    let chief = format!("desk-tidier-{TIDIER}");
+    for press in ["desk-tidy", "desk-tidy-go", &chief] {
+        cx.simulate_click(press);
+        cx.run_until_parked();
+    }
+}
+
+fn is_tidied(cx: &TestAppContext, removed: usize) -> bool {
+    cx.has_text("Tidied by chief") & cx.has_text(&format!("· {removed} removed"))
 }
 
 fn on_desk(cx: &TestAppContext, item: &str) -> bool {
@@ -4968,11 +4972,7 @@ fn an_agent_answering_without_a_tidy_ends_the_ask_with_its_words_and_desk_as_it_
     cx.run_until_parked();
     tidy_with_chief(&mut cx);
     assert!(cx.has_text("Tidying…"), "{:?}", cx.texts());
-    assert!(
-        cx.has_text("chief is tidying in quickchat"),
-        "{:?}",
-        cx.texts()
-    );
+    assert!(cx.has_text("chief is tidying"), "{:?}", cx.texts());
 
     quickchat.borrow_mut().push(posted(
         2,
@@ -5035,11 +5035,7 @@ fn a_device_that_did_not_ask_reads_the_answer_applies_it_and_ends_the_record() {
     );
     assert!(!on_desk(&other, "a"), "the answer took row 1 off");
     assert!(on_desk(&other, "b"), "and kept row 2");
-    assert!(
-        other.has_text("Tidied by chief · 1 removed"),
-        "{:?}",
-        other.texts()
-    );
+    assert!(is_tidied(&other, 1), "{:?}", other.texts());
 
     let ended = (other.host())
         .kept::<Values>("files-settings/values")
@@ -5050,14 +5046,14 @@ fn a_device_that_did_not_ask_reads_the_answer_applies_it_and_ends_the_record() {
     pressing.host().keep("files-settings/values", &ended);
     let _ = seated(&mut pressing);
     assert!(
-        pressing.has_text("Tidied by chief · 1 removed"),
+        is_tidied(&pressing, 1),
         "the device that pressed Tidy shows the end another device read: {:?}",
         pressing.texts()
     );
     now_running(&mut pressing, &[]);
     assert!(pressing.find("desk-tidy").is_none());
     assert!(
-        pressing.has_text("Tidied by chief · 1 removed"),
+        is_tidied(&pressing, 1),
         "Undo is Desk's own and needs no quickchat: {:?}",
         pressing.texts()
     );
@@ -5065,7 +5061,7 @@ fn a_device_that_did_not_ask_reads_the_answer_applies_it_and_ends_the_record() {
     pressing.run_until_parked();
     assert!(on_desk(&pressing, "a"), "its Undo puts row 1 back");
     assert!(
-        !pressing.has_text("Tidied by chief · 1 removed"),
+        !is_tidied(&pressing, 1),
         "and ends the line on every device: {:?}",
         pressing.texts()
     );
@@ -5081,10 +5077,8 @@ fn desk_offers_tidy_only_while_quickchat_runs() {
     cx.run_until_parked();
     assert!(cx.find("desk-clear").is_some(), "{:?}", cx.texts());
     assert!(cx.find("desk-tidy").is_none(), "{:?}", cx.texts());
-    assert!(cx.find("desk-tidier").is_none());
     now_running(&mut cx, &[quickchat::PROGRAM]);
     assert!(cx.find("desk-tidy").is_some(), "{:?}", cx.texts());
-    assert!(cx.find("desk-tidier").is_some());
     now_running(&mut cx, &[]);
     assert!(cx.find("desk-tidy").is_none(), "{:?}", cx.texts());
 }
@@ -5146,7 +5140,9 @@ fn a_refused_ask_says_why_only_where_tidy_was_pressed_until_the_next_ask() {
         .handle::<Submit<quickchat::Quickchat>>(|_| Ok(view::testing::applied(abi::encode(&7u64))));
     cx.simulate_click("desk-tidy");
     cx.run_until_parked();
-    assert!(cx.has_text("chief is tidying in quickchat"));
+    cx.simulate_click("desk-tidy-go");
+    cx.run_until_parked();
+    assert!(cx.has_text("chief is tidying"));
     cx.simulate_click("desk-tidy");
     cx.run_until_parked();
     assert!(
@@ -5208,11 +5204,7 @@ fn pressing_tidy_opens_nothing_and_its_quickchat_raises_no_desk_row_while_tidy_h
     let asked_in = format!("row-{}", open_key(quickchat::PROGRAM, "7"));
 
     tidy_with_chief(&mut cx);
-    assert!(
-        cx.has_text("chief is tidying in quickchat"),
-        "{:?}",
-        cx.texts()
-    );
+    assert!(cx.has_text("chief is tidying"), "{:?}", cx.texts());
     assert!(
         cx.host().requests::<LinkOpen>().is_empty(),
         "pressing Tidy leaves the person where they are"
@@ -5229,11 +5221,7 @@ fn pressing_tidy_opens_nothing_and_its_quickchat_raises_no_desk_row_while_tidy_h
     talk.moved();
     notices.moved();
     cx.run_until_parked();
-    assert!(
-        cx.has_text("Tidied by chief · 1 removed"),
-        "{:?}",
-        cx.texts()
-    );
+    assert!(is_tidied(&cx, 1), "{:?}", cx.texts());
     assert!(
         cx.find(&asked_in).is_none(),
         "the agent's answer in Tidy's quickchat raises no Desk row"

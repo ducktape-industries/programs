@@ -2,6 +2,7 @@
 //! or the person does changes only what the sidebar holds; `settle` then asks for what follows from
 //! that and tells the host what moved, before the draw, which only reads.
 mod acts;
+mod asking;
 mod carried;
 mod choices;
 mod desk;
@@ -27,6 +28,7 @@ mod tests;
 mod tidy;
 mod titles;
 mod trails;
+mod words;
 mod workspace;
 
 pub use notifier::SidebarNotices;
@@ -295,6 +297,7 @@ impl Sidebar {
         self.take_openings(cx);
         self.judge_items(cx);
         self.settle_naming();
+        self.settle_ask();
         self.follow_lists(cx);
         self.follow_workspace(cx);
         self.follow_trails(cx);
@@ -513,7 +516,7 @@ impl Sidebar {
             return;
         }
         (self.mode, self.picked) = (mode, None);
-        self.over.close_menu();
+        self.over.close_menu_or_ask();
         self.carrying.rest();
         shape::keep_mode(&cx.store(), mode);
         cx.notify();

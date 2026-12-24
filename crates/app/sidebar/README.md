@@ -276,27 +276,39 @@ A row's dot is the centre's: it shows while `slot.unread` names the row's item.
 
 Tidy asks an agent to tidy Desk's unstarred rows. It asks through quickchat, which a network may
 not run, so Desk offers it only while the programs role says quickchat runs (`view::Running`), and
-from the block it is added. The agent is the one the person picks from the
-chevron beside Tidy, among harness's `Askable` agents, kept in the shared field `desk/tidier` (an
-account number); with none kept, pressing Tidy opens that picker first, and no agent is assumed.
-Pressing Tidy sends quickchat's `Ask` from the person's account through `quickchat-ask`'s `send`, once,
+from the block it is added. Pressing it first asks how (`asking.rs`), in a popover under Desk's head or
+a sheet on a phone: one line that may stay empty, the last three lines said, each a press that tidies
+so again, and who tidies. The arrows go from the line into those three and Enter sends what they are on,
+else the line. The agent is the one the person picks there, among harness's `Askable` agents, kept in the
+shared field `desk/tidier` (an account number); with none kept, Tidy asks who first and goes on
+once one is picked, and no agent is assumed. Another place turned to, a tidy begun on another device or a
+Desk with no unstarred row left closes it. Its sentences and those under Desk's head are in the
+app's language, English or Korean (`words.rs`).
+Tidy there sends quickchat's `Ask` from the person's account through `quickchat-ask`'s `send`, once,
 and opens nothing: the person stays where they are. The request numbers each unstarred
 row by its item's duck link and the group it is in now, with no titles since a quickchat is not
 sealed, and asks for one message holding one code block whose language is `desk-tidy`, holding
 JSON `{"groups": [{"name": …, "rows": [numbers]}], "remove": [numbers to take off]}`. Tidy asks
-for no order: Desk keeps its own. Until the ask ends, the shared text field `desk/tidying` is the
-one record every device reads: JSON of `ask` (the message id), `agent`, `quickchat` once opened and
-`sent` (the row keys, in the request's numbering). Every device shows the record under Desk's head,
+for no order: Desk keeps its own. What the person said heads the request (`Tidy my Desk: …`), so it
+names the quickchat and is as readable there as the rest; it comes before what the request says
+otherwise, and only then does the request offer `"folded"` on a group and ask that a row out of the
+way for now go in a folded group rather than off Desk. It is for this tidy alone: a row that comes
+later joins no group by it. The last three said, newest first, are the shared field `desk/tidy-said`,
+sealed as every field here is and written with the record as an ask starts. Until the ask ends, the
+shared text field `desk/tidying` is the
+one record every device reads: JSON of `ask` (the message id), `agent`, `quickchat` once opened,
+`sent` (the row keys, in the request's numbering) and `said`, if anything was. Every device shows the
+record under Desk's head,
 and any of them stops it with Tidy. On every device the sidebar that files notices
 (`slot.windows`) reads the record's quickchat from where it last read, when the record changes and
 when conversations' changes name its conversation; while the record names no quickchat yet, it
 settles the ask by conversations' `MessageById`, never sending it again. The agent's first standing
 message there ends the ask either way, in one shared edit that clears the record and keeps how it
-ended in the shared text field `desk/tidied`: JSON of `agent`, `quickchat` (as the record named
-it; an end kept before this field reads as naming none) and `end`, which is the tidy applied
-with what Undo needs (`before`, the rows it changed as they were, and `left`, every row's place,
-star and group as it left Desk), a block that does not read or words with no block (Desk as it
-was). Every device draws that end under Desk's head until the next ask or Undo clears it; while
+ended in the shared text field `desk/tidied`: JSON of `agent`, `quickchat` and `said` (as the record
+had them; an end kept before either field reads as naming none) and `end`, which is the tidy applied
+with what Undo needs (`before`, the rows it changed as they were, `folds`, how each fold it changed
+stood, and `left`, every row's place, star and group as it left Desk), a block that does not read or
+words with no block (Desk as it was). Every device draws that end under Desk's head until the next ask or Undo clears it; while
 quickchat does not run, only a tidy Undo can still take back. A refused ask clears the record and
 is said under Desk's head of the sidebar that pressed Tidy alone, until the next ask: it answers
 one press, so no other device keeps it. Every device that reads the message reaches the same end,
@@ -311,12 +323,14 @@ An answer touches only rows it was sent that are still on Desk and unstarred: ea
 one goes as its × takes it (closing its open panes), so a row removed meanwhile never comes back.
 An answer with `groups` gives every sent row its group: a row in a group joins it (the first group
 naming it, and removal wins), and a sent row in none and not removed leaves its group. A name is
-trimmed, and a group whose name is blank or holds a line break is ignored whole. An answer
+trimmed, and a group whose name is blank or holds a line break is ignored whole. A group that says
+`folded` and ends with a row the answer put in it is folded (true) or unfolded (false); one that does
+not say stays as it was. An answer
 without `groups`, such as one in the shape before groups (`order` and `remove`), leaves groups as
 they are and its `order` is not read.
-Undo, on any device, writes back the rows it changed and clears `desk/tidied`; it is offered only
-while every row stands as the tidy left it, so a row moved, regrouped, added or removed since takes
-it away. Pressing Tidy while it is tidying clears the record.
+Undo, on any device, writes back the rows and folds it changed and clears `desk/tidied`; it is offered
+only while every row stands as the tidy left it, so a row moved, regrouped, added or removed since takes
+it away, and a group folded or unfolded to look inside does not. Pressing Tidy while it is tidying clears the record.
 
 The same settings hold what the person chose about the app itself, its language and its colours
 (`app/<name>`: the number and the words of a `Choice`; `sidebar-view/src/choices.rs`), so each is the
@@ -505,8 +519,8 @@ of its passes asks nothing when nothing it reads moved, and the draw only reads.
 - `lists.rs`: each program's list followed in Resources. `resources.rs` draws their lines and holds
   nothing.
 - `titles.rs`: the titles and the endings asked of each program, and the icons.
-- `menu.rs`: what is over the lines, a menu or a name being written. `carried.rs` is what the
-  pointer holds, `picks.rs` the row picked and what a press or a key does to it.
+- `menu.rs`: what is over the lines, a menu, a name being written or what Tidy asks, which `asking.rs`
+  holds and draws. `carried.rs` is what the pointer holds, `picks.rs` the row picked and what a press or a key does to it.
 - `read.rs`: each item pressed until what it holds is read. `involved.rs`: where each place was read.
 - `choices.rs`: settles what the app says the person chose (`slot.choices`, held in `slot.rs`) with
   the account's settings, as either is told and only once the seated reader's Desk is read. None of
@@ -517,7 +531,8 @@ When another account is seated, or this one on another network, the sidebar begi
 nothing: `begin_again` names what stays, so what one reader read, asked or was refused never reaches
 the next. An opening told before any key was seated is the first key's, and so is what a program told
 by then of the item an address belongs to. While no account is told the rows are read again, and a
-name being typed and what is on its way or refused in Workspace wait for the account they are of.
+name being typed, what Tidy asks and what is on its way or refused in Workspace wait for the account
+they are of.
 
 ### On a phone
 
@@ -552,8 +567,10 @@ app's dock.
 - Clear and Tidy stand at the end of the line of All and Unread, and do
   what a computer's do: one tap on Clear takes every unstarred row off Desk with nothing to undo it, and a
   tap on Tidy while it is tidying stops it. They stand over All alone, since they act on the whole Desk and
-  Unread shows a part of it. The chevron beside Tidy opens on a sheet who tidies, which says so while it
-  reads them, when the read is refused, with the way to try again, and when there is no agent to ask. What
+  Unread shows a part of it. Tidy opens its line on a sheet, and the keyboard comes only as the line is
+  pressed; a press on who tidies opens them on a sheet over it, and Back or a pick returns to the line as it
+  was written. Here and on a computer that list says so while it is read, when the read is refused, with
+  the way to try again, and when there is no agent to ask. What
   Tidy is doing, why it did not and its Undo stand on the line under them, over All and Unread both, also
   when nothing is left on Desk.
 - Dragging, the preview and Desk's height stay on a computer; a group is moved from its menu.

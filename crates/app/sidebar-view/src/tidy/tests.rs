@@ -4,6 +4,7 @@ use conversations::{Block, MsgRow, Principal};
 
 use super::{
     Answer, End, Group, Heard, Tidied, Tidying, Undo, first_sentence, heard, item_of, request,
+    said_first, sentence,
 };
 use crate::model::{OpenItem, Rows, Writes, open_key};
 
@@ -97,6 +98,7 @@ fn the_agents_desk_tidy_block_is_its_answer() {
             groups: Some(vec![Group {
                 name: "Release".into(),
                 rows: vec![2],
+                folded: None,
             }]),
             remove: vec![1],
         }))
@@ -160,10 +162,16 @@ fn only_the_asked_agents_standing_messages_are_heard() {
 
 #[test]
 fn the_request_numbers_each_link_from_one_with_its_group() {
-    let text = request(&[
+    let rows = [
         ("duck://n/chat/qa".into(), None),
         ("duck://n/task/9".into(), Some("Release".into())),
-    ]);
+    ];
+    let text = request(None, &rows);
+    assert!(text.starts_with("Tidy my Desk. These are its unstarred rows"));
+    assert!(
+        !text.contains("folded"),
+        "with nothing said nothing is folded"
+    );
     assert!(text.contains("\n1. duck://n/chat/qa\n"));
     assert!(text.contains("\n2. duck://n/task/9 (group: Release)"));
     assert!(text.contains("```desk-tidy"));
@@ -172,6 +180,26 @@ fn the_request_numbers_each_link_from_one_with_its_group() {
         text.contains("Your first message here is the answer"),
         "the agent is told its first message ends the ask"
     );
+    let said = request(Some("Releases only"), &rows);
+    assert_eq!(
+        said.lines().next(),
+        Some("Tidy my Desk: Releases only"),
+        "the quickchat is named by what was said"
+    );
+    assert!(said.contains("```desk-tidy") & said.contains("\"folded\": true"));
+    assert!(said.ends_with("\n2. duck://n/task/9 (group: Release)"));
+}
+
+#[test]
+fn what_is_said_is_one_line_and_the_last_three_are_kept_newest_first() {
+    assert_eq!(
+        sentence("  Releases \n only "),
+        Some("Releases only".into())
+    );
+    assert_eq!(sentence("  \n"), None, "blank says nothing");
+    let before = ["b", "a", "c"].map(str::to_owned).to_vec();
+    assert_eq!(said_first("a", before.clone()), ["a", "b", "c"]);
+    assert_eq!(said_first("d", before), ["d", "b", "a"]);
 }
 
 #[test]
@@ -191,6 +219,7 @@ fn the_record_reads_back_as_it_was_kept() {
         agent: 17,
         quickchat: Some(9),
         sent: sent(&["a", "b"]),
+        said: Some("Releases only".into()),
     };
     let value = tidying.value().expect("a record encodes");
     let text: String = borsh::from_slice(&value).expect("a record is text");
@@ -198,6 +227,7 @@ fn the_record_reads_back_as_it_was_kept() {
     let tidied = Tidied {
         agent: 17,
         quickchat: Some(9),
+        said: Some("Releases only".into()),
         end: End::Said("Which rows are done?".into()),
     };
     let value = tidied.value().expect("an end encodes");
@@ -208,6 +238,13 @@ fn the_record_reads_back_as_it_was_kept() {
         Tidied::read(before_quickchat).map(|tidied| tidied.quickchat),
         Some(None),
         "an end kept before it named its quickchat still reads, naming none"
+    );
+    let undo = r#"{"removed": 0, "before": [], "left": {}}"#;
+    let before_words = format!(r#"{{"agent": 17, "quickchat": 9, "end": {{"Applied": {undo}}}}}"#);
+    assert_eq!(
+        Tidied::read(&before_words).map(|tidied| tidied.said),
+        Some(None),
+        "a tidy kept before words and folds still reads"
     );
     let refused = r#"{"agent": 17, "end": {"Refused": "ducktape-industries/quickchat"}}"#;
     assert_eq!(
@@ -319,6 +356,45 @@ fn undo_puts_back_what_the_tidy_changed() {
     applied(&mut rows, &undo.writes());
     assert_eq!(groups_of(&rows), before);
     assert_eq!(shown(&rows), ["a", "b", "c"]);
+}
+
+#[test]
+fn an_answer_folds_the_groups_it_names_and_undo_puts_every_fold_back() {
+    let mut rows = grouped(&[
+        ("a", 1, None),
+        ("b", 2, Some("Old")),
+        ("c", 3, Some("Shut")),
+        ("d", 4, Some("Shut")),
+    ]);
+    rows.folded_groups = ["Old", "Shut"].map(str::to_owned).into();
+    let folds_of = |rows: &Rows| rows.folded_groups.iter().cloned().collect::<Vec<_>>();
+    let tidy = answer(
+        r#"{"groups": [
+            {"name": "Later", "rows": [1, 2], "folded": true},
+            {"name": "Shut", "rows": [3], "folded": false},
+            {"name": "Gone", "rows": [4], "folded": true}
+        ], "remove": [4]}"#,
+    );
+    let writes = rows.tidied(&sent(&["a", "b", "c", "d"]), &tidy);
+    let undo = Undo::of(&rows, &writes);
+    applied(&mut rows, &writes);
+    assert_eq!(
+        folds_of(&rows),
+        ["Later"],
+        "a group left without a row keeps no fold"
+    );
+    applied(&mut rows, &undo.writes());
+    assert_eq!(folds_of(&rows), ["Old", "Shut"]);
+}
+
+#[test]
+fn a_group_whose_fold_the_answer_leaves_out_stays_as_it_was() {
+    let mut rows = grouped(&[("a", 1, Some("Shut")), ("b", 2, None)]);
+    rows.folded_groups = ["Shut".to_owned()].into();
+    let tidy = answer(r#"{"groups": [{"name": "Shut", "rows": [1, 2]}]}"#);
+    let writes = rows.tidied(&sent(&["a", "b"]), &tidy);
+    applied(&mut rows, &writes);
+    assert!(rows.folded_groups.contains("Shut"));
 }
 
 #[test]
