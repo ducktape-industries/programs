@@ -2,7 +2,7 @@
 //! the app says its own choices (`slot.choices`), the shared settings Desk keeps hold the account's,
 //! and of one thing the later choice stands (`Choice::is_later_than`), here and there alike.
 use files_sealed::settings::{self, Field, Kind, Shared, Value, Write};
-use view::methods::{Choice, TakeChoices, WatchSlotChoices, refusal};
+use view::methods::{Choice, Hosted, Method as _, TakeChoices, WatchSlotChoices};
 use view::prelude::*;
 
 use crate::Sidebar;
@@ -46,13 +46,15 @@ fn later(of: &[Choice], than: &[Choice]) -> Vec<Choice> {
 }
 
 impl Sidebar {
-    pub(super) fn follow_choices(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn follow_choices(&mut self, hosted: Option<&Hosted>, cx: &mut Context<Self>) {
+        if !hosted.is_some_and(|hosted| hosted.has(WatchSlotChoices::KIND)) {
+            return;
+        }
         cx.follow::<WatchSlotChoices>((), |view, choices, cx| match choices {
             Ok(choices) => {
                 view.choices = Some(choices);
                 view.settle_choices(cx);
             }
-            Err(refused) if refused.code == refusal::UNKNOWN_REQUEST => {}
             Err(refused) => cx.log_refused("what the person chose about the app", &refused),
         })
         .detach();

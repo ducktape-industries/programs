@@ -317,7 +317,6 @@ pub(crate) fn checked(item: &str, done: bool) -> String {
 pub(crate) const ALL: &str = "All";
 pub(crate) const ROOM_FILTER: &str = "Room filter";
 
-pub(crate) const SEALED_LOCK: &str = "🔒 End-to-end: only the members' devices hold the key. A member can still share what they read.";
 pub(crate) const SEAL_WAITS: &str = "🔒 This device hasn't joined this conversation yet. Send a message to join. Older messages open once a device of yours that has them is back.";
 
 pub(crate) fn not_in_the_account(why: &str) -> String {

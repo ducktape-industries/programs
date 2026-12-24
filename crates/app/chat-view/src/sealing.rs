@@ -408,10 +408,8 @@ pub(crate) fn header_line(chat: &Chat) -> Option<String> {
     let room = chat.room.as_ref()?;
     let refused = chat.seals.device.refused();
     if let Some(seal) = chat.seals.rooms.get(&room.id) {
-        return Some(match seal.borrow().waiting() {
-            true => refused.unwrap_or_else(|| words::SEAL_WAITS.to_owned()),
-            false => words::SEALED_LOCK.to_owned(),
-        });
+        let waits = || refused.unwrap_or_else(|| words::SEAL_WAITS.to_owned());
+        return seal.borrow().waiting().then(waits);
     }
     let me = chat.my_account()?;
     let peer = crate::names::dm_peer_of(me, &room.id)?;

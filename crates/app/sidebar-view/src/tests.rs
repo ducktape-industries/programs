@@ -4814,6 +4814,28 @@ fn a_host_that_takes_no_acts_is_offered_none() {
     assert!(cx.host().requests::<OfferActs>().is_empty());
 }
 
+#[test]
+fn an_app_that_lists_no_choices_is_asked_for_none_and_is_not_called_older() {
+    use view::methods::{self, HostMethods, Hosted, WatchSlotChoices, refusal};
+    let mut cx = TestAppContext::new();
+    let listed = (methods::ALL.iter()).filter(|kind| !kind.starts_with("slot.choices"));
+    let kinds: Vec<String> = listed.map(|kind| (*kind).to_owned()).collect();
+    cx.host().handle::<HostMethods>(move |()| {
+        Ok(Hosted {
+            level: 97,
+            kinds: kinds.clone(),
+        })
+    });
+    cx.host()
+        .refuse::<WatchSlotChoices>(refusal::UNKNOWN_REQUEST, "unknown request `slot.choices`");
+    cx.host().never::<Asked<Programs>>();
+    shared(&cx, &Rc::new(Tree::default()));
+    cx.open::<Sidebar>();
+    cx.run_until_parked();
+    assert!(cx.host().requests::<WatchSlotChoices>().is_empty());
+    assert!(cx.find("older-host").is_none(), "{:?}", cx.texts());
+}
+
 type Quickchat = Rc<std::cell::RefCell<Vec<conversations::MsgRow>>>;
 
 const TIDIER: u64 = 17;

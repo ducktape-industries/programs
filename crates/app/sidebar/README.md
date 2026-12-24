@@ -322,9 +322,10 @@ The same settings hold what the person chose about the app itself, its language 
 same on every device they use. The app owns the choices and says its own (`slot.choices`); the view
 keeps a later one for the account, and hands the app one another device made later
 (`slot.choices_taken`), by the wire's one rule (`Choice::is_later_than`). It waits for the settings
-to settle first, so a device that joins takes the account's before it says its own. An app before
-wire level 98 says none, and its choices stay on its device. So do the choices of an app that shows no
-sidebar, since nothing there carries them.
+to settle first, so a device that joins takes the account's before it says its own. The view asks
+for them only where the app lists `slot.choices` in `host.methods`; an app before wire level 98 does
+not, and its choices stay on its device. So do the choices of an app that shows no sidebar, since
+nothing there carries them.
 
 The device store keeps four kinds of key:
 

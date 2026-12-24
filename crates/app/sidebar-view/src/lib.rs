@@ -608,13 +608,16 @@ impl View for Sidebar {
             Err(refusal) => cx.log_refused("the slot's windows", &refusal),
         })
         .detach();
-        self.follow_choices(cx);
         self.read_renames(cx);
         self.follow_quickchat(cx);
         let hosted = cx.host().hosted();
         cx.land(
             async move { Ok::<_, Error>(hosted.await) },
-            |view, hosted, cx| view.follow_showing(hosted.ok().flatten(), cx),
+            |view, hosted, cx| {
+                let hosted = hosted.ok().flatten();
+                view.follow_choices(hosted.as_ref(), cx);
+                view.follow_showing(hosted, cx);
+            },
         )
         .detach();
         cx.follow::<WatchSlotUnread>((), |view, unread, cx| match unread {

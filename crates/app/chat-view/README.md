@@ -176,7 +176,9 @@ A direct room between two people, or a members-only channel of people, can be se
   whether it was posted before the device joined and no archive opens it yet, or its epoch is not
   read yet; the view says so in its own words and asks for it again as the seal is read again. Rows of a room sealed before MLS open from `Sealed` with this device's `Wraps`.
 - **Starting again.** While this device has not joined a sealed room, the room's header says a
-  message joins it (`ui::room::seal_line`, on a desktop and a phone). A send there reads the group
+  message joins it (`ui::room::seal_line`, on a desktop and a phone); once it reads the room the
+  header says nothing of the seal. That the room is encrypted is said by the lock beside a message just
+  sent and by "Encryption details" in a message's menu, both conversations-view's. A send there reads the group
   again and, still outside it, starts the room again (`RestartGroup`, then the commit that adds every
   other reader) and posts. Where no leaf of the group is a live device any more a room that is only
   opened starts by itself, once for each group while the view runs. The protocol:
