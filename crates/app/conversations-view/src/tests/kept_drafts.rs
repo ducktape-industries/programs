@@ -36,7 +36,7 @@ pub(super) fn record(view: &Entity<Conversation>) -> String {
     record.expect("a draft with words has a record")
 }
 
-fn another_pane(
+pub(super) fn another_pane(
     first: &TestAppContext,
     talk: Talk,
     run: u64,

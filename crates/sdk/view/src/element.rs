@@ -6,7 +6,7 @@
 //! which exists in a wasm view. Lowering turns this small recipe into wire
 //! data once per frame.
 
-use crate::interactivity::{EventListener, Interactivity};
+use crate::interactivity::{EventListener, InteractiveElement as _, Interactivity};
 use crate::measured::Read;
 use crate::memo::Why;
 use crate::{App, Window, slots, wire};
@@ -600,6 +600,7 @@ pub fn div() -> Div {
 /// An element given with `token` is drawn wherever a token of that id
 /// stands in the text, in place of its words: the text, its caret and its
 /// edits stay the host's, and it takes no room of a line but its width.
+/// It is filed under that id, so what two of them hold may share ids.
 /// Only for a host whose
 /// [`Hosted::draws_field_tokens`](crate::methods::Hosted::draws_field_tokens):
 /// an older one holds no children of a field.
@@ -794,9 +795,10 @@ impl Input {
         self
     }
 
-    pub fn token(mut self, id: impl Into<String>, element: impl IntoElement) -> Self {
-        let drawn = (id.into(), element.into_any_element());
-        self.over_text.drawn.push(drawn);
+    pub fn token(mut self, id: impl Into<String>, drawn: crate::Div) -> Self {
+        let id = id.into();
+        let filed_under_it = drawn.id(ElementId::Name(id.clone().into()));
+        (self.over_text.drawn).push((id, filed_under_it.into_any_element()));
         self
     }
 
@@ -927,8 +929,8 @@ impl Textarea {
         Self(self.0.read_only(read_only))
     }
 
-    pub fn token(self, id: impl Into<String>, element: impl IntoElement) -> Self {
-        Self(self.0.token(id, element))
+    pub fn token(self, id: impl Into<String>, drawn: crate::Div) -> Self {
+        Self(self.0.token(id, drawn))
     }
 
     /// See [`Input::quiet`].

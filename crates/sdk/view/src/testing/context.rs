@@ -143,6 +143,28 @@ impl HostField {
     }
 }
 
+fn tokens_beside(edit: wire::Edit, tokens: &[wire::TextToken]) -> Vec<wire::TextToken> {
+    let after_it = |offset: u32| offset - edit.range.end + edit.range.start + edit.len;
+    let stands = |token: &wire::TextToken| {
+        let range = token.range;
+        let is_before = range.end <= edit.range.start;
+        let is_after = range.start >= edit.range.end;
+        let range = match (is_before, is_after) {
+            (true, _) => range,
+            (false, true) => wire::TextRange {
+                start: after_it(range.start),
+                end: after_it(range.end),
+            },
+            (false, false) => return None,
+        };
+        Some(wire::TextToken {
+            range,
+            id: token.id.clone(),
+        })
+    };
+    tokens.iter().filter_map(stands).collect()
+}
+
 /// The window a test host opens a view in, until a test resizes it: a
 /// desk's 60% × 70% of 1280 × 764 less the pane's chrome, about what the
 /// console gives a new window.
@@ -1058,7 +1080,9 @@ impl TestAppContext {
             len: text.len() as u32,
         });
         held.text = text.to_owned();
-        held.tokens.clear();
+        if let Some(edit) = edit {
+            held.tokens = tokens_beside(edit, &held.tokens);
+        }
         held.marks = wire::carry_marks(&held.marks, edit);
         let caret = wire::TextRange::caret(text.len());
         let change = held.change(&mut self.text_revision, edit, caret);
@@ -1108,16 +1132,11 @@ impl TestAppContext {
             let rebased = wire::rebase(range, text.len(), cursor, since);
             let range = rebased.range.range();
             let replacement = rebased.replacement(value, &text);
-            let delta = replacement.len() as i64 - range.len() as i64;
-            tokens.retain(|token| {
-                token.range.end as usize <= range.start || token.range.start as usize >= range.end
-            });
-            for token in tokens.iter_mut() {
-                if token.range.start as usize >= range.end {
-                    token.range.start = (token.range.start as i64 + delta) as u32;
-                    token.range.end = (token.range.end as i64 + delta) as u32;
-                }
-            }
+            let edit = wire::Edit {
+                range: range.clone().into(),
+                len: replacement.len() as u32,
+            };
+            *tokens = tokens_beside(edit, tokens);
             if let Some(id) = token.filter(|_| replacement == text) {
                 tokens.push(wire::TextToken {
                     range: wire::TextRange::from(range.start..range.start + text.len()),
@@ -1125,12 +1144,8 @@ impl TestAppContext {
                 });
                 tokens.sort_by_key(|token| token.range.start);
             }
-            value.replace_range(range.clone(), &replacement);
+            value.replace_range(range, &replacement);
             let caret = wire::TextRange::caret((rebased.cursor.start as usize).min(value.len()));
-            let edit = wire::Edit {
-                range: range.into(),
-                len: replacement.len() as u32,
-            };
             held.marks = wire::carry_marks(&held.marks, [edit]);
             let change = held.change(&mut self.text_revision, Some(edit), caret);
             events.push(Event::Text {

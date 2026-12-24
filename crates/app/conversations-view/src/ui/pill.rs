@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use view::design::{CHANGE, Ladder, TAP, rem};
 use view::motion::{Curve, Enter, Motion, Pose, Timing};
 use view::prelude::*;
-use view::{FontWeight, Rems, StyleRefinement};
+use view::{Div, FontWeight, Rems, StyleRefinement};
 
 use crate::Conversation;
 use crate::composer::Draft;
@@ -45,7 +45,7 @@ pub(crate) fn pills(
     draft: &Draft,
     theme: &Theme,
     ladder: &Ladder,
-) -> Vec<(String, AnyElement)> {
+) -> Vec<(String, Div)> {
     if !chat.host_draws_tokens {
         return Vec::new();
     }
@@ -90,7 +90,7 @@ fn looks(style: StyleRefinement) -> Pose {
     }
 }
 
-fn pill(chat: &Conversation, whom: Named, theme: &Theme, ladder: &Ladder) -> AnyElement {
+fn pill(chat: &Conversation, whom: Named, theme: &Theme, ladder: &Ladder) -> Div {
     let pixels = |size: Rems| chat.layout.pixels(size);
     let (tall, side) = (tall(ladder.touch), face_side(ladder.touch));
     let face = design::face(chat.faces().of(whom.account), side, theme);
@@ -158,5 +158,4 @@ fn pill(chat: &Conversation, whom: Named, theme: &Theme, ladder: &Ladder) -> Any
         .child(slot)
         .children(sign)
         .child(div().min_w_0().truncate().child(whom.name))
-        .into_any_element()
 }

@@ -918,9 +918,10 @@ is held as a picked one is (`file.read`, `op.put`, `file.release`). `mic.stop()`
 or a frame without the piece, throws it away. Both ask the host first:
 `Hosted::records_takes`, `Hosted::draws(NodeKind::Sound)`.
 
-`Textarea::token(id, element)` and `Input::token` draw `element` in place of
-every token of that id in the text, a mention as its person's face and name;
-`Hosted::draws_field_tokens` says whether the host does.
+`Textarea::token(id, div)` and `Input::token` draw `div` in place of every
+token of that id in the text, a mention as its person's face and name;
+`Hosted::draws_field_tokens` says whether the host does. The `div` takes the
+token's id as its own, so ids inside it meet none of another token's.
 
 ## When a view renders, and who decides
 

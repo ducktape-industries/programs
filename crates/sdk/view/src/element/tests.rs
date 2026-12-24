@@ -97,3 +97,20 @@ fn a_field_draws_an_element_in_place_of_a_token() {
     assert_eq!(children.len(), 1);
     assert_eq!(node.children(), &children[..]);
 }
+
+#[test]
+fn what_is_drawn_for_a_token_is_filed_under_it_so_two_may_hold_the_same_ids() {
+    let mut app = App::for_driver();
+    let mut window = app.window();
+    let body = crate::TextField::default();
+    let pill = |name: &str| div().child(div().id("face").child(name.to_owned()));
+    let field = Textarea::new("body", &body, "Message")
+        .token("<@7>", pill("Ada"))
+        .token("<@8>", pill("Eddy"));
+    let node = Lowering::new(&mut window, &mut app).lower(field);
+    let filed: Vec<_> = (node.children().iter())
+        .map(|drawn| drawn.identity().cloned())
+        .collect();
+    let named = |id: &str| Some(wire::ElementIdWire::Name(id.into()));
+    assert_eq!(filed, [named("<@7>"), named("<@8>")]);
+}

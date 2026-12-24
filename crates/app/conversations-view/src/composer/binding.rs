@@ -52,7 +52,7 @@ pub struct Pieces<'a> {
     pub chips: BTreeMap<u64, AnyElement>,
     pub strip: Option<AnyElement>,
     pub tools: Vec<AnyElement>,
-    pub tokens: Vec<(String, AnyElement)>,
+    pub tokens: Vec<(String, Div)>,
     pub(crate) seen: Option<PicturePlace<'a>>,
 }
 
@@ -341,7 +341,7 @@ pub(crate) fn editor<V: 'static>(
     area.w_full().whitespace_normal()
 }
 
-pub(crate) fn with_tokens(area: Textarea, tokens: Vec<(String, AnyElement)>) -> Textarea {
+pub(crate) fn with_tokens(area: Textarea, tokens: Vec<(String, Div)>) -> Textarea {
     (tokens.into_iter()).fold(area, |area, (id, drawn)| area.token(id, drawn))
 }
 
