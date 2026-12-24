@@ -19,5 +19,8 @@ every view that shows it. The sidebar's Now shows three of them above Desk, and 
 
 Whom to leave out is the view's to say: the sidebar leaves out the reader's own acts, the screen shows them.
 
+A view that links this declares `Program`, `Blob` and `Store`: the words are read by each program's own interface,
+which the SDK keeps on the device (`labels` and `schema::read` in `crates/sdk/view/README.md`).
+
 Feature `testing` is a fake network whose accounts did things (`src/testing.rs`), which both views' tests run
 against. The words are held by the sidebar's tests (`crates/app/sidebar-view/src/now/tests.rs`).

@@ -49,6 +49,7 @@ impl View for Now {
         Capability::Chain,
         Capability::Program,
         Capability::Blob,
+        Capability::Store,
         Capability::Host,
         Capability::Link,
     ];
