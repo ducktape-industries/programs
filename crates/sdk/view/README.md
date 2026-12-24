@@ -708,13 +708,17 @@ over a `Host`). Ordinary `store.set` writes stay on this device,
 apart per program (its panes and its notifier share them, and
 `store.changes` tells each instance the keys another one set), per network
 and per account: two accounts signed in on one device each keep their own,
-a key the account moves to reads what the account kept, and with no key
-seated the device keeps one set. The first time an account's set opens on a
-device, the host carries into it what that device kept under the account's
-own keys while stores were kept per key (app change 843). While the session
-names a key but not yet its account, a `store.*` ask waits and is answered
-once the session names the account for that signer. Changing the key first
-refuses the pending call. A view instance never outlives the key
+a key the account moves to reads what the account kept, a key that holds no
+account keeps a set of its own, and with no key seated the device keeps one
+set. The first time an account's set opens on a device, the host carries
+into it what that device kept under the account's own keys: each key's set
+from before it held the account, or from while stores were kept per key (app
+change 843). A set the account already has on that device stands as it is.
+Until a node has said which account the seated key holds, a `store.*` ask
+waits; it is answered once one has, also where it said the key holds none
+(an app from before app change 1121 leaves that ask waiting). `Session`
+names no account in either case, so a view cannot tell the two apart by it.
+Changing the key first refuses the pending call. A view instance never outlives the key
 it was seated with: when the seated key moves to another, or the session
 locks, the app (since app change 125) starts the view and its notifier again
 fresh, with nothing carried in memory. No socket, request or state of the
