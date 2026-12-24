@@ -477,6 +477,10 @@ pub(crate) fn held_on(thread: u64, line: &[u8]) -> Vec<u8> {
     [thread.to_be_bytes().as_slice(), b"/", line].concat()
 }
 
+pub(crate) fn sealed_line(n: u64) -> Vec<u8> {
+    [b"sealed/".as_slice(), &n.to_be_bytes()].concat()
+}
+
 type Group = (Role, Vec<Frame>);
 
 fn grouped(frames: impl IntoIterator<Item = Frame>) -> Vec<Group> {
@@ -722,7 +726,7 @@ fn seal(ctx: &ExecCtx, thread: &mut ThreadRow, asked: &Asked) -> Result<Option<V
         let shown = (&looks, &foreign);
         let message = wire::message(wire, role, &frames, shown, &lanes, opens(thread), false);
         let at = (thread.id, thread.sealed);
-        let line = [b"sealed/".as_slice(), &thread.sealed.to_be_bytes()].concat();
+        let line = sealed_line(thread.sealed);
         if SEALED.has(ctx, &at) {
             SEALED_PARTS.remove(ctx, &at);
             ctx.blob_release_lines(held_on(thread.id, &line));
@@ -886,13 +890,7 @@ pub(crate) fn let_go(ctx: &ExecCtx, thread: &mut ThreadRow) -> Result<(), Error>
     crate::kept_system::let_go(ctx, thread.id);
     crate::conversations::carry_to_heir(ctx, thread.id)?;
     unseal(thread);
-    for (key, _) in SEALED.scan(ctx, SEALED.prefix_of(&thread.id))? {
-        SEALED.remove(ctx, &key);
-    }
-    for (key, _) in SEALED_PARTS.scan(ctx, SEALED_PARTS.prefix_of(&thread.id))? {
-        SEALED_PARTS.remove(ctx, &key);
-    }
-    ctx.blob_release_lines(held_on(thread.id, b""));
+    crate::leaving::leave(ctx, thread.id)?;
     THREADS.put(ctx, &thread.id, thread);
     crate::owed::returned(ctx, thread)
 }

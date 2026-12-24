@@ -4367,6 +4367,55 @@
       }
     ],
     [
+      "Held",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Sealed",
+              "Held__Sealed"
+            ],
+            [
+              1,
+              "Calls",
+              "Held__Calls"
+            ],
+            [
+              2,
+              "Pictures",
+              "Held__Pictures"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Held__Calls",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Held__Pictures",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Held__Sealed",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "Hidden",
       {
         "struct": {
@@ -4842,6 +4891,25 @@
           "elements": [
             "Option<String>"
           ]
+        }
+      }
+    ],
+    [
+      "Leaving",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "held",
+                "Held"
+              ],
+              [
+                "after",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -5843,6 +5911,11 @@
               104,
               "PickUp",
               "Op__PickUp"
+            ],
+            [
+              105,
+              "LetGoClosed",
+              "Op__LetGoClosed"
             ]
           ]
         }
@@ -6440,6 +6513,14 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Op__LetGoClosed",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -16877,6 +16958,14 @@
               [
                 "sealed-parts/",
                 "Vec<BlobId>"
+              ],
+              [
+                "leaving/",
+                "Leaving"
+              ],
+              [
+                "leaving-booked-for",
+                "u64"
               ],
               [
                 "relined/next",

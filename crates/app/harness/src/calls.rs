@@ -342,7 +342,7 @@ fn voided(ctx: &ExecCtx, id: u64, call: &str) -> Result<(), Error> {
     QUIET.remove(ctx, &key);
     WAITED.remove(ctx, &key);
     STARTED.remove(ctx, &key);
-    crate::pictures::dropped(ctx, id, call);
+    crate::pictures::dropped(ctx, id, call)?;
     let height = ctx.env().height;
     mark(ctx, id, call, CallState::Voided { height })?;
     crate::gather::discarded(ctx, id, call)
@@ -1356,7 +1356,7 @@ async fn finished(
         crate::gather::forget(ctx, id, call)?;
         STARTED.remove(ctx, &key);
         SHOWN.remove(ctx, &key);
-        crate::pictures::dropped(ctx, id, call);
+        crate::pictures::dropped(ctx, id, call)?;
         let carry_on = owner.asking == Asking::Idle && owner.due();
         return Ok(Settled { carry_on });
     }

@@ -1,11 +1,14 @@
 //! Parts held on lines beyond a thread's own request parts: the close and summarize parts on lines
 //! named by wire and target, `HoldSealed` putting parts sealed before lines back on their lines, and
-//! how the parts from before a summary are let go.
+//! how the parts from before a summary and those of closed conversations are let go.
 use ::program::{HashKind, MockHost};
 
 use super::*;
 use crate::Asking;
-use crate::state::{SEALED, SEALED_PARTS, THREADS};
+use crate::leaving::{BOOKED_FOR, LEAVING, LET_GO_A_BLOCK, Leaving};
+use crate::pictures::{Picture, PictureSource};
+use crate::state::{CALL_POSITIONS, PICTURES, SEALED, SEALED_PARTS, THREADS};
+use crate::turns::{held_on, sealed_line};
 
 fn held_under(chain: &MockChain, under: &[u8]) -> Vec<(Vec<u8>, BlobId)> {
     let host = chain.host(PROGRAM).borrow();
@@ -95,7 +98,7 @@ fn a_part_goes_back_on_its_line_with_none_of_its_bytes_read() {
 }
 
 #[test]
-fn hold_sealed_lets_a_closed_idle_thread_go_of_its_sealed_rows_and_holds_nothing() {
+fn hold_sealed_sets_a_closed_idle_threads_sealed_rows_leaving_and_holds_nothing() {
     let world = world();
     let thread = summarizing(&world);
     let chain = &world.chain;
@@ -122,6 +125,7 @@ fn hold_sealed_lets_a_closed_idle_thread_go_of_its_sealed_rows_and_holds_nothing
         held_under(chain, &mine).is_empty(),
         "a closed thread's parts are not held"
     );
+    chain.at(5, 0);
     let exec = host.exec(MockHost::env(PROGRAM));
     let left = SEALED.scan(&exec, SEALED.prefix_of(&thread)).unwrap();
     assert!(
@@ -179,6 +183,12 @@ fn each_part_sealed_after_a_summary_lets_go_of_one_from_before_it_and_a_close_of
 
     let close = Op::Close { thread };
     chain.submit(signed(ADA), PROGRAM, &close).unwrap();
+    assert_eq!(
+        held_under(chain, &mine),
+        later,
+        "the close's block leaves them"
+    );
+    chain.at(10, 0);
     assert!(held_under(chain, &mine).is_empty());
     let exec = chain.host(PROGRAM).exec(MockHost::env(PROGRAM));
     let rows = SEALED.scan(&exec, SEALED.prefix_of(&thread)).unwrap();
@@ -205,4 +215,164 @@ fn a_part_sealed_over_one_kept_in_pieces_leaves_none_of_them() {
     assert!(held_under(chain, &piece).is_empty());
     let exec = host.exec(MockHost::env(PROGRAM));
     assert!(!SEALED_PARTS.has(&exec, &(thread, 0)));
+}
+
+fn sealed_too(chain: &MockChain, like: u64, thread: u64, parts: std::ops::Range<u64>) {
+    let exec = chain.host(PROGRAM).exec(MockHost::env(PROGRAM));
+    let (_, like) = SEALED.scan(&exec, SEALED.prefix_of(&like)).unwrap()[0];
+    for n in parts {
+        let said = format!("part {n} of {thread}").into_bytes();
+        let line = held_on(thread, &sealed_line(n));
+        let part = exec
+            .blob_put_on(HashKind::Sha256, crate::PART, said, line)
+            .unwrap();
+        SEALED.put(&exec, &(thread, n), &crate::Sealed { part, ..like });
+    }
+}
+
+fn sealed_rows(chain: &MockChain) -> u64 {
+    let exec = chain.host(PROGRAM).exec(MockHost::env(PROGRAM));
+    SEALED.all(&exec).unwrap().len() as u64
+}
+
+fn nothing_is_leaving(chain: &MockChain) {
+    let exec = chain.host(PROGRAM).exec(MockHost::env(PROGRAM));
+    assert!(LEAVING.all(&exec).unwrap().is_empty());
+    assert_eq!(BOOKED_FOR.get(&exec).unwrap(), None);
+}
+
+#[test]
+fn closed_conversations_let_go_of_one_page_of_parts_a_block_between_them() {
+    let world = world();
+    let chain = &world.chain;
+    let thread = summarizing(&world);
+    let other = thread + 1_000;
+    sealed_too(chain, thread, thread, 10..110);
+    sealed_too(chain, thread, other, 0..20);
+    let exec = chain.host(PROGRAM).exec(MockHost::env(PROGRAM));
+    LEAVING.put(&exec, &other, &Leaving::default());
+    let sealed = sealed_rows(chain);
+    assert!((LET_GO_A_BLOCK..LET_GO_A_BLOCK * 2).contains(&sealed));
+
+    let close = Op::Close { thread };
+    chain.submit(signed(ADA), PROGRAM, &close).unwrap();
+    assert_eq!(sealed_rows(chain), sealed, "the close's block leaves them");
+    chain.at(5, 0);
+    assert_eq!(sealed_rows(chain), sealed - LET_GO_A_BLOCK);
+    chain.at(6, 0);
+    assert_eq!(sealed_rows(chain), 0);
+    assert!(lines_of(chain, thread).is_empty());
+    assert!(lines_of(chain, other).is_empty());
+    nothing_is_leaving(chain);
+}
+
+#[test]
+fn a_page_sent_by_hand_starts_no_second_run_a_block() {
+    let world = world();
+    let chain = &world.chain;
+    let thread = summarizing(&world);
+    sealed_too(chain, thread, thread, 10..210);
+    let sealed = sealed_rows(chain);
+    let close = Op::Close { thread };
+    chain.submit(signed(ADA), PROGRAM, &close).unwrap();
+    let page = Op::LetGoClosed;
+    chain.submit(signed(BO), PROGRAM, &page).unwrap();
+    assert_eq!(sealed_rows(chain), sealed - LET_GO_A_BLOCK);
+    chain.at(5, 0);
+    assert_eq!(sealed_rows(chain), sealed - LET_GO_A_BLOCK * 2);
+    chain.at(6, 0);
+    assert_eq!(sealed_rows(chain), sealed - LET_GO_A_BLOCK * 3);
+    chain.at(7, 0);
+    assert_eq!(sealed_rows(chain), 0);
+    nothing_is_leaving(chain);
+}
+
+#[test]
+fn the_next_close_books_again_a_page_whose_run_was_refused() {
+    let world = world();
+    let chain = &world.chain;
+    let thread = summarizing(&world);
+    let other = thread + 1_000;
+    sealed_too(chain, thread, other, 0..20);
+    let exec = chain.host(PROGRAM).exec(MockHost::env(PROGRAM));
+    LEAVING.put(&exec, &other, &Leaving::default());
+    BOOKED_FOR.put(&exec, &3);
+    let close = Op::Close { thread };
+    chain.submit(signed(ADA), PROGRAM, &close).unwrap();
+    chain.at(5, 0);
+    assert_eq!(sealed_rows(chain), 0);
+    nothing_is_leaving(chain);
+}
+
+fn called_and_pictured(chain: &MockChain, thread: u64, times: u64) {
+    let exec = chain.host(PROGRAM).exec(MockHost::env(PROGRAM));
+    let put = |said: String| {
+        exec.blob_put(HashKind::Sha256, crate::PART, said.into_bytes())
+            .unwrap()
+    };
+    for n in 0..times {
+        let call = format!("call_{n}");
+        let line = crate::tools::held_for(thread, &call);
+        exec.blob_hold_on(put(format!("answer {n}")), line).unwrap();
+        CALL_POSITIONS.put(&exec, &(thread, call.clone()), &(1, 0));
+        let picture = Picture {
+            name: format!("screen {n}"),
+            source: PictureSource::Sealed {
+                blob: put(format!("screen {n}")),
+                len: 9,
+                agent: 7,
+                node: Vec::new(),
+            },
+        };
+        crate::pictures::added(&exec, thread, &call, picture).unwrap();
+        let taken = crate::pictures::taken(&exec, thread, &call).unwrap();
+        PICTURES.put(&exec, &(thread, 1_000 + n), &taken);
+    }
+}
+
+#[test]
+fn a_closed_conversations_calls_and_sealed_pictures_leave_by_the_page_too() {
+    let world = world();
+    let chain = &world.chain;
+    let thread = summarizing(&world);
+    let of_one_request = lines_of(chain, thread).len() as u64;
+    called_and_pictured(chain, thread, 100);
+    let mut held = lines_of(chain, thread).len() as u64;
+    assert_eq!(held, of_one_request + 200);
+    let close = Op::Close { thread };
+    chain.submit(signed(ADA), PROGRAM, &close).unwrap();
+    for height in 5..=8 {
+        chain.at(height, 0);
+        let now = lines_of(chain, thread).len() as u64;
+        assert!(now < held);
+        assert!(held - now <= LET_GO_A_BLOCK + of_one_request);
+        held = now;
+    }
+    assert_eq!(held, 0);
+    nothing_is_leaving(chain);
+}
+
+#[test]
+fn a_dropped_calls_sealed_picture_is_held_no_more() {
+    let world = world();
+    let chain = &world.chain;
+    let thread = summarizing(&world);
+    let exec = chain.host(PROGRAM).exec(MockHost::env(PROGRAM));
+    let before = lines_of(chain, thread).len();
+    let screen = b"screen".to_vec();
+    let picture = Picture {
+        name: "screen".to_owned(),
+        source: PictureSource::Sealed {
+            blob: exec
+                .blob_put(HashKind::Sha256, crate::PART, screen)
+                .unwrap(),
+            len: 6,
+            agent: 7,
+            node: Vec::new(),
+        },
+    };
+    crate::pictures::added(&exec, thread, "call", picture).unwrap();
+    assert_eq!(lines_of(chain, thread).len(), before + 1);
+    crate::pictures::dropped(&exec, thread, "call").unwrap();
+    assert_eq!(lines_of(chain, thread).len(), before);
 }

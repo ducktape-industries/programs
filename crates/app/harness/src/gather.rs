@@ -256,7 +256,7 @@ async fn deliver(ctx: &Ctx, id: u64, parent: &str) -> Result<Settled, Error> {
         .get(ctx, &key)?
         .is_some_and(|row| matches!(row.state, CallState::Voided { .. }));
     if voided {
-        crate::pictures::dropped(ctx, id, parent);
+        crate::pictures::dropped(ctx, id, parent)?;
         let settled = calls::release(ctx, id)?;
         discarded(ctx, id, parent)?;
         return Ok(settled);

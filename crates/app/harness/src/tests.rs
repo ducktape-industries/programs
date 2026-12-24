@@ -2283,14 +2283,15 @@ fn an_idle_thread_closed_or_retired_holds_no_line() {
     assert!(!lines_of(chain, closed).is_empty());
     let close = Op::Close { thread: closed };
     chain.submit(signed(ADA), PROGRAM, &close).unwrap();
+    chain.at(5, 0);
     assert_eq!(
         lines_of(chain, closed),
         Vec::<BlobId>::new(),
-        "an idle thread lets go of its lines when it closes"
+        "an idle thread's lines are let go in the block after it closes"
     );
 
     let retired = world.mention("m2", "a fresh start");
-    chain.at(5, 0);
+    chain.at(6, 0);
     model_says(
         chain,
         json!([{ "type": "text", "text": "Noted." }]),
@@ -2300,10 +2301,11 @@ fn an_idle_thread_closed_or_retired_holds_no_line() {
     let new = Op::NewThread { agent: world.agent };
     chain.submit(signed(ADA), PROGRAM, &new).unwrap();
     assert!(thread_row(chain, retired).closed);
+    chain.at(8, 0);
     assert_eq!(
         lines_of(chain, retired),
         Vec::<BlobId>::new(),
-        "an idle thread lets go of its lines when a new conversation retires it"
+        "an idle thread's lines are let go in the block after a new conversation retires it"
     );
 }
 
@@ -2360,10 +2362,11 @@ fn a_threads_request_parts_leave_its_lines_at_compaction_and_when_its_close_with
         "closing withdraws the thread's model call"
     );
     assert_eq!(thread_row(chain, thread).asking, crate::Asking::Idle);
+    chain.at(6, 0);
     assert_eq!(
         held(b""),
         Vec::<BlobId>::new(),
-        "a closed thread holds no part once its withdrawn call ends"
+        "a closed thread holds no part in the block after its withdrawn call ends"
     );
 }
 

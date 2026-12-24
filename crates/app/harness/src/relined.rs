@@ -1,11 +1,11 @@
 //! `HoldSealed`: each part an open thread sealed before harness held sealed parts on lines is put
-//! again on its thread's `sealed/<n>` line, and a closed idle thread lets go of its sealed rows; one
-//! thread a block from harness's own scheduled run, resuming at `relined/next` until none is left.
+//! again on its thread's `sealed/<n>` line, and a closed idle thread's sealed parts are set leaving;
+//! one thread a block from harness's own scheduled run, resuming at `relined/next` until none is left.
 use ::program::{Cause, Ctx, Error, ExecCtx, Range, wrong_state};
 use scheduler_contract::Schedule as _;
 
 use crate::state::{RELINED, SEALED, THREADS};
-use crate::turns::{held_on, let_go, sealed_parts};
+use crate::turns::{held_on, let_go, sealed_line, sealed_parts};
 use crate::{Asking, Op, ThreadRow};
 
 pub(crate) async fn hold_sealed(ctx: &Ctx) -> Result<(), Error> {
@@ -58,8 +58,7 @@ fn hold(ctx: &ExecCtx, thread: &ThreadRow) -> Result<(), Error> {
         if ctx.blob_stat(sealed.part).is_none() {
             continue;
         }
-        let line = [b"sealed/".as_slice(), &n.to_be_bytes()].concat();
-        ctx.blob_hold_on(sealed.part, held_on(thread.id, &line))?;
+        ctx.blob_hold_on(sealed.part, held_on(thread.id, &sealed_line(n)))?;
     }
     Ok(())
 }

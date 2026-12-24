@@ -585,6 +585,7 @@ impl Awaiting for Harness {
                 crate::promises::retire(&ctx, after, limit).await
             }
             Op::PickUp { since } => crate::cut_off::pick_up(&ctx, since).await,
+            Op::LetGoClosed => crate::leaving::let_go_closed(&ctx),
             Op::Unran { run, refused } => crate::own_runs::refused(&ctx, run, refused).await,
             Op::RunCall { thread, call, made } => {
                 crate::calls::run_booked_call(&ctx, thread, call, made).await

@@ -660,9 +660,8 @@ turn is idle, with no tool call out and no input unseen, and that has not moved 
 it; each conversation closes, through the path `Close` takes, only if `gate::admits` admits the
 sender for it (the agent, its manager or whom the thread's list names, an owners-group member,
 and a claimed row's policy), and the rest stay open. It reads at most `limit` of the agent's open
-conversations (`open-by-agent/`) a block, newest first, and closes at most one of them a block: a
-close lets go of the conversation's whole sealed request (its `sealed/` rows and every part held on
-its lines), so a block carries one conversation's teardown, never a page of them. It keeps its cursor, its sender and the block
+conversations (`open-by-agent/`) a block, newest first, and closes at most one of them a block, so a
+block carries one conversation's teardown, never a page of them. It keeps its cursor, its sender and the block
 and scheduler entry of its next booked run under `quieting/`, and books itself for that block until
 it has read them all. A run goes on as the sweep only when its cause is that very entry
 (`Cause::Scheduled`); every other send, an agent's tool call included (which reaches harness from
@@ -748,15 +747,21 @@ Each thread runs as one awaiting loop: harness puts the model's request for the 
 as blob parts in the model's wire (one per message, so earlier messages are reused;
 `wire::anthropic` speaks the Anthropic Messages API, `/v1/messages`; each part is held
 on a line: a thread's own under `<thread>/` (`header`, `summary`, `last`, `sealed/<n>`,
-and a tool call's request body on `tool/<call>/` until its answer comes back or its
-stream ends), let go together when the thread closes idle, and the close and summarize
+`picture/` for the pictures its request shows, `picture-blob/<blob>` for each sealed picture its
+frames name, and `tool/<call>/` for a tool call's request body until its answer comes back or its
+stream ends, and for what a read answered it), let go once the thread is closed and idle, and the close and summarize
 parts on `const/close/` and `const/summarize/` lines named by their wire and target;
 a summary, or a turn asked of another account or in another wire, only starts the count of
 sealed parts at 0 again, and each part sealed then lets go of the one it is sealed over, so a
-block lets go of as many old parts as it seals new ones and what is left goes when the thread
-closes; `HoldSealed` puts parts an open thread sealed before lines on that thread's line, and
-lets a closed idle thread go of its sealed parts, one thread a block from harness's own
-scheduled run) and calls the program bound to the egress role (`env.roles.egress`) with
+block lets go of as many old parts as it seals new ones and what is left goes once the thread
+closes: its close only puts it in `leaving/`, and harness's own run (`LetGoClosed`, booked for the
+block `leaving-booked-for` names) walks 64 rows a block across every thread there: a thread's sealed
+parts, then its calls, then its frames' pictures, letting go of each one's lines, `leaving/` keeping
+where it stopped. What one request alone holds goes with the last page, so no block's work grows
+with how long a closed thread was. Anyone may send `LetGoClosed`, which does one more page; where a booked run was refused, that
+or the next close books it again. `HoldSealed` puts parts an open thread sealed before lines on that
+thread's line, and sets a closed idle thread's sealed parts leaving, one thread a block from
+harness's own scheduled run) and calls the program bound to the egress role (`env.roles.egress`) with
 an HTTP request to the model's service. A turn's request asks for a streamed reply
 (`Delivery::Batches`, delivered as harness's `StreamedBatch { thread, events }`):
 egress hands harness the ready events from each delivered frame the elected node relays once and in `seq` order, in the block that

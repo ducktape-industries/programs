@@ -32,6 +32,7 @@ mod idle_compaction;
 mod kept;
 mod kept_system;
 mod labels;
+mod leaving;
 mod let_go;
 mod listening;
 mod meter;
@@ -521,6 +522,10 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::PickUp { since } => (
             "Wake what an update cut off".to_owned(),
             vec![field("since", Value::count(*since))],
+        ),
+        Op::LetGoClosed => (
+            "Let go of what closed conversations held".to_owned(),
+            Vec::new(),
         ),
         Op::Unran { refused, .. } => (
             format!("Harness's own run {} was refused", refused.entry),

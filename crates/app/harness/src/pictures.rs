@@ -300,8 +300,10 @@ pub(crate) fn taken(ctx: &ExecCtx, thread: u64, call: &str) -> Result<Vec<Pictur
     Ok(pictures)
 }
 
-pub(crate) fn dropped(ctx: &ExecCtx, thread: u64, call: &str) {
-    CALL_PICTURES.remove(ctx, &(thread, call.to_owned()));
+pub(crate) fn dropped(ctx: &ExecCtx, thread: u64, call: &str) -> Result<(), Error> {
+    let pictures = taken(ctx, thread, call)?;
+    let_go_of_sources(ctx, thread, &pictures);
+    Ok(())
 }
 
 pub(crate) fn forked(ctx: &ExecCtx, from: u64, to: u64, frames: &[Frame]) -> Result<(), Error> {
@@ -320,11 +322,23 @@ pub(crate) fn forked(ctx: &ExecCtx, from: u64, to: u64, frames: &[Frame]) -> Res
 fn held_from(ctx: &ExecCtx, thread: u64, pictures: &[Picture]) -> Result<(), Error> {
     for picture in pictures {
         if let PictureSource::Sealed { blob, .. } = &picture.source {
-            let line = [b"picture-blob/".as_slice(), &abi::encode(blob)].concat();
-            ctx.blob_hold_on(*blob, held_on(thread, &line))?;
+            ctx.blob_hold_on(*blob, source_line(thread, blob))?;
         }
     }
     Ok(())
+}
+
+pub(crate) fn let_go_of_sources(ctx: &ExecCtx, thread: u64, pictures: &[Picture]) {
+    for picture in pictures {
+        if let PictureSource::Sealed { blob, .. } = &picture.source {
+            ctx.blob_release_lines(source_line(thread, blob));
+        }
+    }
+}
+
+fn source_line(thread: u64, blob: &BlobId) -> Vec<u8> {
+    let line = [b"picture-blob/".as_slice(), &abi::encode(blob)].concat();
+    held_on(thread, &line)
 }
 
 pub(crate) fn hide(ctx: &ExecCtx, thread: u64, why: &str) -> Result<bool, Error> {

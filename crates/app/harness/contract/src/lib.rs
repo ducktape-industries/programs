@@ -149,7 +149,7 @@ pub mod op {
         },
         #[tool_op(description = "One-time backfill of tallies: walks at most limit conversations after the cursor and tallies the first one that has none, added up from its frames, so a run reads one transcript at most, as Tally and ForkThread do. While a conversation may be left, it books itself again for the next block after that one, so one call tallies every conversation, one a block. Anyone may; a conversation already tallied is left as it is, so chains started together never tally one twice. Returns the key it resumes after, or null when done.", returns = Option<Vec<u8>>, example = examples::adopt_tallies)]
         AdoptTallies { after: Option<Vec<u8>>, limit: u64 } = 31,
-        #[tool_op(description = "One-time: put every part an open conversation sealed before harness held sealed parts on lines on its thread's line, and let a closed idle conversation go of its sealed parts, one thread a block from harness's own scheduled run until none is left. Anyone may start it; a start while it runs is refused.", example = examples::hold_sealed)]
+        #[tool_op(description = "One-time: put every part an open conversation sealed before harness held sealed parts on lines on its thread's line, and set a closed idle conversation's sealed parts leaving as its close would (LetGoClosed), one thread a block from harness's own scheduled run until none is left. Anyone may start it; a start while it runs is refused.", example = examples::hold_sealed)]
         HoldSealed = 33,
         #[tool_op(description = "Refused: a retry the scheduler refused, as at the kernel's nesting cap, is booked by the next op harness runs.", example = examples::sweep)]
         Sweep = 38,
@@ -382,7 +382,7 @@ pub mod op {
             description = "From harness itself only, as a turn ends in a conversation carrying given work: once the posts and calls that turn made are heard, tells that conversation it rests when nothing is left to wake it, once until it hears something new."
         )]
         Rested { thread: u64 } = 92,
-        #[tool_op(description = "Close agent's quiet conversations: each open one opened bound to a place (a task's, a change's, a page's or a room's conversation; never its canonical one, nor one kept outside harness) whose turn is idle, with no tool call out and no input unseen, and that has not moved since block before (its newest frame, or its opening when it has none, is below before). Each one the sender may close as Close judges it (the agent, its manager, a member of the owners group or, where a program fills the access role, whom the conversation's write list there names, and once claimed only whom the claimed row's policy admits) closes as Close would; the rest stay open. It reads at most limit of the agent's open conversations a block, newest first, closes at most one of them a block (a close lets go of that conversation's whole sealed request), and books itself for the next block until it has read them all. Refused with a zero limit, and while a close of the same agent's quiet conversations has a booked run still to come; once its booked run has passed without going on, anyone may start afresh.", example = examples::close_quiet)]
+        #[tool_op(description = "Close agent's quiet conversations: each open one opened bound to a place (a task's, a change's, a page's or a room's conversation; never its canonical one, nor one kept outside harness) whose turn is idle, with no tool call out and no input unseen, and that has not moved since block before (its newest frame, or its opening when it has none, is below before). Each one the sender may close as Close judges it (the agent, its manager, a member of the owners group or, where a program fills the access role, whom the conversation's write list there names, and once claimed only whom the claimed row's policy admits) closes as Close would; the rest stay open. It reads at most limit of the agent's open conversations a block, newest first, closes at most one of them a block, and books itself for the next block until it has read them all. Refused with a zero limit, and while a close of the same agent's quiet conversations has a booked run still to come; once its booked run has passed without going on, anyone may start afresh.", example = examples::close_quiet)]
         CloseQuiet {
             agent: AccountNumber,
             before: u64,
@@ -436,6 +436,8 @@ pub mod op {
         CarryOn,
         #[tool_op(description = "From harness's own scheduled run only, which new harness code books at its first run, at block since: wakes the next page of the conversations whose turn, tool call or stream the old code left under way, and books the page after it a block later until every one is woken.", example = examples::pick_up)]
         PickUp { since: u64 },
+        #[tool_op(description = "Let go of the next page of what closed conversations held. A closed conversation's frames stay readable; its requests' parts, what its calls held and its sealed pictures are let go 64 rows a block across every conversation that closed, by harness's own run, which books the next until none is left. So what a close costs a block does not grow with how long the conversation was. Anyone may, though nobody needs to: it goes on by itself, and a call by hand does one more page and books the next where a booked run was refused.", example = examples::let_go_closed)]
+        LetGoClosed,
     }
 }
 
@@ -2312,6 +2314,7 @@ fn op_variants_only_append() {
             "EndReadCustody",
             "CarryOn",
             "PickUp",
+            "LetGoClosed",
         ]
     );
 }

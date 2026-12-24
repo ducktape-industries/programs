@@ -1,6 +1,6 @@
 //! An agent's quiet conversations closed for the account that asks (`CloseQuiet`): each one opened
 //! bound to a place, idle and unmoved since a block, closed as `Close` would: a block reads a page
-//! and closes at most one, since a close lets go of its conversation's whole sealed request.
+//! and closes at most one, so it carries one conversation's teardown.
 use ::program::{Cause, Ctx, EntryId, Error, ExecCtx, QueryCtx, invalid, wrong_state};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use identity_contract::AccountNumber;

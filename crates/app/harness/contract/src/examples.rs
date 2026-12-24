@@ -89,6 +89,10 @@ pub(crate) fn pick_up() -> Op {
     Op::PickUp { since: 88_210 }
 }
 
+pub(crate) fn let_go_closed() -> Op {
+    Op::LetGoClosed
+}
+
 pub(crate) fn renew() -> Op {
     Op::Renew { thread: 144 }
 }
