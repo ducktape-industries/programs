@@ -172,9 +172,10 @@ says so.
 ## Standing in a view
 
 A `Stance` says how a screen stands in what draws it. `Boxed`, the one `Surfaces::draw` takes, puts
-each card in a box of its own. `Bare` stands the screen on the ground of what holds it, for a message
-that takes the whole width of a phone: a card has no box, its title and description share a line where
-both fit, and the bars of a lying `BarGraph` are thin. `Surfaces::draw_as` takes a `Setting`: the
+each card in a box of its own. `Filled` stands the whole screen on one soft ground without a border, for
+a message that takes the whole width of a phone. A card at its root has no box of its own, and its title
+and description share a line where both fit; any other card keeps its box on that ground, so several
+stay apart. The bars of a lying `BarGraph` are thin. `Surfaces::draw_as` takes a `Setting`: the
 stance, and when the spec's text was written, in milliseconds, where the place it stands in knows.
 
 ## The catalog

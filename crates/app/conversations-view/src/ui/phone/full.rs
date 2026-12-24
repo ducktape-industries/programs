@@ -41,8 +41,8 @@ pub(super) fn edges(
     row.pl(edge(chat, pane))
         .pr(space::BLOCK)
         .pt(match message.show_author {
-            true => space::BLOCK,
-            false => space::XXS,
+            true => space::XL,
+            false => space::SM,
         })
 }
 
@@ -54,7 +54,18 @@ pub(super) fn content(
     theme: &Theme,
     ladder: &Ladder,
 ) -> Div {
-    let said = said(chat, message, pane, cx, theme, ladder);
+    let is_own = is_own(chat, message);
+    let its_theme = match is_own {
+        true => theme.on_ground(),
+        false => *theme,
+    };
+    let said = said(chat, message, pane, cx, &its_theme, ladder);
+    let said = div()
+        .min_w(px(0.))
+        .flex()
+        .flex_col()
+        .gap(space::XXS)
+        .children(said);
     let under = under(chat, message, pane, cx, theme, ladder);
     let column = div()
         .flex_1()
@@ -62,24 +73,19 @@ pub(super) fn content(
         .flex()
         .flex_col()
         .gap(space::XXS);
-    if !is_own(chat, message) {
+    if !is_own {
         let byline = message.show_author.then(|| {
             let beside = beside_the_name(chat, message, pane, cx, theme, ladder);
             byline((message, worn), pane, beside, cx, theme, ladder)
         });
-        return column.children(byline).children(said).children(under);
+        return column.children(byline).child(said).children(under);
     }
     let (aside, unsent) = aside(chat, message, pane, cx, theme, ladder);
-    let words = div()
+    let words = said
         .id(format!("chat-message-{}-own", message.id))
-        .min_w(px(0.))
-        .flex()
-        .flex_col()
-        .gap(space::XXS)
         .px(space::LG)
         .py(space::SM)
-        .bg(theme.surface_raised)
-        .children(said);
+        .bg(theme.surface_raised);
     let line = div()
         .max_w_full()
         .flex()

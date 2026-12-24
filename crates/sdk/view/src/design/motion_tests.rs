@@ -244,18 +244,17 @@ fn keyed<'a>(node: &'a wire::Node, key: &str) -> Option<&'a wire::Node> {
 }
 
 #[test]
-fn a_link_card_without_its_box_has_no_border_and_its_chevron_after_its_words() {
+fn a_link_card_without_its_box_stands_on_a_ground_with_its_chevron_after_its_words() {
     for (boxed, order) in [
         (true, ["link-unfold", "link-open"]),
         (false, ["link-open", "link-unfold"]),
     ] {
         let (node, styles) = linking(false, boxed, &TOUCH);
         let card = keyed(&node, "link-card").expect("the card");
-        let border = look(card, &styles).border_widths.left;
-        assert_eq!(border.is_some(), boxed);
+        let card_look = look(card, &styles);
+        assert_eq!(card_look.border_widths.left.is_some(), boxed);
+        assert_eq!(card_look.background.is_some(), !boxed);
         let head = &card.children()[0];
-        let inset = look(head, &styles).padding.left;
-        assert_eq!(inset.is_some(), boxed, "its words from the edge");
         let keys: Vec<_> = head.children().iter().filter_map(wire::Node::key).collect();
         assert_eq!(keys, order);
     }

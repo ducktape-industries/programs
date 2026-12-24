@@ -16,8 +16,8 @@ const BAR_SHADES: [f32; 6] = [1.0, 0.8, 0.6, 0.7, 0.9, 0.5];
 
 const LYING_ROW: Rems = design::rem(26.);
 const LYING_BAR: Rems = design::rem(14.);
-const BARE_LYING_ROW: Rems = design::rem(22.);
-const BARE_LYING_BAR: Rems = design::rem(4.);
+const THIN_LYING_ROW: Rems = design::rem(22.);
+const THIN_LYING_BAR: Rems = design::rem(4.);
 const LYING_NAMES: f32 = 0.6;
 const FACE: Rems = design::rem(18.);
 const VALUE_GAP: f32 = 7.;
@@ -127,7 +127,7 @@ impl Draw<'_> {
     fn lying(&self) -> (Rems, Rems) {
         match self.hooks.stance {
             Stance::Boxed => (LYING_ROW, LYING_BAR),
-            Stance::Bare => (BARE_LYING_ROW, BARE_LYING_BAR),
+            Stance::Filled => (THIN_LYING_ROW, THIN_LYING_BAR),
         }
     }
 

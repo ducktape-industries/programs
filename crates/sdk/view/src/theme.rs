@@ -90,6 +90,18 @@ impl Theme {
                 .map(|tint| design::tile(tint.as_str(), dark, palette).map(color)),
         }
     }
+    pub fn on_ground(&self) -> Self {
+        let through = |color: Hsla| color.blend(self.code);
+        Self {
+            background: through(self.background),
+            surface: through(self.background),
+            surface_raised: through(self.surface_raised),
+            border: through(self.border),
+            border_strong: through(self.border_strong),
+            hover: through(self.hover),
+            ..*self
+        }
+    }
     pub fn tile(&self, tint: crate::Tint) -> [Hsla; 2] {
         self.tiles[tint as usize]
     }
@@ -103,6 +115,18 @@ impl Default for Theme {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_stood_out_from_the_background_stands_out_from_a_ground_over_it() {
+        for theme in [Theme::light(), Theme::dark()] {
+            let on = theme.on_ground();
+            assert_ne!(on.background, theme.background);
+            for inside in [on.surface_raised, on.border, on.border_strong, on.hover] {
+                assert_ne!(inside, on.background);
+            }
+            assert_eq!((on.foreground, on.code), (theme.foreground, theme.code));
+        }
+    }
 
     #[test]
     fn a_host_that_names_no_colours_gets_the_compiled_theme() {

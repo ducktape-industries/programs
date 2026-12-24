@@ -421,9 +421,10 @@ always drew. The type stays the size it is and what stood around the words goes
 - Where a post was written from, and what debug mode says of it, stand on no line of the message. They
   open with the card a press on its name opens, and a post without a name shows them over the actions a
   held press opens (`post_debug::about`).
-- A screen or a diagram in a message stands on the message's own ground (`json_render::Stance::Bare`),
-  and so does a link's card (`LinkCard::boxed`): no border, its words from the edge, its chevron at
-  their end.
+- Words stand on the page, and a thing among them stands on one soft ground as wide as they are, so
+  where it starts and ends is plain without a border: a screen or a diagram
+  (`json_render::Stance::Filled`) and a link's card (`LinkCard::boxed`), its chevron after its words.
+  What stands on a ground is drawn with `Theme::on_ground`, and so is what the reader's own box holds.
 - What is under way stands once, over the field (`ui/phone/strip.rs`), in place of the marks under
   messages, the end row and a thread's foot: who is at work in the conversation the pane shows, one
   that moves before one that waits, then in a thread the unfinished work its messages link in the

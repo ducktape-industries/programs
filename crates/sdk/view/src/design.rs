@@ -3504,8 +3504,8 @@ pub fn link(
 /// grows to in a view of a size. Its chevron unfolds the frame; pressing its words opens the link
 /// in a pane. A `whole` card stands as tall as what it holds once unfolded, its label written out
 /// and its frame told so (`Given::titled`). A folded one under a message that is `arriving` unfolds
-/// itself once the message stands. One that is not `boxed` stands on what holds it: no border, its
-/// words from the edge and its chevron at their end.
+/// itself once the message stands. One that is not `boxed` stands on a soft ground without a border
+/// ([`Theme::on_ground`]), its chevron after its words.
 pub struct LinkCard<'a> {
     pub link: &'a str,
     pub label: Option<&'a str>,
@@ -3540,6 +3540,10 @@ pub fn link_card(
     toggle: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
     open: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Stateful<Div> {
+    let theme = &match card.boxed {
+        true => *theme,
+        false => theme.on_ground(),
+    };
     let (glyph, said) = match card.unfolded {
         true => ("chevron-down", "Hide it"),
         false => ("chevron-right", "Show it here"),
@@ -3613,7 +3617,7 @@ pub fn link_card(
         true => head.px(space::XS).child(unfold).child(opens),
         false => {
             let unfold = unfold.justify_end().text_color(theme.muted);
-            head.child(opens).child(unfold)
+            head.px(space::MD).child(opens).child(unfold)
         }
     };
     let given = crate::Given {
@@ -3639,14 +3643,22 @@ pub fn link_card(
             .child(div().flex_1().min_w_0().child(frame.flows()))
             .into_any_element()
     });
+    let frame = frame.map(|frame| match card.boxed {
+        true => frame,
+        false => {
+            let set_in = div().flex().flex_col().px(space::MD).pb(space::MD);
+            set_in.child(frame).into_any_element()
+        }
+    });
     let drawn = div()
         .id(format!("{id}-card"))
         .relative()
         .w_full()
         .flex()
         .flex_col()
-        .when(card.boxed, |card| {
-            card.border_1().border_color(theme.border)
+        .map(|drawn| match card.boxed {
+            true => drawn.border_1().border_color(theme.border),
+            false => drawn.bg(theme.code),
         })
         .child(head)
         .children(frame);

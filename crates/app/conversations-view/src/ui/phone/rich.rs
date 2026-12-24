@@ -142,13 +142,17 @@ fn piece_view(
                 text,
                 source: Source::Read,
                 stance: match chat.full_width {
-                    true => Stance::Bare,
+                    true => Stance::Filled,
                     false => Stance::Boxed,
                 },
                 written: whose.written,
                 code: code_panel(chat, place, lang, text, cx, theme, ladder),
             };
-            chat.fences.draw(fence, ladder, theme, cx)
+            let drawn = chat.fences.draw(fence, ladder, theme, cx);
+            match chat.full_width {
+                true => div().my(design::space::XXS).child(drawn).into_any_element(),
+                false => drawn,
+            }
         }
         Piece::Markdown(block) => {
             let opens = opens(cx);

@@ -25,8 +25,8 @@ pub enum Stance {
     /// Each card in a box of its own.
     #[default]
     Boxed,
-    /// On the ground of what holds it: a card has no box and the bars of a lying chart are thin.
-    Bare,
+    /// Whole on one soft ground, a card at its root having no box, and a lying chart's bars thin.
+    Filled,
 }
 
 /// What the place a screen is drawn in says of it: how it stands there, and when its text was
@@ -87,6 +87,11 @@ pub fn render(
     let state = surface.get().state();
     let asks = !spec.queries.is_empty();
     let open = asks.then(|| spec.withheld.open(&state));
+    let is_filled = hooks.stance == Stance::Filled;
+    let theme = match is_filled {
+        true => theme.on_ground(),
+        false => *theme,
+    };
     let draw = Draw {
         app: cx,
         surface: surface.clone(),
@@ -96,7 +101,7 @@ pub fn render(
         absent: surface.get().absent(),
         answers_overrun: asks.then(|| overrun(&spec, &state)).flatten(),
         ladder: *ladder,
-        theme: *theme,
+        theme,
         hooks: hooks.clone(),
     };
     let its_own = overrun(&spec, open.as_ref().unwrap_or(&state));
@@ -112,6 +117,9 @@ pub fn render(
         .flex()
         .flex_col()
         .gap(space::SM)
+        .when(is_filled & body.is_some(), |screen| {
+            screen.p(space::MD).bg(theme.code)
+        })
         .children(body)
         .children(
             [false, true]
@@ -343,6 +351,11 @@ impl Draw<'_> {
             .map(|base| base.replace('/', "-"))
             .unwrap_or_default();
         format!("{}-{key}{suffix}", self.key)
+    }
+
+    fn is_root(&self, id: &str) -> bool {
+        let root = self.spec.root.as_deref();
+        root.is_some_and(|root| self.id(root, &Scope::default()) == id)
     }
 
     fn act(&self, effects: Vec<Effect>, bindings: Vec<Value>, scope: &Scope) -> Act {
@@ -707,9 +720,10 @@ impl Draw<'_> {
         let title = text(props, "title").map(|title| self.title(title));
         let about = text(props, "description").map(|words| self.muted(words));
         let head: Vec<Div> = title.into_iter().chain(about).collect();
-        let card = match self.hooks.stance {
-            Stance::Boxed => self.panel(id.to_owned()).children(head),
-            Stance::Bare => {
+        let has_the_ground = (self.hooks.stance == Stance::Filled) & self.is_root(id);
+        let card = match has_the_ground {
+            false => self.panel(id.to_owned()).children(head),
+            true => {
                 let one_line = div().flex().flex_wrap().items_end().gap(space::SM);
                 let heads = (!head.is_empty()).then(|| one_line.children(head));
                 let bare = div().id(id.to_owned()).flex().flex_col().gap(space::SM);

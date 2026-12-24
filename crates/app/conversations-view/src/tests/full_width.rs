@@ -214,14 +214,25 @@ fn a_threads_line_unfolds_to_its_unfinished_work_and_a_press_opens_one() {
 }
 
 #[test]
-fn a_links_card_stands_without_its_box() {
+fn a_links_card_and_a_screen_stand_on_a_ground_of_their_own_between_the_words() {
     for full_width in [true, false] {
         let works = Works::default();
         let talk = Talk::new();
-        talk.rows.replace(vec![linking(row(1, 8, ""), &task(7))]);
+        let screen = conversations::Block::Code {
+            lang: Some("json-render".into()),
+            text: r#"{"root":"said","elements":{"said":{"type":"Text","props":{"text":"92%"}}}}"#
+                .into(),
+        };
+        let mut shown = row(2, 8, "how wide the words are");
+        shown.blocks.push(screen);
+        talk.rows
+            .replace(vec![linking(row(1, 8, ""), &task(7)), shown]);
         let (cx, _view) = drawn(full_width, page_wide(), talk, |cx| works.serve(cx));
         let card = cx.style("chat-message-m1-block-0-embed-0-card");
         assert_eq!(card.border_widths.left.is_some(), !full_width);
+        assert_eq!(card.background.is_some(), full_width);
+        let screen = cx.style("chat-message-m2-block-1-spec");
+        assert_eq!(screen.background.is_some(), full_width);
     }
 }
 

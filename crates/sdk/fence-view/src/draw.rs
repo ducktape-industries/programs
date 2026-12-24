@@ -91,7 +91,9 @@ impl Look<'_> {
         let column = div().w_full().min_w_0().flex().flex_col().gap(space::SM);
         match (self.source, drawn) {
             (Source::Read, false) => column,
-            (Source::Read, true) if self.stance == Stance::Bare => column,
+            (Source::Read, true) if self.stance == Stance::Filled => {
+                column.bg(self.theme.code).p(space::MD)
+            }
             (Source::Read, true) => column
                 .border_1()
                 .border_color(self.theme.border)
@@ -150,6 +152,14 @@ impl Fences {
             key, lang, text, ..
         } = fence;
         let place = key.place;
+        let theme = match look.stance {
+            Stance::Boxed => *look.theme,
+            Stance::Filled => look.theme.on_ground(),
+        };
+        let look = Look {
+            theme: &theme,
+            ..look
+        };
         let (held, labels) = (block.get(), self.labels().get());
         let shown = match look.source {
             Source::Edited => held.diagram.stands(text, look.theme, &labels),
