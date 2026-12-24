@@ -174,14 +174,16 @@ fn a_line_opens_its_work() {
 }
 
 #[test]
-fn a_hand_over_an_hour_reads_it_and_draws_the_day_alone() {
+fn a_hand_over_an_hour_reads_it_and_draws_nothing_beside_the_day() {
     let (mut cx, _) = day_on(false);
     cx.memo_checks(false);
     drawn_until_parked(&mut cx);
     over(&mut cx, 115.);
     let mut drawn = cx.memos_lowered();
     drawn.extend(drawn_until_parked(&mut cx));
-    let is_of_the_day = |id: &String| id == "agent-day" || id.starts_with("day-");
+    let holds_the_day = ["agent-page", "agent-day"];
+    let is_of_the_day =
+        |id: &String| holds_the_day.contains(&id.as_str()) || id.starts_with("day-");
     assert!(drawn.iter().all(is_of_the_day), "{drawn:?}");
     in_order(&cx, &[&when(12), "1 thing", "1 finished", "1 model call"]);
     assert_eq!(listed(&cx), LINES, "no line moves under a hand");
@@ -242,7 +244,7 @@ fn a_finger_reads_the_hours_it_slides_over_and_keeps_the_one_it_is_lifted_at() {
 }
 
 #[test]
-fn a_model_call_more_draws_the_day_and_none_of_the_page_below_it() {
+fn a_model_call_more_draws_the_day_and_nothing_beside_it() {
     let (mut cx, net) = day_on(false);
     let changes = cx.host().stand::<harness::Harness>();
     cx.memo_checks(false);
@@ -253,7 +255,7 @@ fn a_model_call_more_draws_the_day_and_none_of_the_page_below_it() {
     in_order(&cx, &["3 things", "4 model calls"]);
     assert!(drawn.contains("agent-day"), "{drawn:?}");
     let shown = cx.memos_lowered_for();
-    for id in ["agent-record", "agent-page"] {
+    for id in ["agent-head", "agent-head-in-a-line", "agent-record"] {
         assert!(!drawn.contains(id), "{id}: {shown:?}");
     }
 }

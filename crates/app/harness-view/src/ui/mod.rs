@@ -368,8 +368,7 @@ pub(crate) fn agent_gone(agent: u64, theme: &Theme, ladder: &Ladder) -> impl Int
 /// Whether its day stands under the tabs and says how the agent stands, so the head does not. A day
 /// that could not be read says nothing.
 fn is_said_by_its_day(view: &Agents) -> bool {
-    let is_refused = view.work().opened.failed().is_some();
-    view.usage().tab == Tab::Record && !is_refused
+    view.usage().tab == Tab::Record && view.work().opened.failed().is_none()
 }
 
 /// What stands in an agent's place until it is read, and the roster that says what it does.

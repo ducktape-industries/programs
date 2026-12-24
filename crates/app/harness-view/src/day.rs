@@ -1,6 +1,6 @@
 //! An agent's last day: the model calls of each of its hours by what came of the work they were for,
-//! the pieces of work that took the most, and the hand that reads one hour of it or keeps it. Nothing
-//! else is drawn as a hand goes over it, and a call more draws it alone.
+//! the pieces of work that took the most, and the hand that reads one hour of it or keeps it. A hand
+//! that goes over it and a call more draw it and the page that holds it, and nothing beside it there.
 use std::cmp::Ordering;
 use std::collections::BTreeSet;
 

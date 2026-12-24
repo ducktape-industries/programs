@@ -39,6 +39,7 @@ pub(super) fn render(
 
 const PAGE: &str = "agent-page";
 const HEAD: &str = "agent-head";
+const HEAD_IN_A_LINE: &str = "agent-head-in-a-line";
 const SESSIONS: &str = "agent-sessions-listed";
 const SETUP: &str = "agent-setup";
 
@@ -99,7 +100,7 @@ fn detail(
         .flex()
         .flex_col()
         .gap(space::BLOCK)
-        .child(head(agent, cx, theme, ladder))
+        .child(head(agent, is_said_by_its_day(view), cx, theme, ladder))
         .children(removing(view, &name, agent, cx, theme, ladder))
         .children(renaming(view, &name, agent, cx, theme, ladder))
         .children(revoking(view, &name, agent, cx, theme, ladder))
@@ -130,9 +131,15 @@ fn detail(
         .into_any_element()
 }
 
-fn head(agent: u64, cx: &Context<Agents>, theme: &Theme, ladder: &Ladder) -> Memo {
+/// Who it is and how it stands, or a line of its name where its day says the rest. The page reads
+/// which, and each is a part of its own: neither is drawn again as what the page counts moves.
+fn head(agent: u64, is_a_line: bool, cx: &Context<Agents>, theme: &Theme, ladder: &Ladder) -> Memo {
     let (theme, ladder) = (*theme, *ladder);
-    cx.part(HEAD, move |view, _, cx| {
+    let id = match is_a_line {
+        true => HEAD_IN_A_LINE,
+        false => HEAD,
+    };
+    cx.part(id, move |view, _, cx| {
         let (read, roll) = (view.detail(), view.roll());
         let roster = roll.roster.ready();
         let card = roster.and_then(|roster| roster.card(agent));
@@ -144,7 +151,7 @@ fn head(agent: u64, cx: &Context<Agents>, theme: &Theme, ladder: &Ladder) -> Mem
         };
         let back = to_the_list(cx, &theme, &ladder);
         let acts = actions(view, setup, detail, card, cx, &theme, &ladder);
-        match is_said_by_its_day(view) {
+        match is_a_line {
             true => {
                 let name = design::heading("agent-name", view.agent_name(agent), 1, &theme)
                     .text_size(design::rem(15.))

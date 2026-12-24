@@ -649,8 +649,8 @@ fn lines(
         .children(lines)
 }
 
-/// The day of the agent whose page stands, apart from its shelves: a hand that goes over it and a
-/// call more draw it alone.
+/// The day of the agent whose page stands, apart from its head and its shelves, which rest as a hand
+/// goes over it or a call more is counted.
 pub(super) fn of_agent(cx: &Context<Agents>, theme: &Theme, ladder: &Ladder) -> Memo {
     const ID: &str = "agent-day";
     let (theme, ladder) = (*theme, *ladder);

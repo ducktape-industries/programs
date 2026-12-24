@@ -197,10 +197,10 @@ when it says it moved. An answer that moves no word on the screen is held and dr
 | --- | --- | --- |
 | The agents, as the list and an agent's head say them | `Roll` | the list, and one row for the agent that moved; the head of an agent's page, for that agent alone |
 | The day's work, laid on its shelves as it lands | `work::State` | the shelves, and one row for the piece that moved |
-| The day of the agent whose page is open, with the hour under a hand and the one it kept | `day::State` | that day alone: its face and words, its columns and each line are memos of what they say |
+| The day of the agent whose page is open, with the hour under a hand and the one it kept | `day::State` | that day and the page that holds it, whose head and shelves rest: its face and words, its columns and each line are memos of what they say |
 | What was asked and answered | `record::State` | the record under the shelves and a piece of work's page |
 | An agent's setup and conversations | `Detailed` | that agent's page, and one row for the conversation that moved |
-| Usage and calls of one agent | `usage::State` | the open tab |
+| Usage and calls of one agent | `usage::State` | the open tab, and the tabs, which count the calls |
 | The hours' tokens, split for the charts as they land | `tokens::State` | the charts, which a hover alone draws too |
 | The table of agents, put in its order as it lands | `stats::State` | the table and the figures |
 | An open conversation | `Talk` | its page, and one row for a frame |

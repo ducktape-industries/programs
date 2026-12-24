@@ -629,11 +629,14 @@ impl State {
         self.age(cx);
     }
 
-    /// A time reads otherwise only as the day turns.
+    /// A time reads otherwise only as the day turns, and only the stories say one.
     fn age(&mut self, cx: &mut Context<Self>) {
         let is_the_day = design::day(self.now) == design::day(self.tip);
-        if !is_the_day {
-            self.now = self.tip;
+        if is_the_day {
+            return;
+        }
+        self.now = self.tip;
+        if !self.drawn().0.is_empty() {
             cx.notify();
         }
     }
