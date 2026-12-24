@@ -694,6 +694,9 @@ fn day_on(touch: bool) -> TestAppContext {
     if touch {
         cx.simulate_touch(true);
         cx.simulate_resize(390., 844.);
+        cx.run_until_parked();
+        cx.simulate_click("agents-tab-agents");
+        cx.run_until_parked();
     }
     cx.simulate_click("agent-12");
     cx.run_until_parked();
