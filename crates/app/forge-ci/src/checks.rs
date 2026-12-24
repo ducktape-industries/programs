@@ -10,7 +10,7 @@ use crate::state::{
 };
 use crate::{forge, keeps, lines, offers, red};
 
-const WAITS_FOR_THE_STARTED_RUN: &str = "waits for the started run of this file to end";
+const WAITS_FOR_THE_RUN_BEFORE: &str = "waits for the run of this file before it to end";
 
 pub(crate) fn queue(ctx: &ExecCtx, run: &RunRow, job: &Job, attempt: u32) -> Result<(), Error> {
     let its_run_waits = RUNS_WAITING.has(ctx, &run.id);
@@ -31,7 +31,7 @@ pub(crate) fn queue(ctx: &ExecCtx, run: &RunRow, job: &Job, attempt: u32) -> Res
         started: None,
         finished: None,
         summary: match its_run_waits {
-            true => WAITS_FOR_THE_STARTED_RUN.to_owned(),
+            true => WAITS_FOR_THE_RUN_BEFORE.to_owned(),
             false => String::new(),
         },
         log: None,
@@ -263,10 +263,9 @@ pub(crate) fn rerun(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
     let check = load_check(ctx, id)?;
     let run = load_run(ctx, check.run)?;
     crate::enrolment::may_run(ctx, &run.repo)?;
-    if matches!(check.state, State::Queued | State::Waiting) {
+    if check.state == State::Waiting {
         return Err(wrong_state(format!(
-            "check {id} is still {}: wait for it to end before rerunning it",
-            check.state.word()
+            "check {id} waits for a job or a run before it and is with no runner yet: run again what it waits for"
         )));
     }
     if lines::given_up(ctx, &run)? {
@@ -287,10 +286,11 @@ fn again(ctx: &ExecCtx, run: &RunRow, checks: &[CheckRow], check: &CheckRow) -> 
         .checked_add(1)
         .ok_or_else(|| Error::new(code::EXHAUSTED, "attempts exhausted"))?;
     queue(ctx, run, run.job(&check.job)?, attempt)?;
-    for running in attempts().filter(|other| other.state == State::Running) {
+    let with_a_runner = |other: &&CheckRow| matches!(other.state, State::Queued | State::Running);
+    for older in attempts().filter(with_a_runner) {
         let why = format!("superseded by attempt {attempt}");
         let ending = Ending::superseded(&why, Some(&run.commit));
-        close(ctx, run, running.clone(), ending)?;
+        close(ctx, run, older.clone(), ending)?;
     }
     Ok(())
 }

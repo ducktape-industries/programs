@@ -1,5 +1,6 @@
-//! A file whose runs wait for each other (`supersede = "waiting"`): a started run goes to its end,
-//! and of those that came meanwhile only the newest goes next, once, however the started one ended.
+//! A file whose runs wait for each other (`supersede = "waiting"`): a push's run handed to a runner,
+//! and a dispatch's that started, go to their end, however it ends, and of those that came meanwhile
+//! only the newest goes next, once.
 mod common;
 use common::*;
 
@@ -32,7 +33,7 @@ fn a_started_run_ends_first_and_of_the_newer_ones_only_the_newest_goes_next() {
         assert_eq!(next.state, State::Waiting);
         assert_eq!(
             next.summary,
-            "waits for the started run of this file to end"
+            "waits for the run of this file before it to end"
         );
         assert_eq!(
             world.status(&third.to_hex(), "ci.toml#build"),
@@ -76,17 +77,63 @@ fn the_next_run_waits_until_every_job_of_the_started_one_ended() {
 }
 
 #[test]
-fn a_run_that_has_not_started_gives_way_at_once() {
+fn a_pushs_run_keeps_its_place_before_a_runner_that_has_not_come_to_it() {
     let mut world = World::new();
     let build = waiting(BUILD);
     let first = world.main_with(&build);
+    let handed = world.check(&first.to_hex(), "build").id;
     let second = world.next_main(first, &build);
+    let third = world.next_main(second, &build);
+
+    assert_eq!(world.waiting_for_mac(), [handed]);
+    assert_eq!(
+        world.status(&second.to_hex(), "ci.toml#build"),
+        Some(superseded_by(third))
+    );
+    let next = world.check(&third.to_hex(), "build");
+    assert_eq!(next.state, State::Waiting);
+
+    world.pass(handed);
+
+    assert_eq!(world.waiting_for_mac(), [next.id]);
+}
+
+#[test]
+fn a_dispatchs_run_that_has_not_started_gives_way_at_once() {
+    let mut world = World::new();
+    let release = waiting(BUILD).replace("push = [\"main\"]", "dispatch = [\"stable\"]");
+    let first = world.main_with(&release);
+    world.forge(&world.dispatch("stable", b"")).unwrap();
+    let second = world.next_main(first, &release);
+    world.forge(&world.dispatch("stable", b"")).unwrap();
 
     assert_eq!(
         world.status(&first.to_hex(), "ci.toml#build"),
         Some(superseded_by(second))
     );
+    let newest = world.check(&second.to_hex(), "build").id;
+    assert_eq!(world.waiting_for_mac(), [newest]);
+}
+
+#[test]
+fn a_check_no_runner_came_to_is_offered_again_and_the_next_run_goes_once_it_ends() {
+    let mut world = World::new();
+    let build = waiting(BUILD);
+    let first = world.main_with(&build);
+    let unclaimed = world.check(&first.to_hex(), "build").id;
+    let second = world.next_main(first, &build);
     let next = world.check(&second.to_hex(), "build").id;
+
+    world.ci(&Op::Rerun { check: unclaimed }).unwrap();
+
+    assert_eq!(world.check_by_id(unclaimed).state, State::Superseded);
+    let again = world.check(&first.to_hex(), "build");
+    assert_eq!((again.attempt, again.state), (2, State::Queued));
+    assert_eq!(world.waiting_for_mac(), [again.id]);
+    assert_eq!(world.check_by_id(next).state, State::Waiting);
+
+    world.fail(again.id);
+
     assert_eq!(world.waiting_for_mac(), [next]);
 }
 

@@ -1,6 +1,6 @@
 //! The line a run stands on (a branch, a dispatch's name, a change, a change's merge line), when it
-//! gives way (at once to a newer event there, save a started run of a push or a dispatch, which goes
-//! on until a newer run of its file passes or replaces it) and when a run that waited for it goes.
+//! gives way (at once to a newer event there, save a push's or a dispatch's run once it started, and a
+//! push's that newer runs of its file wait for) and when a run that waited for it goes.
 use ::program::{Error, ExecCtx, QueryCtx};
 use forge_ci_contract::Event;
 
@@ -48,14 +48,16 @@ fn under_way(checks: &[CheckRow]) -> bool {
     checks.iter().any(|check| check.started.is_some()) && !ended_all(checks)
 }
 
-pub(crate) fn one_under_way(
-    ctx: &QueryCtx,
-    standing: &[RunRow],
-    file: &str,
-) -> Result<bool, Error> {
+fn waited_for(ctx: &QueryCtx, run: &RunRow) -> Result<bool, Error> {
+    let checks = of_run(ctx, run.id)?;
+    let pushed = matches!(run.event, Event::Push { .. });
+    let handed_on = pushed && !RUNS_WAITING.has(ctx, &run.id) && !ended_all(&checks);
+    Ok(run.goes_on && (handed_on || under_way(&checks)))
+}
+
+pub(crate) fn one_ahead(ctx: &QueryCtx, standing: &[RunRow], file: &str) -> Result<bool, Error> {
     for run in standing {
-        let goes_to_its_end = run.goes_on && run.workflow == file;
-        if goes_to_its_end && under_way(&of_run(ctx, run.id)?) {
+        if run.workflow == file && waited_for(ctx, run)? {
             return Ok(true);
         }
     }
@@ -64,7 +66,7 @@ pub(crate) fn one_under_way(
 
 pub(crate) fn next_goes(ctx: &ExecCtx, moved: &RunRow) -> Result<(), Error> {
     let standing = standing(ctx, &moved.repo, &moved.event)?;
-    if one_under_way(ctx, &standing, &moved.workflow)? {
+    if one_ahead(ctx, &standing, &moved.workflow)? {
         return Ok(());
     }
     for run in standing {
@@ -88,7 +90,11 @@ pub(crate) fn give_way(
         if is_newest {
             continue;
         }
-        let goes_to_its_end = under_way(&of_run(ctx, run.id)?) && !taken_whole(&run, newest);
+        let waits = |new: &RunRow| new.workflow == run.workflow && RUNS_WAITING.has(ctx, &new.id);
+        let goes_to_its_end = match newest.iter().any(waits) {
+            true => waited_for(ctx, &run)?,
+            false => under_way(&of_run(ctx, run.id)?) && !taken_whole(&run, newest),
+        };
         if !goes_to_its_end {
             leave(ctx, &run, &why, Some(&started.commit))?;
         }

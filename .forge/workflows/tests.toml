@@ -1,14 +1,15 @@
 # What a push to main runs, so a red anywhere fails the push: every test of every workspace crate but
 # harness (gates.toml#harness runs it on the merge line), the check that no test file names a hosted
 # network's node (tests found their own local network), and what no workspace test reaches (the fuzz
-# corpora and the vendored openmls); reproducible.toml has the slow one. None is a merge-line status. A
-# started run goes on to its end whatever lands after it (ci's default, so no `on.supersede` here): it says
-# whether its own commit is sound, and replacing it would leave main untested for as long as merges come
-# faster than it ends.
+# corpora and the vendored openmls); reproducible.toml has the slow one. None is a merge-line status. One
+# run goes at a time, from its place in the queue to its end, and the newest push that waited goes next
+# (`supersede`): a run replaced by each landing would leave main untested for as long as merges come faster
+# than a place frees.
 name = "tests"
 
 [on]
 push = ["main"]
+supersede = "waiting"
 
 [[jobs]]
 id = "crates"

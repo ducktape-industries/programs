@@ -89,7 +89,7 @@ the line waits for is `Errored`, and the run says the same words.
 | `change` | a change `opened` or `updated` (a new head) |
 | `dispatch` | a `Dispatch` of forge's with an event type it names |
 | `trigger` | `Trigger { repo, commit }`; true unless set false |
-| `supersede` | `"latest"`: a push or dispatch of the file ends its older runs at once, even started ones. `"waiting"`: it waits for the started one to end, so one run of the file goes at a time (see Runs). Any other text is the default |
+| `supersede` | `"latest"`: a push or dispatch of the file ends its older runs at once, even started ones. `"waiting"`: it waits for the one that goes to end, so one run of the file goes at a time (see Runs). Any other text is the default |
 
 A push, a dispatch and a trigger read the files at the run's commit. A change's run (`Opened`,
 `Updated`) reads them as merging the change into its target would leave them, so its steps may be
@@ -127,11 +127,17 @@ something newer happens on that line, one rule says what an older run does (`src
   one of its checks: it goes on, until a newer run of its file passes whole. `supersede = "latest"`
   takes the exception away, for the file's older runs too.
 - `supersede = "waiting"` keeps the exception and makes a newer run of the file wait for it: it is
-  made at once, and its checks stand `Waiting` until every started run of the file on that line has
-  ended, passed or not. It has not started, so the next event replaces it, and what goes next is
-  always the newest. That suits a file that is long and whose newest answer is the one that counts,
-  such as a release build. A started run whose runner is gone holds the next one until its check is
-  run again, which hands it to another machine. Only `Rerun` starts a run of the file beside another:
+  made at once, and its checks stand `Waiting` until every run of the file on that line that goes
+  before it has ended, passed or not. The next event replaces it, so what goes next is always the
+  newest. A push's run goes from the moment its checks are handed to runners, claimed or not: were
+  it replaced while it stands in a runner's queue, each landing would send the file to the back of
+  that queue, and where landings come faster than places nothing of it would ever run. A dispatch's
+  run goes once it started: whoever dispatches again before that names the commit wanted instead.
+  That suits a file that is long and whose newest answer is the one that counts, such as a release
+  build or a whole suite. A run whose machine is gone, before it claimed the check or after, holds
+  the next one until the check is run again: that takes the attempt back and offers a new one to
+  whoever its job names, and where that is a program it goes to another machine, or ends at once
+  where none can take it. Only `Rerun` starts a run of the file beside another:
   whoever runs a check of an ended run again gets it at once, though the next one went meanwhile, and
   a run made after that waits for both. A run that left the line, or stands on none, holds nothing.
 - A run already doing what the event asks (the same commit, file, jobs, payload and input commits,

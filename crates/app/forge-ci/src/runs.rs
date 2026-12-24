@@ -178,7 +178,7 @@ fn run_of(
         return Ok(answers.clone());
     }
     let waits =
-        parsed.started_run == StartedRun::IsWaitedFor && lines::one_under_way(ctx, standing, file)?;
+        parsed.started_run == StartedRun::IsWaitedFor && lines::one_ahead(ctx, standing, file)?;
     let run = stored(ctx, started, file, Some(parsed), jobs, None)?;
     if waits {
         RUNS_WAITING.insert(ctx, &run.id);

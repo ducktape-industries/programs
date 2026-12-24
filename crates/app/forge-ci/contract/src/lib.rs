@@ -45,7 +45,7 @@ pub enum Op {
     Enroll { repo: String, change: Option<u64> } = 0,
     #[tool_op(description = "Run the workflows that take a trigger at a commit (a full id, or a branch for its newest commit), beside what already ran there. Whoever may push to the repository; refused where the repository is not turned on, and at a commit a merge line is checking, whose own checks decide it.", example = crate::examples::trigger)]
     Trigger { repo: String, commit: String } = 1,
-    #[tool_op(description = "Run one ended or running check again, as a new attempt of its job in the same run. Whoever may push to the repository; refused where a newer run took that one's place. Start starts a whole change.", example = crate::examples::rerun)]
+    #[tool_op(description = "Run one check again, as a new attempt of its job in the same run: one that ended, one that runs, or one no runner has claimed yet, whose own attempt is taken back. Whoever may push to the repository; refused where a newer run took that one's place, and while the check waits for a job or a run before it. Start starts a whole change.", example = crate::examples::rerun)]
     Rerun { check: u64 } = 2,
     #[tool_op(description = "A runner takes a queued check: an account its job names, or the program it was offered to. at is where it runs, as a duck:// path, like @ducktape-industries/compute/run/1, if it has one.", example = crate::examples::claim)]
     Claim { check: u64, at: Option<String> } = 3,
@@ -167,7 +167,7 @@ pub enum State {
     Errored,
     /// A newer push, dispatch, attempt or change head ended it.
     Superseded,
-    /// A job it needs has not passed yet, or its run waits for the started one of its file to end.
+    /// A job it needs has not passed yet, or its run waits for the one of its file before it to end.
     Waiting,
     /// A job it needs ended other than passed.
     Skipped,
